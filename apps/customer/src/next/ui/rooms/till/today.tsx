@@ -48,7 +48,7 @@ export function dayOf({ came, more, since, undone = [] }: Pick<Morning, 'came' |
     undone: undone.filter((one) => one.kind === 'sale' && dayIn(one.at) === today),
     took,
     returned,
-    going: sure.some((one) => refundIs(one) === 'going'),
+    going: sure.some((one) => ['going', 'arrived'].includes(refundIs(one))),
     kept: sub(took, returned),
     unsure: sales.length - sure.length,
     partly: more > 0 || dayIn(since) === today,
@@ -61,13 +61,15 @@ const stateOf = (one: Came, { say, money }: Speech = ENGLISH): string =>
       : say(THERE_IN_LIST)
     : refundIs(one) === 'going'
       ? say('going back')
-      : isZero(one.back)
-        ? one.stray
-          ? say('didn’t pay for a sale, give it back')
-          : say(one.wallet === null ? 'by card' : 'from a wallet')
-        : isZero(one.left)
-          ? say('given back')
-          : say('{amount} given back', { amount: money(cash(one.back)) });
+      : refundIs(one) === 'arrived'
+        ? say('{amount} in the guest’s wallet', { amount: money(cash(one.back)) })
+        : isZero(one.back)
+          ? one.stray
+            ? say('didn’t pay for a sale, give it back')
+            : say(one.wallet === null ? 'by card' : 'from a wallet')
+          : isZero(one.left)
+            ? say('given back')
+            : say('{amount} given back', { amount: money(cash(one.back)) });
 
 /** `null` as long as nobody can say what today brought. */
 export function useToday({ sales, owner }: TillPart): Day | null {

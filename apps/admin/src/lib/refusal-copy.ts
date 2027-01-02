@@ -473,9 +473,9 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     next: 'Start a new request if you still need it.',
   },
   'action_approval.not_requester': {
-    title: 'Only the founder who made the request can withdraw it',
-    body: 'Withdrawing is the requester’s undo. The other founder can reject it instead.',
-    next: 'Use Reject if you are the second founder.',
+    title: 'Only the founder who made the request can run or withdraw it',
+    body: 'The other founder approves or rejects it. Nothing was changed.',
+    next: 'Ask the one who made the request to run it. Use Reject if it should not happen.',
   },
   'action_approval.founder_only': {
     title: 'This needs two current founders',

@@ -131,7 +131,7 @@ afterEach(async () => {
 const pass = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
 let nth = 0;
 /** One went out, and its answer came. */
-const goes = (out: Outcome, draft: Draft = LONG) =>
+const goes = (out: Outcome, draft: Draft = LONG, preview = partial<Preview>({ size: '5', effect: 'opens', problems: [] })) =>
   act(async () => {
     positions.set(known([partial<Position>(SOL), partial<Position>(BTC)]));
     sentOf(plug).add({
@@ -142,7 +142,7 @@ const goes = (out: Outcome, draft: Draft = LONG) =>
         draft,
         words: 'TEST',
         until: 0,
-        preview: partial<Preview>({ size: '5', effect: 'opens', problems: [] }),
+        preview,
       }),
       out,
       since: Date.now() - 50,
@@ -336,6 +336,31 @@ it('opens no page on the phone of an order that still waits for its answer', asy
   await act(async () => sentOf(plug).add({ ...one, id: 'slow', out: filled('5'), heard: Date.now() } as typeof one));
   expect(words().tagName).toBe('BUTTON');
   expect(opened).toEqual([]);
+});
+
+// Catches: a waiting order said to be protected by the stop of the trade that is already open. That stop is gone once it fired, and the order fills bare.
+it('names a stop beside a waiting order only when that order brings it', async () => {
+  await render();
+  const waits = partial<Order>({ id: 'TEST 0', market: 'BTC-PERP', role: 'entry', side: 'buy', size: '5', filled: '0', price: '130' }),
+    adds = { ...IN_BTC, kind: 'limit', price: '130' } as Draft,
+    preview = partial<Preview>({ size: '5', effect: 'adds', problems: [], exits: { stop: '140', target: null } });
+  await act(async () => orders.set(known([waits])));
+  await goes(filled('0', false), { ...adds, stop: 'none' } as Draft, preview);
+  expect(all().join()).toContain('at 130');
+  expect(all().join()).not.toContain('SL 140');
+  expect(all().join()).toContain('No SL on this order');
+  await goes(filled('0', false), { ...adds, stop: 'none' } as Draft, {
+    ...preview,
+    cover: { stop: '140', adds: '5', was: 'all', taken: false },
+  });
+  expect(all().join()).not.toContain('SL 140');
+  await goes(filled('0', false), { ...adds, stop: 'none' } as Draft, {
+    ...preview,
+    cover: { stop: '141', adds: '5', was: 'all', taken: true },
+  });
+  expect(all().join()).toContain('SL 141');
+  await goes(filled('0', false), { ...adds, stop: '125' } as Draft, preview);
+  expect(all().join()).toContain('SL 125');
 });
 
 // Catches: an order that still waits at the exchange called gone, because one look at the list failed, so that somebody sends it twice.

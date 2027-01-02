@@ -1,3 +1,4 @@
+import type { TakenBack } from '@intafaced/contracts/identity-live-sign-ins-client';
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { createHash, createHmac } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -53,7 +54,7 @@ describe('addresses are confirmed before anything is sent to them', () => {
     const email = new SpyChannel('email');
     const targets = new MemoryTargetStore();
     const channels = registry([email]);
-    let takenBack: Date | null | 'unknown' = null;
+    let takenBack: TakenBack | 'unknown' = null;
     const dispatcher = new NotificationDispatcher(channels, targets, new MemoryDeliveryStore(), {
       maxAttempts: 3,
       outOfAppEnabled: true,
@@ -78,10 +79,10 @@ describe('addresses are confirmed before anything is sent to them', () => {
       { targets, deliveries: new MemoryDeliveryStore(), channels, dispatcher },
     );
     let n = 0;
-    const tell = async () => {
+    const tell = async (kind = 'trade.fill') => {
       const { dispatch } = await notify.create({
         userId: USER,
-        kind: 'trade.fill',
+        kind,
         titleKey: 't',
         bodyKey: 'b',
         params: {},
@@ -101,6 +102,15 @@ describe('addresses are confirmed before anything is sent to them', () => {
     expect(email.sent).toHaveLength(1);
     await confirm(new Date('2026-10-03T00:00:00Z'));
     expect(await tell()).toMatchObject({ status: 'accepted' });
+
+    // While we hold the account frozen its trades go on, so a danger is told. Nothing else is, and the address stands afterwards.
+    takenBack = { frozen: true, at: new Date('2026-10-02T00:00:00Z') };
+    expect(await tell('trade.urgent.forced_close')).toMatchObject({ status: 'accepted' });
+    expect(await tell()).toMatchObject({ status: 'refused' });
+    takenBack = new Date('2026-10-02T00:00:00Z');
+    expect(await tell()).toMatchObject({ status: 'accepted' });
+    takenBack = { frozen: true, at: new Date('2026-10-04T00:00:00Z') };
+    expect(await tell('trade.urgent.forced_close')).toMatchObject({ status: 'refused' });
   });
 
   it('refuses register when the per-user rate limit is spent — no extra SMS', async () => {

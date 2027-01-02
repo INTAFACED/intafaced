@@ -101,6 +101,7 @@ import { createUnsent } from './orders/unsent';
 import { bothFirst, coinOf, feeAgreedTo, NO_ROOM, notLoaded, roomWords } from './orders/words';
 import { mostOfOurs } from './our-fee';
 import type { MadeHere, Waiting } from './pay';
+import type { PaidAt } from './pay/paid-at';
 import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
 import type { Token } from './protected/view';
@@ -657,6 +658,8 @@ const pay = payLater(
         secrets: kept<Readonly<Record<string, `0x${string}`>>>('pay-links', {}),
         waits: payWaits,
         made: kept<readonly MadeHere[]>('pay-made', []),
+        paidAt: kept<readonly PaidAt[]>('pay-paid-at', []),
+        sent: (on, open) => import('./pay/own-sent').then(({ ownSent }) => ownSent(on, open)),
         runs: payRuns,
         saves: savesNow,
       }),
@@ -1149,13 +1152,18 @@ function whole<T>(now: T): T | null {
   const missing = together.missing.read();
   return 'value' in all && (lacksPlace(all.value) || ('value' in missing && lacksPlace({ gaps: missing.value }))) ? null : now;
 }
+/** While nobody can tell where a transfer lies there is no sum of now, and the last whole one stands with its time. */
+const isUndecided = (get: Get): boolean => {
+  const all = get(money.have);
+  return 'value' in all && all.value.undecided === true;
+};
 const seenAccount = remembered('account', together.drawnAccount, {
   stays: true,
   // trading answers first: until the other places did, the sum is still the last one that was whole
   fill: (get, now, last) =>
     now.everything === undefined &&
     last.everything !== undefined &&
-    (get(money.have).is === 'loading' || get(together.total).is === 'loading')
+    (get(money.have).is === 'loading' || get(together.total).is === 'loading' || isUndecided(get))
       ? { ...now, everything: last.everything }
       : null,
   keep: (now) => (now.everything === undefined || now.part ? null : whole(now)),

@@ -122,7 +122,7 @@ export function afford(f: AffordFacts): Afford | null {
     const { words, short } = say(`${so}.`);
     return { words: more ? `${words} The shortfall would grow if stopped out.` : words, short };
   }
-  const ends = `${so}. Est. balance left ${part ? 'at least ' : ''}${dollars(left, 'floor')}`;
+  const ends = `${so}. Est. left in all accounts ${part ? 'at least ' : ''}${dollars(left, 'floor')}`;
   if (!f.bills) return say(`${ends}. Bills unavailable.`);
   const bills = f.bills
     .filter((b) => !b.locked && isDec(b.amount) && sign(b.amount) > 0)

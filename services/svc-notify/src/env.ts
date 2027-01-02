@@ -23,6 +23,7 @@ const schema = serviceEnvSchema
     z.object({
       SERVICE_NAME: z.string().default('svc-notify'),
       HTTP_PORT: z.coerce.number().int().default(4015),
+      INTERNAL_SERVICE_SECRET: blankAsAbsent(z.string().min(32).optional()),
       NOTIFY_OPS_SERVICE_SECRET: blankAsAbsent(z.string().min(32).optional()),
       NOTIFY_SUPPORT_SERVICE_SECRET: blankAsAbsent(z.string().min(32).optional()),
       NOTIFY_GUEST_ADDRESS_MAX_PER_WINDOW: z.coerce.number().int().min(1).max(100).default(3),

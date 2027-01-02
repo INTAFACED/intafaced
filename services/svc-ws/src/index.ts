@@ -266,7 +266,6 @@ const busLifecycle = createBusLifecycle({
           tryAttachPrivate({
             bus: connected,
             hub: privateOrderHub,
-            durable: env.WS_PRIVATE_ORDERS_DURABLE,
             log: app.log,
             positions: positionsStream,
           }),

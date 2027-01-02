@@ -12,21 +12,21 @@ export default {
   '{listed} aren’t fully covered by a stop loss.': '{listed} no están cubiertas del todo por un stop loss.',
   '{listed} isn’t fully covered by a stop loss.': '{listed} no está cubierta del todo por un stop loss.',
   'Remaining balance unknown.': 'Saldo restante desconocido.',
-  'Est. balance left at least {dollars}': 'Saldo est. restante: al menos {dollars}',
-  'Est. balance left {dollars}': 'Saldo est. restante {dollars}',
-  'Est. balance left at least {dollars}.': 'Saldo est. restante: al menos {dollars}.',
+  'Est. left in all accounts at least {dollars}': 'Est. restante en todas las cuentas: al menos {dollars}',
+  'Est. left in all accounts {dollars}': 'Est. restante en todas las cuentas {dollars}',
+  'Est. left in all accounts at least {dollars}.': 'Est. restante en todas las cuentas: al menos {dollars}.',
   'Bills unavailable.': 'Facturas no disponibles.',
-  'Est. balance left {dollars}.': 'Saldo est. restante {dollars}.',
+  'Est. left in all accounts {dollars}.': 'Est. restante en todas las cuentas {dollars}.',
   'Some balances are unavailable.': 'Algunos saldos no están disponibles.',
   'Coverage for {name} is unknown.': 'No se sabe si {name} queda cubierta.',
-  'Est. balance left at least {dollars}, {dollars2} short of your bills up to {name}, {dueIn}.':
-    'Saldo est. restante: al menos {dollars}, faltan {dollars2} para tus facturas hasta {name}, {dueIn}.',
-  'Est. balance left {dollars}, {dollars2} short of your bills up to {name}, {dueIn}.':
-    'Saldo est. restante {dollars}, faltan {dollars2} para tus facturas hasta {name}, {dueIn}.',
-  'Est. balance left at least {dollars}, {dollars2} short of {name}, {dueIn}.':
-    'Saldo est. restante: al menos {dollars}, faltan {dollars2} para {name}, {dueIn}.',
-  'Est. balance left {dollars}, {dollars2} short of {name}, {dueIn}.':
-    'Saldo est. restante {dollars}, faltan {dollars2} para {name}, {dueIn}.',
+  'Est. left in all accounts at least {dollars}, {dollars2} short of your bills up to {name}, {dueIn}.':
+    'Est. restante en todas las cuentas: al menos {dollars}, faltan {dollars2} para tus facturas hasta {name}, {dueIn}.',
+  'Est. left in all accounts {dollars}, {dollars2} short of your bills up to {name}, {dueIn}.':
+    'Est. restante en todas las cuentas {dollars}, faltan {dollars2} para tus facturas hasta {name}, {dueIn}.',
+  'Est. left in all accounts at least {dollars}, {dollars2} short of {name}, {dueIn}.':
+    'Est. restante en todas las cuentas: al menos {dollars}, faltan {dollars2} para {name}, {dueIn}.',
+  'Est. left in all accounts {dollars}, {dollars2} short of {name}, {dueIn}.':
+    'Est. restante en todas las cuentas {dollars}, faltan {dollars2} para {name}, {dueIn}.',
   'Can’t confirm coverage for {name} while your trades are open.':
     'No se puede confirmar que {name} quede cubierta mientras tus operaciones sigan abiertas.',
   'Can’t confirm coverage for {name} while this trade is open.':

@@ -116,67 +116,68 @@ export default {
     'Pérdida est. si salta el stop · {cash}. Con tus operaciones en juego, faltan {missing} para {name}.',
   'Est. loss if stopped out · {cash}. With your trades open, {missing} is missing for {name}. The shortfall would grow if stopped out.':
     'Pérdida est. si salta el stop · {cash}. Con tus operaciones en juego, faltan {missing} para {name}. Faltaría más si salta el stop.',
-  'Est. loss if stopped out · {cash}. Est. balance left {left}.': 'Pérdida est. si salta el stop · {cash}. Saldo est. restante {left}.',
-  'Est. loss if stopped out · {cash}. Est. balance left {left}. Bills unavailable.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante {left}. Facturas no disponibles.',
-  'Est. loss if stopped out · {cash}. Est. balance left {left}, {short} short of {name}, due in {days} days.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante {left}, faltan {short} para {name}, vence en {days} días.',
-  'Est. loss if stopped out · {cash}. Est. balance left {left}, {short} short of your bills up to {name}, due in {days} days.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence en {days} días.',
-  'Est. loss if stopped out · {cash}. Est. balance left {left}, {short} short of {name}, due today.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante {left}, faltan {short} para {name}, vence hoy.',
-  'Est. loss if stopped out · {cash}. Est. balance left {left}, {short} short of your bills up to {name}, due today.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence hoy.',
-  'Est. loss if stopped out · {cash}. Est. balance left {left}, {short} short of {name}, due tomorrow.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante {left}, faltan {short} para {name}, vence mañana.',
-  'Est. loss if stopped out · {cash}. Est. balance left {left}, {short} short of your bills up to {name}, due tomorrow.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence mañana.',
-  'Est. loss if stopped out · {cash}. Est. balance left {left}, {short} short of {name}, overdue.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante {left}, faltan {short} para {name}, vencida.',
-  'Est. loss if stopped out · {cash}. Est. balance left {left}, {short} short of your bills up to {name}, overdue.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vencida.',
-  'Est. loss if stopped out · {cash}. Est. balance left {left}. {name}, {amount} due in {days} days, is covered.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante {left}. {name}, {amount}, vence en {days} días, está cubierta.',
-  'Est. loss if stopped out · {cash}. Est. balance left {left}. {name}, {amount} due today, is covered.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante {left}. {name}, {amount}, vence hoy, está cubierta.',
-  'Est. loss if stopped out · {cash}. Est. balance left {left}. {name}, {amount} due tomorrow, is covered.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante {left}. {name}, {amount}, vence mañana, está cubierta.',
-  'Est. loss if stopped out · {cash}. Est. balance left {left}. {name}, {amount} overdue, is covered.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante {left}. {name}, {amount}, vencida, está cubierta.',
-  'Est. loss if stopped out · {cash}. Est. balance left {left}. Your next {bills} bills, {due}, are covered.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
-  'Est. loss if stopped out · {cash}. Est. balance left {left}. Can’t confirm coverage for {name} while this trade is open.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash}. Est. balance left {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash}. Est. balance left {left}. Can’t confirm coverage for {name} while your trades are open.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash}. Est. balance left {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash}. Est. balance left at least {left}.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante al menos {left}.',
-  'Est. loss if stopped out · {cash}. Est. balance left at least {left}. Bills unavailable.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante al menos {left}. Facturas no disponibles.',
-  'Est. loss if stopped out · {cash}. Est. balance left at least {left}. Some balances are unavailable. Coverage for {name} is unknown.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante al menos {left}. Algunos saldos no están disponibles. No se sabe si alcanza para {name}.',
-  'Est. loss if stopped out · {cash}. Est. balance left at least {left}. {name}, {amount} due in {days} days, is covered.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante al menos {left}. {name}, {amount}, vence en {days} días, está cubierta.',
-  'Est. loss if stopped out · {cash}. Est. balance left at least {left}. {name}, {amount} due today, is covered.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante al menos {left}. {name}, {amount}, vence hoy, está cubierta.',
-  'Est. loss if stopped out · {cash}. Est. balance left at least {left}. {name}, {amount} due tomorrow, is covered.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante al menos {left}. {name}, {amount}, vence mañana, está cubierta.',
-  'Est. loss if stopped out · {cash}. Est. balance left at least {left}. {name}, {amount} overdue, is covered.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante al menos {left}. {name}, {amount}, vencida, está cubierta.',
-  'Est. loss if stopped out · {cash}. Est. balance left at least {left}. Your next {bills} bills, {due}, are covered.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante al menos {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
-  'Est. loss if stopped out · {cash}. Est. balance left at least {left}. Can’t confirm coverage for {name} while this trade is open.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante al menos {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash}. Est. balance left at least {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash}. Est. balance left at least {left}. Can’t confirm coverage for {name} while your trades are open.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante al menos {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash}. Est. balance left at least {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
-    'Pérdida est. si salta el stop · {cash}. Saldo est. restante al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {left}.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {left}.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {left}. Bills unavailable.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {left}. Facturas no disponibles.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {left}, {short} short of {name}, due in {days} days.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence en {days} días.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {left}, {short} short of your bills up to {name}, due in {days} days.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence en {days} días.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {left}, {short} short of {name}, due today.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence hoy.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {left}, {short} short of your bills up to {name}, due today.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence hoy.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {left}, {short} short of {name}, due tomorrow.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence mañana.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {left}, {short} short of your bills up to {name}, due tomorrow.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence mañana.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {left}, {short} short of {name}, overdue.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vencida.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {left}, {short} short of your bills up to {name}, overdue.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vencida.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {left}. {name}, {amount} due in {days} days, is covered.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {left}. {name}, {amount}, vence en {days} días, está cubierta.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {left}. {name}, {amount} due today, is covered.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {left}. {name}, {amount}, vence hoy, está cubierta.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {left}. {name}, {amount} due tomorrow, is covered.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {left}. {name}, {amount}, vence mañana, está cubierta.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {left}. {name}, {amount} overdue, is covered.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {left}. {name}, {amount}, vencida, está cubierta.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {left}. Your next {bills} bills, {due}, are covered.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {left}. Can’t confirm coverage for {name} while this trade is open.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {left}. Can’t confirm coverage for {name} while your trades are open.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts at least {left}.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas al menos {left}.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts at least {left}. Bills unavailable.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas al menos {left}. Facturas no disponibles.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts at least {left}. Some balances are unavailable. Coverage for {name} is unknown.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas al menos {left}. Algunos saldos no están disponibles. No se sabe si alcanza para {name}.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts at least {left}. {name}, {amount} due in {days} days, is covered.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence en {days} días, está cubierta.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts at least {left}. {name}, {amount} due today, is covered.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence hoy, está cubierta.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts at least {left}. {name}, {amount} due tomorrow, is covered.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence mañana, está cubierta.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts at least {left}. {name}, {amount} overdue, is covered.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vencida, está cubierta.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts at least {left}. Your next {bills} bills, {due}, are covered.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas al menos {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts at least {left}. Can’t confirm coverage for {name} while this trade is open.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts at least {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts at least {left}. Can’t confirm coverage for {name} while your trades are open.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts at least {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
   'Est. loss if stopped out · {cash} on this order. With this trade open, {missing} is missing for {name}, due in {days} days.':
     'Pérdida est. si salta el stop · {cash} en esta orden. Con esta operación en juego, faltan {missing} para {name}, vence en {days} días.',
   'Est. loss if stopped out · {cash} on this order. With this trade open, {missing} is missing for {name}, due in {days} days. The shortfall would grow if stopped out.':
@@ -217,68 +218,68 @@ export default {
     'Pérdida est. si salta el stop · {cash} en esta orden. Con tus operaciones en juego, faltan {missing} para {name}.',
   'Est. loss if stopped out · {cash} on this order. With your trades open, {missing} is missing for {name}. The shortfall would grow if stopped out.':
     'Pérdida est. si salta el stop · {cash} en esta orden. Con tus operaciones en juego, faltan {missing} para {name}. Faltaría más si salta el stop.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {left}.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {left}.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {left}. Bills unavailable.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {left}. Facturas no disponibles.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {left}, {short} short of {name}, due in {days} days.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {left}, faltan {short} para {name}, vence en {days} días.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {left}, {short} short of your bills up to {name}, due in {days} days.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence en {days} días.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {left}, {short} short of {name}, due today.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {left}, faltan {short} para {name}, vence hoy.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {left}, {short} short of your bills up to {name}, due today.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence hoy.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {left}, {short} short of {name}, due tomorrow.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {left}, faltan {short} para {name}, vence mañana.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {left}, {short} short of your bills up to {name}, due tomorrow.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence mañana.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {left}, {short} short of {name}, overdue.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {left}, faltan {short} para {name}, vencida.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {left}, {short} short of your bills up to {name}, overdue.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vencida.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {left}. {name}, {amount} due in {days} days, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {left}. {name}, {amount}, vence en {days} días, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {left}. {name}, {amount} due today, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {left}. {name}, {amount}, vence hoy, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {left}. {name}, {amount} due tomorrow, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {left}. {name}, {amount}, vence mañana, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {left}. {name}, {amount} overdue, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {left}. {name}, {amount}, vencida, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {left}. Your next {bills} bills, {due}, are covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {left}. Can’t confirm coverage for {name} while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {left}. Can’t confirm coverage for {name} while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left at least {left}.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante al menos {left}.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left at least {left}. Bills unavailable.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante al menos {left}. Facturas no disponibles.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left at least {left}. Some balances are unavailable. Coverage for {name} is unknown.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante al menos {left}. Algunos saldos no están disponibles. No se sabe si alcanza para {name}.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left at least {left}. {name}, {amount} due in {days} days, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante al menos {left}. {name}, {amount}, vence en {days} días, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left at least {left}. {name}, {amount} due today, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante al menos {left}. {name}, {amount}, vence hoy, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left at least {left}. {name}, {amount} due tomorrow, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante al menos {left}. {name}, {amount}, vence mañana, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left at least {left}. {name}, {amount} overdue, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante al menos {left}. {name}, {amount}, vencida, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left at least {left}. Your next {bills} bills, {due}, are covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante al menos {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left at least {left}. Can’t confirm coverage for {name} while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante al menos {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left at least {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left at least {left}. Can’t confirm coverage for {name} while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante al menos {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left at least {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {left}.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {left}.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {left}. Bills unavailable.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {left}. Facturas no disponibles.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {left}, {short} short of {name}, due in {days} days.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence en {days} días.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {left}, {short} short of your bills up to {name}, due in {days} days.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence en {days} días.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {left}, {short} short of {name}, due today.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence hoy.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {left}, {short} short of your bills up to {name}, due today.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence hoy.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {left}, {short} short of {name}, due tomorrow.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence mañana.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {left}, {short} short of your bills up to {name}, due tomorrow.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence mañana.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {left}, {short} short of {name}, overdue.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vencida.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {left}, {short} short of your bills up to {name}, overdue.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vencida.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {left}. {name}, {amount} due in {days} days, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {left}. {name}, {amount}, vence en {days} días, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {left}. {name}, {amount} due today, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {left}. {name}, {amount}, vence hoy, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {left}. {name}, {amount} due tomorrow, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {left}. {name}, {amount}, vence mañana, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {left}. {name}, {amount} overdue, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {left}. {name}, {amount}, vencida, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {left}. Your next {bills} bills, {due}, are covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {left}. Can’t confirm coverage for {name} while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {left}. Can’t confirm coverage for {name} while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts at least {left}.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas al menos {left}.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts at least {left}. Bills unavailable.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas al menos {left}. Facturas no disponibles.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts at least {left}. Some balances are unavailable. Coverage for {name} is unknown.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas al menos {left}. Algunos saldos no están disponibles. No se sabe si alcanza para {name}.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts at least {left}. {name}, {amount} due in {days} days, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence en {days} días, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts at least {left}. {name}, {amount} due today, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence hoy, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts at least {left}. {name}, {amount} due tomorrow, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence mañana, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts at least {left}. {name}, {amount} overdue, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vencida, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts at least {left}. Your next {bills} bills, {due}, are covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas al menos {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts at least {left}. Can’t confirm coverage for {name} while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts at least {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts at least {left}. Can’t confirm coverage for {name} while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts at least {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
   'Est. loss if stopped out · {cash} on this position. With this trade open, {missing} is missing for {name}, due in {days} days.':
     'Pérdida est. si salta el stop · {cash} en esta posición. Con esta operación en juego, faltan {missing} para {name}, vence en {days} días.',
   'Est. loss if stopped out · {cash} on this position. With this trade open, {missing} is missing for {name}, due in {days} days. The shortfall would grow if stopped out.':
@@ -319,68 +320,68 @@ export default {
     'Pérdida est. si salta el stop · {cash} en esta posición. Con tus operaciones en juego, faltan {missing} para {name}.',
   'Est. loss if stopped out · {cash} on this position. With your trades open, {missing} is missing for {name}. The shortfall would grow if stopped out.':
     'Pérdida est. si salta el stop · {cash} en esta posición. Con tus operaciones en juego, faltan {missing} para {name}. Faltaría más si salta el stop.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left {left}.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante {left}.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left {left}. Bills unavailable.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante {left}. Facturas no disponibles.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left {left}, {short} short of {name}, due in {days} days.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante {left}, faltan {short} para {name}, vence en {days} días.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left {left}, {short} short of your bills up to {name}, due in {days} days.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence en {days} días.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left {left}, {short} short of {name}, due today.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante {left}, faltan {short} para {name}, vence hoy.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left {left}, {short} short of your bills up to {name}, due today.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence hoy.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left {left}, {short} short of {name}, due tomorrow.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante {left}, faltan {short} para {name}, vence mañana.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left {left}, {short} short of your bills up to {name}, due tomorrow.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence mañana.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left {left}, {short} short of {name}, overdue.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante {left}, faltan {short} para {name}, vencida.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left {left}, {short} short of your bills up to {name}, overdue.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vencida.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left {left}. {name}, {amount} due in {days} days, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante {left}. {name}, {amount}, vence en {days} días, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left {left}. {name}, {amount} due today, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante {left}. {name}, {amount}, vence hoy, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left {left}. {name}, {amount} due tomorrow, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante {left}. {name}, {amount}, vence mañana, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left {left}. {name}, {amount} overdue, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante {left}. {name}, {amount}, vencida, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left {left}. Your next {bills} bills, {due}, are covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left {left}. Can’t confirm coverage for {name} while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left {left}. Can’t confirm coverage for {name} while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left at least {left}.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante al menos {left}.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left at least {left}. Bills unavailable.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante al menos {left}. Facturas no disponibles.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left at least {left}. Some balances are unavailable. Coverage for {name} is unknown.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante al menos {left}. Algunos saldos no están disponibles. No se sabe si alcanza para {name}.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left at least {left}. {name}, {amount} due in {days} days, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante al menos {left}. {name}, {amount}, vence en {days} días, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left at least {left}. {name}, {amount} due today, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante al menos {left}. {name}, {amount}, vence hoy, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left at least {left}. {name}, {amount} due tomorrow, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante al menos {left}. {name}, {amount}, vence mañana, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left at least {left}. {name}, {amount} overdue, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante al menos {left}. {name}, {amount}, vencida, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left at least {left}. Your next {bills} bills, {due}, are covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante al menos {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left at least {left}. Can’t confirm coverage for {name} while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante al menos {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left at least {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left at least {left}. Can’t confirm coverage for {name} while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante al menos {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash} on this position. Est. balance left at least {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición. Saldo est. restante al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts {left}.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas {left}.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts {left}. Bills unavailable.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas {left}. Facturas no disponibles.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts {left}, {short} short of {name}, due in {days} days.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence en {days} días.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts {left}, {short} short of your bills up to {name}, due in {days} days.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence en {days} días.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts {left}, {short} short of {name}, due today.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence hoy.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts {left}, {short} short of your bills up to {name}, due today.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence hoy.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts {left}, {short} short of {name}, due tomorrow.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence mañana.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts {left}, {short} short of your bills up to {name}, due tomorrow.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence mañana.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts {left}, {short} short of {name}, overdue.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vencida.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts {left}, {short} short of your bills up to {name}, overdue.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vencida.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts {left}. {name}, {amount} due in {days} days, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas {left}. {name}, {amount}, vence en {days} días, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts {left}. {name}, {amount} due today, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas {left}. {name}, {amount}, vence hoy, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts {left}. {name}, {amount} due tomorrow, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas {left}. {name}, {amount}, vence mañana, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts {left}. {name}, {amount} overdue, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas {left}. {name}, {amount}, vencida, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts {left}. Your next {bills} bills, {due}, are covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts {left}. Can’t confirm coverage for {name} while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts {left}. Can’t confirm coverage for {name} while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts at least {left}.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas al menos {left}.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts at least {left}. Bills unavailable.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas al menos {left}. Facturas no disponibles.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts at least {left}. Some balances are unavailable. Coverage for {name} is unknown.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas al menos {left}. Algunos saldos no están disponibles. No se sabe si alcanza para {name}.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts at least {left}. {name}, {amount} due in {days} days, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence en {days} días, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts at least {left}. {name}, {amount} due today, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence hoy, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts at least {left}. {name}, {amount} due tomorrow, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence mañana, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts at least {left}. {name}, {amount} overdue, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vencida, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts at least {left}. Your next {bills} bills, {due}, are covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas al menos {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts at least {left}. Can’t confirm coverage for {name} while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts at least {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts at least {left}. Can’t confirm coverage for {name} while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this position. Est. left in all accounts at least {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
   'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Remaining balance unknown.':
     'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo restante desconocido.',
   'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. With this trade open, {missing} is missing for {name}, due in {days} days.':
@@ -423,68 +424,68 @@ export default {
     'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Con tus operaciones en juego, faltan {missing} para {name}.',
   'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. With your trades open, {missing} is missing for {name}. The shortfall would grow if stopped out.':
     'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Con tus operaciones en juego, faltan {missing} para {name}. Faltaría más si salta el stop.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left {left}.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante {left}.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left {left}. Bills unavailable.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante {left}. Facturas no disponibles.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left {left}, {short} short of {name}, due in {days} days.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante {left}, faltan {short} para {name}, vence en {days} días.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left {left}, {short} short of your bills up to {name}, due in {days} days.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence en {days} días.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left {left}, {short} short of {name}, due today.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante {left}, faltan {short} para {name}, vence hoy.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left {left}, {short} short of your bills up to {name}, due today.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence hoy.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left {left}, {short} short of {name}, due tomorrow.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante {left}, faltan {short} para {name}, vence mañana.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left {left}, {short} short of your bills up to {name}, due tomorrow.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence mañana.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left {left}, {short} short of {name}, overdue.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante {left}, faltan {short} para {name}, vencida.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left {left}, {short} short of your bills up to {name}, overdue.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vencida.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left {left}. {name}, {amount} due in {days} days, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante {left}. {name}, {amount}, vence en {days} días, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left {left}. {name}, {amount} due today, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante {left}. {name}, {amount}, vence hoy, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left {left}. {name}, {amount} due tomorrow, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante {left}. {name}, {amount}, vence mañana, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left {left}. {name}, {amount} overdue, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante {left}. {name}, {amount}, vencida, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left {left}. Your next {bills} bills, {due}, are covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left {left}. Can’t confirm coverage for {name} while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left {left}. Can’t confirm coverage for {name} while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left at least {left}.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante al menos {left}.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left at least {left}. Bills unavailable.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante al menos {left}. Facturas no disponibles.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left at least {left}. Some balances are unavailable. Coverage for {name} is unknown.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante al menos {left}. Algunos saldos no están disponibles. No se sabe si alcanza para {name}.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left at least {left}. {name}, {amount} due in {days} days, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante al menos {left}. {name}, {amount}, vence en {days} días, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left at least {left}. {name}, {amount} due today, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante al menos {left}. {name}, {amount}, vence hoy, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left at least {left}. {name}, {amount} due tomorrow, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante al menos {left}. {name}, {amount}, vence mañana, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left at least {left}. {name}, {amount} overdue, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante al menos {left}. {name}, {amount}, vencida, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left at least {left}. Your next {bills} bills, {due}, are covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante al menos {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left at least {left}. Can’t confirm coverage for {name} while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante al menos {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left at least {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left at least {left}. Can’t confirm coverage for {name} while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante al menos {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. balance left at least {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Saldo est. restante al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts {left}.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas {left}.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts {left}. Bills unavailable.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas {left}. Facturas no disponibles.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts {left}, {short} short of {name}, due in {days} days.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence en {days} días.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts {left}, {short} short of your bills up to {name}, due in {days} days.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence en {days} días.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts {left}, {short} short of {name}, due today.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence hoy.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts {left}, {short} short of your bills up to {name}, due today.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence hoy.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts {left}, {short} short of {name}, due tomorrow.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence mañana.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts {left}, {short} short of your bills up to {name}, due tomorrow.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence mañana.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts {left}, {short} short of {name}, overdue.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vencida.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts {left}, {short} short of your bills up to {name}, overdue.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vencida.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts {left}. {name}, {amount} due in {days} days, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas {left}. {name}, {amount}, vence en {days} días, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts {left}. {name}, {amount} due today, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas {left}. {name}, {amount}, vence hoy, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts {left}. {name}, {amount} due tomorrow, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas {left}. {name}, {amount}, vence mañana, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts {left}. {name}, {amount} overdue, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas {left}. {name}, {amount}, vencida, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts {left}. Your next {bills} bills, {due}, are covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts {left}. Can’t confirm coverage for {name} while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts {left}. Can’t confirm coverage for {name} while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts at least {left}.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas al menos {left}.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts at least {left}. Bills unavailable.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas al menos {left}. Facturas no disponibles.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts at least {left}. Some balances are unavailable. Coverage for {name} is unknown.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas al menos {left}. Algunos saldos no están disponibles. No se sabe si alcanza para {name}.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts at least {left}. {name}, {amount} due in {days} days, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence en {days} días, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts at least {left}. {name}, {amount} due today, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence hoy, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts at least {left}. {name}, {amount} due tomorrow, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence mañana, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts at least {left}. {name}, {amount} overdue, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vencida, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts at least {left}. Your next {bills} bills, {due}, are covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas al menos {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts at least {left}. Can’t confirm coverage for {name} while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts at least {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts at least {left}. Can’t confirm coverage for {name} while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across both positions. Est. left in all accounts at least {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las dos posiciones. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
   'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Remaining balance unknown.':
     'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo restante desconocido.',
   'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. With this trade open, {missing} is missing for {name}, due in {days} days.':
@@ -527,68 +528,68 @@ export default {
     'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Con tus operaciones en juego, faltan {missing} para {name}.',
   'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. With your trades open, {missing} is missing for {name}. The shortfall would grow if stopped out.':
     'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Con tus operaciones en juego, faltan {missing} para {name}. Faltaría más si salta el stop.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left {left}.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante {left}.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left {left}. Bills unavailable.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante {left}. Facturas no disponibles.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left {left}, {short} short of {name}, due in {days} days.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante {left}, faltan {short} para {name}, vence en {days} días.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left {left}, {short} short of your bills up to {name}, due in {days} days.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence en {days} días.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left {left}, {short} short of {name}, due today.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante {left}, faltan {short} para {name}, vence hoy.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left {left}, {short} short of your bills up to {name}, due today.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence hoy.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left {left}, {short} short of {name}, due tomorrow.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante {left}, faltan {short} para {name}, vence mañana.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left {left}, {short} short of your bills up to {name}, due tomorrow.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence mañana.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left {left}, {short} short of {name}, overdue.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante {left}, faltan {short} para {name}, vencida.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left {left}, {short} short of your bills up to {name}, overdue.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vencida.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left {left}. {name}, {amount} due in {days} days, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante {left}. {name}, {amount}, vence en {days} días, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left {left}. {name}, {amount} due today, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante {left}. {name}, {amount}, vence hoy, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left {left}. {name}, {amount} due tomorrow, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante {left}. {name}, {amount}, vence mañana, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left {left}. {name}, {amount} overdue, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante {left}. {name}, {amount}, vencida, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left {left}. Your next {bills} bills, {due}, are covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left {left}. Can’t confirm coverage for {name} while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left {left}. Can’t confirm coverage for {name} while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left at least {left}.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante al menos {left}.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left at least {left}. Bills unavailable.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante al menos {left}. Facturas no disponibles.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left at least {left}. Some balances are unavailable. Coverage for {name} is unknown.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante al menos {left}. Algunos saldos no están disponibles. No se sabe si alcanza para {name}.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left at least {left}. {name}, {amount} due in {days} days, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante al menos {left}. {name}, {amount}, vence en {days} días, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left at least {left}. {name}, {amount} due today, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante al menos {left}. {name}, {amount}, vence hoy, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left at least {left}. {name}, {amount} due tomorrow, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante al menos {left}. {name}, {amount}, vence mañana, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left at least {left}. {name}, {amount} overdue, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante al menos {left}. {name}, {amount}, vencida, está cubierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left at least {left}. Your next {bills} bills, {due}, are covered.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante al menos {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left at least {left}. Can’t confirm coverage for {name} while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante al menos {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left at least {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left at least {left}. Can’t confirm coverage for {name} while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante al menos {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. balance left at least {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Saldo est. restante al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts {left}.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas {left}.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts {left}. Bills unavailable.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas {left}. Facturas no disponibles.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts {left}, {short} short of {name}, due in {days} days.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence en {days} días.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts {left}, {short} short of your bills up to {name}, due in {days} days.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence en {days} días.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts {left}, {short} short of {name}, due today.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence hoy.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts {left}, {short} short of your bills up to {name}, due today.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence hoy.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts {left}, {short} short of {name}, due tomorrow.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence mañana.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts {left}, {short} short of your bills up to {name}, due tomorrow.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence mañana.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts {left}, {short} short of {name}, overdue.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vencida.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts {left}, {short} short of your bills up to {name}, overdue.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vencida.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts {left}. {name}, {amount} due in {days} days, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas {left}. {name}, {amount}, vence en {days} días, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts {left}. {name}, {amount} due today, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas {left}. {name}, {amount}, vence hoy, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts {left}. {name}, {amount} due tomorrow, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas {left}. {name}, {amount}, vence mañana, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts {left}. {name}, {amount} overdue, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas {left}. {name}, {amount}, vencida, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts {left}. Your next {bills} bills, {due}, are covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts {left}. Can’t confirm coverage for {name} while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts {left}. Can’t confirm coverage for {name} while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts at least {left}.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas al menos {left}.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts at least {left}. Bills unavailable.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. Facturas no disponibles.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts at least {left}. Some balances are unavailable. Coverage for {name} is unknown.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. Algunos saldos no están disponibles. No se sabe si alcanza para {name}.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts at least {left}. {name}, {amount} due in {days} days, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence en {days} días, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts at least {left}. {name}, {amount} due today, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence hoy, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts at least {left}. {name}, {amount} due tomorrow, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence mañana, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts at least {left}. {name}, {amount} overdue, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vencida, está cubierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts at least {left}. Your next {bills} bills, {due}, are covered.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts at least {left}. Can’t confirm coverage for {name} while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts at least {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts at least {left}. Can’t confirm coverage for {name} while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this order · {all} from now across all {n} positions. Est. left in all accounts at least {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta orden · {all} desde ahora en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
   'Est. loss if stopped out · {cash} on this position · {all} across both positions. Remaining balance unknown.':
     'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo restante desconocido.',
   'Est. loss if stopped out · {cash} on this position · {all} across both positions. With this trade open, {missing} is missing for {name}, due in {days} days.':
@@ -631,68 +632,68 @@ export default {
     'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Con tus operaciones en juego, faltan {missing} para {name}.',
   'Est. loss if stopped out · {cash} on this position · {all} across both positions. With your trades open, {missing} is missing for {name}. The shortfall would grow if stopped out.':
     'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Con tus operaciones en juego, faltan {missing} para {name}. Faltaría más si salta el stop.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left {left}.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante {left}.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left {left}. Bills unavailable.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante {left}. Facturas no disponibles.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left {left}, {short} short of {name}, due in {days} days.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante {left}, faltan {short} para {name}, vence en {days} días.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left {left}, {short} short of your bills up to {name}, due in {days} days.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence en {days} días.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left {left}, {short} short of {name}, due today.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante {left}, faltan {short} para {name}, vence hoy.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left {left}, {short} short of your bills up to {name}, due today.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence hoy.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left {left}, {short} short of {name}, due tomorrow.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante {left}, faltan {short} para {name}, vence mañana.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left {left}, {short} short of your bills up to {name}, due tomorrow.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence mañana.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left {left}, {short} short of {name}, overdue.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante {left}, faltan {short} para {name}, vencida.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left {left}, {short} short of your bills up to {name}, overdue.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vencida.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left {left}. {name}, {amount} due in {days} days, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante {left}. {name}, {amount}, vence en {days} días, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left {left}. {name}, {amount} due today, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante {left}. {name}, {amount}, vence hoy, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left {left}. {name}, {amount} due tomorrow, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante {left}. {name}, {amount}, vence mañana, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left {left}. {name}, {amount} overdue, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante {left}. {name}, {amount}, vencida, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left {left}. Your next {bills} bills, {due}, are covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left {left}. Can’t confirm coverage for {name} while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left {left}. Can’t confirm coverage for {name} while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left at least {left}.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante al menos {left}.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left at least {left}. Bills unavailable.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante al menos {left}. Facturas no disponibles.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left at least {left}. Some balances are unavailable. Coverage for {name} is unknown.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante al menos {left}. Algunos saldos no están disponibles. No se sabe si alcanza para {name}.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left at least {left}. {name}, {amount} due in {days} days, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante al menos {left}. {name}, {amount}, vence en {days} días, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left at least {left}. {name}, {amount} due today, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante al menos {left}. {name}, {amount}, vence hoy, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left at least {left}. {name}, {amount} due tomorrow, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante al menos {left}. {name}, {amount}, vence mañana, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left at least {left}. {name}, {amount} overdue, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante al menos {left}. {name}, {amount}, vencida, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left at least {left}. Your next {bills} bills, {due}, are covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante al menos {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left at least {left}. Can’t confirm coverage for {name} while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante al menos {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left at least {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left at least {left}. Can’t confirm coverage for {name} while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante al menos {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. balance left at least {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Saldo est. restante al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts {left}.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas {left}.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts {left}. Bills unavailable.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas {left}. Facturas no disponibles.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts {left}, {short} short of {name}, due in {days} days.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence en {days} días.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts {left}, {short} short of your bills up to {name}, due in {days} days.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence en {days} días.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts {left}, {short} short of {name}, due today.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence hoy.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts {left}, {short} short of your bills up to {name}, due today.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence hoy.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts {left}, {short} short of {name}, due tomorrow.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence mañana.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts {left}, {short} short of your bills up to {name}, due tomorrow.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence mañana.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts {left}, {short} short of {name}, overdue.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vencida.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts {left}, {short} short of your bills up to {name}, overdue.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vencida.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts {left}. {name}, {amount} due in {days} days, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas {left}. {name}, {amount}, vence en {days} días, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts {left}. {name}, {amount} due today, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas {left}. {name}, {amount}, vence hoy, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts {left}. {name}, {amount} due tomorrow, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas {left}. {name}, {amount}, vence mañana, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts {left}. {name}, {amount} overdue, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas {left}. {name}, {amount}, vencida, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts {left}. Your next {bills} bills, {due}, are covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts {left}. Can’t confirm coverage for {name} while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts {left}. Can’t confirm coverage for {name} while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts at least {left}.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas al menos {left}.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts at least {left}. Bills unavailable.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas al menos {left}. Facturas no disponibles.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts at least {left}. Some balances are unavailable. Coverage for {name} is unknown.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas al menos {left}. Algunos saldos no están disponibles. No se sabe si alcanza para {name}.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts at least {left}. {name}, {amount} due in {days} days, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence en {days} días, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts at least {left}. {name}, {amount} due today, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence hoy, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts at least {left}. {name}, {amount} due tomorrow, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence mañana, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts at least {left}. {name}, {amount} overdue, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vencida, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts at least {left}. Your next {bills} bills, {due}, are covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas al menos {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts at least {left}. Can’t confirm coverage for {name} while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts at least {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts at least {left}. Can’t confirm coverage for {name} while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this position · {all} across both positions. Est. left in all accounts at least {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las dos posiciones. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
   'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Remaining balance unknown.':
     'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo restante desconocido.',
   'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. With this trade open, {missing} is missing for {name}, due in {days} days.':
@@ -735,68 +736,68 @@ export default {
     'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Con tus operaciones en juego, faltan {missing} para {name}.',
   'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. With your trades open, {missing} is missing for {name}. The shortfall would grow if stopped out.':
     'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Con tus operaciones en juego, faltan {missing} para {name}. Faltaría más si salta el stop.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left {left}.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante {left}.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left {left}. Bills unavailable.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante {left}. Facturas no disponibles.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left {left}, {short} short of {name}, due in {days} days.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante {left}, faltan {short} para {name}, vence en {days} días.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left {left}, {short} short of your bills up to {name}, due in {days} days.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence en {days} días.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left {left}, {short} short of {name}, due today.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante {left}, faltan {short} para {name}, vence hoy.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left {left}, {short} short of your bills up to {name}, due today.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence hoy.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left {left}, {short} short of {name}, due tomorrow.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante {left}, faltan {short} para {name}, vence mañana.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left {left}, {short} short of your bills up to {name}, due tomorrow.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vence mañana.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left {left}, {short} short of {name}, overdue.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante {left}, faltan {short} para {name}, vencida.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left {left}, {short} short of your bills up to {name}, overdue.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante {left}, faltan {short} para tus facturas hasta {name}, vencida.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left {left}. {name}, {amount} due in {days} days, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante {left}. {name}, {amount}, vence en {days} días, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left {left}. {name}, {amount} due today, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante {left}. {name}, {amount}, vence hoy, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left {left}. {name}, {amount} due tomorrow, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante {left}. {name}, {amount}, vence mañana, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left {left}. {name}, {amount} overdue, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante {left}. {name}, {amount}, vencida, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left {left}. Your next {bills} bills, {due}, are covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left {left}. Can’t confirm coverage for {name} while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left {left}. Can’t confirm coverage for {name} while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left at least {left}.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante al menos {left}.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left at least {left}. Bills unavailable.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante al menos {left}. Facturas no disponibles.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left at least {left}. Some balances are unavailable. Coverage for {name} is unknown.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante al menos {left}. Algunos saldos no están disponibles. No se sabe si alcanza para {name}.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left at least {left}. {name}, {amount} due in {days} days, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante al menos {left}. {name}, {amount}, vence en {days} días, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left at least {left}. {name}, {amount} due today, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante al menos {left}. {name}, {amount}, vence hoy, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left at least {left}. {name}, {amount} due tomorrow, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante al menos {left}. {name}, {amount}, vence mañana, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left at least {left}. {name}, {amount} overdue, is covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante al menos {left}. {name}, {amount}, vencida, está cubierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left at least {left}. Your next {bills} bills, {due}, are covered.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante al menos {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left at least {left}. Can’t confirm coverage for {name} while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante al menos {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left at least {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left at least {left}. Can’t confirm coverage for {name} while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante al menos {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
-  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. balance left at least {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
-    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Saldo est. restante al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts {left}.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas {left}.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts {left}. Bills unavailable.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas {left}. Facturas no disponibles.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts {left}, {short} short of {name}, due in {days} days.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence en {days} días.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts {left}, {short} short of your bills up to {name}, due in {days} days.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence en {days} días.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts {left}, {short} short of {name}, due today.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence hoy.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts {left}, {short} short of your bills up to {name}, due today.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence hoy.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts {left}, {short} short of {name}, due tomorrow.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vence mañana.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts {left}, {short} short of your bills up to {name}, due tomorrow.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vence mañana.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts {left}, {short} short of {name}, overdue.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas {left}, faltan {short} para {name}, vencida.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts {left}, {short} short of your bills up to {name}, overdue.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas {left}, faltan {short} para tus facturas hasta {name}, vencida.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts {left}. {name}, {amount} due in {days} days, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas {left}. {name}, {amount}, vence en {days} días, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts {left}. {name}, {amount} due today, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas {left}. {name}, {amount}, vence hoy, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts {left}. {name}, {amount} due tomorrow, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas {left}. {name}, {amount}, vence mañana, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts {left}. {name}, {amount} overdue, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas {left}. {name}, {amount}, vencida, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts {left}. Your next {bills} bills, {due}, are covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts {left}. Can’t confirm coverage for {name} while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts {left}. Can’t confirm coverage for {name} while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts at least {left}.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas al menos {left}.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts at least {left}. Bills unavailable.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. Facturas no disponibles.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts at least {left}. Some balances are unavailable. Coverage for {name} is unknown.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. Algunos saldos no están disponibles. No se sabe si alcanza para {name}.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts at least {left}. {name}, {amount} due in {days} days, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence en {days} días, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts at least {left}. {name}, {amount} due today, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence hoy, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts at least {left}. {name}, {amount} due tomorrow, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vence mañana, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts at least {left}. {name}, {amount} overdue, is covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. {name}, {amount}, vencida, está cubierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts at least {left}. Your next {bills} bills, {due}, are covered.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. Tus próximas {bills} facturas, {due}, están cubiertas.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts at least {left}. Can’t confirm coverage for {name} while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para {name} mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts at least {left}. Can’t confirm coverage for your next {bills} bills while this trade is open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras esta operación está abierta.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts at least {left}. Can’t confirm coverage for {name} while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para {name} mientras tus operaciones están abiertas.',
+  'Est. loss if stopped out · {cash} on this position · {all} across all {n} positions. Est. left in all accounts at least {left}. Can’t confirm coverage for your next {bills} bills while your trades are open.':
+    'Pérdida est. si salta el stop · {cash} en esta posición · {all} en las {n} posiciones. Est. restante en todas las cuentas al menos {left}. No se puede confirmar que alcance para tus próximas {bills} facturas mientras tus operaciones están abiertas.',
   ': if it fires there, this order loses about {leads}, {fees}{beside}{leaps}':
     ': si se activa ahí, esta orden pierde unos {leads}, {fees}{beside}{leaps}',
   ': if it fires there, you lose about {leads}, {fees}{beside}{leaps}': ': si se activa ahí, pierdes unos {leads}, {fees}{beside}{leaps}',

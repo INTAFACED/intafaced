@@ -228,6 +228,11 @@
   justify-items: start;
   padding: 18px 20px;
 }
+/* One with a title is laid out as everywhere else. */
+.gr.one > .gr-hand {
+  display: block;
+  padding: 0;
+}
 .ph .gr .gr-main {
   display: flex;
   flex-direction: column;
@@ -275,6 +280,10 @@
   & textarea {
     font-size: 16px;
   }
+}
+/* No title stands above it. */
+.gr .gr-in.alone {
+  padding-top: 18px;
 }
 .gr .press {
   width: 100%;
