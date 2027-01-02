@@ -542,9 +542,11 @@ const watched = (bytes) =>
     return { frames, sound: sound.duration };
   })();
 
-// Catches: a key or code in a recording, from its first frame to its last, in this tab or another, or one that stays covered afterwards.
+// Catches: a frame from the first to the last, or another tab, without the words in that place, and words that stay there afterwards.
 test('a key or code on screen says that it is hidden while a recording runs, and the rest and the voice arrive', async (t) => {
+  let all;
   const pieces = [],
+    arrived = new Promise((done) => (all = done)),
     server = http.createServer(async (req, res) => {
       const url = new URL(req.url, 'http://here');
       if (url.pathname === '/tell.js') return res.setHeader('content-type', 'text/javascript').end(PAGE);
@@ -559,6 +561,8 @@ code,li,#typed{color:#f0f}svg{width:200px;height:200px;fill:#f0f}#typed{backgrou
       for await (const some of req) body.push(some);
       if (url.pathname.endsWith('/part') && url.searchParams.get('name').startsWith('video-'))
         pieces[Number(url.searchParams.get('n'))] = Buffer.concat(body);
+      // It says that they ended it once every piece is there.
+      if (url.pathname.endsWith('/left')) all();
       res.setHeader('content-type', 'application/json').end(JSON.stringify({ me: 'ann', letters: [] }));
     });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
@@ -597,16 +601,18 @@ code,li,#typed{color:#f0f}svg{width:200px;height:200px;fill:#f0f}#typed{backgrou
   await late.evaluate(show, true);
   assert.deepEqual(await looks(late), covered, 'a tab that is opened meanwhile');
   await page_.bringToFront();
-  for (const on of [false, true, false, true]) {
-    await page_.waitForTimeout(500);
+  // It goes, comes back, and is there at the end, each for about a second of the recording.
+  const second = (n) => page_.locator('.film .long').getByText(`0:0${n}`).waitFor();
+  for (const [n, on] of [false, true].entries()) {
+    await second(n + 1);
     await page_.evaluate(show, on);
   }
-  await page_.waitForTimeout(500);
+  await second(3);
   await page_.locator('[data-do=cut]').click();
   await page_.locator('.clip').waitFor();
   for (const page of [page_, other, late])
     await page.waitForFunction(() => getComputedStyle(document.querySelector('code')).visibility === 'visible');
-  for (let n = 0; n < 50 && !pieces.length; n++) await page_.waitForTimeout(100);
+  await arrived;
 
   const { frames, sound } = await page_.evaluate(watched, Buffer.concat(pieces).toString('base64'));
   assert.ok(frames.length > 10, `${frames.length} frames`);
