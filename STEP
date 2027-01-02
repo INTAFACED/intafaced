@@ -1,5 +1,9 @@
-print('same page?', await t.js(() => [Array.isArray(window.__ev), Math.round(performance.now() / 1000), (window.__ev ?? []).filter((x) => !/nodes/.test(x)).slice(-16)]), 'heard', (await t.heard()).slice(-14));
-if (!(await t.see('Worth', { box: true })).there) { await t.tap(/^Buy Bitcoin/); await t.there('Worth', { box: true }); }
-await t.type('Worth', '100'); print(await P.s('03-keys'), (await t.names()).slice(0, 700)); print(await t.state());
-await t.hideKeys().catch((e) => print('no done:', e.message)); await kit.wait(700); print(await P.s('04-keys-gone'));
-await t.tap(/^Create an account/); await t.there(/^Review/, { most: 45000 }); print(await P.s('05-account'));
+P.log = () => t.js(() => { window.__ev = []; const put = (x) => window.__ev.push(Math.round(performance.now()) + ' ' + x); const nm = (e) => (e?.ariaLabel || e?.innerText || e?.tagName || '').slice(0, 16).replace(/\s+/g, ' ');
+ for (const k of ['touchstart','touchmove','touchend','touchcancel','click','popstate','focusin','focusout','input','keydown','beforeinput','gesturestart']) addEventListener(k, (e) => put(k + ' ' + nm(e.target) + (e.touches ? ' ' + [...e.changedTouches].map((x) => Math.round(x.clientX) + ',' + Math.round(x.clientY)) : '') + (k === 'input' ? '=' + e.target.value : '')), true);
+ const b = history.back.bind(history); history.back = () => { put('BACK ' + new Error().stack.split('\n').slice(1, 5).join(' < ').replace(/https?:\/\/[^/]+/g, '')); b(); };
+ visualViewport.addEventListener('resize', () => put('vv ' + Math.round(visualViewport.height) + '@' + Math.round(visualViewport.offsetTop))); return 1; });
+for (let i = 1; i <= 3; i++) {
+  await t.go('/home'); await t.there(/^(Buy Bitcoin|BTC)/, { most: 30000 }); await P.log(); await t.tap(/^Buy Bitcoin/); await kit.wait(1200);
+  const a = await t.there('Worth', { box: true }); await t.tap('Worth', { box: true }); await kit.wait(900); await t.keys('100'); await kit.wait(1200);
+  const b = await t.see('Worth', { box: true }); print(i, 'there', b.there, 'value', JSON.stringify(b.value), t.snap('k' + i), '\n', (await t.js(() => window.__ev)).join(' / ').slice(0, 1800));
+}
