@@ -188,14 +188,14 @@ it('keeps no tab that leaves the open one less than its whole name', async () =>
             : el.matches('.active')
               ? 68.4
               : 66.4;
-  let told = (_: { target: Element }[]): void => {};
+  let told = (): void => {};
   vi.stubGlobal(
     'ResizeObserver',
     class {
       seen = new Set<Element>();
       constructor(tell: (all: { target: Element }[]) => void) {
         const before = told;
-        told = (all) => (before(all), tell([...this.seen].map((target) => ({ target }))));
+        told = () => (before(), tell([...this.seen].map((target) => ({ target }))));
       }
       observe = (el: Element) => void this.seen.add(el);
       unobserve = (el: Element) => void this.seen.delete(el);
@@ -214,7 +214,7 @@ it('keeps no tab that leaves the open one less than its whole name', async () =>
   });
   vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => Math.round(ROOM));
   vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(() => 400);
-  await act(async () => told([]));
+  await act(async () => told());
   const shown = [...row().querySelectorAll<HTMLElement>('[data-tab], [data-rest]')].filter((el) => !el.hidden);
   expect(shown.length).toBeGreaterThan(1);
   expect(shown.reduce((sum, el) => sum + wide(el), 11 * (shown.length - 1))).toBeLessThanOrEqual(ROOM);
