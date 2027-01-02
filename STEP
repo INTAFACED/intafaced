@@ -1,14 +1,6 @@
 const ph = await home('phone'); const q = ph.page;
 const needs = async () => { const s = await q.locator('body').innerText(); const m = s.match(/Needs you\s*\n([\s\S]{0,260}?)\n(?:Open positions|In the last|Where to begin|Upcoming)/); return m ? m[1].replace(/\n/g,' | ') : '(no "Needs you" card)'; };
-await ph.snap('17b-home-after-sheet');
-print('now:', await needs());
-await q.getByRole('button', { name: 'Later' }).first().click(); await q.waitForTimeout(8000);
-print('after Later at 9%:', await needs());
-await kit.price('CRV', 0.87267); await q.waitForTimeout(10000); print('hover 10.9%:', await needs());
-await kit.price('CRV', 0.855); await q.waitForTimeout(10000); print('hover 9.2%:', await needs());
-await kit.price('CRV', 0.809); await q.waitForTimeout(14000); print('0.809 (4%):', await needs()); await ph.snap('18-under-5');
-await q.getByRole('button', { name: 'Later' }).first().click(); await q.waitForTimeout(8000);
-print('after Later at 4%:', await needs());
-await kit.price('CRV', 0.8095); await q.waitForTimeout(10000); print('hover 4.1%:', await needs()); await ph.snap('19-quiet-after');
-print('phone notices', JSON.stringify(await kit.phone()));
-print('orders', (await q.locator('body').innerText()).match(/Upcoming[\s\S]{0,100}/)?.[0]?.replace(/\n/g,' | ') ?? 'no Upcoming block');
+print('at start:', await needs());
+await q.evaluate(() => { window.__mark = 'kept'; window.__seen = []; new MutationObserver(() => { const m = document.body.innerText.match(/Needs you\s*\n([\s\S]{0,120}?)\n(?:Set|Check)/); const s = m ? m[1].replace(/\d\d+/g,'') : '-'; if (window.__seen.at(-1)?.s !== s) window.__seen.push({ s, at: new Date().toISOString().slice(11,19) }); }).observe(document.body, { subtree: true, childList: true, characterData: true }); });
+await q.waitForTimeout(60000);
+print('after 60 s inside one step:', await needs(), JSON.stringify(await q.evaluate(() => window.__seen)));
