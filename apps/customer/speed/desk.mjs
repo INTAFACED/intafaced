@@ -530,6 +530,11 @@ for (const charts of counts)
         `${title.padEnd(44)}${of('busy')}${of('work', '')}${of('chip', '')}${of('running')}${of('style')}${of('layout')}${of('frames', '')}${of('slowest', 'ms')}    ${some.map((one) => one.busy.toFixed(0)).join(' ')}`,
       );
     }
+const kept = [...results.values()].flat().flatMap((one) => Object.values(one.phases).map((phase) => phase.frames));
+if (kept.length && middle(kept) < 50)
+  console.log(
+    `Only ${middle(kept).toFixed(0)} frames a second: this machine couldn't keep up, and a picture that wasn't drawn costs nothing. Measure again when it is quieter.`,
+  );
 const clocks = [...results.values()]
   .flat()
   .flatMap((one) => Object.values(one.phases).map((phase) => phase.clock))
