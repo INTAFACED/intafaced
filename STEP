@@ -1,6 +1,6 @@
-const log = []; const s = async (name, fn) => { const a = Date.now(); try { const r = await fn(); log.push(`${name} ${((Date.now()-a)/1000).toFixed(1)}s ${String(JSON.stringify(r)).slice(0,600)}`); } catch (e) { log.push(`${name} FAILED ${((Date.now()-a)/1000).toFixed(1)}s ${e.message.slice(0,900)}`); } };
-await s('half', () => t.close('BTC', { half: true }));
-await t.snap('l-2-half');
-await s('limit', () => t.long('BTC', 500, { limit: 40000, stop: false }));
-await t.snap('l-3-limit');
+const log = []; const s = async (name, fn) => { const a = Date.now(); try { const r = await fn(); log.push(`${name} ${((Date.now()-a)/1000).toFixed(1)}s ${String(JSON.stringify(r)).slice(0,900)}`); } catch (e) { log.push(`${name} FAILED ${((Date.now()-a)/1000).toFixed(1)}s ${e.message.slice(0,1200)}`); } };
+await s('done', async () => { const d = page.getByRole('button', { name: /^Done/ }); if (await d.count()) await d.first().click(); });
+await s('openTab', async () => { await page.getByRole('tab', { name: /Open orders/ }).first().click(); });
+await t.snap('l-4-open-orders');
+await s('buttons', async () => page.getByRole('button', { name: /cancel/i }).evaluateAll((els) => els.map((e) => (e.getAttribute('aria-label') || e.textContent).trim())));
 return log;
