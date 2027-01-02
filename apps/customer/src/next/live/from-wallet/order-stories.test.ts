@@ -298,6 +298,32 @@ describe(`${SEEDS.length} random stories of orders from a wallet, the last from 
     expect(faults, log.join('\n')).toEqual([]);
     expect(log.filter((x) => /is placed already/.test(x)).length, log.join('\n')).toBe(1);
   });
+  // Catches: a made service that lets the phone go on, under a new order, with one that is still open in the laptop's wallet. The real one (`begun.ts`) doesn't.
+  it('the phone goes on with an order that is open in the wallet of the laptop, and no second one goes out', async () => {
+    const story: Story = {
+      seed: 7,
+      wallet: 'brought',
+      had: 0,
+      moves: [
+        { does: 'order', tab: 0, what: 2, anyway: true, after: 100 },
+        { does: 'no blocks', for: 900_000, after: 27_414 },
+        { does: 'a block', after: 93_320 },
+        { does: 'the wallet', how: 'loses the answer', for: 20_000, after: 3_355 },
+        { does: 'the network forgets', after: 21_428 },
+        { does: 'the wallet', how: 'takes its own number', for: 120_000, after: 3_182 },
+        { does: 'go on', tab: 2, which: 0, after: 35_478 },
+        { does: 'what it forgot comes back', after: 23_725 },
+      ],
+    };
+    const { faults, log } = await plays(story);
+    expect(faults, log.join('\n')).toEqual([]);
+    // The laptop's own came back and is in, and the phone was not even offered to go on with it.
+    expect(log.filter((x) => /1 of them/.test(x)).length, log.join('\n')).toBe(1);
+    expect(
+      log.filter((x) => /the phone: go on with press 1/.test(x)),
+      log.join('\n'),
+    ).toEqual([]);
+  });
   // Catches: an excuse for a permission that another device had sent too, which also covers an order, or a permission that isn't in.
   it.each([
     ['the phone’s permission for the same press is in', { data: '0x095ea7b3', press: 0, isIn: true }, 'ordered', 0],
