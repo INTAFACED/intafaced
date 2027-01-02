@@ -8,7 +8,6 @@ import type { BookDay, DrawerDay, ShopPart, ShopSale } from '../../../plug/rooms
 import type { Said } from '../../../speech/app/says.ts';
 import { choose } from '../../../speech/lang.ts';
 import { Speaks } from '../../../speech/speaks.tsx';
-import type { Lang } from '../../../speech/speech.ts';
 import { Pane } from '../../glass/pool.tsx';
 import { YourShop } from './laptop.tsx';
 import { InDollars } from './money.tsx';
@@ -27,7 +26,28 @@ vi.mock('react/jsx-dev-runtime', async (real) => {
 });
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const { said: spanish } = await import('../../../speech/app/spanish/said.ts'),
-  { said: indonesian } = await import('../../../speech/app/indonesian/index.ts');
+  { speakSpanish, speakEnglish } = await import('../../../speech/app/spanish/index.ts'),
+  { said: indonesian, speakIndonesian } = await import('../../../speech/app/indonesian/index.ts');
+// In a browser every node has the one setter that React writes a lone text through, and the app listens there. Here an element has one of its own.
+const ofNode = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent')!,
+  ofElement = Object.getOwnPropertyDescriptor(Element.prototype, 'textContent')!,
+  whose = (one: unknown): PropertyDescriptor => (one instanceof Element ? ofElement : ofNode);
+Reflect.deleteProperty(Element.prototype, 'textContent');
+Object.defineProperty(Node.prototype, 'textContent', {
+  ...ofNode,
+  get(this: unknown) {
+    return whose(this).get!.call(this) as unknown;
+  },
+  set(this: unknown, text: unknown) {
+    whose(this).set!.call(this, text);
+  },
+});
+/** As the app does it: each element, and what React writes straight into one. */
+function speak(lang: 'es' | 'id'): void {
+  voice.now = lang === 'es' ? spanish : indonesian;
+  (lang === 'es' ? speakSpanish : speakIndonesian)();
+  choose(lang);
+}
 
 const partial = <T,>(fields: Partial<T>): T => fields as T,
   id = (n: number): string => `7b3f2222-30b9-4155-8813-${String(n).padStart(12, '0')}`,
@@ -141,6 +161,7 @@ async function read(Room: typeof YourShop, name: string, { at, me, open }: Of): 
 }
 afterEach(() => {
   voice.now = null;
+  speakEnglish();
   choose('en');
   document.body.replaceChildren();
 });
@@ -151,16 +172,11 @@ const SHOPS = [
   ['rupiah', YourShop],
   ['dollars', InUsd],
 ] as const;
-const VOICES: readonly (readonly [Lang, Said])[] = [
-  ['es', spanish],
-  ['id', indonesian],
-];
 // Catches: a cashier called Made who is "Creado" on a sale, and one called Close who is "Tutup".
-it.each(SHOPS.flatMap(([shop, Room]) => VOICES.map(([lang, said]) => [shop, lang, Room, said] as const)))(
+it.each(SHOPS.flatMap(([shop, Room]) => (['es', 'id'] as const).map((lang) => [shop, lang, Room] as const)))(
   'the shop in %s keeps a cashier’s name in %s',
-  async (_, lang, Room, said) => {
-    voice.now = said;
-    choose(lang);
+  async (_, lang, Room) => {
+    speak(lang);
     for (const [nth, of] of pages(NOBODY).entries()) {
       const plain = await read(Room, NOBODY, of);
       expect(plain.join('\n'), JSON.stringify(of)).toContain(NOBODY);
@@ -173,14 +189,12 @@ it.each(SHOPS.flatMap(([shop, Room]) => VOICES.map(([lang, said]) => [shop, lang
 );
 // Catches: the example in the empty field for a name, which was "Creado" too.
 it('shows an example that is a name', async () => {
-  voice.now = spanish;
-  choose('es');
+  speak('es');
   expect((await read(InUsd, NOBODY, { at: 'cashiers' })).map((one) => one.trim())).toContain('Made');
 });
 // Catches: "Desde 05:46: Made took Rp 6,500", half in Spanish because more than one had the drawer.
 it('says whole who had the drawer, however many they were', async () => {
-  voice.now = spanish;
-  choose('es');
+  speak('es');
   const book = (await read(YourShop, 'Made', { at: 'book' })).join('\n');
   expect(book).toMatch(/Desde las \d\d:\d\d: Made cobró Rp 6,500, devolviste Rp 1,500, Made devolvió Rp 1,500/);
   expect(book).not.toMatch(/took|gave back/);
