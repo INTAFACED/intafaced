@@ -1,0 +1,23 @@
+const x = t, p = x.page ?? page;
+await p.setViewportSize({ width: 1440, height: 900 });
+await x.go('/money');
+await p.waitForTimeout(2000);
+for (const pays of [false, true]) {
+  if (pays && 'new' === 'new') break;
+  if (pays) await p.evaluate(() => document.querySelector('.f-right').classList.add('pays'));
+  for (const [w, h, sum] of [[1440,900,0],[1440,900,225],[1440,900,260],[1440,900,290],[1440,900,330],[1440,860,0],[1440,800,0],[1440,720,0],[1280,720,0],[1440,800,190],[1440,640,0],[1710,980,0],[1710,980,280]]) {
+    await p.setViewportSize({ width: w, height: h });
+    const s = await p.addStyleTag({ content: '.money .m-spend { min-height: ' + sum + 'px; }' });
+    await p.waitForTimeout(350);
+    print('new', pays ? 'pays' : '', w, h, sum, await p.evaluate(() => {
+      const b = (q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r?.height ? [Math.round(r.top), Math.round(r.height)] : null; };
+      const cards = ['.outside', '.vessel.wallet', '.f-right .people', '.vessel.spending', '.vessel.sells'].map(b);
+      const m = b('.money > .months'), seen = cards.filter(Boolean), last = seen.at(-1);
+      const over = seen.slice(1).some((c, i) => c[0] < seen[i][0] + seen[i][1]);
+      const sv = b('.vessel.savings');
+      return JSON.stringify({ places: b('.f-right')?.[1], cards, savings: !!sv, gapToMonths: m ? m[0] - last[0] - last[1] : 'no months', over });
+    }));
+    if (!pays && ((h === 900 && (sum === 260 || sum === 290)) || (h === 800 && !sum) || (h === 720 && w === 1440))) await x.snap('new-' + h + '-' + sum);
+    await s.evaluate((e) => e.remove());
+  }
+}
