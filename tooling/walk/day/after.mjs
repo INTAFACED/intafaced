@@ -337,17 +337,21 @@ export async function saves({ lt, ph, part, user, print }) {
 export async function stopSaid(t, coin) {
   if (t.size !== 'phone') {
     const row = t.page.locator(`table.openPositions:not([data-last]) tr[data-market="${coin}-PERP"]:visible`);
-    return row.evaluate((tr, of) => {
-      const exits = tr.querySelector(`[aria-label="Edit ${of} exits"]`);
-      const [name, side] = [...tr.querySelectorAll('.marketLink > *')].map((one) => one.innerText);
-      const sure = exits.className === '' ? '' : 'not certain, ';
-      const way = /Long|Short/.exec(side)?.[0].toLowerCase();
-      return `${name} ${way}: ${sure}all ${tr.querySelector('.keepSize').innerText.trim()}, at ${exits.innerText.split('/')[0].trim()}`;
-    }, coin);
+    return row.evaluate(
+      (tr, of) => {
+        const exits = tr.querySelector(`[aria-label="Edit ${of} exits"]`);
+        const [name, side] = [...tr.querySelectorAll('.marketLink > *')].map((one) => one.innerText);
+        const sure = exits.className === '' ? '' : 'not certain, ';
+        const way = /Long|Short/.exec(side)?.[0].toLowerCase();
+        return `${name} ${way}: ${sure}all ${tr.querySelector('.keepSize').innerText.trim()}, at ${exits.innerText.split('/')[0].trim()}`;
+      },
+      coin,
+      { timeout: 3_000 },
+    );
   }
   const page = sheet(t);
   const covers = page.getByText('Stop loss covers', { exact: true }).locator('..');
-  return `${await page.locator('h2').first().innerText()}: ${(await covers.innerText()).replace(/^Stop loss covers\s*/, '')}`;
+  return `${await page.locator('h2').first().innerText({ timeout: 3_000 })}: ${(await covers.innerText({ timeout: 3_000 })).replace(/^Stop loss covers\s*/, '')}`;
 }
 /** Opens the trade where its stop is told, and waits until that is the one the exchange has on its first record. */
 export async function showsStop(t, coin, stop) {
@@ -357,6 +361,11 @@ export async function showsStop(t, coin, stop) {
       .getByRole('button', { name: /^Trade history/ })
       .first()
       .tap();
+  else {
+    // Another list may stand in front of the positions, where an order waits.
+    const tab = t.page.getByRole('tab', { name: /^Positions/ }).first();
+    if (await kit.vis(tab)) await tab.click();
+  }
   let said;
   await until(`the ${t.size} shows the stop of the ${coin} trade`, async () => tellsStop(coin, stop, (said = await stopSaid(t, coin))));
   return said;
