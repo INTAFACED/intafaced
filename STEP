@@ -1,4 +1,6 @@
 const mm = await kit.metamask();
+await mm.ready?.();
 const p = mm.t.page;
-await mm.t.snap('22-mm-start');
-return { keys: Object.keys(mm), press: (await kit.pressable(p)).slice(0,1200) };
+await p.waitForTimeout(5000);
+await mm.t.snap('23-mm');
+return { url: p.url(), ready: String(mm.ready), press: (await kit.pressable(p)).slice(0,1200) };
