@@ -1,11 +1,8 @@
 const out={};
 const o=globalThis.old;
-await o.ask('what can leave'); await o.page.keyboard.press('Enter'); await o.draws(6);
-await o.page.getByRole('button',{name:'Stop now'}).click(); await o.draws(8);
-let s=await o.page.locator('body').innerText(); out.stopped=s.includes('you stopped new payments');
-await o.go('/home'); await o.go('/money'); await o.draws(8);
-await o.page.getByRole('tab',{name:'Move'}).click().catch(e=>out.e=e.message.slice(0,100)); await o.draws(3);
+await o.page.getByRole('tab',{name:'Withdraw'}).click(); await o.draws(4); await o.snap('l-older-withdraw');
+let s=await o.page.locator('body').innerText(); out.w=s.slice(s.indexOf('Add money\n'),s.indexOf('Add money\n')+700);
 out.radios=await o.page.getByRole('radio').allInnerTexts();
-out.tabs=await o.page.getByRole('tab').allInnerTexts();
-s=await o.page.locator('body').innerText(); out.move=s.slice(s.indexOf('\nMove\n'),s.indexOf('\nMove\n')+500);
+await o.ask('what can leave'); await o.page.keyboard.press('Enter'); await o.draws(6); await o.snap('l-older-leave');
+s=await o.page.locator('body').innerText(); out.leave=s.slice(s.indexOf('In one day'),s.indexOf('In one day')+200)+' … '+s.slice(-400);
 return out;
