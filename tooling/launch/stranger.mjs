@@ -192,10 +192,11 @@ export async function stranger({ note, fail, stay = false }) {
     const { sends, words } = await front.review(front.theTrade(page));
     if (!sends) throw new Error(`the review says: ${words}`);
     const press = () => front.send(front.theTrade(page));
-    if (stay === 'open') afterPress = await askedDuring(page, press, 5_000);
-    else await press();
+    // Heard beside the answer, which may leave the screen by itself.
+    const asked = stay === 'open' ? askedDuring(page, press, 5_000) : press().then(() => []);
     const { result, words: said } = await front.answer(front.theTrade(page));
     if (result !== 'accepted') throw new Error(said);
+    afterPress = await asked;
     await until(holds, 'long 0.01', 'the exchange holds');
   });
   if (stay) {
