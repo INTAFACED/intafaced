@@ -1,6 +1,4 @@
-await kit.clock('2027-01-08T00:05:00Z');
-await page.waitForTimeout(8000);
-await page.reload(); await page.waitForTimeout(6000);
-await t.go('/money'); await page.waitForTimeout(5000);
-await t.snap('friday-money');
-return (await page.evaluate(() => document.body.innerText)).split('Desk')[1]?.slice(0, 900) + '\n' + JSON.stringify(await kit.pressable(page)).slice(0, 700);
+const lines = (await page.evaluate(() => document.body.innerText)).split('\n').filter(l => /payday|ready|pay yourself|win|Friday|Move to/i.test(l));
+await page.getByRole('button', { name: /Pay yourself What/ }).click(); await page.waitForTimeout(3000);
+await t.snap('friday-payyourself');
+return lines.join(' | ') + '\n' + (await page.getByRole('dialog').innerText()).replace(/\n+/g, ' | ').slice(0, 900);
