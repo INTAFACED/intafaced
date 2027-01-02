@@ -1,6 +1,9 @@
 const out={};
-await t.go('/home'); await t.go('/money'); await t.draws(2);
-await page.getByText('Every week',{exact:true}).first().click();
-const boxes=page.locator('input:visible'); await boxes.nth(1).fill('7'); await boxes.nth(2).fill('trader_67070f9e8df2'); await boxes.nth(3).fill('weekly test'); await t.draws(6);
-const a=(await page.locator('body').innerText()); const j=a.indexOf('Pay\nAsk\nSplit'); out.form=a.slice(j,j+500);
+const f=globalThis.friend;
+await f.go('/home'); await f.go('/money'); await f.draws(6);
+for(let k=0;k<12;k++){ await f.page.mouse.move(800,500); await f.page.mouse.wheel(0,900); await f.draws(1); }
+await f.draws(5);
+let s=await f.page.locator('body').innerText(); out.has=s.includes('find me'); const i=s.indexOf('Between you'); out.s= i>=0? s.slice(i,i+300) : s.slice(-500);
+const b=f.page.getByText('Let others find me'); out.c=await b.count();
+if(out.c){await b.first().click(); await f.draws(5); s=await f.page.locator('body').innerText(); const j=s.indexOf('Between you'); out.after=s.slice(j,j+300);}
 return out;
