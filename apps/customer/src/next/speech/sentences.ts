@@ -108,8 +108,21 @@ export const SENTENCES = {
     'Your refund of {amount} wasn’t sent. You can start it again in a few minutes.':
       'Tu devolución de {amount} no se envió. En unos minutos podés empezarla de nuevo.',
     'Hold to send {amount}': 'Mantené apretado para enviar {amount}',
-    'You can refund this in a few minutes, once the payment is confirmed for good.':
-      'Vas a poder devolverlo en unos minutos, cuando el pago esté confirmado del todo.',
+    'Your refund of {amount} leaves by itself around {time}, once the payment is confirmed. Keep the app open.':
+      'Tu devolución de {amount} sale sola alrededor de las {time}, cuando el pago esté confirmado. Dejá la app abierta.',
+    'Your refund of {amount} leaves by itself in a few minutes, once the payment is confirmed. Keep the app open.':
+      'Tu devolución de {amount} sale sola en unos minutos, cuando el pago esté confirmado. Dejá la app abierta.',
+    'Your refund of {amount} is approved. You can send it around {time}, once the payment is confirmed.':
+      'Tu devolución de {amount} está aprobada. La podés enviar alrededor de las {time}, cuando el pago esté confirmado.',
+    'Your refund of {amount} is approved. You can send it in a few minutes, once the payment is confirmed.':
+      'Tu devolución de {amount} está aprobada. La podés enviar en unos minutos, cuando el pago esté confirmado.',
+    'Cancel the refund of {amount}': 'Cancelar la devolución de {amount}',
+    'Sending your refund of {amount}…': 'Enviando tu devolución de {amount}…',
+    'You get {amount} back. It leaves around {time}, once your payment is confirmed. Until then the seller can still cancel it.':
+      'Te devuelven {amount}. Salen alrededor de las {time}, cuando tu pago esté confirmado. Hasta entonces el vendedor todavía puede cancelarlo.',
+    'You get {amount} back. It leaves in a few minutes, once your payment is confirmed. Until then the seller can still cancel it.':
+      'Te devuelven {amount}. Salen en unos minutos, cuando tu pago esté confirmado. Hasta entonces el vendedor todavía puede cancelarlo.',
+    'You get {amount} back. The seller still has to send it.': 'Te devuelven {amount}. El vendedor todavía tiene que enviarlos.',
     'Checking…': 'Revisando…',
     'Keep holding until it is full': 'Seguí apretando hasta que se llene',
     'Not sent.': 'No se envió.',
@@ -129,10 +142,11 @@ export const SENTENCES = {
     '1 sale': '1 venta',
     '{n} sales': '{n} ventas',
     '{taken} taken, {returned} given back': '{taken} cobrados, {returned} devueltos',
-    '{n} more just paid': 'recién pagadas: {n}',
+    '{taken} taken, {returned} given back or on its way': '{taken} cobrados, {returned} devueltos o en camino de vuelta',
+    '{n} more received': 'recibidas: {n}',
     'Couldn’t check just now. A new sale can be missing here.': 'No pudimos revisar recién. Puede faltar una venta nueva.',
     '{amount} more came that isn’t a sale. Give it back.': 'Llegaron {amount} que no son de una venta. Devolvelos.',
-    'just paid': 'recién pagado',
+    'refund waits for the payment': 'la devolución espera el pago',
     'not confirmed yet': 'todavía sin confirmar',
     'going back': 'en camino de vuelta',
     'didn’t pay for a sale, give it back': 'no pagó una venta, devolvelo',
@@ -173,8 +187,8 @@ export const SENTENCES = {
     'Limit {limit} · Closes after this payment': 'Límite {limit} · Se cierra con este pago',
     'Your wallet: {balance}': 'Tu billetera: {balance}',
     '@{owner}’s card': 'Tarjeta de @{owner}',
-    '{left} left today': 'Quedan {left} hoy',
-    'More than the {left} left today. @{owner} is asked first.': 'Más que los {left} que quedan hoy. Antes se le pregunta a @{owner}.',
+    '{left} left': 'Quedan {left}',
+    'More than the {left} left. @{owner} is asked first.': 'Más que los {left} que quedan. Antes se le pregunta a @{owner}.',
     'Hold to ask for {amount}': 'Mantené apretado para pedir {amount}',
     'Waiting for @{owner}': 'Esperando a @{owner}',
     'Nothing is paid before they say yes. No answer within 5 minutes is a no.':
@@ -185,6 +199,7 @@ export const SENTENCES = {
     'This would take you over your daily card limit.': 'Con esta compra superarías el límite diario de tu tarjeta.',
     'Confirmed. Hold again to pay.': 'Confirmado. Volvé a mantener apretado para pagar.',
     'Your wallet card needs a second confirmation.': 'La tarjeta de tu billetera necesita una segunda confirmación.',
+    'This card needs a second confirmation.': 'Esta tarjeta necesita una segunda confirmación.',
     'Hold to pay {amount}': 'Mantené apretado para pagar {amount}',
     'This code has expired.': 'Este código venció.',
     'No response yet. Don’t pay another way. Hold again to check: your card pays only once.':
@@ -234,8 +249,15 @@ export const SENTENCES = {
     'Last 6 characters': 'Últimos 6 caracteres',
     'This is a large sum. Ask the seller to read you the last 6 characters of their address, in person or by phone.':
       'Es una suma grande. Pedile a quien vende que te lea los últimos 6 caracteres de su dirección, en persona o por teléfono.',
-    'Pay on this page. Dollars that you send to this address yourself don’t count for this sale.':
-      'Pagá en esta página. Los dólares que mandes por tu cuenta a esta dirección no cuentan para esta venta.',
+    'Pay on this page. If you sent dollars to this address yourself, show the seller: they can match it. Don’t pay twice.':
+      'Pagá en esta página. Si ya mandaste dólares a esta dirección por tu cuenta, mostráselo a quien vende: lo puede asociar. No pagues dos veces.',
+    'Sent without the link': 'Enviado sin el enlace',
+    'This came to your wallet by transfer. Check with your buyer before you count it.':
+      'Esto llegó a tu billetera por transferencia. Confirmalo con quien compra antes de contarlo.',
+    'It paid for this': 'Pagó esto',
+    'Refund it': 'Devolverlo',
+    'It goes back to the wallet it came from. If that was an exchange, it’s lost there: ask your buyer first.':
+      'Vuelve a la billetera desde la que llegó. Si era de un exchange, ahí se pierde: preguntale antes a quien compra.',
     'This link has lost the seller’s address. Open the whole link, or ask the seller to read you its last 6 characters.':
       'A este enlace le falta la dirección de quien vende. Abrí el enlace completo, o pedile que te lea los últimos 6 caracteres.',
     'Pays your wallet that ends in {six}.': 'Se paga a tu billetera que termina en {six}.',
@@ -341,6 +363,9 @@ export const SENTENCES = {
     'Payment link expired': 'El enlace de pago venció',
     'Ask the sender for a new one.': 'Pedile uno nuevo a quien te lo mandó.',
     'Payments are paused right now': 'Los pagos están en pausa ahora',
+    'This link is paused': 'Este enlace está en pausa',
+    'The seller takes no payments right now. Nothing is charged. This page resumes automatically.':
+      'Quien vende no está cobrando ahora. No se cobra nada. Esta página sigue sola.',
     'This link is out of date': 'Este enlace ya no sirve',
     'The seller is paid into another wallet now. Ask them for a new link.':
       'Quien vende ahora cobra en otra billetera. Pedile un enlace nuevo.',
@@ -450,6 +475,7 @@ export const SENTENCES = {
     'You can send now': 'Podés enviar ahora',
     '{amount} more is in Spending.': 'Hay {amount} más en Spending.',
     'From your wallet.': 'Desde tu billetera.',
+    'From {wallet}.': 'Desde {wallet}.',
     'Loading wallet balance': 'Cargando el saldo de tu billetera',
     'Wallet balance unavailable. We’ll keep checking.': 'Saldo de la billetera no disponible. Seguimos revisando.',
     'Daily limit': 'Límite diario',
@@ -512,6 +538,9 @@ export const SENTENCES = {
     'More from {when}: {amount}.': 'Más desde {when}: {amount}.',
     'Your available balance can’t be read right now.': 'No pudimos leer con cuánto podés pagar.',
     '{amount} in your wallet': '{amount} en tu billetera',
+    '{amount} in {wallet}': '{amount} en {wallet}',
+    '{wallet} asks twice the first time: to connect it, and to pay.':
+      '{wallet} pregunta dos veces la primera vez: para conectarla y para pagar.',
     '{amount} to pay with, {saved} of it earning in savings': '{amount} para pagar, de los cuales {saved} rinden en tus ahorros',
     'Bring {amount} from {place} first': 'Primero traé {amount} desde {place}',
     'See it on its way': 'Ver cómo viene',
@@ -561,6 +590,8 @@ export const SENTENCES = {
     'Open a new review': 'Abrir una revisión nueva',
     'Your wallet asks {n} times, once for each payment.': 'Tu billetera pregunta {n} veces, una por cada pago.',
     'Your wallet has {has}, and this needs {needs}.': 'En tu billetera hay {has}, y esto necesita {needs}.',
+    '{wallet} has {has}, and this needs {needs}.': 'En {wallet} hay {has}, y esto necesita {needs}.',
+    'In {wallet}': 'En {wallet}',
     'No response yet. It may be on its way, so check your payments before you send it again.':
       'Todavía no hay respuesta. Puede estar en camino: mirá tus pagos antes de enviarlo de nuevo.',
     '{amount} to {name} is already on its way.': '{amount} para {name} ya están en camino.',
@@ -626,6 +657,9 @@ export const SENTENCES = {
     'Nothing left so far': 'Hasta ahora no salió nada',
     'Hasn’t started yet': 'Todavía no empezó',
     'Not paid: your account was frozen': 'No pagado: tu cuenta estaba congelada',
+    'Not paid: the wallet was disconnected': 'No pagado: la billetera se desconectó',
+    'Nothing was sent, and this one never goes out. Until you leave it, its amount still counts in your limit. Leave it, then make a new payment.':
+      'No se envió nada, y este pago ya no sale. Hasta que lo dejes, su importe cuenta en tu límite. Dejalo y hacé un pago nuevo.',
     'Taken back': 'Recuperado',
     'Not collected yet': 'Todavía sin cobrar',
     'Being collected': 'Cobrándose',
@@ -837,6 +871,10 @@ export const SENTENCES = {
     'The whole bill is paid: {amount}': 'La cuenta está pagada completa: {amount}',
     'The whole bill was paid: {amount}. {back} of it went back.': 'La cuenta se pagó completa: {amount}. De eso se devolvieron {back}.',
     'Nobody can pay this code any more.': 'Ya nadie puede pagar este código.',
+    'Refunds for this sale: cash only.': 'Devoluciones de esta venta: solo en efectivo.',
+    'The last payment didn’t arrive. This code can be paid again.': 'El último pago no llegó. Este código se puede pagar de nuevo.',
+    'This payment was reversed after it arrived. Check your account before you hand anything over.':
+      'Este pago se revirtió después de llegar. Revisá tu cuenta antes de entregar algo.',
     'Can’t check this sale right now. It may have been paid: don’t charge again.':
       'Ahora no podemos revisar esta venta. Puede que ya esté pagada: no la cobres de nuevo.',
     'Back to the bill': 'Volver a la cuenta',
@@ -858,8 +896,11 @@ export const SENTENCES = {
     Cash: 'Efectivo',
     'Phone and card': 'Teléfono y tarjeta',
     '{what}, in dollars': '{what}, en dólares',
-    '{amount} on its way back. No response yet, so don’t give it back another way.':
-      '{amount} en camino de vuelta. Todavía no hay respuesta, así que no lo devuelvas de otra forma.',
+    '{amount} is on its way to the guest. Usually there within a minute.': '{amount} en camino a tu cliente. Suele llegar en un minuto.',
+    '{amount} is on its way to the guest and takes longer than usual. It arrives by itself, so don’t give it back another way.':
+      '{amount} en camino a tu cliente, pero tarda más de lo normal. Llega solo, así que no lo devuelvas de otra forma.',
+    'Giving back {amount}. No response yet, so don’t give it back another way.':
+      'Devolviendo {amount}. Todavía no hay respuesta, así que no lo devuelvas de otra forma.',
     'Give money back': 'Devolver dinero',
     'Give back': 'Devolver',
     'Only {amount} of this sale can still go back.': 'De esta venta solo se pueden devolver {amount} más.',
@@ -869,6 +910,25 @@ export const SENTENCES = {
     'Keep it': 'Mejor no',
     'This wasn’t given back. Nothing has moved.': 'Esto no se devolvió. No se movió nada.',
     'Given back': 'Devuelto',
+    'Ask the owner for a refund': 'Pedirle la devolución al dueño',
+    'Ask for {amount} back': 'Pedir que se devuelvan {amount}',
+    'Asking…': 'Pidiendo…',
+    'The owner was asked to give {amount} back. Nothing has gone back yet.':
+      'Le pedimos al dueño que devuelva {amount}. Todavía no se devolvió nada.',
+    'If the owner says yes, the refund leaves in a few minutes, once the payment is confirmed.':
+      'Si el dueño dice que sí, la devolución sale en unos minutos, cuando el pago esté confirmado.',
+    'The owner said yes. The refund leaves in a few minutes, once the payment is confirmed.':
+      'El dueño dijo que sí. La devolución sale en unos minutos, cuando el pago esté confirmado.',
+    'The owner said yes. The refund hasn’t left yet.': 'El dueño dijo que sí. La devolución todavía no salió.',
+    'The owner said no to giving {amount} back.': 'El dueño dijo que no a devolver {amount}.',
+    'The owner wasn’t asked. Nothing has moved.': 'No se le pidió al dueño. No se movió nada.',
+    'Not asked yet. Press again: the owner is asked once.': 'Todavía no se pidió. Apretá de nuevo: al dueño se le pide una sola vez.',
+    'The owner is giving money of this sale back already.': 'El dueño ya está devolviendo dinero de esta venta.',
+    'The owner has been asked already.': 'Al dueño ya se le pidió.',
+    '{who} asks to give {amount} back.': '{who} pide devolver {amount}.',
+    'Don’t give it back': 'No devolverlo',
+    'Your no isn’t saved yet. Press again.': 'Tu no todavía no se guardó. Apretá de nuevo.',
+    'refund asked for': 'devolución pedida',
     '{amount} that we wrote down as paid isn’t in your wallet any more. Receipt …{end}':
       '{amount} que anotamos como pagados ya no están en tu billetera. Comprobante …{end}',
     'Day {n}, closed': 'Día {n}, cerrado',
@@ -881,9 +941,9 @@ export const SENTENCES = {
       'Una devolución de {amount} todavía no terminó. Vas a poder cerrar el día cuando termine.',
     'A refund isn’t finished yet, so this day stays open.': 'Una devolución todavía no terminó, así que este día sigue abierto.',
     'Nothing has come in since.': 'Desde entonces no entró nada.',
-    '{amount} was just paid. It counts once it’s confirmed.': 'Acaban de pagar {amount}. Cuenta cuando se confirme.',
-    '{amount} was just paid and isn’t confirmed yet. If you close before it is, it goes into the next day.':
-      'Acaban de pagar {amount} y todavía no se confirmó. Si cerrás antes, va al día siguiente.',
+    '{amount} received. It counts once it’s confirmed.': 'Recibiste {amount}. Cuenta cuando se confirme.',
+    '{amount} received and not confirmed yet. If you close before it is, it goes into the next day.':
+      'Recibiste {amount} y todavía no se confirmó. Si cerrás antes, va al día siguiente.',
     'Every cent matches what came to your wallet.': 'Cada centavo coincide con lo que llegó a tu billetera.',
     'Closing…': 'Cerrando…',
     'Close the day': 'Cerrar el día',
@@ -1155,9 +1215,25 @@ export const REFUSED = {
     'This isn’t the address of a wallet. Nothing was sent.',
     'Esa no es la dirección de una billetera. No se envió nada.',
   ],
+  'personal_pay.other_wallet': [
+    'This is paid from a different wallet. Open that one, then review it again. Nothing was sent.',
+    'Esto se paga desde otra billetera. Abrí esa y revisalo de nuevo. No se envió nada.',
+  ],
+  'personal_pay.wallet_is_contract': [
+    'Pay can’t take the signature of a smart account. Nothing was sent. Open your INTAFACED wallet to pay.',
+    'Pay no acepta la firma de una cuenta inteligente. No se envió nada. Para pagar, abrí tu billetera de INTAFACED.',
+  ],
+  'personal_pay.other_account': [
+    'Another account here pays from this wallet. Nothing was sent. Open your INTAFACED wallet to pay.',
+    'Otra cuenta de acá paga con esta billetera. No se envió nada. Para pagar, abrí tu billetera de INTAFACED.',
+  ],
   'personal_pay.addresses_off': [
     'Only people can be paid here. Nothing was sent.',
     'Acá solo se le puede pagar a personas. No se envió nada.',
+  ],
+  'personal_pay.address_unknown': [
+    'That address isn’t from a partner we know. Nothing was sent.',
+    'Esa dirección no es de un socio que conozcamos. No se envió nada.',
   ],
   'personal_pay.amount_wrong': [
     'This amount can’t be paid this way. Nothing was sent.',
@@ -1253,8 +1329,12 @@ export const REFUSED = {
   ],
   'personal_pay.card_over': ['This card is over. It pays nothing any more.', 'Esta tarjeta ya terminó. No paga nada más.'],
   'personal_pay.card_asks': [
-    'This is more than the card pays today without asking. Ask its owner.',
-    'Esto es más de lo que la tarjeta paga hoy sin preguntar. Preguntale a su dueño.',
+    'This is more than the card pays now without asking. Ask its owner.',
+    'Esto es más de lo que la tarjeta paga ahora sin preguntar. Preguntale a su dueño.',
+  ],
+  'personal_pay.card_confirm': [
+    'This card needs your confirmation again. Nothing was sent.',
+    'Esta tarjeta necesita que confirmes otra vez. No se envió nada.',
   ],
   'personal_pay.card_cant': [
     'This card can’t pay this right now. Nothing was sent. Ask its owner.',
@@ -1432,6 +1512,7 @@ export const REFUSED = {
   'next.unread': ['Get paid can’t be reached right now.', 'No podemos conectarnos con los cobros ahora.'],
   'next.wallet_failed': ['Your wallet didn’t sign. Nothing was sent.', 'Tu billetera no firmó. No se envió nada.'],
   'next.wallet_rejected': ['Rejected in your wallet. Nothing was sent.', 'Lo rechazaste en tu billetera. No se envió nada.'],
+  'next.wallet_shut': ['Your wallet isn’t connected any more. Nothing was sent.', 'Tu billetera ya no está conectada. No se envió nada.'],
   'next.ward': [
     'Your limit, or a stop of your own, keeps this in your wallet. Nothing was sent.',
     'Tu límite, o un freno tuyo, deja esto en tu billetera. No se envió nada.',

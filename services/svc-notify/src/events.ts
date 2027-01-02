@@ -3,6 +3,7 @@ import {
   billExpired,
   billToNewPayee,
   otherShopNumber,
+  shopRefundAsked,
   moneyNotice,
   payDepositCreditPosted,
   coreOpsReconciliationAlertAccepted,
@@ -24,6 +25,7 @@ import {
   venueExitFailed,
   venueUrgentNotice,
   venueUnwatched,
+  venueWalkAwayBroken,
   venueLoanNear,
   venueLoanSold,
   venueOrderStays,
@@ -56,6 +58,10 @@ import type { Severity } from './store.js';
 const inDollars = (amount: string): string => {
   const cents = /\.\d$/.test(amount) ? `${amount}0` : amount.includes('.') ? amount : `${amount}.00`;
   return cents.replace(/\B(?=(\d{3})+\.)/g, ',');
+};
+const sinceWhen = (at: string) => {
+  const holdsFrom = at.slice(0, 16).replace('T', ' ');
+  return { holdsFrom, from: `${holdsFrom} (UTC)`, fromAt: at };
 };
 const VENUE_DEPOSIT_KIND = 'trade.venue.deposit';
 const VENUE_DEPOSIT_AMOUNT = /^(?!0+(?:\.0+)?$)\d+(?:\.\d+)?$/;
@@ -141,6 +147,10 @@ const FACTOR_CHANGED_TITLE_KEYS: Record<PayloadOf<'securityFactorChanged'>['chan
   recovery_codes_renewed: 'notify.identity.security.recovery_codes_renewed.title',
   passkey_added: 'notify.identity.security.passkey_added.title',
   passkey_removed: 'notify.identity.security.passkey_removed.title',
+  signin_method_added: 'notify.identity.security.signin_method_added.title',
+  signin_method_removed: 'notify.identity.security.signin_method_removed.title',
+  passkey_step_on: 'notify.identity.security.passkey_step_on.title',
+  passkey_step_off: 'notify.identity.security.passkey_step_off.title',
   password_changed: 'notify.identity.security.password_changed.title',
   new_device: 'notify.identity.security.new_device.title',
   api_key_revoked: 'notify.identity.security.api_key_revoked.title',
@@ -446,6 +456,25 @@ export async function subscribeNotificationEvents(
   );
 
   pendingAttachments.push(
+    attach(bus, 'shopRefundAsked', shopRefundAsked.subject, 'notify-shop-refund-asked', async (payload) => {
+      const { askId, userId, saleId, cashier, amount, dollars } = payload;
+      nakIfRetryable(
+        await notify.create({
+          userId,
+          kind: 'bank.shop.refund_asked',
+          titleKey: 'notify.bank.shop_refund_asked.title',
+          bodyKey: 'notify.bank.shop_refund_asked.body',
+          params: { cashier, amount, saleId, dollars: dollars ? 'yes' : 'no' },
+          href: `/my/${dollars ? 'till' : 'shop'}/${saleId}`,
+          severity: 'action',
+          sourceSubject: shopRefundAsked.subject,
+          sourceIdempotencyKey: askId,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
     attach(bus, 'billExpired', billExpired.subject, 'notify-bill-expired', async ({ billId, userId, scheduled }) => {
       nakIfRetryable(
         await notify.create({
@@ -465,7 +494,8 @@ export async function subscribeNotificationEvents(
 
   pendingAttachments.push(
     attach(bus, 'moneyNotice', moneyNotice.subject, 'notify-money-notice', async ({ noticeKey, userId, kind, amount, holdsFrom }) => {
-      const guards = kind === 'higher_limit' || kind === 'payments_on';
+      const sells = kind === 'paid_into_asked' || kind === 'paid_into_counts' || kind === 'links_paused';
+      const guards = sells || kind === 'higher_limit' || kind === 'payments_on';
       const named = guards ? `money.guard.${kind}` : `money.${kind}`;
       nakIfRetryable(
         await notify.create({
@@ -475,9 +505,11 @@ export async function subscribeNotificationEvents(
           bodyKey: kind === 'higher_limit' && amount === null ? 'notify.money.guard.no_limit.body' : `notify.${named}.body`,
           params: {
             ...(amount === null ? {} : { amount: inDollars(amount) }),
-            ...(holdsFrom === null ? {} : { holdsFrom: holdsFrom.slice(0, 16).replace('T', ' ') }),
+            // `from` is how the words name that time, and `fromAt` the time itself: a device and the app put their own there.
+            ...(holdsFrom === null ? {} : sinceWhen(holdsFrom)),
           },
-          href: guards ? '/my/limits' : kind === 'card_asks' ? '/my/card' : '/money/activity',
+          // The page where one press stops it.
+          href: sells ? '/my/get-paid/into' : guards ? '/my/limits' : kind === 'card_asks' ? '/my/card' : '/money/activity',
           severity: guards || kind === 'card_asks' ? 'action' : 'info',
           sourceSubject: moneyNotice.subject,
           sourceIdempotencyKey: noticeKey,
@@ -695,6 +727,7 @@ export async function subscribeNotificationEvents(
           venueExitFailed,
           venueUrgentNotice,
           venueUnwatched,
+          venueWalkAwayBroken,
           venueLoanNear,
           venueLoanSold,
           venueOrderStays,
@@ -932,6 +965,36 @@ export async function subscribeNotificationEvents(
           href: payload.loan ? LOAN_PAGE : '/trade/futures',
           severity: 'action',
           sourceSubject: venueUnwatched.subject,
+          sourceIdempotencyKey: payload.noticeKey,
+          outOfApp: true,
+          askedChannels: ['push'],
+          onlyAsked: true,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'venueWalkAwayBroken', venueWalkAwayBroken.subject, 'notify-venue-walk-away', async (payload) => {
+      const { what, symbol, coin, side, coins, coveredShare, more, leftAt } = payload;
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.urgent.walk_away',
+          titleKey: `notify.trade.urgent.walk_away.${what}.title${coveredShare === null ? '' : '_part'}`,
+          bodyKey: `notify.trade.urgent.walk_away.${what}.body${coveredShare === null ? '' : '_part'}`,
+          params: {
+            symbol,
+            coin,
+            side,
+            coins: coins.join(', '),
+            leftAt,
+            ...(coveredShare === null ? {} : { coveredShare }),
+            ...(more === null ? {} : { cost: more }),
+          },
+          href: what !== 'larger' && what !== 'several' ? `/trade/futures?symbol=${encodeURIComponent(symbol)}&stop=1` : '/trade/futures',
+          severity: 'action',
+          sourceSubject: venueWalkAwayBroken.subject,
           sourceIdempotencyKey: payload.noticeKey,
           outOfApp: true,
           askedChannels: ['push'],

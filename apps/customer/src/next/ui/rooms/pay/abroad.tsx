@@ -3,7 +3,6 @@ import { useCallback, useContext, useRef, useState, type JSX, type ReactNode } f
 import { saysOf, WAYS, type SpendState } from '@intafaced/money-contract/ways';
 import type { AbroadPrice, AbroadShop } from '@intafaced/personal-pay-contract';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
-import { otherOpen } from '../../../base/brought.ts';
 import { nearest, usd } from '../../../base/cents.ts';
 import { add, cmp, isZero, places, sub } from '../../../base/dec.ts';
 import { money } from '../../../base/format.ts';
@@ -22,8 +21,9 @@ import { Code } from '../till/ticket.tsx';
 import { Bring, useTopUp } from './bring.tsx';
 import { localAmount } from './local-amount.ts';
 import { PASSES } from './passes-in.ts';
+import { ASKED, useAsking, WalletAsking, WalletCut } from '../../pay/wallet-asks.tsx';
 import type { HoldOf } from './shop-pay.tsx';
-import { BACK_TO_WALLET, bringFor, FromBoth, limitNo, partsOf, savingsFirst, shortOf, shortSays, thenSays } from './pay-from.tsx';
+import { BACK_TO_WALLET, bringFor, FromBoth, fromSays, limitNo, partsOf, savingsFirst, shortOf, shortSays, thenSays } from './pay-from.tsx';
 import { Top } from './shop-top.tsx';
 import { codeSays } from './state.ts';
 
@@ -143,6 +143,7 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
     { leave } = useContext(HouseIs),
     plug = usePlug(),
     frozen = useFreeze(plug),
+    asks = useAsking(),
     began = useRef(false),
     wallet = useLive(plug.pay?.now ?? NOT_YET),
     now = known(wallet) ?? undefined,
@@ -168,15 +169,9 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
     most = WAYS[wayIn(currency)].most,
     over = !!price && cmp(price.amount, most) > 0,
     limit = price && limitNo(now, price.amount),
-    stops = frozen
-      ? FROZEN
-      : now?.halted
-        ? HALTED
-        : now?.stopped
-          ? 'You stopped payments, so nothing goes out.'
-          : now?.brought
-            ? otherOpen(now.brought)
-            : null,
+    stops = frozen ? FROZEN : now?.halted ? HALTED : now?.stopped ? 'You stopped payments, so nothing goes out.' : (now?.cant ?? null),
+    // Said with both ways on, where the button that pays would stand.
+    cut = now?.shut && stops === now.cant ? stops : null,
     ready = !!price && !busy && frozen === false && !stops && !over && !limit && has !== undefined && has !== null && !lacks,
     brings = bringFor(now, lacks),
     isShort = !!lacks && !stops && !over && !limit,
@@ -230,14 +225,14 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
           {both ? (
             <FromBoth of={both} />
           ) : (
-            <Row name="From your wallet">{price && !lacks ? afterSays(has, price.amount).words : canUse(has)}</Row>
+            <Row name={fromSays(now)}>{price && !lacks ? afterSays(has, price.amount).words : canUse(has)}</Row>
           )}
         </dl>
       ) : null}
       {both && thenSays(now ?? undefined, both) ? <p className="rk-note">{thenSays(now ?? undefined, both)}</p> : null}
       {both ? <p className="rk-note">{BACK_TO_WALLET}</p> : null}
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
-      {stops ? <p className="rk-warn">{stops}</p> : null}
+      {stops && stops !== cut ? <p className="rk-warn">{stops}</p> : null}
       {over ? <p className="rk-warn">One payment to a shop can be {dollars(most)} at most.</p> : null}
       {limit && !stops ? <p className="rk-warn">{limit}</p> : null}
       {bad ? (
@@ -261,8 +256,17 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
             Add money
           </button>
         </>
+      ) : cut ? (
+        <WalletCut words={cut} />
       ) : (
-        hold({ off: !ready, go: pay, words: busy ? 'Paying…' : price ? `Hold to pay ${dollars(price.amount)}` : 'Hold to pay' })
+        <>
+          <WalletAsking />
+          {hold({
+            off: !ready,
+            go: pay,
+            words: busy ? (asks ? ASKED : 'Paying…') : price ? `Hold to pay ${dollars(price.amount)}` : 'Hold to pay',
+          })}
+        </>
       )}
     </>
   );
@@ -318,6 +322,9 @@ export const STATE: Readonly<Record<SpendState, string>> = {
   missed: 'Not paid',
   unclear: 'Checking',
 };
+/** The same of one payment. Dollars that went straight to the partner can have an end before they are back. */
+export const stateOf = ({ state, straight }: Pick<AbroadPaid, 'state' | 'straight'>): string =>
+  straight && straight.dollars !== 'there' ? (straight.dollars === 'kept' ? 'Not paid' : 'On its way back') : STATE[state];
 /** What came back of a paid one. */
 export const cameBack = ({ amount, refunded, backs }: AbroadPaid): { readonly of: Dec; readonly all: boolean } => {
   const of = add(refunded, ...(backs ?? []).map((one) => one.amount));
@@ -402,7 +409,7 @@ export function AbroadLately({ abroad, to }: { abroad: AbroadPart; to: (where: s
           <Letter of={one.shop} />
           <span>
             <b>{`${one.shop} · ${one.total}`}</b>
-            <small>{one.state === 'paid' ? `${dayDate(one.at)}, ${clockTime(one.at)}` : STATE[one.state]}</small>
+            <small>{one.state === 'paid' ? `${dayDate(one.at)}, ${clockTime(one.at)}` : stateOf(one)}</small>
           </span>
           <Sign of="go" />
         </button>

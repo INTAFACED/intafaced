@@ -23,13 +23,15 @@ export interface SpendNow {
   /** Dollars in the wallet that no payment by name can take, because they are another coin or lie on another network. No part of `now`. Left out: none are. */
   readonly elsewhere?: Dec;
   /**
-   * The open wallet is one they brought, by its `name`, and Pay uses the one we made. So nothing of either is in `now`. `amount`: the dollars in the open one. Null:
+   * The open wallet is one they brought, by its `name`. `pays`: it pays by itself, so it is the wallet in `now` and `parts`. Left out: it can't, and nothing of
+   * it or of the one we made is in `now`. `amount`: the dollars in the open one. Null:
    * they couldn't be read. `ours`: what the one we made could pay, once it is the open one. `move`: what of `amount` can go into Spending.
    * `home`: what of it can be sent to the one we made, by the way to any address, and where that is. Left out: none, or nobody can tell.
    */
   readonly brought?: {
     readonly name: string;
     readonly amount: Dec | null;
+    readonly pays?: true;
     readonly ours?: Dec;
     readonly move?: Dec;
     readonly home?: { readonly to: string; readonly amount: Dec };
@@ -38,6 +40,11 @@ export interface SpendNow {
   readonly bills: { readonly amount: Dec; readonly many: number; readonly name: string; readonly due: number } | null;
   /** Null: that one couldn't be read. It is no zero, and `now` is without it. */
   readonly parts: readonly { readonly pocket: Pocket; readonly amount: Dec | null }[];
+  /**
+   * The same places in the cents that come to `now`, for the words that stand under it. What one place can pay alone says `parts`, which is never more than lies
+   * there. Left out: `parts` come to `now` themselves.
+   */
+  readonly split?: SpendNow['parts'];
   /**
    * The same dollars in the cents that Home writes for each place, which come to its total. Only for the words on what there is: what can go is never more than
    * `now`. Left out: Home writes the same, or more lies in a place than is counted here.

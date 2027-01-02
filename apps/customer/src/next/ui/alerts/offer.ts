@@ -19,7 +19,7 @@ export function canOf(told: Telling | null, moment: Moment, host: PushHost = bro
   if (!push || push.state === 'off') return 'cant';
   if (push.state === 'on' && push.here) {
     // No switch for a kind holds these back.
-    if (moment === 'protected') return 'here';
+    if (moment === 'protected' || moment === 'leave') return 'here';
     const kind = told.about.find((one) => one.id === kindOf(moment));
     return kind?.can.includes('push') && !kind.on.includes('push') ? 'quiet' : 'here';
   }
@@ -87,6 +87,7 @@ export function askOf(moment: Moment, { name }: Device, inside = false, too = fa
     trade: 'when your stop closes the trade or it gets into danger',
     wait: 'about your order',
     danger: 'if this trade gets into danger',
+    leave: 'if your trades are no longer covered',
   }[moment];
   return `${ask} ${of}, also with the app closed?`;
 }

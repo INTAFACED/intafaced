@@ -15,6 +15,7 @@ export default {
     'cashiers',
     'cash register',
     'close the day',
+    'refund',
   ],
   for: 'Take dollars or cash, alone or with cashiers, and close the day.',
   rooms: ['my/till'],
@@ -47,6 +48,7 @@ export default {
     'apps/customer/src/next/ui/rooms/shop/money.tsx',
     'crates/svc-bank/src/automations/bank/dollars.rs',
     'services/svc-get-paid/src/counter.ts',
+    'services/svc-get-paid/src/backs.ts#createBack',
     'apps/customer/src/next/ui/rooms/pay/flowing.tsx#Flowing',
     'apps/customer/src/next/ui/pay/form.ts#paidFor',
   ],
@@ -62,5 +64,6 @@ export default {
     'apps/mobile/tap/talk/src/test/kotlin/app/intafaced/tap/TalkTest.kt',
     'services/svc-get-paid/test/till.test.ts',
     'services/svc-get-paid/test/undone.test.ts',
+    'services/svc-get-paid/test/refund-at-once.test.ts',
   ],
 } satisfies Feature;

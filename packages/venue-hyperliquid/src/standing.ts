@@ -10,8 +10,11 @@ import type { TradesStreamWatcher } from './market-stream.js';
  * Two readings of their positions and money that say the same prove it too, for the time between them: every trade changes one or the other, by
  * its fee if by nothing else. Such a reading weighs 2, a list of orders or trades 20 and more.
  *
- * What no trade tells of (money that came in, an order placed on Hyperliquid's own page) is found by reading again every so often: soon while
- * the minute has room, later when it has not. A read that finds something else makes every other answer about that account old at once.
+ * No trade tells of an order that is placed or taken back on Hyperliquid's own page. So a list of orders is never said to be newer than when it was
+ * read, only a page gets one again, and not for long. Everybody else, whoever watches over a stop above all, has it read.
+ *
+ * What else no trade tells of (money that came in) is found by reading again every so often: soon while the minute has room, later when it has
+ * not. A read that finds something else makes every other answer about that account old at once.
  */
 
 /** What the live connection has to offer for this. */
@@ -31,6 +34,8 @@ const LEFT_MS = 120_000;
 const LIGHT_AGAIN_MS = [15_000, 150_000] as const;
 /** Lists, which weigh 20 and more. */
 const LIST_AGAIN_MS = [60_000, 1_200_000] as const;
+/** Orders, for a page. */
+const ORDERS_AGAIN_MS = [60_000, 300_000] as const;
 /** From this share of the minute on it gets later, and at the other it is as late as it gets. */
 const ROOM = [0.3, 0.8] as const;
 
@@ -42,6 +47,8 @@ const hourOf = (ms: number): number => Math.floor(ms / HOUR_MS) * HOUR_MS;
 /** Positions and money. */
 export const MONEY_READS: ReadonlySet<string> = new Set(['clearinghouseState', 'spotClearinghouseState']);
 const ORDERS = 'frontendOpenOrders';
+/** What somebody ordered. It changes without any trade, and then nothing but a reading or a push tells of it. */
+export const ORDER_LISTS: ReadonlySet<string> = new Set([ORDERS, 'openOrders', 'historicalOrders', 'twapHistory']);
 const STATE = 'clearinghouseState';
 /** Answers that only a trade, an order or money that moves can change. */
 const STANDS = new Set([
@@ -58,6 +65,8 @@ const STANDS = new Set([
 interface Answer {
   readonly type: string;
   readonly askedMs: number;
+  /** Something that happened up to this moment is in it. An answer that was asked for can come from a server that is behind. */
+  readonly knowsMs: number;
 }
 /** One list of markets of an account: the main one or a perp DEX. */
 interface Known {
@@ -67,6 +76,7 @@ interface Known {
   /** The positions alone, or null where there are none. */
   readonly held: string | null;
   readonly askedMs: number;
+  readonly knowsMs: number;
   /** When the first of the readings was asked for that all said the same, up to this one. */
   readonly sameSinceMs: number;
 }
@@ -105,24 +115,27 @@ export class StandingAnswers {
     readonly type: string;
     readonly text: string;
     readonly askedMs: number;
+    /** It came by itself, over the connection that tells of every change in the order they happened. */
+    readonly isPushed?: boolean;
   }): void {
-    const { key, user, type, text, askedMs } = read;
+    const { key, user, type, text, askedMs, isPushed = false } = read;
+    const knowsMs = isPushed ? askedMs + SETTLE_MS : askedMs;
     if (!STANDS.has(type)) return;
     const person = this.person(user);
     const last = person.answers.get(key);
     if (last !== undefined && last.askedMs > askedMs) return;
-    person.answers.set(key, { type, askedMs });
+    person.answers.set(key, { type, askedMs, knowsMs });
     const said = type === ORDERS || MONEY_READS.has(type) ? saidBy(type, text) : undefined;
     if (said === undefined) return;
     const at = `${type}:${listOf(key)}`;
     const before = person.known.get(at);
     if (said === null) return void person.known.delete(at);
-    const counts = before !== undefined && before.askedMs >= person.movedMs;
+    const counts = before !== undefined && before.knowsMs >= person.movedMs;
     const isSame = counts && before.figures === said.figures;
     // Funding changes the cash and nothing else, so over a full hour another sum proves nothing, one way or the other.
     const isPaid =
       counts && !isSame && said.held !== null && before.held === said.held && hourOf(before.askedMs - PAID_MS) < hourOf(askedMs);
-    person.known.set(at, { ...said, askedMs, sameSinceMs: isSame ? before.sameSinceMs : askedMs });
+    person.known.set(at, { ...said, askedMs, knowsMs, sameSinceMs: isSame ? before.sameSinceMs : askedMs });
     for (const coin of said.coins) this.follow(coin);
     if (counts && !isSame && !isPaid) person.movedMs = askedMs;
   }
@@ -134,8 +147,8 @@ export class StandingAnswers {
   }
 
   /**
-   * Until when this kept answer is known to be true. Null where it has to be asked for again. What a position is worth moves with every price:
-   * of an account that holds something, only what it holds is true that long, and `reprice.ts` works out the rest.
+   * Until when this kept answer is known to be true: of orders, when they were read. Null where it has to be asked for again. What a position is
+   * worth moves with every price: of an account that holds something, only what it holds is true that long, and `reprice.ts` works out the rest.
    */
   trueUntil(key: string, user: string, { isAsked = true }: { readonly isAsked?: boolean } = {}): number | null {
     const person = this.people.get(user);
@@ -143,11 +156,11 @@ export class StandingAnswers {
     if (person === undefined || answer === undefined) return null;
     const now = this.now();
     if (isAsked) person.usedMs = now;
-    if (answer.askedMs < person.movedMs || now - answer.askedMs >= this.againMs(answer.type)) return null;
+    if (answer.knowsMs < person.movedMs || now - answer.askedMs >= this.againMs(answer.type)) return null;
     let untilMs = now;
     for (const list of this.of.lists) {
       const [state, orders] = [person.known.get(`${STATE}:${list}`), person.known.get(`${ORDERS}:${list}`)];
-      if (state === undefined || orders === undefined || Math.min(state.askedMs, orders.askedMs) < person.movedMs) return null;
+      if (state === undefined || orders === undefined || Math.min(state.knowsMs, orders.knowsMs) < person.movedMs) return null;
       // Somebody who holds something pays or gets funding at every full hour.
       if (MONEY_READS.has(answer.type) && state.coins.length > 0 && answer.askedMs < hourOf(now) + PAID_MS) return null;
       const provenMs = state.sameSinceMs <= answer.askedMs ? Math.max(answer.askedMs, state.askedMs) : answer.askedMs;
@@ -158,7 +171,7 @@ export class StandingAnswers {
         untilMs = Math.min(untilMs, heardMs);
       }
     }
-    return Math.max(untilMs, answer.askedMs);
+    return ORDER_LISTS.has(answer.type) ? answer.askedMs : Math.max(untilMs, answer.askedMs);
   }
 
   /** People who left and markets that nobody needs. */
@@ -192,7 +205,7 @@ export class StandingAnswers {
   }
 
   private againMs(type: string): number {
-    const [soon, late] = MONEY_READS.has(type) ? LIGHT_AGAIN_MS : LIST_AGAIN_MS;
+    const [soon, late] = MONEY_READS.has(type) ? LIGHT_AGAIN_MS : ORDER_LISTS.has(type) ? ORDERS_AGAIN_MS : LIST_AGAIN_MS;
     const full = Math.min(1, Math.max(0, (this.of.spent() - ROOM[0]) / (ROOM[1] - ROOM[0])));
     return soon + (late - soon) * full;
   }

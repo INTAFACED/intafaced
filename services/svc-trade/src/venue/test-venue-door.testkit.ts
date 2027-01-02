@@ -79,6 +79,8 @@ export class TestVenueDoor {
   readonly guards = new ActionGuards({ seed: 'TEST seed for account addresses', openings: new InMemoryPositionOpenings() });
   private readonly signedHere = new SignedHere();
   wire: Wire = 'through';
+  /** False: the exchange took what was sent and, asked for an order by its name, knows none yet. */
+  shows = true;
   sends = 0;
   clock = START;
 
@@ -143,8 +145,8 @@ export class TestVenueDoor {
     });
   }
 
-  async connect(): Promise<UserVenue> {
-    const venue = await HttpUserVenue.connect({ baseUrl: this.url, timeoutMs: 5000 });
+  async connect(onRead?: (path: string) => void): Promise<UserVenue> {
+    const venue = await HttpUserVenue.connect({ baseUrl: this.url, timeoutMs: 5000, ...(onRead ? { onRead } : {}) });
     return new Proxy(venue, {
       get: (target, prop) => {
         if (prop === 'submit')
@@ -161,6 +163,8 @@ export class TestVenueDoor {
             const answered = await target.submit(prepared, signature);
             return this.wire === 'answer lost' ? lost : answered;
           };
+        if (prop === 'orderByClientId' && !this.shows)
+          return async () => ({ venueId: target.venue.id, value: null, asOf: new Date(this.clock) });
         const value: unknown = Reflect.get(target, prop);
         return typeof value === 'function' ? value.bind(target) : value;
       },

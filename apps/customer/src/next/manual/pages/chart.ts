@@ -13,17 +13,35 @@ export default {
     'custom indicator',
     'pine script',
     'formula',
+    'big dates',
+    'economic calendar',
     'drawing tools',
     'fibonacci',
     'trend line',
+    'tradingview',
+    'open in tradingview',
   ],
-  about: ['Chart', 'Drawing on the chart', 'An indicator of your own'],
+  about: ['Chart', 'Big dates', 'Drawing on the chart', 'An indicator of your own'],
   opens:
     'The chart shows the price with whatever you put on it: indicators and drawings. You can also write an indicator of your own in one line.',
   parts: [
     {
       title: 'Chart on the phone',
       has: ['Turn the phone. The pencil draws as on the Desk. Drag a stop loss, take profit or order by its price. Release to review.'],
+    },
+    {
+      title: 'Open in TradingView',
+      has: [
+        'Right-click the chart, or open **Indicators** on the phone’s chart. It opens the same market in a new tab, where your own drawings and scripts are. A market TradingView doesn’t show has no such link.',
+      ],
+    },
+    {
+      title: 'Big dates on the time axis',
+      has: [
+        'A small diamond marks when something is published that moves whole markets: a rate decision of the Fed or the ECB, US inflation, US jobs, and for oil the weekly US inventories. Press it for the time on your clock and the publisher’s own page.',
+        'What comes within a day stands at the end of the axis, and on the phone under the chart.',
+        'The dates are the publishers’ own. One that was moved says so, and so does one that we couldn’t confirm. Forecasts and company results aren’t here.',
+      ],
     },
     {
       title: 'Drawing',
@@ -33,6 +51,13 @@ export default {
           facts: [
             ['Snapping', `an end goes to the open, high, low or close it is almost on. Hold ${MOD_WORDS} for none.`],
             ['Shift', 'keeps a line level, upright or at 45°.'],
+            ['A picked drawing', 'has a bar with its colour, line style, width, copy, hide, lock and remove.'],
+            [
+              'Everything drawn here',
+              'is listed under **Draw**, the newest first. Press one to go to it. Hide all, lock all and remove all stand above the list, and Undo takes back each of them.',
+            ],
+            ['Pitchfork', 'three presses: where the move began, then the high and the low after it, in either order.'],
+            ['Brush', 'press, draw and let go. It snaps to nothing.'],
             ['Fib extension', 'three presses: where the move began, where it ended, and where the pullback ended.'],
           ],
         },

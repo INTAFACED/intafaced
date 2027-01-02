@@ -6,6 +6,7 @@ import type { LabDraft, LabIdea, LabNo, LabNumber, LabResult, LabRow, LabSetting
 import { asNamed } from '../../base/as-named.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
 import { Face } from '../columns/kit.tsx';
+import { useNumber } from '../columns/number.ts';
 import { known } from '../columns/trail.ts';
 import type { Lab } from './state.ts';
 import {
@@ -178,7 +179,8 @@ export function Amount({
   enter?: () => void;
   wrong?: boolean;
 }): JSX.Element {
-  const id = useId();
+  const id = useId(),
+    typed = useNumber(value, set, { signed: true });
   return (
     <span className={`lab-amount ${wrong ? ' wrong' : ''}`}>
       <label htmlFor={id}>{name}</label>
@@ -187,12 +189,13 @@ export function Amount({
         id={id}
         inputMode="decimal"
         autoComplete="off"
-        value={value}
+        value={typed.value}
         aria-invalid={wrong}
         aria-describedby={about}
-        style={{ width: `${Math.max(2, value.length) + 0.6}ch` }}
-        // In dollars and candles a comma parts the thousands, in a percent it is somebody's decimal point.
-        onChange={(e) => set(e.target.value.replace(/,/g, unit === '%' ? '.' : '').replace(/[^\d.-]/g, ''))}
+        style={{ width: `${Math.max(2, typed.value.length) + 0.6}ch` }}
+        // In a percent a comma is always somebody's decimal point: none goes into the thousands.
+        onChange={unit === '%' ? (e) => set(e.target.value.replace(/,/g, '.').replace(/[^\d.-]/g, '')) : typed.onChange}
+        onBlur={typed.left}
         onKeyDown={(e) => {
           if (e.key === 'Enter') enter?.();
         }}

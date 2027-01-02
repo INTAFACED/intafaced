@@ -132,6 +132,13 @@ describe('what a freeze leaves', () => {
     expect(runs[2]!.more).toMatch(/can’t tell right now/);
     // Before the press nothing of it is promised: a freeze hasn't dropped anything yet.
     expect(leftOf({ underWay }, false).runs[0]!.more).toBe('You signed it. It may already be sent.');
+    // Nobody here holds dollars that went straight to a partner, so nobody says that they come back by themselves.
+    const straight = (dollars: 'there' | 'returning' | 'kept', backBy: number | null = null) =>
+      leftOf({ underWay: known([{ ...one('d1', 'held'), straight: { dollars, backBy } }]) }, false).runs[0]!.more;
+    expect(straight('there')).toBe('Sent straight to the partner that pays the shop. It hasn’t said yet whether the shop was paid.');
+    expect(straight('returning')).toBe('Not paid. The partner is sending it back to your wallet.');
+    expect(straight('returning', 1_800_000_000_000)).toMatch(/back to your wallet, by .* at the latest\.$/);
+    expect(straight('kept')).toBe('Not paid. The shop’s money is with the partner in your name.');
     expect(leftOf({ underWay: { is: 'unknown', why: '' } }, true).unread).toEqual(['your payments from your wallet']);
   });
   // Catches: somebody who freezes everything and believes that nothing costs them anything any more.
@@ -299,13 +306,17 @@ describe('what a freeze leaves', () => {
   });
   // Catches: a stop that still sells in a frozen account and that nobody hears of, or one said without its coin, its price or the way to end it.
   it('says which stop on a coin goes on, why, and that it can be taken away', () => {
-    const standing = known({ stops: [], orders: [], keeps: [{ id: 'k', coin: 'BTC', size: '0.01', price: '60000' }], unread: false });
+    const kept = { id: 'k', market: 'BTC-USDC', coin: 'BTC', size: '0.01', price: '60000' };
+    const standing = known({ stops: [], orders: [], keeps: [kept], unread: false });
     const [frozen, before] = [true, false].map((is) => leftOf({ standing }, is));
     expect([names(frozen!), names(before!)]).toEqual(Array(2).fill({ runs: ['Your stop loss on BTC at 60,000'], decide: [], waits: [] }));
     expect(frozen!.runs[0]!.more).toBe(
       'Still active, because you set it more than a day before the freeze. At that price it sells up to 0.01 BTC into dollars in your own trading account, and nothing else. You can cancel it at any time.',
     );
     expect(before!.runs[0]!.more).toMatch(/^Still active\. At that price/);
+    // Catches: a press on that line that leads somewhere it can't be ended (the nightly walk, 2 Jan 2027)
+    const ends = { k: 'sure', draft: { do: 'protect', market: 'BTC-USDC', stop: 'none', target: 'keep' } };
+    expect([frozen!.runs[0]!.page, before!.runs[0]!.page]).toEqual([ends, ends]);
   });
   // Catches: an order that is out and can trade for days, said without its coin, its price or its end, and one that is held said as if it could trade.
   it('names an order from their own wallet that is out, says until when, and never says that one is safe with us', () => {

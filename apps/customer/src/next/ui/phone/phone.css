@@ -328,6 +328,11 @@ body {
 .ph .sh {
   box-shadow: 0 14px 40px -6px rgba(0, 0, 0, 0.62);
 }
+.ph .in-replay {
+  margin-inline-end: 6px;
+  font-style: normal;
+  color: var(--down);
+}
 
 /* ---- the first lines */
 .ph .top {
@@ -1051,6 +1056,15 @@ body {
   column-gap: 7px;
   & em {
     margin-left: 0;
+  }
+}
+/* "@trader_0123456789ab received $9.10": the amount stands behind a name of any length, so the line goes on under it. */
+.ph .moved .thin {
+  padding-block: 4px;
+  & .ln b {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
   }
 }
 .ph .coins .thin .lb b {
@@ -2003,7 +2017,7 @@ body {
     text-wrap: balance;
   }
   /* Beside a sentence about the whole account only a short press has room. A longer one stands under it. */
-  & .ans-top:has(+ .ap) {
+  & .ans-top:has(+ .ap, + .a-words + .ap) {
     flex-wrap: wrap;
     padding-bottom: 4px;
     & > b {
@@ -2600,29 +2614,23 @@ body {
   right: 52px;
   top: 17px;
 }
-/* Where that button is, the first line of a page ends before it, and the figure at its end stands whole in a line below (#23030). */
-[data-feedback] .ph .sh {
-  --told: 136px;
-  & .c-head,
-  & .deal > header {
-    flex-wrap: wrap;
-    row-gap: 2px;
-    padding-right: var(--told);
+/* Where that button is, it and the cross have a row of their own in every sheet, and the page begins under it: whatever a page starts
+   with, nothing of it can lie under them (#23030, #23187). */
+:where([data-feedback]) .ph .sh {
+  --told: 158px;
+  --beside-x: var(--pad);
+  & .sh-head {
+    height: 54px;
   }
-  /* That line lies under the button and the cross, so it has the whole width. */
-  & .c-price,
-  & .deal > header > .figure {
-    flex: 1 0 calc(100% + var(--told) - var(--pad));
-    margin-right: calc(var(--pad) - var(--told));
-    box-sizing: border-box;
-    padding-inline-start: 43px;
-    display: flex;
-    flex-direction: row;
-    align-items: baseline;
-    gap: 8px;
-  }
+  /* A page that is pushed up writes its name into that row, and ends before the button. */
   & .sh-slim {
     padding-right: var(--told);
+  }
+  /* On a narrow phone the name of the market needs the room of its sign. */
+  @media (max-width: 380px) {
+    & .sh-slim > :first-child:not(b) {
+      display: none;
+    }
   }
   /* The name of the market, its price and its change don't fit beside the button in one line. */
   & .sh-slim:has(> span) {
@@ -2704,7 +2712,7 @@ body {
     align-items: center;
     gap: 11px;
     min-height: 48px;
-    padding: 2px 58px 8px var(--pad);
+    padding: 2px var(--beside-x, 58px) 8px var(--pad);
   }
   & header .face,
   & header .coin:is(img, i, span) {
@@ -3023,6 +3031,22 @@ body {
     flex: none;
     appearance: auto;
   }
+  & .check.goes {
+    align-items: center;
+    padding-block: 4px;
+    font-size: 13px;
+    &[data-off] span {
+      color: var(--w3);
+      text-decoration: line-through;
+    }
+  }
+  & .goes-after {
+    padding: 4px var(--pad) 8px;
+    font-size: 13px;
+    &.warn {
+      color: var(--warn);
+    }
+  }
   & .madeof {
     min-height: 34px;
   }
@@ -3128,7 +3152,7 @@ body {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 2px 58px 8px var(--pad);
+  padding: 2px var(--beside-x, 58px) 8px var(--pad);
   white-space: nowrap;
   & .c-face .coin:is(img, i, span),
   & .c-face .face {
@@ -4525,7 +4549,7 @@ body {
     display: flex;
     align-items: center;
     gap: 11px;
-    padding: 2px 58px 9px var(--pad);
+    padding: 2px var(--beside-x, 58px) 9px var(--pad);
   }
   & .s-head .coin:is(img, i, span),
   & .s-head .face {

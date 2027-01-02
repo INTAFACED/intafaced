@@ -20,9 +20,9 @@ export default {
     'It only ever makes a trade smaller.',
     'No rule, pause or missing fee agreement keeps somebody from getting out.',
     'Its files are here beforehand.',
-    'In “close everything” each market is answered alone: one that refuses keeps its trade and its stop.',
+    'In “close everything” each market is answered alone: one that refuses keeps its trade and stop.',
   ],
-  note: 'A waiting entry can open the trade again after it closed. In a freeze the wallet signs one market close, or our service with TRADE_CLOSE_WHILE_FROZEN on; exits stay.',
+  note: 'A waiting entry can open the trade again; "close everything" can cancel those too. In a freeze the wallet signs one market close, or our service with TRADE_CLOSE_WHILE_FROZEN on.',
   reads: ['position', 'price', 'permission'],
   changes: ['position', 'order', 'result'],
   keys: ['Close market', 'Close half', 'Close all'],
@@ -30,6 +30,7 @@ export default {
   on: { desktop: 'apps/customer/src/next/ui/desk/parts/RowExit.tsx', phone: 'apps/customer/src/next/ui/phone/forms.tsx#CloseForm' },
   code: [
     'apps/customer/src/next/base/way-out.ts',
+    'apps/customer/src/next/base/go-on.ts',
     'apps/customer/src/next/live/way-out.ts',
     'apps/customer/src/next/live/orders/plans.ts',
     'apps/customer/src/next/live/orders/rules.ts#judgeClose',
@@ -43,6 +44,7 @@ export default {
   marks: ['judgeClose'],
   proof: [
     'apps/customer/src/next/way-out.test.ts',
+    'apps/customer/src/next/base/go-on.test.ts',
     'apps/customer/src/next/live/orders/orders.test.ts',
     'apps/customer/src/next/live/orders/allow.test.ts',
     'packages/contracts/src/signed-close.test.ts',

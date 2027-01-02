@@ -22,9 +22,13 @@
   min-height: 0;
   overflow: hidden auto;
   scrollbar-width: none;
-  & > .pane {
+  & .pane {
     flex: none;
   }
+}
+/* Scans and the desk: of no account but on the widest screen. */
+.gp-side {
+  display: contents;
 }
 .ph .gp {
   display: flex;
@@ -132,6 +136,26 @@
     color: var(--w3);
   }
 }
+.rm .gp-tops > :not(:first-child) {
+  display: none;
+}
+.rm .gp-each,
+.rm .gp-markets {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.rm .gp-markets {
+  gap: 8px;
+}
+.rm .gp-heard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 /* A market: its name, and three figures under their heads. */
 .rm .gp-heads,
 .rm .gp-market > :is(button, div):not(.gp-off) {
@@ -164,9 +188,13 @@
       min-width: 0;
       overflow: hidden;
       white-space: nowrap;
-      & small {
+      & :is(b, small) {
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+      & b {
+        flex: none;
+        max-width: 100%;
       }
     }
   }
@@ -242,8 +270,12 @@
     flex-wrap: wrap;
     gap: 0 10px;
     line-height: 1.4;
+    & > span {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
   }
-  & time {
+  & :is(time, .gp-until) {
     color: var(--w2);
   }
 }
@@ -259,11 +291,8 @@
     padding: 1px;
     font-style: normal;
     container: panel / size;
-    /* Too low for a line: no name is better than half of one. */
-    @container panel (max-height: 13px) {
-      & > span {
-        color: transparent;
-      }
+    & b {
+      font-weight: inherit;
     }
     & > span {
       display: block;
@@ -277,6 +306,12 @@
       color: var(--w2);
       background: rgba(var(--t3), 0.07);
       overflow-wrap: anywhere;
+    }
+    /* Too low for a line: no name is better than half of one. */
+    @container panel (max-height: 13px) {
+      & > span {
+        color: transparent;
+      }
     }
   }
 }
@@ -550,5 +585,92 @@
 @media (max-width: 760px) {
   .glass .gp-three {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The widest screen: four parts beside each other, each as wide as its lines can be read, and they scroll as one. A long list stands in two columns. */
+@media (min-width: 2600px) {
+  .glass .gp {
+    width: 100%;
+  }
+  .glass .gp-three {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    overflow: hidden auto;
+    scrollbar-width: none;
+  }
+  .glass .gp-col {
+    flex: 1 1 420px;
+    min-width: 0;
+    max-width: 760px;
+    overflow: visible;
+    &:nth-child(2) {
+      display: contents;
+    }
+    &:has(.gp-each) {
+      flex: 1.7 1 560px;
+      max-width: 1300px;
+    }
+  }
+  .glass .gp-col:nth-child(2) > * {
+    flex: 1 1 420px;
+    min-width: 0;
+    max-width: 700px;
+    &:has(.gp-desk) {
+      flex: 1.7 1 560px;
+      max-width: 1100px;
+    }
+    &:has(.gp-list[data-beside]) {
+      flex: 2 1 880px;
+      max-width: 1500px;
+    }
+    &.gp-side:has(.gp-list[data-beside]) {
+      flex: 1.7 1 560px;
+      max-width: 1300px;
+    }
+  }
+  .glass .gp-side {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .glass .gp-list[data-beside] {
+    display: block;
+    columns: 2 420px;
+    column-gap: 20px;
+    & > li {
+      break-inside: avoid;
+    }
+  }
+  .glass :is(.gp-markets, .gp-of-results > .gp-in) {
+    container: gp / inline-size;
+  }
+  /* As wide as two of those columns are. */
+  @container gp (min-width: 844px) {
+    .glass .gp-tops:has(+ [data-beside]) {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 36px;
+      & > .gp-heads {
+        display: grid;
+      }
+    }
+  }
+  /* The sums, and beside them each trade. */
+  @container gp (min-width: 700px) {
+    .glass .gp-results:has(.gp-each) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 36px;
+      align-content: start;
+      & > * {
+        grid-column: 1;
+      }
+      & > .gp-each {
+        grid-column: 2;
+        grid-row: 1 / span 20;
+      }
+    }
   }
 }

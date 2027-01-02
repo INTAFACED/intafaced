@@ -10,12 +10,12 @@ use service_kit::schema::Value;
 use std::fmt::Write;
 
 const SALES: &str =
-    "SELECT t.id::text,t.minor,t.what,t.code,t.made_ms,t.arrived_ms,t.receipt,w.name,t.split::text,t.split_minor,t.closed_ms IS NOT NULL FROM bank.till_sales t
+    "SELECT t.id::text,t.minor,t.what,t.code,t.made_ms,t.arrived_ms,t.receipt,w.name,t.split::text,t.split_minor,t.closed_ms IS NOT NULL,t.cash_back FROM bank.till_sales t
     LEFT JOIN bank.till_staff w ON w.id=t.staff WHERE t.user_id=$1 AND t.code IS NOT NULL
     AND ($2::text IS NULL OR t.staff=$2::text::uuid)";
 
 /// What went back, in rupiah or in dollars, as `refund::view` reads it.
-const BACKS: &str = "SELECT user_id,id::text,sale::text,minor,refused_ms IS NOT NULL,gave_ms FROM bank.till_refunds";
+const BACKS: &str = "SELECT user_id,id::text,sale::text,minor,refused_ms IS NOT NULL,gave_ms,back_ms FROM bank.till_refunds";
 
 /// What the network says of a sale in dollars at this moment.
 #[derive(Clone, Copy, Default)]
@@ -26,6 +26,8 @@ pub(super) struct Now<'a> {
     pub refused_until: Option<i64>,
     /// Somebody has said yes to a code in rupiah, and its end isn't known yet.
     pub paying: bool,
+    /// The last payment for it that isn't there: it never got to the shop, or it was taken back later.
+    pub unpaid: Option<&'a str>,
 }
 fn sale(row: &postgres::Row, refunds: &[postgres::Row], now: Now<'_>) -> Json {
     let or_null = |text: Option<String>| text.map_or(Json::Null, Json::str);
@@ -36,7 +38,7 @@ fn sale(row: &postgres::Row, refunds: &[postgres::Row], now: Now<'_>) -> Json {
         .collect();
     let gone: i64 = of_it
         .iter()
-        .filter(|r| r.get::<_, Option<i64>>(5).is_some())
+        .filter(|r| r.get::<_, Option<i64>>("back_ms").is_some())
         .map(|r| r.get::<_, i64>(3))
         .sum();
     Json::obj([
@@ -68,6 +70,8 @@ fn sale(row: &postgres::Row, refunds: &[postgres::Row], now: Now<'_>) -> Json {
             or_null(now.refused_until.map(|ms| ms.to_string())),
         ),
         ("paying", Json::Bool(now.paying)),
+        ("unpaid", now.unpaid.map_or(Json::Null, Json::str)),
+        ("cashBack", Json::Bool(row.get(11))),
         ("refunded", Json::str(gone.to_string())),
         (
             "refunds",
@@ -155,12 +159,17 @@ pub(super) struct New<'a> {
     pub minor: i64,
     pub what: &'a str,
 }
+/// What a guest pays it with. `cash_back`: whoever stands behind it gives guests nothing back, and the shop hears that before anybody pays.
+pub(super) struct Code {
+    pub is: String,
+    pub cash_back: bool,
+}
 /// Writes the sale down and then asks for its code, so that the same sale asked for again has the same code, also after a lost answer.
 pub(super) fn sell(
     d: &Deps<'_>,
     at: &At,
     ctx: &Ctx<'_>,
-    code_of: impl FnOnce(&New<'_>) -> Result<String, Refusal>,
+    code_of: impl FnOnce(&New<'_>) -> Result<Code, Refusal>,
 ) -> Result<Json, Refusal> {
     let (user, staff) = (&at.shop, &at.staff);
     let v = |k| text(&ctx.input, k);
@@ -206,7 +215,10 @@ pub(super) fn sell(
             .ok_or_else(invalid)?;
         Ok(row.get::<_, String>(0))
     })?;
-    let code = code_of(&New {
+    let Code {
+        is: code,
+        cash_back,
+    } = code_of(&New {
         owner: &owner,
         name: &name,
         bill: &bill,
@@ -219,8 +231,8 @@ pub(super) fn sell(
             part_fits(tx, user, id, minor, of)?;
         }
         tx.execute(
-            "UPDATE bank.till_sales SET code=$3 WHERE user_id=$1 AND id=$2::text::uuid AND code IS NULL",
-            &[&user, &id, &code],
+            "UPDATE bank.till_sales SET code=$3,cash_back=$4 WHERE user_id=$1 AND id=$2::text::uuid AND code IS NULL",
+            &[&user, &id, &code, &cash_back],
         )
         .map_err(|e| pg(&e))?;
         tx.query_opt(
@@ -280,19 +292,44 @@ pub(super) fn listed<'n>(
         ("sales", Json::Array(sales)),
         ("drawer", drawer),
         ("cash", cash),
+        ("asks", super::asks::at_till(d, at)?),
     ]))
 }
 
-/// Which open codes of this shop somebody has said yes to, so that its till looks again sooner. Whose payment it is stays out of it.
-fn being_paid(d: &Deps<'_>, user: &str) -> Result<Vec<String>, Refusal> {
+/// What became of the last payment for each code of this shop, as far as the till can't see it by itself. Whose it is stays out of it.
+struct Last {
+    sale: String,
+    /// Somebody has said yes, and its end isn't known yet, so the till looks again sooner.
+    paying: bool,
+    unpaid: Option<&'static str>,
+}
+fn last_of_each(d: &Deps<'_>, user: &str) -> Result<Vec<Last>, Refusal> {
     with(d.store(), |c| {
         c.query(
-            "SELECT DISTINCT t.id::text FROM bank.till_sales t JOIN bank.shop_payments p ON p.code=t.code JOIN bank.bank_orders o ON o.plan=p.plan
-             WHERE t.user_id=$1 AND t.code IS NOT NULL AND t.arrived_ms IS NULL AND t.closed_ms IS NULL
-             AND o.stage NOT IN ('cancelled','returned','stopped')",
+            "SELECT DISTINCT ON (t.id) t.id::text,t.arrived_ms IS NOT NULL,bank.never_paid(o.stage),p.straight AND o.arrived_ms IS NOT NULL
+             FROM (SELECT id,code,arrived_ms FROM bank.till_sales WHERE user_id=$1 AND code IS NOT NULL AND closed_ms IS NULL ORDER BY made_ms DESC,id LIMIT 100) t
+             JOIN bank.shop_payments p ON p.code=t.code JOIN bank.bank_orders o ON o.plan=p.plan
+             WHERE o.stage<>'cancelled' ORDER BY t.id,bank.never_paid(o.stage),o.due_ms DESC,o.id",
             &[&user],
         )
-        .map(|rows| rows.iter().map(|r| r.get(0)).collect())
+        .map(|rows| {
+            rows.iter()
+                .map(|r| {
+                    let (is_in, never, reversed): (bool, bool, bool) =
+                        (r.get(1), r.get(2), r.get(3));
+                    Last {
+                        sale: r.get(0),
+                        paying: !is_in && !never,
+                        unpaid: match (is_in, never) {
+                            (false, true) => Some("missed"),
+                            // Any other way the shop keeps what it got, whatever became of the payer's dollars.
+                            (true, true) if reversed => Some("reversed"),
+                            _ => None,
+                        },
+                    }
+                })
+                .collect()
+        })
         .map_err(|e| pg(&e))
     })
 }
@@ -347,7 +384,10 @@ impl Bank {
                 ("bill", Json::str(of.bill)),
                 ("minor", Json::str(of.minor.to_string())),
             ]))?;
-            field(&said, "code").map(str::to_owned)
+            Ok(Code {
+                is: field(&said, "code")?.to_owned(),
+                cash_back: said.get("refunds") == Some(&Json::Bool(false)),
+            })
         })
     }
 
@@ -443,10 +483,14 @@ impl Bank {
 
     pub(super) fn till_sales(&self, d: &Deps<'_>, at: &At) -> Result<Json, Refusal> {
         let checked = self.collect(d, &at.shop).is_ok();
-        let paying = being_paid(d, &at.shop)?;
-        listed(d, at, checked, |id| Now {
-            paying: paying.iter().any(|one| one == id),
-            ..Now::default()
+        let last = last_of_each(d, &at.shop)?;
+        listed(d, at, checked, |id| {
+            let one = last.iter().find(|one| one.sale == id);
+            Now {
+                paying: one.is_some_and(|one| one.paying),
+                unpaid: one.and_then(|one| one.unpaid),
+                ..Now::default()
+            }
         })
     }
 }

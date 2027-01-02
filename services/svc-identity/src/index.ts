@@ -1353,7 +1353,7 @@ registerCurrentAuthorityDoor(app, {
 });
 
 await app.register(async (trpcApp) => {
-  const refreshCookieOf = installRefreshCookieHooks(trpcApp);
+  const refreshCookieOf = installRefreshCookieHooks(trpcApp, { localStack: isExplicitDevOrTest(process.env.APP_ENV) });
   trpcApp.addHook('onRequest', (req, _reply, done) => {
     const rawIp = req.headers['x-intafaced-client-ip'] ?? req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'];
     const forwarded = Array.isArray(rawIp) ? rawIp[0] : rawIp;

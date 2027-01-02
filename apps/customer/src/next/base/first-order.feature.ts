@@ -6,8 +6,8 @@ export default {
   for: 'Somebody’s very first order asks how much to buy, with its stop set and what it loses there in one sentence.',
   never: [
     'Only for whoever provably never ordered. Unread or old history proves nothing.',
-    'The short form hides nothing that stands in the order: a limit, a target or leverage opens the whole one.',
-    'It goes the way of every other order, through the same review.',
+    'The short form hides nothing that stands in the order.',
+    'It goes the way of every other order, through the same review with all its figures.',
   ],
   note: 'A late answer about their history doesn’t change the form once they typed.',
   reads: ['account', 'price', 'balance'],
@@ -19,6 +19,7 @@ export default {
   code: [
     'apps/customer/src/next/base/first-order.ts',
     'apps/customer/src/next/base/never-ordered.ts',
+    'apps/customer/src/next/ui/columns/first-review.tsx',
     'apps/customer/src/next/ui/glass/stage-forms.tsx#TradeForm',
     'apps/customer/src/next/ui/phone/forms.tsx#TradeForm',
     'apps/customer/src/next/ui/desk/parts/Ticket.tsx',
@@ -26,6 +27,7 @@ export default {
   proof: [
     'apps/customer/src/next/ui/glass/first-order.test.tsx',
     'apps/customer/src/next/ui/phone/first-order.test.tsx',
+    'apps/customer/src/next/ui/columns/first-review.test.tsx',
     'apps/customer/src/next/ui/desk/parts/loss-unit.test.tsx',
   ],
 } satisfies Feature;

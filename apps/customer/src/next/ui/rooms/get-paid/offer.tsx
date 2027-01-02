@@ -7,9 +7,11 @@ import type { Chat, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
 import { known } from '../../columns/trail.ts';
 import { squareCode } from '../../you/qr.ts';
 import { Letter, Sum } from '../family.tsx';
+import { CameLoose } from '../loose.tsx';
 import { PaysTo } from '../pays-to.tsx';
 import { billSays, LinesOf } from './invoice.tsx';
 import { CameRow, Copy, No, useGo, useHere } from './kit.tsx';
+import { IntoSays } from './paid-into.tsx';
 import { isExample, memberSays } from './says.ts';
 
 export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Morning }): JSX.Element {
@@ -63,6 +65,7 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
                 {...(bill ? { says: 'Send it to your customer. Anyone with the link can read the invoice and pay it, once.' } : {})}
               />
               <PaysTo of={o} wallet={engine.wallet} />
+              {morning.paidInto ? <IntoSays into={morning.paidInto} /> : null}
             </>
           )}
           {o.state === 'closed' ? <p className="rk-note">Closed to new members. Current members keep their access.</p> : null}
@@ -83,6 +86,7 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
             ))}
           </Box>
         ) : null}
+        {member ? null : <ByHand offer={o} />}
         {member ? null : change}
       </div>
       {member ? (
@@ -98,6 +102,17 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
       ) : null}
     </div>
   );
+}
+function ByHand({ offer }: { offer: Offer }): JSX.Element | null {
+  const { engine, Box, to } = useHere(),
+    sale = known(useLive(engine.sale(offer.code)));
+  return sale?.loose?.length ? (
+    <Box>
+      <div className="gr-in">
+        <CameLoose of={sale} take={engine.byHand} stray={(id) => to(`paid-${offer.code}.${id}`)} />
+      </div>
+    </Box>
+  ) : null;
 }
 /** The link, as a code to scan and to copy. */
 export function Link({

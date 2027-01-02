@@ -51,6 +51,8 @@ export interface Compared {
   before: readonly Page[];
 }
 /** A payment whose money has to come over first: its form as it was filled in, or its review. */
+/** Its address alone opens it again. Every other page is a form, an answer or a choice that somebody is in the middle of. */
+export const opensAgain = (page: { readonly k: string }): boolean => page.k === 'coin' || page.k === 'deal' || page.k === 'account';
 export type Paying = ({ k: 'pay' } & PayAsked) | { k: 'surepay'; draft: PayDraft; simulated?: true };
 export type Page =
   | { k: 'home' }
@@ -138,11 +140,21 @@ export type Page =
   | { k: 'shift'; from: Where; to: Where; amount?: string; pays?: Paying }
   /** `said`: what was typed for it, where it came from a typed line. `beside`: the smaller size it was offered beside, after money left trading. */
   | { k: 'sure'; draft: Draft; said?: string; beside?: Dec }
+  /** "Walk away": what one press can do before they go, and the verdict once nothing is left to do. */
+  | { k: 'leave' }
   | { k: 'suremoney'; draft: MoneyDraft; pays?: Paying; shop?: true }
   | { k: 'suresell'; ask: SaleAsk }
   | { k: 'sold'; asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }
   /** `since`: when it was sent. What became of it later is told from then on. `heard`: when its answer came. Only what was read after that can know of it. */
-  | { k: 'done'; draft: Draft; out: Outcome; words: string; since?: number; heard?: number };
+  | {
+      k: 'done';
+      draft: Draft;
+      out: Outcome;
+      words: string;
+      since?: number;
+      heard?: number;
+      /** On the phone: what it says stands in the row at the foot (`phone/sent.tsx`), so it only puts away what it answers. */ quiet?: true;
+    };
 
 /**
  * The room of the house each page belongs to, or null when a page lives inside the current room without a house room of its own.
@@ -162,6 +174,7 @@ const PAGE_ROOM: Readonly<Record<Page['k'], Room | null>> = {
   exit: null,
   margin: null,
   sure: null,
+  leave: null,
   done: null,
   lost: null,
   sold: null,
@@ -297,6 +310,7 @@ const ACTS: Readonly<Record<string, Act>> = {
   dollars: { do: 'dollars' },
   data: { do: 'my data' },
   freeze: { do: 'freeze' },
+  break: { do: 'freeze', id: 'a break' },
   others: { do: 'sign out the others' },
 };
 /** The sentence for an address that leads nowhere. */

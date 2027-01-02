@@ -2,6 +2,7 @@
 import { createElement, useLayoutEffect, useRef, useState } from 'react';
 import { cmp } from '../../../base/dec';
 import { roomOf } from '../../../base/size';
+import { atTradingView, TRADINGVIEW } from '../../../base/tradingview';
 import type { Dec, Market } from '../../../plug';
 import { later } from '../../columns/later';
 import { Icon, pct, price, Tool, useFeed, usePlug, useShell, val } from '../core';
@@ -13,6 +14,7 @@ import { isFormula, OwnLines, TYPED, useOwnLines } from './OwnLine';
 import { pressed } from './chart-sets';
 import type { SetsProps } from './Sets';
 import type { Stage } from './stage';
+import { replayFrom } from '../past/now.ts';
 import { INKS, STUDIES } from './studies';
 
 export { Beside } from './Cards';
@@ -25,7 +27,7 @@ function MySets(props: SetsProps) {
 }
 let made = 0;
 const VWAP = SHAPES.find((s) => s.shape === 'vwap')!;
-const TRADED = (['screen', 'days'] as const).map((how) => ({ how, name: PROFILES[how] }));
+const TRADED = (['screen', 'days', 'sessions'] as const).map((how) => ({ how, name: PROFILES[how] }));
 export interface ListProps {
   chosen: ChartChoice;
   set: (p: Partial<ChartChoice>) => void;
@@ -45,7 +47,9 @@ export function IndicatorList({ chosen, set, m, since, find, type, lit, light }:
   const own = useOwnLines(word),
     put = (studies: ChartChoice['studies']) => set({ studies });
   const traded = TRADED.filter(({ name }) =>
-      (name + ' volume profile poc point of control value area vpvr vpsv session day').toLowerCase().includes(word),
+      (name + ' volume profile poc point of control value area vpvr vpsv session asia london new york tokyo day')
+        .toLowerCase()
+        .includes(word),
     ),
     profile = (how: (typeof TRADED)[number]['how']) => set({ profile: chosen.profile === how ? undefined : how });
   const starts = 'vwap from a candle anchored avwap volume weighted average price'.includes(word);
@@ -214,8 +218,10 @@ export function AtPrice({ x, y, price: p, mark, drawing, m, stage, close }: AtPr
     /** Asked by its place: the pointer has left the chart for this menu by now. */
     [candle] = useState(() => stage.under(x)),
     alerts = plug.daily?.alerts,
+    there = atTradingView(m.id, stage.interval),
     [within, choose] = useHorizon();
-  const look = alerts?.look({ market: m.id, price: p }),
+  const closed = stage.menuAt,
+    look = alerts?.look({ market: m.id, price: p }),
     q = val(plug.quote(m.id).read())?.mark,
     below = q ? cmp(p, q) < 0 : true,
     breaks = !!q && m.kind === 'perp' && plug.mode !== 'watching' && val(plug.stopEntries?.read() ?? NOT_READ) === true;
@@ -322,6 +328,12 @@ export function AtPrice({ x, y, price: p, mark, drawing, m, stage, close }: AtPr
         <Glyph d="M3 12h18M8 12h.01" size={13} />
         Draw a level
       </button>
+      {plug.longAgo && m.kind === 'perp' && closed !== null && (
+        <button role="menuitem" type="button" onClick={go(() => replayFrom({ market: m.id, iv: stage.interval, at: closed }))}>
+          <Icon name="history" size={13} />
+          Replay from this candle
+        </button>
+      )}
       {candle && (
         <button role="menuitem" type="button" onClick={draw(() => stage.since(candle))}>
           <Glyph d={VWAP.icon} size={13} />
@@ -342,6 +354,12 @@ export function AtPrice({ x, y, price: p, mark, drawing, m, stage, close }: AtPr
         <Icon name="list" size={13} />
         Copy price
       </button>
+      {there && (
+        <a role="menuitem" href={there} target="_blank" rel="noopener noreferrer" onClick={close}>
+          <Glyph d="M8 16L18 6M9 6h9v9" size={13} />
+          {TRADINGVIEW}
+        </a>
+      )}
       {mark && mark.kind !== 'last' && (
         <>
           <hr />

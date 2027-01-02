@@ -180,6 +180,48 @@ describe('a read that several panels share', () => {
     }
   });
 
+  // Catches: fast orders that read everything again each time and use up the exchange's minute, so that the next close is declined (intafaced#23141).
+  it('reads what an order can change after each order, and what it can’t only at its own turn or after a failure', async () => {
+    const asked = new Map<string, number>();
+    const keys = [
+      'p:0xann:true',
+      'o:0xann',
+      'b:0xann',
+      'f:0xann:origins',
+      'next-funding:0xann',
+      'next-arrivals:0xann',
+      'next-programs:0xann',
+    ];
+    const down = new Set(['next-arrivals:0xann']);
+    const stops = keys.map((key) =>
+      venueRead(
+        key,
+        async (): Promise<ApiResult<number>> => {
+          asked.set(key, (asked.get(key) ?? 0) + 1);
+          return down.has(key) ? { ok: false, reason: 'unreachable', message: 'down' } : { ok: true, data: 1 };
+        },
+        13_000,
+      ).subscribe(() => undefined),
+    );
+    const since = async (press: () => void | Promise<unknown>) => {
+      asked.clear();
+      await press();
+      await flush();
+      return keys.filter((key) => asked.has(key));
+    };
+    try {
+      await flush();
+      const order = () => reloadAfterOrder('BTC-PERP');
+      expect(await since(order)).toEqual(keys.slice(0, 6));
+      down.clear();
+      expect(await since(order)).toEqual(keys.slice(0, 6));
+      expect(await since(order)).toEqual(keys.slice(0, 5));
+      expect(await since(() => vi.advanceTimersByTimeAsync(13_000))).toEqual(keys);
+    } finally {
+      for (const stop of stops) stop();
+    }
+  });
+
   it('two panels on one market make one request per interval', async () => {
     let value = 1;
     const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => ({ ok: true, data: value }));

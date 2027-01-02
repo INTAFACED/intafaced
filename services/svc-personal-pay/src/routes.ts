@@ -1,5 +1,5 @@
 import { retainRawBody } from '@intafaced/contracts/raw-body';
-import { writtenCalls, type Serve } from '@intafaced/feature-kit';
+import { lowerHex, Refusal, writtenCalls, type Serve } from '@intafaced/feature-kit';
 import * as call from '@intafaced/personal-pay-contract';
 import type { FastifyInstance } from 'fastify';
 import { shopsClosed, type ShopsAbroad } from './abroad/index.js';
@@ -9,14 +9,14 @@ import { changeCard, readCard } from './card.js';
 import { answerAsk, endCard, endShared, listCards, makeCard, shareCard } from './held-cards.js';
 import * as links from './links.js';
 import * as payments from './payments.js';
-import { lookUp, nobody, somebody } from './people.js';
+import { lookUp, nobody, payerOf, somebody, type Who } from './people.js';
 import { outcomeOf } from './outcomes.js';
 import * as repeats from './repeats.js';
 import { inTurn } from './turns.js';
 import { passesClosed, type ShopPasses } from './passes/index.js';
 import type { ServiceOnly } from './services.js';
 import * as spends from './spends.js';
-import { overviewOf } from './views.js';
+import { overviewOf, type Open } from './views.js';
 
 /** Who makes what is paid out of a wallet, where somebody is set for it. */
 export interface Partners {
@@ -63,14 +63,35 @@ export function registerRoutes(server: FastifyInstance, app: App, only: ServiceO
   serve(call.HELD_CARD_SHARE, ({ req, input }) => shareCard(app, who(req.headers), input));
   serve(call.SHARED_CARDS_END, ({ req }) => endShared(app, who(req.headers)));
   serve(call.CARD_ASK_ANSWER, ({ req, params, input }) => answerAsk(app, who(req.headers), idOf(params), input));
-  serve(call.OVERVIEW_READ, async ({ req }) => {
+  /** The wallet whose dollars an overview speaks of. One they brought and can't pay from is named with the reason, and everything else of the overview stands. */
+  const openOf = async (me: Who, from: string | undefined): Promise<Open> => {
+    const { wallet: made } = await app.people.me(me);
+    if (from === undefined) return { made, pays: made };
+    const typed = call.addressSchema.safeParse(from);
+    if (!typed.success) return { made, pays: null };
+    const address = lowerHex(typed.data);
+    try {
+      return { made, pays: (await payerOf(app, me, address)).wallet, asked: { address } };
+    } catch (err) {
+      if (!(err instanceof Refusal)) throw err;
+      // What lies in it is public, and it can pay as soon as they have connected it. One that never can is said now, and not after that.
+      if (err.code === 'personal_pay.not_your_wallet') {
+        const contract = await app.network.isThere(address).catch(() => null);
+        if (contract === false) return { made, pays: address, asked: { address, cant: 'not_connected' } };
+        return { made, pays: null, asked: { address, cant: contract ? 'contract' : 'unknown' } };
+      }
+      const cant = err.code === 'personal_pay.wallet_is_contract' ? 'contract' : 'unknown';
+      return { made, pays: null, asked: { address, cant } };
+    }
+  };
+  serve(call.OVERVIEW_READ, async ({ req, query }) => {
     const me = who(req.headers);
-    return overviewOf(app, me.id, (await app.people.me(me)).wallet);
+    return overviewOf(app, me.id, await openOf(me, query.from));
   });
   serve(call.OUTCOME_READ, ({ req, params }) => outcomeOf(app, who(req.headers), idOf(params)));
-  serve(call.REVIEW_PRESSED, async ({ req, params }) => {
+  serve(call.REVIEW_PRESSED, async ({ req, params, input }) => {
     const me = who(req.headers);
-    return pressed(app, me, { id: idOf(params), wallet: (await app.people.me(me)).wallet });
+    return pressed(app, me, { id: idOf(params), open: await openOf(me, input?.from) });
   });
   serve(call.REVIEW_LEAVE, ({ req, params }) => leave(app, who(req.headers), idOf(params)));
   serve(call.PEOPLE_LOOKUP, async ({ req, params }): Promise<call.Lookup> => {
@@ -90,7 +111,12 @@ export function registerRoutes(server: FastifyInstance, app: App, only: ServiceO
   serve(call.BILL_READ, ({ req, params }) => payments.readBill(app, who(req.headers), idOf(params)));
   serve(call.PAYMENT_READ, ({ req, params }) => payments.answer(app, who(req.headers), idOf(params)));
   serve(call.PAYMENT_WORDS, ({ req, params, input }) =>
-    payments.wordsFor(app, who(req.headers), { id: idOf(params), saw: input?.sawChange, savingsFirst: input?.savingsFirst }),
+    payments.wordsFor(app, who(req.headers), {
+      id: idOf(params),
+      from: input?.from,
+      saw: input?.sawChange,
+      savingsFirst: input?.savingsFirst,
+    }),
   );
   serve(call.PAYMENT_SIGN, ({ req, params, input }) => payments.signPayment(app, who(req.headers), { id: idOf(params), ...input }));
   serve(call.PAYMENT_DECLINE, ({ req, params, input }) => payments.decline(app, who(req.headers), { id: idOf(params), ...input }));
@@ -120,6 +146,7 @@ export function registerRoutes(server: FastifyInstance, app: App, only: ServiceO
   asked(call.SPEND_SEEN, ({ input }) => spends.seen(app, input));
   asked(call.SPEND_OFF, ({ input }) => turn(`spend ${input.id}`, () => spends.callOff(app, input.id)));
   asked(call.SPEND_SAID, ({ input }) => turn(`spend ${input.id}`, () => spends.said(app, input)));
+  asked(call.SPEND_TOLD, ({ input }) => turn(`spend ${input.id}`, () => spends.told(app, input)));
   asked(call.SPEND_REFUND, ({ input }) => turn(`spend ${input.id}`, () => spends.refund(app, input)));
   asked(call.SPEND_REFUND_SIGNED, ({ input }) => turn(`refund ${input.refund}`, () => spends.refundSigned(app, input)));
   serve(call.SPENDS_LIST, ({ req }) => spends.mySpends(app, who(req.headers)));

@@ -1,4 +1,6 @@
 /** The six things that make this answer honest, held on the service's own three examples and on what real traders gave. */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import { CENT, noBetter } from '../../base/cents.ts';
@@ -224,6 +226,15 @@ describe('a result that looks impossible', () => {
       for (const { step, amount } of reasons) expect(steps.find((one) => one.key === step)?.says.slice(1)).toBe(amount);
       const made = [rows[0]!, ...steps].reduce((sum, one) => sum + inCents(one.says), 0);
       expect(made).toBe(Number(toAtoms(noBetter(sub(a.left!, a.money))) / CENT));
+    }
+  });
+  // Catches: "Copy the answer" with a fee a cent apart from its bar (#23177).
+  it('is copied with the amounts of the bars', () => {
+    for (const a of [holder, scalper]) {
+      const bars = wayOf(a, terms).map((one) => one.says.replace(/^[−+]/, ''));
+      const told = [...toldWords(a).matchAll(/^Largest .*?(\$[\d,.]+)\.$/gm)].map(([, amount]) => amount);
+      expect(told.length).toBeGreaterThan(0);
+      for (const amount of told) expect(bars).toContain(amount);
     }
   });
   // Catches: one fee as $36.11 in the sentence and −$36.12 on its bar (#22443).
@@ -627,4 +638,12 @@ it('says what is wrong with what somebody pasted', () => {
 it('passes on the answer without the address', () => {
   expect(toldWords(holder)).toContain('$1,026.29');
   expect(toldWords(holder)).not.toMatch(/0x/);
+});
+
+// Catches: on a laptop the longest line about a random trader runs out of the narrow list and its amount is cut off, as it did (#23106).
+it('lets a long line about a random trader take another line, so that its amount stays whole', () => {
+  const css = readFileSync(path.join(import.meta.dirname, 'follow.css'), 'utf8'),
+    both = /& \.fo-both \{([^{}]*)/.exec(css)?.[1];
+  expect(both).toMatch(/white-space: normal;/);
+  expect(both).toMatch(/min-width: 0;/);
 });

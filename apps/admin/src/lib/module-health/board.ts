@@ -104,6 +104,7 @@ const HEALTH_ROWS: readonly HealthRowSpec[] = [
   unwired('personal-pay', 'Payments between people', null),
   unwired('get-paid', 'Get paid', null),
   unwired('money', 'What is promised out of a wallet', null),
+  unwired('payouts', 'Payout desks in the app', null),
   unwired('savings', 'Dollars that wait and earn', null),
   unwired('onchain-desk', 'On-chain orders', null),
 ];

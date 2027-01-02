@@ -1,5 +1,6 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and how it moves. */
 import { ownedOf } from '../../base/owned-of.ts';
+import { useCoinThere } from './beside.tsx';
 import { trailShown } from '../../base/trail.ts';
 import { useWalletHas } from '../from-wallet/form.ts';
 import { waitsWell, walletSays } from '../from-wallet/words.ts';
@@ -201,6 +202,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     // Somebody nobody knows yet has nothing here, and no line is needed to say so.
     stranger = useKnown(plug.who)?.as === 'visitor',
     mine = ownedOf(useSomeRead(plug.holdings), a.symbol).all,
+    there = useCoinThere(a.symbol),
     inOwn = walletSays(useWalletHas(a.symbol), a.symbol, !!a.own),
     p = positionsWithExits(useLive(plug.positions))?.find((x) => a.markets.includes(x.market)),
     owes = !!useKnown(p && plug.money?.activity({ what: 'funding', market: p.market }))?.lines.some((l) => l.pending),
@@ -222,7 +224,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     did = useKnown(plug.daily?.did?.(a.id)),
     sold = !!did && (!!did.sold || !!did.unread?.includes('coins'));
   const used =
-    (mine.length ? 1 + mine.length * 2 : 0) +
+    (mine.length || there.length ? 1 + mine.length * 2 + there.length : 0) +
     (coin ? 2 : 0) +
     (p ? 10 : 0) +
     (orders.length ? 1 + waits.shown.length + (waits.left ? 1 : 0) : 0) +
@@ -231,7 +233,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     (sold ? 1 : 0);
   return (
     <>
-      {mine.length ? (
+      {mine.length || there.length ? (
         <>
           <Part name={unread ? SOME : 'You own'} a="amount" b="worth" c="24h" />
           {mine.map((h) => (
@@ -243,6 +245,17 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               a={<span data-own>{many(h.amount)}</span>}
               b={cash(inCents(h))}
               c={<span className={tone(h.change24h, 4)}>{pct(h.change24h)}</span>}
+            />
+          ))}
+          {there.map((x) => (
+            <Row
+              key={x.id}
+              id={`own:${x.id}`}
+              to={{ k: 'worth' }}
+              name={x.name}
+              a={<span data-own>{many(x.amount)}</span>}
+              b={cash(x.cents)}
+              c=""
             />
           ))}
           {mine.map((h) =>
@@ -495,7 +508,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           ))}
         </>
       ) : null}
-      {!mine.length && !p && !orders.length && !stranger ? (
+      {!mine.length && !there.length && !p && !orders.length && !stranger ? (
         <>
           <Part name="Yours" />
           <Why

@@ -69,6 +69,7 @@
   { "path": "dailyLoss.set", "type": "mutation", "caller": "scope" },
   { "path": "dailyLoss.setForTomorrow", "type": "mutation", "caller": "scope" },
   { "path": "entryExits.list", "type": "query", "caller": "scope" },
+  { "path": "facts.bigDates", "type": "query", "caller": "public" },
   { "path": "facts.coin", "type": "query", "caller": "public" },
   { "path": "facts.dayLines", "type": "query", "caller": "public" },
   { "path": "facts.dayRates", "type": "query", "caller": "public" },
@@ -140,5 +141,6 @@
   { "path": "venueConvert.resolveUnanswered", "type": "mutation", "caller": "scope" },
   { "path": "venueFreeze.left", "type": "query", "caller": "scope" },
   { "path": "venueOrderLabels.list", "type": "query", "caller": "scope" },
-  { "path": "venueOwnActions.list", "type": "query", "caller": "scope" }
+  { "path": "venueOwnActions.list", "type": "query", "caller": "scope" },
+  { "path": "walkAway.start", "type": "mutation", "caller": "scope" }
 ]

@@ -1,6 +1,6 @@
-import { arrived, insteadWords, lacksSecond, totalOf } from './arrived.js';
+import { arrived, insteadWords, lacksSecond, readable, totalOf } from './arrived.js';
 import { h, short } from './kit.js';
-import { big, coins, isLess, Pane, plain, read_, S, some, timeOf, untilFinal, when } from './shared.js';
+import { big, coins, isLess, Pane, peopleIn, plain, read_, S, some, timeOf, untilFinal, when } from './shared.js';
 
 // ---------- the picture: one column for each person, all filled in the same moment
 /** Its height is the amount. Hollow while nothing is sent; they all fill at once, because it is one transaction. The small line is what somebody got the last time. */
@@ -98,7 +98,7 @@ function Steps(p) {
           : p.warnings
             ? `${new Set(p.problems.filter((x) => x.level === 'warning').map((x) => x.line)).size} to read`
             : 'checked'
-        : `checked, ${some(p.people, 'person', 'people')}`,
+        : `checked, ${some(peopleIn(p.lines), 'person', 'people')}`,
     ),
     step(
       over ? 'bad' : done ? 'done' : s === 'draft' ? 'next' : 'on',
@@ -140,6 +140,8 @@ const HeadFig = (words, value, small) =>
 export function Hero(p, { firm = null, before = null, since = null } = {}) {
   const is = arrived(p),
     total = totalOf(p),
+    // The service gives no total while a line is wrong. What can be read is added up all the same, and what is missing in it is said.
+    so = total === null ? readable(p) : null,
     known = p.lines.filter((l) => read_(l, p) !== null && !(p.state === 'paid' && isBack(l))),
     from = insteadOf(p),
     most = [...known].sort((a, b) => (isLess(a.amount, b.amount) ? 1 : -1)),
@@ -148,7 +150,9 @@ export function Hero(p, { firm = null, before = null, since = null } = {}) {
     first = all ? most[0] : undefined,
     last = all ? most.at(-1) : undefined,
     who = (l) => l.name ?? short(l.address),
-    fresh = p.lines.filter((l) => l.newAddress).length;
+    fresh = peopleIn(p.lines.filter((l) => l.newAddress)),
+    people = peopleIn(p.lines),
+    paid = is.back ? peopleIn(p.lines.filter((l) => !isBack(l))) : people;
   return Pane(
     '.hero',
     null,
@@ -166,15 +170,34 @@ export function Hero(p, { firm = null, before = null, since = null } = {}) {
             ? [h('b', null, firm), ' pays ', p.title === 'Payout' ? 'this list' : p.title]
             : [p.title, h('small', null, `made ${when(p.createdAt)}`)],
         ),
-        h('div.fig', null, total === null ? h('span.open', null, 'No total yet') : big(is.amount ?? total)),
+        h(
+          'div.fig',
+          null,
+          so === null
+            ? big(is.amount ?? total)
+            : so.known
+              ? h(so.missing ? 'span.open' : 'span', null, big(so.sum))
+              : h('span.open', null, 'No total yet'),
+        ),
         h(
           'p.read',
           null,
+          so?.missing && so.known
+            ? h(
+                'span',
+                null,
+                h('b', null, `No total yet: ${some(so.missing, 'amount')}`),
+                ' can’t be read and ',
+                so.missing === 1 ? 'is' : 'are',
+                ' left out.',
+              )
+            : null,
           h(
             'span',
             null,
             'to ',
-            h('b', null, !is.back ? some(p.people, 'person', 'people') : is.people ? `${is.people} of ${p.people} people` : 'nobody'),
+            h('b', null, !is.back ? some(people, 'person', 'people') : is.people ? `${paid} of ${people} people` : 'nobody'),
+            is.people > paid ? ` in ${is.people} payments` : null,
             total === null
               ? `, ${some(p.errors, 'thing')} to fix first`
               : lacksSecond(p)
@@ -183,7 +206,14 @@ export function Hero(p, { firm = null, before = null, since = null } = {}) {
                   ? ', in one transaction'
                   : null,
           ),
-          is.back ? h('span.came-back', null, h('b', null, `${is.back} came back`), `, ${plain(is.returned)} USDC`) : null,
+          is.back
+            ? h(
+                'span.came-back',
+                null,
+                h('b', null, `${is.back > people - paid ? some(is.back, 'payment') : is.back} came back`),
+                `, ${plain(is.returned)} USDC`,
+              )
+            : null,
           from ? h('span', null, insteadWords(from)) : null,
           since && p.people <= 60 ? h('span.key-was', null, h('i'), 'what each got the last time') : null,
         ),

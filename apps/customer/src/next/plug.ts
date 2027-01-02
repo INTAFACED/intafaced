@@ -8,6 +8,7 @@
  * Whoever needs a field that is missing adds it here, optional, with a comment, and says so in the report. Nobody renames
  * or removes one alone: this file is the same in the app and in the design ground.
  */
+import type { BigDates } from './plug/big-dates.ts';
 import type { CopyPart } from './plug/copy.ts';
 import type { FollowPart } from './plug/follow.ts';
 import type { LabPart } from './plug/lab.ts';
@@ -141,7 +142,8 @@ export type Step = '1m' | '5m' | '15m' | '1h' | '4h' | '1d' | '1w';
 
 export interface WalletShut {
   readonly words: string;
-  readonly other: { readonly words: string; start(): Promise<void> };
+  /** `ours`: it opens the wallet we made. Left out: a card with every way on. */
+  readonly other: { readonly words: string; readonly ours?: true; start(): Promise<void> };
 }
 export interface Who {
   /** A visitor sees the whole market and may try everything in practice. Only what is private needs a sign-in. */
@@ -180,11 +182,16 @@ export interface Account {
   /** Of all open trades, in dollars. Null: one of them counts in another dollar coin, and at what rate isn't known. */
   openProfit: Dec | null;
   /**
-   * Everything the person owns: this account, plus coins and dollars that lie elsewhere. It equals the sum of `holdings`, without those that are
-   * `aside`: while a copied account stands, it is that account alone. Not there
+   * Everything the person owns: this account, plus coins and dollars that lie elsewhere, and every other wallet of theirs (`money.elsewhere`). It is the
+   * same whichever of them is open. While a copied account stands, it is that account alone. Not there
    * while a place hasn't answered or doesn't any more: `seen.account` then has the last whole one, with its time.
    */
   everything?: Dec;
+  /**
+   * The same without their other wallets: the sum of `holdings`, without those that are `aside`. What somebody trades with is measured against this one
+   * (`hereOf`). Left out: they have no other wallet, and `everything` is it.
+   */
+  here?: Dec;
   /** From outside and not yet here, or gone to somebody and not yet there: counted in no other figure here. Between own places it is in `everything`. */
   moving?: { in: Dec; out: Dec };
   /** The exchange didn't say it; the field then holds no answer. */
@@ -550,6 +557,8 @@ export interface Owned {
   stopsRead: 'known' | 'old' | 'unknown';
   /** Its last stop was reached and didn't sell, and no other stands since. */
   failed?: { stop: Dec; words: string };
+  /** The stops that were reached and sold, while none stands. `rest`: what is left could still be sold. */
+  sold?: { orders: readonly string[]; rest: boolean };
 }
 export interface Event {
   id: string;
@@ -821,8 +830,11 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       slip?: Dec;
     }
   | { do: 'flip'; market: MarketId }
-  /** `share` "0.5" closes half of each matched position and leaves stops and resting orders in place. Absent or "1" closes all of each and cancels its resting orders. */
-  | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[]; share?: Dec }
+  /**
+   * `share` "0.5" closes half of each matched position and leaves stops and resting orders in place. Absent or "1" closes all of each and cancels its resting orders.
+   * `orders`: what waits in the other markets too, so that nothing is left that could open a trade. Only with all of each.
+   */
+  | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[]; share?: Dec; orders?: 'cancel' }
   /** `trail`: the stop follows the price, and `stop` is where it begins, as for a new trade. `nearer`: never further away. Where a stop for this trade stands nearer to the price already, it stays, and that is said.
    * `targets`: as for a new trade, of what is open now. `of`: only this one of several moves to the new price, for as much as it closes, and the others stay. */
   | {
@@ -837,6 +849,11 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
     }
   /** One press for several open trades: a stop for all of each, every one judged, sent and answered by itself. None of them moves a stop further away. */
   | { do: 'protect all'; stops: readonly { market: MarketId; stop: Dec }[] }
+  /**
+   * "I'm leaving": what waits and could still open something is cancelled, and each trade gets the stop that it lacks. It closes nothing. Each market is judged, sent
+   * and answered by itself, its stop first. `market`: the part of it in one market, which only the engine makes.
+   */
+  | { do: 'leave'; orders: readonly string[]; stops: readonly { market: MarketId; stop: Dec }[]; market?: MarketId }
   | { do: 'change order'; orderId: string; price?: Dec; size?: Dec }
   /**
    * Every order that waits at its price in one market, or one side of them, moved by the same step: `by` above zero is up, "0.001" of
@@ -870,9 +887,10 @@ export interface Problem {
   fits?: Dec;
   /**
    * What the person can allow right here. A screen offers it as a button beside the words, so it never asks for what it can't give. `waits`: what the button
-   * says while it is under way, where that isn't their own wallet asking them.
+   * says while it is under way, where that isn't their own wallet asking them. `ends`: another device of theirs loses its permission by it, as the words
+   * beside it say. So the keyboard never comes to that button by itself: an Enter on its way to the review would agree to it unread.
    */
-  next?: { words: string; waits?: string; start(): Promise<void> };
+  next?: { words: string; waits?: string; ends?: true; start(): Promise<void> };
 }
 /** Each is null while the account couldn't be read: a screen then says so, and never shows zero. */
 export interface Short {
@@ -1033,6 +1051,8 @@ export interface Preview {
    * one, the fee of leaving paid. `was` null: none did. Null there: it can't be told. A trade that isn't in it stays as it is, and `problems` says why.
    */
   guards?: readonly { market: MarketId; side: Side; stop: Dec; was: Dec | null; makes: Dec | null }[];
+  /** For `leave`, and for `close all` with its orders: each waiting order that goes, as it stood when this was judged. */
+  cancels?: readonly { id: string; market: MarketId; side: 'buy' | 'sell'; size: Dec; price: Dec | null }[];
   /** For a close: what it brings, after fees. `whole`: the figure the trade's own line will show, funding and what was closed before included. */
   earns?: { amount: Dec; whole: boolean };
   /** The size being exited, from entry, net of its entry fees, funding and actual exit order fee. */
@@ -1408,6 +1428,8 @@ export interface Plug {
   prints(market: MarketId): Live<readonly Print[]>; // newest first
   /** An open chart needs the current bar of its own interval, even for a market beside the ticket. */
   candles(market: MarketId, step: Step, use?: 'chart'): Live<readonly Candle[]> & { older(): Promise<boolean> };
+  /** What a market did long ago, to practise on its own chart: `ui/desk/past`. There `candles` ends at the chosen moment, for whoever asks. Absent: no such prices. */
+  longAgo?: import('./plug/past.ts').PastPart;
   /**
    * The last day of every market by the hour, kept by our service for everybody: a list draws its small lines from this one read and asks the
    * exchange for nothing. A market it has no day of is missing here; its own `candles` have it.
@@ -1423,6 +1445,8 @@ export interface Plug {
    * desk is open. A market that can't be told is missing. Empty: this exchange notes none.
    */
   interestSince?: Live<Readonly<Record<number, Readonly<Record<MarketId, InterestSince>>>>>;
+  /** When rate decisions, inflation and jobs are published (`base/big-dates.ts` says them). Null: this stack asks no publisher. */
+  dates?: Live<BigDates | null>;
 
   /** The market that stands large on the glass now: its candles are asked for before all others. Null: none does. */
   glass?(market: MarketId | null): void;
@@ -1630,6 +1654,11 @@ export interface Plug {
   leaving?: Live<import('./plug/waits.ts').Leaving>;
   /** The same summary plus the 24-hour check. Only watch while answering "Can I walk away?". */
   walkAway?: Live<import('./plug/waits.ts').Leaving>;
+  /**
+   * They leave: our service keeps how everything stands now and tells them once when that changes. `not_covered`: to the service a trade isn't covered whole.
+   * `not_linked`: it doesn't look after this account. Null: it didn't answer, so nobody watches.
+   */
+  watchAway?(): Promise<'watching' | 'not_covered' | 'not_linked' | null>;
   /** Why each trade was taken, in the person's own words, and its setup: `plug/notes.ts`. Absent on an account that isn't theirs. */
   notes?: import('./plug/notes.ts').Notes;
   /** What each closed trade risked and how far it went while open: `plug/measured.ts`. Only watch it where that is shown. */
@@ -1650,6 +1679,8 @@ export interface Plug {
   more?: import('./plug/more.ts').More;
   /** Payments above the limit of a card that they shared. Each waits a few minutes for their yes. */
   cardAsks?: Live<readonly import('./plug/rooms/card.ts').CardAsk[]>;
+  /** What cashiers of their shops ask them to give back. */
+  shopAsks?: Live<readonly import('./plug/rooms/shop.ts').RefundAsked[]>;
   /** What trades without them, such as a tested idea, and the press that stops all of it: `plug/alone.ts`. Absent where nothing can. */
   alone?: import('./plug/alone.ts').AlonePart;
   /** What of theirs is open beside the trades of the account: `plug/also.ts`. */

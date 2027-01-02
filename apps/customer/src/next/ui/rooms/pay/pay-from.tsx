@@ -1,7 +1,6 @@
 /** What a shop or a bill is paid with: the dollars in somebody's own wallet, or Spending. */
 import type { JSX } from 'react';
 import { WAYS, type WayId } from '@intafaced/money-contract/ways';
-import { otherOpen } from '../../../base/brought.ts';
 import { noBetter, noLess } from '../../../base/cents.ts';
 import { add, cmp, isZero, sign, sub } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
@@ -55,16 +54,23 @@ export const savingsFirst = (now: PayNow | null | undefined, alone = false): boo
 /** That in words. What lies in savings and can't help here is named too. */
 export const shortSays = (now: PayNow, short: Dec, alone = false): string =>
   !now.saved || isZero(now.saved)
-    ? `Your wallet is ${cash(noLess(short))} short.`
+    ? `${now.brought ?? 'Your wallet'} is ${cash(noLess(short))} short.`
     : alone || !now.beside
       ? `Your wallet is ${cash(noLess(short))} short. ${canUse(now.saved)} more is in Savings.`
       : `Your wallet and savings are ${cash(noLess(short))} short.`;
 /** Their limit for 24 hours, where it lets less go than this: how much goes now, and when more does. Null: it isn't in the way. */
 export const limitNo = (now: PayNow | null | undefined, costs: Dec): string | null =>
   now?.today && cmp(costs, now.today.left) > 0 ? (now.keeps?.words ?? `Your limit lets ${canUse(now.today.left)} go now.`) : null;
+/** Before what leaves it: which wallet that is. */
+export const fromSays = (of: { readonly brought?: string | null | undefined } | null | undefined): string =>
+  of?.brought ? `From ${of.brought}` : 'From your wallet';
 export interface OwnWallet {
   /** What can go from it now, without what earns in savings. Undefined: still being read. Null: nobody can say. */
   readonly has: Dec | null | undefined;
+  /** Its name, where it is one they brought. Null: it is the one we made. */
+  readonly brought: string | null;
+  /** That one isn't connected any more: why, for `WalletCut`, which has both ways on. Null: it is open. */
+  readonly shut: string | null;
   /** Payments are paused for everybody, so Spending can't pay a shop or a bill either. */
   readonly halted: boolean;
   /** Why this much can't go from it, in one sentence. Null: it can. */
@@ -93,6 +99,8 @@ export function useOwnWallet(way: Extract<WayId, 'shop' | 'bill' | 'pass'> = 'sh
   const has = now ? freeOf(now) : undefined;
   return {
     has,
+    brought: now?.brought ?? null,
+    shut: now?.shut ? (now.cant ?? null) : null,
     halted: !!now?.halted,
     parts,
     brings: (lacks) => bringFor(now, lacks, alone),
@@ -101,15 +109,16 @@ export function useOwnWallet(way: Extract<WayId, 'shop' | 'bill' | 'pass'> = 'sh
     tooMuch: (costs) => cmp(costs, WAYS[way].most) > 0,
     at: read.is === 'known' ? read.at : null,
     lacks: (costs, most = WAYS[way].most) =>
-      now && !now.halted && !now.stopped && !now.brought && (most === null || cmp(costs, most) <= 0) && limitNo(now, costs) === null
+      now && !now.halted && !now.stopped && !now.cant && (most === null || cmp(costs, most) <= 0) && limitNo(now, costs) === null
         ? short(costs)
         : null,
     no: (costs) => {
       if (!now) return 'Your wallet is still being read.';
       if (now.halted) return HALTED;
       if (now.stopped) return 'You stopped payments from your wallet, so nothing goes out of it.';
-      if (now.brought) return otherOpen(now.brought);
-      if (has === null || has === undefined) return 'Your wallet can’t be read right now.';
+      if (now.cant) return now.cant;
+      if (has === null || has === undefined)
+        return now.brought ? `${now.brought} can’t be read right now.` : 'Your wallet can’t be read right now.';
       if (cmp(costs, WAYS[way].most) > 0)
         return way === 'bill'
           ? `One bill from your wallet can be ${cash(WAYS.bill.most)} at most.`
@@ -128,15 +137,17 @@ export function PayFrom({
   set,
   off,
   has,
+  brought = null,
 }: {
   is: From;
   set(from: From): void;
   off: boolean;
   /** What is in the wallet, and what in Spending. */
   has: readonly [Dec | null | undefined, Dec | null | undefined];
+  brought?: string | null;
 }): JSX.Element {
   const ways = [
-    ['wallet', 'Your wallet', has[0]],
+    ['wallet', brought ?? 'Your wallet', has[0]],
     ['spending', 'Spending', has[1]],
   ] as const;
   return (

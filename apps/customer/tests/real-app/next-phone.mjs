@@ -154,3 +154,15 @@ export async function heard(page) {
     await stands(entries.length);
   };
 }
+
+/**
+ * What became of an order, a close or a stop stands in a row at the foot of the phone. A press opens it in full, under the heading it has there. The very
+ * first order opens that by itself.
+ */
+export async function inFull(page, heading, wait) {
+  const title = page.getByRole('heading', typeof heading === 'string' ? { name: heading, exact: true } : { name: heading });
+  const row = page.locator('.p-sent:is([data-sent="accepted"], [data-sent="refused"], [data-sent="unanswered"]) button.p-words');
+  await expect(title.or(row).first()).toBeVisible(wait);
+  if (!(await title.isVisible())) await row.first().click(wait);
+  await expect(title).toBeVisible(wait);
+}

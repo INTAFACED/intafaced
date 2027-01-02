@@ -8,7 +8,7 @@ import { sumOf, toAmount } from './money.js';
 import { madeBefore, notFound, positive, SALE_LASTS_MS } from './offers.js';
 import { isPaidNow, isStillPaid, paidIntoOf } from './paid-into.js';
 import { oneAtATime } from './purse.js';
-import { cameUnits, isGone, isIn, isSold, wholes, type OfferRow, type Whole } from './rows.js';
+import { cameUnits, isGone, isIn, isSold, wholes, type OfferRow, type Whole, notOnlyOpened } from './rows.js';
 import { takenBy, takenNow } from './taken.js';
 import { iso } from './views.js';
 
@@ -86,7 +86,7 @@ export async function read(app: App, { owner, ids, backSince }: Which): Promise<
           AND (b.seen_at >= ${since} OR (b.outcome IS NULL AND (b.signature IS NOT NULL OR b.how = 'card'))))))
     ORDER BY created_at DESC LIMIT ${A_LOT}`;
   if (offers.length === 0) return { sales: [] };
-  const all = await wholes(app.sql, app.sql`m.offer_id IN ${app.sql(offers.map((o) => o.id))}`, A_LOT);
+  const all = await wholes(app.sql, app.sql`m.offer_id IN ${app.sql(offers.map((o) => o.id))} AND ${notOnlyOpened(app.sql)}`, A_LOT);
   const sales = await Promise.all(offers.map(async (offer) => standing(offer, all, await takenNow(app.sql, offer))));
   return { sales };
 }

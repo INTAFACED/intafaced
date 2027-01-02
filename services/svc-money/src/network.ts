@@ -275,7 +275,7 @@ export class Network {
     });
     return { ...its, paidBy: lowerHex(owner) };
   }
-  /** What one shared card may take out of its owner's wallet in a day as of this block, and whether it is over for good. Null: nobody has made it. */
+  /** What one shared card may take out of its owner's wallet in any 24 hours as of this block, and whether it is over for good. Null: nobody has made it. */
   async cardAt(id: Hex, at: Block): Promise<{ readonly units: bigint | null; readonly over: boolean }> {
     const there = { address: this.cards, blockHash: at.hash, requireCanonical: true } as const;
     try {
@@ -376,6 +376,28 @@ export class Network {
             its.args.value === units;
           return isIt ? [{ tx, log: its.logIndex, units, block }] : [];
         });
+      }),
+    );
+    return all.flat();
+  }
+  /** The same where no contract kept the dollars: exactly so much came to this wallet from somebody else. */
+  async paidBack({ to, units }: { to: Address; units: bigint }, transactions: readonly Hex[], at: Block) {
+    const all = await Promise.all(
+      transactions.map(async (tx) => {
+        const receipt = await this.client.getTransactionReceipt({ hash: tx }).catch((err: unknown) => {
+          if (err instanceof TransactionReceiptNotFoundError) return null;
+          throw err;
+        });
+        if (receipt === null || receipt.status !== 'success' || receipt.blockNumber > at.number) return [];
+        if (!(await this.under({ number: receipt.blockNumber, hash: receipt.blockHash }, at))) return [];
+        const its = parseEventLogs({ abi: TOKEN_ABI, eventName: 'Transfer', logs: receipt.logs }).find(
+          (one) =>
+            lowerHex(one.address) === this.token &&
+            lowerHex(one.args.to) === to &&
+            lowerHex(one.args.from) !== to &&
+            one.args.value === units,
+        );
+        return its === undefined ? [] : [{ tx, log: its.logIndex, units, block: await this.block({ blockHash: receipt.blockHash }) }];
       }),
     );
     return all.flat();

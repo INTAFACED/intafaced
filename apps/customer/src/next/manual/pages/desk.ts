@@ -81,6 +81,10 @@ export default {
         {
           facts: [
             [
+              'After an order nothing opens over your desk.',
+              'What it did stands in the line at the foot for a few seconds. A refusal, a part fill, a missing stop or a lost answer stays there until you dismiss it. Press it to read all of it. On the phone it is a row at the foot.',
+            ],
+            [
               'One-click trading sends without a review.',
               'It is off until you switch it on. You choose the largest order, and whether market orders go too. On the phone it is a hold, for limit orders, switched on in Pro.',
             ],

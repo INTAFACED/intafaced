@@ -163,7 +163,7 @@ contract AccountKeeperRedTeamTest is KeeperKit {
         // Changing owner via setOwner + take does NOT reset _spent inside the 24h window.
         bytes memory handOver = abi.encodeCall(AccountKeeper.setOwner, (safe, fresh));
         _yes(owner, handOver); // ask at t_0
-        kvm.warp(lastSecondOfPiece + 51 hours + 1); // 27h after control payment -> completely fresh 9-piece window, >= 1d wait for setOwner
+        kvm.warp(lastSecondOfPiece + 8 days + 1); // 7 days after the control payment -> completely fresh 9-piece window, and the wait for setOwner
         _yes(owner, _payCall(shop, 400));
         _yes(daily, _payCall(thief, 400));
         _yes(owner, _payCall(address(0xCAFE), 200));
@@ -268,7 +268,7 @@ contract AccountKeeperRedTeamTest is KeeperKit {
         // Queue in current round (round 1).
         (bool askOk, ) = ownerBot.exec(slowPay);
         require(askOk, "queue failed");
-        _later(1 days);
+        _later(SLOW);
 
         // Attempt reentrant double-execution during callback!
         ownerBot.arm(slowPay);
@@ -276,7 +276,7 @@ contract AccountKeeperRedTeamTest is KeeperKit {
         require(execOk, "slowPay failed");
         // Strictly paid ONCE, not twice!
         require(cb.balanceOf(shop) == 400_000, "Q2: paySlowly ran twice via callback");
-        // Subtle observation: the reentrant call did NOT revert; it succeeded and re-queued readyAt[id] for +1 day.
+        // Subtle observation: the reentrant call did NOT revert; it succeeded and re-queued readyAt[id] for a week.
         require(ownerBot.callbackSucceeded() == 1, "reentrant call re-asked silently");
         // Immediately calling again reverts TooSoon (proving it is queued, not executable now).
         (bool immediateOk, bytes memory ret) = ownerBot.exec(slowPay);
@@ -295,8 +295,8 @@ contract AccountKeeperRedTeamTest is KeeperKit {
         (bool replayOk, ) = ownerBot.exec(oldRoundPay);
         require(replayOk && cb.balanceOf(thief) == 0, "Q2: old-round slow call ran in new round after lapse");
 
-        // Control: waiting 1 day in the NEW round executes cleanly.
-        _later(1 days);
+        // Control: waiting a week in the NEW round executes cleanly.
+        _later(SLOW);
         (bool ctrlOk, ) = ownerBot.exec(oldRoundPay);
         require(ctrlOk && cb.balanceOf(thief) == 100_000, "Q2 control: new-round slow call failed");
     }
@@ -322,7 +322,7 @@ contract AccountKeeperRedTeamTest is KeeperKit {
         require(stillCap == 400, "the voided cap came back");
 
         // Control: asked for on top of what counts now, each has its own whole wait.
-        _later(1 days);
+        _later(SLOW);
         _yes(owner, raiseCap);
         (stillCap, ) = keeper.capOf(safe, address(usd), shop);
         require(stillCap == 4_000, "a raise never counts");
@@ -377,13 +377,13 @@ contract AccountKeeperRedTeamTest is KeeperKit {
     function test_Q3_friends_may_sleep_for_days_after_the_first_claim_and_no_daily_key_blocks_it() public {
         bytes memory stealAll = abi.encodeCall(AccountKeeper.leave, (safe, thief));
         _yes(owner, stealAll);
-        _later(23 hours);
+        _later(SLOW - 1 hours);
         _yes(shop, _recover(fresh));
         _yes(owner, _stopCall());
         // Everybody sleeps through the whole time to appeal, and the thief asks the second it is over.
         _later(7 days);
         _yes(owner, stealAll);
-        _later(23 hours);
+        _later(SLOW - 1 hours);
         _yes(shop, _recoverAll(fresh));
         _later(1 hours);
         _no(owner, stealAll, DISPUTED);
@@ -542,7 +542,7 @@ contract AccountKeeperRedTeamTest is KeeperKit {
         _yes(owner, takeEth);
         _yes(owner, removeAll);
         _no(shop, _recover(thief), TOO_SOON);
-        _later(1 days);
+        _later(SLOW);
         _no(shop, _recover(thief), TOO_SOON);
         _yes(owner, takeEth);
         _yes(owner, removeAll);

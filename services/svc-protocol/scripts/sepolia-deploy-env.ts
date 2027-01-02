@@ -1,6 +1,7 @@
 export {
   assertDeployerForChain,
   assertNotDevKey,
+  assertTestNetwork,
   createAddressAfterOneTx,
   namedAddress,
   parseSepoliaDeployEnv,

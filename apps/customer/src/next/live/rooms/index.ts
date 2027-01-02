@@ -17,13 +17,14 @@ import type { GetPaidPart } from '../../plug/rooms/get-paid';
 import type { GroupPart } from '../../plug/rooms/group';
 import type { PassesPart } from '../../plug/rooms/passes';
 import type { PayPart } from '../../plug/rooms/pay';
+import type { PayoutsPart } from '../../plug/rooms/payouts';
 import type { SavingsPart } from '../../plug/rooms/savings';
 import type { ShopPart } from '../../plug/rooms/shop';
 import type { TillPart } from '../../plug/rooms/till';
 import type { LimitsPart } from '../../plug/rooms/limits';
 import { later, type Later } from '../later';
 import type { Apart } from '../money/moved';
-import type { next, pay } from '../moves/sending/pay';
+import type { next, pay, paysItself } from '../moves/sending/pay';
 import type { read } from '../services';
 import type { Acting } from '../../../features/trade/plain';
 import { has, lazyLive, live, LOADING, map, perKey, reached, type Answer, type Get, type Store } from '../store';
@@ -34,12 +35,19 @@ export interface RoomDeps {
   readonly userId: Store<string | null>;
   /** The wallet that is open in this tab, in lower case. */
   readonly address: Store<string | null>;
+  /** Its name, where it is one they brought, and what connects that one to their account. */
+  readonly brought?: Store<string | null>;
+  /** The one they chose lets nobody in, and none is open. */
+  readonly shut?: Store<{ readonly name: string } | null>;
+  readonly connect?: (address: string) => Promise<{ readonly ok: true } | { readonly ok: false; readonly detail: string | null }>;
   /** The services that run now, as the front door names them. */
   readonly running: Live<readonly NextDoor[]>;
   readonly sign: typeof sign;
   /** Whether that wallet can send, and not only sign. */
   readonly sends: Store<boolean>;
   readonly pay: typeof pay;
+  /** Whether it is the wallet that the app made, which sends without asking them again. */
+  readonly quiet?: typeof paysItself;
   /** The number that the wallet's next payment takes. Null: nobody can say. */
   readonly next: typeof next;
   /** Who answers for that network, after the wallet was asked to go there. */
@@ -161,6 +169,18 @@ export const ROOMS: readonly RoomOf[] = [
     under: 'pay',
     needs: ['get-paid'],
     engine: (deps) => import('./get-paid').then((m) => m.createGetPaid(deps)),
+  }),
+  roomOf<PayoutsPart>({
+    name: 'payouts',
+    title: ROOM_NAMES.payouts,
+    called: ['payout desk', 'payouts', 'payout', 'payroll', 'pay my team', 'pay my people'],
+    also: 'salary wages staff team many people list bulk mass firm company approve csv',
+    tells: 'Pay a whole list of people at once, from your own wallet.',
+    sign: 'people',
+    under: 'pay',
+    needs: ['firm-payouts'],
+    engine: (deps) => import('./payouts').then((m) => m.createPayouts(deps)),
+    goes: (desk) => desk.waits,
   }),
   roomOf<CardPart>({
     name: 'card',

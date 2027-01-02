@@ -14,7 +14,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Live, Plug } from '../../plug.ts';
 import type { Line, Soon } from '../../plug/lines.ts';
 import type { Walk } from '../../plug/waits.ts';
-import { aloneBut, aloneTitle, staysWords, useAlone, useAsked, useSafeNote, useUnconfirmed } from './alone.ts';
+import { aheadOf, aloneBut, aloneTitle, staysWords, useAlone, useAsked, useSafeNote, useUnconfirmed } from './alone.ts';
 import { useKnown } from './kit.tsx';
 import { useWhy } from './state.tsx';
 import { baseOf, coinOf, idOf, leadsTo, type Page } from './trail.ts';
@@ -119,9 +119,9 @@ export function useRoomCard(
   const press = stopToSet(plug, walk);
   return {
     title: calm || (walk && walk.is !== 'go') ? aloneTitle(trades, walk, safe, asked) : 'Account status',
-    words: safe.words + (press ? walk!.line : words + aloneBut(walk)),
+    words: safe.words + (press ? walk!.line : words + aloneBut(walk) + aheadOf(walk)),
     read: true,
-    speaks: (!safe.clear && !safe.reading) || (calm && !!aloneBut(walk)),
+    speaks: (!safe.clear && !safe.reading) || (calm && !!(aloneBut(walk) + aheadOf(walk))),
     press,
   };
 }
@@ -160,7 +160,7 @@ export function pageForLine(plug: Plug, line: Line): Page | null {
       case 'stop':
         return { k: 'exit', id: idOf(plug, press.market), market: press.market, what: 'stop', ...(press.at ? { at: press.at } : {}) };
       case 'walk':
-        return { k: 'next' };
+        return { k: 'leave' };
       // A room of the house and no page of this one: `roomForLine`.
       case 'borrow':
       case 'day-limit':

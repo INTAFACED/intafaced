@@ -60,6 +60,10 @@ export const SHARED = {
   'The whole bill is paid: {amount}': 'Tagihan sudah lunas: {amount}',
   'The whole bill was paid: {amount}. {back} of it went back.': 'Sudah dibayar: {amount}. Di-refund {back}.',
   'Nobody can pay this code any more.': 'QRIS ini sudah tidak bisa dibayar.',
+  'Refunds for this sale: cash only.': 'Refund untuk transaksi ini: hanya tunai.',
+  'The last payment didn’t arrive. This code can be paid again.': 'Pembayaran terakhir tidak masuk. QRIS ini masih bisa dibayar lagi.',
+  'This payment was reversed after it arrived. Check your account before you hand anything over.':
+    'Pembayaran ini dibatalkan setelah masuk. Cek rekening Anda sebelum menyerahkan barang.',
   'Can’t check this sale right now. It may have been paid: don’t charge again.':
     'Status pembayaran belum bisa dicek. Mungkin sudah dibayar, jangan tagih lagi.',
   'Back to the bill': 'Kembali ke tagihan',
@@ -80,7 +84,11 @@ export const SHARED = {
   Cash: 'Tunai',
   'One code takes up to {amount}. Split the bill, or take cash.': 'Satu QRIS maksimal {amount}. Pisah bayar atau terima tunai.',
   // Giving back.
-  '{amount} on its way back. No response yet, so don’t give it back another way.':
+  '{amount} is on its way to the guest. Usually there within a minute.':
+    'Refund {amount} sedang dikirim ke pelanggan. Biasanya sampai dalam satu menit.',
+  '{amount} is on its way to the guest and takes longer than usual. It arrives by itself, so don’t give it back another way.':
+    'Refund {amount} sedang dikirim ke pelanggan, lebih lama dari biasanya. Uangnya akan sampai sendiri, jadi jangan kembalikan tunai atau dengan cara lain.',
+  'Giving back {amount}. No response yet, so don’t give it back another way.':
     'Refund {amount} sedang diproses. Belum ada konfirmasi, jadi jangan kembalikan tunai atau dengan cara lain.',
   'Give money back': 'Refund',
   'Give back': 'Jumlah refund',
@@ -91,6 +99,25 @@ export const SHARED = {
   'Keep it': 'Batal refund',
   'This wasn’t given back. Nothing has moved.': 'Refund gagal. Tidak ada uang yang keluar.',
   'Given back': 'Sudah di-refund',
+  'Ask the owner for a refund': 'Minta refund ke pemilik',
+  'Ask for {amount} back': 'Minta refund {amount}',
+  'Asking…': 'Mengirim permintaan…',
+  'The owner was asked to give {amount} back. Nothing has gone back yet.':
+    'Permintaan refund {amount} sudah dikirim ke pemilik. Belum ada uang yang kembali.',
+  'If the owner says yes, the refund leaves in a few minutes, once the payment is confirmed.':
+    'Kalau pemilik setuju, refund dikirim dalam beberapa menit, setelah pembayaran dikonfirmasi.',
+  'The owner said yes. The refund leaves in a few minutes, once the payment is confirmed.':
+    'Pemilik setuju. Refund dikirim dalam beberapa menit, setelah pembayaran dikonfirmasi.',
+  'The owner said yes. The refund hasn’t left yet.': 'Pemilik setuju. Refund belum dikirim.',
+  'The owner said no to giving {amount} back.': 'Pemilik menolak refund {amount}.',
+  'The owner wasn’t asked. Nothing has moved.': 'Permintaan belum terkirim ke pemilik. Tidak ada uang yang keluar.',
+  'Not asked yet. Press again: the owner is asked once.': 'Belum terkirim. Tekan lagi: pemilik hanya menerima satu permintaan.',
+  'The owner is giving money of this sale back already.': 'Pemilik sudah memproses refund untuk transaksi ini.',
+  'The owner has been asked already.': 'Pemilik sudah dimintai refund untuk transaksi ini.',
+  '{who} asks to give {amount} back.': '{who} minta refund {amount}.',
+  'Don’t give it back': 'Tolak',
+  'Your no isn’t saved yet. Press again.': 'Penolakan belum tersimpan. Tekan lagi.',
+  'refund asked for': 'minta refund',
   // The book.
   'Day {n}, closed': 'Hari ke-{n}, sudah ditutup',
   'Since you last closed': 'Sejak terakhir ditutup',
@@ -100,8 +127,8 @@ export const SHARED = {
     'Refund {amount} belum selesai. Hari ini bisa ditutup setelah refund selesai.',
   'A refund isn’t finished yet, so this day stays open.': 'Ada refund yang belum selesai, jadi hari ini belum bisa ditutup.',
   'Nothing has come in since.': 'Belum ada pemasukan sejak itu.',
-  '{amount} was just paid. It counts once it’s confirmed.': '{amount} baru saja dibayar. Dihitung setelah terkonfirmasi.',
-  '{amount} was just paid and isn’t confirmed yet. If you close before it is, it goes into the next day.':
+  '{amount} received. It counts once it’s confirmed.': '{amount} baru saja dibayar. Dihitung setelah terkonfirmasi.',
+  '{amount} received and not confirmed yet. If you close before it is, it goes into the next day.':
     '{amount} baru saja dibayar dan belum terkonfirmasi. Kalau ditutup sekarang, jumlah ini masuk ke hari berikutnya.',
   'Closing…': 'Menutup…',
   'Close the day': 'Tutup hari ini',
@@ -256,7 +283,6 @@ export const AROUND = {
   '{n} sales': '{n} penjualan',
   '{amount} given back': '{amount} di-refund',
   '{amount} going back': 'refund {amount} sedang diproses',
-  'just paid': 'baru masuk, belum pasti',
   'not confirmed yet': 'belum terkonfirmasi',
   'Not paid yet': 'Belum dibayar',
   'Somebody is paying this right now.': 'Pembayaran sedang diproses.',
@@ -283,7 +309,7 @@ export const RUPIAH = {
   'Pay with the INTAFACED app': 'Bayar dengan aplikasi INTAFACED',
   'Your customer opens Pay in the INTAFACED app and presses Scan. Other bank and wallet apps can’t pay this code. It can be paid once.':
     'Pelanggan buka Pay di aplikasi INTAFACED, lalu tekan Scan. Aplikasi bank dan dompet lain tidak bisa membayar kode ini. Hanya bisa dibayar satu kali.',
-  'Copy code': 'Salin kode QRIS',
+  'Copy code': 'Salin kode',
   '{what} in rupiah': '{what} dalam rupiah',
   'Use whole rupiah, without cents.': 'Masukkan nominal bulat, tanpa desimal.',
   'Right to the rupiah': 'Pas, tidak ada selisih',
@@ -352,6 +378,8 @@ export const RUPIAH = {
   'Open the drawer first. Cash goes back out of it.': 'Isi kas awal dulu. Uang refund diambil dari laci.',
   'By the book only {amount} lies in the drawer.': 'Menurut laporan, uang di laci hanya {amount}.',
   'This sale isn’t paid yet, so there is nothing to give back.': 'Transaksi ini belum dibayar, jadi tidak ada yang bisa di-refund.',
+  'This sale can’t be given back here. Give the money back in cash.':
+    'Transaksi ini tidak bisa di-refund di sini. Kembalikan uangnya secara tunai.',
   'This sale is older than seven days. It can’t be given back here.':
     'Transaksi ini sudah lebih dari tujuh hari, jadi tidak bisa di-refund di sini.',
   'This can’t be given back. Nothing has moved.': 'Refund tidak bisa dilakukan. Tidak ada uang yang keluar.',

@@ -1,5 +1,6 @@
 import { trailShown } from '../../base/trail.ts';
 import { madeInCents } from '../../base/total.ts';
+import { DateAhead } from '../columns/dates-way.tsx';
 import { SpreadRows } from '../columns/spread';
 import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
@@ -15,7 +16,7 @@ import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { short } from '../../base/format.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { WarmUsual } from '../../base/use-smaller-next.ts';
-import type { Draft, Exit, Live, Owned, Side } from '../../plug.ts';
+import type { Draft, Exit, Live, Owned, Side, MarketId } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Mark, Span } from '../columns/chart.tsx';
 import { staysInWallet } from '../columns/can.ts';
@@ -40,6 +41,8 @@ import {
   usePlug,
   useStep,
 } from '../columns/kit.tsx';
+import { replayFrom } from '../desk/past/now.ts';
+import { PastRoom } from './past/way.ts';
 import { LateHere } from '../columns/late-here.tsx';
 import { ReadyHere } from '../columns/ready-here.tsx';
 import { ScanHere } from '../columns/scan-here.tsx';
@@ -83,6 +86,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     large = grown || lies,
     /** They draw on it, and the large chart has lent its pen. */ [draws, draw] = useState(false),
     [pen, lends] = useState<Pen | null>(null),
+    /** The next tap on the chart says from which candle the replay starts. */ [picks, pick] = useState(false),
     rowId = a?.id ?? id;
   usePart(plug.daily?.board ?? NO_BOARD, (b) => {
     const r = b.rows[rowId];
@@ -95,7 +99,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   const mine = usePart(plug.positions, (all) => {
       const x = all.find((y) => !!a?.markets.includes(y.market));
       return x
-        ? `${x.market}|${x.side}|${x.stop?.trigger ?? ''}|${x.fired ? 'fired' : (x.guardsRead ?? '')}|${x.targetFired?.left ?? ''}|${x.marginMode}|${x.size}`
+        ? `${x.market}|${x.side}|${x.stop?.trigger ?? ''}|${x.fired ? 'fired' : (x.guardsRead ?? '')}|${x.marginMode}|${x.targetFired?.left ?? ''}|${x.size}`
         : null;
     }),
     p = known(mine),
@@ -134,7 +138,9 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     };
   }, [large]);
   useEffect(() => {
-    if (!large) draw(false);
+    if (large) return;
+    draw(false);
+    pick(false);
   }, [large]);
   // Who turns the phone wants the chart they work on, with their lines to pull and what they drew: candles, and the range comes back with the phone upright.
   const ranged = useRef(false);
@@ -170,7 +176,11 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   const [market, side, stop, guards, mode] = p ? p.split('|') : [],
     future = market ?? a.future,
     go = (page: Any): void => open(page, at),
-    sure = (draft: Draft): Page => ({ k: 'sure', draft });
+    sure = (draft: Draft): Page => ({ k: 'sure', draft }),
+    picked = (closed: number): void => {
+      pick(false);
+      replayFrom({ market: a.main, iv: choice.step ?? choice.last, at: closed });
+    };
   const sell: Act[] = sells ? [['Sell', { k: 'sell', id: a.id }]] : [];
   // Who has a trade here already adds to that one or makes it smaller, in the place where it lies.
   const own: Act[] = [
@@ -278,8 +288,18 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         <ReadyHere markets={a.markets} review={(draft) => go(sure(draft))} />
         <Risk a={a} at={at} primary={market} />
         <div className="c-chart">
-          <Picture a={a} market={future} choice={choice} spot={spot} height={large ? null : HIGH} go={go} lends={lends} />
+          <Picture
+            a={a}
+            market={future}
+            choice={choice}
+            spot={spot}
+            height={large ? null : HIGH}
+            go={go}
+            lends={lends}
+            picks={picks ? picked : null}
+          />
           <Tools
+            market={a.main}
             choice={choice}
             set={(next) => setChoice(plug, next)}
             grown={grown}
@@ -296,9 +316,19 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             draws={draws}
           />
         </div>
+        {m ? <DateAhead plug={plug} m={m} /> : null}
         <There a={a} market={future} spot={spot} />
         <div className="spans">
-          {pen && (draws || pen.one || pen.writing) ? (
+          {picks ? (
+            <>
+              <p className="c-picks" role="status">
+                Tap the last candle you want to see
+              </p>
+              <button type="button" onClick={() => pick(false)}>
+                Cancel
+              </button>
+            </>
+          ) : pen && (draws || pen.one || pen.writing) ? (
             <DrawRow
               pen={pen}
               done={() => draw(false)}
@@ -347,6 +377,21 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
                 {w}
               </button>
             ))}
+            {plug.longAgo && future && a.main === future ? (
+              <button
+                type="button"
+                onPointerDown={() => void PastRoom.near()}
+                onClick={() => {
+                  turn(false);
+                  if (!choice.step) setChoice(plug, { step: choice.last });
+                  draw(false);
+                  grow(true);
+                  pick(true);
+                }}
+              >
+                Replay
+              </button>
+            ) : null}
           </div>
         ) : null}
         <div className="c-bar float">
@@ -401,6 +446,7 @@ function Picture({
   height,
   go,
   lends,
+  picks,
 }: {
   a: Asset;
   market: string | null;
@@ -409,6 +455,7 @@ function Picture({
   /** Null: as high as the page lets it. */ height: number | null;
   go(page: Any): void;
   lends(pen: Pen | null): void;
+  picks: ((closed: number) => void) | null;
 }): JSX.Element {
   const m = useMarket(a.main),
     own = useMarks(a),
@@ -441,6 +488,7 @@ function Picture({
         step={step}
         studies={choice.studies}
         volume={choice.volume}
+        sessions={choice.sessions}
         own={own}
         spot={spot}
         at={at}
@@ -448,6 +496,7 @@ function Picture({
         says={<ThereSays a={a} market={market} spot={spot} />}
         go={go}
         lends={lends}
+        picks={picks}
       />
     );
   }
@@ -499,6 +548,7 @@ function Lengths({ choice, set }: { choice: Choice; set(next: Partial<Choice>): 
 }
 /** Over the corner of the chart: tell me at a price, the indicators, and the chart alone. */
 export function Tools({
+  market,
   choice,
   set,
   grown,
@@ -507,6 +557,7 @@ export function Tools({
   draw,
   draws,
 }: {
+  market: MarketId;
   choice: Choice;
   set(next: Partial<Choice>): void;
   grown: boolean;
@@ -589,7 +640,7 @@ export function Tools({
           </button>
         ) : null}
       </div>
-      {open ? <StudyMenu choice={choice} set={set} /> : null}
+      {open ? <StudyMenu market={market} choice={choice} set={set} /> : null}
     </>
   );
 }

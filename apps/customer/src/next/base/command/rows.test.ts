@@ -1357,10 +1357,21 @@ describe('what somebody earned, in other words than "make"', () => {
       'How much did I pay in fees today?',
       'How much funding did I pay this week?',
     ]) {
-      expect(says(line, [failed]), line).toBe('Your past trades can’t be read right now.');
+      // and it names the list, so that somebody knows what is missing (#23192)
+      expect(says(line, [failed]), line).toBe(`Your past trades can’t be read right now. ${failed}.`);
       expect(says(line, [loading]), line).toBe('Reading your account…');
       expect(says(line, [loading, failed]), line).toBe('Reading your account…');
     }
+    // A fee nobody knows is named too: "I can't tell" alone left the person guessing (#23192).
+    const unpaid = asked('How much did I make this week?', () => ({
+      sums: { ...sums('120.5'), missingFees: 1 },
+      gaps: ['The effect of one line on your total is unknown. The sums leave it out'],
+    })).rows[0]!.title;
+    expect(unpaid).toBe('I can’t tell from the current account data. A network fee from that time isn’t known.');
+    const gap = 'Your wallet transfers on Test aren’t listed';
+    expect(asked('How much did I make this week?', () => ({ sums: sums('120.5'), gaps: [gap] })).rows[0]!.title).toBe(
+      `I can’t tell from the current account data. ${gap}.`,
+    );
     expect(says('Wie viel habe ich heute verdient?', [failed])).toBe('Deine bisherigen Trades können gerade nicht gelesen werden.');
   });
 
@@ -2767,6 +2778,20 @@ it.each([
 ])('“%s” puts the freeze first', (line) => {
   expect(foundFor(line)[0]).toBe('do:freeze');
 });
+// Catches: a freeze confirmed on the desk without a word about the trade whose stop loss may end with it: only the account's own page names each of them.
+it.each([
+  ['freeze my account', 'do:freeze', 'freeze'],
+  ['take a break', 'do:break', 'break'],
+  ['unauthorized account access', 'do:broken', 'compromised'],
+])('“%s” from a screen without the account’s form opens its page at that step', (line, id, part) => {
+  const visit = vi.fn(),
+    box = new Command(takesAway(TWO), { here: () => null, open: () => undefined, visit });
+  box.open();
+  box.type(line);
+  expect(box.read().rows[0]?.id).toBe(id);
+  box.key({ key: 'Enter' });
+  expect(visit).toHaveBeenCalledWith({ room: 'account', part });
+});
 // Catches: "when did I buy ETH" refused as not understood, or read as an order, while "buy ETH" stops being one (#19850).
 it('leaves a purchase that is asked for to its answer, and never makes an order of it', () => {
   const lines = { on: true, now: live(null) } as never,
@@ -2791,6 +2816,38 @@ it('leaves a purchase that is asked for to its answer, and never makes an order 
   said.mockClear();
   ids('buy ETH');
   expect(said.mock.calls.some(([line]) => /buy eth/i.test(line))).toBe(true);
+});
+
+// Catches: Search said "ETH target order" and "ETH stop order" beside open orders that say Take profit and Stop loss.
+it('names an exit as the open orders do, and finds it by that name and by the trader’s own word', () => {
+  const exit = (id: string, more: Partial<Order>): Order => ({
+    id,
+    market: ETH.id,
+    side: 'sell',
+    kind: 'stop',
+    size: '2',
+    filled: '0',
+    price: null,
+    trigger: '2850',
+    closesOnly: true,
+    at: 1,
+    ...more,
+  });
+  const orders = [
+    exit('a', { role: 'stop' }),
+    exit('b', { kind: 'target', role: 'target', trigger: '3200' }),
+    exit('c', { side: 'buy', role: 'entry', closesOnly: false, trigger: '3100' }),
+    exit('d', { side: 'buy', kind: 'limit', role: 'entry', closesOnly: false, price: '2700', trigger: null }),
+  ];
+  const box = new Command(basePlug({ orders: live(orders) }), { here: () => ETH.id, open: () => undefined });
+  const named = (typed: string): string[] => {
+    box.open();
+    box.type(typed);
+    return box.read().rows.flatMap((r) => (r.thing.is === 'order' ? [r.title] : []));
+  };
+  expect(named('eth').sort()).toEqual(['ETH buy order', 'ETH buy stop entry', 'ETH stop loss', 'ETH take profit']);
+  for (const typed of ['target', 'take profit', 'eth take profit']) expect(named(typed), typed).toContain('ETH take profit');
+  for (const typed of ['stop', 'stop loss', 'eth stop loss']) expect(named(typed), typed).toContain('ETH stop loss');
 });
 
 it('finds an open order in Search by its venue or client order reference, with or without cancel verb, and shows waiting and ref in subtext', () => {

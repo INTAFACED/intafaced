@@ -195,6 +195,45 @@ it('only our contract’s own word makes a refund arrive, and one that was hande
   await until('it to be found', now, { good: (s) => s.refunded === '3' });
   expect((await ask('5')).toSign).not.toBeNull();
 });
+// Catches: a guest who waits minutes for the rest of their money, the same rupiah sent back under two numbers, and a second refund that gets lost when the
+// network takes back the block of the first.
+it('the next refund goes as soon as the one before it is seen, and what it is for comes back once', async () => {
+  const may = await w.person('may', { dollars: 50 });
+  const one = await held(may, { amount: '3', ours: '0' });
+  await bank.said({ id: one.id, said: 'made', signature: await word(one.payment, 'made') });
+  await is(one.id, 'paid');
+  const before = await at(partner.address);
+  const now = async () => (await bank.seen({ id: one.id })).spend;
+  const ask = (amount: string, reason?: string) =>
+    bank.refund({ id: one.id, refund: randomUUID(), amount, ...(reason !== undefined && { reason }) });
+  const sign = async ({ refund, toSign }: Awaited<ReturnType<typeof ask>>) =>
+    bank.refundSigned({ refund: refund.id, signature: await signWith(partner, toSign?.typedData ?? never()) });
+  const there = (many: number) =>
+    until(`${many} to be there`, now, { good: (s) => s.refunds.filter((r) => r.state === 'arrived').length === many });
+
+  const [part, rest] = [randomUUID(), randomUUID()];
+  const first = await ask('1', part);
+  await expect(ask('2', rest)).rejects.toThrow('not_refundable');
+  await sign(first);
+  await there(1);
+  // Nobody has made it final. For the same reason nothing goes a second time, and whoever names none waits as before.
+  await expect(ask('1', part)).rejects.toThrow('not_refundable');
+  await expect(ask('2')).rejects.toThrow('not_refundable');
+  await sign(await ask('2', rest));
+  await there(2);
+  expect((await now()).refunds.map((r) => r.final)).toEqual([false, false]);
+  expect(await w.balance(may)).toBe(usd(50));
+
+  // The network forgets both blocks. Each goes out again under its own number, and nothing else does.
+  await w.chain.replace(2);
+  await w.rounds(3);
+  const ended = async () => (await w.chain.finish(), now());
+  await until('both to be for good', ended, {
+    good: (s) => s.refunds.length === 2 && s.refunds.every((r) => r.state === 'arrived' && r.final),
+  });
+  expect([(await now()).refunded, await w.balance(may), await at(partner.address)]).toEqual(['3', usd(50), before - usd(3)]);
+  await expect(ask('1', part)).rejects.toThrow('not_refundable');
+});
 const never = (): never => {
   throw new Error('nothing to sign');
 };

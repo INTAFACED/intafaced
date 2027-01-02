@@ -2,10 +2,10 @@
 import type { JSX } from 'react';
 import { useOpen } from '../columns/kit.tsx';
 import { ManualMark } from '../../base/manual-mark.tsx';
-import { OPEN_OURS, type Said } from './said.ts';
+import { NOTHING_NOW, OPEN_OURS, type Said } from './said.ts';
 import './spend.css';
 
-export function GlassSpend({ said: { label, figure, limit, parts, trading, move, openOurs } }: { said: Said }): JSX.Element {
+export function GlassSpend({ said: { label, figure, whole: all, limit, parts, trading, move, openOurs } }: { said: Said }): JSX.Element {
   const open = useOpen(),
     [whole, cents] = figure.split('.');
   return (
@@ -14,10 +14,14 @@ export function GlassSpend({ said: { label, figure, limit, parts, trading, move,
         {label}
         <ManualMark page="money" what="in this figure" />
       </h2>
-      <strong>
-        {whole}
-        {cents ? <i>{`.${cents}`}</i> : null}
-      </strong>
+      {all ? (
+        <strong className="none">{NOTHING_NOW}</strong>
+      ) : (
+        <strong>
+          {whole}
+          {cents ? <i>{`.${cents}`}</i> : null}
+        </strong>
+      )}
       <p>{[limit, parts.join(', ')].filter(Boolean).join(' ') || ' '}</p>
       {move ? (
         <p className="from">

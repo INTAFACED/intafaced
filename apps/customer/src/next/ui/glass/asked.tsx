@@ -3,6 +3,8 @@
  * liquidation". The engine answers with figures that stand on other screens too; here they are drawn, one under the other, and never guessed.
  */
 import { ownedOf } from '../../base/owned-of.ts';
+import { missingOf } from '../../base/elsewhere.ts';
+import { useCoinThere } from '../columns/beside.tsx';
 import { useScheduledOrders } from '../../base/use-scheduled-orders.ts';
 import { someRead } from '../../base/known.ts';
 import { NY_CLOSE, dayIn, spanWords } from '../../base/day.ts';
@@ -456,7 +458,7 @@ export function asked(plug: Plug, typed: string, known_: boolean, row?: Row): As
       ...NOTHING,
       title: row.title,
       ...(row.exact && { exact: row.exact }),
-      lines: [],
+      lines: row.note ? [{ words: row.note }] : [],
       go: null,
       foot: '',
       ...(row.picture && { picture: row.picture }),
@@ -584,23 +586,45 @@ const inkOf = (l: Told['lines'][number] & { good?: boolean }): string =>
 function Yours({ of }: { of: string }): JSX.Element | null {
   const plug = usePlug(),
     { all, amount, worth } = ownedOf(useSomeRead(plug.holdings), of);
-  useLive<unknown>(plug.money?.gaps ?? NEVER);
-  if (!all.length) return null;
+  const there = useCoinThere(of);
+  useLive<unknown>(missingOf(plug) ?? NEVER);
   return (
-    <p>
-      <span>
-        {unreadHere(plug, of).length ? `${SOME}:` : 'You own'} {many(amount, 5)}
-      </span>
-      <i />
-      <strong>{cash(worth)}</strong>
-    </p>
+    <>
+      {all.length ? (
+        <p>
+          <span>
+            {unreadHere(plug, of, missingOf(plug)).length ? `${SOME}:` : 'You own'} {many(amount, 5)}
+          </span>
+          <i />
+          <strong>{cash(worth)}</strong>
+        </p>
+      ) : null}
+      {there.map((x) => (
+        <p key={x.id}>
+          <span>
+            {x.name}: {many(x.amount, 5)}
+          </span>
+          <i />
+          <strong>{cash(x.cents)}</strong>
+        </p>
+      ))}
+    </>
   );
 }
 export function ToldSum({ x }: { x: Asked }): JSX.Element {
   const { manual: page } = x;
   return (
     <>
-      {x.reads ? <ReadSum /> : x.picture ? <Drawn of={x.picture} /> : <Lines x={x} />}
+      {x.reads ? <ReadSum /> : x.picture ? null : <Lines x={x} />}
+      {/* What is said beside a picture stands right under the answer, as on the desk. */}
+      {x.picture && !x.reads
+        ? x.lines.map(({ words }) => (
+            <p key={words} className="a-words">
+              {words}
+            </p>
+          ))
+        : null}
+      {x.picture && !x.reads ? <Drawn of={x.picture} /> : null}
       {page ? (
         <button type="button" className="manual-more" onPointerDown={(e) => e.preventDefault()} onClick={() => manual.open(page)}>
           Read more

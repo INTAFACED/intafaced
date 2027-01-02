@@ -13,7 +13,7 @@ import {
   spendId,
   spendTypedData,
   walletCardAddress,
-  walletCardDeployment,
+  putNewest,
   walletCardId,
   walletCardProof,
 } from '@intafaced/personal-pay-vault';
@@ -31,7 +31,7 @@ beforeAll(async () => {
   w = await World.create({ town: false });
   await w.start();
   await w.chain.stranger(DEPLOYER, payOnceDeployment(USD));
-  await w.chain.stranger(DEPLOYER, walletCardDeployment(pay));
+  await putNewest(w.app.network.client, pay, 'card');
   await w.finish();
 });
 afterAll(async () => w?.stop());

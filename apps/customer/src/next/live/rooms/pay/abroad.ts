@@ -49,10 +49,17 @@ const agrees =
       wrongIn(is, Date.now()) === null
     );
   };
-const paidOf = ({ way, state, final, amount, agreed, refunded, payee, title, createdAt, fromSavings, sharedBy }: Spend): AbroadPaid => {
+/** Said only while it is neither paid nor back: then the payment itself says everything. */
+const straightOf = ({ straight, state }: Spend): Pick<AbroadPaid, 'straight'> =>
+  straight && state === 'held'
+    ? { straight: { dollars: straight.dollars, backBy: straight.backBy === null ? null : Date.parse(straight.backBy) } }
+    : {};
+const paidOf = (one: Spend): AbroadPaid => {
+  const { way, state, final, amount, agreed, refunded, payee, title, createdAt, fromSavings, sharedBy } = one;
   const said = readAgreed(agreed);
   return {
     ...{ way, state, final, amount, refunded, shop: payee, total: title, at: Date.parse(createdAt) },
+    ...straightOf(one),
     ours: said && ofUnits(said.price.ours),
     ...(fromSavings !== undefined && { savings: fromSavings }),
     ...(sharedBy !== undefined && { sharedBy }),
@@ -93,11 +100,12 @@ export const soldTo = (moved: readonly MovedFor[]): readonly (AbroadPaid & { rea
   });
 /** What somebody signed and that can still leave, be paid or come back. */
 export const underWayIn = (spends: readonly Spend[]): readonly UnderWay[] =>
-  spends.flatMap(({ id, payee, amount, state, until }) =>
-    state === 'sending' || state === 'held' || state === 'unclear'
-      ? [{ id, payee, amount, state, until: until === null ? null : Date.parse(until) }]
-      : [],
-  );
+  spends.flatMap((one) => {
+    const { id, payee, amount, state, until } = one;
+    return state === 'sending' || state === 'held' || state === 'unclear'
+      ? [{ id, payee, amount, state, until: until === null ? null : Date.parse(until), ...straightOf(one) }]
+      : [];
+  });
 export function abroadPay(deps: SpendDeps): AbroadPart & Pick<PayPart, 'underWay'> {
   const ask = asksPay(deps.api),
     spends = createSpends(deps, ask),

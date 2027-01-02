@@ -160,7 +160,7 @@ export default {
     'Sigue {trailShown} por detrás del {best} precio que alcanza {coin} y solo se mueve {up}.',
   'It trails {trailShown} away from the {best} price {coin} reaches and only moves {up}.':
     'Sigue a {trailShown} del {best} precio que alcanza {coin} y solo se mueve {up}.',
-  "This {coin} {old} can't be reversed here.": 'Este {old} de {coin} no se puede invertir aquí.',
+  "This {coin} {old} can't be reversed here.": 'A este {old} de {coin} no se le puede dar la vuelta aquí.',
   'Close it, then open a short.': 'Ciérralo y luego abre un short.',
   'Close it, then open a long.': 'Ciérralo y luego abre un long.',
   'Turn your {coin} {old} of {shown} into a short of the same size.':
@@ -449,7 +449,7 @@ export default {
   '{b} order': 'orden de {b}',
   'Balance withdrawn': 'Saldo retirado',
   'An idea stopped trading': 'Una idea dejó de operar',
-  '{baseOf} stop loss': 'stop loss de {baseOf}',
+  '{baseOf} stop loss': 'Stop loss de {baseOf}',
   'Final close {cash} after closing fees.': 'Cierre final {cash} después de comisiones de cierre.',
   'ETH and SOL, risk 1% stop 2%, alert me if BTC breaks yesterday’s high, no trades before 9':
     'ETH y SOL, riesgo 1% stop 2%, avísame si BTC rompe el máximo de ayer, sin operaciones antes de las 9',

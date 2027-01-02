@@ -32,7 +32,7 @@ import { standing, whatIf } from './act';
 import { createCopy } from './copy';
 import { realLater } from './copy/real-later';
 import { runsLater } from './copy/runs-later';
-import { asks, later, UNSENT } from './later';
+import { asks, later, LOST, UNSENT } from './later';
 import type { CopyBegun } from './follow/copies';
 import { followLater } from './follow-later';
 import type { AloneAsk, AlonePart } from '../plug/alone';
@@ -55,6 +55,7 @@ import { createSaid } from './lines/said';
 import { createSafeMoneyPart, createSafeMoneyRemote } from './lines/safe';
 import { safeMoneyKey, safeMoneyReading } from './lines/safe/reading';
 import * as market from './market';
+import { longAgo } from './past';
 import * as money from './money';
 import { spared } from './money/spared';
 import { asksWhich } from './money/copied';
@@ -72,6 +73,7 @@ import { askWallet, depositRoute, intoSpending, takenName, wallet as walletOn } 
 import { pastComes, standsAnew } from './money/settled';
 import * as called from './money/named';
 import * as then from './money/then';
+import * as together from './money/together';
 import type { Going } from './from-wallet';
 import { fromWalletLater } from './from-wallet/later';
 import { createLasts, type Counted } from './lasts';
@@ -85,6 +87,7 @@ import {
   type HeldBack,
   type NoticeMemory,
 } from './lines';
+import { bigDates } from './big-dates';
 import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
@@ -97,7 +100,7 @@ import { depositUnanswered, pendingElsewhere } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
 import { createUnsent } from './orders/unsent';
-import { bothFirst, coinOf, feeAgreedTo, NO_ROOM, roomWords } from './orders/words';
+import { bothFirst, coinOf, feeAgreedTo, NO_ROOM, notLoaded, roomWords } from './orders/words';
 import { mostOfOurs } from './our-fee';
 import type { MadeHere, Waiting } from './pay';
 import { payLater } from './pay/later';
@@ -118,6 +121,7 @@ import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
 import { createRisk } from './risk';
+import { withDates } from './risk/dates-ahead';
 import { worstDaysOf } from './risk/worst-days';
 import { createComing } from './say/coming';
 import { seenNow, type SayDeps } from './say/seen-now';
@@ -143,13 +147,14 @@ import {
   walletNow,
 } from './services';
 import { sharedLater } from './shared-link';
-import { derive, has, lazyLive, LOADING, map, perKey, type Answer, type Get, type Store } from './store';
+import { derive, has, lazyLive, lensNow, LOADING, map, perKey, type Answer, type Get, type Store } from './store';
 import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
 import {
   asksThem,
+  askingThem,
   broughtName,
   connect,
   connected,
@@ -274,7 +279,11 @@ async function take(ask: () => Promise<Refused | null | void>, what?: Offered): 
   const put = (waiting: boolean, refused: string | null) =>
     step.set({ is: 'known', value: { waiting, refused, ...(what ? { what } : {}) }, at: Date.now() });
   put(true, null);
-  const answer = await ask().catch((): Refused => ({ refused: 'next.no_answer', words: 'Your wallet didn’t answer. Try again.' }));
+  const answer = await ask().catch((why: unknown): Refused =>
+    notLoaded(why)
+      ? { refused: 'next.not_loaded', words: LOST.words }
+      : { refused: 'next.no_answer', words: 'Your wallet didn’t answer. Try again.' },
+  );
   put(false, answer ? answer.words : null);
 }
 /** Why this one didn't come. What the wallet said to something else is no answer to it. */
@@ -344,7 +353,8 @@ const offer = (what: Offered) => {
   const asked = step.read();
   const waiting = 'value' in asked && asked.value.waiting;
   const waits = asksThem() ? ASKS_WALLET : signing(what);
-  return { words: waiting ? waits : allowing(what), waits, start: () => take(() => allow(what), what) };
+  const ends = roomSaid(what).read() === '' ? {} : { ends: true as const };
+  return { words: waiting ? waits : allowing(what), waits, ...ends, start: () => take(() => allow(what), what) };
 };
 const {
   coins,
@@ -607,6 +617,8 @@ const pay = payLater(
         sign,
         asksThem,
         brought: derive(broughtName),
+        shut: derive(shutNow),
+        connect: (address) => access.acting().connect(address),
         read,
         again: reloadVenueReads,
         moved: askWallet,
@@ -619,6 +631,7 @@ const pay = payLater(
     ),
   ),
   derive((get) => get(userId) !== null && (get(payRuns) || waitsNow(get(payWaits)).length > 0)),
+  askingThem,
 );
 const walletRuns = runsNow('onchain'),
   goings = kept<readonly Going[]>('from-wallet-goings', []),
@@ -628,13 +641,18 @@ const walletSends = derive((get): boolean => {
   const held = get(walletNow).connected;
   return !held || !signsOnly(held.provider);
 });
+/** The open wallet, or the one that is looked at for a total over all of theirs: what its orders hold lies in that one alone. */
+const ordersOf = derive((get) => {
+  const [looked, open] = [get(owner).address, get(walletNow).address];
+  return (lensNow() === null ? open : looked)?.toLowerCase() ?? null;
+});
 const fromWallet = fromWalletLater(
   later(() =>
     import('./from-wallet').then(({ createFromWallet }) =>
       createFromWallet({
         api: () => api.read(),
         userId,
-        address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+        address: ordersOf,
         sign,
         node: nodeFor,
         async reach(address, chainId) {
@@ -816,7 +834,13 @@ const settled: NonNullable<AlonePart['settled']> = {
   },
 };
 const also = createAlso({ fromWallet, pay, rooms: nextDoor });
-const [leaving, walkAway] = [withAlso(risk.leaving, also), withAlso(risk.walkAway, also)];
+const leaving = withAlso(risk.leaving, also),
+  walkAway = withDates(withAlso(risk.walkAway, also), {
+    dates: bigDates,
+    markets: market.markets,
+    positions: account.positions,
+    orders: account.orders,
+  });
 
 const FUEL_MS = 15_000;
 asksOrdersWallet({
@@ -1119,13 +1143,16 @@ const copied = {
 /** What is told of everything they have is kept only with every place in it: the next visit draws it before it knows any gap. */
 function whole<T>(now: T): T | null {
   const all = money.have.read();
-  return 'value' in all && lacksPlace(all.value) ? null : now;
+  const missing = together.missing.read();
+  return 'value' in all && (lacksPlace(all.value) || ('value' in missing && lacksPlace({ gaps: missing.value }))) ? null : now;
 }
-const seenAccount = remembered('account', money.drawnAccount, {
+const seenAccount = remembered('account', together.drawnAccount, {
   stays: true,
   // trading answers first: until the other places did, the sum is still the last one that was whole
   fill: (get, now, last) =>
-    now.everything === undefined && last.everything !== undefined && get(money.have).is === 'loading'
+    now.everything === undefined &&
+    last.everything !== undefined &&
+    (get(money.have).is === 'loading' || get(together.total).is === 'loading')
       ? { ...now, everything: last.everything }
       : null,
   keep: (now) => (now.everything === undefined ? null : whole(now)),
@@ -1143,10 +1170,10 @@ const seen: Plug['seen'] = {
   }),
   positions: remembered('positions', account.positions, { stays: true }),
   orders: remembered('orders', account.orders, { stays: true }),
-  day: remembered('day', then.change('1D', 'everything'), { stays: true, keep: (now) => (now.misses ? null : whole(now)) }),
+  day: remembered('day', together.change('1D', 'everything'), { stays: true, keep: (now) => (now.misses ? null : whole(now)) }),
   activity: remembered('activity', drawn, { stays: true, keep: lastWeeksOf }),
 };
-const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything'), { keep: whole }));
+const line = perKey((range) => remembered(`worth ${range}`, together.worth(range as Range, 'everything'), { keep: whole }));
 
 const slippageNow = derive((get): Known<Slippage> => {
   get(orders.looks);
@@ -1349,10 +1376,14 @@ const rooms = later(async () => {
     api: () => api.read(),
     userId,
     address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+    brought: derive(broughtName),
+    shut: derive(shutNow),
+    connect: (address) => access.acting().connect(address),
     running: nextDoor,
     sign,
     sends: walletSends,
     pay: payFrom,
+    quiet: paysItself,
     next: nextFrom,
     async reach(address, chainId) {
       if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
@@ -1416,16 +1447,18 @@ const plug: Plug = {
   },
   prints: market.prints,
   candles: market.candles,
+  longAgo,
   lately: market.lately,
   interestSince: market.interestSince,
   hourlyRsi: market.hourlyRsi,
-  account: money.ownAccount,
+  dates: bigDates,
+  account: together.ownAccount,
   worth: (range, of) => (of === 'everything' ? line(range) : then.worth(range, of)),
-  change: then.change,
-  changeUntil: then.changeUntil,
-  changeSince: then.changeSince,
-  fees: then.fees,
-  began: then.began,
+  change: together.change,
+  changeUntil: together.changeUntil,
+  changeSince: together.changeSince,
+  fees: together.fees,
+  began: together.began,
   holdings: then.holdings,
   owned,
   seen: { ...seen, said },
@@ -1481,6 +1514,13 @@ const plug: Plug = {
   dangersWith: risk.dangersWith,
   leaving,
   walkAway,
+  async watchAway() {
+    const { address } = owner.read();
+    const copy = ownCopy.now.read();
+    // A copy to practise on is no account anybody leaves alone.
+    if (!address || ('value' in copy && copy.value.at === 'copied')) return null;
+    return import('./risk/away').then(({ watchAway }) => watchAway(api.read(), address)).catch(() => null);
+  },
   lines: oneLine.lines,
   stopSold: createStopSold(soldFrom),
   shared,
@@ -1547,6 +1587,7 @@ const plug: Plug = {
     }),
   ),
   cardAsks: lazyLive(() => import('./rooms/card/asks').then((m) => m.cardAsks({ api: () => api.read(), userId, read, running: nextDoor }))),
+  shopAsks: lazyLive(() => import('./rooms/shop/asks').then((m) => m.shopAsks({ api: () => api.read(), userId, read }))),
   more: {
     rooms: rooms.live((now) => now.rooms),
     goes: rooms.live((now) => now.goes),

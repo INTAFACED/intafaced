@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { preprocessCSS, resolveConfig } from 'vite';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Account, Holding, Known, Live, Plug, Who } from '../../plug.ts';
-import type { Activity, Gap, Money, Place, Stuck, Way } from '../../plug/money.ts';
+import type { Activity, Gap, Money, Move, Place, Stuck, Way } from '../../plug/money.ts';
 import type { Pay, PayNow } from '../../plug/pay.ts';
 import type { Account as KeptAccount } from '../../plug/protected.ts';
 import { add, sub } from '../../base/dec.ts';
@@ -381,6 +381,15 @@ test('"You can spend" is the first figure on both, and only the laptop has all t
       return there;
     };
   expect(both(spends({}))).toEqual(['You can spend', '$1,236.56', 'Everything you have', '$10,001.64']);
+  // Catches: a new person whose $10,000 lies in Trading reading "You can spend $0.00" first. While a place isn't read nobody knows what all of it is.
+  const nothing = { now: '0', atShop: null, stillComing: '0', bills: null, parts: [{ pocket: 'wallet' as const, amount: '0' }] };
+  const none = (more: Partial<Has>): Plug => ({ ...spends(more), spend: { now: live(nothing), trading: loading, mayLeave: () => false } });
+  show(none({}), <LaptopMoney {...partial<RoomProps>({ trail: [] })} />);
+  expect(texts('.m-total h2, .m-total strong')).toEqual(['Everything you have', '$10,001.64', 'You can spend', 'Nothing now']);
+  show(none({}), <PhoneMoney />);
+  expect(texts('.lead-in h1, .lead-in strong')).toEqual(['Everything you have', '$10,001.64']);
+  expect(box.querySelector('.lead-in')?.textContent).toContain('You can spend: nothing now');
+  expect(box.querySelector('.lead-in')?.textContent).not.toContain('$0.00');
   const gap = partial<Gap>({ id: 'trading', where: 'trading', words: 'TEST not read', asset: null, amount: null });
   expect(both(spends({ places: [WALLET], everything: '1236.56', mayLeave: '1236.56', gaps: [gap] }))[2]).toBe('What could be read');
 });
@@ -453,8 +462,8 @@ test('says at their protected money that warnings come only while the app is ope
     expect(words(many, state)).toEqual([false, false]);
 });
 
-// Catches: "Dollars that wait can e…" under Savings, where the line has to say what that balance is for (#22838).
-test('the line under a balance goes on in a second line and is never cut off', async () => {
+/** The phone's own sheet, for as long as `look` takes. */
+const inItsLook = async (look: () => void): Promise<void> => {
   // happy-dom doesn't read a rule inside a rule, so the sheet is written out for a browser that doesn't either.
   const file = `${import.meta.dirname}/phone.css`,
     old = { transformer: 'lightningcss', lightningcss: { targets: { chrome: 100 << 16 } } } as const,
@@ -462,14 +471,44 @@ test('the line under a balance goes on in a second line and is never cut off', a
     sheet = document.head.appendChild(document.createElement('style'));
   try {
     sheet.textContent = (await preprocessCSS(readFileSync(file, 'utf8'), file, config)).code;
-    phone(plugOf({ places: [TRADING, place('savings', '0', '0')], mayLeave: '9305.64', everything: '10001.64' }));
     box.className = 'ph';
-    const line = [...box.querySelectorAll('.places .place .ln small')].find((x) => x.textContent === 'Dollars that wait can earn here')!;
-    expect(getComputedStyle(line).whiteSpace).toBe('normal');
+    look();
   } finally {
     sheet.remove();
   }
-});
+};
+
+// Catches: "Dollars that wait can e…" under Savings, where the line has to say what that balance is for (#22838).
+test('the line under a balance goes on in a second line and is never cut off', () =>
+  inItsLook(() => {
+    phone(plugOf({ places: [TRADING, place('savings', '0', '0')], mayLeave: '9305.64', everything: '10001.64' }));
+    const line = [...box.querySelectorAll('.places .place .ln small')].find((x) => x.textContent === 'Dollars that wait can earn here')!;
+    expect(getComputedStyle(line).whiteSpace).toBe('normal');
+  }));
+
+// Catches: "@trader_0123456789ab received $9.…" under Transfers: the amount stands behind the name, and every new account has a long one (#23227).
+test('a transfer to a long name goes on in a second line and its amount is never cut off', () =>
+  inItsLook(() => {
+    const plug = plugOf({ places: [TRADING, WALLET], mayLeave: '9305.64', everything: '10001.64' }),
+      paid = partial<Move>({
+        id: 'm1',
+        kind: 'send',
+        state: 'arrived',
+        from: { where: 'wallet' },
+        to: { where: 'somebody', name: '@trader_0123456789ab', address: '0x1' },
+        now: { where: 'somebody', words: '' },
+        asset: 'USDC',
+        amount: '9.1',
+        arrives: '9.1',
+        fee: '0',
+        needs: null,
+        steps: [],
+        endedAt: Date.now(),
+      });
+    show(partial<Plug>({ ...plug, money: partial<Money>({ ...plug.money, moves: live([paid]) }) }), <PhoneMoney />);
+    const line = [...box.querySelectorAll('.ln b')].find((x) => x.textContent === '@trader_0123456789ab received $9.10')!;
+    expect(getComputedStyle(line).whiteSpace).toBe('normal');
+  }));
 
 // Catches: "This wallet is not connected to your account. Connect it first." on the laptop and only "Not read" on the phone, with no button, for
 // somebody who came with MetaMask and never allowed trading, while Home and the desk had both ways on (#22992).

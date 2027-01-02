@@ -23,6 +23,7 @@ import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type Test
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore, MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+import { sentUnanswered } from './lost-answer.testkit.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
 
@@ -126,6 +127,7 @@ describe('UserVenueDoor.settleUnanswered: what became of an action whose answer 
       readonly dropSubmitReply?: () => boolean;
       readonly venueDown?: () => boolean;
       readonly onSubmit?: () => void;
+      readonly cameBackAt?: Date;
     } = {},
   ) => {
     const store = new InMemoryPreparedActionStore();
@@ -164,6 +166,7 @@ describe('UserVenueDoor.settleUnanswered: what became of an action whose answer 
       stepUp: { require: async () => ({ stepUpEventId: 'unused', consumedAt: null, replayed: false }) },
       builder: BUILDER,
       now: () => new Date(clock.now),
+      cameBackAt: wire.cameBackAt ?? null,
       listings: new StoreVenueRoutingGate(listedTestStore(['ETH-PERP'])),
       slippageCapBps: 50,
       closeSlippageBps: 1000,
@@ -191,6 +194,32 @@ describe('UserVenueDoor.settleUnanswered: what became of an action whose answer 
     expect(await door.settleUnanswered(principal, prepared.actionKey)).toMatchObject({ state: 'never_sent' });
   });
 
+  // Catches: a database from a backup has lost the note that an order left, and the person is told that it never did.
+  it('says "never sent" of a signed order only where the note of its sending can be trusted', async () => {
+    for (const [cameBackAt, state] of [
+      [new Date(NOW_MS - 1), 'never_sent'],
+      [new Date(NOW_MS + 1), 'waiting'],
+    ] as const) {
+      const { store, door } = bench({ cameBackAt });
+      const made = await door.prepare(principal, { owner, signer, intent: limitBuy(`note-${state}`) });
+      await store.signOnce(USER, made.actionKey, await sign(made.prepared), new Date(clock.now));
+      expect(await door.settleUnanswered(principal, made.actionKey)).toEqual({ state, detail: null });
+    }
+  });
+
+  // Catches: asked by the name of the first try, "never sent" hides a later try that did go out.
+  it('a first try that never left says nothing about the next one', async () => {
+    const { store, door } = bench({ dropSubmitReply: () => true });
+    const intent = limitBuy('second-try');
+    const first = await door.prepare(principal, { owner, signer, intent });
+    await store.signOnce(USER, first.actionKey, await sign(first.prepared), new Date(clock.now));
+    expect(await door.settleUnanswered(principal, first.actionKey)).toMatchObject({ state: 'never_sent' });
+    const second = await door.prepare(principal, { owner, signer, intent, retryRefused: true });
+    expect(second.actionKey).not.toBe(first.actionKey);
+    await door.submit(principal, second.actionKey, await sign(second.prepared));
+    expect(await door.settleUnanswered(principal, first.actionKey)).toMatchObject({ state: 'accepted' });
+  });
+
   it('says what the exchange said when only the way back to the app was cut', async () => {
     const { door } = bench();
     const intent = buy('answered');
@@ -208,7 +237,7 @@ describe('UserVenueDoor.settleUnanswered: what became of an action whose answer 
     const { door, store } = bench();
     const intent = made(`unanswered-${_.length}`);
     const prepared = await door.prepare(principal, { owner, signer, intent });
-    await store.signOnce(USER, prepared.actionKey, await sign(prepared.prepared), new Date(clock.now));
+    await sentUnanswered(store, USER, prepared.actionKey, await sign(prepared.prepared), new Date(clock.now));
     expect(await door.settleUnanswered(principal, prepared.actionKey)).toEqual({ state: 'waiting', detail: null });
     clock.now = prepared.prepared.expiresAtMs! + 24 * 60 * 60_000;
     expect(await door.settleUnanswered(principal, prepared.actionKey)).toEqual({ state: 'lapsed', detail: null });
@@ -369,7 +398,7 @@ describe('UserVenueDoor.settleUnanswered: what became of an action whose answer 
         actionKey: `replace:${owner}:venue-down`,
       });
       const signature = await sign(prepared.prepared);
-      await store.signOnce(USER, prepared.actionKey, signature, new Date(clock.now));
+      await sentUnanswered(store, USER, prepared.actionKey, signature, new Date(clock.now));
 
       clock.now = prepared.prepared.expiresAtMs! + 24 * 60 * 60_000;
       down = true;
@@ -392,7 +421,7 @@ describe('UserVenueDoor.settleUnanswered: what became of an action whose answer 
         intent: { kind: 'replace_order', symbol: 'ETH-PERP', venueClientOrderId: orig.cloid, order: replacement },
         actionKey: `replace:${owner}:never-landed`,
       });
-      await store.signOnce(USER, prepared.actionKey, await sign(prepared.prepared), new Date(clock.now));
+      await sentUnanswered(store, USER, prepared.actionKey, await sign(prepared.prepared), new Date(clock.now));
 
       // Old order is still live on the venue, new replacement never landed.
       expect(await onVenue(orig.intent)).toMatchObject({ status: 'open' });
@@ -438,7 +467,7 @@ describe('UserVenueDoor.settleUnanswered: what became of an action whose answer 
         intent: { kind: 'amend_order', symbol: 'ETH-PERP', venueClientOrderId: origCloid, amount: a('0.02'), price: a('2500') },
         actionKey: `amend:${owner}:never-sent-wire`,
       });
-      await store.signOnce(USER, neverPrep.actionKey, await sign(neverPrep.prepared), new Date(clock.now));
+      await sentUnanswered(store, USER, neverPrep.actionKey, await sign(neverPrep.prepared), new Date(clock.now));
       expect(await door.settleUnanswered(principal, neverPrep.actionKey)).toEqual({ state: 'waiting', detail: null });
       clock.now = neverPrep.prepared.expiresAtMs! + 24 * 60 * 60_000;
       expect(await door.settleUnanswered(principal, neverPrep.actionKey)).toEqual({ state: 'lapsed', detail: null });
@@ -475,7 +504,7 @@ describe('UserVenueDoor.settleUnanswered: what became of an action whose answer 
           withdrawalKey: `wd:${owner}:never-wire`,
         },
       });
-      await store.signOnce(USER, neverWd.actionKey, await sign(neverWd.prepared), new Date(clock.now));
+      await sentUnanswered(store, USER, neverWd.actionKey, await sign(neverWd.prepared), new Date(clock.now));
       clock.now = neverWd.prepared.expiresAtMs! + 24 * 60 * 60_000;
       expect(await door.settleUnanswered(principal, neverWd.actionKey)).toEqual({ state: 'lapsed', detail: null });
     } finally {
@@ -688,7 +717,7 @@ describe(
             changeKey: `margin:${owner}:2`,
           },
         });
-        await env.store.signOnce(USER, neverPrep.actionKey, await env.signPractice(neverPrep.prepared), new Date(NOW_MS));
+        await sentUnanswered(env.store, USER, neverPrep.actionKey, await env.signPractice(neverPrep.prepared), new Date(NOW_MS));
         env.advance(4 * 24 * 60 * 60_000);
         expect(await env.door.settleUnanswered(principal, neverPrep.actionKey)).toEqual({ state: 'lapsed', detail: null });
       } finally {
@@ -839,7 +868,7 @@ describe(
           intent: { kind: 'move_trigger', symbol: 'ETH-PERP', venueClientOrderId: stopCloid, triggerPrice: a('2860'), price: a('2560') },
           actionKey: `trigger-move:${owner}:never`,
         });
-        await env.store.signOnce(USER, neverMove.actionKey, await env.signPractice(neverMove.prepared), new Date(NOW_MS));
+        await sentUnanswered(env.store, USER, neverMove.actionKey, await env.signPractice(neverMove.prepared), new Date(NOW_MS));
         env.advance(10 * 60_000);
         expect(await env.door.settleUnanswered(principal, neverMove.actionKey)).toEqual({ state: 'lapsed', detail: null });
 
@@ -850,7 +879,7 @@ describe(
           intent: { kind: 'move_trigger', symbol: 'ETH-PERP', venueClientOrderId: stopCloid, triggerPrice: a('2870'), price: a('2570') },
           actionKey: `trigger-move:${owner}:fired-old`,
         });
-        await env.store.signOnce(USER, firedMove.actionKey, await env.signPractice(firedMove.prepared), new Date(NOW_MS));
+        await sentUnanswered(env.store, USER, firedMove.actionKey, await env.signPractice(firedMove.prepared), new Date(NOW_MS));
         // Push mark below 2850 so the stop triggers and fires at its old 2850 trigger price.
         env.setMarket('2800', '2801', '2800');
         env.advance(10 * 60_000);
@@ -886,7 +915,7 @@ describe(
           },
           actionKey: `cancel-batch:${owner}:partial`,
         });
-        await env.store.signOnce(USER, partialBatch.actionKey, await env.signPractice(partialBatch.prepared), new Date(NOW_MS));
+        await sentUnanswered(env.store, USER, partialBatch.actionKey, await env.signPractice(partialBatch.prepared), new Date(NOW_MS));
         // Leg A is canceled separately while leg B stays resting.
         await env.sendOk({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: batchA }, `cancel:${batchA}`);
         expect(await env.door.settleUnanswered(principal, partialBatch.actionKey)).toEqual({ state: 'waiting', detail: null });

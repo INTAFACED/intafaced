@@ -24,7 +24,7 @@ export const pgServerFlags = (env = process.env) => (pgDurable(env) ? '' : PG_TH
 export const pgTuningFlags = (env = process.env, { totalMemBytes = os.totalmem() } = {}) => {
   // The rooms beside the app stand on the same database, with a few connections each.
   const forRooms = (flags) =>
-    ['on', 'all'].includes(env.LOCAL_STACK_ROOMS) ? flags.replace(/max_connections=\d+/, 'max_connections=100') : flags;
+    ['on', 'all'].includes(env.LOCAL_STACK_ROOMS) ? flags.replace(/max_connections=\d+/, 'max_connections=110') : flags;
   if (!pgDurable(env)) return forRooms(PG_EPHEMERAL_TUNING);
   const roomy = Number.isFinite(totalMemBytes) && totalMemBytes >= PG_DURABLE_MIN_RAM_BYTES;
   const sharedBuffers = pgMemSetting(env.LOCAL_STACK_PG_SHARED_BUFFERS, roomy ? '128MB' : '32MB');

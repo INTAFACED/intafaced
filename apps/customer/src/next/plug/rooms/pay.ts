@@ -48,10 +48,19 @@ export interface AbroadSaid {
   readonly tip?: string | undefined;
 }
 /** A payment to a shop in another country, or at our own till, as far as it is. */
+/**
+ * Its dollars went straight to the partner, and no contract of ours holds them. `there`: they got there, and nobody has said more. `returning`: not paid, and they
+ * are on their way back, until `backBy` where the partner says so. `kept`: not paid, and the shop's money lies with the partner in this person's name.
+ */
+export interface Straight {
+  readonly dollars: 'there' | 'returning' | 'kept';
+  readonly backBy: number | null;
+}
 export interface AbroadPaid {
   /** `till`: at our own, straight from the wallet and without a card. */
   readonly way: WayId | 'till';
   readonly state: SpendState;
+  readonly straight?: Straight | undefined;
   /** Nothing can change it any more. */
   readonly final: boolean;
   readonly amount: string;
@@ -103,6 +112,7 @@ export interface UnderWay {
   readonly state: 'sending' | 'held' | 'unclear';
   /** From then on it comes back by itself. Null: nobody can say. */
   readonly until: number | null;
+  readonly straight?: Straight | undefined;
 }
 export interface PayPart {
   abroad: AbroadPart;

@@ -12,6 +12,10 @@ export default {
     'my orders',
     'what do I have open',
     'upcoming spreads',
+    'what can still trade',
+    'can still trade',
+    'how much can still trade',
+    'remaining orders',
   ],
   for: 'Splits a large order to reduce market impact.',
   never: [
@@ -27,7 +31,7 @@ export default {
     desktop: 'apps/customer/src/next/ui/desk/parts/Ticket.tsx#SpreadField',
     phone: 'apps/customer/src/next/ui/phone/forms.tsx#SpreadField',
   },
-  decides: ['tick', 'lastStop', 'spreadPiece', 'withoutStops'],
+  decides: ['tick', 'lastStop', 'spreadPiece', 'withoutStops', 'effects'],
   code: [
     'apps/customer/src/next/base/spread.ts#spreadsIn',
     'apps/customer/src/next/base/spread-orders.ts#scheduledOrders',
@@ -35,6 +39,7 @@ export default {
     'apps/customer/src/next/ui/glass/stage-told.ts#ordersIn',
     'apps/customer/src/next/live/orders/still-trades.ts#scheduled',
     'apps/customer/src/next/live/orders/still-trades.ts#withoutStops',
+    'apps/customer/src/next/live/orders/still-trades.ts#effects',
     'apps/customer/src/next/base/SpreadOrder.tsx#SpreadField',
     'apps/customer/src/next/live/orders/spreads.ts#spreads',
     'apps/customer/src/next/ui/columns/spread.tsx#useSlips',

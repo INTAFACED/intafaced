@@ -13,7 +13,7 @@ import { positionIn, withMoreFree, type Facts } from './facts';
 import { waitsToEnter } from './guards';
 import { CHANGED, first, MOVED, no, pastHalf, planClose, planOpen, settingMoved, unchanged, type Planned } from './plan';
 import { blank, judgeClose, standing, type CloseOrder } from './rules';
-import { toStep } from './so-far';
+import { nearStep, toStep } from './so-far';
 import { paidIn } from './names';
 import { cents, coinOf, shown } from './words';
 
@@ -150,6 +150,8 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
   // The same figures as the review of any order that opens.
   const loss = reviewStop(opens, gets);
   const aim = targetOf(gets);
+  // Averaged over the book, so it lies between two prices: shown on the market's step.
+  const estimated = (price: string) => shown(str(nearStep(dec(price)!, market)));
   const paid = (amount: string) => `${cents(amount)} ${paidIn(market)}`;
   const summary: Preview['orderSummary'] =
     closed &&
@@ -167,11 +169,11 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
           title: `Reverse ${shown(position.size)} ${coin} · ${old} → ${now}`,
           rows: [
             ['Close first', `${shown(position.size)} ${coin} ${old} · Market`],
-            ['Est. exit', shown(out.plan.preview.price!)],
+            ['Est. exit', estimated(out.plan.preview.price!)],
             ['Worst exit', shown(order.price)],
             [out.plan.preview.earns.whole ? 'Est. net PnL' : 'Est. PnL after close fee', paid(out.plan.preview.earns.amount)],
             ['Then open', `${shown(position.size)} ${coin} ${now} · Market`],
-            ['Est. entry', shown(gets.price!)],
+            ['Est. entry', estimated(gets.price!)],
             ['Worst entry', shown(last.intent.price)],
             [`Stop loss ${shown(stop)} · Est. loss`, paid(loss.makes)],
             ...(loss.other?.makes ? [['Loss at worst entry', paid(loss.other.makes)] as const] : []),

@@ -126,6 +126,34 @@ it('tells a refusal of the bank as one, and only silence as silence', async () =
   await expect(bank.schedule(PLAN)).rejects.not.toMatchObject({ name: 'BankRefusal' });
 });
 
+// Catches: a guest whose line drops before their wallet signs, and who reads "Don't pay this again" for two minutes once it is back, while the till waits.
+it('calls off a payment that nobody signed as soon as the line is back, and before the bill is read again', async () => {
+  let isCut = false;
+  const asked: string[] = [],
+    call = vi.fn(async ({ path }: { path: string }, input: { id?: string }) => {
+      if (isCut) return { ok: false, reason: 'unreachable' };
+      asked.push(path + (input.id ? ` ${input.id === PLAN.id}` : ''));
+      if (path === 'bankPay.schedule') isCut = true;
+      return { ok: true, data: path === 'bankPay.shop' ? { shop: null } : path === 'bankPay.schedule' ? { stage: 'waiting' } : [] };
+    }),
+    bank = bankPay(
+      partial<CheckoutDeps & SpendDeps>({
+        api: () => partial<ReturnType<CheckoutDeps['api']>>({ call: call as never }),
+        userId: { read: () => 'u1', watch: () => () => undefined },
+        // No wallet is open, so nothing is signed.
+        address: { read: () => null, watch: () => () => undefined },
+      }),
+    );
+  await expect(bank.fromWallet(PLAN, { shop: 'Kopi Satu', ours: '32', partner: `0x${'33'.repeat(20)}` })).rejects.toMatchObject({
+    name: 'BankRefusal',
+  });
+  await expect(bank.shop('the code')).rejects.toThrow();
+  isCut = false;
+  await bank.shop('the code');
+  await bank.shop('the code');
+  expect(asked).toEqual(['bankPay.schedule true', 'bankPay.cancel true', 'bankPay.shop', 'bankPay.shop']);
+});
+
 // Catches: "Don't pay again" where nothing was signed, and "Nothing was sent" where something may have been.
 it('says that nothing was sent only where nobody was reached before the wallet signed', async () => {
   const call = vi.fn().mockResolvedValue({ ok: false, reason: 'unreachable' }),

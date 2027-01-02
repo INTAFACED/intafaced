@@ -16,9 +16,26 @@ export default {
     'Vende {size} {coin}. Si {coin2} sube a {a} vende con una pérdida de unos {replace}, comisiones incluidas.',
   'Sells {size} {coin}. If {coin2} rises to {a} it buys back for a loss of about {replace}, fees included.':
     'Vende {size} {coin}. Si {coin2} sube a {a} recompra con una pérdida de unos {replace}, comisiones incluidas.',
+  'One account to trade, hold and spend': 'Una cuenta para operar, guardar y gastar',
+  'I’m new': 'Soy nuevo aquí',
+  'All figures': 'Todas las cifras',
+  'A fast market can make it more.': 'En un mercado rápido puede ser más.',
+  'Buy Bitcoin from {LEAST}. If the price falls {falls}, it sells by itself. You see what that costs before you buy.':
+    'Compra Bitcoin desde {LEAST}. Si el precio baja {falls}, se vende solo. Ves cuánto cuesta eso antes de comprar.',
+  'Buy Bitcoin': 'Comprar Bitcoin',
+  'This buys the coin itself. It has no stop loss.': 'Así compras la moneda en sí. No tiene stop loss.',
+  'Buy with a stop loss': 'Comprar con stop loss',
+  'I trade already': 'Ya opero',
+  'Charts, order book and your own layout on the desk. Or copy your positions from Hyperliquid.':
+    'Gráficos, libro de órdenes y tu propia disposición en la mesa. O copia tus posiciones de Hyperliquid.',
+  'Charts, order book and your own layout on the desk.': 'Gráficos, libro de órdenes y tu propia disposición en la mesa.',
+  'Every market with its chart, and the order book under Pro in an order. Or copy your positions from Hyperliquid.':
+    'Cada mercado con su gráfico, y el libro de órdenes en Pro dentro de una orden. O copia tus posiciones de Hyperliquid.',
+  'Every market with its chart, and the order book under Pro in an order.':
+    'Cada mercado con su gráfico, y el libro de órdenes en Pro dentro de una orden.',
   'Buy {a}': 'Comprar {a}',
   'Short {a}': 'Short {a}',
-  '{stopCap} {priced}. It closes the trade by itself there.': '{stopCap} {priced}. Ahí cierra la operación por sí solo.',
+  '{stopCap} {priced}. It closes the trade by itself there.': '{stopCap} {priced}. Ahí la operación se cierra sola.',
   'Change stop at {at}': 'Cambiar el stop en {at}',
   'You took out {short}.': 'Sacaste {short}.',
   '{short} less is in trading.': 'Hay {short} menos en trading.',
@@ -76,30 +93,6 @@ export default {
   'Your own {what}, {cash}, isn’t counted here': 'Tu propio {what}, {cash}, no se cuenta aquí',
   'Your own {what} aren’t counted here': 'Tus propios {what} no se cuentan aquí',
   'Your own {what} isn’t counted here': 'Tu propio {what} no se cuenta aquí',
-  '{cash} in your INTAFACED wallet and {cash2} in its trading account aren’t counted here':
-    'Aquí no se cuentan {cash} en tu billetera de INTAFACED ni {cash2} en su cuenta de trading',
-  '{cash} in your INTAFACED wallet isn’t counted here': 'Aquí no se cuentan {cash} en tu billetera de INTAFACED',
-  '{cash} in your INTAFACED wallet isn’t counted here, and its trading account couldn’t be read':
-    'Aquí no se cuentan {cash} en tu billetera de INTAFACED, y no se pudo leer su cuenta de trading',
-  '{cash} in the trading account of your INTAFACED wallet isn’t counted here':
-    'Aquí no se cuentan {cash} en la cuenta de trading de tu billetera de INTAFACED',
-  '{cash} in the trading account of your INTAFACED wallet isn’t counted here, and the wallet couldn’t be read':
-    'Aquí no se cuentan {cash} en la cuenta de trading de tu billetera de INTAFACED, y no se pudo leer la billetera',
-  'Your INTAFACED wallet couldn’t be read and isn’t counted here': 'No se pudo leer tu billetera de INTAFACED y aquí no se cuenta',
-  'The trading account of your INTAFACED wallet couldn’t be read and isn’t counted here':
-    'No se pudo leer la cuenta de trading de tu billetera de INTAFACED y aquí no se cuenta',
-  '{cash} in your wallet {at} and {cash2} in its trading account aren’t counted here':
-    'Aquí no se cuentan {cash} en tu billetera {at} ni {cash2} en su cuenta de trading',
-  '{cash} in your wallet {at} isn’t counted here': 'Aquí no se cuentan {cash} en tu billetera {at}',
-  '{cash} in your wallet {at} isn’t counted here, and its trading account couldn’t be read':
-    'Aquí no se cuentan {cash} en tu billetera {at}, y no se pudo leer su cuenta de trading',
-  '{cash} in the trading account of your wallet {at} isn’t counted here':
-    'Aquí no se cuentan {cash} en la cuenta de trading de tu billetera {at}',
-  '{cash} in the trading account of your wallet {at} isn’t counted here, and the wallet couldn’t be read':
-    'Aquí no se cuentan {cash} en la cuenta de trading de tu billetera {at}, y no se pudo leer la billetera',
-  'Your wallet {at} couldn’t be read and isn’t counted here': 'No se pudo leer tu billetera {at} y aquí no se cuenta',
-  'The trading account of your wallet {at} couldn’t be read and isn’t counted here':
-    'No se pudo leer la cuenta de trading de tu billetera {at} y aquí no se cuenta',
   'sent {times} times': 'enviado {times} veces',
   Name: 'Nombre',
   'Only you see it': 'Solo lo ves tú',
@@ -405,7 +398,7 @@ export default {
   '{b} {side} is open': 'Posición {side} de {b} abierta',
   'Your order filled': 'Tu orden se ejecutó',
   '{becameWords}, the {side} didn’t open': '{becameWords}, el {side} no se abrió',
-  '{b} position reversed': 'Posición de {b} invertida',
+  '{b} position reversed': 'Vuelta dada a la posición de {b}',
   'Not all of it is done': 'No se hizo todo',
   'Realized PnL {cash} after closing fees.': 'PnL realizado {cash} después de las comisiones de cierre.',
   'Net PnL {cash} after fees and funding. Final close {cash2} after closing fees.':
@@ -604,7 +597,7 @@ export default {
   Address: 'Dirección',
   'Split a bill': 'Dividir una cuenta',
   'Ask for money': 'Pedir dinero',
-  Pay: 'Pay',
+  Pay: 'Pagar',
   'Between you': 'Entre ustedes',
   'Your link': 'Tu enlace',
   'For you': 'Para ti',
@@ -656,6 +649,10 @@ export default {
   'No {b} is left here': 'Aquí no queda {b}',
   'It was sold or moved, so its stop loss has nothing left to sell.':
     'Se vendió o se movió, así que a su stop loss no le queda nada por vender.',
+  'Your stop loss sold': 'Tu stop loss vendió',
+  'Its price was reached.': 'Se alcanzó su precio.',
+  'The {b} left here is too little to sell.': 'El {b} que queda aquí es demasiado poco para venderlo.',
+  'The {b} still here has no stop loss.': 'El {b} que sigue aquí no tiene stop loss.',
   'The trade has ended, and its protection with it.': 'La operación terminó, y su protección con ella.',
   'Your {join} aren’t there': 'Tus {join} no están',
   'Your {join} isn’t there': 'Tu {join} no está',
@@ -723,7 +720,7 @@ export default {
   'Cancel the order': 'Cancelar la orden',
   'Change the order': 'Cambiar la orden',
   '{b} coin': 'moneda {b}',
-  'Turn {b} around': 'Invertir {b}',
+  'Turn {b} around': 'Dar la vuelta a {b}',
   'Set {length} stops': 'Poner {length} stops',
   'Change the leverage': 'Cambiar el apalancamiento',
   'Add margin to {b}': 'Añadir margen a {b}',
@@ -1850,6 +1847,10 @@ export default {
   'with an email code': 'con un código por correo',
   'Authenticator removed': 'Autenticador eliminado',
   'Passkey removed': 'Llave de acceso eliminada',
+  'Sign-in method added': 'Forma de iniciar sesión añadida',
+  'Sign-in method removed': 'Forma de iniciar sesión eliminada',
+  'Passkey asked for at sign-in': 'Se pide la llave de acceso al iniciar sesión',
+  'Passkey no longer asked for at sign-in': 'Ya no se pide la llave de acceso al iniciar sesión',
   'Protected balance can’t be read right now': 'Ahora no se puede leer el saldo protegido',
   '{much} inside, no friends for recovery': '{much} dentro, sin amigos para la recuperación',
   'Our warnings for it aren’t on yet, not even with the app open.':

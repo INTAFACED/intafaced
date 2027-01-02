@@ -24,7 +24,7 @@ pub(super) fn shop_of(user: &str) -> String {
     format!("{OWN}{user}")
 }
 /// The person who owns it.
-fn owner_of(shop: &str) -> &str {
+pub(super) fn owner_of(shop: &str) -> &str {
     shop.strip_prefix(OWN).unwrap_or(shop)
 }
 /// A sum of this shop in its own money, for a sentence.
@@ -160,6 +160,14 @@ impl Counter<'_> {
     fn end(&self, owner: &str, id: &str) -> Result<Stands, Refusal> {
         stands(&self.ask("end", &Json::obj(Self::of(owner, id)))?)
     }
+    /// Once its minutes are over that is so for good, unless somebody is paying it.
+    fn settled(&self, owner: &str, one: Stands) -> Result<Stands, Refusal> {
+        if one.state == "over" {
+            self.end(owner, &one.id)
+        } else {
+            Ok(one)
+        }
+    }
     /// These, and every one of this seller of which something went back since then.
     fn read(
         &self,
@@ -252,10 +260,7 @@ fn look(d: &Deps<'_>, shop: &str) -> Result<Look, Refusal> {
         if !seen.insert(one.id.clone()) {
             continue;
         }
-        // Its minutes are over. From now on that is so for good, unless somebody is paying it.
-        if one.state == "over" {
-            one = counter.end(owner, &one.id)?;
-        }
+        one = counter.settled(owner, one)?;
         let Some(gaps) = write(d, shop, &one, now)? else {
             continue;
         };
@@ -283,6 +288,26 @@ fn look(d: &Deps<'_>, shop: &str) -> Result<Look, Refusal> {
     }
     Ok(found)
 }
+/// Looks at these sales once more and writes down what is so. Those whose money is there, final or not, with the cents of each that are signed to go back
+/// and haven't left.
+pub(super) fn there(
+    d: &Deps<'_>,
+    shop: &str,
+    ids: &[String],
+) -> Result<BTreeMap<String, i64>, Refusal> {
+    let counter = Counter(d.counter.ok_or_else(unavailable)?);
+    let owner = owner_of(shop);
+    let mut all = BTreeMap::new();
+    for one in counter.read(owner, ids, None)? {
+        let one = counter.settled(owner, one)?;
+        if write(d, shop, &one, d.now().0)?.is_some()
+            && matches!(one.state.as_str(), "received" | "paid")
+        {
+            all.insert(one.id, one.back_open);
+        }
+    }
+    Ok(all)
+}
 /// None: the seller's own, and not sold at this till.
 fn write(d: &Deps<'_>, shop: &str, one: &Stands, now: i64) -> Result<Option<Vec<Gap>>, Refusal> {
     in_tx(d.store(), |tx| {
@@ -308,6 +333,21 @@ fn write(d: &Deps<'_>, shop: &str, one: &Stands, now: i64) -> Result<Option<Vec<
             _ => Ok(0),
         }
         .map_err(|e| pg(&e))?;
+        // What a cashier asked about it: answered while a refund waits for the sale to be final, and open again when the owner cancels that.
+        tx.execute(
+            "UPDATE bank.till_refund_asks SET agreed_ms=CASE WHEN $3 THEN $4::int8 END WHERE user_id=$1 AND sale=$2::text::uuid AND (agreed_ms IS NOT NULL)<>$3",
+            &[&shop, &one.id, &(one.back_open > 0), &now],
+        )
+        .map_err(|e| pg(&e))?;
+        // The network took the payment back, so there is nothing to give back either.
+        if !matches!(one.state.as_str(), "received" | "paid") {
+            tx.execute(
+                "DELETE FROM bank.till_refund_asks a USING bank.till_sales t WHERE a.user_id=$1 AND a.sale=$2::text::uuid AND t.user_id=a.user_id AND t.id=a.sale
+                 AND t.arrived_ms IS NULL",
+                &[&shop, &one.id],
+            )
+            .map_err(|e| pg(&e))?;
+        }
         // One that was seen and is gone again never went back.
         let there: Vec<&str> = one.backs.iter().map(|b| b.id.as_str()).collect();
         tx.execute(
@@ -357,7 +397,12 @@ fn sell(d: &Deps<'_>, at: &At, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
     let counter = Counter(d.counter.ok_or_else(unavailable)?);
     let id = text(&ctx.input, "id").to_ascii_lowercase();
     till::sell(d, at, ctx, |of| {
-        counter.sell(owner_of(&at.shop), &id, (of.minor, of.what, of.name))
+        counter
+            .sell(owner_of(&at.shop), &id, (of.minor, of.what, of.name))
+            .map(|is| till::Code {
+                is,
+                cash_back: false,
+            })
     })
 }
 /// Calls off a code that nobody has paid. Whoever is paying at this moment was first, and then the sale comes back open or paid.
@@ -405,6 +450,8 @@ pub(super) fn answer(d: &Deps<'_>, p: &Principal, ctx: &Ctx<'_>) -> Result<Json,
         "bankPay.tillCash" => Bank::till_cash(d, &at, ctx),
         "bankPay.tillCount" => Bank::till_count(d, &at, ctx),
         "bankPay.tillVoid" => void(d, &at, ctx),
+        "bankPay.tillAsk" => Bank::till_ask(d, &at, ctx),
+        "bankPay.tillAskNo" => Bank::till_ask_no(d, mine()?, ctx),
         "bankPay.tillSales" => {
             let found = look(d, &at.shop);
             till::listed(d, &at, found.is_ok(), |id| {

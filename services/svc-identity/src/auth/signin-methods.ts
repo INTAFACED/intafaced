@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { transaction, type Queryable } from '@intafaced/db';
-import type { Sql } from 'postgres';
+import type { Sql, TransactionSql } from 'postgres';
 import type { Hex } from 'viem';
 import { getAddress, recoverMessageAddress } from 'viem/utils';
 import { createSiweMessage, generateSiweNonce, parseSiweMessage } from 'viem/siwe';
@@ -13,7 +13,8 @@ import {
   hashToken,
   WeakPasswordError,
 } from './passwords.js';
-import { assertNotSecurityLocked } from './security-lock.js';
+import { recordFactorChange } from './factor-changed-notice.js';
+import { assertFactorsMayChange } from './factor-gate.js';
 import { recordPasswordChange } from './password-changed-notice.js';
 import type { SmsTransport } from './local-sms.js';
 
@@ -72,6 +73,16 @@ export type SigninMethods = {
   providers: string[];
   phone: string | null;
 };
+
+/** Its owner hears of a new or a lost way in by mail, in the app and in the account's log, in the same step as the change. */
+export async function recordWayIn(
+  tx: Sql | TransactionSql,
+  userId: string,
+  change: 'signin_method_added' | 'signin_method_removed',
+  now: Date,
+): Promise<void> {
+  await recordFactorChange(tx, { userId, change, signIns: { endNone: 'owner_changed_ways_in' }, now });
+}
 
 type UserRow = {
   status: string;
@@ -150,7 +161,7 @@ function counted(methods: SigninMethods, method: SigninMethod): number {
 export async function checkUnlink(sql: Sql, userId: string, method: SigninMethod): Promise<void> {
   const user = await readUser(sql, userId, false);
   if (user.status !== 'active') throw new SigninMethodError('auth.account_frozen', `Account is ${user.status}`);
-  await assertNotSecurityLocked(sql, userId);
+  await assertFactorsMayChange(sql, userId);
   const methods = await methodsOf(sql, userId, user);
   if (!holds(methods, method)) throw new SigninMethodError('identity.method_not_linked');
   assertLeavesAWayIn(methods, counted(methods, method));
@@ -161,7 +172,7 @@ export async function unlinkSigninMethod(sql: Sql, userId: string, method: Signi
   return transaction(sql, async (tx) => {
     const user = await readUser(tx, userId, true);
     if (user.status !== 'active') throw new SigninMethodError('auth.account_frozen', `Account is ${user.status}`);
-    await assertNotSecurityLocked(tx, userId);
+    await assertFactorsMayChange(tx, userId);
     const methods = await methodsOf(tx, userId, user);
     if (!holds(methods, method)) throw new SigninMethodError('identity.method_not_linked');
     assertLeavesAWayIn(methods, counted(methods, method));
@@ -183,6 +194,7 @@ export async function unlinkSigninMethod(sql: Sql, userId: string, method: Signi
     } else {
       await tx`DELETE FROM wallet_identities WHERE user_id = ${userId} AND address = ${method.slice('wallet_siwe:'.length)}`;
     }
+    if (method !== 'password') await recordWayIn(tx, userId, 'signin_method_removed', new Date());
     return methodsOf(tx, userId, await readUser(tx, userId, false));
   });
 }
@@ -190,7 +202,7 @@ export async function unlinkSigninMethod(sql: Sql, userId: string, method: Signi
 export async function checkLinkPassword(sql: Sql, userId: string, password: string): Promise<void> {
   const user = await readUser(sql, userId, false);
   if (user.status !== 'active') throw new SigninMethodError('auth.account_frozen', `Account is ${user.status}`);
-  await assertNotSecurityLocked(sql, userId);
+  await assertFactorsMayChange(sql, userId);
   if (user.password_set) throw new SigninMethodError('identity.method_already_linked');
   try {
     assertPasswordShape(password);
@@ -208,7 +220,7 @@ export async function linkPassword(sql: Sql, userId: string, password: string): 
   return transaction(sql, async (tx) => {
     const user = await readUser(tx, userId, true);
     if (user.status !== 'active') throw new SigninMethodError('auth.account_frozen', `Account is ${user.status}`);
-    await assertNotSecurityLocked(tx, userId);
+    await assertFactorsMayChange(tx, userId);
     if (user.password_set) throw new SigninMethodError('identity.method_already_linked');
     await tx`UPDATE users SET password_hash = ${hash}, password_set = true, updated_at = now() WHERE id = ${userId}`;
     await recordPasswordChange(tx, { userId, signIns: { endNone: 'owner_changed_ways_in' }, now: new Date() });
@@ -219,7 +231,7 @@ export async function linkPassword(sql: Sql, userId: string, password: string): 
 export async function checkLinkEmailCode(sql: Sql, userId: string): Promise<void> {
   const user = await readUser(sql, userId, false);
   if (user.status !== 'active') throw new SigninMethodError('auth.account_frozen', `Account is ${user.status}`);
-  await assertNotSecurityLocked(sql, userId);
+  await assertFactorsMayChange(sql, userId);
   if (user.email === null || user.email_verified_at === null) throw new SigninMethodError('identity.method_unverified');
   if (user.email_code_signin) throw new SigninMethodError('identity.method_already_linked');
 }
@@ -228,9 +240,12 @@ export async function linkEmailCode(sql: Sql, userId: string): Promise<SigninMet
   return transaction(sql, async (tx) => {
     const user = await readUser(tx, userId, true);
     if (user.status !== 'active') throw new SigninMethodError('auth.account_frozen', `Account is ${user.status}`);
-    await assertNotSecurityLocked(tx, userId);
+    await assertFactorsMayChange(tx, userId);
     if (user.email === null || user.email_verified_at === null) throw new SigninMethodError('identity.method_unverified');
-    await tx`UPDATE users SET email_code_signin = true, updated_at = now() WHERE id = ${userId}`;
+    if (!user.email_code_signin) {
+      await tx`UPDATE users SET email_code_signin = true, updated_at = now() WHERE id = ${userId}`;
+      await recordWayIn(tx, userId, 'signin_method_added', new Date());
+    }
     return methodsOf(tx, userId, await readUser(tx, userId, false));
   });
 }
@@ -245,7 +260,7 @@ export type PhoneConfig = { readonly sms: SmsTransport | undefined; readonly now
 async function checkPhoneFree(sql: Sql, userId: string, phone: string): Promise<SigninMethods> {
   const user = await readUser(sql, userId, false);
   if (user.status !== 'active') throw new SigninMethodError('auth.account_frozen', `Account is ${user.status}`);
-  await assertNotSecurityLocked(sql, userId);
+  await assertFactorsMayChange(sql, userId);
   const methods = await methodsOf(sql, userId, user);
   if (methods.phone === phone) throw new SigninMethodError('identity.method_already_linked');
   const [taken] = await sql`SELECT 1 FROM signin_phones WHERE phone = ${phone} AND user_id <> ${userId}`;
@@ -322,7 +337,7 @@ export async function linkPhone(sql: Sql, config: PhoneConfig, userId: string, p
   const outcome = await transaction(sql, async (tx) => {
     const user = await readUser(tx, userId, true);
     if (user.status !== 'active') throw new SigninMethodError('auth.account_frozen', `Account is ${user.status}`);
-    await assertNotSecurityLocked(tx, userId);
+    await assertFactorsMayChange(tx, userId);
     const refusal = await answerPhone(tx, config, userId, phone, code);
     if (refusal) return refusal;
     const [taken] = await tx`SELECT 1 FROM signin_phones WHERE phone = ${phone} AND user_id <> ${userId}`;
@@ -334,6 +349,7 @@ export async function linkPhone(sql: Sql, config: PhoneConfig, userId: string, p
       INSERT INTO signin_phones (user_id, phone, linked_at) VALUES (${userId}, ${phone}, ${now})
       ON CONFLICT (user_id) DO UPDATE SET phone = EXCLUDED.phone, linked_at = EXCLUDED.linked_at`;
     await tx`UPDATE users SET updated_at = now() WHERE id = ${userId}`;
+    await recordWayIn(tx, userId, 'signin_method_added', now);
     return methodsOf(tx, userId, await readUser(tx, userId, false));
   });
   if (outcome instanceof SigninMethodError) throw outcome;
@@ -444,7 +460,7 @@ function answered(result: Answered): `0x${string}` {
 export async function checkLinkWallet(sql: Sql, config: WalletConfig, userId: string, answer: WalletAnswer): Promise<`0x${string}`> {
   const user = await readUser(sql, userId, false);
   if (user.status !== 'active') throw new SigninMethodError('auth.account_frozen', `Account is ${user.status}`);
-  await assertNotSecurityLocked(sql, userId);
+  await assertFactorsMayChange(sql, userId);
   const address = answered(await transaction(sql, (tx) => answerWallet(tx, config, 'link', answer, { userId, spendOnPass: false })));
   const [owner] = await sql<Array<{ user_id: string }>>`SELECT user_id FROM wallet_identities WHERE address = ${address}`;
   if (owner && owner.user_id !== userId) throw new SigninMethodError('identity.method_taken');
@@ -455,7 +471,7 @@ export async function linkWallet(sql: Sql, config: WalletConfig, userId: string,
   return transaction(sql, async (tx) => {
     const user = await readUser(tx, userId, true);
     if (user.status !== 'active') throw new SigninMethodError('auth.account_frozen', `Account is ${user.status}`);
-    await assertNotSecurityLocked(tx, userId);
+    await assertFactorsMayChange(tx, userId);
     const address = answered(await answerWallet(tx, config, 'link', answer, { userId, spendOnPass: true }));
     const inserted = await tx`
       INSERT INTO wallet_identities (address, user_id) VALUES (${address}, ${userId})
@@ -463,7 +479,7 @@ export async function linkWallet(sql: Sql, config: WalletConfig, userId: string,
     if (inserted.length === 0) {
       const [owner] = await tx<Array<{ user_id: string }>>`SELECT user_id FROM wallet_identities WHERE address = ${address}`;
       if (owner?.user_id !== userId) throw new SigninMethodError('identity.method_taken');
-    }
+    } else await recordWayIn(tx, userId, 'signin_method_added', config.now?.() ?? new Date());
     return methodsOf(tx, userId, await readUser(tx, userId, false));
   });
 }

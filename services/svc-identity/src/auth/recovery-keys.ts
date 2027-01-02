@@ -18,7 +18,7 @@ import {
 import type { Sql } from 'postgres';
 import { isOperatorPrincipal } from './action-approval-audience.js';
 import { hybridFingerprintOf } from './hybrid-signature.js';
-import { assertNotSecurityLocked } from './security-lock.js';
+import { assertFactorsMayChange } from './factor-gate.js';
 import { SecurityStepUpError, type SecurityStepUp, type SecurityStepUpPrincipal } from './security-step-up.js';
 
 export type RecoveryKeyCode = RecoveryRefusalCode | 'auth.account_frozen' | 'auth.not_found';
@@ -145,7 +145,7 @@ export class RecoveryKeys {
     const fingerprint = await fingerprintOf(input.publicKey);
     const label = input.label.trim();
     const check = async (tx: Queryable) => {
-      await this.lockActive(tx, principal.userId, { securityLock: true });
+      await this.lockActive(tx, principal.userId);
       const [row] = await tx<Array<{ revoked_at: Date | null }>>`
         SELECT revoked_at FROM recovery_keys WHERE user_id = ${principal.userId} AND public_material_hash = ${fingerprint}`;
       if (row?.revoked_at) throw new RecoveryKeyError('identity.recovery_key_revoked');
@@ -206,7 +206,7 @@ export class RecoveryKeys {
     const handle = input.heirHandle.replace(/^@/, '');
     if (!RECOVERY_HANDLE_RE.test(handle)) throw new RecoveryKeyError('identity.recovery_heir_unknown');
     const check = async (tx: Queryable) => {
-      await this.lockActive(tx, principal.userId, { securityLock: true });
+      await this.lockActive(tx, principal.userId);
       const [count] = await tx<Array<{ live: number }>>`
         SELECT count(*)::int AS live FROM recovery_keys WHERE user_id = ${principal.userId} AND revoked_at IS NULL`;
       if (input.threshold > (count?.live ?? 0)) throw new RecoveryKeyError('identity.recovery_threshold_too_high');
@@ -241,10 +241,10 @@ export class RecoveryKeys {
     });
   }
 
-  private async lockActive(tx: Queryable, userId: string, options: { securityLock?: boolean } = {}): Promise<void> {
+  private async lockActive(tx: Queryable, userId: string): Promise<void> {
     const [user] = await tx<Array<{ status: string }>>`SELECT status FROM users WHERE id = ${userId} FOR UPDATE`;
     if (!user) throw new RecoveryKeyError('auth.not_found');
     if (user.status !== 'active') throw new RecoveryKeyError('auth.account_frozen');
-    if (options.securityLock) await assertNotSecurityLocked(tx, userId);
+    await assertFactorsMayChange(tx, userId);
   }
 }

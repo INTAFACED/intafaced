@@ -18,8 +18,11 @@ export default {
     'what if i had closed',
     'recorded trade',
     'demo trade',
+    'replay from a candle',
+    'bar replay',
+    'practise on the past',
   ],
-  about: ['Share a trade', 'Replay a trade', 'Ten recorded minutes'],
+  about: ['Share a trade', 'Replay a trade', 'Replay from a candle', 'Ten recorded minutes'],
   opens:
     'Send somebody a picture or a link of one trade. Or go back to your worst ten minutes, decide differently, and see what would have happened.',
   parts: [
@@ -57,6 +60,19 @@ export default {
       ],
     },
     {
+      title: 'Go back to any candle',
+      has: [
+        {
+          steps: [
+            'On the Desk, right-click a candle and choose **Replay from this candle**. On the phone, press **More** under a coin’s chart, then **Replay**, and tap the candle.',
+            'Everything stands at that moment. What came next shows nowhere.',
+            'Step to the next candle, or play them. Trade as always: the $10,000 there aren’t real.',
+            'Press **Back to now** when you have seen enough.',
+          ],
+        },
+      ],
+    },
+    {
       title: 'Without trades of your own',
       has: [
         'Ten minutes need a trade of yours that stayed open that long. Until then, press **Try a recorded session** there.',
@@ -73,6 +89,7 @@ export default {
               'Its prices are an estimate.',
               'It assumes that the whole size fills at the best price. In a real market a large order gets a worse one. **What is estimated** lists the rest.',
             ],
+            ['One candle touched stop and target?', 'Then the stop counts.'],
             ['One good ending proves nothing.', 'The same decision can lose the next time.'],
             ['A link can’t be taken back.', 'Whoever has it can open it.'],
           ],

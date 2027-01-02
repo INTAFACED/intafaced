@@ -1,6 +1,6 @@
 import { see, showApproval, viewed } from './approve.js';
 import { SignIn, signOut } from './door.js';
-import { lastTimes, paidLists, showPayouts, Side } from './firm.js';
+import { asTheyStand, lastTimes, paidLists, showPayouts, Side } from './firm.js';
 import { h, LOGO, Mark, put } from './kit.js';
 import { Making } from './new.js';
 import { showReceipt } from './receipt.js';
@@ -207,7 +207,9 @@ export async function load() {
     p = id ? await call('GET', `/v1/payouts/${id}`) : null;
   if (t !== turn) return;
   await paidLists();
+  payouts = await asTheyStand(payouts, p);
   if (t !== turn) return;
+  S.payouts = payouts;
   const plain = p && { ...p, networkCost: p.networkCost?.estimated ? null : p.networkCost },
     now = p?.state === 'paid' ? JSON.stringify(plain) : '';
   // Read from the network for this one answer, so only when something has changed, and again as long as nothing could be proven.

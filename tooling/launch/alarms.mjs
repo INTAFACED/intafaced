@@ -67,6 +67,7 @@ export function watchOutside() {
 
 /** Two alarms of the shops, at night: one wakes the founders, the other waits for the morning. Each ends on their phones too. */
 async function shopAlarms({ ring, answer, heard, note, fail }) {
+  process.env.ADMIN_ORIGIN = 'https://console.intafaced.test';
   const watchAt = (night) => {
     process.env.WATCH_NIGHT = night;
     compose(['up', '-d', '--no-build', '--no-deps', 'watch'], { quiet: true });
@@ -89,6 +90,12 @@ async function shopAlarms({ ring, answer, heard, note, fail }) {
   const twice = await ring('shop-paid-twice', morning, 120_000);
   if (!twice) return fail('the night was over and no phone said that a payment was made twice');
   note(`a payment made twice waited for the morning: a founder's phone rang ${seconds(twice.at - morning)} after it, "${twice.title}"`);
+  const [[row]] = sql(`SELECT id FROM bank.shop_alarms WHERE ref = '${payment}' AND kind = 'paid_twice'`);
+  const tapped = await fetch(twice.alarm.answer.replace('https://copy.intafaced.test', 'http://127.0.0.1:8088'), { redirect: 'manual' });
+  const opens = tapped.headers.get('location');
+  if (tapped.status !== 303 || opens !== `https://console.intafaced.test/bank-ops?alarm=${row}`)
+    fail(`a tap on it opens ${opens ?? `a page with status ${tapped.status}`}`);
+  else note('a tap on it opens exactly this alarm in the console');
   await pause(200_000);
   const again = heard.filter((one) => one.alarm?.id === 'shop-paid-twice' && one.phone === twice.phone).length;
   if (again !== 1) fail(`one payment made twice rang ${again} times`);

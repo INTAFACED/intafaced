@@ -8,6 +8,7 @@ import {
   readFillPages,
   readVenueAnswer,
   userVenueReads,
+  venueBusyWords,
   type PreparedVenueAction,
   type UserVenueAccount,
   type UserVenueFillsPage,
@@ -24,6 +25,7 @@ import {
   type VenueMarksUpdate,
   type VenueRefusal,
   type VenueTradesListener,
+  type VenueIntentKind,
   type VenueSignature,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
@@ -138,7 +140,12 @@ export function readCircleRoute(raw: unknown): UserVenueCircleRoute | null {
 /** Circle's price is asked for again after this long. An older one could be too little, and then the money waits at Circle. */
 const CIRCLE_PRICE_MS = 60_000;
 
-type Failure = { readonly kind: 'not_sent' | 'timeout' | 'connection_lost' | 'error_after_send'; readonly detail: string };
+type Failure = {
+  readonly kind: 'not_sent' | 'timeout' | 'connection_lost' | 'error_after_send';
+  readonly detail: string;
+  /** It was asked too much this minute, and says when it answers again. */
+  readonly busySeconds?: number;
+};
 
 /** People read these on their screens, so they name no address of ours. The address and the reason are the error's cause, for the log. */
 const NO_READ: Readonly<Record<Failure['kind'], string>> = {
@@ -147,6 +154,12 @@ const NO_READ: Readonly<Record<Failure['kind'], string>> = {
   connection_lost: 'could not be reached',
   error_after_send: 'gave no usable answer',
 };
+
+/** How long an exchange that was asked too much says to wait. Null: it was something else, or it doesn't say. */
+function busySecondsOf({ status, headers }: Pick<ReadAnswer, 'status' | 'headers'>): number | null {
+  const said = status === 429 ? (headers.get('retry-after') ?? '') : '';
+  return /^[1-9]\d{0,3}$/.test(said) ? Number(said) : null;
+}
 
 const NOT_SENT_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']);
 
@@ -337,6 +350,26 @@ const ACCOUNT_MUTATING_PATHS: ReadonlySet<string> = new Set([
   '/start-run',
   '/add-to-run',
   '/bring-run-back',
+]);
+
+/**
+ * Who may act for an account, and the most of our fee it agreed to. No order changes either, and every order asked for them some twenty times over,
+ * which used up what the exchange answers in a minute (intafaced#23141). An answer serves a person's requests for these few seconds, until a permission
+ * given or taken from here, or a question with `now`. Our own jobs, which no screen asks again a moment later, always ask the exchange.
+ */
+const PERMISSION_READS: ReadonlySet<string> = new Set(['/agents', '/builder-fee-approval']);
+const PERMISSION_KEPT_MS = 10_000;
+const MAX_PERMISSIONS = 4_096;
+/** What a submit can be without touching a permission. Anything else drops the kept ones. */
+const ORDER_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueIntentKind>([
+  'place_order',
+  'place_orders',
+  'amend_order',
+  'replace_order',
+  'move_trigger',
+  'cancel_order',
+  'cancel_orders',
+  'update_leverage',
 ]);
 
 const MAX_ACCOUNT_EPOCHS = 16_384;
@@ -579,6 +612,9 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
   private readonly inFlightReads = new Map<string, Promise<unknown>>();
   private readonly inFlightFills = new Map<string, Promise<UserVenueFillsPage>>();
   private mutationSeq = 0;
+  private readonly permissions = new Map<string, { readonly answer: unknown; readonly askedAt: number }>();
+  /** Goes up whenever the kept permissions are dropped, so that an answer asked for before that is not kept after it. */
+  private permissionsSeq = 0;
   private readonly accountEpochs = new Map<string, number>();
   private readonly pathUrls = new Map<string, URL>();
 
@@ -847,7 +883,11 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
       if (refusal && typeof refusal.code === 'string')
         throw new VenueRefusalError({ ...refusal, venueId: refusal.venueId ?? this.venue.id });
     }
-    if (!res.ok) return { ok: false, failure: { kind: 'error_after_send', detail: `HTTP ${res.status}` } };
+    if (!res.ok) {
+      const busySeconds = busySecondsOf(res);
+      const failure: Failure = { kind: 'error_after_send', detail: `HTTP ${res.status}`, ...(busySeconds === null ? {} : { busySeconds }) };
+      return { ok: false, failure };
+    }
     try {
       const value = readVenueAnswer<T>(text, parsed);
       const fillRequest =
@@ -1070,8 +1110,10 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     this.opts.onRead?.(req.path);
     const answer = await this.post<T>(req);
     if (!answer.ok) {
-      const refused = this.down(`${this.venue.displayName} ${NO_READ[answer.failure.kind]}`);
-      refused.cause = new Error(`${req.path}: ${answer.failure.detail}`);
+      const { kind, detail, busySeconds } = answer.failure;
+      // Only said, and not given as `retryAfterSeconds`: the app would wait for it and then send by itself what somebody pressed up to a minute before.
+      const refused = this.down(busySeconds === undefined ? `${this.venue.displayName} ${NO_READ[kind]}` : venueBusyWords(busySeconds));
+      refused.cause = new Error(`${req.path}: ${detail}`);
       throw refused;
     }
     return answer.value;
@@ -1093,7 +1135,45 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     // A confirmation needs a reading started after this request, even if another confirmation is in flight.
     if (asksFresh(body) || !SINGLEFLIGHT_READS.has(path)) return this.sendRead<unknown>({ path, bodyJson, lane, accountKey });
     const key = this.singleflightKey({ accountKey, lane, path, bodyJson });
-    return this.singleflight(this.inFlightReads, key, () => this.sendRead<unknown>({ path, bodyJson, lane, accountKey }));
+    const send = () => this.sendRead<unknown>({ path, bodyJson, lane, accountKey });
+    if (accountKey === null || !PERMISSION_READS.has(path) || lane === null || lane === 'watch')
+      return this.singleflight(this.inFlightReads, key, send);
+    return this.permission({ of: `${accountKey}\u0000${path}`, bodyJson, isNow: body.now === true }, (asked) =>
+      asked.isNow ? send() : this.singleflight(this.inFlightReads, key, send),
+    );
+  }
+
+  /** A question with `now` is always asked, and what was kept before it is dropped. */
+  private async permission(
+    asked: { readonly of: string; readonly bodyJson: string; readonly isNow: boolean },
+    ask: (asked: { readonly isNow: boolean }) => Promise<unknown>,
+  ): Promise<unknown> {
+    const key = `${asked.of}\u0000${asked.bodyJson}`;
+    if (asked.isNow) this.dropPermissions(asked.of);
+    const kept = this.permissions.get(key);
+    const askedAt = Date.now();
+    if (kept && askedAt >= kept.askedAt && askedAt - kept.askedAt < PERMISSION_KEPT_MS) return kept.answer;
+    const seq = this.permissionsSeq;
+    const answer = await ask(asked);
+    if (asked.isNow) this.dropPermissions(asked.of);
+    else if (seq === this.permissionsSeq) {
+      this.permissions.delete(key);
+      this.permissions.set(key, { answer, askedAt });
+      if (this.permissions.size > MAX_PERMISSIONS) this.permissions.delete(this.permissions.keys().next().value ?? key);
+    }
+    return answer;
+  }
+
+  /** An owner's permission counts for their sub-accounts too, and it is rare, so all of them go. */
+  private forgetPermissions(sent: VenueIntentKind): void {
+    if (ORDER_INTENTS.has(sent)) return;
+    this.permissionsSeq += 1;
+    this.permissions.clear();
+  }
+
+  private dropPermissions(of: string): void {
+    this.permissionsSeq += 1;
+    for (const key of this.permissions.keys()) if (key.startsWith(`${of}\u0000`)) this.permissions.delete(key);
   }
 
   private readFillsPage(body: {
@@ -1196,6 +1276,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
   async submit(prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome> {
     const accountKey = accountKeyOf(prepared.account);
     this.bumpAccountEpoch(accountKey);
+    this.forgetPermissions(prepared.intent.kind);
     try {
       const answer = await this.post<VenueSubmitOutcome>({
         path: '/submit',
@@ -1220,6 +1301,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
       }
     } finally {
       this.bumpAccountEpoch(accountKey);
+      this.forgetPermissions(prepared.intent.kind);
     }
   }
 }

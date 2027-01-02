@@ -36,7 +36,7 @@ import type { Leaving } from '../../plug/waits.ts';
 import type { Activity, Day, Line, Money, Move } from '../../plug/money.ts';
 import { Story } from './activity-story.tsx';
 import { Brings, MadeOf, soon, type Soon } from '../columns/home.tsx';
-import { HouseIs, usePlug, type House } from '../columns/kit.tsx';
+import { HouseIs, usePlug, type House, type Step } from '../columns/kit.tsx';
 import { LateHere } from '../columns/late-here.tsx';
 import { leftFor } from '../columns/left.ts';
 import { received, type Page } from '../columns/trail.ts';
@@ -156,6 +156,24 @@ test('Most stops following when the liquidation line is dragged', () => {
   act(() => changes.set(2));
   expect(field.value).toBe('120');
   expect(pick.getAttribute('aria-pressed')).toBe('false');
+});
+
+// Catches: the row a cent under the sentence below it, which rounds what has to stay up (#23162).
+test('the minimum margin is rounded up, as in the sentence that refuses more', () => {
+  const quote = cell(partial<Quote>({ mark: '100000' }));
+  draw(<MarginForm id="BTC" market="BTC-PERP" way="take" />, {
+    positions: cell([partial<Position>({ market: 'BTC-PERP', marginMode: 'isolated', side: 'long', entry: '100000', size: '1' })]),
+    quote: () => quote,
+    marginFor: () => null,
+    preview: () =>
+      partial<Preview>({
+        problems: [],
+        liquidation: { before: '65000', after: null },
+        ownMargin: { asset: 'USDC', most: '250', keeps: '99.2912', before: { margin: '400', free: '600' }, after: null },
+      }),
+  });
+  const row = [...box.querySelectorAll('.tell')].find((x) => x.textContent!.startsWith('Minimum margin'))!;
+  expect(row.textContent).toBe('Minimum margin$99.30');
 });
 
 // Catches: the plate somebody is about to hold dropping by 150 to 240 px when the words and figures of the review come in above it (25 Dec 2026).
@@ -340,13 +358,40 @@ test('a review leads somebody who is not signed in to the sign-in', async () => 
   expect(left).toEqual(['door']);
 });
 
+// Catches: an Enter on its way to the review that let INTAFACED set stops and ended another browser's permission, before anybody read that it does.
+test('the keyboard never comes by itself to a permission that ends the one of another device', async () => {
+  const start = vi.fn(async () => {});
+  document.body.append(box);
+  vi.useFakeTimers();
+  try {
+    draw(<Review draft={{ do: 'cancel', orders: 'all' }} />, {
+      who: cell({ as: 'person', name: null, blocked: null }),
+      review: async () => ({
+        refused: 'next.stops_not_allowed',
+        words: 'Chrome on Linux has to be allowed again after this.',
+        next: { words: 'Allow stops', ends: true as const, start },
+      }),
+    });
+    await act(async () => void vi.advanceTimersByTime(SEEN));
+    const button = box.querySelector<HTMLButtonElement>('button.press')!;
+    expect(button.textContent).toContain('Allow stops');
+    expect(box.textContent).toContain('Chrome on Linux has to be allowed again');
+    expect(document.activeElement).not.toBe(button);
+    await act(async () => button.click());
+    expect(start).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+    box.remove();
+  }
+});
+
 // Catches: "Allow trading · Enter" under an amount, where Enter did nothing. The amount has the keyboard from the start.
 test('Enter in the amount presses the button that carries its sign, once, and a permission only after its words were seen', async () => {
   let started = 0,
     asked = 0;
-  const step = { words: 'Allow trading', start: async () => void started++ },
+  const step: Step = { words: 'Allow trading', start: async () => void started++ },
     go = (): void => void asked++;
-  const form = (next: typeof step | undefined): JSX.Element => (
+  const form = (next: Step | undefined): JSX.Element => (
     <div className="form">
       <Big label="You pay" value="50" set={() => {}} go={go} />
       <Press press={go} step={next}>
@@ -376,7 +421,15 @@ test('Enter in the amount presses the button that carries its sign, once, and a 
     expect([asked, started]).toEqual([1, 0]);
     enter();
     expect([asked, started]).toEqual([1, 1]);
+    // One that ends another device's permission only gets the keyboard: the next Enter is its own.
+    document.body.append(box);
+    draw(form({ ...step, words: 'Allow stops', ends: true }));
+    await act(async () => void vi.advanceTimersByTime(SEEN));
+    enter();
+    expect([asked, started]).toEqual([1, 1]);
+    expect(document.activeElement?.textContent).toContain('Allow stops');
   } finally {
+    box.remove();
     vi.useRealTimers();
   }
 });
@@ -466,7 +519,7 @@ test('a cancellation that never arrived names the places that the phone and Home
     'its line on Home': <LostIs market={market} since={at} words="" only />,
   };
   for (const [name, page] of Object.entries(pages)) {
-    draw(<div key={name}>{page}</div>, { became: told });
+    draw(<div key={name}>{page}</div>, { became: told, who: cell({ as: 'person', name: null, blocked: null }) });
     expect(box.textContent, name).toContain(`never reached the exchange. ${LOOK_FROM_HOME}`);
     expect(box.textContent, name).not.toMatch(/Open orders|History/);
   }
@@ -630,6 +683,7 @@ test.each([
     trades = cell<readonly Trade[]>([lost('older', now - 3_600_000)]),
     left: string[] = [],
     plug = partial<Plug>({
+      who: cell({ as: 'person', name: null, blocked: null }),
       told,
       holds,
       trades,

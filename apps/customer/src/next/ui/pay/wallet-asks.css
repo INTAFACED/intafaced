@@ -1,0 +1,27 @@
+.wallet-asks,
+.wallet-cut p {
+  margin: 0;
+  color: var(--w2);
+  font-size: 13px;
+  line-height: 18px;
+}
+.wallet-cut {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  & p {
+    flex: 1 0 100%;
+  }
+  & button {
+    flex: 1 1 auto;
+    width: auto;
+  }
+}
+/* Beside the figure of the room the two are a line, and under a form they take the place of its button. */
+.glass .py-can .wallet-cut button {
+  flex: none;
+  padding-inline: 16px;
+}
+.ph .wallet-cut button {
+  --bh: 44px;
+}

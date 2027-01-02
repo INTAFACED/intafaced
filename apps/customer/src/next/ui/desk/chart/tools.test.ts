@@ -3,8 +3,9 @@ import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Candle, Draft, Known, Live, Market, Plug, Position, Preview, Quote } from '../../../plug.ts';
 import type { Hands } from '../parts.ts';
-import { SHAPES, begun, grips, kindOf, moved, openKept, type Drawing, type Drawings, type Paper, type Shape } from './drawings.ts';
+import { SHAPES, begun, grips, kindOf, moved, openKept, type Drawing, type Drawings, type P, type Paper, type Shape } from './drawings.ts';
 import { drawShape } from './shapes.ts';
+import { stroked, strokeOn } from './stroke.ts';
 import { Stage, type Ears } from './stage.ts';
 import { placeOf } from './steps.ts';
 
@@ -124,9 +125,17 @@ const BEFORE: Readonly<Record<string, number>> = {
   short: 3,
   profile: 2,
 };
+const WAVE = Array.from({ length: 50 }, (_, i) => spot(100 + 2 * i, 150 + 50 * Math.sin(i / 8)));
 const NEWER = SHAPES.filter((s) => s.of).map((s) => s.shape);
-const fresh = (shape: Shape): Drawing =>
-  begun('n', shape, [spot(100, 100), spot(200, 200), spot(260, 150)].slice(0, SHAPES.find((s) => s.shape === shape)!.spots));
+const fresh = (shape: Shape): Drawing => ({
+  ...begun('n', shape, [spot(100, 100), spot(200, 200), spot(260, 150)].slice(0, SHAPES.find((s) => s.shape === shape)!.spots)),
+  ...(shape === 'brush'
+    ? stroked(
+        WAVE,
+        WAVE.map((a): P => [paper.x(a.t), paper.y(a.p)]),
+      )!
+    : {}),
+});
 // Catches: a page that was open since yesterday, or the phone with yesterday's app, that fails on a drawing of a newer tool and shows no chart.
 it.each(NEWER)('keeps %s as something that yesterday’s app can draw', (shape) => {
   const kept = JSON.parse(JSON.stringify(fresh(shape))) as Drawing;
@@ -228,7 +237,10 @@ const open = (drawings: Drawings = []): void => {
       say: () => {},
       tool: () => {},
       write: () => {},
-      drawn: (next) => void (drawn = next),
+      drawn: (next) => {
+        drawn = next;
+        stage.draw(next);
+      },
     }),
   );
   stage.draw(drawings);
@@ -279,6 +291,16 @@ it('gives the press to the stop where a drawing lies on it, and asks for nothing
         { t: HOUR, p: 48_400 },
       ],
     },
+    {
+      id: 'brush',
+      shape: 'line',
+      as: 'brush',
+      at: [
+        { t: 0, p: 48_400 },
+        { t: last, p: 48_400 },
+      ],
+      run: 'AAAA__AA',
+    },
     { id: 'off', shape: 'level', at: [{ t: last, p: 49_600 }] },
   ]);
   const y = stage.heightOf('stop');
@@ -286,6 +308,7 @@ it('gives the press to the stop where a drawing lies on it, and asks for nothing
   expect(asked).toHaveLength(1);
   expect(asked[0]).toMatchObject({ do: 'protect' });
   expect(stage.drawings.find((d) => d.id === 'on')!.at[0]!.p).toBe(48_400);
+  expect(stage.drawings.find((d) => d.id === 'brush')!.at[0]!.p).toBe(48_400);
   expect(drawn).toBe(stage.drawings);
   stage.answered(false);
   frames(40);
@@ -314,6 +337,51 @@ it('snaps to what the candle did, lets go with Ctrl, and keeps a line level with
   expect(b!.p).toBe(a!.p);
   expect(b!.t).toBeGreaterThan(a!.t);
 });
+const key = (k: string, held: Partial<Parameters<Stage['key']>[0]> = {}): boolean =>
+  stage.key({ key: k, shiftKey: false, metaKey: false, ctrlKey: true, ...held });
+// Catches: a hidden line that still takes the press of the candles behind it, and a hide or a lock that Undo can't take back.
+it('neither grabs nor holds what is hidden, and takes back a hide and a lock of all in one step', () => {
+  const level = (id: string, p: number): Drawing => ({ id, shape: 'level', at: [{ t: 0, p }] });
+  const all = [level('a', 49_600), level('b', 49_400)];
+  open(all);
+  stage.picked.set('a');
+  stage.alterAll('hidden', true);
+  expect(drawn.every((d) => d.hidden)).toBe(true);
+  expect(stage.picked.read()).toBeNull();
+  const y = stage.yAt(49_600);
+  pull([200, y], [200, y + 30]);
+  expect(drawn.map((d) => d.at[0]!.p)).toEqual([49_600, 49_400]);
+  expect(key('z')).toBe(true);
+  expect(drawn).toEqual(all);
+  stage.alterAll('locked', true);
+  pull([200, stage.yAt(49_600)], [200, stage.yAt(49_600) + 30]);
+  expect(drawn.map((d) => d.at[0]!.p)).toEqual([49_600, 49_400]);
+  key('z');
+  expect(drawn).toEqual(all);
+  // From the list: it is shown again, and stands in the picture.
+  stage.alter('b', { hidden: true });
+  stage.find('b');
+  expect(drawn.find((d) => d.id === 'b')!.hidden).toBe(false);
+  expect(stage.picked.read()).toBe('b');
+});
+// Catches: a line that is pasted on the chart of another market or of another person.
+it('pastes a copy beside the first, and nothing where the first isn’t', () => {
+  open([{ id: 'a', shape: 'level', at: [{ t: 0, p: 49_400 }] }]);
+  expect(key('v')).toBe(false);
+  stage.picked.set('a');
+  expect(key('c')).toBe(true);
+  expect(key('v')).toBe(true);
+  expect(key('v')).toBe(true);
+  expect(new Set(drawn.map((d) => d.at[0]!.p)).size).toBe(3);
+  // The first may be hidden by now: what is pasted is seen.
+  stage.alter(drawn.at(-1)!.id, { hidden: true });
+  key('v');
+  expect(drawn.map((d) => !!d.hidden)).toEqual([false, false, true, false]);
+  stage.end();
+  open([{ id: 'z', shape: 'level', at: [{ t: 0, p: 49_400 }] }]);
+  expect(key('v')).toBe(false);
+  expect(drawn).toHaveLength(1);
+});
 it('sets a Fibonacci extension in three presses', () => {
   open();
   stage.take('extension');
@@ -326,4 +394,78 @@ it('sets a Fibonacci extension in three presses', () => {
   expect(drawn).toHaveLength(1);
   expect(drawn[0]!.at.map((a) => Math.round(placeOf(CANDLES, a.t, '1h')))).toEqual([240, 260, 275]);
   expect(kindOf(drawn[0]!)).toBe('extension');
+});
+// Catches: a pitchfork whose point can't be put right, or that loses its two others while one is pulled.
+it('sets a pitchfork in three presses, and each of its points and the whole can be pulled', () => {
+  open();
+  const there = [
+    [245, 48_650],
+    [260, 49_600],
+    [275, 49_100],
+  ] as const;
+  const at = ([place, price]: readonly [number, number]): [number, number] => [stage.xAt(CANDLES[place]!.t), stage.yAt(price)];
+  stage.take('pitchfork');
+  for (const one of there) pull(at(one), at(one), { ctrlKey: true });
+  expect(drawn).toHaveLength(1);
+  expect(kindOf(drawn[0]!)).toBe('pitchfork');
+  stage.take(null);
+  for (const i of [0, 1, 2]) {
+    const was = drawn[0]!.at,
+      [x, y] = [stage.xAt(was[i]!.t), stage.yAt(was[i]!.p)];
+    pull([x, y], [x, y + 25], { ctrlKey: true });
+    expect(drawn[0]!.at[i]!.p).toBeLessThan(was[i]!.p);
+    expect(drawn[0]!.at.filter((_, n) => n !== i)).toEqual(was.filter((_, n) => n !== i));
+  }
+  const was = drawn[0]!.at,
+    [b, c] = [was[1]!, was[2]!],
+    part = (one: number, two: number): number => one + (two - one) / 4,
+    side: [number, number] = [part(stage.xAt(b.t), stage.xAt(c.t)), part(stage.yAt(b.p), stage.yAt(c.p))];
+  pull(side, [side[0], side[1] + 20]);
+  for (const i of [0, 1, 2]) expect(drawn[0]!.at[i]!.p).toBeLessThan(was[i]!.p);
+});
+// Catches: a line by hand that jumps to the candles, that stays on the glass when the chart is moved, or that Undo takes back piece by piece.
+it('draws by hand where the hand was, keeps it on its candles, and takes it back in one step', () => {
+  open();
+  stage.take('brush');
+  const way = Array.from({ length: 60 }, (_, i): [number, number] => [200 + 3 * i, 200 + 40 * Math.sin(i / 9)]);
+  touch('pointermove', ...way[0]!);
+  touch('pointerdown', ...way[0]!);
+  for (const p of way.slice(1)) touch('pointermove', ...p);
+  const spots = way.map(([x, y]) => ({ x, y, t: (x - stage.xAt(0)) / (stage.xAt(HOUR) - stage.xAt(0)) }));
+  touch('pointerup', ...way.at(-1)!);
+  expect(drawn).toHaveLength(1);
+  const d = drawn[0]!;
+  expect(kindOf(d)).toBe('brush');
+  const far = (): number => {
+    const line = strokeOn(d, { x: stage.xAt, y: stage.yAt });
+    return Math.max(...line.map(([x, y]) => Math.min(...spots.map((s) => Math.hypot(x - stage.xAt(s.t * HOUR), y - s.y)))));
+  };
+  expect(far()).toBeLessThan(1);
+  // Pressed without a move it draws nothing and stays in the hand.
+  stage.take('brush');
+  pull([300, 100], [300, 100]);
+  expect(drawn).toHaveLength(1);
+  stage.take(null);
+  // Pulled along, its shape is the same to the last figure.
+  const [x, y] = strokeOn(d, { x: stage.xAt, y: stage.yAt })[3]!;
+  pull([x, y], [x, y + 30]);
+  const now = drawn[0]!;
+  expect(now.run).toBe(d.run);
+  expect(now.at[0]!.p).toBeLessThan(d.at[0]!.p);
+  expect(now.at[1]!.p - now.at[0]!.p).toBeCloseTo(d.at[1]!.p - d.at[0]!.p, 6);
+  stage.undo();
+  expect(drawn).toEqual([d]);
+  stage.undo();
+  expect(drawn).toEqual([]);
+});
+// Catches: a right click that takes its price from a hidden VWAP, a line nobody sees, and not from where it was pressed.
+it('gives the price of a VWAP that is shown, and none of one that is hidden', () => {
+  open([begun('v', 'vwap', [{ t: CANDLES[250]!.t, p: 49_000 }])]);
+  const d = drawn[0]!,
+    run = stage.vwapOf(d);
+  if (typeof run === 'string') throw new Error(run);
+  const [x, y] = [stage.xAt(CANDLES[280]!.t), stage.yAt(run.mean[280]!)];
+  expect(stage.lineNear(x, y)).not.toBeNull();
+  stage.alter('v', { hidden: true });
+  expect(stage.lineNear(x, y)).toBeNull();
 });

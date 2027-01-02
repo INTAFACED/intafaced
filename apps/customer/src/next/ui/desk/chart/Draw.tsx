@@ -4,7 +4,9 @@ import { keys, MOD_WORDS } from '../../../base/keys';
 import { Icon, useStored } from '../core';
 import { drawAsked } from './draw-asked';
 import { Drop, drawingKey, Glyph, useSlot } from './Chart';
-import { SHAPES, toolOf, type Shape, type Tool } from './drawings';
+import { DrawnList } from './Drawn';
+import { forAll, GLYPHS } from './drawn-words';
+import { SHAPES, toolOf, type Drawing, type Shape, type Tool } from './drawings';
 import type { Stage } from './stage';
 
 export function useDrawAsked(box: string | undefined, stage: Stage | null, hold: (tool: Shape) => void): void {
@@ -12,7 +14,8 @@ export function useDrawAsked(box: string | undefined, stage: Stage | null, hold:
   useEffect(() => {
     if (!stage || !asked || asked.box !== box) return;
     drawAsked.set(null);
-    hold(asked.tool);
+    if ('tool' in asked.ask) hold(asked.ask.tool);
+    else forAll(stage, asked.ask.all);
     stage.focus();
   }, [asked, box, stage, hold]);
 }
@@ -29,19 +32,23 @@ export function Draw({
   tool,
   hold,
   stage,
-  count,
+  drawings,
   w,
 }: {
   tool: Shape | null;
   hold: (s: Shape | null) => void;
   stage: Stage | null;
-  count: number;
+  drawings: readonly Drawing[];
   w: number;
 }) {
   const now = toolOf(tool),
+    hidden = drawings.filter((d) => d.hidden).length,
     [mine, pin] = useStored<readonly string[]>('chart-tools', DAILY),
     // In the order of the menu, and without one that only a newer app has. As many as stand clear of the buttons around them.
-    row = SHAPES.filter((s) => mine.includes(s.shape)).slice(0, Math.max(0, Math.floor((w - (w < 640 ? 545 : 595)) / 25)));
+    row = SHAPES.filter((s) => mine.includes(s.shape)).slice(
+      0,
+      Math.max(0, Math.floor((w - (w < 640 ? 545 : 595) - (hidden ? 25 : 0)) / 25)),
+    );
   const take = (s: Tool) => hold(tool === s.shape ? null : s.shape),
     said = (s: Tool) => s.name + (s.key ? ` (${keys('alt ' + s.key)})` : '');
   return (
@@ -93,26 +100,36 @@ export function Draw({
             ))}
             <p>{MOD_WORDS}: no snapping. Shift: straight or 45°.</p>
             <hr />
-            <button type="button" onClick={() => stage?.undo()} onKeyDown={(e) => drawingKey(e, stage)}>
-              <Icon name="history" size={14} />
-              Undo<small>{keys('mod Z')}</small>
-            </button>
-            {count > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  stage?.dropAll();
-                  close();
-                  stage?.focus();
-                }}
-              >
-                <Icon name="close" size={13} />
-                Remove all {count}
+            <div className="two">
+              <button type="button" onClick={() => stage?.undo()} onKeyDown={(e) => drawingKey(e, stage)}>
+                <Glyph d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" size={14} />
+                Undo<small>{keys('mod Z')}</small>
               </button>
+              <button type="button" onClick={() => stage?.redo()} onKeyDown={(e) => drawingKey(e, stage)}>
+                <Glyph d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" size={14} />
+                Redo<small>{keys('mod shift Z')}</small>
+              </button>
+            </div>
+            {stage && drawings.length > 0 && (
+              <>
+                <hr />
+                <DrawnList stage={stage} drawings={drawings} close={close} />
+              </>
             )}
           </>
         )}
       </Drop>
+      {stage && hidden > 0 && w >= 440 && (
+        <button
+          type="button"
+          className="icon"
+          aria-label={`Show hidden drawings: ${hidden}`}
+          title={`Show hidden drawings: ${hidden}`}
+          onClick={() => forAll(stage, 'show')}
+        >
+          <Glyph d={GLYPHS.hidden} size={14} />
+        </button>
+      )}
       {row.map((s) => (
         <button
           key={s.shape}

@@ -15,6 +15,7 @@ const safe = JSON.parse(readFileSync(new URL('../../contracts/keeper/safe-1.4.1.
 const PARTS = ['factory', 'singleton', 'fallbackHandler'];
 const WAITS: Record<string, bigint> = {
   slowWait: 60n,
+  agreedWait: 20n,
   recoveryWait: 90n,
   appealWait: 70n,
   overruleWait: 150n,
@@ -57,7 +58,7 @@ describe('where a protected account can be made', () => {
         state: 'ready',
         chainId: CHAIN,
         keeper: KEEPER,
-        waits: { slow: 60, recovery: 90, appeal: 70, overrule: 150, silence: 120, notice: 100 },
+        waits: { slow: 60, agreed: 20, recovery: 90, appeal: 70, overrule: 150, silence: 120, notice: 100 },
         dollars: [{ token: '0x0000000000000000000000000000000000005DC0', symbol: 'USDC', decimals: 6 }],
         lets: ['heir'],
       },

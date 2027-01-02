@@ -12,16 +12,13 @@ import {
   leaveCall,
   leaveTypedData,
   moreCardsAddress,
-  moreCardsDeployment,
   payOnceAddress,
   payOnceDeployment,
   purposeOf,
   setCardCall,
   sharedPayCall,
-  spendCall,
   spendId,
-  spendTypedData,
-  walletCardDeployment,
+  putNewest,
   walletCardId,
 } from '@intafaced/personal-pay-vault';
 import type { SpendDoor } from '@intafaced/personal-pay-contract/spend-door';
@@ -41,8 +38,10 @@ type Offered = Parameters<SpendDoor['offer']>[0];
 const asked = new Map<string, Offered>();
 /** What the payments service says of each. */
 const states = new Map<string, 'to_sign' | 'missed'>();
+/** Of cards that somebody else holds: their contract pays. */
+const lentOut = new Set<string>();
 const termsOf = (r: Offered) => ({
-  payer: getAddress(r.payer ?? ''),
+  payer: lentOut.has(r.card ?? '') ? guard : getAddress(r.payer ?? ''),
   partner: getAddress(r.partner),
   guard: getAddress(r.guard ?? ''),
   amount: parseUnits(r.amount, 6),
@@ -55,7 +54,9 @@ beforeAll(async () => {
   w = await World.create({ town: false });
   money = await w.withMoney();
   await w.start();
-  for (const data of [payOnceDeployment(USD), walletCardDeployment(pay), moreCardsDeployment(pay)]) await w.chain.stranger(DEPLOYER, data);
+  await w.chain.stranger(DEPLOYER, payOnceDeployment(USD));
+  await putNewest(w.app.network.client, pay, 'card');
+  await putNewest(w.app.network.client, pay, 'moreCards');
   await w.finish();
   // Stands in only for the handoff to the payments service.
   Object.assign(w.app, {
@@ -92,6 +93,7 @@ async function shared(owner: Human, holder: Human, limit: bigint): Promise<Hex> 
   const terms = { owner: from, slot, holder: holder.wallet.address, limit, version: 0n, deadline };
   await w.chain.stranger(guard, setCardCall(terms, await signWith(owner.wallet, heldCardTypedData(at(), terms))));
   await w.rounds();
+  if (owner !== holder) lentOut.add(walletCardId(from, slot));
   return walletCardId(from, slot);
 }
 
@@ -130,10 +132,9 @@ it('a sale paid with a shared card goes back to the card’s owner, and never to
     amount: terms.amount,
     deadline: before,
   };
-  const [card1, yes, signature] = [
+  const [card1, yes] = [
     await signWith(holder.wallet, heldCardPaymentTypedData(at(), payment)),
     await signWith(owner.wallet, approveCardTypedData(at(), payment)),
-    await signWith(holder.wallet, spendTypedData(w.app.network.domain, pay, { terms, validBefore: before })),
   ];
   const whose = { userId: owner.id, wallet: owner.wallet.address.toLowerCase() };
   const taken = await money.people.take({
@@ -149,13 +150,13 @@ it('a sale paid with a shared card goes back to the card’s owner, and never to
         diesAt: new Date(Number(before) * 1000).toISOString(),
         what: { kind: 'purchase', title: 'Camera', payee: 'shop' },
         refunds: null,
-        by: holder.wallet.address.toLowerCase(),
+        by: guard.toLowerCase(),
       },
     ],
   });
   expect(taken.ok).toBe(true);
   expect(await money.people.purse(whose)).toMatchObject({ has: '600', promised: '500', free: '100' });
-  await w.chain.stranger(guard, sharedPayCall(terms, { validBefore: before, signature, proof: heldCardProof(payment, card1, yes) }));
+  await w.chain.stranger(guard, sharedPayCall(terms, heldCardProof(payment, card1, { approval: yes })));
   await w.finish();
   expect([await w.balance(owner), await w.balance(holder), await w.balance(seller)]).toEqual([100_000_000n, 10_000_000n, 505_000_000n]);
   const { code } = buy(holder)[2].params;
@@ -215,12 +216,16 @@ it('a sale paid with a shared card goes back to the card’s owner, and never to
 });
 
 it('reserved with one card and paid with another: what goes back follows the card that really paid', async () => {
-  const [seller, owner, holder] = [await w.person('till', 5), await w.person('lender', 100), await w.person('both', 50)];
-  const lent = await shared(owner, holder, 20_000_000n);
-  const own = await shared(holder, holder, 20_000_000n);
+  const [seller, owner, other, holder] = [
+    await w.person('till', 5),
+    await w.person('lender', 100),
+    await w.person('second', 100),
+    await w.person('both', 50),
+  ];
+  const [one, two] = [await shared(owner, holder, 20_000_000n), await shared(other, holder, 20_000_000n)];
   for (const [reserved, used, payer] of [
-    [own, lent, owner],
-    [lent, own, holder],
+    [one, two, other],
+    [two, one, owner],
   ] as const) {
     const { code } = await w.offer(seller, { kind: 'sale', title: 'Lamp', amount: '10' });
     const body = { amount: '10', partner: seller.wallet.address, version: '1', card: reserved };
@@ -231,12 +236,8 @@ it('reserved with one card and paid with another: what goes back follows the car
     const before = BigInt(Date.parse(r.signBefore ?? '') / 1000);
     const paymentId = spendId({ chainId: at().chainId, pay }, terms);
     const payment = { cardId: used, paymentId, to: terms.partner, amount: terms.amount, deadline: before };
-    const signed = {
-      validBefore: before,
-      signature: await signWith(holder.wallet, spendTypedData(w.app.network.domain, pay, { terms, validBefore: before })),
-      proof: heldCardProof(payment, await signWith(holder.wallet, heldCardPaymentTypedData(at(), payment))),
-    };
-    await (used === lent ? w.chain.stranger(guard, sharedPayCall(terms, signed)) : w.chain.stranger(pay, spendCall(terms, signed)));
+    const proof = heldCardProof(payment, await signWith(holder.wallet, heldCardPaymentTypedData(at(), payment)));
+    await w.chain.stranger(guard, sharedPayCall(terms, proof));
     await w.finish();
     const sale = await until('the till to see it', () => w.ok(seller, call.SALE_READ, { params: { code } }), {
       good: (s) => s.came.some((c) => c.final),
@@ -248,7 +249,7 @@ it('reserved with one card and paid with another: what goes back follows the car
     await w.ok(seller, call.BACK_SIGN, { params: { id: back }, body: await w.signed(seller.wallet, made.toSign) });
     await until('the refund to arrive', () => w.balance(seller), { good: (now) => now === 5_000_000n });
     await w.finish();
-    expect([await w.balance(owner), await w.balance(holder)]).toEqual([100_000_000n, 50_000_000n]);
+    expect([await w.balance(owner), await w.balance(other), await w.balance(holder)]).toEqual([100_000_000n, 100_000_000n, 50_000_000n]);
   }
 });
 

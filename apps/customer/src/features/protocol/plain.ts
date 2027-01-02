@@ -15,7 +15,7 @@ export {
   type TradingSessionApi,
 } from './embedded-wallet/trading-session';
 export { answerSessionKeyAsks, heldKey, keepKey, type HeldKey } from './embedded-wallet/session-key-channel';
-export { APP_CHAIN_ID, runSignRequest, type SignRequest, type SignResult, type TypedDataDocument } from './wallet/eip1193';
+export { APP_CHAIN_ID, asksOlder, runSignRequest, type SignRequest, type SignResult, type TypedDataDocument } from './wallet/eip1193';
 export {
   givesMoneyAway,
   isPlayMoneyDomain,

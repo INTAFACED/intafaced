@@ -26,10 +26,13 @@ import {
 } from './schemas.js';
 
 /** Who may ask, and for which part of the app it speaks. Nobody says it in the call: the signature of the calling service decides it. */
-export const ROOM_OF = { 'svc-personal-pay': 'people-pay', 'svc-get-paid': 'get-paid', 'svc-savings': 'save' } as const satisfies Partial<
-  Record<ServiceName, Room>
->;
-const callers: (keyof typeof ROOM_OF)[] = ['svc-personal-pay', 'svc-get-paid', 'svc-savings'];
+export const ROOM_OF = {
+  'svc-personal-pay': 'people-pay',
+  'svc-get-paid': 'get-paid',
+  'svc-savings': 'save',
+  'svc-payout-desk': 'payouts',
+} as const satisfies Partial<Record<ServiceName, Room>>;
+const callers: (keyof typeof ROOM_OF)[] = ['svc-personal-pay', 'svc-get-paid', 'svc-savings', 'svc-payout-desk'];
 
 const base = { service: 'svc-money', transport: 'http', method: 'POST', access: { caller: 'service', callers } } as const;
 const CALL = { 'money.input_invalid': 'BAD_REQUEST', 'money.service_only': 'UNAUTHORIZED' } as const;
@@ -390,13 +393,16 @@ export const MONEY_ON = defineProcedure({
   refusals: { ...WHO, 'money.input_invalid': 'BAD_REQUEST' },
   output: wardSchema,
 });
-/** A lower limit holds at once. A higher one, or none, a day later: whoever has the phone for an hour can't lift it. */
+/**
+ * A lower limit holds at once. A higher one, or none, a day later: whoever has the phone for an hour can't lift it. The owner is told of it everywhere they
+ * are told of anything, a freeze ends it, and nobody asks for more while their account is frozen.
+ */
 export const MONEY_DAY = defineProcedure({
   ...mine,
   name: 'money.ward.day',
   method: 'POST',
   path: '/v1/day',
-  refusals: { ...WHO, 'money.input_invalid': 'BAD_REQUEST' },
+  refusals: { ...WHO, ...UNSEEN, 'money.input_invalid': 'BAD_REQUEST', 'money.frozen': 'CONFLICT' },
   input: z.object({ day: payAmountSchema.nullable() }).strict(),
   output: wardSchema,
   samples: [

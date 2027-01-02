@@ -36,6 +36,8 @@ const NAMES = Object.keys(STUDY)
   ONE = new RegExp(
     `^(?:(add|show|put|plot|turn on|use|remove|hide|take off|turn off|drop|clear)(?: me)?(?: an?| the| my)? )?(?:(${NAMES})s?(?: (${MANY}))?|(${MANY})(?: day| period)? (${NAMES})s?)(?: (off))?(?: (?:on|to|from|for|of)(?: the| my)? (.+?))?(?: charts?)?$`,
   ),
+  SESSIONS =
+    /^(?:(add|show|turn on|remove|hide|take off|turn off) )?(?:the )?(?:volume (?:by|per|of each) session|session volume(?: profiles?)?|volume profiles?(?: (?:by|per) session)?)(?: on (?:the |my )?chart)?$/,
   VOLUME = /^(add|show|turn on|remove|hide|take off|turn off)(?: the)? volume(?: (?:bars|on (?:the |my )?chart))?$/,
   OFF = /^(?:remove|hide|take off|turn off|drop|clear)$/,
   STEP = /^(?:(.{1,24}?) )??(\d{1,2}[mhd])(?: (?:charts?|candles))?(?: (?:(?:of|on|for) )?(.{1,24}))?$/;
@@ -79,6 +81,19 @@ export function chartSaid(plug: Plug, here: MarketId | null, text: string): Char
   }
   const at = now.step ?? '15m',
     says = (m: Market): string => `On ${m.name ?? m.base}, candles of ${nameOf(at)}`;
+  const sessions = SESSIONS.exec(t);
+  if (sessions) {
+    const m = usual(plug, here),
+      on = !OFF.test(sessions[1] ?? '');
+    return m
+      ? {
+          title: on ? 'Show the volume by session' : 'Hide the volume by session',
+          note: says(m),
+          market: m.id,
+          keep: () => setChoice(plug, { step: at, sessions: on }),
+        }
+      : null;
+  }
   const volume = VOLUME.exec(t);
   if (volume) {
     const m = usual(plug, here),

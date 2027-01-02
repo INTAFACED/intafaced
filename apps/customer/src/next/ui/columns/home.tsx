@@ -14,10 +14,11 @@ import { stopNoun } from '../../base/stop-words.ts';
 import { kindOf } from '../../base/also.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
 import type { Alerts } from '../../plug/markets.ts';
-import type { Gap, Line, Move } from '../../plug/money.ts';
+import type { Elsewhere, Gap, Line, Move } from '../../plug/money.ts';
 import { arrived, listedLine, makes } from './cents.ts';
 import { memo, type JSX } from 'react';
 import { add, apportion, cmp, isZero, mul, neg, toPixel } from '../../base/dec.ts';
+import { missingOf } from '../../base/elsewhere.ts';
 import { countedIn, inCents, placesRead, pricesRead, tenthsText } from '../../base/total.ts';
 import { still, someRead } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -438,26 +439,36 @@ type AssetShare = {
   /** All parts together, which this is a share of. */ whole: Dec;
   /** Only for drawing. */ v: number;
 };
-const partsOf = new WeakMap<readonly Holding[], { gaps: readonly Gap[] | null; parts: readonly AssetShare[] }>();
+interface Split {
+  gaps: readonly Gap[] | null;
+  others: readonly Elsewhere[] | null;
+  parts: readonly AssetShare[];
+}
+const partsOf = new WeakMap<readonly Holding[], Split>();
 /** In transit still counts here. A missing price must not turn a known part into the whole coin. */
-function split(all: readonly Holding[], gaps: readonly Gap[] | null): readonly AssetShare[] {
+function split(all: readonly Holding[], gaps: readonly Gap[] | null, others: readonly Elsewhere[] | null): readonly AssetShare[] {
   const saved = partsOf.get(all);
-  if (saved && saved.gaps === gaps) return saved.parts;
+  if (saved && saved.gaps === gaps && saved.others === others) return saved.parts;
   const by = new Map<string, { id: string; name: string; value: Dec; cents: Dec }>(),
     missing = new Set<string>(),
-    gapsById = new Set(gaps?.map((x) => x.id));
+    gapsById = new Set(gaps?.map((x) => x.id)),
+    put = (asset: string, name: string | null | undefined, value: Dec, cents: Dec) => {
+      const row = by.get(asset);
+      if (row) {
+        row.value = add(row.value, value);
+        row.cents = add(row.cents, cents);
+      } else by.set(asset, { id: asset, name: asset === 'USDC' ? 'Dollars' : (name ?? asset), value, cents });
+    };
   for (const h of countedIn(all)) {
     if (h.value == null) {
       // Unidentified tokens never counted in the total, even when they have a familiar name.
       if (!isZero(h.amount) && !gapsById.has(`price-${h.where}-${h.asset}-unsure`)) missing.add(h.asset);
       continue;
     }
-    const row = by.get(h.asset);
-    if (row) {
-      row.value = add(row.value, h.value);
-      row.cents = add(row.cents, inCents(h)!);
-    } else by.set(h.asset, { id: h.asset, name: h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset), value: h.value, cents: inCents(h)! });
+    put(h.asset, h.name, h.value, inCents(h)!);
   }
+  // the total has their other wallets in it, and so has what it is made of
+  for (const one of others ?? []) for (const { asset, name, value, cents } of one.coins ?? []) put(asset, name, value, cents);
   const rows = [...by.values()].sort((a, b) => cmp(b.value, a.value) || (a.id < b.id ? -1 : 1)),
     shares = missing.size
       ? null
@@ -481,15 +492,16 @@ function split(all: readonly Holding[], gaps: readonly Gap[] | null): readonly A
           ]
         : [],
     );
-  partsOf.set(all, { gaps, parts });
+  partsOf.set(all, { gaps, others, parts });
   return parts;
 }
 export function sharesOf(plug: Plug): readonly AssetShare[] {
   const held = seenOf(plug).holdings.read();
   if (!('value' in held)) return [];
   const places = plug.money?.places?.read(),
-    gaps = plug.money?.gaps?.read(),
-    parts = split(held.value, known(gaps));
+    gaps = missingOf(plug)?.read(),
+    others = plug.money?.elsewhere?.read(),
+    parts = split(held.value, known(gaps), known(others));
   // During a refresh retain a complete remembered split only when it accounts for the remembered total.
   if (held.is === 'old') {
     const total = known(seenOf(plug).account.read())?.everything;
@@ -497,7 +509,8 @@ export function sharesOf(plug: Plug): readonly AssetShare[] {
   }
   return held.is === 'known' &&
     (!places || (places.is === 'known' && placesRead(places.value))) &&
-    (!gaps || (gaps.is === 'known' && pricesRead(gaps.value)))
+    (!gaps || (gaps.is === 'known' && pricesRead(gaps.value))) &&
+    (!others || (others.is === 'known' && others.value.every((one) => one.copy || (one.coins && !one.onItsWay))))
     ? parts
     : parts.map((x) => ({ ...x, tenths: null }));
 }
@@ -505,7 +518,8 @@ export function sharesOf(plug: Plug): readonly AssetShare[] {
 export function useShares(): readonly AssetShare[] {
   const plug = usePlug();
   usePart(plug.money?.places ?? (NONE as never), placesRead);
-  usePart(plug.money?.gaps ?? (NONE as never), (gaps: readonly Gap[]) => JSON.stringify(gaps.map((g) => [g.id, g.aside])));
+  usePart(missingOf(plug) ?? (NONE as never), (gaps: readonly Gap[]) => JSON.stringify(gaps.map((g) => [g.id, g.aside])));
+  usePart(plug.money?.elsewhere ?? (NONE as never), () => JSON.stringify(sharesOf(plug).map((p) => [p.id, p.cents, p.tenths?.toString()])));
   usePart(seenOf(plug).account, (a) => (seenOf(plug).holdings.read().is === 'old' ? (a.everything ?? null) : null));
   usePart(seenOf(plug).holdings, () => JSON.stringify(sharesOf(plug).map((p) => [p.id, p.name, p.tenths?.toString()])));
   return sharesOf(plug);

@@ -4301,8 +4301,10 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     ['the late first morning in Seoul', '2027-01-04T00:30Z', { SKHX: 'unknown' }],
     ['the first session in Seoul', '2027-01-04T01:01Z', { SKHX: 'open', SMSN: 'open', HYUNDAI: 'open' }],
     ['a trading day in Seoul', '2027-01-05T00:01Z', { SKHX: 'open', SMSN: 'open', HYUNDAI: 'open' }],
-    ['the evening before an unconfirmed Korean holiday', '2027-09-13T11:00Z', { SKHX: 'no time' }],
-    ['an unconfirmed Korean holiday', '2027-09-15T03:00Z', { SKHX: 'unknown', SMSN: 'unknown', HYUNDAI: 'unknown' }],
+    ['a substitute holiday in Seoul', '2027-08-16T03:00Z', { SKHX: '2027-08-17T00:01Z' }],
+    ['an unconfirmed Korean holiday', '2027-05-03T03:00Z', { SKHX: 'unknown', SMSN: 'unknown', HYUNDAI: 'unknown' }],
+    ['the evening before Chuseok', '2027-09-13T11:00Z', { SKHX: '2027-09-17T00:01Z' }],
+    ['Chuseok in Seoul', '2027-09-15T03:00Z', { SKHX: '2027-09-17T00:01Z', SMSN: '2027-09-17T00:01Z', HYUNDAI: '2027-09-17T00:01Z' }],
     ['after the calendars end', '2028-01-04T15:00Z', { NVDA: 'unknown', CL: 'unknown', SKHX: 'unknown' }],
   ])('markets: home-market hours on %s (%s)', async (_name, at, expected) => {
     const coins = [...Object.keys(expected), 'CORN'];
@@ -5856,6 +5858,23 @@ describe('an entry signed together with its take profit and stop loss: the venue
       ['timeout', 'unknown'],
     ];
     for (const [answer, expected] of cases) expect(words((await sent(answer)).outcome), JSON.stringify(answer)).toEqual(expected);
+  });
+
+  // Catches: an entry that the exchange's own answer says has filled, handed on as not known because its list shows it seconds later (2 January 2027).
+  it('an entry that filled is known from the answer itself, and its stop only once the exchange shows it', async () => {
+    const fake = fakeVenue();
+    fake.info.orderStatus = () => ({ status: 'unknownOid' });
+    fake.exchange.push(statuses(filled, 'waitingForTrigger'));
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, agentSigner, group(entry(), stop));
+    const outcome = await venue.submit(prepared, await sign(agentKey, prepared));
+    expect(outcome).toMatchObject({
+      accepted: true,
+      legs: [
+        { accepted: true, order: { venueClientOrderId: cloid(entry()), status: 'filled', filled: a('0.02'), averagePrice: a('64010') } },
+        { accepted: true, order: null },
+      ],
+    });
   });
 
   // Catches: an exit behind a resting entry read as a live stop, so the desk says "protected" for a position nothing closes; the
