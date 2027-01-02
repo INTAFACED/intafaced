@@ -1,2 +1,10 @@
-const p = op; const f = k(p).locator('input[aria-label^="Your heir"]'); await f.fill(HEIR); await k(p).getByRole('button',{name:'Add'}).last().click(); await p.waitForTimeout(900); print('RULE', (await say(p, 4000)).match(/can claim the account once.{0,160}/)?.[0]); await pic(p, 'own-heir');
-await k(p).getByRole('button',{name:'$200'}).click(); await k(p).getByRole('button',{name:'Review'}).click(); print('REVIEW', (await say(p, 4000)).match(/Heir.{0,200}/)?.[0]); await hold(p, /Hold to protect/); print('made', await till(p, /Allowances/, 45000), await say(p, 300));
+globalThis.k = (p) => p.locator('.k-set').last();
+globalThis.txt = async (l, n=900) => (await l.innerText()).replace(/\n+/g,' / ').replace(/0x\w{6,}/g,'0x…').slice(0,n);
+globalThis.say = (p, n) => txt(k(p), n); globalThis.box = (q) => k(q).locator('.k-in');
+globalThis.hold = async (p, name) => { const b = p.getByRole('button',{name}).last(); await b.waitFor({timeout:20000}); await b.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3300); await p.keyboard.up('Enter'); };
+globalThis.tap = (l) => l.evaluate((e) => e.click());
+globalThis.till = async (p, re, ms=25000) => { const end = Date.now()+ms; while (Date.now()<end) { if (re.test(await p.locator('body').innerText())) return true; await p.waitForTimeout(400); } return false; };
+globalThis.pic = (p, n) => p.screenshot({path: '/tmp/money-os/account/beta-being/' + n + '.png', fullPage: true});
+globalThis.U = new URL(page.url()).origin; const hid = []; globalThis.hid = hid;
+
+globalThis.O = await kit.another('phone','owner'); print('owner', Object.keys(O).join(' ')); print(typeof O.out === 'function' ? await O.out(400) : 'no out');
