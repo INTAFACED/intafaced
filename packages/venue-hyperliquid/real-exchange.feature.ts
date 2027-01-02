@@ -4,6 +4,7 @@ export default {
   for: 'Orders, deposits and withdrawals at the real Hyperliquid, and the first trade there as one command.',
   never: [
     'Nothing opens a trade with real money without a release both founders signed for exactly this version, and its limits count an order whose answer got lost.',
+    'One release is one first trade: a second one needs two new signatures, and "nothing was bought" is said only when no order can be on its way.',
     'Closing, cancelling and taking money out to the own wallet never ask the lock; money for another address does.',
     'A deposit goes only into the account of the wallet that signs it.',
   ],
@@ -24,6 +25,8 @@ export default {
     'packages/venue-hyperliquid/src/real-money.test.ts',
     'packages/venue-hyperliquid/src/circle-deposit.test.ts',
     'packages/venue-hyperliquid/src/first-trade/steps.test.ts',
+    'packages/venue-hyperliquid/src/public-addresses.test.ts',
+    'packages/real-money-lock/src/wallet-page.test.ts',
     'apps/customer/src/next/live/moves/sending/sending.test.ts',
   ],
 };
