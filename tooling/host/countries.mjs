@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const FROM = 'https://github.com/sapics/ip-location-db/releases/download';
 const FILE = 'user-country-cidr.csv';
+const RECORD = 'https://api.github.com/repos/sapics/ip-location-db/releases/tags/latest';
 /** A file that broke off half way never replaces a whole one. */
 const LEAST = 300_000;
 
@@ -29,14 +30,31 @@ async function pair(listAt, sumAt) {
     if (!res.ok) throw new Error(`the list of countries answered ${res.status}`);
     return { text: await res.text(), changed: res.headers.get('last-modified') };
   };
-  const [{ text, changed }, { text: sum }] = await Promise.all([load(listAt), load(sumAt)]);
+  const [{ text, changed }, { text: sum }] = await Promise.all([load(listAt), typeof sumAt === 'string' ? load(sumAt) : sumAt()]);
   if (!sum.includes(createHash('sha256').update(text).digest('hex')))
     throw new Error('the list of countries is not the one that was published');
   const all = read(text);
   if (all.length < LEAST) throw new Error(`only ${all.length} blocks came, which can't be all`);
   return { all, text, sum, changed };
 }
-const published = () => pair(`${FROM}/latest/${FILE}`, `${FROM}/checksum/${FILE}.sha256`);
+/**
+ * The publisher replaces the checksum an hour or more after the list. GitHub writes down the sum of every file the moment it is put into a
+ * release, so in between its record is asked. Both say the same of the same file, and the same account stands behind both.
+ */
+async function recorded() {
+  const res = await fetch(RECORD, { signal: AbortSignal.timeout(30_000) });
+  const sum = res.ok && (await res.json()).assets?.find((one) => one.name === FILE)?.digest;
+  const [, hex] = /^sha256:([0-9a-f]{64})$/.exec(sum || '') ?? [];
+  if (!hex) throw new Error('the list of countries is not the one that was published');
+  return { text: `${hex}  ${FILE}\n` };
+}
+const published = async () => {
+  const list = `${FROM}/latest/${FILE}`;
+  return pair(list, `${FROM}/checksum/${FILE}.sha256`).catch((err) => {
+    if (!/not the one that was published/.test(err.message)) throw err;
+    return pair(list, recorded);
+  });
+};
 
 export const everybody = async () => (await published()).all;
 
