@@ -1,1 +1,1 @@
-globalThis.SEE=async()=>{await GO(E,'/my/pay',/You can/,12); await E.waitForTimeout(1800); const s=await S(E,2500); return now()+' '+(s.match(/You can (spend|send).{0,90}/)||[])[0]+' | '+(s.match(/. Warung Kembali.{0,60}/)||[])[0];}; print(await SEE());
+for(const p of [X,H,K]) await p.goto('about:blank').catch(()=>{}); await kit.clock('2027-01-03T14:24:30Z'); await E.waitForTimeout(12000); print(await SEE()); await kit.clock('2027-01-03T15:21:00Z'); await E.waitForTimeout(14000); print(await SEE());
