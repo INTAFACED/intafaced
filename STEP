@@ -1,6 +1,13 @@
 const pg = ph.page; const out=[];
 const line=()=>pg.getByRole('textbox',{name:'Pay to'});
-for (const k of ['sg','two']) { await prooms(/^Pay Pay people/); await line().fill(globalThis.codes[k]); await pg.waitForTimeout(1200); await pg.keyboard.press('Enter'); await pg.waitForTimeout(4000); await ph.snap('code-'+k); out.push((await pg.locator('body').innerText()).slice(0,450).replace(/\n+/g,' | ')); }
-await prooms(/^Pay Pay people/); await line().click(); await pg.evaluate(([v])=>{const el=document.activeElement; const d=new DataTransfer(); d.setData('text/plain',v); el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));},[globalThis.epc]); await pg.waitForTimeout(1500); await pg.keyboard.press('Enter').catch(()=>{}); await pg.waitForTimeout(3500); await ph.snap('invoice');
-out.push(pg.url().replace('https://app.local-test.invalid','')+' '+(await pg.locator('input:visible,textarea:visible').evaluateAll(a=>a.map(i=>i.value.slice(0,50)))).join(' / '));
+await prooms(/^Pay Pay people/); await line().fill('DE89370400440532013000'); await pg.waitForTimeout(2500); await ph.snap('bank-typed');
+out.push((await pg.locator('body').innerText()).slice(0,400).replace(/\n+/g,' | '));
+await pg.getByRole('button',{name:/Pay this bank account/}).click().catch(async()=>{ await pg.keyboard.press('Enter'); }); await pg.waitForTimeout(3500); await ph.snap('bank-page');
+const inp = pg.locator('input[value="DE89370400440532013000"]').first();
+const dims = await pg.locator('input:visible').evaluateAll(a=>a.filter(i=>i.value.startsWith('DE89')).map(i=>({scroll:i.scrollWidth, client:i.clientWidth, len:i.value.length})));
+out.push(pg.url().replace('https://app.local-test.invalid','')+' '+JSON.stringify(dims));
+await pg.goto(globalThis.paylink); await pg.waitForTimeout(4000); await ph.snap('guestlink');
+await pg.getByRole('button',{name:'Use a new wallet with $500'}).click(); await pg.waitForTimeout(8000); await ph.snap('guest-ready');
+await pg.getByRole('button',{name:'Pay $23.45'}).click(); await pg.waitForTimeout(15000); await ph.snap('guest-paid');
+out.push((await pg.locator('body').innerText()).slice(0,600).replace(/\n+/g,' | '));
 return out.join('\n---\n');
