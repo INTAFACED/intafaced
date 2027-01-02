@@ -1,5 +1,0 @@
-t = await home('phone'); const p = t.page;
-await p.keyboard.press('Escape'); await kit.wait(900);
-print(String(await t.close('BTC', {}).catch((e) => e)).slice(0, 400)); await t.snap('phone-closed');
-print(await p.evaluate(() => [document.querySelector('.ph .scene').outerHTML.slice(0, 80), document.querySelectorAll('.ph [role=dialog]').length]));
-t = await home('laptop'); await page.goto(kit.PUBLIC + '/home'); await kit.wait(4000); print(await page.evaluate(() => document.body.innerText.slice(0, 300)));
