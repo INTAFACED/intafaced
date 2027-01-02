@@ -1,10 +1,2 @@
-const p=page; await p.setViewportSize({width:1440,height:900});
-await p.evaluate(() => localStorage.setItem('if.speech','es')); await p.reload(); await p.waitForTimeout(4000);
-if(!(await p.locator('.ticket').first().isVisible().catch(()=>false))) await p.getByRole('button',{name:/^Abrir (la mesa|gráficos)/}).first().click({timeout:5000}).catch(()=>{});
-await p.waitForTimeout(6000);
-const s=p.locator('.ticket').getByLabel(/^Tamaño/).first();
-await s.click(); await s.fill('1.000'); await p.waitForTimeout(900);
-print(await p.evaluate(()=>{const r=e=>{const b=e.getBoundingClientRect();return [b.x,b.y,b.width,b.height].map(Math.round)}; const q=document.querySelector('.ticket .which-number'); return {ticket:r(document.querySelector('.ticket')),field:r(q.previousElementSibling),input:r(q.previousElementSibling.querySelector('input')),question:r(q),buttons:[...q.querySelectorAll('button')].map(r),text:q.innerText}}));
-await t.snap('narrow');
-await p.locator('.ticket .which-number button').last().click(); await p.waitForTimeout(900); print(await s.inputValue());
-await t.snap('narrow-chosen');
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"start":"day","room":"/money","mood":"money","phone":false}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAqScO6yoVfJqHIgAeowWV\nXfoicVQ+ASDKs2cQh10hX8IBBLN3wG0GEUmMVj/r3zQb6NMWK283s0EMefHFJ2pq\n3gmQWukxSm5oQk6dLhls92SisdanHD1gJdfhCx5/s7jnknevI5ha8wlScDjJM8py\nusU5qLeHiMmz+JlwpeWiA2lqswk16J3U8xGsQ9M0ArVhi0ZnGl0U8UtvrO5sKyDj\nAt0g4RO4n30KIJbWldg4kzEpXkNYTffQGY8gapvBpzzkrVO4w45kgsph56liIWmX\nQz38OMFssd127jZ40o8O1NMHT+UKTS5Rpadb8py3QV6eQg6BiCqCLbqzoy1/CBcW\nO8I9bt/Pvy0eFdq1eGzEuUWBJkqe4KNONaamxHXsZT5eakE9OuBEsWGhxB7wJ6h7\nTt/uk0t2/2NHAEjbCBDRL2dSecCfwThorURxjPEhQZJlto3gXHLwIj2yoQCipn5q\nOtjuz330ohe1UU7SKK1sxF0SA1WR6ZY4XjwvxCgi1G0vHe3M/oYL9YDkYroMOYPU\n8ut6RX4d2sgkKYtVqHHi4VkSVOqp+HasM7ZqS49phwMN71sDIxFbAYapew2Ba0Na\nRuPeJWVd5SKBRWnZ0esTSkktbozBmPPl3rIWj4oyXNUBYd7DdaHiJQ3RSrgHuyhZ\nQ8v6BN/HITGEhWDB+uoDg60CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
