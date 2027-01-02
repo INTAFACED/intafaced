@@ -1,9 +1,5 @@
-const g = globalThis, a = g.ayu.page, m = g.made.page;
-await m.waitForTimeout(6000); print('MADE', await g.text(m)); await g.made.snap('answered');
-await a.goto(`${kit.PUBLIC}/my/shop`); await a.waitForTimeout(3000);
-await a.getByRole('button', { name: /250,000/ }).first().click(); await a.waitForTimeout(1500);
-print('AYU big', await g.text(a)); await g.ayu.snap('big');
-await g.press(page, 'Answer'); await page.waitForTimeout(3500);
+const g = globalThis;
+await page.getByRole('button', { name: /^Made asks to give/ }).first().click(); await page.waitForTimeout(3500);
 print('OWNER', await g.text(page)); await t.snap('owner-ask');
 const box = await page.locator('.hold').boundingBox();
 await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
