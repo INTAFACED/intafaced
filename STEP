@@ -1,1 +1,7 @@
-const m = await open('merchant').catch(()=>null);
+globalThis.mm = globalThis.mm || await kit.another('laptop', 'seller');
+const m = globalThis.mm;
+await m.page.goto(new URL('/my/pay', m.page.url()).href); await m.page.waitForTimeout(6000);
+await m.page.getByRole('button', {name:/Take a payment/}).first().click(); await m.page.waitForTimeout(3000);
+await m.page.getByRole('button', {name:'Not now'}).click(); await m.page.waitForTimeout(3000);
+await m.snap('till-open');
+print((await m.page.locator('button:visible, input:visible').evaluateAll(x=>x.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,30)))).join(' | ').slice(0,700));
