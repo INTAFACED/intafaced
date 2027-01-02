@@ -1,5 +1,2 @@
 globalThis.say = print;
-globalThis.code6 = async () => { await p.mouse.click(1090,141); await p.keyboard.type(otp(),{delay:60}); await kit.wait(600); await p.getByRole('button',{name:'Confirm',exact:true}).filter({visible:true}).first().click({timeout:4000}).catch(()=>{}); await kit.wait(6000); };
-await code6(); say('ASK', ((await mm.asks())||'none').slice(130,200)); await mm.t.snap('code-asked'); out.length=0;
-await p.getByRole('button',{name:'Back'}).last().click(); await kit.wait(2000); await mm.t.snap('code-left');
-say('now', p.url()); await btns(); await yesAll('LATE',20); await kit.wait(10000); await bal(); say(sent()); await mm.t.snap('code-after');
+say('ASK', ((await mm.asks())||'none').slice(0,200)); await btns(); say(out.slice(-14).map(([u,b])=>u.replace(/^https?:\/\/[^/]+/,'').slice(0,80)).join('\n')); await mm.t.snap('now'); 
