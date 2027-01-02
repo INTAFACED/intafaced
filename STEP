@@ -1,4 +1,6 @@
-await page.getByRole('textbox',{name:'Product and price'}).fill('Opening 120'); await page.waitForTimeout(1500);
-await t.snap('26-link-draft');
-print((await page.locator('body').innerText()).slice(-900));
+await page.getByRole('button',{name:'Create link'}).click(); await page.waitForTimeout(8000);
+await t.snap('27-link');
+const s = await page.locator('body').innerText(); print(s.slice(-1200));
+globalThis.link = (s.match(/https?:\/\/\S+/)||[])[0];
+print('link', link ? 'found' : 'none', await page.locator('a[href]').evaluateAll(els=>els.map(e=>e.getAttribute('href')).filter(h=>/pay|link|\/p\//i.test(h)).slice(0,5)));
 print((await kit.pressable(page)).slice(-900));
