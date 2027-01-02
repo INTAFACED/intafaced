@@ -1,0 +1,18 @@
+globalThis.me = await kit.openTester({ size: 'phone', shotName: (x) => `me-${x}.webp` });
+me.who = kit.freshTester();
+const c = await me.ctx.newCDPSession(me.page); await c.send('Network.enable'); await c.send('Network.emulateNetworkConditions', { offline: false, latency: 300, downloadThroughput: 90000, uploadThroughput: 45000 });
+globalThis.cdp = c;
+const s = Date.now(); const log = [];
+const g = me.page.goto('/', { timeout: 120000, waitUntil: 'load' }).then(() => log.push('load ' + (Date.now() - s)));
+await new Promise(r => setTimeout(r, 3000));
+try { await me.snap('00-3s'); log.push('3s pic ' + (Date.now() - s)); } catch (e) { log.push('3s pic failed ' + String(e).slice(0,100)); }
+let last = '';
+while (Date.now() - s < 100000) {
+  let t = ''; try { t = await me.page.evaluate(() => document.body ? document.body.innerText.replace(/\s+/g,' ').slice(0,220) : ''); } catch {}
+  if (t !== last) { log.push((Date.now() - s) + ': ' + t); last = t; }
+  if (log.some(l => l.startsWith('load')) && Date.now() - s > 25000) break;
+  await new Promise(r => setTimeout(r, 200));
+}
+await g;
+await me.snap('01');
+return log.join('\n') + '\n' + me.who.email + ' ' + me.who.password;
