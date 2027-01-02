@@ -342,3 +342,31 @@ it.each([false, true])(
     await until('the other one to have paid', shut, { good: (is) => is === 'paid' });
   },
 );
+
+// Catches: the same by somebody who pays from their account, where we send it and its time is an hour.
+it('whoever approves an invoice from their account and says stop three times gets no fourth turn either', async () => {
+  const [seller, buyer, other] = await Promise.all([w.person('paper'), w.person('patron', 100), w.stranger(100)]);
+  const { code } = await w.offer(seller, {
+    kind: 'invoice',
+    amount: '20',
+    to: 'Northwind',
+    lines: [{ words: 'One hour', count: 1, each: '20' }],
+    dueAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+  });
+  const shut = async () => (await w.ok(null, call.PAGE_READ, { params: { code } })).shut;
+  for (let n = 0; n < 3; n++) {
+    const id = await w.buy(buyer, code);
+    await w.ok(buyer, call.BUY_STOP, { params: { id } });
+    expect(await shut()).toBe('busy');
+    await w.wait(3_601n);
+    await w.finish();
+    await until('it to be free', shut, { good: (is) => is === null });
+  }
+  const again = { params: { code }, body: { id: randomUUID() } };
+  const { toSign } = await w.ok(buyer, call.BUYS_CREATE, again);
+  expect(await w.no(buyer, call.BUY_SIGN, { params: { id: again.body.id }, body: await w.signed(buyer.wallet, toSign) })).toBe(
+    '409 get_paid.over',
+  );
+  await sends(other, await signs(other, code));
+  await until('the other one to have paid', shut, { good: (is) => is === 'paid' });
+});
