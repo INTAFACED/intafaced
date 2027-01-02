@@ -5,6 +5,8 @@ await page.evaluate(() => {
 });
 const tell = async () => print((await page.evaluate(() => told.splice(0).map((x) => x.join('  ')).join('\n'))) || 'nothing new');
 // The review of the cancel is opened at once, and confirmed so long after the order.
+const tab = page.getByRole('tab', { name: /Open orders|Orders/ }).filter({ visible: true }).first();
+if (await kit.vis(tab)) await tab.click();
 for (const [i, ms] of [[0, 300], [1, 2500], [2, 4200], [3, 5200]]) {
   await t.long('BTC', 400, { limit: 47000 - i * 500, stop: false }).catch((e) => print('order: ' + String(e).slice(0, 200)));
   const at = Date.now();
