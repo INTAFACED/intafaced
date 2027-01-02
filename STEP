@@ -4,26 +4,26 @@ const WALLET = '70.254999', ATOMS = 70254999n;
 let token = null;
 const fix = async (page) => {
   await page.route('**/api/people-pay/v1/overview*', async (r) => {
-    const a = await r.fetch(); const j = await a.json().catch(() => null);
-    if (!j?.standing) return r.fulfill({ response: a });
+    const a = await kit.askedFor(r.request()); let j = null; try { j = JSON.parse(a.body); } catch {}
+    if (!j?.standing) return r.fulfill(a);
     token = j.standing.token.toLowerCase();
-    await r.fulfill({ response: a, json: { ...j, free: WALLET } });
+    await r.fulfill({ ...a, body: JSON.stringify({ ...j, free: WALLET }) });
   });
   await page.route('**/api/bank/trpc/partnerHolds*', async (r) => {
-    const a = await r.fetch(); const j = await a.json().catch(() => null); const d = j?.result?.data;
-    if (!d?.balances?.length) return r.fulfill({ response: a });
+    const a = await kit.askedFor(r.request()); let j = null; try { j = JSON.parse(a.body); } catch {} const d = j?.result?.data;
+    if (!d?.balances?.length) return r.fulfill(a);
     Object.assign(d.balances[0], SPEND);
-    await r.fulfill({ response: a, json: j });
+    await r.fulfill({ ...a, body: JSON.stringify(j) });
   });
   await page.route('**/api/protocol/trpc/embeddedWallet.readAll*', async (r) => {
     const q = JSON.parse(new URL(r.request().url()).searchParams.get('input') ?? r.request().postData() ?? '{}');
-    const a = await r.fetch(); const j = await a.json().catch(() => null); const all = j?.result?.data?.answers;
-    if (!all) return r.fulfill({ response: a });
+    const a = await kit.askedFor(r.request()); let j = null; try { j = JSON.parse(a.body); } catch {} const all = j?.result?.data?.answers;
+    if (!all) return r.fulfill(a);
     (q.reads ?? []).forEach((one, i) => {
       const c = one.params?.[0];
       if (one.method === 'eth_call' && c?.to?.toLowerCase() === token && c.data?.startsWith('0x70a08231') && all[i]) all[i] = { result: '0x' + ATOMS.toString(16).padStart(64, '0'), error: null };
     });
-    await r.fulfill({ response: a, json: j });
+    await r.fulfill({ ...a, body: JSON.stringify(j) });
   });
 };
 const o = globalThis.old;
