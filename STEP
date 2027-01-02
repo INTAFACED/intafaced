@@ -1,5 +1,4 @@
-const p=t.page;
-await p.getByText('Add Alerts',{exact:false}).first().click(); await p.waitForTimeout(1200);
-await t.snap('alerts-box');
-print(await p.evaluate(()=>[...document.querySelectorAll('.chart,[data-box],section')].map(x=>x.innerText).filter(x=>/comes true/.test(x)).map(x=>x.slice(0,500)).slice(-2)));
-print(await p.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/^(New|\+|Add).*alert|New alert/i.test((b.getAttribute('aria-label')||'')+b.textContent)).map(b=>[b.getAttribute('aria-label'),b.textContent.slice(0,40)])));
+const h=await home('phone'); const p=h.page??h;
+await h.go?.('/trade').catch(()=>{}); await p.waitForTimeout(1500);
+await h.snap('phone-a');
+print(p.url(), await p.evaluate(()=>[...document.querySelectorAll('button')].map(b=>(b.getAttribute('aria-label')||b.textContent).trim().slice(0,30)).join(' | ')));
