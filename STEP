@@ -1,5 +1,5 @@
 const s = Date.now();
 await me.page.getByRole('button', { name: 'Continue' }).click({ timeout: 8000 });
-await me.page.waitForTimeout(700); await me.snap('03'); const a=Date.now()-s;
-await me.page.waitForTimeout(2000); await me.snap('03b');
+await me.page.waitForTimeout(700); const a=Date.now()-s;
+await me.page.waitForTimeout(1500); await me.snap('04');
 return a;
