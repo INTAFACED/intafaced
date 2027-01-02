@@ -2672,6 +2672,7 @@ live/money/then.ts
   =isLate → value
   =isOlderInOrders → amount | value
   =isOneSided → value ×2
+  =isOver → price
   =isSame → size ×4
   =isSilent → value
   =isUnknown → value ×2
@@ -16543,7 +16544,7 @@ live/money/stands.ts → 12 | 2
 live/money/statements.ts → 22 | 10
 live/money/tax-file.ts → 1 | 7
 live/money/tax-report.feature.ts → 0 | 1
-live/money/then.ts → 135 | 43
+live/money/then.ts → 135 | 44
 live/money/together-sums.ts → 43 | 12
 live/money/together.ts → 17 | 7
 live/money/told.ts → 4 | 0
