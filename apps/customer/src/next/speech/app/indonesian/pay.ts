@@ -201,6 +201,8 @@ export default {
   'Receipt …{end}': 'Struk …{end}',
   // Dollars that went straight to the partner that pays the shop.
   '{cash} is with the partner that pays the shop. Don’t pay this again.': '{cash} ada di mitra yang membayar toko. Jangan bayar ini lagi.',
+  'It isn’t clear yet whether {cash} left your wallet. Don’t pay this again.':
+    'Belum jelas apakah {cash} sudah keluar dari dompet Anda. Jangan bayar ini lagi.',
   'The partner hasn’t said yet whether the shop was paid. {cash} left your wallet. Don’t pay this again.':
     'Mitra belum memberi kabar apakah toko sudah dibayar. {cash} sudah keluar dari dompet Anda. Jangan bayar ini lagi.',
   'The shop couldn’t be paid. {cash} is on its way back to your wallet.':

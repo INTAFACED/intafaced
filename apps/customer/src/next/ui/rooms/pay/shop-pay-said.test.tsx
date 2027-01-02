@@ -82,6 +82,7 @@ async function reads(bank: Partial<BankPart>, id?: string, has: Partial<PayNow> 
 const ends: readonly (readonly [BankOrder['stage'], Partial<BankOrder>])[] = [
   ['waiting', {}],
   ['submitting', {}],
+  ['waiting', { inDoubt: true }],
   ['submitting', { inDoubt: true }],
   ['review', {}],
   ['arrived', {}],

@@ -842,6 +842,11 @@ it('says every end of dollars that went straight to the partner', async () => {
       if (stage !== 'arrived') expect(text, stage).not.toMatch(/Rp 45,000Paid/);
       return text;
     };
+  // Signed, and nobody has seen it on the network yet. Once it gets there nobody here can call it back.
+  expect(await at('waiting')).toContain('Your wallet hasn’t sent it yet. Don’t pay this again.');
+  expect(await at('waiting', { inDoubt: true })).toMatch(
+    /Checking.*It isn’t clear yet whether \$2\.43 left your wallet\. Don’t pay this again\./,
+  );
   expect(await at('submitting')).toMatch(/Paying.*\$2\.43 is with the partner that pays the shop\. Don’t pay this again\./);
   for (const open of [await at('submitting', { inDoubt: true }), await at('review', { inDoubt: true }), await at('review')])
     expect(open).toMatch(/Checking.*The partner hasn’t said yet whether the shop was paid\..*Don’t pay this again\./);

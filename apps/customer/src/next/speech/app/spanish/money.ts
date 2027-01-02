@@ -1904,6 +1904,8 @@ export default {
     'Tus dólares van directo al socio que paga a la tienda. Si no se puede pagar a la tienda, el socio los devuelve.',
   '{cash} is with the partner that pays the shop. Don’t pay this again.':
     '{cash} están con el socio que paga a la tienda. No pagues esto de nuevo.',
+  'It isn’t clear yet whether {cash} left your wallet. Don’t pay this again.':
+    'Todavía no está claro si {cash} salió de tu billetera. No pagues esto otra vez.',
   'The partner hasn’t said yet whether the shop was paid. {cash} left your wallet. Don’t pay this again.':
     'El socio aún no ha dicho si la tienda cobró. {cash} salieron de tu billetera. No pagues esto de nuevo.',
   'The shop couldn’t be paid. {cash} is on its way back to your wallet.':

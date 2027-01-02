@@ -617,6 +617,10 @@ function straightSays(order: BankOrder): { readonly state: string; readonly mean
     by = order.backByMs ? Number(order.backByMs) : null,
     why = order.arrivedMs ? 'It was paid, and then reversed.' : 'The shop couldn’t be paid.';
   switch (order.stage) {
+    case 'waiting':
+      return order.inDoubt
+        ? { state: 'Checking', means: `It isn’t clear yet whether ${costs} left your wallet. Don’t pay this again.` }
+        : null;
     case 'submitting':
     case 'review':
       return order.inDoubt || order.stage === 'review'
