@@ -7,14 +7,8 @@ const age = (pg) => pg.evaluate(() => {
 const hide = (pg, is) => pg.evaluate((is) => { Object.defineProperty(document, 'hidden', { value: is, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, is);
 const old = (pg) => pg.evaluate(() => !!window.__old).catch(() => 'on its way');
 
-const q = await home('phone'); const pg = q.page;
-await pg.goto('https://app.local-test.invalid/coin/BTC'); await pg.waitForTimeout(8000); await age(pg);
-const press = (name) => pg.getByRole('button', { name }).filter({ visible: true }).last();
-await press(/^Close half/).click(); await pg.waitForTimeout(2500); await hide(pg, true); await pg.waitForTimeout(85000);
-print('review open, 85 s hidden, same page: ' + await old(pg));
-await pg.keyboard.press('Escape'); await pg.waitForTimeout(1500);
-await pg.evaluate(() => { const el = [...document.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.closest('[role=dialog],.sh')).at(-1); if (el) el.scrollTop = 160; window.__top = el?.scrollTop; });
-await q.snap('before'); print('pushed up: ' + await pg.evaluate(() => window.__top));
-const t0 = Date.now(); while (await old(pg) === true && Date.now() - t0 < 125000) await pg.waitForTimeout(1000);
-print('review closed, renewed after ' + Math.round((Date.now() - t0) / 1000) + ' s: ' + (await old(pg) !== true));
-await pg.waitForTimeout(8000); await q.snap('after'); print(pg.url() + ' pushed up: ' + await pg.evaluate(() => [...document.querySelectorAll('*')].map((e) => e.scrollTop).filter(Boolean).join())); print('book: ' + await t.book());
+await page.goto('https://app.local-test.invalid/coin/BTC'); await page.waitForTimeout(8000); await age(page); await t.snap('rooms-before');
+const press = (name) => page.getByRole('button', { name }).filter({ visible: true }).last();
+await hide(page, true); const t0 = Date.now(); while (await old(page) === true && Date.now() - t0 < 125000) await page.waitForTimeout(1000);
+print('rooms: renewed after ' + Math.round((Date.now() - t0) / 1000) + ' s: ' + (await old(page) !== true));
+await page.waitForTimeout(8000); await t.snap('rooms-after'); print(page.url()); print('close half still there: ' + await press(/^Close half/).count());
