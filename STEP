@@ -1,3 +1,5 @@
 globalThis.say = print;
-await asksCode(); say('ASK', ((await mm.asks())||'none').slice(0,200)); await mm.t.snap('code-asked'); await btns(); out.length=0;
-await p.getByRole('button',{name:'Back'}).filter({visible:true}).last().click(); await kit.wait(2000); await mm.t.snap('code-left'); await yesAll('LATE',20); await kit.wait(8000); await bal(); say(sent()); await btns();
+await p.goto(kit.PUBLIC+'/money'); await kit.wait(6000); await p.evaluate(()=>{window.__asks=false});
+await p.mouse.click(1384,172); await kit.wait(1500); await p.getByRole('button',{name:'$500',exact:true}).first().click(); await kit.wait(2500); await p.getByRole('button',{name:/^(Review|Move|Withdraw)/}).last().click(); await kit.wait(3500); await hold(p, /Hold to/); await kit.wait(8000);
+say('ASK', ((await mm.asks())||'none').slice(0,200)); await mm.t.snap('ctl'); await btns();
+say(JSON.stringify(await Promise.race([p.evaluate(async()=>{ const P=[]; window.addEventListener('eip6963:announceProvider',e=>P.push(e.detail)); window.dispatchEvent(new Event('eip6963:requestProvider')); const m=P.find(x=>x.info.rdns==='io.metamask').provider; return {c: await m.request({method:'eth_chainId'}), a: await m.request({method:'eth_accounts'})}; }), kit.wait(6000).then(()=>'no answer from the provider')])));
