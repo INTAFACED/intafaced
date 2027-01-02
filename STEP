@@ -1,7 +1,6 @@
 const o = globalThis.php, p = o.page;
-const n = await p.getByRole('button', { name: /^Hold to remove stop loss/ }).count();
-await p.evaluate(() => { window.__ev = []; for (const t of ['pointerdown','pointerup','pointercancel','lostpointercapture','keydown','blur']) document.addEventListener(t, (e) => window.__ev.push(t + ':' + (e.target?.tagName) + ':' + (e.target?.closest?.('button')?.className ?? '') + (e.defaultPrevented?':prevented':'')), true); });
+await p.evaluate(() => { window.__m = []; const t0 = performance.now(); new MutationObserver((ms) => { for (const m of ms) { const el = m.target.nodeType === 1 ? m.target : m.target.parentElement; const btn = el?.closest?.('button.hold-it'); if (btn) window.__m.push(Math.round(performance.now()-t0) + ' ' + m.type + ' ' + btn.className + ' ' + (btn.getAttribute('aria-disabled')??'') + ' "' + btn.querySelector('span')?.textContent + '"'); else if ([...(m.removedNodes||[])].some(n=>n.querySelector?.('.hold-it'))) window.__m.push('removed'); } }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); });
 const b = p.getByRole('button', { name: /^Hold to remove stop loss/ }).last();
 const bx = await b.boundingBox();
-await p.mouse.move(bx.x + 60, bx.y + 20); await p.mouse.down(); await p.waitForTimeout(250); const c1 = await b.getAttribute('class'); await p.waitForTimeout(2000); await p.mouse.up(); await p.waitForTimeout(3000);
-return n + ' ' + c1 + '\n' + (await p.evaluate(() => window.__ev.join(' , '))).slice(0,900) + '\nfocus ' + (await p.evaluate(() => document.activeElement?.outerHTML.slice(0,150)));
+await p.mouse.move(bx.x + 60, bx.y + 20); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up(); await p.waitForTimeout(3000);
+return (await p.evaluate(() => window.__m.slice(0,25).join('\n'))).slice(0,1500);
