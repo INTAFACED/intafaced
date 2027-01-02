@@ -1,8 +1,6 @@
-const ack = page.getByRole('button', { name: /^I understand/ });
-const out = { count: await ack.count() };
-const b = ack.first(); await b.scrollIntoViewIfNeeded(); const bx = await b.boundingBox();
-await page.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2); await page.mouse.down(); await page.waitForTimeout(1700); await page.mouse.up(); await page.waitForTimeout(1500);
-out.after = await ack.count();
-out.go = await page.getByRole('button', { name: 'Let it trade', exact: true }).isEnabled();
-await t.snap('lab-7');
-return out;
+const go = page.getByRole('button', { name: 'Let it trade', exact: true });
+await go.click(); await page.waitForTimeout(15000);
+for (let k=0;k<6;k++) { const more = page.getByRole('button', { name: 'Go on' }); if (await more.count()) { await more.click(); } await page.waitForTimeout(6000); }
+await t.snap('run-1');
+const tx = await page.locator('body').innerText();
+return { tx: tx.slice(0,1800), btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,30) };
