@@ -147,6 +147,12 @@ fn a_manager_gives_back_only_what_the_owner_allows() {
     ask(&k, OWNER, "tillAskNo", &[("id", &no)]).ok();
     assert_eq!(back(&k, ayu, &no, &asked, "4000").code(), NO);
     assert_eq!(back(&k, ayu, &uuid(), &asked, "4000").code(), NO);
+    // A manager's own no stands for its number too, whoever presses yes a moment later.
+    let fresh = cash(&k, made, "10000");
+    let hers = wants(&k, made, &fresh, "4000");
+    ask(&k, ayu, "tillAskNo", &[("id", &hers)]).ok();
+    assert_eq!(up_to(&k, ayu, &fresh).as_deref(), Some("10000"));
+    assert_eq!(back(&k, ayu, &hers, &fresh, "4000").code(), NO);
     assert_eq!(gone(&k), 1);
 
     // What the owner gives back counts for no limit. After 24 hours the day is free again, and that sale isn't.
