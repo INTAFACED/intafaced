@@ -2,19 +2,18 @@ const dlg = () => page.evaluate(() => [...document.querySelectorAll('dialog[open
 const st = () => page.evaluate(() => { const s=document.querySelector('.ticket'), a=document.activeElement; return [s.querySelector('.side [aria-pressed=true]')?.innerText, [...s.querySelectorAll('[data-label]')].map(l=>l.dataset.label+'='+(l.querySelector('input')?.value)).join(','), 'KEY: '+s.querySelector('.orderAction .cta')?.innerText.replace(/\s+/g,' '), 'FOCUS: '+a.tagName+' '+(a.getAttribute('aria-label')||a.closest('[data-label]')?.dataset.label||a.innerText||'').slice(0,30)].join(' ; '); });
 const canvas = page.locator('.summit .chart canvas[role=application]').first();
 const size = page.locator('.ticket [data-label=Size] input').first();
+for (let i=0;i<3;i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(100); }
+print(await t.long('BTC', 200, { limit: 46000, stop: 45000 }));
+for (let i=0;i<3;i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(150); }
 const book = await t.book();
-const arm = async (kind='market') => { for (let i=0;i<3;i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(80);} if (await page.evaluate(()=>!!document.querySelector('.summit :popover-open'))) print('STILL OPEN'); await page.locator('.ticket .side button').first().click(); await page.locator('.ticket .method').getByText(new RegExp('^'+kind+'$','i')).first().click(); const sl=page.locator('.ticket').getByText('Stop loss',{exact:true}).first(); if (await page.locator('.ticket [data-label="Stop loss price"]').count()) await sl.click(); await size.fill('500'); await page.waitForTimeout(450); };
+const arm = async (kind='market') => { for (let i=0;i<3;i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(80);} if (await page.evaluate(()=>!!document.querySelector('.summit :popover-open'))) print('STILL OPEN'); await page.locator('.ticket .side button').first().click(); await page.locator('.ticket .method').getByText(new RegExp('^'+kind+'$','i')).first().click(); await size.fill('500'); await page.waitForTimeout(450); };
 const run = async (name, how, kind) => { await arm(kind); const armed=(await st()).match(/KEY: [^;]*/)[0]; const n = posts.length; await how(); await page.waitForTimeout(700); const sent=posts.slice(n).filter(p=>!/preview|review|read/.test(p)); print(name,'| was',armed,'|',await st(),'| dialog',await dlg()||'-','| posts',posts.slice(n).join(',')||'-'); };
 const k = (s) => page.keyboard.type(s, { delay: 25 }), e = () => page.keyboard.press('Enter');
 const box = await canvas.boundingBox(), at = [box.x+box.width*0.4, box.y+box.height*0.6];
-for (const kind of ['limit']) {
-  await run(kind+': focus chart, 15 Enter Enter', async () => { await canvas.focus(); await k('15'); await e(); await e(); }, kind);
-  await run(kind+': focus chart, sol Enter', async () => { await canvas.focus(); await k('sol'); await e(); }, kind);
-  await run(kind+': focus chart, b Enter Space', async () => { await canvas.focus(); await k('b'); await e(); await page.keyboard.press('Space'); }, kind);
-  await run(kind+': press chart, 15 Enter', async () => { await page.mouse.click(...at); await page.waitForTimeout(350); await k('15'); await e(); }, kind);
-  await run(kind+': press interval, 5 Enter', async () => { await page.locator('.chart .intervals button', { hasText: '5m' }).first().click(); await k('5'); await e(); }, kind);
-}
 
-await run('limit: press chart, 15 Enter Enter', async () => { await page.mouse.click(...at); await page.waitForTimeout(350); await k('15'); await e(); await e(); }, 'limit');
-await run('limit: crosshair price by Enter, 15 Enter', async () => { await canvas.focus(); await page.keyboard.press('ArrowLeft'); await e(); await page.waitForTimeout(300); await k('15'); await e(); }, 'limit');
+await arm('limit'); print('one-click line:', await page.evaluate(()=>document.querySelector('.ticket .oneClick')?.innerText.replace(/\s+/g,' ')));
+await run('limit: focus chart, 15 Enter Enter', async () => { await canvas.focus(); await k('15'); await e(); await e(); }, 'limit');
+await run('limit: press chart, 15 Enter', async () => { await page.mouse.click(...at); await page.waitForTimeout(600); await k('15'); await page.waitForTimeout(300); print('   armed then:', (await st()).match(/KEY: [^;]*/)[0]); await e(); }, 'limit');
+await run('limit: crosshair price by Enter, 15 Enter', async () => { await canvas.focus(); await page.keyboard.press('ArrowLeft'); await e(); await page.waitForTimeout(600); await k('15'); await page.waitForTimeout(300); print('   armed then:', (await st()).match(/KEY: [^;]*/)[0]); await e(); }, 'limit');
+await run('limit: Tab to the chart key, Enter', async () => { await page.mouse.move(at[0], at[1]+5); await page.waitForTimeout(500); await canvas.focus(); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowDown'); await page.waitForTimeout(500); await page.keyboard.press('Tab'); await e(); }, 'limit');
 print('book before', book); print('book after typing', await t.book());
