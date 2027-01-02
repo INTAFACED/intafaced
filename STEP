@@ -1,6 +1,12 @@
 const d = page.getByRole('dialog', {name:'Buy BTC'});
-await d.getByRole('textbox', {name:/You pay/}).fill('3000'); await page.waitForTimeout(3000);
-await d.getByRole('button', {name:/Review|Buy/}).last().click(); await page.waitForTimeout(4000);
-await t.snap('coin-buy-3');
-print((await d.innerText()).slice(0,1500));
-print((await d.locator('button:visible').allInnerTexts()).join(' | '));
+const b = d.getByRole('button', {name:'Hold to buy BTC'});
+await b.hover(); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up();
+await page.waitForTimeout(8000);
+await t.snap('coin-buy-4');
+print((await page.locator('body').innerText()).match(/Receipt[\s\S]{0,300}/)?.[0]);
+await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
+await t.go('/borrow').catch(e=>print('no borrow button: '+e.message.slice(0,200)));
+await page.waitForTimeout(5000);
+await t.snap('borrow-1');
+print((await page.locator('body').innerText()).slice(0,2000));
+print((await page.locator('button:visible, input:visible').evaluateAll(x=>x.map(e=>e.tagName+':'+(e.innerText||e.getAttribute('aria-label')||e.placeholder||'').replace(/\n/g,' ').slice(0,40)))).join(' | ').slice(0,1800));
