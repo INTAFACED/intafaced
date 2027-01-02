@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { ROOMS } from '../beta/beta-rooms-list.mjs';
 import { WALK_ORIGIN } from '../scripts/local-test-facts.mjs';
-import { here, HOST, PUBLIC, teller, unspoken, why, wrong, ZONE } from './kit.mjs';
+import { caughtUp, hearsAsking, here, HOST, PUBLIC, teller, unspoken, why, wrong, ZONE } from './kit.mjs';
 import { everyday } from './steps.mjs';
 import { BESIDE, toSend } from './walk.mjs';
 
@@ -298,6 +300,25 @@ test('holding back one answer of a bundle leaves the others, and a walk that can
     Object.assign(here, { door: null, cert: null });
     server.close();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Catches: the first press of a step lost on a button that is off while the page reads again what got too old during the pause (#23410).
+test('a page that stood still has caught up only when what it then asks for has come', async () => {
+  const page = Object.assign(new EventEmitter(), { evaluate: async (look) => look() });
+  globalThis.document = { fonts: { status: 'loaded' }, getAnimations: () => [] };
+  try {
+    hearsAsking(page);
+    // The pause, in which nothing is asked.
+    await wait(350);
+    let review = 'off';
+    const read = {};
+    setTimeout(() => page.emit('request', read), 30);
+    setTimeout(() => ((review = 'on'), page.emit('requestfinished', read)), 200);
+    await caughtUp(page, 3000);
+    assert.equal(review, 'on');
+  } finally {
+    delete globalThis.document;
   }
 });
 
