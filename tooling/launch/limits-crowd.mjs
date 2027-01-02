@@ -43,6 +43,8 @@ class Somebody extends Person {
     /** Of when each figure on their screen is. */
     this.of = {};
     this.worst = {};
+    /** How long after they came something of it was still missing. */
+    this.empty = 0;
     this.old = 0;
     this.looks = 0;
     this.noes = [];
@@ -136,7 +138,10 @@ class Somebody extends Person {
     for (;;) {
       const now = Date.now();
       this.looks += 1;
-      const ages = Object.values(FIGURES).map((figure) => [figure, now - (this.of[figure] ?? this.cameAt)]);
+      // A figure that never came is not an old one: the page has nothing to show, and says so.
+      const none = Object.values(FIGURES).some((figure) => this.of[figure] === undefined);
+      if (none) this.empty = now - this.cameAt;
+      const ages = Object.values(FIGURES).map((figure) => [figure, now - (this.of[figure] ?? now)]);
       for (const [figure, age] of ages) this.worst[figure] = Math.max(this.worst[figure] ?? 0, age);
       if (Math.max(...ages.map(([, age]) => age)) > 10_000) this.old += 1;
       const money = Math.max(...ages.map(([figure, age]) => (figure === 'orders' ? 0 : age)));
@@ -259,7 +264,7 @@ parentPort.on('message', async (ask) => {
   if (ask === 'report')
     tell({
       report: {
-        people: here.map(({ worst, old, looks }) => ({ worst, old, looks })),
+        people: here.map(({ worst, old, looks, empty }) => ({ worst, old, looks, empty })),
         oldest: here
           .filter(({ oldest }) => oldest)
           .sort((a, b) => b.oldest.ms - a.oldest.ms)
@@ -273,7 +278,7 @@ parentPort.on('message', async (ask) => {
       },
     });
   refusals = new Map();
-  for (const person of here) Object.assign(person, { worst: {}, old: 0, looks: 0, oldest: null });
+  for (const person of here) Object.assign(person, { worst: {}, old: 0, looks: 0, oldest: null, empty: 0 });
 });
 const coming = [];
 for (let i = 0; i < people; i += 1) {
