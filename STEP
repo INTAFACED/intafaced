@@ -1,8 +1,2 @@
-const p=h.page;
-await h.snap('p13-card-ended');
-await p.waitForTimeout(8000);
-const a=(await p.locator('body').innerText()).slice(-400);
-const end=p.getByRole('button',{name:'End card'});
-if(await end.count()){ await end.click(); await p.waitForTimeout(9000); }
-await h.snap('p14-card-ended');
-return {a, b:(await p.locator('body').innerText()).slice(-500), buttons:(await p.getByRole('button').allInnerTexts())};
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"start":"day","mood":"all","phone":true}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAut6yT0QOIuRF4/ocit20\niLBblUwKEf36H7fxq1B27BSpff0qscO1FFty1MEhtu549aGUSsp/voKFxuUGfnsV\n2a3ZCG24TAKlvtXEXSVC3bd13YONqkoKD2WwTKkwfApJjSdPnJrlCC9tDulxTL5t\nftfM9Xb34OgpSQ3QtaM5CKiGbkTK7LTyBq3SN5jG8jve0NjANnJEMCmzmzIfskuY\natZ81QDKipZySvTwAAG6SsHU5oxpwOUV+4BtmW2X8r3xj5yHi+hHJRcnNNxZmpPX\noAvMvpryL5Dwre1Z3R5DPZZFdJ2f2LV4jKq/VCH8sY/44JFzLTKTrwU1FfPouhMd\ns16X+I1DGfmiztnRdJvRTwab77qhhko6R7NT+4r1+GDao7wO186twjujkVz3drM6\nzuU6+smoXlRI2tIHWgN+l3kTj2s8QfpRoGqjMwo8+zqy1YPwaM3ufWnb0M9OPSdP\nthZaPeZ2TrrM+UBYoNhadrbIf/dONBNayvIoGbVTIxz7HtUuYfY2HHBMa+jXNK0s\nayfDocvkuyicPRXpK9LxnfyaRCT0K/xTWdP5AhVnPQAiFibpaNCXg7V+gFxhGEOg\nNJ8Cny60ibFpB2FuX0NqksyRwaUbJhz7AXe5nYBkY+KfXMFj8wBkAAtBntU/pzMO\ndo9+m8oPBcVKmsKADDJDl6kCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
