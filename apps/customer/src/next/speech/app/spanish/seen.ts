@@ -3,6 +3,10 @@ export default {
   // ---- the first order
   'Stop loss {price}. It closes the trade by itself there.': 'Stop loss {price}. Ahí la operación se cierra sola.',
   'It closes the trade by itself there.': 'Ahí la operación se cierra sola.',
+  // The desk's three ways to enter stand on buttons, and each begins large.
+  'button: limit': 'Límite',
+  'button: market': 'Mercado',
+  'button: stop entry': 'Entrada stop',
   // ---- walking away
   'Walk away': 'Irme',
   'walk away': 'irme',
@@ -67,6 +71,7 @@ export default {
   // ---- markets and search
   '1 move twice as far as usual': '1 se mueve el doble de lo habitual',
   'what is liquidation': 'qué es la liquidación',
+  'what did i pay in fees': 'cuánto pagué en comisiones',
   'how does a stop loss work': 'cómo funciona un stop loss',
   'what does a trade cost': 'cuánto cuesta una operación',
   'how do I take money out': 'cómo saco dinero',

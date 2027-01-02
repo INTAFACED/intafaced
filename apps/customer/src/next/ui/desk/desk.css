@@ -1614,9 +1614,6 @@
   /* Only English writes every word of a label large. */
   & .capitalize button:not(:lang(en)) {
     text-transform: none;
-    &::first-letter {
-      text-transform: uppercase;
-    }
   }
   & .ticket .side button:nth-child(2) svg {
     transform: scaleY(-1);
