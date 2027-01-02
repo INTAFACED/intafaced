@@ -1,6 +1,9 @@
 const mm = await kit.metamask()
 const pg = mm.t.page
-await pg.waitForTimeout(3000)
+await pg.goto('https://app.local-test.invalid/'); await pg.waitForTimeout(8000)
+await pg.getByRole('button', { name: 'Sign in' }).click(); await pg.waitForTimeout(10000)
 await mm.t.snap('89-mm-signin')
-const frames = pg.frames().map(f=>f.url().slice(0,80))
-return JSON.stringify({u: pg.url(), frames, dialog: (await pg.locator('[role=dialog]').allInnerTexts()).join('|').slice(0,600), inputs: await pg.locator('input:visible').evaluateAll(es=>es.map(e=>e.placeholder||e.type))}, null, 1)
+const b = await pg.locator('body').innerText()
+const btns = (await pg.getByRole('button').allInnerTexts()).filter(Boolean)
+const i = b.search(/MetaMask|Sign in|Continue/)
+return JSON.stringify({u: pg.url(), tail: b.slice(-900), btns: btns.filter(x=>/meta|wallet|sign|continue|email|passkey|phone|connect|create/i.test(x))}, null, 1)
