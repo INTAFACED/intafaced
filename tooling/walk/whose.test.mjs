@@ -116,7 +116,13 @@ function computer(t) {
     },
     /** One command as this chat types it. `ids` are the names the chat's program sets, and none in an ordinary terminal. */
     walk(ids, args, input = '') {
-      const env = { ...process.env, WALKS_HOME: home, FAKE_GITHUB: dir, PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+      const env = {
+        ...process.env,
+        WALKS_HOME: home,
+        WALK_ASK_AT_ONCE: '1',
+        FAKE_GITHUB: dir,
+        PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+      };
       for (const id of ['T3CODE_THREAD_ID', 'LC_NITRO_CHAT', 'COLUMBIA_CHAT', 'WALK_TOOL', 'WALK_PRIVATE']) delete env[id];
       return new Promise((done) => {
         const child = execFile(process.execPath, [WALK, ...args], { env: { ...env, ...ids } }, (e, stdout, stderr) =>
