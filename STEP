@@ -3,8 +3,7 @@ globalThis.hold = async (pg, name) => { const b = pg.getByRole('button', { name 
 globalThis.yesAll = async (tag, n = 300) => { for (let i = 0; i < 5; i++) { const a = await mm.yes(); if (!a) break; say(tag, i + 1, a.slice(0, n)); await kit.wait(3000); } };
 globalThis.wal = async (name) => { const p = mm.t.page; await p.goto(kit.PUBLIC + '/home'); await kit.wait(3000); await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1200); await p.getByRole('button', { name: /^Your wallet/ }).first().click(); await kit.wait(1800); await p.getByRole('dialog').last().getByRole('button', { name }).click(); await kit.wait(3500); };
 globalThis.text = async (pg, n = 900) => say((await kit.squash(pg.locator('body'))).slice(0, n));
-const g = t.page;
-await hold(p, /Hold to refund/); await kit.wait(3000); say('REFUND', (await mm.yes())?.slice(0, 700)); await kit.wait(3000); await text(p, 500);
-say('no other question', await mm.asks()); await kit.wait(100000);
-for (let i = 0; i < 4; i++) { await kit.wait(20000); say('shop usdc', await usdc(addr)); if (await usdc(addr) === 290) break; }
-await text(p, 500); await text(g, 400); await mm.t.snap('d3-refunded'); await t.snap('d4-guest');
+await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(5000); await fill('5 stop me'); await yesAll('review', 100);
+say('block time', await rpc('evm_setAutomine', [false]), await rpc('evm_setIntervalMining', [0]));
+await hold(p, /Hold to pay/); await kit.wait(3000); say('PAY', !!(await mm.yes())); await kit.wait(4000); await text(p, 450);
+await p.getByRole('button', { name: 'Stop', exact: true }).last().click().catch((e) => say(kit.why(e))); await kit.wait(1500); say((await p.getByRole('button').allInnerTexts()).join('|').slice(0, 300)); await text(p, 500); await mm.t.snap('e1-stop');
