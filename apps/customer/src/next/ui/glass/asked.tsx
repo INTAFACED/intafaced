@@ -449,6 +449,8 @@ function whichMoved(plug: Plug, t: string): Asked | null {
 const BRINGS = /^(?:use|copy|import|bring)\b.*\b(?:trades?|positions?|account|0x[0-9a-f]*)\b/i;
 export function asked(plug: Plug, typed: string, known_: boolean, row?: Row): Asked | null {
   const text = inEnglish(typed);
+  // "Did you mean" asks, and no half of an answer stands over its choices.
+  if (row?.thing.is === 'more' && row.thing.ask) return null;
   // The security page by its own title: its row opens it, also while the account is still being read.
   if (row?.acts?.[0]?.id === 'closed' || namesSecurity(text)) return null;
   // Home and the phone have room for the figures beside "nobody knows".
@@ -508,7 +510,7 @@ export function asked(plug: Plug, typed: string, known_: boolean, row?: Row): As
       : null);
   if (is) return is;
   if (!known_ && questionsOn(plug) && soundsLikeQuestion(t) && !ASKS.test(t) && !manualSays(t) && !formsOf(plug, t).length)
-    return comes(plug) ?? { ...NOTHING, title: 'I don’t understand that question', lines: [], go: null, foot: '' };
+    return comes(plug);
   if (does || known_ || t.length < 6 || !ASKS.test(t) || formsOf(plug, t).length) return null;
   // The engine answers from this person's account. Asked about everybody, or about one coin its answer doesn't name, it would answer another question.
   const own = /\b(i|my|me|mine|we|our)\b/i.test(t) || /\b(stops?|liquidat\w*|deposits?|withdraw\w*|transfer\w*|orders?|keys?)\b/i.test(t),

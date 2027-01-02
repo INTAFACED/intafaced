@@ -8,7 +8,7 @@
  *  3. A trade never goes further than the one review. Only ⌘↵ or the button confirms it, once, after it has stood there for a moment.
  *  4. The market in front of the person is read once, when the box opens.
  */
-import { inTheirWords } from './heard.ts';
+import { bringOthers, heard, inTheirWords } from './heard.ts';
 import { samePicture } from './account-picture.ts';
 import { questionsOn } from './suggestion.ts';
 import { abs, cmp, mul, sub } from '../dec.ts';
@@ -259,6 +259,7 @@ export class Command {
     }
     // Somebody who typed before the pages were here gets the answer that knows them.
     if (!manual.heads().length) void bringManual().then(() => this.paged());
+    void bringOthers().then(() => this.reheard());
     const here = this.host.here(),
       quotes = val(this.plug.quotes.read()) ?? {};
     this.seen = this.sight(here, new Map(Object.entries(quotes).map(([id, q]) => [id, Number(q.volume24h ?? 0)])));
@@ -470,6 +471,13 @@ export class Command {
     if (hint || menu || at > 0 || (selected?.is === 'place' && selected.place.kind === 'scan')) return this.refresh();
     this.list(text, null);
     // Enter may already be on its way to the row that stood here.
+    this.s.rows.forEach((r, i) => rows[i]?.id === r.id || this.changed.set(r.id, this.now()));
+  }
+  /** German and Spanish are here. What was typed before that is read once more, unless somebody has chosen something meanwhile. */
+  private reheard(): void {
+    const { open, step, text, hint, menu, rows, at } = this.s;
+    if (!open || step !== 'list' || hint || menu || at > 0 || heard(text) === text) return;
+    this.list(text, null);
     this.s.rows.forEach((r, i) => rows[i]?.id === r.id || this.changed.set(r.id, this.now()));
   }
   private list(text: string, choose: string | null, requireChoice = false): void {

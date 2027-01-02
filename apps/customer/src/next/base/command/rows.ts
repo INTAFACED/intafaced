@@ -68,6 +68,7 @@ import { STOP_ENTRY, typedRow, typedToo, WHAT_IF } from './typed.ts';
 import { billRow, potRow } from './bill-said.ts';
 import { dateRows, isDate } from './date-said.ts';
 import { closeBy } from './close-by.ts';
+import { didYouMean } from './did-you-mean.ts';
 import { OWN_TILLS, PAYS_ME, placesNamed } from './room-names.ts';
 import { feltRow } from './felt.ts';
 import { several } from './several.ts';
@@ -1237,6 +1238,24 @@ function search(s: Seen, words: string): readonly Group[] {
   }
   return namedFirst(s, place, TITLES.go, searchAll(s, words));
 }
+const NO_ANSWER = /^(?:I don’t understand that question|Diese Frage verstehe ich nicht)/,
+  /** The reader stopped at a word, or at the whole sentence, and has no way on of its own. */
+  NOT_READ = /^(?:I don’t know “|No market here is called “|I didn’t understand all|I only understood )/;
+/** The two or three lines it may have been, under the question which. Nothing of them is chosen. */
+export function meantRows(s: Seen, names: Shelf, typed: string): readonly Group[] | null {
+  const near = didYouMean(s, names, typed);
+  return near === null
+    ? null
+    : [
+        {
+          title: near.ask,
+          says: true,
+          rows: near.lines.map(([line, note]) =>
+            row(s, `more:${line}`, inTheirWords(line.trim()), note, { is: 'more', line, ask: near.ask }),
+          ),
+        },
+      ];
+}
 /** A number that can't be read, or that can be two amounts. Nothing else is offered for such words. */
 const check = (s: Seen, why: string): readonly Group[] => [
   { title: 'Check', rows: [row(s, 'step:none', 'Check the number', '', { is: 'step' }, 'bad-number', why)] },
@@ -1265,6 +1284,11 @@ function searchAll(s: Seen, words: string): readonly Group[] {
   // Said aloud there is one answer, and nothing beside it to press.
   const any =
     questionOf(raw)?.intent === 'sleep' && !s.spoken?.() && (soundsLikeQuestion(raw) || !ENDS_ONE.test(raw)) ? [anyAccount(s)] : [];
+  // A question nobody here can answer stays one: what stands nearest is offered to pick, and is never taken for them.
+  if (question && NO_ANSWER.test(question.title)) {
+    const near = meantRows(s, names, words);
+    if (near) return near;
+  }
   if (question) return [{ title: 'Answer', rows: [question, ...any] }];
   // A whole question about taxes finds what "tax file" finds: the desk has no page for it, only the file of each year.
   if (s.plug.money?.years && soundsLikeQuestion(raw) && asksTaxes(raw))
@@ -1375,6 +1399,10 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     matchedOrderRef = rawLine?.off && !sale ? list(s.plug.orders).some((o) => orderRefFit(typed, o) !== null) : false,
     line = matchedOrderRef ? null : rawLine;
   if (line?.id === 'step:none') return [{ title: 'Trade', rows: [line] }];
+  if (line?.off && line.thing.is === 'line' && !line.thing.said.next.length && NOT_READ.test(line.off)) {
+    const near = meantRows(s, names, words);
+    if (near) return [{ ...near[0]!, title: near[0]!.title }];
+  }
   // No word beside the number says dollars, so only who read the whole sentence can tell: "risk 1.000", "withdraw 1.000 for the rent".
   const which = [line?.off, typedNow?.off].find((off) => asksWhichDollars(off));
   if (which) return check(s, which);

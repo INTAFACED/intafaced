@@ -6,7 +6,7 @@
  * told that it wasn't understood, and below stand the market it names and the page about Search. Nothing is chosen until they choose it.
  */
 import { deeds } from './deeds.ts';
-import { marketRow, marketsOf, placeRow, steps, type Group, type Row, type Seen } from './rows.ts';
+import { marketRow, marketsOf, meantRows, placeRow, steps, type Group, type Row, type Seen } from './rows.ts';
 import { plain } from './plain.ts';
 import { lacking } from './over-time.ts';
 import { placesNamed } from './room-names.ts';
@@ -189,6 +189,9 @@ export function closeBy(s: Seen, typed: string): Group[] {
     /** What a name from elsewhere leads to here: "metamask", "debit card". */
     called = missing || elsewhere ? [] : placesNamed(typed),
     leads: Row[] = [];
+  // What somebody may have meant goes before rooms whose names only sound like it. What a room is really called leads there, and what isn't here is said.
+  const meant = missing || elsewhere || called.length ? null : meantRows(s, names, typed);
+  if (meant) return [...meant];
   const add = (row: Row, score: number): void => {
     if (called.includes(row.id) && !row.off && !TAKES.test(row.id) && !leads.some((r) => r.id === row.id)) leads.push(row);
     if (score > 0 && !row.off && !TAKES.test(row.id) && !found.some((x) => x.row.id === row.id)) found.push({ row, score });

@@ -9,7 +9,15 @@ export interface Tongue {
 }
 let tongue: Tongue | null = null;
 export const hearIn = (next: Tongue | null): void => void (tongue = next);
-export const heard = (text: string): string => tongue?.line(text) ?? text;
+/** The other languages people type in, whatever the screens speak (`speech/app/also-heard.ts`). Null: that file isn't here yet. */
+let others: ((text: string) => string | null) | null = null,
+  coming: Promise<void> | null = null;
+export const bringOthers = (): Promise<void> =>
+  (coming ??= import('../../speech/app/also-heard.ts').then(
+    (it) => void (others = it.alsoHeard),
+    () => void (coming = null),
+  ));
+export const heard = (text: string): string => tongue?.line(text) ?? others?.(text) ?? text;
 export const alsoCalled = (title: string): string | null => tongue?.name(title) ?? null;
 /** An order as the person would type it. What can't be said so that it is read as the very same order stays as it is. */
 export const inTheirWords = (line: string): string => tongue?.order?.(line) ?? line;
