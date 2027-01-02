@@ -1,1 +1,1 @@
-print('X '+(await S(X,160))); print('M '+M.url()+' '+((await S(M,9000)).match(/Your wallet 0x.{0,50}/)||[(await S(M,200))])[0]); print('dlg '+(await M.getByRole('dialog').count())+' MM '+String(await mm.asks()).slice(0,200));
+await GO(X,'/money',/Your wallet|Sign in|Tu billetera/,8); await X.waitForTimeout(2500); const s=await S(X,9000); print(X.url().slice(-30)+' '+s.slice(0,260)); print((s.match(/Your wallet Only.{0,90}|Tu billetera Solo.{0,80}/)||[])[0]); print((s.match(/(Recent transfers|Transferencias|Transfers).{0,260}/)||[])[0]);
