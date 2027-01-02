@@ -1,7 +1,7 @@
 // The judge is right about what it accuses and about what it lets pass. `node --test tooling/bombadil/judge.test.mjs`
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { judge, units } from './judge.mjs';
+import { inSteps, judge, units } from './judge.mjs';
 
 const order = (more = {}) => ({
   kind: 'place_order',
@@ -34,11 +34,13 @@ test('a reversal is one yes for the way out and the way in, and a cancel is a ye
     'sentOnlyAfterYes',
   ]);
 });
-test('a ladder is one yes for each of its rungs and no more', () => {
-  const ladder = press('Confirm buy BTC with 3 orders', 'Review · Buy BTC with 3 orders');
-  const rungs = ['r1', 'r2', 'r3', 'r4'].map((name, i) => sent(order(), 1500 + i, name));
-  assert.deepEqual(told({ yes: [ladder], sent: rungs.slice(0, 3) }), []);
-  assert.deepEqual(told({ yes: [ladder], sent: rungs }), ['sentOnlyAfterYes']);
+test('a ladder is one yes for each of its rungs and no more, whichever way it goes', () => {
+  for (const side of ['buy', 'sell']) {
+    const ladder = press(`Confirm ${side} BTC with 3 orders`, `Review · ${side === 'buy' ? 'Buy' : 'Sell'} BTC with 3 orders`);
+    const rungs = ['r1', 'r2', 'r3', 'r4'].map((name, i) => sent(order({ side }), 1500 + i, name));
+    assert.deepEqual(told({ yes: [ladder], sent: rungs.slice(0, 3) }), []);
+    assert.deepEqual(told({ yes: [ladder], sent: rungs }), ['sentOnlyAfterYes']);
+  }
 });
 test('a yes to sell is none to buy', () => {
   const sells = press('Confirm sell BTC futures', 'Review · Sell BTC futures Sell 0.01 BTC');
@@ -73,6 +75,15 @@ test('with one-click on, one press is a yes to one order of that side and coin, 
   const closes = { ...key, words: 'One press: Close 4 SOL', review: 'Close 4 SOL' };
   assert.deepEqual(told({ yes: [closes], sent: [sells('4', { side: 'buy', reduceOnly: true })] }), []);
   assert.deepEqual(told({ yes: [closes], sent: [sells('4', { side: 'buy' })] }), ['sentOnlyAfterYes']);
+});
+test('the price and the stop beside the key are those that leave at one press', () => {
+  const key = { how: 'once', words: 'One press: Sell 5,714 ADA', label: null, at: 1000 };
+  const beside = { ...key, review: 'Sell 5,714 ADA · Sell 5,714 ADA at 0.70001 · SL 0.71401' };
+  const sells = { ...order({ symbol: 'ADA-PERP', side: 'sell', type: 'limit', amount: '5714', price: '0.70001' }), clientOrderKey: 'e' };
+  const stop = (price) => ({ ...sells, side: 'buy', reduceOnly: true, parentClientOrderKey: 'e', trigger: { role: 'stop_loss', price } });
+  const both = (price) => sent({ kind: 'place_orders', orders: [sells, stop(price)] });
+  assert.deepEqual(told({ yes: [beside], sent: [both('0.71401')] }), []);
+  assert.deepEqual(told({ yes: [beside], sent: [both('0.72')] }), ['reviewedIsSent']);
 });
 test('closing all and cancelling in one yes is a yes to every close, and a cancel alone to none', () => {
   const closes = (symbol, name) => ({ ...sent(order({ symbol, side: 'sell', amount: '1', reduceOnly: true })), name });
@@ -134,7 +145,12 @@ test('amounts are compared exactly, however they are written', () => {
   assert.notEqual(units('0.1'), units('0.10000000000000001'));
   assert.equal(units('h'), null);
 });
-
+test('what is sold goes in the steps the market takes, and never more than there is', () => {
+  assert.equal(inSteps('1273.208', '0.1'), '1273.2');
+  assert.equal(inSteps('0.009', '0.01'), '0');
+  assert.equal(inSteps('30', '1'), '30');
+  assert.equal(inSteps('0.29', '0.01'), '0.29');
+});
 const limit = (more = {}) => order({ type: 'limit', price: '59000', ...more });
 const guarded = (entry, stop, amount = entry.amount) => ({
   kind: 'place_orders',
@@ -155,6 +171,13 @@ test('the price of a limit order and of its stop are those of the review', () =>
   assert.deepEqual(told({ yes, sent: [sent(guarded(limit(), '57600'))] }), []);
   assert.deepEqual(told({ yes, sent: [sent(guarded(limit({ price: '59100' }), '57600'))] }), ['reviewedIsSent']);
   assert.deepEqual(told({ yes, sent: [sent(guarded(limit(), '56700'))] }), ['reviewedIsSent']);
+});
+test('with no time to settle it says at once that a stop is missing, and by itself only after ten seconds', () => {
+  const yes = [press('Confirm buy BTC futures', 'Review · Buy BTC futures Buy 0.01 BTC Stop loss 57,600')];
+  const now = { at: 3000, yes, sent: [sent(guarded(order(), '57600'))], positions: [{ market: 'BTC-PERP', side: 'long', size: '0.01' }] };
+  assert.deepEqual(told(now), []);
+  assert.deepEqual(told({ ...now, settles: 0 }), ['sentWithStopHasStop']);
+  assert.deepEqual(told({ ...now, at: 30_000 }), ['sentWithStopHasStop']);
 });
 test('half a stop, one that still waits for an order that is gone, and a later order the same way excuse no bare trade', () => {
   const yes = [press('Confirm buy BTC futures', 'Review · Buy BTC futures Buy 0.01 BTC Stop loss 57,600')];

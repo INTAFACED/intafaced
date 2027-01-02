@@ -1,9 +1,9 @@
-/** What the three lists of the bar above hold: the desks, how many charts, one more box. They open on a press, so this comes once the desk stands. */
+/** What two of the lists of the bar above hold: the desks, and how many charts. They open on a press, so this comes once the desk stands. */
 import { useLayoutEffect, useRef, useState } from 'react';
 import { keys } from '../../../base/keys';
 import { Icon } from '../core';
-import { parts, useBench, useDesk } from './Boxes';
-import { Glimpses, useCharts } from './DeskBar';
+import { useBench, useDesk } from './Boxes';
+import { useCharts } from './DeskBar';
 import { asItCame, charts, COUNTS, drop, keepAs, PRESETS, rename, TOLD, touched, type SetUp } from './desks';
 
 /** The small picture of a desk with `n` charts. */
@@ -45,40 +45,6 @@ function Charts({ close }: { close: () => void }) {
           >
             <Cells n={c} />
             <span>{c}</span>
-          </button>
-        ))}
-      </div>
-    </>
-  );
-}
-function Glimpse({ kind, words = false }: { kind: string; words?: boolean }) {
-  const { is: Is } = Glimpses.useWay(true);
-  return Is ? <Is kind={kind} words={words} /> : words ? '\u00a0' : <i className="glimpse" />;
-}
-function Add({ close }: { close: () => void }) {
-  const { store, hand } = useBench();
-  return (
-    <>
-      <small className="popName">Press, or drag to a place</small>
-      <div className="addGrid">
-        {parts.map((p, i) => (
-          <button
-            key={p.kind}
-            data-start={i ? undefined : ''}
-            onClick={(e) => {
-              const id = store.add(p.kind);
-              close();
-              if (id) hand.go(id, e.detail === 0);
-            }}
-            onPointerDown={(e) => hand.drag(e.nativeEvent, { kind: p.kind, name: p.name }, close)}
-          >
-            <span>
-              <b>{p.name}</b>
-              <small>
-                <Glimpse kind={p.kind} words />
-              </small>
-            </span>
-            <Glimpse kind={p.kind} />
           </button>
         ))}
       </div>
@@ -256,7 +222,7 @@ function SetUps({ close }: { close: () => void }) {
     </>
   );
 }
-const LISTS = { desks: SetUps, charts: Charts, add: Add };
+const LISTS = { desks: SetUps, charts: Charts };
 export function Held({ is, close }: { is: keyof typeof LISTS; close: () => void }) {
   const List = LISTS[is],
     at = useRef<HTMLSpanElement>(null);
