@@ -1,9 +1,6 @@
 const page = o.page
-await page.keyboard.press('Escape').catch(()=>{})
-await o.go('/money')
-await page.waitForTimeout(4000)
-await page.getByRole('button',{name:/Protected money/}).first().click()
-await page.waitForTimeout(3000)
-await o.snap('p-protect')
+await page.getByRole('button',{name:'Create main key'}).click()
+await page.waitForTimeout(9000)
+await o.snap('p-protect2')
 const x = await page.locator('body').innerText()
-return x.slice(-2000) + '\nBUTTONS: ' + (await page.getByRole('button').allInnerTexts()).join(' ; ').slice(-600) + '\nINPUTS: ' + (await page.getByRole('textbox').count())
+return x.slice(x.lastIndexOf('Money\n')) + '\nBUTTONS: ' + (await page.getByRole('button').allInnerTexts()).join(' ; ').slice(-400) + '\nINPUTS: ' + (await page.getByRole('textbox').count())
