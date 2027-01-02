@@ -12,6 +12,26 @@ import { nextVenue, wallet } from './next-venue.mjs';
 import { coinsOnRecord } from './next-coins.mjs';
 
 const phone = devices['iPhone 15'];
+/** What React holds for the field: the props and the states of everything above it, up to the sheet. */
+const inside = (el) => {
+  const key = Object.keys(el).find((k) => k.startsWith('__reactFiber'));
+  const out = [`DOM "${el.value}"`];
+  const of = (f, w) => {
+    for (let i = 0; f && i < 12; f = f.return, i++) {
+      const states = [];
+      for (let h = f.memoizedState; h && typeof h === 'object' && 'next' in h && states.length < 30; h = h.next)
+        states.push(
+          typeof h.memoizedState === 'string' || h.memoizedState === null ? JSON.stringify(h.memoizedState) : typeof h.memoizedState,
+        );
+      out.push(
+        `${w} ${typeof f.type === 'string' ? f.type : (f.type?.name ?? '?')} value=${f.memoizedProps?.value} text=${f.memoizedProps?.text} lanes=${f.lanes}/${f.childLanes} ${states.join(',')}`,
+      );
+    }
+  };
+  of(el[key], 'now');
+  of(el[key]?.alternate, 'other');
+  return out.join('\n');
+};
 test.use({ ...phone, viewport: { width: 393, height: 852 }, browserName: 'webkit', channel: '', launchOptions: {} });
 const run = nextVenue('phone-tryn');
 
@@ -94,12 +114,13 @@ test('try n types an amount many times', async ({ page }) => {
           try {
             broke.length = 0;
             await coin(page);
-            for (const [press, sheet, field, typed] of [
-              ['Sell', 'Sell Bitcoin', /^You sell/, '0.001'],
-              ['Buy', 'Buy Bitcoin', /^You pay/, '200'],
-              ['Sell', 'Sell Bitcoin', /^You sell/, '0.001'],
-              ['Short', /Bitcoin/, /^(Worth|Size)/, '600'],
-            ]) {
+            await page.evaluate((ms) => new Promise((done) => setTimeout(done, ms)), Math.random() * 5000);
+            const first = [
+              ['Sell', /^You sell/, '0.001'],
+              ['Short', /^(Worth|Size)/, '600'],
+              ['Buy', /^You pay/, '200'],
+            ][loads % 3];
+            for (const [press, field, typed] of [first]) {
               await button(bitcoin, press).tap();
               const at = page.getByRole('textbox', { name: field });
               await at.fill(typed);
@@ -124,11 +145,8 @@ test('try n types an amount many times', async ({ page }) => {
               tries++;
               if (one !== typed || gone)
                 bad.push(
-                  `### load ${loads} ${press} busy ${load.length}: read "${one}", ${gone}\n${[...broke, ...(await page.evaluate(() => window.__log.slice(-90)))].join('\n')}`,
+                  `### load ${loads} ${press} busy ${load.length}: read "${one}", ${gone}\n${[...broke, await at.evaluate(inside).catch((e) => e.message), ...(await page.evaluate(() => window.__log.slice(-90)))].join('\n')}`,
                 );
-              const open = page.getByRole('dialog', { name: sheet }).last();
-              await button(open, 'Close this page').tap();
-              await expect(at).toBeHidden();
             }
           } catch (e) {
             if (stops++ < 2) bad.unshift(`--- stopped: ${e.message.slice(0, 500)}`);
