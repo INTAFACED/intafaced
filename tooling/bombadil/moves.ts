@@ -445,7 +445,9 @@ const transfer = ownStep('write a transfer', async (document, window, way, amoun
       const other = find('.m-people > button:last-child') ?? find('.m-whom button');
       if (known()) known().click();
       else if (find(field)) await write(field, to);
-      else other?.click();
+      else if (other) other.click();
+      // Whether people can be paid by name may be read only now, and then that form has just taken this one's place.
+      else await press('button', /^To an address$/);
       await frame();
     }
     if (!need(taken(), 'no field for an address')) return;
