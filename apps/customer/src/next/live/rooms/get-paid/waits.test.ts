@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { ApiClient } from '../../../../shared/api';
-import type { Reading, Store } from '../../store';
+import type { Reading } from '../../services';
+import type { Store } from '../../store';
 import { backsWait } from './waits';
 
 const ME = `0x${'1'.repeat(40)}`,
