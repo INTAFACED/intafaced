@@ -5,12 +5,10 @@
  *
  * The list of what Search couldn't answer (`keepAsked`) goes into one private issue, without names.
  */
-import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const REPO = 'INTAFACED/project-state';
 const WORDS_MOST = 600;
 /** The same sentence again is a press repeated because no answer came. */
 export const AGAIN_MS = 2 * 60_000;
@@ -208,33 +206,12 @@ const writePrivate = (file, value) => {
 };
 export const feltFile = (root) => path.join(root, 'felt.log');
 
-const run = (cmd, args, input) => {
-  const r = spawnSync(cmd, args, { input, encoding: 'utf8', timeout: 120_000 });
-  if (r.status !== 0)
-    throw new Error(
-      `${cmd} ${args.slice(0, 2).join(' ')} failed: ${String(r.stderr || r.error?.message || '')
-        .trim()
-        .slice(0, 300)}`,
-    );
-  return String(r.stdout ?? '');
-};
-
-const ASKED_TITLE = 'What people on the beta typed into Search without getting an answer';
-/** The list of what invited people asked Search and it couldn't answer, kept in one private issue. Our own testers' words are left out, and nobody is named. */
-export async function keepAsked({ root, text, sh = run }) {
+/** The list of what invited people asked Search and it couldn't answer goes out when it changed (`list`: beta-reports.mjs). Our own testers' words are left out, and nobody is named. */
+export function keepAsked({ root, text, list }) {
   const file = path.join(root, 'asked-list.json'),
     had = readJson(file, {});
-  if (had.text === text || (!had.issue && !text)) return null;
-  const body = `Most asked first. Without amounts, addresses and names, and without whose they were. The beta's machine writes this anew when something is added; no chat is called for it.\n\n\`\`\`\n${text.replaceAll('```', '')}\n\`\`\`\n`;
-  const issue =
-    had.issue ??
-    Number(
-      sh('gh', ['issue', 'create', '-R', REPO, '--label', 'beta', '--title', ASKED_TITLE, '--body-file', '-'], body)
-        .trim()
-        .match(/\/issues\/(\d+)\s*$/)?.[1],
-    );
-  if (!Number.isInteger(issue)) throw new Error('gh issue create named no issue');
-  if (had.issue) sh('gh', ['issue', 'edit', String(issue), '-R', REPO, '--body-file', '-'], body);
-  writePrivate(file, { issue, text });
-  return issue;
+  if (had.text === text || (!had.text && !text)) return false;
+  list({ key: 'asked', body: text });
+  writePrivate(file, { text });
+  return true;
 }

@@ -2,14 +2,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
-// The private repository: what a tester did and what the venue told them is never written anywhere else.
-const REPO = 'INTAFACED/project-state';
-// An open issue there whose title starts like this gets a chat of its own (its machine/run/watch.py; project-state decision PR #5597).
-const CALLS = 'Linux box: ';
 const STAGE_WORDS = {
   signedUp: 'signed up',
   wallet: 'wallet made',
@@ -168,55 +164,6 @@ export function planReports({ rows, front = [], filed = {}, now = Date.now(), op
   return { actions: allowed, now: record, held };
 }
 
-const gh = (args, input) => spawnSync('gh', args, { input, encoding: 'utf8', timeout: 60_000 });
-
-/** What the beta files, on GitHub. The daily list of idle testers is no fault, so it calls nobody. */
-export function ghDeps(sh = gh) {
-  const run = (args, input) => {
-    const r = sh(args, input);
-    if (r.status !== 0)
-      throw new Error(
-        `gh ${args.slice(0, 2).join(' ')} failed: ${String(r.stderr || r.error?.message || '')
-          .trim()
-          .slice(0, 300)}`,
-      );
-    return String(r.stdout ?? '');
-  };
-  return {
-    find(key) {
-      const out = run([
-        'issue',
-        'list',
-        '-R',
-        REPO,
-        '--state',
-        'all',
-        '--label',
-        'beta',
-        '--search',
-        `"beta-report: ${key}" in:body`,
-        '--json',
-        'number,body',
-      ]);
-      return JSON.parse(out || '[]').find((i) => String(i.body).includes(marker(key)))?.number ?? null;
-    },
-    open({ key, title, body }) {
-      const named = key.startsWith('idle:') ? title : CALLS + title;
-      const out = run(['issue', 'create', '-R', REPO, '--label', 'beta', '--title', named, '--body-file', '-'], body);
-      const n = Number(out.trim().match(/\/issues\/(\d+)\s*$/)?.[1]);
-      if (!Number.isInteger(n)) throw new Error(`gh issue create named no issue: ${out.trim().slice(0, 200)}`);
-      return n;
-    },
-    comment({ issue, body }) {
-      run(['issue', 'comment', String(issue), '-R', REPO, '--body-file', '-'], body);
-    },
-    close({ issue, body }) {
-      run(['issue', 'comment', String(issue), '-R', REPO, '--body-file', '-'], body);
-      run(['issue', 'close', String(issue), '-R', REPO]);
-    },
-  };
-}
-
 const readJson = (file, fallback) => {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -224,12 +171,34 @@ const readJson = (file, fallback) => {
     return fallback;
   }
 };
-const writePrivate = (file, value) => {
+const writePrivate = (file, value, indent = 2) => {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
+  fs.writeFileSync(tmp, `${JSON.stringify(value, null, indent)}\n`, { mode: 0o600 });
   fs.renameSync(tmp, file);
 };
+/**
+ * Where a report goes: into a file of its own in `reports-out/`. Our own machine takes it from there into the private repository and then takes the
+ * file away, so what a tester did and what the venue told them is written nowhere else, and this machine needs no right to write there. A report is
+ * known by its key. One that is filed already isn't filed again over there, so a crash between the file and our own note is harmless.
+ */
+export function outDeps(root) {
+  const put = (what) => {
+    const name = `${Date.now()}-${randomBytes(6).toString('hex')}`;
+    writePrivate(path.join(root, 'reports-out', `${name}.json`), { id: name, ...what }, 0);
+    return what.key;
+  };
+  const keyOf = (a) => a.key ?? a.issue;
+  return {
+    find: () => null,
+    open: ({ key, title, body }) => put({ do: 'open', key, title, body }),
+    comment: (a) => put({ do: 'comment', key: keyOf(a), body: a.body }),
+    close: (a) => put({ do: 'close', key: keyOf(a), body: a.body }),
+    /** The one list that is written anew each time. */
+    list: ({ key, body }) => put({ do: 'list', key, body }),
+  };
+}
+
 const reportsPath = (root) => path.join(root, 'reports.json');
 
 export function runReports({ rows, front = [], file, deps, now = Date.now() }) {
@@ -244,11 +213,11 @@ export function runReports({ rows, front = [], file, deps, now = Date.now() }) {
       const kept = deps.find(a.key) ?? deps.open(a);
       doc.opened.count += 1;
       doc.filed[a.key] = { ...a.record, kept };
-      lines.push(`reports: ${a.key} is project-state#${kept}`);
+      lines.push(`reports: ${a.key} goes out`);
     } else {
-      deps.comment({ issue: a.kept, body: a.body });
+      deps.comment({ key: a.key, body: a.body });
       doc.filed[a.key] = a.record;
-      lines.push(`reports: ${a.key} commented on project-state#${a.kept}`);
+      lines.push(`reports: ${a.key} goes out again, as a comment`);
     }
     save();
   }
@@ -271,7 +240,7 @@ async function main(argv) {
   if (helpUnread) console.log(`reports: help requests not read: ${helpUnread}`);
   if (argv.includes('--dry'))
     return void console.log(JSON.stringify(planReports({ rows, front, filed: readJson(reportsPath(root), {})?.filed }), null, 2));
-  for (const line of runReports({ rows, front, file: reportsPath(root), deps: ghDeps() })) console.log(line);
+  for (const line of runReports({ rows, front, file: reportsPath(root), deps: outDeps(root) })) console.log(line);
 }
 /** What a message in the inbox still waits for, and the list of what Search couldn't answer. They need nothing of the stack, so its trouble never holds them up. */
 async function words(root) {
@@ -280,7 +249,7 @@ async function words(root) {
   if (owes(root)) startWork({ root });
   const { askedList, askedText, readAsked } = await import('./beta-asked.mjs');
   const list = askedList(readAsked(path.join(root, 'asked.log')).filter((one) => !one.ours));
-  await keepAsked({ root, text: list.length ? askedText(list) : '' });
+  keepAsked({ root, text: list.length ? askedText(list) : '', list: outDeps(root).list });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
