@@ -1,4 +1,3 @@
-globalThis.see = async (pg, snapper, path, name) => { await pg.goto(new URL(path, pg.url()).href); await pg.waitForTimeout(8000); await snapper.snap(name); const txt = await pg.locator('body').innerText(); const attrs = await pg.evaluate(()=>[...document.querySelectorAll('[aria-label],[placeholder],[title]')].filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.getAttribute('title')||'')); const en = [...new Set([...txt.split(/\n|\t/), ...attrs].map(s=>String(s||'').trim()).filter(s=>s && EN.test(s)))]; return { path, url: pg.url().replace(/^https:\/\/[^/]+/,''), en: en.slice(0,25), n: txt.length }; };
 const out=[];
-for (const [p,n] of [['/money','es-02-money'],['/follow','es-03-follow'],['/replay','es-04-replay'],['/money/activity','es-05-activity'],['/money/pnl','es-06-results']]) out.push(await see(page,t,p,n));
+for (const [p,n] of [['/lab','es-07-lab'],['/uc/safe','es-08-safe'],['/help','es-09-help'],['/money/move','es-10-move'],['/my','es-11-my'],['/my/fees','es-12-fees']]) out.push(await see(page,t,p,n));
 return out;
