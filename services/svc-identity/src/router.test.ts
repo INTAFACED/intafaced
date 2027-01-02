@@ -922,6 +922,53 @@ describe('kyc document procedures — meta only, no free cross-user bytes', () =
     expect(meta).not.toHaveProperty('ciphertext');
   });
 
+  it('two people agree to this document for this person, and to how long an approval lasts, and never to their own', async () => {
+    const bound: string[] = [];
+    let parties: { requesterId: string; approverId: string | null } | null = null;
+    const store = new MemoryKycDocumentStore(randomBytes(32).toString('base64'));
+    const r = createIdentityRouter(stub.auth, stub.rank, {
+      registrationOpen: true,
+      kycDocs: store,
+      bindKycProviderRef: async () => {
+        throw new Error('nothing is attached here');
+      },
+      actionApprovals: {
+        async consume(service, input) {
+          bound.push(input.payloadHash);
+          return stubActionApprovals(CONFIRM_KYC).consume(service, input);
+        },
+        partiesOf: async () => parties,
+      },
+    });
+    const as = async (userId: string) => r.createCaller(await ctx(['admin:compliance'], { userId })).kyc;
+    const op = await as(OPERATOR);
+    const scan = { userId: DOC_USER, contentType: 'image/jpeg', bytesBase64: Buffer.from('scan').toString('base64'), ...kycDual };
+    await op.storeDocument(scan);
+    await op.storeDocument({ ...scan, contentType: 'image/png' });
+    await op.storeDocument({ ...scan, bytesBase64: Buffer.from('another').toString('base64') });
+    await op.approve({ recordId: RECORD, ...kycDual });
+    await op.approve({ recordId: RECORD, expiresAt: '2030-01-01T00:00:00.000Z', ...kycDual });
+    expect(new Set(bound).size).toBe(5);
+    expect(bound[3]).toBe(identityActionPayloadHash('kyc.approve', { recordId: RECORD }));
+
+    const own = [
+      async () => (await as(DOC_USER)).storeDocument(scan),
+      async () => (await as(DOC_USER)).bindDocument({ recordId: RECORD, documentId: RECORD, ...kycDual }),
+    ];
+    const agreedByOwner = [() => op.storeDocument(scan), () => op.bindDocument({ recordId: RECORD, documentId: RECORD, ...kycDual })];
+    for (const [who, runs] of [
+      [null, own],
+      [{ requesterId: OPERATOR, approverId: DOC_USER }, agreedByOwner],
+    ] as const) {
+      parties = who;
+      for (const run of runs) {
+        const err = await run().catch((e: unknown) => e);
+        expect((err as { cause?: { code?: string } }).cause?.code).toBe('auth.kyc_self_review');
+      }
+    }
+    expect(bound).toHaveLength(5);
+  });
+
   it('storeDocument without a distinct confirmOperatorId refuses and does not put', async () => {
     const { r, store } = vaultRouter();
     const op = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));

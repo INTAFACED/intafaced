@@ -1008,7 +1008,8 @@ function kycDocProposal(verb, fields) {
 
 export async function storeTestKycDocument(ctx, { userId, contentType, bytes }) {
   const pair = await operatorSessions(ctx);
-  const ids = await twoPerson(ctx, pair, kycDocProposal('kyc.doc.store', { userId }));
+  const digest = `sha256:${crypto.createHash('sha256').update(Buffer.from(bytes)).digest('hex')}`;
+  const ids = await twoPerson(ctx, pair, kycDocProposal('kyc.doc.store', { userId, contentType, digest }));
   const res = await ctx.edge.mutate(
     'identity',
     'kyc.storeDocument',

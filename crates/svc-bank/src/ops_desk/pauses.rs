@@ -231,10 +231,11 @@ pub fn set(
     }
     let revision = change.expected_revision + 1;
     let prior = with(store, |c| history_at(c, change.asset_id, revision))?;
-    if let Some(prior) = prior {
+    let current = with(store, |c| state(c, change.asset_id))?;
+    // An answer is given again only while it is still how things stand.
+    if let Some(prior) = prior.filter(|_| current.revision == revision) {
         return replay(&prior, change, reason).map(|s| (s, true));
     }
-    let current = with(store, |c| state(c, change.asset_id))?;
     if current.revision != change.expected_revision {
         return Err(conflict(
             change.asset_id,
@@ -255,7 +256,9 @@ pub fn set(
             None => 0,
         };
         if now != change.expected_revision {
-            if let Some(raced) = history_at(tx, change.asset_id, revision)? {
+            if now == revision
+                && let Some(raced) = history_at(tx, change.asset_id, revision)?
+            {
                 return replay(&raced, change, reason).map(|s| (s, true));
             }
             return Err(conflict(change.asset_id, change.expected_revision, now));

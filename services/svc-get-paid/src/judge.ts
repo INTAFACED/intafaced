@@ -32,6 +32,8 @@ export interface Paying {
   readonly skipped: boolean;
   /** Their own wallet sends it, and hasn't been asked to yet. */
   readonly unsent?: boolean;
+  /** Their own wallet sends it, so handing it over says nothing about whether it left. */
+  readonly ownSend?: boolean;
   readonly seen: 'paid' | 'stopped' | null;
   readonly outcome: 'paid' | 'stopped' | 'missed' | null;
 }
@@ -267,7 +269,9 @@ export function stateOfPayment(
   if (now === null) return say('unclear');
   if (p.seen === 'paid') return say('arrived');
   if (p.seen === 'stopped') return say('stopping');
-  if (p.stopAsked || p.dead || verdict.dies.has(p.id)) return say('stopping', p.wasSent ? 'sent' : p.skipped ? 'frozen' : null);
+  // Their own wallet had until now to send it, and the network has seen nothing. So nobody is told that it was sent.
+  const ranOut = p.ownSend === true && now >= p.validBefore;
+  if (p.stopAsked || p.dead || verdict.dies.has(p.id)) return say('stopping', p.wasSent && !ranOut ? 'sent' : p.skipped ? 'frozen' : null);
   if (p.skipped) return say('to_sign', 'frozen');
   // Signed for later isn't agreed to yet either, and then it may never go.
   if (p.validAfter >= now) return say('planned', p.asks ? 'paused' : null);

@@ -24,4 +24,6 @@ export interface Supplier {
   make(order: Order): Promise<Made>;
   /** What became of it. It makes nothing. Null: they never had it, or it is still on its way to them. */
   found(order: Order): Promise<Made | null>;
+  /** They never make it from here on, and say so. Where they have made it already they give that, and it stays so. */
+  end(order: Order): Promise<Made>;
 }

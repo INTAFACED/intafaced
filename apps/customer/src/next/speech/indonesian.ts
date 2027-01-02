@@ -57,6 +57,7 @@ export const SHARED = {
   'This was paid by phone just now. If you have taken cash for it, hand it back.':
     'QRIS baru saja dibayar. Kalau uang tunai sudah diterima, kembalikan ke pelanggan.',
   '{amount} received': '{amount} diterima',
+  '{amount} reversed': '{amount} dibatalkan',
   'The whole bill is paid: {amount}': 'Tagihan sudah lunas: {amount}',
   'The whole bill was paid: {amount}. {back} of it went back.': 'Sudah dibayar: {amount}. Di-refund {back}.',
   'Nobody can pay this code any more.': 'QRIS ini sudah tidak bisa dibayar.',
@@ -75,6 +76,7 @@ export const SHARED = {
   '{amount} given back in cash': 'refund tunai {amount}',
   cash: 'tunai',
   received: 'diterima',
+  reversed: 'dibatalkan',
   'not paid yet': 'belum dibayar',
   'Newest today, by you': 'Terbaru hari ini, oleh Anda',
   'Today, by you': 'Hari ini, oleh Anda',

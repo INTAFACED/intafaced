@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react';
 import { NOT_YET } from '../base/known.ts';
 import { useLive } from '../base/use-live.ts';
-import type { Plug } from '../plug.ts';
+import type { Draft, Outcome, Plug } from '../plug.ts';
+import { scopeOf } from './sent/sent.ts';
 
 function useChanged(value: string | null): boolean {
   const [opened, remember] = useState(value);
@@ -45,4 +46,23 @@ export function useReviewChanged(p: Plug, submitted: boolean): boolean {
     if (changed && !submitted) retire(true);
   }, [changed, submitted]);
   return changed || (!submitted && retired);
+}
+
+/** What a receipt says in another account than the one that sent the order. */
+export const elsewhereWords = (unanswered: boolean): string =>
+  unanswered
+    ? 'This was sent from your other account and has no response yet. Don’t send it again. Switch back to that account to see what became of it.'
+    : 'Switch back to the account that placed this order to see its receipt.';
+/**
+ * What a receipt on the phone or Home says instead of its figures once another account stands here. What became of an order is read from the account that
+ * stands here, so there it would be the trade of that one. Null: it is the same account, or the receipt reads nothing from it.
+ */
+export function useElsewhere(p: Plug, { draft, out, scope }: { draft: Draft; out: Outcome; scope?: string }): string | null {
+  const changed = useReviewChanged(p, true);
+  useLive(p.noticeScope ?? NOT_YET);
+  const here = scopeOf(p),
+    // Where both are known they decide, also when the switch came before its answer and this page opened only afterwards.
+    other = scope && here ? scope !== here : changed;
+  if (!other || out.result === 'refused') return null;
+  return out.result === 'unanswered' ? elsewhereWords(true) : draft.do === 'withdraw' ? null : elsewhereWords(false);
 }

@@ -240,6 +240,7 @@ export function payingOf(p: PaymentRow, backs: readonly PaymentRow[] = []): Payi
     excused: p.excused_at !== null,
     skipped: p.skipped_at !== null,
     unsent: p.own_send && p.sent_at === null,
+    ownSend: p.own_send,
     seen: p.seen,
     outcome: p.outcome,
   };

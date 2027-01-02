@@ -186,6 +186,11 @@ export interface PayItem {
   url?: string | null;
 }
 
+/** How far they can raise their limit for 24 hours, a day after they ask, and the one that waits already. `waits.day` null: none at all. */
+export interface Raise {
+  to: Dec;
+  waits: { day: Dec | null; from: Time } | null;
+}
 export interface PayNow {
   /** In dollars, what can go now. Null: it couldn't be read. */
   most: Dec | null;
@@ -200,7 +205,13 @@ export interface PayNow {
   /** Signed away in links and payments that are due, and still in the wallet. `most` is without it. Left out: nothing is. */
   promised?: Dec;
   /** What their limit for 24 hours lets go now, whatever the wallet has, and when more of it fits. `limit`: the whole of it, where the service says it. `later`: what fits after `more`, each how much more; left out, nothing does. Left out: nobody has said that there is one. */
-  today?: { left: Dec; limit?: Dec; more: { from: Time; amount: Dec } | null; later?: readonly { from: Time; amount: Dec }[] };
+  today?: {
+    left: Dec;
+    limit?: Dec;
+    more: { from: Time; amount: Dec } | null;
+    later?: readonly { from: Time; amount: Dec }[];
+    raise?: Raise;
+  };
   /** They stopped payments from their wallet, so nothing goes before they let them go again. Left out: nobody has said so. */
   stopped?: true;
   /** The name of the open wallet, where it is one they brought: `most` is what lies in it, and it signs what is paid by name. Left out: it is ours, or none is open. */
