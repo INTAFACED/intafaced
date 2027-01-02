@@ -1,4 +1,4 @@
-import { isPushAllowedKind } from '../channels/channel.js';
+import { isPushAllowedKind, isToldEverywhere } from '../channels/channel.js';
 import { renderInboxCopy } from '../channels/render.js';
 import { tagOf } from '../dispatch.js';
 import type { Notification } from '../store.js';
@@ -13,5 +13,6 @@ export function toldOnTelegram(one: Notification): TelegramNews | null {
   const { title, body } = renderInboxCopy(one, 'en');
   // An order over time fills every half minute for hours: a chat hears of the first piece and of the end, like a phone.
   const piece = one.kind === 'trade.fill' && one.params['ofTotal'] !== undefined && one.params['done'] !== true;
-  return { key: (piece && tagOf(one).tag) || one.id, text: `${title}\n${body}`, at: one.createdAt };
+  const everywhere = isToldEverywhere(one.kind) ? { everywhere: true as const } : {};
+  return { key: (piece && tagOf(one).tag) || one.id, text: `${title}\n${body}`, at: one.createdAt, ...everywhere };
 }

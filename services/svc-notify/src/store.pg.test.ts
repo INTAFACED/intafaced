@@ -183,6 +183,59 @@ describe.skipIf(!available)('PostgresTargetStore — verified and unverified are
   beforeEach(async () => {
     await sql!`DELETE FROM notify.channel_targets WHERE user_id IN (${USER}, ${OTHER_USER})`;
     await sql!`DELETE FROM notify.push_devices WHERE user_id IN (${USER}, ${OTHER_USER})`;
+    await sql!`DELETE FROM notify.left_ways WHERE user_id IN (${USER}, ${OTHER_USER})`;
+  });
+
+  // Catches: a way of ending a device, an address or a chat that keeps nothing of it, and one that is told although it is somebody else's now.
+  it('keeps what was confirmed and is gone for seven days, however it ended, and nothing of a device that changed hands', async () => {
+    const s = store();
+    const sub = (n: number) =>
+      JSON.stringify({ endpoint: `https://fcm.googleapis.com/fcm/send/left-${n}`, keys: { p256dh: 'a'.repeat(20), auth: 'b'.repeat(16) } });
+    const add = async (userId: string, channel: 'push' | 'email', address: string, signIn: string | null = null) => {
+      const verifyTokenHash = createHash('sha256').update(address).digest('hex');
+      await s.upsert({
+        userId,
+        channel,
+        address,
+        locale: 'en',
+        signIn,
+        verifyTokenHash,
+        verifyExpiresAt: new Date('2099-01-01T00:00:00.000Z'),
+      });
+      expect(await s.markVerified(userId, channel, verifyTokenHash, new Date())).toBe(true);
+    };
+    const left = async (userId = USER) => (await s.left(userId)).map(({ address }) => address).sort();
+    for (const [n, signIn] of [
+      [1, 'one'],
+      [2, 'two'],
+      [3, 'three'],
+    ] as const)
+      await add(USER, 'push', sub(n), signIn);
+    await add(USER, 'email', 'first@example.com');
+    expect(await left()).toEqual([]);
+
+    await s.remove(USER, 'push', 'https://fcm.googleapis.com/fcm/send/left-1');
+    await s.endSignIns(USER, ['two']);
+    await s.upsert({
+      userId: USER,
+      channel: 'email',
+      address: 'second@example.com',
+      locale: 'en',
+      verifyTokenHash: 'c'.repeat(64),
+      verifyExpiresAt: new Date('2099-01-01T00:00:00.000Z'),
+    });
+    expect(await left()).toEqual(['first@example.com', sub(1), sub(2)].sort());
+
+    // It stands again, so it is told as what it is now and not twice.
+    await add(USER, 'push', sub(1), 'one');
+    expect(await left()).toEqual(['first@example.com', sub(2)].sort());
+    // The browser of the second sign-in and the one that still stands are somebody else's now.
+    await add(OTHER_USER, 'push', sub(2), 'theirs');
+    await add(OTHER_USER, 'push', sub(3), 'theirs');
+    expect([await left(), await left(OTHER_USER)]).toEqual([['first@example.com'], []]);
+
+    await sql!`UPDATE notify.left_ways SET left_at = now() - interval '8 days' WHERE user_id = ${USER}`;
+    expect(await left()).toEqual([]);
   });
 
   it('an unconfirmed address is absent from verified() and named by unverifiedChannels()', async () => {
@@ -378,6 +431,34 @@ describe.skipIf(!available)('telegram store on the shared test database', () => 
     await store.putCode(b, cb, new Date(now.getTime() + 600_000));
     expect((await store.redeemCode(ca, { chatId: chat, handle: null }, now)).ok).toBe(true);
     expect(await store.redeemCode(cb, { chatId: chat, handle: null }, now)).toEqual({ ok: false, reason: 'chat_taken' });
+  });
+
+  // Catches: a chat that is unlinked so that it doesn't hear of a higher limit.
+  it('a message for a chat that was unlinked still goes there, and one for whoever is linked doesn’t', async () => {
+    const [user, other] = [`u-${randomUUID()}`, `u-${randomUUID()}`];
+    const chatId = `c-${randomUUID()}`;
+    const link = async (who: string) => {
+      const code = digest(randomUUID());
+      await store.putCode(who, code, new Date(now.getTime() + 600_000));
+      expect((await store.redeemCode(code, { chatId, handle: null }, now)).ok).toBe(true);
+    };
+    const unsent = async () =>
+      (await store.unsent(1000, now)).filter((one) => one.userId === user).map((one) => [one.alertKey, one.chatId]);
+    const gone = async () => (await store.left(new Date())).filter((one) => one.chatId === chatId).map((one) => one.userId);
+    await link(user);
+    await store.claimAlert({ userId: user, alertKey: 'limit', text: 'up', at: now, chatId });
+    await store.claimAlert({ userId: user, alertKey: 'fill', text: 'bought', at: now });
+    expect((await unsent()).sort()).toEqual([
+      ['fill', chatId],
+      ['limit', chatId],
+    ]);
+    await store.unlink(user);
+    expect([await unsent(), await gone()]).toEqual([[['limit', chatId]], [user]]);
+    await link(other);
+    expect([await unsent(), await gone()]).toEqual([[], []]);
+    await store.unlink(other);
+    await store.setLost(chatId, now);
+    expect(await gone()).toEqual([]);
   });
 
   it('a chat that no longer takes us waits for nothing, until it takes us again', async () => {

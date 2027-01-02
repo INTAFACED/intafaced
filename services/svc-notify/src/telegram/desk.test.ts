@@ -107,6 +107,46 @@ async function linked() {
   return r;
 }
 
+// Catches: a chat that is taken away, before or after the question, and so never hears that the limit goes up.
+describe('what goes everywhere', () => {
+  const limit = (key: string, at = T0): TelegramNews => ({ key, text: 'Your limit for a day goes up', at, everywhere: true });
+  const later = (ms: number) => new Date(T0.getTime() + ms);
+
+  it('reaches a chat that was unlinked before it was told, once, and nothing else does', async () => {
+    const r = await linked();
+    await r.service.unlink(USER);
+    r.news.push(limit('a'), { key: 'fill', text: 'Bought', at: T0 });
+    await r.service.sweep();
+    await r.service.sweep();
+    expect(r.sent).toEqual([{ chatId: CHAT, text: 'Your limit for a day goes up' }]);
+  });
+  it('is told once to a chat that heard it and was unlinked then, and to both when another chat took its place', async () => {
+    const r = await linked();
+    r.news.push(limit('a'));
+    await r.service.sweep();
+    const { code } = await r.service.issueLinkCode(USER);
+    await r.message(`/start ${code}`, '700200');
+    r.sent.length = 0;
+    await r.service.sweep();
+    expect(r.sent.filter(({ chatId }) => chatId === CHAT)).toEqual([]);
+    r.at(later(60_000));
+    r.news.push(limit('b', later(60_000)));
+    r.sent.length = 0;
+    await r.service.sweep();
+    expect(r.sent.map(({ chatId }) => chatId).sort()).toEqual([CHAT, '700200']);
+  });
+  it('leaves a chat alone that somebody else linked since, and one that was unlinked more than a week ago', async () => {
+    const r = await linked();
+    await r.service.unlink(USER);
+    const { code } = await r.service.issueLinkCode('user-2');
+    await r.message(`/start ${code}`);
+    expect(await r.store.left(T0)).toEqual([]);
+    const old = await linked();
+    await old.service.unlink(USER);
+    expect(await old.store.left(new Date(Date.now() + 8 * 86_400_000))).toEqual([]);
+  });
+});
+
 describe('linking needs a one-time code from the account settings', () => {
   it('a group or channel chat is never linked and never gets figures, so only the person sees them', async () => {
     const r = rig();

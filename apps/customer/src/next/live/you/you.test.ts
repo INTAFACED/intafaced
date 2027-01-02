@@ -833,7 +833,7 @@ describe('a notice about money', () => {
     expect(['money.card_asks', 'money.got', 'money.guard.higher_limit'].map((kind) => [told(kind).about, told(kind).place])).toEqual([
       ['money', 'card'],
       ['money', undefined],
-      ['security', undefined],
+      ['security', 'limits'],
     ]);
   });
 });

@@ -196,10 +196,10 @@ function traderRead({ title, body, params }: Notification): Own | null {
   const at = Date.parse(text(params.askedAt) ?? '');
   return Number.isNaN(at) ? null : { title, words: `You asked at ${new Date(at).toTimeString().slice(0, 5)}. ${body.trim()}` };
 }
-/** Protected money: the time from which something can happen, in the time of this device and no longer in UTC. */
+/** Protected money, or a limit that goes up: the time from which something can happen, in the time of this device and no longer in UTC. */
 function ownTime({ kind, title, body, params }: Notification): Own | null {
   const [from, at] = [text(params.from), Date.parse(text(params.fromAt) ?? '')];
-  if (!kind.startsWith('protocol.protected_account.') || !from || Number.isNaN(at)) return null;
+  if (!/^(protocol\.protected_account|money\.guard)\./.test(kind) || !from || Number.isNaN(at)) return null;
   const isToday = new Date(at).toDateString() === new Date().toDateString();
   return { title, words: body.trim().replaceAll(from, isToday ? hour(at) : `${day(at)}, ${hour(at)}`) };
 }
@@ -220,7 +220,7 @@ export function messageOf(one: Notification): Message {
     ...(own?.fills ? { fills: own.fills } : {}),
     ...(one.kind.startsWith('follow.look.') && text(one.params.lookId) ? { look: text(one.params.lookId)! } : {}),
     ...(one.kind === ASKS_HOW && text(one.params.ticketId) ? { letter: text(one.params.ticketId)! } : {}),
-    ...(one.kind === 'money.card_asks' ? { place: 'card' } : {}),
+    ...(one.kind === 'money.card_asks' ? { place: 'card' } : one.kind.startsWith('money.guard.') ? { place: 'limits' } : {}),
     ...(one.kind === 'bank.shop.refund_asked' && text(one.params.saleId)
       ? { place: `${one.params.dollars === 'yes' ? 'till' : 'shop'}/${text(one.params.saleId)!}` }
       : {}),

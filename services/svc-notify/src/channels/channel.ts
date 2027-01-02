@@ -100,6 +100,8 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
   'bank.shop.refund_asked': 'always',
   // Only to the card's owner. They have five minutes, and no answer is a no.
   'money.card_asks': 'always',
+  // Their own limit for a day goes up, and for 24 hours they can still stop it.
+  'money.guard.higher_limit': 'always',
   'protocol.protected_account.own.payment_asked': 'always',
   'protocol.protected_account.own.leave_asked': 'always',
   'protocol.protected_account.own.change_asked': 'always',
@@ -123,6 +125,11 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
 };
 
 export const isPushAllowedKind = (kind: string): boolean => Object.hasOwn(PHONE_KINDS, kind);
+/**
+ * What whoever has the phone must not be able to make quieter: no mute holds it back, and it also goes to every way that was confirmed in the last seven days
+ * and is gone since (`left` of the targets).
+ */
+export const isToldEverywhere = (kind: string): boolean => kind === 'money.guard.higher_limit';
 export const isPushAlwaysKind = (kind: string): boolean => isPushAllowedKind(kind) && PHONE_KINDS[kind] === 'always';
 
 export interface NotificationChannel {
