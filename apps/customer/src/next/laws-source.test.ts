@@ -7494,6 +7494,7 @@ ui/desk/chart/Chart.tsx
   aria-label=, not placed yet . Arrows move it, Enter reviews. → says | value
   className=<small → result
   face=<Drop → value ×4
+  first → before
   key=<div → used
   onChange=<input → target.value | target
   onChange=Words on the chart → target.value | target
@@ -7638,6 +7639,7 @@ ui/desk/chart/scale.ts
   timeLabel() → month
 ui/desk/chart/shapes.ts
   .exact → exact
+  .picked → picked
   .x → min#0:x1 | min#1:right
   =at → min#1:x
   =entry → p
@@ -7752,6 +7754,7 @@ ui/desk/chart/stage.ts
   =first → max·0 ×2
   =from → max·0 ×2 | price ×2 | max#0:PAD | to | value
   =gutter → max·131 | max#1:min·172
+  =here → left
   =hi → max#0:hi ×5 | max#1:p ×2 | max·0 | quote.high24h
   =hot → drag.mark
   =i → round#0:place
