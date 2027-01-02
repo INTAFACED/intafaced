@@ -124,7 +124,8 @@ it('a refund that the wallet has sent is on its way, also while our service hasn
   expect(button()?.textContent).toContain('Hold to send $2.50');
   // Once it is seen, it counts once.
   await says({ back: '2.5' });
-  expect(host.textContent).toContain('Refund on the way');
+  expect(host.textContent).toContain('$2.50 is in the guest’s wallet. For a few more minutes the network could still undo it.');
+  expect(host.textContent).not.toMatch(/on the way|Refunded/);
   expect(host.textContent).not.toContain('going back');
   close();
 });

@@ -206,6 +206,8 @@ struct Look {
     /// Sales that somebody is paying at this moment: `busy` until it is in a block, and `received` until it can't be taken back.
     on_way: BTreeMap<String, String>,
     refused_until: BTreeMap<String, i64>,
+    /// Cents of a sale that are signed to go back and that no block has yet.
+    back_agreed: BTreeMap<String, i64>,
     gaps: Vec<Gap>,
     /// Cents on their way back that could still come to nothing. They are in no day yet.
     going: i64,
@@ -215,6 +217,7 @@ impl Look {
         Now {
             on_way: self.on_way.get(id).map(String::as_str),
             refused_until: self.refused_until.get(id).copied(),
+            back_agreed: self.back_agreed.get(id).copied(),
             ..Now::default()
         }
     }
@@ -256,6 +259,7 @@ fn look(d: &Deps<'_>, shop: &str) -> Result<Look, Refusal> {
     let mut found = Look {
         on_way: BTreeMap::new(),
         refused_until: BTreeMap::new(),
+        back_agreed: BTreeMap::new(),
         gaps: Vec::new(),
         going: 0,
     };
@@ -269,6 +273,9 @@ fn look(d: &Deps<'_>, shop: &str) -> Result<Look, Refusal> {
         };
         found.gaps.extend(gaps);
         let unsure = one.backs.iter().filter(|b| !b.is_final);
+        if one.back_open > 0 {
+            found.back_agreed.insert(one.id.clone(), one.back_open);
+        }
         found.going += one.back_open + unsure.filter_map(|b| b.minor).sum::<i64>();
         if matches!(one.state.as_str(), "busy" | "received") {
             found.on_way.insert(one.id, one.state);

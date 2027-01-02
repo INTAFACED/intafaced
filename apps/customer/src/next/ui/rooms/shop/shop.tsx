@@ -133,8 +133,11 @@ function Mine({
         // A shift that ended says so until they choose, and nobody takes the shop's money into a wallet of their own by mistake.
         if (day?.me || day?.shop) before?.set(day.me ? 'works' : 'own');
         const one = day?.sales.find((each) => each.id === id);
-        // Whoever waits for the owner's answer, or for a payment, hears of it at once.
-        wait(splits || (!!id && ((!one?.arrivedMs && !one?.closed) || !!day?.asks?.some((ask) => ask.sale === id && !ask.no))));
+        // Whoever waits for the owner's answer, for a payment or for a refund to arrive, hears of it at once.
+        wait(
+          splits ||
+            (!!id && ((!one?.arrivedMs && !one?.closed) || !!one?.backAgreed || !!day?.asks?.some((ask) => ask.sale === id && !ask.no))),
+        );
         pay(!!day?.sales.some((each) => each.paying && !each.arrivedMs && !each.closed && (splits || each.id === id)));
         return { day, at };
       }, [engine, before]),
@@ -569,20 +572,21 @@ function Sale({
   ) : null;
   // Dollars go back from the owner's own wallet, which signs on the sale's own page. Cash goes back out of the drawer.
   const signs = usd && !sale.cash ? (asked = '') => to(`sale/${code}${asked}`) : null,
-    asksFor = !engine ? (
-      <AskOwner engine={kept} sale={sale} ask={ask} again={again} />
-    ) : ask && !ask.no ? (
-      <Asked engine={engine} sale={sale} ask={ask} again={again} signs={signs && (() => signs(`/${ask.minor}`))} />
-    ) : null;
+    /** Null: the owner isn't asked for anything. While they are, this is the only way to give back, so nobody takes the whole sale for what was asked. */
+    asked =
+      engine && ask && !ask.no ? (
+        <Asked key={ask.id} engine={engine} sale={sale} ask={ask} again={again} signs={signs && (() => signs(`/${ask.minor}`))} />
+      ) : null,
+    asks = engine ? null : <AskOwner engine={kept} sale={sale} ask={ask} again={again} />;
   if (sale.cash)
     return (
       <>
         <CashReceipt sale={sale} engine={kept} />
         <WentBack sale={sale} />
-        {engine ? asksFor : null}
+        {asked}
         {next}
         {takeAlong}
-        {sale.cash.waits || sale.cash.why ? null : engine ? <GiveBack engine={engine} sale={sale} again={again} /> : asksFor}
+        {sale.cash.waits || sale.cash.why || asked ? null : engine ? <GiveBack engine={engine} sale={sale} again={again} /> : asks}
       </>
     );
   const cashOnly = sale.cashBack ? <p>{say('Refunds for this sale: cash only.')}</p> : null;
@@ -640,14 +644,14 @@ function Sale({
                   })}
             </p>
           ) : null}
-          {engine ? asksFor : null}
+          {asked}
           {next}
           {takeAlong}
           {isReversed || (!arrivedMs && !signs) ? null : cashOnly ? (
             cashOnly
           ) : !engine ? (
-            asksFor
-          ) : signs ? (
+            asks
+          ) : asked ? null : signs ? (
             // Also while the network could still undo the sale: signed there, it leaves once the sale is final.
             <button type="button" className="till-back" onClick={() => signs()}>
               {say('Give money back')}
@@ -725,7 +729,9 @@ function stateOf(sale: ShopSale, { say, show, usd }: ShopMoney): string {
     going = goingOf(sale);
   if (cash?.why) return say('cash, not in the book');
   if (cash?.waits) return say('cash, kept on this phone');
-  if (going !== '0') return say('{amount} going back', { amount: show(going) });
+  if (sale.backAgreed) return say('{amount} going back', { amount: show(sale.backAgreed) });
+  if (going !== '0')
+    return usd ? say('{amount} in the guest’s wallet', { amount: show(going) }) : say('{amount} going back', { amount: show(going) });
   if (refunded !== '0')
     return cash ? say('{amount} given back in cash', { amount: show(refunded) }) : say('{amount} given back', { amount: show(refunded) });
   if (cash) return say('cash');
@@ -801,7 +807,10 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
               <span>
                 <b>{one.what || (one.split ? say('Part of {amount}', { amount: show(one.split.minor) }) : say('Sale'))}</b>
                 <small>
-                  {[stateOf(one, m), day.asks?.some((ask) => ask.sale === one.id && !ask.no) ? say('refund asked for') : null]
+                  {[
+                    stateOf(one, m),
+                    day.asks?.some((ask) => ask.sale === one.id && !ask.no && !ask.agreed) ? say('refund asked for') : null,
+                  ]
                     .filter(Boolean)
                     .join(' · ')}
                   {one.by && !day.me ? (
