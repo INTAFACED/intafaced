@@ -1,7 +1,9 @@
 /** What is drawn already: the bar over the one that is picked, and the list of all of them. */
+import { useLayoutEffect, useRef } from 'react';
 import { keys } from '../../../base/keys';
 import { Icon, Tool } from '../core';
 import { plotInk } from '../look/chart';
+import { isAnchor, MOST_BANDS } from './anchors';
 import { drawingKey, Glyph, useSlot } from './Chart';
 import type { ForAll } from './draw-asked';
 import { kindOf, toolOf, type Drawing, type Shape } from './drawings';
@@ -61,11 +63,18 @@ export function Picked({
   asks?: ((el: Element, d: Drawing) => void) | undefined;
 }) {
   const id = useSlot(stage.picked),
-    d = drawings.find((x) => x.id === id);
+    d = drawings.find((x) => x.id === id),
+    bar = useRef<HTMLDivElement>(null);
+  // Below the names of the chart: a VWAP says its value there, and that is what somebody reads while they set it up.
+  useLayoutEffect(() => {
+    const names = bar.current?.parentElement?.querySelector<HTMLElement>('.legend:not(.lane)');
+    if (bar.current && d) bar.current.style.top = isAnchor(d) && names ? names.offsetTop + names.offsetHeight + 4 + 'px' : '';
+  });
   if (!d) return null;
   const now = restyled(d);
   return (
     <div
+      ref={bar}
       className="picked"
       role="toolbar"
       aria-label="Drawing"
@@ -80,7 +89,7 @@ export function Picked({
             type="button"
             key={i}
             aria-label={i}
-            className={(d.ink ?? 'pale') === i ? 'on' : ''}
+            className={(d.ink ?? (isAnchor(d) ? 'lilac' : 'pale')) === i ? 'on' : ''}
             style={{ color: plotInk[i] }}
             onClick={() => stage.alter(d.id, { ink: i })}
           />
@@ -101,7 +110,7 @@ export function Picked({
         </>
       )}
       {['text', 'level', 'hray', 'vertical'].includes(kindOf(d)) && <Tool name="edit" size={12} label="Words" click={() => write(d)} />}
-      {asks && ['line', 'ray', 'extended', 'hray', 'channel'].includes(kindOf(d)) && (
+      {asks && ['line', 'ray', 'extended', 'hray', 'channel', 'vwap'].includes(kindOf(d)) && (
         <button
           type="button"
           className="tool"
@@ -112,7 +121,17 @@ export function Picked({
           <Icon name="clock" size={12} />
         </button>
       )}
-      <Press d={GLYPHS.copy} label="Copy" click={() => stage.copy(d.id)} />
+      {isAnchor(d) ? (
+        <button
+          type="button"
+          title="Standard deviation bands"
+          onClick={() => stage.alter(d.id, { bands: ((d.bands ?? 0) + 1) % (MOST_BANDS + 1) })}
+        >
+          {d.bands ? `±${d.bands}σ` : 'Bands'}
+        </button>
+      ) : (
+        <Press d={GLYPHS.copy} label="Copy" click={() => stage.copy(d.id)} />
+      )}
       <Press
         d={GLYPHS.shown}
         label="Hide"
@@ -150,7 +169,7 @@ function stands(d: Drawing, stage: Stage): string {
   const kind = kindOf(d),
     [a, b] = d.at;
   if (!a) return '';
-  if (kind === 'vertical' || kind === 'dates' || kind === 'profile') return fullTime(a.t, false, Date.now());
+  if (kind === 'vertical' || kind === 'dates' || kind === 'profile' || kind === 'vwap') return fullTime(a.t, false, Date.now());
   return toolOf(kind)?.spots === 1 || !b ? stage.words(a.p) : `${stage.words(a.p)} → ${stage.words(b.p)}`;
 }
 /** Everything drawn on this market, the newest first. */

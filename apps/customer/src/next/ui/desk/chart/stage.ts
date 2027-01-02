@@ -24,12 +24,14 @@ import {
   grips,
   kindOf,
   moved,
+  movesBy,
   newId,
   onPaper,
   planned,
   spotsOf,
   stepFrom,
 } from './drawings.ts';
+import { Anchors, isAnchor, lineAt, type Ran } from './anchors.ts';
 import { Feed } from './feed.ts';
 import { type Drawn, Slot, rest, wake } from './loop.ts';
 import type { Wait, WaitLook } from '../../../plug/waits.ts';
@@ -236,6 +238,7 @@ export class Stage implements Drawn {
   };
   private vmax = 1;
   private readonly fine: FineCandles;
+  private readonly anchors: Anchors;
   private profiles = new Map<string, { key: string; is: Profile | null }>();
   private profileLate = 0;
 
@@ -289,7 +292,7 @@ export class Stage implements Drawn {
 
   drawings: readonly Drawing[] = [];
   /** Those that aren't hidden. */
-  private visible: readonly Drawing[] = [];
+  protected visible: readonly Drawing[] = [];
   protected tool: Shape | null = null;
   protected making: Drawing | null = null;
   protected pencil: { grip: Grip; from: Spot; first: Drawing; now: Drawing } | null = null;
@@ -306,6 +309,7 @@ export class Stage implements Drawn {
     this.setup = setup;
     this.ears = ears;
     this.fine = new FineCandles(plug, market.id, () => this.lay('back'));
+    this.anchors = new Anchors(plug, market.id, () => this.lay('back'));
     this.attach();
     void document.fonts?.ready.then(() => {
       if (!this.attached) {
@@ -446,6 +450,7 @@ export class Stage implements Drawn {
     for (const f of this.others.values()) f.end();
     this.others.clear();
     this.fine.end();
+    this.anchors.end();
     window.clearTimeout(this.profileLate);
     this.profileLate = 0;
     this.wallsEnd?.();
@@ -627,7 +632,7 @@ export class Stage implements Drawn {
       this.lengthBefore = list.length;
       this.firstBefore = first;
     }
-    if (this.setup.studies.length && !this.workLate)
+    if ((this.setup.studies.length || this.drawings.some(isAnchor)) && !this.workLate)
       this.workLate = window.setTimeout(() => {
         this.workLate = 0;
         this.worked.clear();
@@ -923,7 +928,8 @@ export class Stage implements Drawn {
         }
         if (this.range) this.ruler = new Ruler(this.setup.scale, this.range, this.top, this.bottom);
       }
-      if (from < 40 + reachOf(this.setup) && this.state.read().is !== 'loading') void this.feed.older();
+      if ((from < 40 + reachOf(this.setup) || this.anchors.wants(this.drawings, this.here)) && this.state.read().is !== 'loading')
+        void this.feed.older();
     }
     // The last candle walks to its new price instead of jumping there.
     const target = this.lastPrice();
@@ -1738,11 +1744,36 @@ export class Stage implements Drawn {
       y: this.yAt,
       edge: this.edge,
       profile: ({ id, at: [a, b] }: Drawing) => (a && b ? this.profile(id, Math.min(a.t, b.t), Math.max(a.t, b.t)) : null),
+      vwap: (d: Drawing) => {
+        const run = this.vwapOf(d);
+        return typeof run === 'string' ? null : run;
+      },
+      at: (place: number) => this.xOf(place),
+      place: (x: number) => this.placeOfX(x),
       left: 0,
       right: this.X,
       top: 0,
       bottom: this.bottom + 8,
     };
+  }
+
+  private get here() {
+    return { list: this.feed.list, iv: this.setup.iv, whole: this.feed.whole, until: this.ghost?.until ?? Number.POSITIVE_INFINITY };
+  }
+  /** The average price since the candle it stands on, as far as candles may be seen. */
+  vwapOf(d: Drawing): Ran {
+    return this.anchors.of(d, this.here);
+  }
+  /** When a candle began, as the pointer says it. */
+  whenOf = (t: Time): string => fullTime(t, lasts(this.setup.iv) >= DAY, this.plug.replayAt ?? Date.now());
+  /** The price of a line that is worked out, where somebody points at it. Null: none runs there. */
+  lineNear(x: number, y: number, near = 6): Dec | null {
+    if (x > this.X || y > this.bottom + 8) return null;
+    for (const d of this.drawings.toReversed()) {
+      const v = isAnchor(d) ? lineAt(d, this.paper(), x, y, near) : null;
+      if (v !== null) return this.exact(v);
+    }
+    return null;
   }
 
   // ---------------------------------------------------------------- the live sheet
@@ -2528,7 +2559,8 @@ export class Stage implements Drawn {
       const p = this.spot(e),
         at = pointOf(e),
         mark = this.markAt(p.x, p.y);
-      if (p.y < this.bottom + 8) this.ears.menu(at.x, at.y, mark?.value ?? this.priceAt(p.y), mark, this.drawingAt(p.x, p.y)?.d ?? null);
+      if (p.y < this.bottom + 8)
+        this.ears.menu(at.x, at.y, mark?.value ?? this.lineNear(p.x, p.y) ?? this.priceAt(p.y), mark, this.drawingAt(p.x, p.y)?.d ?? null);
     });
     return () => off.forEach((f) => f());
   }
@@ -2591,9 +2623,20 @@ export class Stage implements Drawn {
       last = list.at(-1);
     return i >= list.length && last ? closes(last.t, this.setup.iv) : (list[i]?.t ?? Math.round(timeAt(list, i, this.setup.iv)));
   }
+  /** The candle there, or the nearest where nothing was traded or nothing is shown yet. */
+  private candleAt(x: number): Spot {
+    const list = this.feed.list,
+      at = Math.max(0, Math.min(list.length - 1, Math.round(this.placeOfX(x)))),
+      solid = (i: number): boolean => !!list[i] && !isHole(list[i]) && !this.hidden(list[i]);
+    let by = 0;
+    while (by < list.length && !solid(at - by) && !solid(at + by)) by++;
+    const c = list[solid(at - by) ? at - by : at + by] ?? list[at];
+    return c && !isHole(c) ? { t: c.t, p: Number(this.exact((c.h + c.l + c.c) / 3)) } : { t: this.timeOf(x), p: Number(this.exact(1)) };
+  }
   /** A drawing's end jumps to the high, low, open or close it is almost on. */
   protected hit(x: number, y: number, magnet = true, shape: Shape | undefined = this.making?.shape ?? this.tool ?? undefined): Spot {
     if (shape === 'profile') return { t: this.border(x), p: Number(this.priceAt(y)) };
+    if (shape === 'vwap') return this.candleAt(x);
     const place = this.placeOfX(x),
       i = Math.round(place),
       b = this.feed.list[i],
@@ -2692,8 +2735,8 @@ export class Stage implements Drawn {
     const d = this.drawingAt(p.x, p.y);
     this.picked.set(d?.d.id ?? null);
     this.lay('back');
-    if (d && !d.d.locked) {
-      this.pencil = { grip: d.grip, from: this.hit(p.x, p.y, false, d.d.shape), first: d.d, now: d.d };
+    if (d && movesBy(d.d, d.grip)) {
+      this.pencil = { grip: d.grip, from: this.hit(p.x, p.y, false, kindOf(d.d)), first: d.d, now: d.d };
       this.hold = { ...plain, what: 'pencil' };
       this.lay('back');
       return;
@@ -2767,8 +2810,8 @@ export class Stage implements Drawn {
     if (h.what === 'pencil' && this.pencil) {
       const { grip, first } = this.pencil,
         at =
-          grip === 'body' || first.shape === 'profile'
-            ? this.hit(p.x, p.y, false, first.shape)
+          grip === 'body' || first.shape === 'profile' || isAnchor(first)
+            ? this.hit(p.x, p.y, false, kindOf(first))
             : this.aimed(e, p, spotsOf(kindOf(first)) === 2 ? first.at[grip ? 0 : 1] : undefined);
       this.pencil.now = moved(this.pencil.first, this.pencil.grip, this.pencil.from, at, (v) => Number(this.exact(v)));
       this.lay('back');
@@ -3000,7 +3043,9 @@ export class Stage implements Drawn {
           : 'pointer'
         : d
           ? d.grip === 'body'
-            ? 'move'
+            ? movesBy(d.d, d.grip)
+              ? 'move'
+              : 'pointer'
             : 'grab'
           : p.x > this.X
             ? 'ns-resize'
@@ -3169,6 +3214,22 @@ export class Stage implements Drawn {
     this.picked.set(null);
     this.keep((all) => all.filter((d) => !seen.has(d.id)));
   }
+  /** Picked from beside the chart, or let go. */
+  choose(id: string | null): void {
+    this.picked.set(id);
+    this.lay('back');
+  }
+  /** The candle under this place of the window. Nothing where there is none, or where it may not be seen yet. */
+  under(x: number): Spot | null {
+    const here = x - boxOf(this.host).left,
+      at = this.candleAt(here);
+    return Math.abs(this.xAt(at.t) - here) <= Math.max(this.bar, 6) ? at : null;
+  }
+  /** A VWAP from this candle on. */
+  since(at: Spot): void {
+    const id = newId();
+    this.keep((all) => [...all, begun(id, 'vwap', [at])], id);
+  }
   /** A level at an exact price. */
   level(price: Dec): void {
     const id = newId();
@@ -3178,11 +3239,11 @@ export class Stage implements Drawn {
   shows(): [number, number] {
     return [this.range?.lo ?? 0, this.range?.hi ?? 1];
   }
-  /** Its name, or null: it isn't on this market. */
+  /** Its name, or null: it isn’t on this market, or it is a VWAP, whose copy would lie exactly on it. */
   copy(id: string): string | null {
     const d = this.drawings.find((x) => x.id === id),
       r = this.range;
-    if (!d || !r) return null;
+    if (!d || !r || isAnchor(d)) return null;
     const again = {
       ...d,
       id: newId(),

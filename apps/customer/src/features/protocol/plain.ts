@@ -8,6 +8,7 @@ export {
   freshKey,
   joinLiveSession,
   keyFor,
+  signerHere,
   signWithSessionKey,
   unheldKey,
   type SessionView,
@@ -42,4 +43,10 @@ export { exactUnits } from './tokens/format';
 export { networkLabel } from './blockers';
 export { createEmbeddedWalletApi, lateDoor } from './embedded-wallet/embedded-wallet-api';
 export { walletMaker, type WalletMade } from './embedded-wallet/make-wallet';
-export { embeddedWalletClient, type ClientFailure, type NodeRead, type TicketFor } from './embedded-wallet/provider-client';
+export {
+  embeddedWalletClient,
+  walletSignerHere,
+  type ClientFailure,
+  type NodeRead,
+  type TicketFor,
+} from './embedded-wallet/provider-client';

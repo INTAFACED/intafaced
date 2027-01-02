@@ -46,6 +46,8 @@ import { FrameContext, useFrame, useHands, type BoxProps, type Part } from '../p
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
+import { isAnchor, valuesAt } from './anchors';
+import { shapeInk } from './shapes';
 import { NONE, type Drawing, type Shape } from './drawings';
 import { Draw, toolKey, useDrawAsked } from './Draw';
 import { Picked } from './Drawn';
@@ -436,7 +438,7 @@ function View({
             MA 20
           </button>
         )}
-        <Indicators small={w < 420} chosen={chosen} set={set} m={m} />
+        <Indicators small={w < 420} chosen={chosen} set={set} m={m} since={() => hold('vwap')} />
         <Draw tool={tool} hold={hold} w={w} stage={stage} drawings={drawings} />
         <i className="grow" />
         {w >= 440 && <Replays m={m} play={play} />}
@@ -487,7 +489,7 @@ function View({
           <>
             <Said stage={stage} />
             <Reading stage={stage} m={m} w={w} />
-            <Legends stage={stage} chosen={chosen} set={set} m={m} asks={asksAlert} />
+            <Legends stage={stage} chosen={chosen} set={set} m={m} asks={asksAlert} drawings={drawings} />
             <Keys stage={stage} plug={plug} market={m.id} />
             <ToNow stage={stage} />
             {!menu && <Beside stage={stage} m={m} />}
@@ -495,7 +497,14 @@ function View({
               stage={stage}
               drawings={drawings}
               write={write}
-              asks={asksAlert && ((el, line) => asksAlert(el, { line, log: setup.scale === 'log' }))}
+              asks={
+                asksAlert &&
+                ((el, line) =>
+                  asksAlert(
+                    el,
+                    isAnchor(line) ? { study: { key: line.id, id: 'avwap', p: [line.at[0]!.t, 1] } } : { line, log: setup.scale === 'log' },
+                  ))
+              }
             />
             {asked && <AskAlert {...asked} m={m} close={() => askAlert(null)} />}
             <Normal stage={stage} m={m} />
@@ -591,8 +600,9 @@ export const Menus = {
     AtPrice.near();
     Cards.near();
   },
+  prefetch: (): Promise<unknown> => AtPrice.prefetch(),
 };
-function Indicators({ small, ...rest }: Pick<ListProps, 'chosen' | 'set' | 'm'> & { small: boolean }) {
+function Indicators({ small, ...rest }: Pick<ListProps, 'chosen' | 'set' | 'm' | 'since'> & { small: boolean }) {
   const [find, type] = useState(''),
     [lit, light] = useState(0);
   return (
@@ -713,8 +723,10 @@ function Legends({
   set,
   m,
   asks,
+  drawings,
 }: {
   stage: Stage;
+  drawings: readonly Drawing[];
   chosen: ChartChoice;
   set: (p: Partial<ChartChoice>) => void;
   m: Market;
@@ -840,12 +852,45 @@ function Legends({
           .map((u) => (
             <div key={u.key}>{row(u)}</div>
           ))}
+        {drawings
+          .filter((d) => isAnchor(d) && !d.hidden)
+          .map((d) => (
+            <div key={d.id}>
+              <Since stage={stage} d={d} place={r.place} />
+            </div>
+          ))}
       </div>
       {lanes.map((l) => (
         <div className="legend lane" key={l.used.key} style={{ top: l.top + 5 }}>
           {row(chosen.studies.find((u) => u.key === l.used.key) ?? l.used)}
         </div>
       ))}
+    </>
+  );
+}
+/** A VWAP from a candle, said also where its start lies far off the screen. A press picks it. */
+function Since({ stage, d, place }: { stage: Stage; d: Drawing; place: number }) {
+  const picked = useSlot(stage.picked) === d.id,
+    run = stage.vwapOf(d),
+    values = typeof run === 'string' ? [] : valuesAt(d, run, place).filter((v) => v === v);
+  return (
+    <>
+      <button type="button" aria-pressed={picked} onClick={() => stage.choose(picked ? null : d.id)}>
+        VWAP {stage.whenOf(d.at[0]!.t)}{' '}
+        {typeof run === 'string' ? (
+          <span>{run === 'coming' ? 'Loading candles…' : `No ${label(stage.interval)} candles that far back`}</span>
+        ) : (
+          <>
+            {values.map((v, i) => (
+              <span key={i} style={{ color: shapeInk(d), marginInlineEnd: 7 }}>
+                {stage.words(v)}
+              </span>
+            ))}
+            {run.before && <span>first {run.before} candles</span>}
+          </>
+        )}
+      </button>
+      <Tool name="close" size={10} label="Remove the VWAP" click={() => stage.drop(d.id)} />
     </>
   );
 }

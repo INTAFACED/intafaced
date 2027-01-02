@@ -299,7 +299,11 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         <There a={a} market={future} spot={spot} />
         <div className="spans">
           {pen && (draws || pen.one || pen.writing) ? (
-            <DrawRow pen={pen} done={() => draw(false)} />
+            <DrawRow
+              pen={pen}
+              done={() => draw(false)}
+              tell={(since) => go({ k: 'alert', id: a.id, market: a.main, since, step: choice.step ?? choice.last })}
+            />
           ) : (
             <Lengths choice={choice} set={(next) => setChoice(plug, next)} />
           )}

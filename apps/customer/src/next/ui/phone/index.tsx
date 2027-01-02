@@ -19,6 +19,9 @@ import { manual } from '../../base/manual.ts';
 import { askMoney } from '../../base/ask-ahead.ts';
 import { phoneAround } from '../../base/phone-around.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
+import { bringWayOut } from '../../base/way-out.ts';
+import { timedHere } from '../columns/spread.tsx';
+import { ProForm } from './pro-way.ts';
 import { useShutBehind } from '../../base/shut.ts';
 import { recordedAt, recordedOnPhone } from '../../base/recorded.ts';
 import { isOwn } from '../../places.ts';
@@ -46,7 +49,7 @@ import { Pin } from './pin.tsx';
 import { Pool } from './pool.tsx';
 import type { Sheet, SheetProps } from './sheet.tsx';
 import { depthOf, rest } from './slide.ts';
-import { askStudy, readChoice } from './study-way.ts';
+import { askStudy, readChoice, Study } from './study-way.ts';
 import { TenRoom, type TenPart } from './ten/way.ts';
 import { byFinger, light, pressed, staysLit } from './touch.ts';
 import type { FollowPhoneProps } from '../follow/phone.tsx';
@@ -78,6 +81,8 @@ const Tuner = later<{ shut(): void }>(
   () => import('../glass/tuner.tsx').then((m) => m.Tuner),
   (p) => p.shut,
 );
+/** The sheet holds every form, review and receipt of a trade here. Two more lead to one: the denser form and the large chart (`base/way-out.ts`). */
+const WAY_OUT = [Sheets.prefetch, ProForm.prefetch, Study.prefetch, timedHere];
 /** `ten`: the recorded trade somebody took over. */
 type PhoneRoom = Room | 'replay' | 'ten' | 'lab' | 'follow' | 'more';
 const LATER = {
@@ -548,6 +553,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   useEffect(() => {
     cameAt.current = performance.now();
   }, [room]);
+  useEffect(() => bringWayOut(WAY_OUT), []);
   // The sheet and the rooms beside this one are made ready before anybody presses, as on the desktop. A hidden room asks for nothing and hears of nothing.
   useEffect(() => {
     if (bare(room) || under) return;
