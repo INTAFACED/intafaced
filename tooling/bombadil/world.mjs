@@ -134,6 +134,16 @@ export async function world({
     builderFee: null,
   });
 
+  /** What somebody owns at the exchange besides dollars, each with what one costs there now. */
+  async function coinsOf(balances) {
+    const own = balances.filter((b) => b.asset !== 'USDC' && Number(b.total) > 0);
+    return Promise.all(
+      own.map(async ({ asset, total, free }) => {
+        const { bid, ask } = (await exchange('/best-prices', { symbol: `${asset}-USDC` })).value;
+        return { asset, total, free, at: (Number(bid) + Number(ask)) / 2 };
+      }),
+    );
+  }
   async function clean(one) {
     for (let go = 0; go <= 3; go++) {
       const orders = await ofAccount('/open-orders', one);
@@ -154,6 +164,12 @@ export async function world({
           one,
         );
       }
+    }
+    // Coins bought in the last game are sold: kept, they would stand in every game after it. Less than the exchange takes stays, and is counted.
+    for (const { asset, free, at } of await coinsOf(await ofAccount('/balances', one))) {
+      const size = (Math.floor(Number(free) * 1000 + 1e-6) / 1000).toFixed(3);
+      if (Number(size) * at < 12) continue;
+      await direct(market(`${asset}-USDC`, 'sell', size, at, false, `world:${Date.now()}:coins:${asset}`), one);
     }
   }
 
@@ -205,6 +221,8 @@ export async function world({
       );
     // The second one at this browser has a trade of their own and nothing else.
     if (one === persons[1]) return trade('ETH', 'sell', '0.5', '0.5', 1.06);
+    // Coins they own, which belong to what the account is worth and stand behind no trade.
+    await direct(market('ETH-USDC', 'buy', '0.2', PRICES.ETH, false, key('coins')), one);
     await trade('BTC', 'buy', '0.02', '0.02', 0.96);
     await trade('SOL', 'sell', '8', '4', 1.05);
     await waits('ETH', 'buy', '0.3', 0.97);
@@ -414,6 +432,7 @@ export async function world({
       })),
       free: dollars?.free ?? null,
       total: dollars?.total ?? null,
+      coins: (await coinsOf(balances)).reduce((sum, c) => sum + Number(c.total) * c.at, 0),
       wallet: own && { ...own, ...way },
       prices: now.prices,
     };

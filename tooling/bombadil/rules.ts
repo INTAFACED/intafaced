@@ -129,7 +129,7 @@ const look = extract((state) => {
   const between = (one, least, most, off) => Number(one) >= least - off && Number(one) <= most + off;
   const whole = !truth?.wallet
     ? 0
-    : Number(truth.total) + profit + lying + Number(truth.wallet.way) + Number(truth.wallet.eth) * truth.prices.ETH;
+    : Number(truth.total) + truth.coins + profit + lying + Number(truth.wallet.way) + Number(truth.wallet.eth) * truth.prices.ETH;
   const all =
     !hidden && everything !== null && truth?.wallet
       ? between(everything, whole - Number(truth.wallet.paying), whole, 1 + whole * 0.0005)
@@ -186,8 +186,8 @@ const look = extract((state) => {
       !hidden && free !== null && truth?.free
         ? Number(free) >= Number(truth.free) * 0.998 - 1 && Number(free) <= Number(truth.free) * 1.002 + 1 + worthOf(truth.positions) / 10
         : null,
-    // What the account is worth, with what the open trades would make now.
-    worth: !hidden && equity !== null && truth?.total ? near(equity, Number(truth.total) + profit, 0.002) : null,
+    // What the account is worth, with what the open trades would make now and the coins that lie there.
+    worth: !hidden && equity !== null && truth?.total ? near(equity, Number(truth.total) + truth.coins + profit, 0.002) : null,
     // What was sent and isn't in a block yet lies in the wallet by the chain, and may be off it already on the page.
     wallet:
       !hidden && walletDollars !== null && truth?.wallet
