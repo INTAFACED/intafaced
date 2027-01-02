@@ -1,3 +1,3 @@
-await page.getByRole('button',{name:/What your wins can pay for/}).first().click().catch(()=>{}); await page.waitForTimeout(6000);
-await t.snap('141-pay-yourself');
-return { url: page.url(), press: (await kit.pressable(page)).split('Open the desk"')[1]?.slice(0,900) };
+await page.keyboard.press('Escape'); await page.waitForTimeout(90000);
+const b = await kit.venueBook(t.user);
+return { line: kit.bookLine(b), pos: b.positions.map(p=>[p.symbol,p.side,p.size,p.unrealisedPnl??p.unrealizedPnl??p.pnl,p.entryPrice,p.markPrice]) };
