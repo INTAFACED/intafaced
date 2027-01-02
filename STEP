@@ -1,11 +1,5 @@
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('tab',{name:'People'}).click(); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:'Pay by name'}).click().catch(()=>{}); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:'Let others find me'}).first().click(); await page.waitForTimeout(5000);
-await t.snap('110-findable');
-const mine = (await page.locator('body').innerText()).match(/@trader_[0-9a-f]+/g)?.slice(0,3);
 const b = globalThis.buyer, q = b.page;
-await q.goto(new URL('/money', q.url()).href); await q.waitForTimeout(8000);
-await q.getByRole('tab',{name:'People'}).click(); await q.waitForTimeout(1000);
-await b.snap('111-buyer-people');
-return { mine, buyerPress: (await kit.pressable(q)).split('tab "Add money"')[1]?.slice(0,700) };
+await q.getByRole('textbox',{name:'To'}).fill('@trader_91dad59af599'); await q.waitForTimeout(3000);
+await q.getByRole('textbox',{name:/They get/}).fill('3'); await q.waitForTimeout(3000);
+await b.snap('112-buyer-pay-typed');
+return { press: (await kit.pressable(q)).split('tab "Add money"')[1]?.slice(0,700), panel: (await q.locator('body').innerText()).split('Add money').pop().slice(0,500) };
