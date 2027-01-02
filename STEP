@@ -1,6 +1,5 @@
-const len=await page.locator('input[type=password]:visible').first().inputValue().then(v=>v.length);
-const b=page.getByRole('button',{name:'Hold to freeze'});
-const box=await b.boundingBox(); await page.mouse.move(box.x+box.width/2,box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(8000);
-await t.snap('l58-frozen');
-return {len, url:page.url().replace(/[A-Za-z0-9_-]{16,}/g,'…'), text:(await page.locator('body').innerText()).slice(0,2600)};
+await page.getByRole('button',{name:'Sign in again'}).or(page.getByRole('link',{name:'Sign in again'})).click(); await page.waitForTimeout(4000);
+await page.locator('input[type=email]:visible, input[autocomplete=username]:visible, input[name=email]:visible').first().fill(t.who.email);
+await page.locator('input[type=password]:visible').first().fill(t.who.password);
+await page.getByRole('button',{name:/^(Sign in|Continue|Log in)$/}).last().click(); await page.waitForTimeout(8000);
+return {url:page.url().replace(/[A-Za-z0-9_-]{16,}/g,'…'), inputs: await page.locator('input:visible').evaluateAll(e=>e.map(i=>i.labels?.[0]?.innerText||i.type))};
