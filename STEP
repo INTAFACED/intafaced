@@ -1,6 +1,1 @@
-const m = await kit.another('phone','membro'); globalThis.mm = m; const p = m.page;
-await p.evaluate(()=>localStorage.setItem('if.speech','es')); await p.goto(groupUrl); await p.waitForTimeout(5000);
-const join = p.getByRole('button',{name:/^Unirme a/}); const invite = (await p.locator('body').innerText()).slice(0,300);
-await join.click(); await p.getByText('Operas en').first().waitFor({timeout:40000}); await p.waitForTimeout(6000);
-await p.setViewportSize({width:390,height:2100}); await p.waitForTimeout(1500); await m.snap('43-member-spanish');
-return [invite, await p.locator('body').innerText()];
+return kit.day('watch', { home, user: () => user, print });
