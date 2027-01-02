@@ -1,3 +1,0 @@
-globalThis.say = print; const p = mm.t.page;
-await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(5000);
-await p.getByText('Scan a shop’s code').first().click(); await kit.wait(4000); await mm.t.snap('scan'); await body(900);
