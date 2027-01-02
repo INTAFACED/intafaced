@@ -1,11 +1,12 @@
-await page.getByRole('button', { name: /^Open Pay/ }).click(); await t.settle();
-print(page.url());
-const all = (await kit.pressable(page)); print(all.slice(-1500));
-const shop = page.getByRole('button', { name: /QRIS|shop/i }); print(await shop.allInnerTexts());
-await t.snap('pay-room');
-await shop.first().click(); await t.settle(); print(page.url());
-await page.locator('.py-tries .py-hit').first().waitFor();
-await t.snap('scan');
-await page.locator('.py-tries .py-hit').first().click(); await kit.wait(3500);
+const partner = await kit.straight();
+print('wallet line:', await kit.squash(page.locator('.py-sums')), 'hold off:', await page.getByRole('button', { name: /^Hold to pay/ }).isDisabled());
+await globalThis.sql`INSERT INTO bank.partner_guests(user_id,guest,since_ms) SELECT id::text,'guest-known',1 FROM identity.users ON CONFLICT DO NOTHING`;
+for (let i = 0; i < 20 && (await page.getByRole('button', { name: /^Hold to pay/ }).isDisabled()); i++) await kit.wait(1000);
+await t.snap('before-the-hold');
 print(await kit.squash(page.locator('.py-till')));
-await t.snap('guest-unknown');
+const before = await partner.has(user);
+await page.getByRole('button', { name: /^Hold to pay/ }).click({ delay: 1800 });
+const seen = [];
+for (let i = 0; i < 90; i++) { const now = await kit.squash(page.locator('.py-till')).catch(() => ''); if (now !== seen.at(-1)) { seen.push(now); print(i * 400, now.slice(0, 500)); if (/Paying/.test(now) && !/Hold|Paying…/.test(now)) await t.snap('paying'); } if (/\bPaid\b/.test(now)) break; await kit.wait(400); }
+await t.snap('paid');
+print('left', String(before - (await partner.has(user))), await partner.orders());
