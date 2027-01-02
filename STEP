@@ -1,7 +1,4 @@
-const o = owner; await o.page.getByRole('button',{name:'Close the manual'}).click(); await o.page.waitForTimeout(1000);
-await o.page.getByRole('textbox',{name:'Who pays with it'}).or(o.page.getByPlaceholder('Who pays with it')).first().fill('Maya');
-await o.page.getByRole('textbox',{name:'Card name'}).or(o.page.getByPlaceholder('Card name')).first().fill('Maya card');
-await o.page.getByRole('textbox',{name:'Per day'}).or(o.page.getByPlaceholder('Per day')).first().fill('10');
-await o.page.getByRole('button',{name:'Continue'}).click(); await o.page.waitForTimeout(5000); await o.snap('36-card-continue');
-print((await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700));
+const o = owner; await o.page.getByRole('textbox',{name:'Per day'}).last().fill('10'); await o.page.waitForTimeout(1000);
+await o.page.getByRole('button',{name:'Continue'}).click(); await o.page.waitForTimeout(6000); await o.snap('36-card-continue');
+print((await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-800));
 print((await o.page.locator('button:visible, input:visible').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.placeholder||x.innerText||x.type||'').replace(/\s+/g,' ').slice(0,50)))).slice(-8));
