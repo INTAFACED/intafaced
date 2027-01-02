@@ -1,19 +1,10 @@
 const clean = s=>s.replace(/0x[0-9a-fA-F]{4,}[….]*[0-9a-fA-F]*/g,'0x…');
-await page.evaluate(async () => {
-  const k = await crypto.subtle.generateKey({name:'ECDH', namedCurve:'P-256'}, true, ['deriveBits']);
-  const b = (x) => btoa(String.fromCharCode(...new Uint8Array(x))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-  const p = b(await crypto.subtle.exportKey('raw', k.publicKey)), a = b(crypto.getRandomValues(new Uint8Array(16)));
-  let sub = null;
-  Object.defineProperty(Notification, 'permission', {configurable:true, get:()=> 'granted'});
-  Notification.requestPermission = async () => 'granted';
-  PushManager.prototype.subscribe = async function(o){ return sub = { endpoint:'https://fcm.googleapis.com/fcm/send/walk-stand-in', options:o, toJSON(){ return {endpoint:this.endpoint, keys:{p256dh:p, auth:a}}; }, unsubscribe: async()=> (sub=null, true) }; };
-  PushManager.prototype.getSubscription = async function(){ return sub; };
-});
-const close = page.getByRole('button',{name:'Close',exact:true}); if (await close.count()) await close.first().click().catch(()=>{});
-const set = page.getByRole('button',{name:/^Set 4 stop losses/});
-if (!(await set.count()) || !(await set.first().isEnabled())) { await page.keyboard.press('Escape'); await page.waitForTimeout(800); await page.getByRole('button',{name:/^Walk away/}).first().click(); await page.waitForTimeout(3000); }
-await page.getByRole('button',{name:/^Set 4 stop losses/}).first().click(); await page.waitForTimeout(10000);
+const n = kit.phone().filter(x=>x.kind==='notify.channel.verify').length;
+await page.getByRole('button', {name: 'Tell me on this computer'}).first().click();
+for (let i=0;i<30 && kit.phone().filter(x=>x.kind==='notify.channel.verify').length===n;i++) await page.waitForTimeout(500);
+const v = kit.phone().filter(x=>x.kind==='notify.channel.verify').at(-1);
+for (let i=0;i<3;i++){ await page.waitForTimeout(1500); await page.evaluate((body)=>navigator.serviceWorker.dispatchEvent(new MessageEvent('message',{data:{type:'intafaced:push-verify', body}})), v.body); }
+await page.waitForTimeout(8000);
 print(clean(await kit.squash(page.locator('body'))).match(/You can go.{0,300}/g));
-print(clean(await kit.pressable(page)).match(/button "(Tell me[^"]*|Try again)"/g));
-print(kit.bookLine(await kit.venueBook(user)));
-print(await t.snap('c3-cango'));
+print(kit.phone().map(x=>x.kind+' | '+x.title));
+print(await t.snap('c4-on'));
