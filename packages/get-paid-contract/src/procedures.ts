@@ -303,6 +303,25 @@ export const SALE_READ = defineProcedure({
   refusals: { ...WHO, ...NOT_FOUND },
   output: saleSchema,
 });
+/** They say what dollars were for that came to their wallet by themselves (`Sale.loose`). The same call again says the same. */
+export const BY_HAND_TAKE = defineProcedure({
+  ...base,
+  name: 'get_paid.sales.by_hand',
+  method: 'POST',
+  path: '/v1/sales/:code/by-hand',
+  params: byCode,
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, ...NOT_FOUND, ...OVER },
+  /** `stray`: for nothing that they sell here. Then it can go back like anything that came without a purchase. */
+  input: z
+    .object({ tx: z.string().regex(/^0x[0-9a-fA-F]{64}$/), log: z.number().int().nonnegative(), as: z.enum(['paid', 'stray']) })
+    .strict(),
+  output: z.object({ payment: idSchema }),
+  samples: [
+    { verdict: 'accept', input: { tx: `0x${'ab'.repeat(32)}`, log: 3, as: 'paid' } },
+    { verdict: 'refuse', input: { tx: '0xab', log: 3, as: 'paid' } },
+  ],
+});
 /** Every payment that came and every refund that went between two moments, in Unix seconds; the second one isn't in it any more. */
 export const BOOK_READ = defineProcedure({
   ...base,

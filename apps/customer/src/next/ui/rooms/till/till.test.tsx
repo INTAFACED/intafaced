@@ -63,6 +63,7 @@ function draw() {
         giveBack,
         sendBack: vi.fn(),
         cancelBack: vi.fn(),
+        byHand: vi.fn(),
         change,
       },
     };
@@ -390,6 +391,7 @@ it('shows what each way leaves, starts with the one that can pay, and pays with 
           giveBack: vi.fn(),
           sendBack: vi.fn(),
           cancelBack: vi.fn(),
+          byHand: vi.fn(),
           change: vi.fn(),
           buy,
           cards: { offer: async () => ({ id: 'k1', tail: '4821', ...card }), send },
@@ -617,6 +619,7 @@ it('keeps what somebody is about to pay on the page while the sale is read again
       giveBack: vi.fn(),
       sendBack: vi.fn(),
       cancelBack: vi.fn(),
+      byHand: vi.fn(),
       change: vi.fn(),
       buy: vi.fn(),
     },

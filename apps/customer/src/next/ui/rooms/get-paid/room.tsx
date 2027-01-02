@@ -563,18 +563,18 @@ function Needs({ morning: { needs, short, came, offers } }: { morning: Morning }
     <Box title="Action needed" className="gr-list">
       {needs.map((n) => {
         const pay = came.find((c) => c.id === n.payment),
-          offer = offers.find((o) => o.group !== null && o.group.id === n.group),
+          offer = offers.find((o) => (n.offer === undefined ? o.group !== null && o.group.id === n.group : o.id === n.offer)),
           press = pay ? () => to(`paid-${pay.code}.${pay.id}`) : offer ? () => to(`link-${offer.id}`) : null;
         return (
           <button
-            key={`${n.what} ${n.payment ?? n.group ?? ''}`}
+            key={`${n.what} ${n.payment ?? n.group ?? n.offer ?? ''}`}
             type="button"
             className="gr-row"
             disabled={press === null}
             onClick={() => press?.()}
           >
             <i className="rk-dot" aria-hidden>
-              <Sign of={n.what === 'twice' || n.what === 'stray' || n.what === 'back' ? 'in' : 'people'} />
+              <Sign of={n.what === 'twice' || n.what === 'stray' || n.what === 'back' || n.what === 'by_hand' ? 'in' : 'people'} />
             </i>
             <span>
               <b className="wraps">{n.words}</b>

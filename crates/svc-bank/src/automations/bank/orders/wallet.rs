@@ -150,6 +150,7 @@ fn write_down(
         ("signBefore", Json::str(Instant(now + SHOP_MS).iso())),
     ])
     .compact();
+    bank.fair_rate(d, field(preview, "perDollar")?, (debit - ours, minor))?;
     bank.set_aside(d, id, code, v("minor"))?;
     let written = in_tx(d.store(), |tx| {
         tx.execute(

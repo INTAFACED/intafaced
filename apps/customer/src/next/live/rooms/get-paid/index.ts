@@ -32,6 +32,7 @@ import {
   PRACTICE_CHAT,
   PRACTICE_DOLLARS,
   PRACTICE_PEOPLE,
+  BY_HAND_TAKE,
   SALE_READ,
   TRADING_HIDE,
   TRADING_SHOW,
@@ -526,6 +527,12 @@ export function createGetPaid(
       look();
       return done;
     });
+  const byHand: GetPaidPart['byHand'] = (code, { tx, log }, as) =>
+    act('Saving', async () => {
+      const done = await sure(BY_HAND_TAKE, { code }, { tx, log, as });
+      look(`sale:${code}`);
+      return done;
+    });
   /** One that nobody signed in time is over, and the next one of the same amount has the next number. On two devices it is the same one. */
   const backFor = async (user: string, { id: payment, left, backComing }: Came, amount: string) => {
     for (let again = 0; ; again++) {
@@ -734,6 +741,7 @@ export function createGetPaid(
     otherWallet: deps.choose,
     payInto,
     payIntoOurs,
+    byHand,
     giveBack,
     sendBack,
     cancelBack,

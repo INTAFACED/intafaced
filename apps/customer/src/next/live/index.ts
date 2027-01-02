@@ -85,6 +85,7 @@ import {
   type HeldBack,
   type NoticeMemory,
 } from './lines';
+import { bigDates } from './big-dates';
 import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
@@ -118,6 +119,7 @@ import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
 import { createRisk } from './risk';
+import { withDates } from './risk/dates-ahead';
 import { worstDaysOf } from './risk/worst-days';
 import { createComing } from './say/coming';
 import { seenNow, type SayDeps } from './say/seen-now';
@@ -607,6 +609,7 @@ const pay = payLater(
         sign,
         asksThem,
         brought: derive(broughtName),
+        connect: (address) => access.acting().connect(address),
         read,
         again: reloadVenueReads,
         moved: askWallet,
@@ -816,7 +819,13 @@ const settled: NonNullable<AlonePart['settled']> = {
   },
 };
 const also = createAlso({ fromWallet, pay, rooms: nextDoor });
-const [leaving, walkAway] = [withAlso(risk.leaving, also), withAlso(risk.walkAway, also)];
+const leaving = withAlso(risk.leaving, also),
+  walkAway = withDates(withAlso(risk.walkAway, also), {
+    dates: bigDates,
+    markets: market.markets,
+    positions: account.positions,
+    orders: account.orders,
+  });
 
 const FUEL_MS = 15_000;
 asksOrdersWallet({
@@ -1349,6 +1358,8 @@ const rooms = later(async () => {
     api: () => api.read(),
     userId,
     address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+    brought: derive(broughtName),
+    connect: (address) => access.acting().connect(address),
     running: nextDoor,
     sign,
     sends: walletSends,
@@ -1420,6 +1431,7 @@ const plug: Plug = {
   lately: market.lately,
   interestSince: market.interestSince,
   hourlyRsi: market.hourlyRsi,
+  dates: bigDates,
   account: money.ownAccount,
   worth: (range, of) => (of === 'everything' ? line(range) : then.worth(range, of)),
   change: then.change,

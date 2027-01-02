@@ -93,7 +93,8 @@ export async function createBack(
   }
   const { back, pay } = await mine(app.sql, who, asked.id);
   const open = back.signature === null && back.dead_at === null && back.outcome === null && back.seen === null;
-  if (open && back.from_wallet === me.wallet) await app.promises?.goesBack(back, pay);
+  // That a transfer was a sale only its seller says, so what goes back of it counts like any other payment out of this wallet.
+  if (open && back.from_wallet === me.wallet && pay.hand_tx === null) await app.promises?.goesBack(back, pay);
   return { back: await backOf(app, back, pay), toSign: open ? [{ id: back.id, typedData: app.network.payData(termsOf(back)) }] : [] };
 }
 

@@ -10,6 +10,7 @@ import type {
   Chat,
   Every,
   Group,
+  Loose,
   Member,
   Morning,
   MyTrading,
@@ -38,6 +39,7 @@ export type {
   Chat,
   Every,
   Group,
+  Loose,
   Member,
   Morning,
   MyTrading,
@@ -152,6 +154,8 @@ export interface GetPaidPart {
   payIntoOurs(): Promise<Done<PaidInto>>;
   /** Never more than `Came.left`. The same amount of what was left goes back once, on however many devices it is pressed. */
   giveBack(payment: Came, amount: Dec): Promise<Done<Back>>;
+  /** What dollars were for that came without a link (`Sale.loose`). Saying it again changes nothing. */
+  byHand(code: string, one: Loose, as: 'paid' | 'stray'): Promise<Done<{ readonly payment: string }>>;
   /** One that they signed and their own wallet hasn't sent yet (`Came.toSend`). However often it is pressed, it goes back once. */
   sendBack(payment: Came): Promise<Done<Back>>;
   /** Takes back one that waits for its sale to be final (`Came.waiting`). Nothing of it has left, and nothing will. */

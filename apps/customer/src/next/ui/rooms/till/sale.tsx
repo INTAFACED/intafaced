@@ -15,6 +15,7 @@ import { Hold } from '../../glass/hold.tsx';
 import { agreedSays, isAgain, MAY_BE_UNDONE, REFUSED, thereSays, undoneSays, waitsSays } from '../../../get-paid/words.ts';
 import { TestMoney } from '../test-money.tsx';
 import { asksSix, isLarge, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
+import { BackByHand, CameLoose } from '../loose.tsx';
 import { PaysTo, Six } from '../pays-to.tsx';
 import { ReceiptFile } from '../receipt-file.tsx';
 import { Letter, ReceiptNo, afterSays, useOne, useAsked } from '../family.tsx';
@@ -233,6 +234,7 @@ function Return({
           {part ? <p>{say('{amount} stays with you.', { amount: money(cash(sub(line.left, part))) })}</p> : null}
         </div>
       )}
+      {line.byHand ? <BackByHand /> : null}
       <div className="till-return">
         <Hold
           off={!!busy || asking || amount === null}
@@ -384,6 +386,7 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
         </button>
       ) : null}
       {unread && (line || gone) ? <Unread at={status.at} /> : null}
+      <CameLoose of={status.value} take={sales.byHand} />
       {others.map((c) => (
         <div key={c.id}>
           {c.final ? (
@@ -763,7 +766,11 @@ export function Buyer({ sales, code, plug, bring }: BuyerProps): JSX.Element {
           {asksSix(page, scannedWith(page.code)) && !line ? `${page.leader.wallet.slice(0, -6)}……` : page.leader.wallet}
         </p>
         <p>{say('{coin} on {network}', { coin: page.network.coin, network: page.network.name })}</p>
-        {line ? null : <p>{say('Pay on this page. Dollars that you send to this address yourself don’t count for this sale.')}</p>}
+        {line ? null : (
+          <p>
+            {say('Pay on this page. If you sent dollars to this address yourself, show the seller: they can match it. Don’t pay twice.')}
+          </p>
+        )}
       </details>
     </>
   );

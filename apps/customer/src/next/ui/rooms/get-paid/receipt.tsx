@@ -8,6 +8,7 @@ import type { Came } from '../../../plug/rooms/get-paid.ts';
 import { useKnown } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
 import { Sum } from '../family.tsx';
+import { BackByHand } from '../loose.tsx';
 import { ReceiptFile } from '../receipt-file.tsx';
 import { No, useGo, useHere } from './kit.tsx';
 import { isGone, keepSays, leavesSays, notSentSays, timeOf } from './says.ts';
@@ -199,6 +200,7 @@ function Refund({ came }: { came: Came }): JSX.Element {
           <span>$</span>
           <input value={text} inputMode="decimal" aria-label="Refund amount" onChange={(e) => type(e.target.value.trim())} />
         </label>
+        {came.byHand ? <BackByHand /> : null}
         <p className={valid || text === '' ? 'rk-note' : 'rk-warn'}>
           {!valid && text !== '' ? `You can refund up to ${sum(left)}.` : leavesSays(came, valid ? text : left)}
         </p>

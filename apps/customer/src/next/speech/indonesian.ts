@@ -100,8 +100,8 @@ export const SHARED = {
     'Refund {amount} belum selesai. Hari ini bisa ditutup setelah refund selesai.',
   'A refund isn’t finished yet, so this day stays open.': 'Ada refund yang belum selesai, jadi hari ini belum bisa ditutup.',
   'Nothing has come in since.': 'Belum ada pemasukan sejak itu.',
-  '{amount} was just paid. It counts once it’s confirmed.': '{amount} baru saja dibayar. Dihitung setelah terkonfirmasi.',
-  '{amount} was just paid and isn’t confirmed yet. If you close before it is, it goes into the next day.':
+  '{amount} received. It counts once it’s confirmed.': '{amount} baru saja dibayar. Dihitung setelah terkonfirmasi.',
+  '{amount} received and not confirmed yet. If you close before it is, it goes into the next day.':
     '{amount} baru saja dibayar dan belum terkonfirmasi. Kalau ditutup sekarang, jumlah ini masuk ke hari berikutnya.',
   'Closing…': 'Menutup…',
   'Close the day': 'Tutup hari ini',

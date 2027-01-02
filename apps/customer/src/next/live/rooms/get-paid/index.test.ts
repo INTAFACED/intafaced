@@ -436,13 +436,12 @@ it('given back before the sale is final it is only signed, and leaves by itself 
         : ok({ back: { id: 'b' }, send });
     if (path.endsWith('/back')) return ok({ back: { id: 'b' }, toSign: words });
     if (path.endsWith('/sign')) return ok({ id: 'b' });
-    const waits = ++reads < 3,
-      gone = reads > 5;
+    const waits = ++reads < 3;
     return ok({
       came: [
         waits
           ? { ...early, left: '0', toSend: null, waiting: [{ back: 'b', amount: '50' }] }
-          : { ...early, final: true, left: '0', toSend: gone ? null : { back: 'b', amount: '50', until, over: false } },
+          : { ...early, final: true, left: '0', toSend: { back: 'b', amount: '50', until, over: false } },
       ],
     });
   };
@@ -450,10 +449,17 @@ it('given back before the sale is final it is only signed, and leaves by itself 
   expect(await own.part.giveBack(early, '50')).toEqual({ done: { id: 'b' } });
   expect([own.signed.length, own.sent.length]).toEqual([1, 0]);
   own.part.follow?.(CODE);
-  await vi.waitFor(() => expect(reads).toBeGreaterThan(5));
+  const now = () => {
+    const is = own.part.leaving?.read();
+    return is && 'value' in is ? is.value : null;
+  };
+  expect(now()).toEqual([]);
+  await vi.waitFor(() => expect([tries, own.sent.length, now()]).toEqual([2, 1, []]));
+  // It isn't looked for any more, and what the page still shows of it is not sent again.
+  const then = reads;
+  await new Promise((done) => setTimeout(done, 50));
+  expect([reads, own.sent.length]).toEqual([then, 1]);
   expect(own.sent.map(({ call }) => call)).toEqual([{ chainId: network.chainId, to: TOKEN, data: send.data, value: '0x0' }]);
-  const now = own.part.leaving?.read();
-  expect(now && 'value' in now ? now.value : null).toEqual([]);
   // A wallet that they brought is never opened by itself.
   const brought = room(answers, { morning });
   expect(await brought.part.giveBack(early, '50')).toEqual({ done: { id: 'b' } });

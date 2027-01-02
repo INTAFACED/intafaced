@@ -113,6 +113,7 @@ function till(path: string, args: Args = {}, more: Partial<TillPart['sales']> = 
       giveBack: vi.fn(),
       sendBack: vi.fn(),
       cancelBack: vi.fn(),
+      byHand: vi.fn(),
       change: vi.fn(),
       ...more,
     },
@@ -294,7 +295,7 @@ it('a refund that waits for the sale says when it leaves to both, and can be can
     till(`sale/${code}`, { sale: { offer: { ...offer, paid: true }, came: [came(some)] } }, { cancelBack, leavesByItself: () => byItself });
     expect(box.textContent).toContain(byItself ? 'sale sola alrededor de las' : 'La podés enviar alrededor de las');
     expect(box.textContent).not.toContain('Devuelto');
-    expect(box.querySelector('h2')?.textContent).toBe('Recibido');
+    expect(box.querySelector('h2')?.textContent).toBe('‹Recibido›');
     isSpanish('waits');
   }
   await act(async () => button('Cancelar la devolución').click());

@@ -31,7 +31,8 @@ async function received(name: string, world = w) {
   const [seller, buyer] = await Promise.all([world.person(name), world.stranger(500)]);
   const { code } = await world.offer(seller, { kind: 'sale', title: 'Two coffees', amount: '20' });
   const id = await world.buy(buyer, code);
-  await sends(world, buyer, (await world.ok(buyer, call.OPEN_BUY_SEND, { params: { id } })).send);
+  const { send: sent } = await world.ok(buyer, call.OPEN_BUY_SEND, { params: { id } });
+  await sends(world, buyer, sent);
   await world.until('it to arrive', buyer, id, (p) => p.payments[0]?.state === 'arrived');
   const came = async (): Promise<call.Came | undefined> => (await world.ok(seller, call.SALE_READ, { params: { code } })).came[0];
   const pay = await came();
@@ -41,7 +42,7 @@ async function received(name: string, world = w) {
     await world.chain.finish();
     await until('the sale to be final', came, { good: (one) => one?.final === true });
   };
-  return { world, seller, buyer, code, pay, came, read, final };
+  return { world, seller, buyer, code, pay, sent, came, read, final };
 }
 type Sold = Awaited<ReturnType<typeof received>>;
 const asked = (payment: string, amount: string, left: string, id: string = randomUUID()) => ({
@@ -170,22 +171,24 @@ it('can be cancelled until the sale is final, by its seller alone, and then neve
 // Catches: a shop that gives its own money for a sale that the network took away, and one whose money stays kept for it.
 it('a sale that is taken back is never refunded, and one that comes again is refunded once', async () => {
   const sold = await received('florist');
-  const { seller, came, final } = sold;
+  const { seller, buyer, sent, came, final } = sold;
   const id = await signs(sold, '20', '20');
-  await w.chain.mint(seller.wallet.address, usd(50));
   const [row] = await w.app.sql<{ seen_block: bigint }[]>`SELECT seen_block FROM payments WHERE id = ${sold.pay.id}`;
   const depth = Number((await w.chain.read.getBlockNumber({ cacheTime: 0 })) - (row?.seen_block ?? 0n)) + 1;
   await w.chain.automine(false);
   try {
     await w.chain.replace(depth);
     await until('the sale to be gone', came, { good: (one) => one === undefined });
-    await w.rounds(3);
-    expect(await w.no(seller, call.BACK_SEND, { params: { id } })).toBe('409 get_paid.refund_waits');
-    expect(await wentBack(sold)).toEqual([]);
   } finally {
     await w.chain.automine(true);
   }
-  await w.chain.mine(1);
+  // The shop has other money, and it stays there.
+  await w.chain.mint(seller.wallet.address, usd(50));
+  await w.rounds(3);
+  expect(await w.no(seller, call.BACK_SEND, { params: { id } })).toBe('409 get_paid.refund_waits');
+  expect(await wentBack(sold)).toEqual([]);
+  // What the network dropped was handed in by the buyer's own wallet, so it is their wallet that hands it in again.
+  await sends(w, buyer, sent);
   await until('the sale to be there again', came, { good: (one) => one !== undefined });
   await final();
   await sends(w, seller, await handed(sold, id));
