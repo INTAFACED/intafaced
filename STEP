@@ -1,6 +1,4 @@
 const pg = mm.t.page;
-await mm.yes(); await pg.waitForTimeout(3000);
-const out = [];
-for (let i=0;i<3;i++){ const a = await mm.asks().catch(e=>''); out.push(String(a).slice(0,300)); if(!a) break; await mm.yes(); await pg.waitForTimeout(3000); }
-await mm.t.snap('mm-05-after');
-return { out, url: pg.url(), text: (await pg.locator('body').innerText()).slice(0,1500) };
+await pg.waitForTimeout(4000);
+await mm.t.snap('mm-06');
+return { url: pg.url(), press: (await kit.pressable(pg)).slice(0,700), text: (await pg.locator('body').innerText()).slice(0,900), asks: String(await mm.asks().catch(e=>e)).slice(0,200) };
