@@ -26,6 +26,8 @@ A step without a button (`price: BTC, 1.1`, `lost answer`, `elsewhere closes`) i
 
 **It can't see** whether something is easy to use, looks right or is missing. It draws no lines and drags none on a chart, and it doesn't open the pages beside the app (Get paid, the partner's desk, payouts). The real exchange and real wallets it never meets.
 
+**Where it has been.** `Reached 41 of 54 situations (desk 38, phone 21). Never: …` counts moments of a trader's day, such as a stop moved while the price jumps (`SITUATIONS` in [tested.mjs](tested.mjs)). Each game begins at the next of the `STARTS` in [world.mjs](world.mjs), or all at one with `--start "ten trades"`. The night begins where the last one came least. What you built and no situation names is played by chance: give it a line there.
+
 ## What you built gets a rule when it is
 
 - a fact that the exchange or a service also holds: both have to agree within seconds,
@@ -35,7 +37,7 @@ A step without a button (`price: BTC, 1.1`, `lost answer`, `elsewhere closes`) i
 1. What the page shows: read it in `look` in [rules.ts](rules.ts), and give the comparison a line in `agrees`: true, false, or null when it can't be seen. Then `export const yourRule = within(12, 'yours')`. What only the exchange and the sent orders can tell goes into [judge.mjs](judge.mjs), with a test.
 2. Its words, and whether it is near money: `RULES` in [tested.mjs](tested.mjs). When it has something to judge: `MET`, in the same file. The promise of a feature that it judges whole: `keeps`, beside its words.
 3. A planted fault it has to catch: [plants.mjs](plants.mjs). **A rule without one isn't finished,** because a blind rule is always green.
-4. If random presses hardly reach it, a step a person takes: [moves.ts](moves.ts). If it needs a trade or an order to begin with: `day` in [world.mjs](world.mjs).
+4. If random presses hardly reach it, a step a person takes: [moves.ts](moves.ts). If it needs a trade or an order to begin with: a line in `STARTS` in [world.mjs](world.mjs).
 
 ## What catches you out
 
