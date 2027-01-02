@@ -1,6 +1,2 @@
-await page.getByRole('button', { name: 'Something else', exact: true }).last().click();
-await page.locator('textarea:visible').first().fill('A short question about my last receipt. Nothing is broken.');
-await page.getByRole('button', { name: 'Send it', exact: true }).click(); await page.waitForTimeout(6000); await t.snap('a16-sent');
-const b = await page.locator('body').innerText();
-const i = b.lastIndexOf('Write to us');
-return [(await page.locator('button:visible').allInnerTexts()).slice(-12), b.slice(-1200)];
+await t.snap('a16-state');
+return [(await page.locator('textarea:visible').count()), (await page.getByText('Something else').count()), (await page.getByRole('radio').allInnerTexts().catch(()=>[])), await page.getByText('Something else').last().evaluate(e=>e.outerHTML.slice(0,200)+' | '+e.parentElement.outerHTML.slice(0,300)).catch(e=>String(e))];
