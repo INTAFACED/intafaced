@@ -1,2 +1,15 @@
-const p = globalThis.kp; await p.bringToFront(); await p.waitForTimeout(10000);
-const x = await p.getByRole('dialog').last().innerText({timeout:10000}); print(x.slice(x.indexOf('Action'), x.indexOf('Action')+900));
+await globalThis.kctx?.close().catch(()=>{});
+const shim = () => {
+  const c = navigator.credentials; if (c.__shim) return; c.__shim = true;
+  const wrap = (cred, ask, created) => { if (!cred || !ask) return cred; const own = cred.getClientExtensionResults.bind(cred);
+    let first; const id = new Uint8Array(cred.rawId); const salt = ask.eval?.first ? new Uint8Array(ask.eval.first.buffer ?? ask.eval.first) : new Uint8Array();
+    return crypto.subtle.digest('SHA-256', new Uint8Array([...id, ...salt])).then((h) => { first = h; Object.defineProperty(cred, 'getClientExtensionResults', { value: () => ({ ...own(), prf: { ...(created ? { enabled: true } : {}), results: { first: first.slice(0) } } }) }); return cred; }); };
+  for (const [name, created] of [['create', true], ['get', false]]) { const real = c[name].bind(c);
+    c[name] = async (o) => { const ask = o?.publicKey?.extensions?.prf; if (!ask) return real(o); const pk = { ...o.publicKey, extensions: { ...o.publicKey.extensions } }; delete pk.extensions.prf; return wrap(await real({ ...o, publicKey: pk }), ask, created); }; }
+};
+const L = await home('laptop'); await L.page.addInitScript(shim);
+t = await open('phone'); await t.page.addInitScript(shim);
+await t.page.goto(new URL('/', t.page.url()).href); await t.page.waitForTimeout(6000);
+await t.page.getByRole('button', {name:/Protect your money/}).click(); await t.page.waitForTimeout(5000);
+await t.page.getByRole('button', {name:'Create main key'}).click(); await t.page.waitForTimeout(12000);
+print((await t.page.getByRole('dialog').last().innerText()).slice(0,300));
