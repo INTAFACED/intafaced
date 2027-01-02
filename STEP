@@ -1,0 +1,19 @@
+// The list of what runs can't be read until comes(): paying by name is known only after something was typed.
+const address = '0x52908400098527886E0F7030069857D2E4169EE7';
+const late = async (p) => {
+  let came = false;
+  await p.route('**/api/rooms', (route) => (came ? route.fallback() : route.fulfill({ status: 503, json: {} })));
+  return () => (came = true);
+};
+const ph = await open('phone');
+const comes = await late(ph.page);
+await ph.go('/money');
+await ph.page.getByRole('region', { name: 'People' }).getByRole('button', { name: 'New', exact: true }).click();
+const to = ph.page.getByPlaceholder('0x…');
+await to.fill(address.slice(0, 12));
+await ph.snap('typed-before');
+comes();
+await ph.page.getByRole('button', { name: 'To an address', includeHidden: true }).waitFor({ state: 'attached', timeout: 40000 });
+await ph.page.waitForTimeout(1000);
+print('phone after, paying by name is known:', await to.inputValue());
+await ph.snap('typed-after');
