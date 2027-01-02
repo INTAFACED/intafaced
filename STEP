@@ -1,7 +1,9 @@
 const out={};
 const q=globalThis.pr;
-await q.page.getByText('I am not located in').first().click(); await q.draws(5); await new Promise(r=>setTimeout(r,800));
-const h=q.page.getByRole('button',{name:'Hold to deposit'}); await h.scrollIntoViewIfNeeded(); const bb=await h.boundingBox(); await q.page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await q.page.mouse.down(); for(let k=0;k<6;k++){await q.draws(5); await new Promise(r=>setTimeout(r,500));} await q.page.mouse.up();
-for(let k=0;k<30;k++){await q.draws(5); await new Promise(r=>setTimeout(r,1800));}
+const w=async(n,ms=400)=>{for(let k=0;k<n;k++){await q.draws(3); await new Promise(r=>setTimeout(r,ms));}};
+await q.page.getByRole('button',{name:'Review',exact:true}).click(); await w(6);
+const box=q.page.getByText('I am not located in'); if(await box.count()){ await box.first().click(); await w(2); }
+const h=q.page.getByRole('button',{name:'Hold to deposit'}); await h.scrollIntoViewIfNeeded(); const bb=await h.boundingBox(); await q.page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await q.page.mouse.down(); await w(6,500); await q.page.mouse.up();
+await w(30,1700);
 let s=await q.page.locator('body').innerText(); out.s=s.slice(s.indexOf('Try again'), s.indexOf('Try again')+500); await q.snap('p-prot-deposited');
 return out;
