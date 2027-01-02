@@ -746,6 +746,12 @@ it.each([
   ['Checking what you have of it…', 'Comprobando lo que tienes…'],
   ['Reading your trades…', 'Leyendo tus operaciones…'],
   ['Still reading your orders…', 'Leyendo todavía tus órdenes…'],
+  ['ETH reversed', 'Posición de ETH dada la vuelta'],
+  ['Realized PnL +$12.00', 'PnL realizado +$12.00'],
+  [
+    'ETH has no price from outside until 14:30. A jump of 5% lower costs $500.00, also past a stop loss.',
+    'ETH no tiene precio de fuera hasta las 14:30. Un salto de 5% hacia abajo cuesta $500.00, también más allá de un stop loss.',
+  ],
   ['The fees can’t be shown here.', 'Las comisiones: no se puede mostrar aquí.'],
   // What isn't on the list stays English, whole.
   ['Checking the blue bicycle…', null],
