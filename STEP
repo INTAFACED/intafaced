@@ -1,2 +1,5 @@
-const p = globalThis.ph; await p.setViewportSize({width:320,height:700}); await p.getByRole('button',{name:'Create an account'}).click({force:true,timeout:8000}); await p.waitForTimeout(2500);
-return (await p.locator('input:visible, select:visible, [role=combobox]:visible').evaluateAll(es=>es.map(e=>e.tagName+' '+e.type+' '+e.name+' '+e.placeholder+' '+e.getAttribute('aria-label')))).join(' | ') + '\n' + (await p.locator('button:visible').allInnerTexts()).filter(x=>x.length<40).join(' | ') + '\n' + await p.locator('form').last().innerText();
+const r=[];
+for (const q of ['is it down','what protects my money']) { await t.ask(q).catch(e=>r.push(e.message.slice(0,300))); await page.waitForTimeout(1500); r.push('== '+q, (await page.locator('[role=dialog], [role=listbox]').allInnerTexts()).join(' // ').slice(0,500)); await t.snap('03-search-'+q.split(' ')[0]); await page.keyboard.press('Escape'); }
+await t.long('BTC', 1000, { stop: 44000 }, ).catch(e=>r.push('long: '+e.message.slice(0,500))).then(x=>r.push(JSON.stringify(x)?.slice(0,800)));
+await t.snap('04-after-buy');
+return r.join('\n');
