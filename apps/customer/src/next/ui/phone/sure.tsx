@@ -596,7 +596,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
           <Hold
             thumb
             off={!r || !ready || state !== 'read'}
-            unsent={state === 'read' ? unsent : undefined}
+            unsent={state === 'read' && !must.missing ? unsent : undefined}
             red={draft.do === 'send'}
             duration={isDip ? safeDip!.holdMs : undefined}
             go={go}
