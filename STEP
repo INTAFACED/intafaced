@@ -1,18 +1,15 @@
-const look = async (tag, desk = true) => {
-  const said = async (q, where, room) => { const s = (await kit.squash(q.locator('body'))); print('##', tag, where, room, s.slice(0, 1500)); };
-  const l = await open('laptop'); await l.page.goto('https://app.local-test.invalid/home'); await l.settle?.(); await l.page.waitForTimeout(3500);
-  await said(l.page, 'laptop', 'home'); await l.snap(tag + '-home');
-  if (desk) { await l.page.goto('https://app.local-test.invalid/trade/futures'); await l.page.waitForTimeout(4500); print('## desk', (await kit.squash(l.page.locator('body'))).slice(0, 700)); await l.snap(tag + '-desk'); }
-  const ph = (await open('phone').catch(() => null)) ?? await home('phone'); await ph.page.goto('https://app.local-test.invalid/home'); await ph.page.waitForTimeout(3500);
-  await said(ph.page, 'phone', 'home'); await ph.snap(tag + '-phone');
+const gone = async () => { for (const s of ['laptop','phone']) { const q = await open(s).catch(() => null); if (q) await q.page.goto('about:blank').catch(() => {}); } };
+const look = async (tag, desk = true, sizes = ['laptop','phone']) => {
+  const text = async (q) => (await kit.squash(q.locator('body'))).replace(/Moving most.*?(Open positions|In your watchlist)/, '… $1').replace(/More Backtest an idea.*?what it does for you\./, '…');
+  for (const s of sizes) { const q = (await open(s).catch(() => null)) ?? await home(s);
+    await q.page.goto('https://app.local-test.invalid/home'); await q.page.waitForTimeout(3500);
+    print('##', tag, s, await q.page.evaluate(() => document.querySelector('input[placeholder], .ask input')?.placeholder ?? ''), '|', (await text(q.page)).slice(0, 1100)); await q.snap(tag + '-home');
+    if (desk && s === 'laptop') { await q.page.goto('https://app.local-test.invalid/trade/futures'); await q.page.waitForTimeout(4000); print('## desk', (await kit.squash(q.page.locator('body'))).replace(/Watchlist Held.*?XLM \S+ \S+/, '…').slice(0, 500)); await q.snap(tag + '-desk'); } }
 };
-const l = await open('laptop'); await l.page.bringToFront?.();
-print(new Date().toISOString());
-await l.page.goto('https://app.local-test.invalid/activity'); await l.page.waitForTimeout(3000); print('ACTIVITY', (await kit.squash(l.page.locator('body'))).slice(0,2500)); await l.snap('d1-activity');
-await l.page.goto('https://app.local-test.invalid/home'); await l.page.waitForTimeout(3000);
-print(await l.long('ETH', 1000, {stop: 2955})); 
-await kit.price('ETH', 2990);
-await kit.clock('2027-01-03T22:10:00Z'); await look('d1-night', false);
-await kit.clock('2027-01-04T02:20:00Z'); await kit.price('ETH', 2950); await page.waitForTimeout(8000); print(await l.book());
-print('PHONE', kit.phone());
-await kit.clock('2027-01-04T07:30:00Z'); await look('d2');
+const go2 = async (time) => { await gone(); await kit.clock(time); print('CLOCK', new Date().toISOString()); };
+// day 3: a trade with its stop, and the night takes it, with every page closed
+const l = await open('laptop'); await l.page.goto('https://app.local-test.invalid/home'); await l.page.waitForTimeout(2500);
+print(await l.long('ETH', 1000, {stop: 2920}));
+await go2('2027-01-04T22:10:00Z'); await look('d2-night', false, ['laptop']);
+await gone(); await kit.clock('2027-01-05T02:20:00Z'); await kit.price('ETH', 2910);
+await go2('2027-01-05T07:30:00Z'); await look('d3');
