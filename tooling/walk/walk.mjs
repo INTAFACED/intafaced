@@ -6,6 +6,9 @@
  *   walk.mjs do g<n> <<'JS' ... JS       one step on its open page, with t, page, user, open, home, kit and print
  *   walk.mjs stop g<n>
  *
+ * Chats on one computer share the numbers g1 to g40, and a number goes on to somebody else once its tester has ended. So `do` and `stop` reach
+ * only a tester of the chat that started it, which is kept on this computer alone. Who starts one outside a chat uses it outside a chat.
+ *
  * Ready steps, one line each and the same on the laptop and the phone (steps.mjs). They press what a person presses, end when the exchange has
  * it, answer with what it holds, and fail where a button is gone. `{ send: false }` stops at the review and answers with its words.
  *   await t.long('BTC', 1000)              dollars; also t.short; { limit, stop, target, leverage }, stop: false for none
@@ -25,7 +28,7 @@
  *
  *   walk.mjs run <file.js> [more ...] [--branch <branch>] [--into <folder>]   each file on a machine of its own, all at once
  *
- * WALK_WITHIN=<seconds>: a start that takes longer gives up.
+ * WALK_WITHIN=<seconds>: a start that takes longer gives up. WALK_ASK_AT_ONCE=1, for tests: asks for an answer from the first moment on.
  *
  * The pages beside the app (partner desks, payouts, the trader's record) run there as on the beta, on their practice networks. A step opens
  * them under the beta's own addresses, which become names of that machine on the way.
@@ -36,6 +39,7 @@
  * and the first press that needs an account makes it. Some there still have theirs in Spending:
  * `const old = await kit.another('laptop', 'older', { older: true })` is one of them. Prices are the real
  * market's; with --own-prices they are made up (BTC 60000, ETH 3000, SOL 150) and stand still until a step moves one.
+ * With --like-real beside it a stop sent with an order waits until that has filled whole, as on the real exchange, and our service covers the parts.
  *
  * A tester's steps are commits on its own branch walks/<this computer>-<n>, and its answers are artifacts of that run
  * (.github/workflows/walk.yml). Both are public, so a step names nobody and holds nothing private.
@@ -201,6 +205,27 @@ async function push(sha, branch) {
   await git(['update-ref', remote(branch), sha]);
 }
 
+/** The chat this runs in, or null in an ordinary terminal. It stays in tester.json on this computer and never goes into a commit. */
+const chat = () => process.env.T3CODE_THREAD_ID || process.env.LC_NITRO_CHAT || process.env.COLUMBIA_CHAT || null;
+const FRESH = 'Start a fresh one: node tooling/walk/walk.mjs start';
+const save = (n, tester) => fs.writeFileSync(at(n, 'tester.json'), JSON.stringify(tester, null, 2));
+/** The tester behind a number, when this chat started it. With `run`, only while the number still stands for that same machine. */
+function ours(n, run) {
+  const tester = readJson(at(n, 'tester.json'));
+  if (!tester) throw new Error(`tester ${n} is not open. ${FRESH}`);
+  if ((tester.chat ?? null) !== chat()) throw new Error(`tester ${n} belongs to another chat, and nothing was done to it. ${FRESH}`);
+  if (run && tester.run !== run) throw new Error(`tester ${n} has ended, and its number stands for a newer one. ${FRESH}`);
+  return tester;
+}
+/** True while the number is still held by this process. */
+const holding = (n) => {
+  try {
+    return fs.readFileSync(at(n, 'held'), 'utf8') === `${process.pid}`;
+  } catch {
+    return false;
+  }
+};
+
 /** The number nobody has used for longest: somebody may still say "stop g1" long after their own g1 has ended. */
 export async function claim() {
   const used = (n) => fs.statSync(at(n), { throwIfNoEntry: false })?.mtimeMs ?? 0;
@@ -210,6 +235,8 @@ export async function claim() {
     const held = at(n, 'held');
     try {
       fs.writeFileSync(held, `${process.pid}`, { flag: 'wx' });
+      // From here on the number is this chat's, also before it has a machine.
+      save(n, { n, chat: chat() });
       return n;
     } catch {}
     // Held by a tester whose machine has ended, or by a start that never got one.
@@ -224,6 +251,7 @@ export async function claim() {
       } catch {
         continue;
       }
+      save(n, { n, chat: chat() });
       fs.writeFileSync(held, `${process.pid}`);
       for (const f of fs.readdirSync(at(n))) if (/^taken-/.test(f) && f !== taken) fs.rmSync(at(n, f), { force: true });
       return n;
@@ -232,9 +260,24 @@ export async function claim() {
   throw new Error(`all ${MOST} testers are taken`);
 }
 
+/**
+ * How long no answer can be there yet, in milliseconds: the quickest of 38 machines was ready after 59 seconds, and the quickest of 77 steps
+ * answered after 6. Every question starts a program on this computer, so none is asked before.
+ */
+const QUIET = process.env.WALK_ASK_AT_ONCE ? { ready: 0, step: 0 } : { ready: 45_000, step: 3000 };
+
 /** Waits for one answer of the run and puts its pictures into `out`. */
-async function answer(run, name, out, until = Infinity) {
+async function answer(run, name, out, { until = Infinity, quiet = 0 } = {}) {
   const since = Date.now();
+  const ended = async () => {
+    const now = await patient(() => api(`/actions/runs/${run}`));
+    if (now.status === 'completed') throw new Error(`the machine has ended (${now.conclusion}): ${now.html_url}`);
+  };
+  // A machine that was stopped or broke meanwhile is still noticed.
+  for (let left; (left = Math.min(quiet, until - since) - (Date.now() - since)) > 0;) {
+    await wait(Math.min(left, 10_000));
+    if (left > 10_000) await ended();
+  }
   for (let i = 0; ; i++) {
     if (Date.now() > until) throw new Error('no machine was ready in time');
     const found = (await patient(() => api(`/actions/runs/${run}/artifacts?per_page=5&name=${name}`))).artifacts?.[0];
@@ -253,16 +296,14 @@ async function answer(run, name, out, until = Infinity) {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     }
-    if (i % 6 === 5) {
-      const now = await patient(() => api(`/actions/runs/${run}`));
-      if (now.status === 'completed') throw new Error(`the machine has ended (${now.conclusion}): ${now.html_url}`);
-    }
+    // After a quiet time sooner, so that a step sent to a machine that has ended hears it as soon as ever.
+    if (i % 6 === (quiet ? 2 : 5)) await ended();
     // Every question is a program of its own on this computer. The longer it takes, the rarer they get: an answer is never seen more than a twentieth late.
     await wait(Math.min(5000, Math.max(name === 'ready' ? 1000 : 300, (Date.now() - since) / 20)));
   }
 }
 
-async function start({ out, branch, commit: wanted, untouched, ownPrices, on = null, first = null, say = console.log }) {
+async function start({ out, branch, commit: wanted, untouched, ownPrices, likeReal = false, on = null, first = null, say = console.log }) {
   await ready();
   if (on && !['iphone', 'android'].includes(on)) throw new Error('--on is iphone or android');
   const from = wanted ?? branch ?? 'main';
@@ -274,16 +315,19 @@ async function start({ out, branch, commit: wanted, untouched, ownPrices, on = n
   const tool = other ? await git(['rev-parse', remote(other)]) : app;
   const until = Date.now() + (Number(process.env.WALK_WITHIN) || 30 * 60) * 1000;
   const n = await claim();
-  fs.rmSync(at(n, 'tester.json'), { force: true });
+  const stillMine = () => {
+    if (!holding(n)) throw new Error(`tester ${n} was stopped while it started. ${FRESH}`);
+  };
   try {
     const mine = `walks/${fs.readFileSync(path.join(HOME, 'name'), 'utf8')}-${n.slice(1)}${on ? `-${on}` : ''}`;
     const parent = (await has(remote(mine))) ?? (await git(['rev-parse', remote('walks/root')]));
     const files = {
-      START: `${JSON.stringify({ app, first: first !== null, untouched, ownPrices, ...(on && { phone: on }), at: new Date().toISOString() })}\n`,
+      START: `${JSON.stringify({ app, first: first !== null, untouched, ownPrices, ...(likeReal && { likeReal }), ...(on && { phone: on }), at: new Date().toISOString() })}\n`,
       STEP: first ?? '',
     };
     const flow = on ? 'walk-phone' : 'walk';
     const sha = await commit(files, tool, parent, app, flow);
+    stillMine();
     await push(sha, mine);
     let run = null;
     for (let i = 0; !run; i++) {
@@ -293,9 +337,11 @@ async function start({ out, branch, commit: wanted, untouched, ownPrices, on = n
         /^Walk\b/.test(r.name),
       );
     }
-    const tester = { n, run: run.id, link: run.html_url, branch: mine, tip: sha, app, tool, flow, files, out };
-    fs.writeFileSync(at(n, 'tester.json'), JSON.stringify(tester, null, 2));
-    const got = await answer(run.id, 'ready', out, until);
+    if (!holding(n)) cancel(run.id);
+    stillMine();
+    const tester = { n, chat: chat(), run: run.id, link: run.html_url, branch: mine, tip: sha, app, tool, flow, files, out };
+    save(n, tester);
+    const got = await answer(run.id, 'ready', out, { until, quiet: QUIET.ready });
     if (!got.ok) throw new Error(`${got.said}${got.files.join(' ')}\n${run.html_url}`);
     if (on) {
       say(
@@ -333,12 +379,14 @@ function putBack(code, files, out) {
 
 async function step(n, code) {
   const sending = toSend(code);
-  const known = () => readJson(at(n, 'tester.json'));
-  if (!known() || !fs.existsSync(at(n, 'held'))) throw new Error(`tester ${n} is not open: start one`);
+  const { run } = ours(n);
+  if (!run || !fs.existsSync(at(n, 'held'))) throw new Error(`tester ${n} is not open. ${FRESH}`);
   let [sha, tester] = [null, null];
   for (let go = 1; !sha; go++) {
-    tester = known();
+    tester = ours(n, run);
     const next = await commit({ ...tester.files, STEP: sending }, tester.tool, tester.tip, 'step', tester.flow);
+    // The number may have gone on to somebody else meanwhile, here and below.
+    ours(n, run);
     try {
       await push(next, tester.branch);
       sha = next;
@@ -348,9 +396,10 @@ async function step(n, code) {
       await wait(1500);
     }
   }
-  fs.writeFileSync(at(n, 'tester.json'), JSON.stringify({ ...tester, tip: sha }, null, 2));
-  const got = await answer(tester.run, sha.slice(0, 12), tester.out).catch((e) => {
-    if (/has ended/.test(e.message) && known()?.run === tester.run) fs.rmSync(at(n, 'held'), { force: true });
+  ours(n, run);
+  save(n, { ...tester, tip: sha });
+  const got = await answer(run, sha.slice(0, 12), tester.out, { quiet: QUIET.step }).catch((e) => {
+    if (/has ended/.test(e.message) && readJson(at(n, 'tester.json'))?.run === run) fs.rmSync(at(n, 'held'), { force: true });
     throw e;
   });
   putBack(code, got.files, tester.out);
@@ -358,28 +407,29 @@ async function step(n, code) {
 }
 
 /** Nobody waits for the machine to end. One that never hears it ends by itself after 15 minutes without a step. */
+function cancel(run) {
+  spawn('gh', ['api', '-X', 'POST', `repos/${REPO}/actions/runs/${run}/cancel`], { detached: true, stdio: 'ignore' })
+    .on('error', () => {})
+    .unref();
+}
 function stop(n) {
-  const tester = readJson(at(n, 'tester.json'));
-  const cancel = ['api', '-X', 'POST', `repos/${REPO}/actions/runs/${tester?.run}/cancel`];
-  if (tester)
-    spawn('gh', cancel, { detached: true, stdio: 'ignore' })
-      .on('error', () => {})
-      .unref();
+  const { run } = ours(n);
+  if (run) cancel(run);
   fs.rmSync(at(n, 'held'), { force: true });
 }
 /** The same for a tester this process started. If its machine has ended, the number may be somebody else's by now, and so may its machine. */
 export function stopOwn(n) {
-  if (fs.existsSync(at(n, 'held')) && fs.readFileSync(at(n, 'held'), 'utf8') === `${process.pid}`) stop(n);
+  if (holding(n)) stop(n);
 }
 
-async function runFiles(files, { branch, commit: wanted, untouched, ownPrices, on, into }) {
+async function runFiles(files, { branch, commit: wanted, untouched, ownPrices, likeReal, on, into }) {
   const codes = files.map((f) => toSend(fs.readFileSync(f, 'utf8')));
   await ready();
   const all = await Promise.all(
     files.map(async (file, i) => {
       const out = path.join(into, path.basename(file).replace(/\.\w+$/, ''));
       try {
-        const tester = await start({ out, branch, commit: wanted, untouched, ownPrices, on, first: codes[i], say: () => {} });
+        const tester = await start({ out, branch, commit: wanted, untouched, ownPrices, likeReal, on, first: codes[i], say: () => {} });
         const got = await answer(tester.run, tester.tip.slice(0, 12), out).finally(() => stopOwn(tester.n));
         return { file, ...got, link: tester.link, out };
       } catch (e) {
@@ -401,10 +451,11 @@ async function main(argv) {
   };
   const [branch, commit, into, on] = [take('--branch'), take('--at'), take('--into'), take('--on')];
   const flag = (name) => argv.includes(name) && argv.splice(argv.indexOf(name), 1).length > 0;
-  const [untouched, ownPrices] = [flag('--untouched'), flag('--own-prices')];
+  const [untouched, ownPrices, likeReal] = [flag('--untouched'), flag('--own-prices'), flag('--like-real')];
   const [cmd, ...rest] = argv;
   const stamp = () => path.join(HOME, 'pictures', new Date().toISOString().replace(/\W/g, ''));
-  if (cmd === 'start') return void (await start({ out: path.resolve(rest[0] ?? stamp()), branch, commit, untouched, ownPrices, on }));
+  if (cmd === 'start')
+    return void (await start({ out: path.resolve(rest[0] ?? stamp()), branch, commit, untouched, ownPrices, likeReal, on }));
   if (cmd === 'do' && rest[0]) {
     const got = await step(rest[0], fs.readFileSync(0, 'utf8'));
     return void process.stdout.write(got.said);
@@ -412,10 +463,11 @@ async function main(argv) {
   if (cmd === 'stop' && rest[0]) return void (stop(rest[0]), console.log(`tester ${rest[0]} is closed`));
   if (cmd === 'run' && rest.length)
     return void (
-      (await runFiles(rest, { branch, commit, untouched, ownPrices, on, into: path.resolve(into ?? stamp()) })) || (process.exitCode = 1)
+      (await runFiles(rest, { branch, commit, untouched, ownPrices, likeReal, on, into: path.resolve(into ?? stamp()) })) ||
+      (process.exitCode = 1)
     );
   throw new Error(
-    "walk.mjs: start [folder] [--branch b | --at commit] | do g<n> <<'JS' … JS | stop g<n> | run <file.js> … [--branch b] [--into folder] [--own-prices]",
+    "walk.mjs: start [folder] [--branch b | --at commit] | do g<n> <<'JS' … JS | stop g<n> | run <file.js> … [--branch b] [--into folder] [--own-prices [--like-real]]",
   );
 }
 

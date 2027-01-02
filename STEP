@@ -1,8 +1,0 @@
-const g = globalThis;
-await page.getByLabel('Shop name').fill('Corner'); await g.press(page, 'Open the shop'); await page.waitForTimeout(3000);
-await g.press(page, 'Español'); await page.waitForTimeout(1000);
-await g.press(page, 'Cajeros'); await page.waitForTimeout(1000);
-await page.locator('.till-form input').nth(0).fill('Putu'); await page.getByRole('textbox', { name: 'PIN' }).fill('246810');
-await g.press(page, 'Agregar cajero'); await page.waitForTimeout(2500); await g.press(page, 'Hacer encargado a Putu'); await page.waitForTimeout(1500); await g.press(page, 'Todos los cajeros'); await page.waitForTimeout(800);
-const f = page.locator('.till-box section input'); await f.nth(0).fill('20,50'); await f.nth(1).fill('100'); await g.press(page, 'Guardar'); await page.waitForTimeout(2500);
-print((await g.text(page)).split('---')[0], await f.nth(0).inputValue()); await t.snap('es-limits');
