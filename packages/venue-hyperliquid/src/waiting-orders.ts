@@ -66,12 +66,24 @@ export class WaitingOrders {
   /** The list now, or null where it has to be read whole. `isHere`: whether a market belongs to this list. */
   async again(
     key: string,
-    { ask, isHere, now }: { ask: (order: string | number) => Promise<Json>; isHere: (coin: string) => boolean; now: () => number },
+    {
+      room,
+      ask,
+      isHere,
+      now,
+    }: {
+      /** Room for all of them at once: one that is refused alone would leave the others asked for nothing. */
+      readonly room: (orders: readonly (string | number)[]) => Promise<void>;
+      readonly ask: (order: string | number) => Promise<Json>;
+      readonly isHere: (coin: string) => boolean;
+      readonly now: () => number;
+    },
   ): Promise<string | null> {
     const list = this.lists.get(key)?.list;
     if (list === undefined) return null;
     const before = list.rows;
     const sent = [...list.sent];
+    await room([...before.flatMap((row) => (isObj(row) && typeof row.oid === 'number' ? [row.oid] : [])), ...sent.map(([name]) => name)]);
     const [kept, added] = await Promise.all([
       Promise.all(before.map(async (row) => (isObj(row) && typeof row.oid === 'number' ? stillWaits(row, await ask(row.oid)) : null))),
       Promise.all(sent.map(async ([name, sentMs]) => ({ name, sentMs, answer: await ask(name) }))),
