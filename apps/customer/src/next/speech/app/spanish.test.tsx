@@ -163,6 +163,15 @@ it('says a sentence whole with every figure as it stands, and what it doesn’t 
   expect(some('Closes 2 of SOL. Nobody knows this one.')).toBe('Closes 2 of SOL. Nobody knows this one.');
   expect(some('1,000.50')).toBe('1,000.50');
 });
+// Catches: one refund that Home writes as "Reembolso de $7.25" and the till as "devolución de US$ 7,25".
+it('writes a refund on Home with the word and the amount of the till', () => {
+  expect(said('Refund of $1,507.25 not sent yet')).toBe('Reembolso de US$\u00a01.507,25 sin enviar');
+  expect(said('Made asks to give $40.50 back')).toBe('Made pide devolver US$\u00a040,50');
+  expect(said('Made asks to give Rp 40,500 back')).toBe('Made pide devolver Rp 40,500');
+  const ofTill = Object.values(SENTENCES).flatMap((group) => Object.values(group)),
+    ofApp = ['Refund of {dollars} not sent yet', '{who} asks for a refund', 'A cashier asks for a refund', '{amount} going back'];
+  for (const words of [...ofTill, ...ofApp.map((one) => ALL[one] ?? 'devolución')]) expect(words).not.toMatch(/devoluci/i);
+});
 // Catches: a screen nobody has translated yet, half in Spanish, with a word of the sentence taken for the name of a coin.
 it('nothing that is filled in is a word of the sentence, and two words are no sentence', () => {
   const strict = saidBy(

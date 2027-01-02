@@ -298,7 +298,7 @@ it('a refund that waits for the sale says when it leaves to both, and can be can
     expect(box.querySelector('h2')?.textContent).toBe('‹Recibido›');
     isSpanish('waits');
   }
-  await act(async () => button('Cancelar la devolución').click());
+  await act(async () => button('Cancelar el reembolso').click());
   expect(cancelBack.mock.calls.map(([, back]) => back)).toEqual(['b']);
   const paid = {
     id,
@@ -317,6 +317,16 @@ it('a refund that waits for the sale says when it leaves to both, and can be can
   expect(box.textContent).toContain('Te devuelven US$\u00a0200,00. Salen alrededor de las');
   expect(box.textContent).not.toContain('Devuelto');
   isSpanish('the guest');
+  // Nobody is told to wait for the other: both read whose app sends it, and that it is there as soon as it is.
+  for (const [more, says, not] of [
+    [{ backAgreed: '200' }, 'Sale de la app del vendedor, que tiene que estar abierta.', 'todavía tiene que'],
+    [{ back: '200' }, 'US$\u00a0200,00 ya están en tu billetera.', 'en camino'],
+  ] as const) {
+    till(`pay/${code}`, { buys: [partial<Purchase>({ code, payments: [partial<Payment>({ ...paid, state: 'paid', final: true, ...more })] })] });
+    expect(box.textContent).toContain(says);
+    expect(box.textContent).not.toContain(not);
+    isSpanish('the guest, once it may go');
+  }
 });
 // Catches: "given back" in the day's list for money that the network could still take back, while the sale itself says it is on its way.
 it('the list says that a refund is there only once it is there for good', () => {

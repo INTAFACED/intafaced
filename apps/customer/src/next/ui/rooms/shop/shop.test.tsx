@@ -412,6 +412,38 @@ it('lets a cashier ask the owner, and the owner gives back exactly that under th
   expect(told.host.textContent).toContain('Ask the owner for a refund');
   await told.close();
 });
+// Catches: an owner who gives the whole sale back beside a request for less, and a changed sum that goes out under a number of its own and so twice.
+it('has one way to give back while a request is open, for the sum the owner means and under the number of the request', async () => {
+  const ask = { id: '5c3f2222-30b9-4155-8813-ba61ff346495', sale: id, minor: '40500', by: 'Made', atMs: now, no: false },
+    ways = (host: HTMLElement) =>
+      [...host.querySelectorAll('button')].filter((one) => /^(Give money back|Hold to give back.*)$/.test(one.textContent)).length;
+  for (const sold of [paid, { ...paid, code: '', cash: { given: '50000' } }]) {
+    const giveBack = vi.fn<ShopPart['giveBack']>().mockRejectedValue(new Error('No response yet. Press again: it goes back only once.')),
+      page = await draw(id, { giveBack, day: async () => ({ checked: true, shop, me: null, staff: [], sales: [sold], asks: [ask] }) });
+    expect(ways(page.host)).toBe(1);
+    expect(page.host.textContent).toContain('Hold to give back Rp 40,500');
+    await page.write('45.001');
+    expect(page.host.textContent).toContain('Only Rp 45,000 of this sale can still go back.');
+    expect(page.host.querySelector('.hold')).toHaveProperty('disabled', true);
+    await page.write('30.000');
+    await hold(page.host);
+    expect(giveBack.mock.calls).toEqual([[{ id: ask.id, sale: id, minor: '30000' }]]);
+    await page.close();
+  }
+  // The partner said no to that number for good. The next try needs another one, and still begins with the sum that was asked for.
+  const giveBack = vi.fn<ShopPart['giveBack']>(async () => 'done'),
+    refunds: ShopSale['refunds'] = [{ id: ask.id, sale: id, minor: '40500', state: 'refused', atMs: null }],
+    again = await draw(id, {
+      giveBack,
+      day: async () => ({ checked: true, shop, me: null, staff: [], sales: [{ ...paid, refunds }], asks: [ask] }),
+    });
+  expect(ways(again.host)).toBe(1);
+  await again.press('Give money back');
+  await hold(again.host);
+  expect(giveBack.mock.calls[0]![0]).toMatchObject({ sale: id, minor: '40500' });
+  expect(giveBack.mock.calls[0]![0].id).not.toBe(ask.id);
+  await again.close();
+});
 // Catches: a day that closes over a rupiah nobody can explain, and one press that makes two days.
 it('closes the day only when every rupiah is explained, and once after a lost answer', async () => {
   const sums = { no: null, closedMs: null, sales: '2', gross: '145000', fee: '0', back: '45000', net: '100000' },
