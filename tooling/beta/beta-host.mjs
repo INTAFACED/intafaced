@@ -612,7 +612,7 @@ export function venueReadied(text) {
   const prices = rows.filter((t) => has(t, 'last') || has(t, 'mark')).length;
   return rows.some((t) => has(t, 'last'))
     ? { ok: true, answered: true, prices, why: `${prices} of ${rows.length} of the venue's markets (${read.venueId}) have a price` }
-    : { ok: false, answered: true, why: `none of the venue's ${rows.length} markets has a price yet` };
+    : { ok: false, answered: true, prices, why: `none of the venue's ${rows.length} markets has a price yet` };
 }
 
 export async function readiedNow(link) {
