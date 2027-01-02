@@ -28,12 +28,11 @@ const sh = (cmd, args, opts = {}) => {
 async function settings() {
   const { stackEnv } = await app('tooling/beta/beta-host.mjs');
   const { partSettings, ROOMS } = await app('tooling/beta/beta-rooms-list.mjs');
-  const { ownPrices, likeReal } = JSON.parse(readFileSync('.walk/START', 'utf8'));
+  const { ownPrices } = JSON.parse(readFileSync('.walk/START', 'utf8'));
   const env = {
     ...stackEnv({ state: process.env.LOCAL_STACK_STATE }, {}, false, null),
     LOCAL_STACK_PUBLIC_ORIGIN: kit.PUBLIC,
     LOCAL_STACK_USER_VENUE: ownPrices ? 'practice-test' : 'practice',
-    ...(ownPrices && likeReal && { TEST_VENUE_LIKE_REAL: 'on' }),
     LOCAL_STACK_PG_DURABLE: '0',
     // Also those that wait before the beta may have them: here is where they pass.
     LOCAL_STACK_ROOMS: 'all',
