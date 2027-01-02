@@ -13,8 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        of: [people-pay, wallet-promises]
-        part: [1, 2, 3, 4, 5]
+        of: [people-pay]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,4 +33,4 @@ jobs:
           node dist/plants.js --of "$OF" --only "$only" --from ${{ matrix.part }}000 --days 700 --at-once 4
         env:
           OF: ${{ matrix.of }}
-          NAME: ${{ matrix.of == 'people-pay' && 'stopping is said to be stopped' || 'not enough is said after one look' }}
+          NAME: ${{ matrix.of == 'people-pay' && 'what had left before a freeze is sent again after it' || 'not enough is said after one look' }}
