@@ -619,6 +619,8 @@ export default {
     'Después, tus {n} enlaces abiertos dejan de funcionar y lo dicen. Los enlaces nuevos pagan a la billetera nueva.',
   'Until then your links pay the wallet you have now. Not you? Stop it and freeze your account.':
     'Hasta entonces tus enlaces pagan a la billetera actual. ¿No fuiste tú? Detenlo y congela tu cuenta.',
+  'Your sales go to another wallet': 'Tus ventas irán a otra billetera',
+  '{wallet} from {when}': '{wallet} desde el {when}',
   'Your sales go to another wallet from {when}': 'Tus ventas irán a otra billetera desde el {when}',
   'Until then your links pay the wallet you have now. If this wasn’t you, stop it and freeze your account.':
     'Hasta entonces tus enlaces pagan a la billetera actual. Si no fuiste tú, detenlo y congela tu cuenta.',
