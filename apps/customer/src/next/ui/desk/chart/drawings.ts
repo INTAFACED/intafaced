@@ -354,7 +354,7 @@ interface Open extends Told {
  * page does it and however late: a drawing that is missing in one of them was removed there if that one had seen it, and else it wasn't known there. It
  * stands in the list and not beside it, because two saves could mix. A page from before keeps it as a line far away.
  */
-type Kept = Drawing & { readonly told?: Told };
+export type Kept = Drawing & { readonly told?: Told };
 const opened = new WeakMap<readonly Kept[], Open>();
 export function openKept(kept: readonly Kept[]): Open {
   const known = opened.get(kept),

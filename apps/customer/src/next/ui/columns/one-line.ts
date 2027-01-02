@@ -160,7 +160,7 @@ export function pageForLine(plug: Plug, line: Line): Page | null {
       case 'stop':
         return { k: 'exit', id: idOf(plug, press.market), market: press.market, what: 'stop', ...(press.at ? { at: press.at } : {}) };
       case 'walk':
-        return { k: 'next' };
+        return { k: 'leave' };
       // A room of the house and no page of this one: `roomForLine`.
       case 'borrow':
       case 'day-limit':

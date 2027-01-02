@@ -454,7 +454,7 @@ it('says that a refund their own wallet has sent is on its way, and asks for not
 });
 // Catches: the one sentence that says when money can go back, written past the edge of its box.
 it.each([
-  ['a wallet payment that isn’t final yet', { wallet: '0x42', ownBack: true as const }, 'You can refund this in a few minutes'],
+  ['a wallet payment that isn’t final yet', { wallet: '0x42', ownBack: true as const }, 'Refund all or part of it.'],
   ['a payment by card', { wallet: null }, 'Paid by card, so the refund goes to the card.'],
 ])('keeps the words about a refund inside the box: %s', (_, how, words) => {
   const came = partial<Came>({ id: 'c1', code: CODE, from: 'Sam', for: 'One hour', amount: '120', left: '120', back: '0', ...how });

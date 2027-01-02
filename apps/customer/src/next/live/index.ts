@@ -32,7 +32,7 @@ import { standing, whatIf } from './act';
 import { createCopy } from './copy';
 import { realLater } from './copy/real-later';
 import { runsLater } from './copy/runs-later';
-import { asks, later, UNSENT } from './later';
+import { asks, later, LOST, UNSENT } from './later';
 import type { CopyBegun } from './follow/copies';
 import { followLater } from './follow-later';
 import type { AloneAsk, AlonePart } from '../plug/alone';
@@ -55,6 +55,7 @@ import { createSaid } from './lines/said';
 import { createSafeMoneyPart, createSafeMoneyRemote } from './lines/safe';
 import { safeMoneyKey, safeMoneyReading } from './lines/safe/reading';
 import * as market from './market';
+import { longAgo } from './past';
 import * as money from './money';
 import { spared } from './money/spared';
 import { asksWhich } from './money/copied';
@@ -98,7 +99,7 @@ import { depositUnanswered, pendingElsewhere } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
 import { createUnsent } from './orders/unsent';
-import { bothFirst, coinOf, feeAgreedTo, NO_ROOM, roomWords } from './orders/words';
+import { bothFirst, coinOf, feeAgreedTo, NO_ROOM, notLoaded, roomWords } from './orders/words';
 import { mostOfOurs } from './our-fee';
 import type { MadeHere, Waiting } from './pay';
 import { payLater } from './pay/later';
@@ -276,7 +277,11 @@ async function take(ask: () => Promise<Refused | null | void>, what?: Offered): 
   const put = (waiting: boolean, refused: string | null) =>
     step.set({ is: 'known', value: { waiting, refused, ...(what ? { what } : {}) }, at: Date.now() });
   put(true, null);
-  const answer = await ask().catch((): Refused => ({ refused: 'next.no_answer', words: 'Your wallet didn’t answer. Try again.' }));
+  const answer = await ask().catch((why: unknown): Refused =>
+    notLoaded(why)
+      ? { refused: 'next.not_loaded', words: LOST.words }
+      : { refused: 'next.no_answer', words: 'Your wallet didn’t answer. Try again.' },
+  );
   put(false, answer ? answer.words : null);
 }
 /** Why this one didn't come. What the wallet said to something else is no answer to it. */
@@ -1364,6 +1369,7 @@ const rooms = later(async () => {
     sign,
     sends: walletSends,
     pay: payFrom,
+    quiet: paysItself,
     next: nextFrom,
     async reach(address, chainId) {
       if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
@@ -1427,6 +1433,7 @@ const plug: Plug = {
   },
   prints: market.prints,
   candles: market.candles,
+  longAgo,
   lately: market.lately,
   interestSince: market.interestSince,
   hourlyRsi: market.hourlyRsi,

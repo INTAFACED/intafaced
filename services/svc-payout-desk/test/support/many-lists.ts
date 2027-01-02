@@ -8,6 +8,7 @@ import { Worker, parentPort, workerData } from 'node:worker_threads';
 import { formatAmount, parseAmount } from '@intafaced/money-math';
 import type { Problem } from '@intafaced/payout-desk-contract';
 import { getAddress, type Address } from 'viem';
+import { TOKEN } from '../../src/chain/network.js';
 import { checkList, personKey, readList, type CheckedList, type Known, type ReadLine } from '../../src/domain/list.js';
 import { dice, write, type Dice } from './lists.js';
 
@@ -55,6 +56,7 @@ export function surroundings(d: Dice, lines: readonly ReadLine[]): Known {
   const some = () => lines.filter((l) => l.address !== null && l.amount !== null && d.chance(0.2));
   return {
     firmWallet: `0x${'f1'.repeat(20)}`,
+    token: TOKEN,
     contract: `0x${'de'.repeat(20)}`,
     maxPeople: 400,
     maxPerPerson: parseAmount('1000000000'),

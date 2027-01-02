@@ -79,6 +79,7 @@ const AHEAD: Readonly<Record<string, readonly [list: string, name: string][]>> =
     [DESK, 'EditModal.prefetch'],
     [DESK, 'EditMarginModal.prefetch'],
   ],
+  'next/ui/desk/Leave.tsx': [[DESK, 'LeaveModal.prefetch']],
   'next/ui/desk/PriceFrom.tsx': [[DESK, 'PriceFromModal.prefetch']],
   'next/ui/desk/Commands.tsx': [[DESK, 'CommandsModal.prefetch']],
   'next/ui/desk/one-click-go.tsx': [
@@ -125,6 +126,7 @@ const NOT_NEEDED: Readonly<Record<string, readonly string[]>> = {
     'next/speech/speaks.tsx',
     'next/ui/glass/stage-told.ts',
     'next/ui/desk/after/Away.tsx',
+    'next/ui/desk/past/Past.tsx',
   ],
   'how the page is set up': [
     'next/ui/desk/Settings.tsx',

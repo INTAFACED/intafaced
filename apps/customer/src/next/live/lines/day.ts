@@ -48,7 +48,12 @@ const cents = (lost: Dec): Dec => nearest(abs(lost));
 const isWayOut = (draft: Draft | null | undefined): boolean =>
   draft !== null &&
   draft !== undefined &&
-  (draft.do === 'close' || draft.do === 'close all' || draft.do === 'protect' || draft.do === 'protect all' || draft.do === 'cancel');
+  (draft.do === 'close' ||
+    draft.do === 'close all' ||
+    draft.do === 'protect' ||
+    draft.do === 'protect all' ||
+    draft.do === 'cancel' ||
+    draft.do === 'leave');
 
 /** Safe money already reserved (explicit `safeMoney` or unlocked `bills`), in exact `Dec`, or `null` when bills are unread. */
 function safeMoneyOf(facts: Facts): Dec | null {

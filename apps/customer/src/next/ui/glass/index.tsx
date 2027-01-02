@@ -4,6 +4,7 @@ import './veil.css';
 import { Activity, memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { askDesk, askMoney } from '../../base/ask-ahead.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
+import { AGAIN, useWentOn } from '../../base/go-on.ts';
 import { bringWayOut } from '../../base/way-out.ts';
 import { onceItRests } from '../../base/press.ts';
 import { followLook } from '../../base/follow-of.ts';
@@ -110,7 +111,7 @@ const QUIET_WAY: RoomProps = { trail: [], back: () => {}, shut: () => {}, ahead:
 const OPENS = '.glass main button:not([type=submit]), .glass .found button';
 const nearRoom = (r: Room): void => (r === 'home' ? undefined : LATER[r].near());
 
-const REVIEW_PAGES: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell', 'surepay', 'surewallet']);
+const REVIEW_PAGES: ReadonlySet<string> = new Set(['leave', 'sure', 'suremoney', 'suresell', 'surepay', 'surewallet']);
 const FORMS = new Set([
   'swap',
   'trade',
@@ -120,6 +121,7 @@ const FORMS = new Set([
   'taken',
   'send',
   'shift',
+  'leave',
   'sure',
   'suremoney',
   'suresell',
@@ -158,6 +160,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
     cameAt.current = performance.now();
   }, [room]);
   useEffect(() => bringWayOut(WAY_OUT), []);
+  useWentOn(plug, under, (draft) => set((t) => [...t, { k: 'done', draft, out: AGAIN, words: '' }]));
   // The rooms beside this one are built before anybody goes there. A hidden room asks for nothing and hears of nothing.
   useEffect(() => {
     if (ALONE.has(room) || room === 'account' || under) return;

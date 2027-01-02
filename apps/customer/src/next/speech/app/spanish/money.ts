@@ -1239,6 +1239,8 @@ export default {
   'Shop name{a}': 'Nombre de la tienda{a}',
   'Shops can’t be paid right now. Nothing was sent. Pay another way.':
     'Ahora no se puede pagar a tiendas. No se envió nada. Paga de otra forma.',
+  'There’s no fair rate for rupiah right now. Nothing was sent. Pay another way.':
+    'Ahora no hay un cambio justo para la rupia. No se envió nada. Paga de otra forma.',
   'Should be in the drawer': 'Debería haber en el cajón',
   'Show address': 'Mostrar dirección',
   'Show code': 'Mostrar código',
