@@ -222,6 +222,8 @@ export async function moreChoices(deps: CheckoutDeps, amount: string): Promise<T
       wallet: true,
       version: '1',
       shared: { by: one.of, left: one.left ?? '0' },
+      // Above what is left its owner answers instead.
+      confirm: one.quick !== undefined && cmp(one.left ?? '0', amount) >= 0 && cmp(one.quick, amount) < 0,
     }));
   return [...own, ...others];
 }

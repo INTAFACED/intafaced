@@ -35,6 +35,7 @@ import {
   type OfferRow,
   type PaymentRow,
   type Whole,
+  notOnlyOpened,
 } from './rows.js';
 import { takenBy } from './taken.js';
 import { purchaseOf, shutOf, theySend } from './views.js';
@@ -57,6 +58,8 @@ export const SHUT: Record<NonNullable<ReturnType<typeof shutOf>>, string> = {
 };
 /** So many seconds somebody has to send what they signed from their own wallet. Meanwhile it keeps the sale for them. */
 const THEIR_TIME = 600n;
+/** So often in a day one wallet can keep a thing that is sold once for itself and then not send the payment. */
+const MOST_KEPT = 3;
 /** So many purchases of one buyer that nobody has signed. */
 const MOST_UNSIGNED = 30;
 
@@ -257,7 +260,7 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
 async function notTwice(app: App, tx: Db, { offer, wallet, but }: { offer: OfferRow; wallet: Address; but?: string }): Promise<void> {
   for (const w of await wholes(
     tx,
-    tx`m.offer_id = ${offer.id} AND m.wallet = ${wallet} AND m.buyer IS NOT NULL AND m.id::text <> ${but ?? ''}`,
+    tx`m.offer_id = ${offer.id} AND m.wallet = ${wallet} AND m.buyer IS NOT NULL AND m.id::text <> ${but ?? ''} AND ${notOnlyOpened(tx)}`,
   )) {
     // Whoever was brought is in before they sign, and may open their link as often as they like.
     if (isUnsigned(w)) continue;
@@ -271,6 +274,15 @@ async function notTwice(app: App, tx: Db, { offer, wallet, but }: { offer: Offer
         offer.kind === 'member' && !isOut ? 'This wallet is a member already.' : 'Your payment for this is on its way.',
       );
   }
+}
+/** Signing keeps what is sold once from everybody else until its time is over. Whoever does that again and again without paying gets no further turn today. */
+async function notKeptAgain(app: App, tx: Db, { offer, member: m }: Whole): Promise<void> {
+  if (!isOnlyOnce(offer)) return;
+  const [{ n } = { n: 0 }] = await tx<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM payments WHERE offer_id = ${offer.id} AND from_wallet = ${m.wallet} AND own_send AND signature IS NOT NULL
+      AND seen IS NULL AND (outcome = 'missed' OR (outcome IS NULL AND valid_before <= ${seenNow(app).time})) AND signed_at > now() - interval '1 day'`;
+  if (n >= MOST_KEPT)
+    throw over('This wallet approved it three times and never sent it. Pay from another wallet, or ask for a new link. Nothing was sent.');
 }
 /**
  * Whoever a leader has brought along takes the place that waits for them. Everybody else gets a new one. While nobody has signed for such a place, it is
@@ -459,6 +471,7 @@ async function signOnce(app: App, buyer: Buyer, { id, signatures, payNow = false
       const shut = await shutNow(app, tx, now.offer);
       if (shut !== null && !(shut === 'closed' && now.member.brought)) throw new Refusal('get_paid.over', SHUT[shut]);
       await notTwice(app, tx, { offer: now.offer, wallet, but: now.member.id });
+      await notKeptAgain(app, tx, now);
       if (isTrial(now) && !(await takeFree(tx, now.offer, { who: buyersOf(now.member), member: now.member.id }))) throw hadThem();
     }
     await enough(

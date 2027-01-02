@@ -1,7 +1,8 @@
 /** What the Borrow room is made of, the same on a laptop and on the phone: what is owed and when it would be sold, a loan, and the way back. */
 import { noBetter, noLess } from '../../../base/cents.ts';
 import { useState, useSyncExternalStore, type FormEvent, type JSX } from 'react';
-import { cmp, isDec, min, sign } from '../../../base/dec.ts';
+import { dollarsIn } from '../../../base/command/numbers.ts';
+import { cmp, min, sign } from '../../../base/dec.ts';
 import { ManualMark } from '../../../base/manual-mark.tsx';
 import { useLive } from '../../../base/use-live.ts';
 import type { Dec, Refused } from '../../../plug.ts';
@@ -39,11 +40,6 @@ export function useBorrow(engine: BorrowPart) {
   };
 }
 export type Borrow = ReturnType<typeof useBorrow>;
-
-const typedDollars = (typed: string): Dec | null => {
-  const plain = typed.replace(/^\$/, '').replaceAll(',', '').trim();
-  return isDec(plain) && !plain.startsWith('-') && (plain.split('.')[1]?.length ?? 0) <= 2 ? plain : null;
-};
 
 /** Nothing is owed yet: what it does, and what it costs. `isSaid`: the loan below says itself when the exchange would sell. */
 export function Tells({ children, isSaid = false }: { children?: JSX.Element; isSaid?: boolean }): JSX.Element {
@@ -133,7 +129,7 @@ export function Lend({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
         You need {now.coins.map((one) => one.coin).join(' or ')} in Trading to borrow. Buy some there first, and it shows up here.
       </p>
     );
-  const amount = typedDollars(typed),
+  const amount = dollarsIn(typed),
     no = amount === null ? null : stops(now, coin, amount),
     needs = amount === null ? null : takes(now, coin, amount),
     ready = amount !== null && no === null && needs !== null,
@@ -190,7 +186,7 @@ export function Lend({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
 }
 export function Back({ is, engine, now }: { is: Borrow; engine: BorrowPart; now: BorrowNow }): JSX.Element {
   const [typed, type] = useState(''),
-    amount = typedDollars(typed),
+    amount = dollarsIn(typed),
     no = amount === null ? null : backStops(now, amount),
     allNo = backStops(now, now.owed),
     busy = is.busy !== null,

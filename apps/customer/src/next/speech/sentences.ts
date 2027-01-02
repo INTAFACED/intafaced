@@ -187,8 +187,8 @@ export const SENTENCES = {
     'Limit {limit} · Closes after this payment': 'Límite {limit} · Se cierra con este pago',
     'Your wallet: {balance}': 'Tu billetera: {balance}',
     '@{owner}’s card': 'Tarjeta de @{owner}',
-    '{left} left today': 'Quedan {left} hoy',
-    'More than the {left} left today. @{owner} is asked first.': 'Más que los {left} que quedan hoy. Antes se le pregunta a @{owner}.',
+    '{left} left': 'Quedan {left}',
+    'More than the {left} left. @{owner} is asked first.': 'Más que los {left} que quedan. Antes se le pregunta a @{owner}.',
     'Hold to ask for {amount}': 'Mantené apretado para pedir {amount}',
     'Waiting for @{owner}': 'Esperando a @{owner}',
     'Nothing is paid before they say yes. No answer within 5 minutes is a no.':
@@ -199,6 +199,7 @@ export const SENTENCES = {
     'This would take you over your daily card limit.': 'Con esta compra superarías el límite diario de tu tarjeta.',
     'Confirmed. Hold again to pay.': 'Confirmado. Volvé a mantener apretado para pagar.',
     'Your wallet card needs a second confirmation.': 'La tarjeta de tu billetera necesita una segunda confirmación.',
+    'This card needs a second confirmation.': 'Esta tarjeta necesita una segunda confirmación.',
     'Hold to pay {amount}': 'Mantené apretado para pagar {amount}',
     'This code has expired.': 'Este código venció.',
     'No response yet. Don’t pay another way. Hold again to check: your card pays only once.':
@@ -895,8 +896,11 @@ export const SENTENCES = {
     Cash: 'Efectivo',
     'Phone and card': 'Teléfono y tarjeta',
     '{what}, in dollars': '{what}, en dólares',
-    '{amount} on its way back. No response yet, so don’t give it back another way.':
-      '{amount} en camino de vuelta. Todavía no hay respuesta, así que no lo devuelvas de otra forma.',
+    '{amount} is on its way to the guest. Usually there within a minute.': '{amount} en camino a tu cliente. Suele llegar en un minuto.',
+    '{amount} is on its way to the guest and takes longer than usual. It arrives by itself, so don’t give it back another way.':
+      '{amount} en camino a tu cliente, pero tarda más de lo normal. Llega solo, así que no lo devuelvas de otra forma.',
+    'Giving back {amount}. No response yet, so don’t give it back another way.':
+      'Devolviendo {amount}. Todavía no hay respuesta, así que no lo devuelvas de otra forma.',
     'Give money back': 'Devolver dinero',
     'Give back': 'Devolver',
     'Only {amount} of this sale can still go back.': 'De esta venta solo se pueden devolver {amount} más.',
@@ -1325,8 +1329,12 @@ export const REFUSED = {
   ],
   'personal_pay.card_over': ['This card is over. It pays nothing any more.', 'Esta tarjeta ya terminó. No paga nada más.'],
   'personal_pay.card_asks': [
-    'This is more than the card pays today without asking. Ask its owner.',
-    'Esto es más de lo que la tarjeta paga hoy sin preguntar. Preguntale a su dueño.',
+    'This is more than the card pays now without asking. Ask its owner.',
+    'Esto es más de lo que la tarjeta paga ahora sin preguntar. Preguntale a su dueño.',
+  ],
+  'personal_pay.card_confirm': [
+    'This card needs your confirmation again. Nothing was sent.',
+    'Esta tarjeta necesita que confirmes otra vez. No se envió nada.',
   ],
   'personal_pay.card_cant': [
     'This card can’t pay this right now. Nothing was sent. Ask its owner.',

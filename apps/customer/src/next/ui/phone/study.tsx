@@ -28,7 +28,7 @@ import { makes } from './cents.ts';
 import { takes } from './finger.tsx';
 import type { Any } from './opens.ts';
 import { BehindSheet } from './pool.tsx';
-import { PhoneStage, phoneInks } from './study-stage.ts';
+import { lightInks, PhoneStage, phoneInks } from './study-stage.ts';
 import { staysFor } from '../../base/renews.ts';
 import { thumb } from './study-thumb.ts';
 import type { Choice, Pen, StudyStep } from './study-way.ts';
@@ -60,8 +60,25 @@ export interface StudyProps {
   go(page: Any): void;
   /** The chart gives its drawing to the row under it. Null: it is gone. */
   lends(pen: Pen | null): void;
+  /** The next tap means a candle: when that one closed. */ picks?: ((closed: number) => void) | null;
 }
-export function Study({ id, m, name, step, studies, volume, sessions, own, spot, at, height, says, go, lends }: StudyProps): JSX.Element {
+export function Study({
+  id,
+  m,
+  name,
+  step,
+  studies,
+  volume,
+  sessions,
+  own,
+  spot,
+  at,
+  height,
+  says,
+  go,
+  lends,
+  picks = null,
+}: StudyProps): JSX.Element {
   const plug = usePlug(),
     covered = useContext(BehindSheet),
     box = useRef<HTMLDivElement>(null),
@@ -77,8 +94,8 @@ export function Study({ id, m, name, step, studies, volume, sessions, own, spot,
     [tool, take] = useState<Shape | null>(null),
     [writing, write] = useState<Drawing | null>(null),
     [refused, say] = useState(''),
-    latest = useRef({ own, at, go, whole: large, covered, keep, fresh, tool });
-  latest.current = { own, at, go, whole: large, covered, keep, fresh, tool };
+    latest = useRef({ own, at, go, whole: large, covered, keep, fresh, tool, picks });
+  latest.current = { own, at, go, whole: large, covered, keep, fresh, tool, picks };
   const next: Setup = {
     iv: step,
     style: 'candles',
@@ -159,6 +176,12 @@ export function Study({ id, m, name, step, studies, volume, sessions, own, spot,
         return it;
       },
       tap: (x, y) => {
+        if (latest.current.picks) {
+          const closed = x < one.plot ? one.closedAt(x) : null;
+          tick(6);
+          if (closed !== null) latest.current.picks(closed);
+          return;
+        }
         const line = one.tapped(x, y);
         if (line) {
           const page = pageOf(line, id, m.id, latest.current.own);
@@ -184,7 +207,7 @@ export function Study({ id, m, name, step, studies, volume, sessions, own, spot,
       whole: () => latest.current.whole,
     });
     const colours = look.watch(() => {
-      phoneInks();
+      lightInks();
       one.repaint();
     });
     return () => {

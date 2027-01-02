@@ -13,8 +13,11 @@ import { RankService } from '../rank/rank-service.js';
 import { createSigninMethodsRouter } from '../signin-methods-router.js';
 import { SocialSignin } from '../social/social-signin.js';
 import { AuthService } from './auth-service.js';
+import { setPasskeySecondStep } from './passkey-manage.js';
+import { SecurityLock } from './security-lock.js';
+import { securityLog } from './security-log.js';
 import { SecurityStepUpError, type SecurityStepUp } from './security-step-up.js';
-import { listSigninMethods, startWalletChallenge, WALLET_CHALLENGE_TTL_MS } from './signin-methods.js';
+import { linkEmailCode, listSigninMethods, startWalletChallenge, WALLET_CHALLENGE_TTL_MS } from './signin-methods.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const PASSWORD = 'correct horse battery staple';
@@ -387,6 +390,50 @@ if (!available) {
       const keys = await db.sql`SELECT revoked_cause FROM api_keys WHERE user_id = ${who.userId}`;
       expect(keys.map((row) => row.revoked_cause)).toEqual(['owner']);
     });
+  });
+
+  // Catches: whoever sits on a signed-in device adding a way in of their own, of which its owner never hears.
+  it('tells the owner of each way in that came or went, once, by mail and in the log of the account', async () => {
+    const who = await person();
+    await db.sql`UPDATE users SET email_verified_at = now(), email_code_signin = false,
+      webauthn_creds = ${db.sql.json([{ credentialId: 'Y3JlZC1h', publicKey: 'AQID', counter: 0 }])} WHERE id = ${who.userId}`;
+    const { method } = await linkWallet(who);
+    await linkEmailCode(db.sql, who.userId);
+    await linkEmailCode(db.sql, who.userId);
+    await new SocialSignin(db.sql, { providers: new Map(), flowTtlSeconds: 600 }).link(who.userId, 'fake', { subject: 'theirs' });
+    await who.api.unlinkSigninMethod({ method, clientRequestId: 'told-1', stepUpApprovalId: 'ok' });
+    await setPasskeySecondStep(db.sql, who.userId, true);
+    await setPasskeySecondStep(db.sql, who.userId, false);
+    await setPasskeySecondStep(db.sql, who.userId, false);
+    const told = [
+      'signin_method_added',
+      'signin_method_added',
+      'signin_method_added',
+      'signin_method_removed',
+      'passkey_step_on',
+      'passkey_step_off',
+    ].sort();
+    const changes = async (from: string, field: string) =>
+      (
+        await db.sql<Array<{ change: string }>>`
+        SELECT ${db.sql(field)} AS change FROM ${db.sql(from)} WHERE user_id = ${who.userId} AND ${db.sql(field)} IS NOT NULL`
+      )
+        .map((row) => row.change)
+        .sort();
+    expect(await changes('security_factor_events', 'change')).toEqual(told);
+    expect(await changes('mail_outbox', 'detail')).toEqual(told);
+    const log = await securityLog(db.sql, who.userId, 50);
+    expect(log.events.map((event) => event.kind)).toEqual(expect.arrayContaining(told));
+  });
+
+  it('links no provider account to a locked or frozen account', async () => {
+    const providers = new SocialSignin(db.sql, { providers: new Map(), flowTtlSeconds: 600 });
+    const [locked, frozen] = [await person(), await person()];
+    await new SecurityLock(db.sql, 600).lock(locked.userId, { kind: 'self', userId: locked.userId });
+    await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${frozen.userId}`;
+    await expect(providers.link(locked.userId, 'fake', { subject: 'a' })).rejects.toMatchObject({ code: 'identity.security_locked' });
+    await expect(providers.link(frozen.userId, 'fake', { subject: 'b' })).rejects.toMatchObject({ code: 'auth.account_frozen' });
+    expect(await db.sql`SELECT 1 FROM social_identities`).toHaveLength(0);
   });
 
   describe('signing in with a wallet', () => {

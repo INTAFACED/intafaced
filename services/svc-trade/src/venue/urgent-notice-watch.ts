@@ -143,6 +143,8 @@ export const NEAR_POS_AGAIN_MS = 60_000;
  * open, the sooner: never more than three of these reads a minute for all of them, until half an hour is the limit.
  */
 const ORDERS_AGAIN_MIN_MS = 5 * 60_000;
+/** A list of orders older than this doesn't say what stands now. */
+const ORDERS_OLD_MS = 60_000;
 const ORDERS_AGAIN_MAX_MS = 30 * 60_000;
 const ORDERS_READS_PER_MINUTE = 3;
 export const ordersAgainMs = (openAccounts: number): number =>
@@ -222,6 +224,8 @@ function moneyBehind(summary: UserVenueAccountSummary | null, symbol: string): A
   if (list === undefined || summary.dexEquity === undefined) return summary.equity;
   return summary.dexEquity.known ? (summary.dexEquity.value.find((one) => one.dex === list)?.equity ?? null) : null;
 }
+
+const earlier = (a: Date, b: Date): Date => (a < b ? a : b);
 
 export class UrgentNoticeWatch {
   private listed: {
@@ -571,7 +575,11 @@ export class UrgentNoticeWatch {
         (activityMs > 0 && activityMs >= lastOrdersMs) ||
         nowMs - lastOrdersMs >= this.ordersAgain);
 
-    const openOrders: readonly UserVenueOrder[] | null = needsOrders ? (await venue.openOrders(account)).value : null;
+    const listed = needsOrders ? await venue.openOrders(account) : null;
+    // No trade tells of a stop that was taken back at the exchange itself, so an old list proves nothing about what stands now.
+    const isOld = listed !== null && nowMs - listed.asOf.getTime() > ORDERS_OLD_MS;
+    const ordersRead = isOld ? null : listed;
+    const openOrders: readonly UserVenueOrder[] | null = ordersRead?.value ?? null;
 
     // Evaluate each open position; lazily fetch `accountSummary` ONLY if a trade that shares its money is in danger, and once for all of them.
     let summary: Promise<UserVenueAccountSummary | null> | null = null;
@@ -748,9 +756,10 @@ export class UrgentNoticeWatch {
       owner: account.owner,
       subAccount: account.subAccount,
       open: true,
-      // A loan without a price counts as not looked at, so that its person hears it after a while.
-      positionsReadAt: isBlind && last?.open ? last.positionsReadAt : readAt,
-      ordersReadAt: needsOrders && !hadTransientWorstDayMiss ? readAt : (last?.ordersReadAt ?? null),
+      // A loan without a price or an old list of orders counts as not looked at, so that its person hears it after a while.
+      positionsReadAt: (isBlind || isOld) && last?.open ? last.positionsReadAt : readAt,
+      // Of when it was read, not asked for: what happened in between has it read again.
+      ordersReadAt: ordersRead && !hadTransientWorstDayMiss ? earlier(ordersRead.asOf, readAt) : (last?.ordersReadAt ?? null),
       fingerprint: hadTransientWorstDayMiss ? '' : fingerprint,
     };
     // Without a fingerprint the last look doesn't say what was open.

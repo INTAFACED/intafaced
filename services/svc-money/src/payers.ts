@@ -24,16 +24,16 @@ import {
   countedOf,
   countOf,
   DAY_MS,
+  dayLeftOf,
   dayNow,
   joined,
   leftIn,
   NO_WAY,
-  NOTHING_SAID,
   numberOf,
   receiptOf,
   takeElsewhere,
   usedAround,
-  usedToday,
+  usedWithCards,
   wardOf,
   withDay,
   type Counted,
@@ -49,34 +49,13 @@ import type { App } from './app.js';
 import { keptOf, withBack, type Db, type PromiseRow } from './db.js';
 import { proven } from './network-state.js';
 import { goesBackOf, type RefundRow } from './refunds.js';
+import { settleRaise } from './raises.js';
+import { onePerson, saidOf, type PayerRow } from './said.js';
 import { notice } from './tell.js';
 
 /** What somebody has said about their own money, and what they can read about it. */
 
 const PAGE = 50;
-
-/**
- * One person, one thing at a time: whoever takes a promise, counts a day or turns everything off waits for the one before. So once "off" is answered,
- * nothing that began before it can still be agreed to. It is always taken before a wallet's own lock.
- */
-export const onePerson = (tx: Db, userId: string) => tx`SELECT pg_advisory_xact_lock(hashtextextended(${`money:payer:${userId}`}, 0))`;
-
-interface PayerRow {
-  readonly off_since: Date | null;
-  readonly on_since: Date | null;
-  readonly day_units: string | null;
-  readonly next_units: string | null;
-  readonly next_from: Date | null;
-}
-const units = (text: string | null): bigint | null => (text === null ? null : BigInt(text));
-const saidOf = (row: PayerRow | undefined): Said =>
-  row === undefined
-    ? NOTHING_SAID
-    : {
-        offSince: row.off_since?.toISOString() ?? null,
-        day: units(row.day_units),
-        next: row.next_from === null ? null : { day: units(row.next_units), from: row.next_from.toISOString() },
-      };
 
 interface Now {
   readonly said: Said;
@@ -86,7 +65,7 @@ interface Now {
   readonly numbers: ReadonlyMap<string, Numbered>;
   /** What left their Spending or trading, and dollars that nobody here can look up. */
   readonly beside: readonly Elsewhere[];
-  /** What of a shared card's limit counts by itself today already, by the name of its number. */
+  /** What of a shared card's limit counts by itself already, by the name of its number. */
   readonly used: ReadonlyMap<string, bigint>;
   readonly now: number;
 }
@@ -224,8 +203,8 @@ async function read(
     units === null ? null : { to, units: BigInt(units), at: Math.min(now, at) };
   for (const row of recent)
     add((row.by === null ? tokenNumber : heldNumber)(row.wallet, row.nonce), numberOf(keptOf(row, app.network.chainId), now));
-  // A new day begins for a card as the network's clock says it, and its contract counts only what it paid by itself.
-  const today = Math.max(now, Number(clock?.newest ?? 0n) * 1000);
+  // A card's contract counts by the network's clock, and only what it paid by itself.
+  const newest = Math.max(now, Number(clock?.newest ?? 0n) * 1000);
   const shared = cards.map(({ id, wallet, slot, units }): SharedCard => {
     const signed = signatures.filter((row) => row.pay_to === cardsAt && row.wallet === wallet && row.nonce === slot);
     return {
@@ -239,10 +218,10 @@ async function read(
     ...takes.filter(({ asked }) => !asked).map(({ nonce, units }) => [nonce, units] as const),
     ...going.map((row) => [row.nonce, BigInt(row.units)] as const),
   ]);
-  const used = usedToday(
+  const used = usedWithCards(
     shared,
     [...onTheWay].filter(([nonce]) => !isPaid(nonce)).reduce((all, [, units]) => all + units, 0n),
-    today,
+    newest,
   );
   for (const { name, limit } of shared) {
     const left = limit - (used.get(name) ?? 0n);
@@ -315,7 +294,7 @@ export async function allowed(
   return {
     off: said.offSince !== null,
     onSince,
-    day: dayNow(said, { now, most: app.most }),
+    day: dayNow(said, app),
     counted: countedIn(it, ...names.values()),
     under: new Map([...names].map(([nonce, name]) => [nonce, it.numbers.get(name) ?? NO_WAY] as const)),
     all: countedIn(it),
@@ -448,7 +427,10 @@ const opened = async (db: Db, app: App, userId: string): Promise<OpenPayments> =
   signed: await signedAlone(db, app, userId),
   sending: await sending(db, userId),
 });
-export const open = (app: App, userId: string): Promise<OpenPayments> => opened(app.sql, app, userId);
+export async function open(app: App, userId: string): Promise<OpenPayments> {
+  await settleRaise(app, userId);
+  return opened(app.sql, app, userId);
+}
 
 /** What was agreed to before can still go, and the answer names all of it. */
 export async function off(app: App, userId: string): Promise<OpenPayments> {
@@ -468,18 +450,30 @@ export async function on(app: App, userId: string): Promise<Ward> {
     return ward(tx, app, userId);
   });
 }
+/** Nobody asks for more while their account is stopped, and nobody gets more while it can't be said. */
+async function notFrozen(app: App, userId: string): Promise<void> {
+  const stopped = await app.freeze.paused(userId).catch((err: unknown) => {
+    app.log.warn({ err }, 'nobody could say whether an account is stopped, so its limit stays');
+    throw new Refusal('money.unseen', 'Nobody can say right now whether your account is frozen, so your limit stays as it is.');
+  });
+  if (stopped.now) throw new Refusal('money.frozen', 'Your account is frozen, so your limit can’t go up.');
+}
 export async function day(app: App, userId: string, amount: string | null): Promise<Ward> {
+  await settleRaise(app, userId);
   return app.sql.begin(async (tx) => {
     await onePerson(tx, userId);
     const it = await read(tx, app, { userId });
     const { said, now } = it;
     const then = withDay(said, amount === null ? null : toUnits(amount), { now, most: app.most });
+    const raises = then !== said && then.next !== null;
+    // Asked only now, after the moment from which the day is counted: a freeze that comes after this answer is later than that, so it ends the raise.
+    if (raises) await notFrozen(app, userId);
     const row = [then.day?.toString() ?? null, then.next?.day?.toString() ?? null, then.next?.from ?? null] as const;
     await tx`
       INSERT INTO payers (user_id, day_units, next_units, next_from) VALUES (${userId}, ${row[0]}, ${row[1]}, ${row[2]})
       ON CONFLICT (user_id) DO UPDATE SET day_units = ${row[0]}, next_units = ${row[1]}, next_from = ${row[2]}`;
     // The 24 hours until it holds are only worth something to an owner who hears of it.
-    if (then.next !== null && then.next.from !== said.next?.from)
+    if (raises && then.next !== null)
       await notice(tx, {
         key: `limit:${userId}:${then.next.from}`,
         user_id: userId,
@@ -522,8 +516,7 @@ export async function takeDay(
         throw new Refusal('money.over', 'All of this came back. Another try takes another key.');
       const it = await read(tx, app, { userId });
       const { said, now } = it;
-      const [limit, all] =
-        counts === 'day' ? [dayNow(said, { now, most: app.most }), countedIn(it)] : [app.most.bills, billsOf(it.beside, now)];
+      const [limit, all] = counts === 'day' ? [dayNow(said, app), countedIn(it)] : [app.most.bills, billsOf(it.beside, now)];
       const asking = { limit, counted: all, units, happened, now };
       if (before !== undefined) return takeElsewhere({ ...asking, units: 0n, happened: true });
       const answer = takeElsewhere(asking);
@@ -570,6 +563,7 @@ export async function backToDay(app: App, { userId, key, amount }: Left): Promis
  * then, so whatever never left is free again, once, and never while it could still go.
  */
 export async function leaves(app: App, { userId, send }: Leaves) {
+  await settleRaise(app, userId, { dueOnly: true });
   const goes = { no: null, left: null, again: null };
   const isSeen = send !== null && (send.from === 'trading' || send.coin === null || app.network.isOurs(send.coin));
   return app.sql.begin(async (tx) => {
@@ -593,7 +587,7 @@ function oneMore(it: Day, name: string, way: Way, own: GoesBack | null = null) {
   const number = it.numbers.get(name) ?? NO_WAY;
   const count = countOf({ ...number, ways: [...number.ways, way], back: number.back ?? own });
   return takeElsewhere({
-    limit: dayNow(it.said, { now: it.now, most: it.most }),
+    limit: dayNow(it.said, it),
     counted: countedIn(it, name),
     units: count?.units ?? 0n,
     // It only gives back or stays theirs, so no limit stands in its way.
@@ -643,7 +637,7 @@ async function signedFor(tx: Db, app: App, it: Day, asked: SignedPayment & { use
     ? []
     : await tx`SELECT 1 FROM promises WHERE by = ${wallet} AND nonce = ${nonce} AND pay_to = ${one.to} AND units = ${units.toString()}`;
   if (card) return { no: null, left: null, again: null };
-  // What it paid by itself today counts already, and its new limit has that in it.
+  // What it paid by itself in the last 24 hours counts already, and its new limit has that in it.
   const more = isCard ? units - (it.used.get(name) ?? 0n) : units;
   const own = staysTheirs ? ownOf(one.to, units, toSeconds(one.diesAt)) : null;
   const way: Way = {
@@ -693,7 +687,7 @@ async function outOfSight(tx: Db, it: Day, send: Exclude<Send, { from: 'trading'
   };
   const units = [toUnits(send.amount), BigInt(before?.units ?? 0)].reduce((a, b) => (a > b ? a : b));
   const { ok, left, again } = takeElsewhere({
-    limit: dayNow(said, { now, most }),
+    limit: dayNow(said, { most }),
     counted: countedIn(it),
     units,
     happened: false,
@@ -729,7 +723,7 @@ async function paidOut(
   const goes = { at: can.at, last: Math.max(can.at, can.last) };
   if (goes.last > now + LONGEST_MS) throw new Refusal('money.input_invalid', 'No exchange takes an order for that long.');
   const asking = {
-    limit: dayNow(said, { now, most }),
+    limit: dayNow(said, { most }),
     counted: countedIn(it),
     goes,
     units: before === undefined ? units : 0n,
@@ -744,10 +738,11 @@ async function paidOut(
 
 /** For the words on a page. Nothing waits for it, and it waits for nothing. */
 export async function dayLeft(app: App, userId: string): Promise<{ day: DayLeft; bill: DayLeft }> {
+  await settleRaise(app, userId, { dueOnly: true });
   const it = await read(app.sql, app, { userId });
   const { said, now } = it;
   return {
-    day: { ...leftIn(dayNow(said, { now, most: app.most }), countedIn(it), now), ...(said.offSince !== null && { off: true }) },
+    day: dayLeftOf(said, countedIn(it), { now, most: app.most }),
     bill: leftIn(app.most.bills, billsOf(it.beside, now), now),
   };
 }

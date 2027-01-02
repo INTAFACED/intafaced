@@ -641,6 +641,7 @@ export default {
   'One candle on': 'Una vela más',
   'Candles a second': 'Velas por segundo',
   'This is the last closed candle': 'Es la última vela cerrada',
+  'Tap the last candle you want to see': 'Toca la última vela que quieres ver',
   'Reading the candles…': 'Leyendo las velas…',
   'Replay order': 'Orden en repetición',
   'A replay keeps one margin for everything.': 'Una repetición usa un solo margen para todo.',

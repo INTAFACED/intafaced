@@ -16,7 +16,7 @@ const answer = httpRecordHandler(SUPPORT_CUSTOMER_BALANCE_READ, async (deps: Sup
 
 export function registerSupportBalanceRead(app: FastifyInstance, deps: SupportBalanceReadDeps): void {
   const callers: readonly string[] = SUPPORT_CUSTOMER_BALANCE_READ.access.callers;
-  app.post(SUPPORT_CUSTOMER_BALANCE_READ.path, async (req, reply) => {
+  app.post(SUPPORT_CUSTOMER_BALANCE_READ.path, { config: { venueLane: 'person' } }, async (req, reply) => {
     let caller: string | null = null;
     try {
       caller =

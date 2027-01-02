@@ -1,5 +1,5 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import type { Candle, Known, Live, Market, Plug, Reviewed, Step } from '../../../plug.ts';
+import type { Candle, Known, Draft, Live, Market, Plug, Reviewed, Step } from '../../../plug.ts';
 import type { PastCandle, PastPart } from '../../../plug/past.ts';
 import { lasts } from '../chart/steps.ts';
 import { PastAccount, START } from './account.ts';
@@ -358,6 +358,77 @@ describe('the desk of a past moment', () => {
     await desk.plug.send((await desk.plug.review(draft)) as Reviewed);
     expect(desk.free).toBe(false);
     expect(Number(desk.account.cash)).toBeLessThan(Number(START));
+  });
+  it('says in the review what the account has once it is through', async () => {
+    // Catches: a review of a close that says nothing comes free, and one that forgets the fee.
+    const now = real([]),
+      desk = createPastDesk(
+        {
+          ...now,
+          markets: known([{ ...btc, priceStep: () => '1' }]),
+          quotes: known({}),
+          quote: () => known({ mark: '2005' } as never),
+          preview: () => ({ fee: '5', size: '5', price: '2000' }) as never,
+        },
+        source(),
+        'BTC-PERP',
+        '1h',
+        T0 + 30 * H,
+        () => NOW,
+      );
+    await soon();
+    const out = { do: 'close', market: 'BTC-PERP', kind: 'market' } as const,
+      steps: readonly Draft[] = [
+        draft,
+        { ...draft, side: 'short', size: { in: 'quote', amount: '100' }, stop: 'none' },
+        { ...out, share: '0.5' },
+        { do: 'flip', market: 'BTC-PERP' },
+        { ...out, share: '1' },
+      ];
+    for (const one of steps) {
+      const seen = (await desk.plug.review(one)) as Reviewed,
+        said = seen.preview.after;
+      expect(await desk.plug.send(seen)).toMatchObject({ result: 'accepted' });
+      for (const [what, is] of [
+        [said.equity, desk.account.equity],
+        [said.free, desk.account.free],
+        [said.marginUsed, desk.account.used],
+      ] as const)
+        expect(Number(what), one.do).toBeCloseTo(Number(is), 4);
+      desk.on('1h');
+    }
+    expect(desk.account.used).toBe('0');
+  });
+  it('counts nothing as earned or paid in the review of a limit that only waits', async () => {
+    // Catches: a close far above the price that already shows its profit, and a fee for an order that may never fill.
+    const now = real([]),
+      whole: Plug = {
+        ...now,
+        markets: known([{ ...btc, priceStep: () => '1' }]),
+        quotes: known({}),
+        quote: () => known({ mark: '2005' } as never),
+        preview: () => ({ fee: '5', size: '5', price: '2000' }) as never,
+      },
+      desk = createPastDesk(whole, source(), 'BTC-PERP', '1h', T0 + 30 * H, () => NOW);
+    await soon();
+    const entry = desk.plug.preview({ ...draft, kind: 'limit', price: '1020', stop: 'none' });
+    expect([entry.after.equity, entry.before.equity]).toEqual([START, START]);
+    await desk.plug.send((await desk.plug.review(draft)) as Reviewed);
+    const exit = (price: string) => desk.plug.preview({ do: 'close', market: 'BTC-PERP', share: '1', kind: 'limit', price });
+    expect(exit('2500').after).toEqual(exit('2500').before);
+    // Through the price it fills at once, at the price of the market.
+    const now900 = exit('900');
+    expect([now900.price, now900.fee, now900.after.marginUsed]).toEqual([
+      desk.plug.preview({ do: 'flip', market: 'BTC-PERP' }).price,
+      desk.plug.preview({ do: 'close all' }).fee,
+      '0',
+    ]);
+    expect(
+      await desk.plug.send(
+        (await desk.plug.review({ do: 'close', market: 'BTC-PERP', share: '1', kind: 'limit', price: '900' })) as Reviewed,
+      ),
+    ).toMatchObject({ result: 'accepted' });
+    expect(Number(now900.after.equity)).toBeCloseTo(Number(desk.account.equity), 4);
   });
   it('sends no review of a moment that is over', async () => {
     // Catches: a practice order at a price that has moved on.

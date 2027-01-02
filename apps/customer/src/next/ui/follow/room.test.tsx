@@ -274,9 +274,11 @@ describe.each([
     expect(look.disabled).toBe(true);
     for (const [typed, line] of [
       ['', 'With no amount yet, 90 days'],
-      ['.', 'With $., 90 days'],
+      ['.', 'With no amount yet, 90 days'],
       ['2500', 'With $2,500, 90 days'],
-      ['2500.', 'With $2500., 90 days'],
+      ['2500.', 'With $2,500, 90 days'],
+      // The comma of half the world: fifty cents, and never 1,250.
+      ['12,50', 'With $12.50, 90 days'],
       ['2500.5', 'With $2,500.50, 90 days'],
     ] as const) {
       await act(async () => {

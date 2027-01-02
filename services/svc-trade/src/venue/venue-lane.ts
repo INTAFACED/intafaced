@@ -15,6 +15,12 @@ export const inWatchLane = <T>(read: () => T): T => lanes.run('watch', read);
 
 export const requestLane = (): RequestLane | null => lanes.getStore() ?? null;
 
+/**
+ * A page that only reads can be given what was read minutes ago, with that time on it. Whoever presses something decides by the answer (may they leave, is
+ * nothing open, which orders are taken back), so a call that changes something has it read like an order, unless its route says that it only reads.
+ */
 export function installRequestLane(app: Pick<FastifyInstance, 'addHook'>): void {
-  app.addHook('onRequest', (req, _reply, done) => lanes.run(req.routeOptions.config.venueLane ?? 'person', done));
+  app.addHook('onRequest', (req, _reply, done) =>
+    lanes.run(req.routeOptions.config.venueLane ?? (req.method === 'GET' || req.method === 'HEAD' ? 'person' : 'order'), done),
+  );
 }

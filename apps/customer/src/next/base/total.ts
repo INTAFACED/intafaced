@@ -1,5 +1,5 @@
 import { add, apportion, cmp, mul } from './dec.ts';
-import type { Gap, Place, Where } from '../plug/money.ts';
+import type { Elsewhere, Gap, Place, Where } from '../plug/money.ts';
 import type { Account, Dec, Holding, Known, Position } from '../plug.ts';
 
 /** What may leave carries a placeholder where nobody knows it, even when the rest of the account is current. */
@@ -9,6 +9,13 @@ export const accountAmount = (a: Account | null, field: 'equity' | 'withdrawable
 /** What an account shows as its total. Null: the exchange gave no such figure, and what it gave is a part of it, so nobody may read it as the whole. */
 export const totalOf = (a: Account): Dec | null =>
   a.everything ?? (a.lends ? (a.inTrading ?? null) : a.forCoins && a.inTrading === null ? null : accountAmount(a, 'equity'));
+/** What lies in the open wallet, its trading account and the places that belong to no wallet: all that an order or a payment can be measured against. */
+export const hereOf = (a: Account | null | undefined): Dec | null => a?.here ?? a?.everything ?? null;
+/**
+ * Whether `everything` has another wallet in it. What prices would do is worked out from the trades and coins of the open one, so where this is true the sum
+ * beside such an answer is the open wallet's (`hereOf`), and says so.
+ */
+export const hasApart = (a: Account | null | undefined): boolean => a?.here !== undefined && a.here !== a.everything;
 /** All that lies in the trading account, where a change of the `place` ends. Null: not known. */
 export const placeOf = (a: Account): Dec | null => (a.inTrading === undefined ? accountAmount(a, 'equity') : a.inTrading);
 /** What that total is made of. While a copied account stands, what they have themselves lies beside it, and is in no sum and no share. */
@@ -73,16 +80,15 @@ export function placeShares(
   places: Known<readonly Place[]>,
   gaps: Known<readonly Gap[]>,
   moving: Known<boolean>,
+  others: Known<readonly Elsewhere[]> = { is: 'known', value: [], at: 0 },
 ): ReadonlyMap<Where, string> {
   // The total includes transfers in flight. A place counts them only after arrival.
   if (places.is !== 'known' || gaps.is !== 'known' || moving.is !== 'known' || moving.value || !pricesRead(gaps.value)) return new Map();
-  const counted = places.value.filter((p) => !p.aside);
-  const shares =
-    placesRead(counted) &&
-    apportion(
-      counted.map((p) => p.value),
-      100,
-    );
-  const whole = add('0', ...counted.map((p) => p.value));
+  if (others.is !== 'known' || others.value.some((one) => !one.copy && (one.wallet === null || one.trading === null || one.onItsWay)))
+    return new Map();
+  const counted = places.value.filter((p) => !p.aside),
+    beyond = others.value.flatMap((one) => [one.wallet ?? '0', one.trading ?? '0']);
+  const shares = placesRead(counted) && apportion([...counted.map((p) => p.value), ...beyond], 100);
+  const whole = add('0', ...counted.map((p) => p.value), ...beyond);
   return new Map(shares ? counted.map((p, i) => [p.where, isTiny(p.value, whole) ? TINY : `${shares[i]}%`] as const) : []);
 }

@@ -15,7 +15,7 @@ const SALES: &str =
     AND ($2::text IS NULL OR t.staff=$2::text::uuid)";
 
 /// What went back, in rupiah or in dollars, as `refund::view` reads it.
-const BACKS: &str = "SELECT user_id,id::text,sale::text,minor,refused_ms IS NOT NULL,gave_ms FROM bank.till_refunds";
+const BACKS: &str = "SELECT user_id,id::text,sale::text,minor,refused_ms IS NOT NULL,gave_ms,back_ms FROM bank.till_refunds";
 
 /// What the network says of a sale in dollars at this moment.
 #[derive(Clone, Copy, Default)]
@@ -38,7 +38,7 @@ fn sale(row: &postgres::Row, refunds: &[postgres::Row], now: Now<'_>) -> Json {
         .collect();
     let gone: i64 = of_it
         .iter()
-        .filter(|r| r.get::<_, Option<i64>>(5).is_some())
+        .filter(|r| r.get::<_, Option<i64>>("back_ms").is_some())
         .map(|r| r.get::<_, i64>(3))
         .sum();
     Json::obj([

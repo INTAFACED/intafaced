@@ -3,6 +3,8 @@ import type { CARD_ASK_ANSWER, CardAsk, HeldCards, HeldCardView, HELD_CARD_MAKE,
 import {
   LEAVE_ABI,
   MORE_CARDS_ABI,
+  CARD_CONFIRM_COUNT,
+  CARD_CONFIRM_TOTAL,
   SHARED_LEAVE,
   endCardCall,
   endCardTypedData,
@@ -10,6 +12,7 @@ import {
   leaveCall,
   leaveTypedData,
   readCardProof,
+  sendBackCall,
   setCardCall,
   walletCardId,
   type HeldCard,
@@ -85,16 +88,19 @@ async function leaveAt(app: App, wallet: Address, blockHash: Hex): Promise<{ all
 const openShared = (db: Db, { owner, wallet, guard }: { owner: string; wallet: Address; guard: Address }) => db`
   SELECT 1 FROM held_cards WHERE owner = ${owner} AND holder <> owner AND owner_wallet = ${wallet} AND guard = ${lowerHex(guard)} AND end_asked_at IS NULL AND NOT missed LIMIT 1`;
 /**
- * So much of a shared card's day is signed by its holder and not in the block that is asked. What is there already the contract counts itself. Two that are
- * signed at the same moment can't both pass the limit here, and the contract would undo the second one.
+ * What its holder has signed with a shared card and isn't in what the network said of it at `block` yet, also one that came into a block right after that. What is
+ * there already the contract counts itself. Two that are signed at the same moment can't both pass here, and the contract would undo the second one.
  */
-/** What goes with this card and isn't in what the network said of it at `block` yet: also one that came into a block right after that. */
-async function goingWith(db: Db, card: string, block: bigint, spend?: string): Promise<bigint> {
-  const [row] = await db<{ units: string }[]>`
-    SELECT coalesce(sum(units), 0)::text AS units FROM spends
-    WHERE card = ${card} AND id IS DISTINCT FROM ${spend ?? null}::uuid AND is_signed AND NOT approved
+type Going = readonly Pick<SpendRow, 'units' | 'proof'>[];
+const goingWith = (db: Db, card: string, block: bigint, spend: string) => db<Pick<SpendRow, 'units' | 'proof'>[]>`
+    SELECT units::text AS units, proof FROM spends
+    WHERE card = ${card} AND id IS DISTINCT FROM ${spend}::uuid AND is_signed AND NOT approved
       AND ((outcome IS NULL AND seen IS NULL) OR seen_block > ${block})`;
-  return BigInt(row?.units ?? '0');
+const sumOf = (going: Going): bigint => going.reduce((sum, { units }) => sum + BigInt(units), 0n);
+/** The most that its next payment may cost without its holder confirming it. What is on its way counts, and none of that frees anything before it is there. */
+function quickWith({ withoutPin, sinceConfirmation }: Pick<OnChain, 'withoutPin' | 'sinceConfirmation'>, going: Going): bigint {
+  const quick = going.filter(({ proof }) => readCardProof(proof)?.confirmation === '0x');
+  return withoutPin + quick.length >= CARD_CONFIRM_COUNT ? 0n : atLeastNothing(CARD_CONFIRM_TOTAL - sinceConfirmation - sumOf(quick));
 }
 const atLeastNothing = (units: bigint): bigint => (units > 0n ? units : 0n);
 
@@ -148,7 +154,9 @@ export async function listCards(app: App, who: Who): Promise<HeldCards> {
       name: row.name,
       state: stateOf(row, card, !isShared(row) && its.some((s) => s.seen === 'paid' || s.outcome === 'paid')),
       limit: toAmount(limit),
-      left: isShared(row) ? toAmount(atLeastNothing(limit - card.spent - going.reduce((sum, s) => sum + BigInt(s.units), 0n))) : null,
+      left: isShared(row) ? toAmount(atLeastNothing(limit - card.spent - sumOf(going))) : null,
+      ...(isShared(row) && { quick: toAmount(quickWith(card, going)) }),
+      ...(card.frees > 0n && { frees: new Date(Number(card.frees) * 1000).toISOString() }),
       purchases: its.map((s) => ({
         id: s.id,
         payee: s.payee,
@@ -366,22 +374,30 @@ export async function mayPayWith(db: Db, { card: id, holder, units }: { card: st
   return card;
 }
 export interface Spent {
-  readonly units: bigint;
+  readonly card: OnChain;
   readonly block: bigint;
 }
-/** What a shared card has paid by itself today. Read before anything is locked, because the network can be slow. */
-export async function spentToday(app: App, card: Hex): Promise<Spent> {
+/** What a shared card has paid by itself in the last 24 hours, and since its holder confirmed. Read before anything is locked, because the network can be slow. */
+export async function spentLately(app: App, card: Hex): Promise<Spent> {
   const { head } = here(app);
   const now = await cardAt(app, card, head.hash).catch(() => {
     throw unseen();
   });
   if (now.over || now.version === 0n) throw cardOver();
-  return { units: now.spent, block: head.block };
+  return { card: now, block: head.block };
 }
 /** Asked under its owner's lock. */
-export async function paysItself(db: Db, card: CardRow, { units, spent, spend }: { units: bigint; spent: Spent; spend: string }) {
-  if (units + spent.units + (await goingWith(db, card.id, spent.block, spend)) > BigInt(card.units))
-    throw new Refusal('personal_pay.card_asks', 'This is more than the card pays today without asking. Ask its owner.');
+export async function paysItself(
+  db: Db,
+  card: CardRow,
+  { units, spent, spend, isConfirmed }: { units: bigint; spent: Spent; spend: string; isConfirmed: boolean },
+) {
+  const going = await goingWith(db, card.id, spent.block, spend);
+  if (units + spent.card.spent + sumOf(going) > BigInt(card.units))
+    throw new Refusal('personal_pay.card_asks', 'This is more than the card pays now without asking. Ask its owner.');
+  // The contract would undo it. It asks whoever has the phone, as the everyday card does.
+  if (!isConfirmed && units > quickWith(spent.card, going))
+    throw new Refusal('personal_pay.card_confirm', 'This card needs your confirmation again. Nothing was sent.');
 }
 
 /** What of these cards has to go to the network, for the one that sends. As with the everyday card, a second hand-in can't change anything twice. */
@@ -437,6 +453,49 @@ export async function heldCardChanges(app: App, head: Head) {
     });
   }
   return [...(await leavesDue(app, head)), ...ready];
+}
+/**
+ * What came back of payments with a shared card, on its way from the contract of these cards to the card's owner. However often it is handed in, each cent
+ * goes once. A freeze doesn't hold it: it comes to them.
+ */
+export async function dueBack(app: App, head: Head) {
+  const { sql, network } = app;
+  const rows = await sql<{ id: string; payment: Hex; sent_tx: Hex | null; before_tx: Hex | null }[]>`
+    SELECT DISTINCT ON (s.id) r.id, s.spend_id AS payment, r.sent_tx, r.before_tx FROM spend_refunds r JOIN spends s ON s.id = r.spend
+    WHERE r.due_back AND (r.sent_at IS NULL OR r.sent_at < now() - ${app.settings.PERSONAL_PAY_RETRY_SECONDS} * interval '1 second')
+    ORDER BY s.id, r.created_at LIMIT 25`;
+  const comes = async (payment: Hex, blockHash: Hex) =>
+    (
+      await network.client.readContract({
+        ...{ address: network.moreCards, abi: MORE_CARDS_ABI, functionName: 'comesBack', args: [payment], blockHash },
+      })
+    )[1];
+  const ready = [];
+  for (const row of rows) {
+    const same = sql`id = ${row.id} AND due_back`;
+    const later = () => sql`UPDATE spend_refunds SET sent_at = now() WHERE ${same}`;
+    if ((await comes(row.payment, head.hash)) === 0n) {
+      if ((await comes(row.payment, head.finalHash)) === 0n) await sql`UPDATE spend_refunds SET due_back = false WHERE ${same}`;
+      else await later();
+      continue;
+    }
+    ready.push({
+      row,
+      call: { to: network.moreCards, data: sendBackCall(row.payment) },
+      steps: {
+        may: async () => true,
+        goes: async () => true,
+        waits: later,
+        sent: later,
+        write: async (tx: Hex, before: Hex | null) =>
+          (await sql`UPDATE spend_refunds SET sent_tx = ${tx}, before_tx = ${before}, sent_at = now() WHERE ${same} RETURNING id`)
+            .length === 1,
+        unwrite: async () => undefined,
+        fail: async () => void (await later()),
+      },
+    });
+  }
+  return ready;
 }
 interface LeaveRow {
   readonly wallet: Address;
