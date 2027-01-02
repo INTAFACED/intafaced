@@ -1,6 +1,10 @@
 const p = await home('phone')
-await p.page.waitForTimeout(5000)
+await p.page.goto('about:blank'); await page.goto('about:blank')
+await p.page.waitForTimeout(20000)
+await kit.price('SOL', 145.9)
+await p.page.waitForTimeout(10000)
+try { await kit.clock(new Date(Date.now() + 27*3600e3).toISOString()) } catch (e) { return 'clock: ' + e.message.slice(0,200) }
 try { await p.page.goto('https://app.local-test.invalid/') } catch (e) { await p.page.waitForTimeout(5000); await p.page.goto('https://app.local-test.invalid/') }
 await p.page.waitForTimeout(12000)
-await p.snap('05-home-back')
+await p.snap('06-home-back')
 return (await p.page.locator('body').innerText()).slice(0,900)
