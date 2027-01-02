@@ -1,1 +1,1 @@
-await new Promise((r) => setTimeout(r, 4000)); await t.snap('s4'); print('waited 4')
+await new Promise((r) => setTimeout(r, 8000)); await t.snap('s8'); print('waited 8')
