@@ -1,9 +1,5 @@
 const out={};
 const q=globalThis.pr;
-await q.page.getByRole('button',{name:'Review',exact:true}).click(); for(let k=0;k<8;k++){await q.draws(5); await new Promise(r=>setTimeout(r,800));}
-let s=await q.page.locator('body').innerText(); out.s=s.slice(-400); const h=q.page.getByRole('button',{name:/^Hold/}); out.h=await h.count();
-if(out.h){ const bb=await h.last().boundingBox(); await q.page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await q.page.mouse.down(); for(let k=0;k<6;k++){await q.draws(5); await new Promise(r=>setTimeout(r,500));} await q.page.mouse.up(); }
-else { const c=q.page.getByRole('button',{name:/Confirm|Deposit \$/}).last(); out.c=await c.count(); if(out.c) await c.click(); }
-for(let k=0;k<25;k++){await q.draws(5); await new Promise(r=>setTimeout(r,1800));}
-s=await q.page.locator('body').innerText(); const i=s.indexOf('Protected money\n'); out.after=s.slice(s.lastIndexOf('Deposit\nWithdraw')-300, s.lastIndexOf('Deposit\nWithdraw')+150); await q.snap('p-prot-deposited');
+for(let k=0;k<5;k++){await q.draws(5); await new Promise(r=>setTimeout(r,800));}
+let s=await q.page.locator('body').innerText(); const i=s.search(/Only what you deposit|Protected money\n\nThis browser/); out.s=s.slice(-1600,-500); await q.snap('p-prot-deposited');
 return out;
