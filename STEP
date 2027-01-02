@@ -1,6 +1,4 @@
 t = await open('phone'); const p = t.page;
-await kit.price('SOL', 146.8); await p.waitForTimeout(75000);
-await kit.price('SOL', 146.85); await p.waitForTimeout(40000);
-await p.reload(); await p.waitForTimeout(8000); await t.snap('p5');
-const two = await p.locator('body').innerText();
-return two.split('In the last 24 hours')[1]?.slice(0,300) + two.split('What you own')[1]?.slice(0,200) + '\nUP ' + two.split('SOL you own')[1]?.slice(0,80);
+await p.getByRole('tab',{name:'Activity'}).or(p.getByRole('button',{name:'Activity',exact:true})).first().click(); await p.waitForTimeout(3000); await t.snap('p6act');
+const b = await p.locator('body').innerText();
+return b.split('All activity')[1]?.slice(0,700);
