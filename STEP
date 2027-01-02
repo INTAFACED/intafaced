@@ -1,5 +1,7 @@
 const s = await kit.another('laptop','seller');
 const q = s.page;
+await q.goto(new URL('/my/till', q.url()).href); await q.waitForTimeout(8000);
+await q.getByRole('button',{name:'Not now'}).click().catch(()=>{});
 await q.getByRole('textbox',{name:'Amount in dollars'}).fill('104.50');
 await q.getByRole('textbox',{name:'What for?'}).fill('Two lunches');
 await q.getByRole('button',{name:'Show code'}).click(); await q.waitForTimeout(6000);
