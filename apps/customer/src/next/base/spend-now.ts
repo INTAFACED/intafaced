@@ -74,7 +74,7 @@ export function goesNow(of: SpendNow, pay: PayNow | null, frozen: boolean, then 
       // The wallet's own limit knows when more fits. Where Spending has one of its own, nobody says when.
       says: (shown) => {
         if (then) return `${shown(there.all)} was there in all. Your limit for 24 hours ${isZero(sum) ? 'was used up' : 'kept the rest'}.`;
-        const its = day && shown(day.left) === shown(sum) ? day : null;
+        const its = day && cmp(noBetter(day.left), sum) === 0 ? day : null;
         return limitSays(
           {
             all: of.now,

@@ -3,6 +3,7 @@ import { dayOf } from '../../base/day';
 import { DaySpan } from '../../base/day-words';
 import { runDeskLinePress } from './one-line.tsx';
 import { inOurWords } from '../../base/command/our-words.ts';
+import { asOffered, heard } from '../../base/command/heard.ts';
 import { suggestionFor } from '../../base/command/suggestion.ts';
 import { dollars, shownOpenSums } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, reviewStop } from '../../base/exits.ts';
@@ -258,7 +259,7 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
     alone =
       first &&
       s.at === 0 &&
-      (first.id === 'question' || first.picture || (first.id === 'answer' && /^\s*(what )?if\b/i.test(inOurWords(s.text))))
+      (first.id === 'question' || first.picture || (first.id === 'answer' && /^\s*(what )?if\b/i.test(inOurWords(heard(s.text)))))
         ? first
         : null,
     ink = useInk(),
@@ -324,7 +325,7 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
             if (!asks || e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
             e.preventDefault();
             e.stopPropagation();
-            c.type(asks);
+            c.type(asOffered(asks));
           }}
         />
         {s.ghost && (
@@ -348,7 +349,7 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               voice.abort();
-              c.type(asks);
+              c.type(asOffered(asks));
             }}
           >
             Ask
@@ -403,7 +404,7 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
         )}
         {pages && !s.loading && (
           <Near.Provider value={null}>
-            <Answer text={s.text} clear={() => c.type('')} />
+            <Answer text={heard(s.text)} clear={() => c.type('')} />
           </Near.Provider>
         )}
         {alone ? (
@@ -452,11 +453,11 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
           ))
         )}
         {!s.rows.length &&
-          (s.loading && !asksNext(s.text) ? (
+          (s.loading && !asksNext(heard(s.text)) ? (
             <div className="pending">Searching…</div>
           ) : (
             <Near.Provider value={near}>
-              <Answer text={s.text} clear={() => c.type('')} takes={takes} />
+              <Answer text={heard(s.text)} clear={() => c.type('')} takes={takes} />
             </Near.Provider>
           ))}
       </div>

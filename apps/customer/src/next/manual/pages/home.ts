@@ -33,7 +33,7 @@ export default {
               '**Everything you have**',
               'Trading, wallet, savings and coins, each dollar counted once. Open trades count at the price of now.',
             ],
-            ['**If every price moves**', 'What you would have if all markets fell or rose together, with your stops.'],
+            ['**If every price moves**', 'What you would have if all markets fell or rose together, with your stops and before fees.'],
             ['**Needs you**', 'A trade without a stop loss, for example. It comes with the button that settles it.'],
             ['**Upcoming**', 'Your stops and targets, how far away they are, and what each would do to your money.'],
             ['**Everything you can do**', 'Every room of the app in one list.'],

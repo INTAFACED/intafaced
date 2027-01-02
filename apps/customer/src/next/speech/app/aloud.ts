@@ -1,5 +1,6 @@
 /** One language for the whole app, whichever it is: every element, the words that are written into the page without React, and the letters a chart draws. */
 import { onTyped } from '../../../shared/typed-names.ts';
+import { hearIn, type Tongue } from '../../base/command/heard.ts';
 import { readInk } from '../../base/ink.ts';
 import type { Lang } from '../speech.ts';
 import { Fragment, speakThrough } from './jsx.ts';
@@ -28,12 +29,18 @@ function byHand(): void {
     });
   }
 }
-/** `drawn`: a word that means something else beside a candle than on a button. */
-export function aloud(lang: Exclude<Lang, 'en'>, said: Said, drawn: Readonly<Record<string, string>> = {}): () => void {
+/** `drawn`: a word that means something else beside a candle than on a button. `hears`: what Search understands of this language. */
+export function aloud(
+  lang: Exclude<Lang, 'en'>,
+  said: Said,
+  drawn: Readonly<Record<string, string>> = {},
+  hears: Tongue | null = null,
+): () => void {
   onTyped(said.keep);
   return () => {
     speakThrough((type, props) => propsSaid(type, props, said, Fragment));
     speaking = said;
+    hearIn(hears);
     byHand();
     readInk('says', (_, words) => drawn[words] ?? said.late(words));
     document.documentElement.lang = lang;
@@ -44,6 +51,7 @@ export function aloud(lang: Exclude<Lang, 'en'>, said: Said, drawn: Readonly<Rec
 export function speakEnglish(): void {
   speakThrough(null);
   speaking = null;
+  hearIn(null);
   readInk('says', null);
   document.documentElement.lang = 'en';
 }

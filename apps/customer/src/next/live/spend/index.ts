@@ -220,7 +220,9 @@ export function pocketsOf(seen: Seen, pay: Known<PayNow>, bills: SpendNow['bills
         : !spending || spending.day?.everything
           ? most(most(over(now, room), over(now, paid)), halted)
           : over(card ?? ZERO, room) + most(over(beyond, paid), halted);
-  const today = now !== null && stays >= CENT ? written(now - stays) : null;
+  // In the cents both are written in: a millionth that stays can take the last one, and a payment of what stood there would be refused.
+  const goes = now === null ? null : written(now - stays);
+  const today = now === null || goes === written(now) ? null : goes;
   // Somebody without Spending has none that could be unread.
   const theirs = parts.filter(({ pocket }) => spending || pocket !== 'spending');
   const there = now === null || !seen.onHome ? undefined : thereOf(seen.onHome, theirs, now);
@@ -230,7 +232,7 @@ export function pocketsOf(seen: Seen, pay: Known<PayNow>, bills: SpendNow['bills
         now: written(now),
         ...(there ? { there } : {}),
         ...(today === null ? {} : { today }),
-        ...(halted >= CENT ? { stopped: true as const } : {}),
+        ...(halted >= CENT || (halted > ZERO && today !== null) ? { stopped: true as const } : {}),
         atShop: spending && card !== null ? written(room === null ? card : least(card, room)) : null,
         stillComing: written(stillComing),
         ...(noFee >= CENT ? { noFee: written(noFee) } : {}),

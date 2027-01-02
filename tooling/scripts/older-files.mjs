@@ -5,8 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const DAY_MS = 86_400_000;
-/** The first of the two that is reached ends it for the oldest version. */
-export const KEPT = { ms: 7 * DAY_MS, bytes: 300 * 1024 * 1024 };
+/** The first of the two that is reached ends it for the oldest version. An update ends about 9 MB and a busy day has a hundred: 300 MB were gone after
+ * three and a half hours, and a page left open overnight could no longer close a trade. */
+export const KEPT = { ms: 7 * DAY_MS, bytes: 3 * 1024 * 1024 * 1024 };
 const PRINTS = 'prints.json';
 
 /** As a browser names an older file it still has (RFC 9842). */

@@ -327,6 +327,8 @@ it.each([
   };
   const states: readonly Partial<Move>[] = [
     {},
+    // Begun on an earlier day, so its day stands there and not its hour.
+    { startedAt: 1 },
     { expected: null },
     { expected: 1 },
     { late: true },
