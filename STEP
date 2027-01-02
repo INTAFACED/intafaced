@@ -1,6 +1,1 @@
-const p = t.page; await hold(t, 'Hold to buy ETH', 1800); await kit.wait(3000); print('BOUGHT', (await sq(p, 300)));
-const low = '1450'; globalThis.lines2 = [`sell my eth if it breaks below ${low}`, `sell 0.1 eth if it breaks below ${low}`, `sell 0.1 eth breakout ${low}`, `vende mis eth si rompe ${low}`, `sell my eth stop entry ${low}`, `short eth $500 breakout ${low} stop 1480`, `long sol $500 stop entry ${(+(await kit.mark?.('SOL') ?? 60) + 2)} stop 2%`];
-await at2(p, '/', 2500); for (const w of lines2) print('LAPTOP', w, '\n   =>', (await typeIt(t, w)).slice(0, 330)); await typeIt(t, lines2[0]); await t.snap('own-sale');
-globalThis.ph = await home('phone'); const q = ph.page; await at2(q, '/', 2500); const shut = q.locator('button[aria-label="Close this page"]'); if (await shut.count()) { await shut.first().tap(); await kit.wait(900); }
-globalThis.phoneSay = async (w) => { const b = q.locator('input[aria-label="Search or say what to do"]').first(); await b.tap(); await b.fill(w); await kit.wait(1500); return (await q.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(-380); };
-for (const w of lines2.slice(0, 5)) print('PHONE', w, '\n   =>', await phoneSay(w)); await phoneSay(lines2[0]); await ph.snap('own-sale-phone');
+for (const w of ['sell my eth if it breaks below 1450', 'sell my eth if it drops to 1450', 'sell my eth if it breaks below 1450', 'buy eth stop entry 1700', 'sell half my eth when it breaks below 1450']) print('LAPTOP', w, '\n   =>', (await typeIt(t, w)).slice(0, 260));
