@@ -39,7 +39,7 @@ pub struct OtherShopNumber {
     pub yours: String,
 }
 
-/// Somebody at a till asks for money of one sale to go back. `user_id`: who can answer, the shop's owner or a manager (`manages`).
+/// Somebody at the till asks for money of one sale to go back. Only the owner's phone hears of it, never a manager's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefundAsked {
     pub ask_id: String,
@@ -50,7 +50,6 @@ pub struct RefundAsked {
     pub amount: String,
     /// The shop in dollars, which has pages of its own.
     pub dollars: bool,
-    pub manages: bool,
 }
 
 /// The time to pay a bill ran out before the bank took it, and the bank has confirmed that nothing left.
@@ -163,7 +162,7 @@ impl Notices<'_> {
         )
     }
 
-    /// Once for each ask and whoever can answer it, however often it is pressed.
+    /// Once for each ask, however often it is pressed.
     pub fn refund_asked(&self, n: &RefundAsked) -> Result<(), String> {
         let valid = is_guid(&n.ask_id)
             && is_guid(&n.user_id)
@@ -173,11 +172,7 @@ impl Notices<'_> {
         self.publish(
             "shopRefundAsked",
             "intafaced.bank.shop_refund.requested",
-            &if n.manages {
-                format!("bank.shop_refund_asked:{}:{}", n.ask_id, n.user_id)
-            } else {
-                format!("bank.shop_refund_asked:{}", n.ask_id)
-            },
+            &format!("bank.shop_refund_asked:{}", n.ask_id),
             Json::obj([
                 ("askId", Json::str(n.ask_id.clone())),
                 ("userId", Json::str(n.user_id.clone())),

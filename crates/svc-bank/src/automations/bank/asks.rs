@@ -54,35 +54,27 @@ pub(super) fn at_till(d: &Deps<'_>, at: &At) -> Result<Json, Refusal> {
 }
 /// So long a manager has for an answer before the owner hears of it too.
 const MANAGERS_MS: i64 = 600_000;
-/// The managers who are at this till now. One whose shift is over answers nobody.
-fn managers(
-    c: &mut impl GenericClient,
-    shop: &str,
-    now: i64,
-) -> Result<Vec<(String, String)>, Refusal> {
-    c.query(
-        "SELECT DISTINCT s.id::text,x.user_id FROM bank.till_staff s JOIN bank.till_shifts x ON x.staff=s.id
-         WHERE s.user_id=$1 AND s.active AND s.role='manager' AND x.ends_ms>$2 ORDER BY 1,2",
-        &[&shop, &now],
-    )
-    .map(|rows| rows.iter().map(|r| (r.get(0), r.get(1))).collect())
-    .map_err(|e| pg(&e))
-}
-/// Who of them can give this back themselves, by their accounts.
-fn answer(
+/// Whether a manager who is at this till now can give this back themselves. One whose shift is over answers nobody.
+fn answers(
     c: &mut impl GenericClient,
     shop: &str,
     (sale, minor): (&str, i64),
     now: i64,
-) -> Result<Vec<String>, Refusal> {
-    let mut all = Vec::new();
-    for (staff, worker) in managers(c, shop, now)? {
-        let left = gives::up_to(c, shop, &staff, &[sale.to_owned()], now)?;
+) -> Result<bool, Refusal> {
+    let managers = c
+        .query(
+            "SELECT DISTINCT s.id::text FROM bank.till_staff s JOIN bank.till_shifts x ON x.staff=s.id
+             WHERE s.user_id=$1 AND s.active AND s.role='manager' AND x.ends_ms>$2 ORDER BY 1",
+            &[&shop, &now],
+        )
+        .map_err(|e| pg(&e))?;
+    for one in &managers {
+        let left = gives::up_to(c, shop, one.get(0), &[sale.to_owned()], now)?;
         if left.get(sale).is_some_and(|most| *most >= minor) {
-            all.push(worker);
+            return Ok(true);
         }
     }
-    Ok(all)
+    Ok(false)
 }
 /// For Home, over both shops of this person, also while they work at somebody else's till: at once what only they can answer, and the rest when no manager
 /// has answered for a while. And over the shop that they manage on this phone: what they can give back. `sells` false: nobody asks them.
@@ -129,7 +121,7 @@ pub(super) fn waiting(d: &Deps<'_>, p: &Principal) -> Result<Json, Refusal> {
                         .is_some_and(|most| *most >= minor),
                     None => {
                         now - r.get::<_, i64>(4) >= MANAGERS_MS
-                            || answer(c, shop, (&sale, minor), now)?.is_empty()
+                            || !answers(c, shop, (&sale, minor), now)?
                     }
                 };
                 if !theirs {
@@ -176,7 +168,7 @@ pub(super) fn tell(d: &Deps<'_>) -> Result<(), Refusal> {
         let (id, sale, minor): (String, String, i64) = (r.get(0), r.get(1), r.get(2));
         let (asked, shop): (i64, String) = (r.get(4), r.get(6));
         let waits = now - asked < MANAGERS_MS
-            && !with(d.store(), |c| answer(c, &shop, (&sale, minor), now))?.is_empty();
+            && with(d.store(), |c| answers(c, &shop, (&sale, minor), now))?;
         if !waits {
             owner_told(d, &shop, &(id, sale, r.get(3), minor))?;
         }
@@ -191,7 +183,6 @@ fn notice(shop: &str, (id, sale, name, minor): &(String, String, String, i64)) -
         cashier: name.clone(),
         amount: dollars::says(shop, *minor),
         dollars: dollars::is(shop),
-        manages: false,
     }
 }
 fn owner_told(
@@ -297,18 +288,10 @@ impl Bank {
             .map(|_| ())
             .map_err(|e| pg(&e))
         })?;
-        // Whoever can answer hears of it: the managers at the till who can give that much, or else the owner at once. Under one number each, so a second press
-        // rings no second time.
+        // A manager at the till who can answer reads it on their Home and at the till. No phone rings about somebody else's shop, so where none can, the
+        // owner's rings at once. Under one number, so a second press rings no second time.
         let ask = (id, sale, name.clone(), minor);
-        let workers = with(d.store(), |c| answer(c, &at.shop, (&ask.1, minor), now))?;
-        for worker in &workers {
-            let _told = d.t.notices().refund_asked(&RefundAsked {
-                user_id: worker.clone(),
-                manages: true,
-                ..notice(&at.shop, &ask)
-            });
-        }
-        if workers.is_empty() {
+        if !with(d.store(), |c| answers(c, &at.shop, (&ask.1, minor), now))? {
             owner_told(d, &at.shop, &ask)?;
         }
         at_till(d, at)

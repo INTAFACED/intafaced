@@ -1007,7 +1007,7 @@ export const shopRefundAsked = defineEvent(
     /** The shop in dollars, which has pages of its own. */
     dollars: z.boolean(),
   }),
-  'A cashier asks for money of one sale to go back. svc-notify tells who can answer: the shop’s owner, or a manager.',
+  'A cashier asks for money of one sale to go back. svc-notify tells the shop’s owner, who gives it back or says no.',
 );
 
 export const billExpired = defineEvent(
