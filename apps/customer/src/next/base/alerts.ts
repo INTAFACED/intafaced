@@ -43,10 +43,10 @@ export function goesSays({ says, watch: { what, way } }: NonNullable<Alert['on']
       : rest.replace(` ${way} `, `${soon} ${way === 'through' ? 'crosses' : `goes ${way}`} `))
   );
 }
-/** What it waits for, at the beginning of a line: "Price goes above your line". */
+/** What it waits for, at the beginning of a line: "Price goes above your line". A formula stays as its writer wrote it. */
 export const followsName = (on: NonNullable<Alert['on']>): string => {
   const says = goesSays(on);
-  return says.charAt(0).toUpperCase() + says.slice(1);
+  return on.watch.what.is === 'own' ? says : says.charAt(0).toUpperCase() + says.slice(1);
 };
 
 /** Asked for, and not answered yet: it has its place, and never looks like one that watches. */

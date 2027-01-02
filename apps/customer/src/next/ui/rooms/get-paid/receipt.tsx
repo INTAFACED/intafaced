@@ -7,6 +7,7 @@ import { MAY_BE_UNDONE, sum, sumInCents, waitsSays } from '../../../get-paid/wor
 import type { Came } from '../../../plug/rooms/get-paid.ts';
 import { useKnown } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
+import { useAmount } from '../../columns/which-number.tsx';
 import { Sum } from '../family.tsx';
 import { BackByHand } from '../loose.tsx';
 import { ReceiptFile } from '../receipt-file.tsx';
@@ -157,6 +158,7 @@ function Refund({ came }: { came: Came }): JSX.Element {
     leaving = useKnown(engine.leaving ?? NOT_YET),
     [on, open] = useState(false),
     [text, type] = useState(left),
+    { field, which, asks } = useAmount(text, type),
     { busy, no, run } = useGo(),
     valid = /^\d{1,12}(\.\d{1,6})?$/.test(text) && !/^0+(\.0+)?$/.test(text) && cmp(text, left) <= 0;
   if (came.toSend) {
@@ -201,11 +203,12 @@ function Refund({ came }: { came: Came }): JSX.Element {
       <div className="gr-in">
         <label className="rk-field">
           <span>$</span>
-          <input value={text} inputMode="decimal" aria-label="Refund amount" onChange={(e) => type(e.target.value.trim())} />
+          <input {...field} aria-label="Refund amount" />
         </label>
+        {which}
         {came.byHand ? <BackByHand /> : null}
-        <p className={valid || text === '' ? 'rk-note' : 'rk-warn'}>
-          {!valid && text !== '' ? `You can refund up to ${sum(left)}.` : leavesSays(came, valid ? text : left)}
+        <p className={valid || asks || text === '' ? 'rk-note' : 'rk-warn'}>
+          {!valid && !asks && text !== '' ? `You can refund up to ${sum(left)}.` : leavesSays(came, valid ? text : left)}
         </p>
         <Hold off={!valid || busy} go={() => void run(() => engine.giveBack(came, text)).then((done) => done && open(false))}>
           {busy ? 'One moment' : valid ? `Hold to refund ${sum(text)}` : 'Enter an amount'}

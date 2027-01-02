@@ -3,7 +3,7 @@ import type { Candle } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
 import { watchSchema } from '@intafaced/contracts/alert-watch';
 import { ownId } from '@intafaced/conditions/own-id';
-import { goesSays } from '../../base/alerts.ts';
+import { followsName, goesSays } from '../../base/alerts.ts';
 import {
   against,
   askOf,
@@ -87,6 +87,7 @@ it('follows a formula, and asks for a number only where it says one', () => {
   const ask = askOf(holds, 'ETH-PERP', '3000')!;
   expect(ask.on).toMatchObject({ says: 'close > highest(high, 20)[1] is true', watch: { way: 'above', than: { value: '1' } } });
   expect(goesSays(ask.on!, true)).toBe('close > highest(high, 20)[1] next comes true');
+  expect(followsName(ask.on!)).toBe('close > highest(high, 20)[1] comes true');
   const named = { ...ask.on!.watch, what: { is: 'own', name: 'RSI above 50', text: 'rsi(close, 14) > 50' } } as const;
   expect(goesSays({ watch: named, says: saysOf(named) })).toBe('RSI above 50 comes true');
   expect(written(holds, 'close - open')).toMatchObject({ value: '', frame: '4h' });
