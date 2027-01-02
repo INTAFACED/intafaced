@@ -57,6 +57,7 @@ export default {
           ],
         },
         'Switch on **Hold the order until all are ticked**, and the order waits for you. A close, a stop loss or a cancel never does.',
+        'What was ticked is kept with the trade. **Compare by**, **Checklist** in your results shows what those trades made, beside the others.',
       ],
     },
     {

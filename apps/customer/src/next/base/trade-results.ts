@@ -18,6 +18,8 @@ export type Closed = Pick<Trade, 'id' | 'market' | 'side' | 'result' | 'closedAt
   Partial<Pick<Trade, 'openedAt' | 'ended' | 'said'>> & {
     /** What the person calls this kind of trade (`withSetups` in `trade-notes.ts`). Null: they gave it no name. */ readonly setup?:
       string | null;
+    /** Whether their checklist was ticked at the order that opened it (`withChecks` in `trade-checks.ts`). Null or absent: there was none. */ readonly checked?:
+      boolean | null;
     /** What it would have lost at its first stop (`plug/measured.ts`). Null or absent: it had none, or nobody knows. */ readonly risk?: Dec | null;
   };
 /** What it made for each dollar it risked. Null: that isn't known, or it risked nothing. */
@@ -166,7 +168,7 @@ export const closedIn = <T extends Closed>(
 
 // ---------------------------------------------------------------- side by side
 
-export const GROUPS = ['Market', 'Setup', 'Side', 'Closed by', 'Time held', 'Weekday', 'Hour opened'] as const;
+export const GROUPS = ['Market', 'Setup', 'Checklist', 'Side', 'Closed by', 'Time held', 'Weekday', 'Hour opened'] as const;
 export type GroupBy = (typeof GROUPS)[number];
 export interface TradeGroup {
   readonly name: string;
@@ -193,12 +195,14 @@ const ENDED: Record<(typeof ENDS)[number], string> = {
   liquidation: 'Liquidation',
   unknown: 'Not known',
 };
+const TICKS = { all: 'All ticked', some: 'Not all ticked', none: 'No checklist' } as const;
 /** Where it stands in its list, and what it is called. Null: this trade doesn't say. */
 function groupOf(one: Closed, by: GroupBy): readonly [number, string] | null {
   if (by === 'Side') return one.side === 'long' ? [0, 'Long'] : [1, 'Short'];
   if (by === 'Closed by') return one.ended ? [ENDS.indexOf(one.ended), ENDED[one.ended]] : null;
   if (by === 'Market') return [0, one.market];
   if (by === 'Setup') return [one.setup ? 0 : 1, setupOf(one)];
+  if (by === 'Checklist') return one.checked ? [0, TICKS.all] : one.checked === false ? [1, TICKS.some] : [2, TICKS.none];
   if (one.openedAt === undefined) return null;
   if (by === 'Time held') {
     const i = HELD.findIndex(([most]) => one.closedAt - one.openedAt! < most);
@@ -212,6 +216,8 @@ function groupOf(one: Closed, by: GroupBy): readonly [number, string] | null {
   const from = Math.floor(opened.getHours() / SPAN) * SPAN;
   return [from, `${two(from)}:00 to ${two(from + SPAN)}:00`];
 }
+export const tickedOf = ({ checked }: Pick<Closed, 'checked'>): string =>
+  checked ? TICKS.all : checked === false ? TICKS.some : TICKS.none;
 const UNTOLD = [Infinity, 'Not known'] as const;
 const nameOf = (one: Closed, by: GroupBy): string => (groupOf(one, by) ?? UNTOLD)[1];
 /**

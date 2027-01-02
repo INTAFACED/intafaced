@@ -3,9 +3,11 @@ import { Fragment, useMemo, useState, type JSX } from 'react';
 import { NOT_YET } from '../../base/known.ts';
 import { factorSaid, resultsNotes } from '../../base/results-said.ts';
 import { stopNoun } from '../../base/stop-words.ts';
+import { withChecks } from '../../base/trade-checks.ts';
 import { withSetups } from '../../base/trade-notes.ts';
 import { closedIn, groupsOf, periodStart, tradeResults, withRisk, type GroupBy, type Period } from '../../base/trade-results.ts';
 import { useLive } from '../../base/use-live.ts';
+import { useChecked } from '../../base/use-checked.ts';
 import { useNoted } from '../../base/use-note.ts';
 import { ManualMark } from '../../base/manual-mark.tsx';
 import type { Dec, Trade } from '../../plug.ts';
@@ -26,6 +28,7 @@ const TIMES = [
 const BY = [
   ['Setup', 'Setup'],
   ['Market', 'Coin'],
+  ['Checklist', 'Checklist'],
 ] as const satisfies readonly (readonly [GroupBy, string])[];
 /** "Long, by its stop loss": which way, and what ended it where the exchange says so. */
 const endedBy = ({ ended, side }: Trade): string =>
@@ -66,6 +69,7 @@ export function Results(): JSX.Element | null {
   const plug = usePlug(),
     listed = useKnown(everyTrade(plug)),
     noted = useNoted(plug),
+    checked = useChecked(plug),
     untold = useLive(plug.money?.untold ?? NOT_YET),
     cut = useLive(plug.money?.cut ?? NOT_YET),
     [period, during] = useState<Period>('30d'),
@@ -74,14 +78,15 @@ export function Results(): JSX.Element | null {
     [open, show] = useState<string | null>(null),
     measures = useKnown(plug.measured),
     all = useMemo(() => {
-      const named = listed && noted ? withSetups(listed, noted) : listed;
-      return named && measures ? withRisk(named, measures) : named;
-    }, [listed, noted, measures]),
+      const named = listed && noted ? withSetups(listed, noted) : listed,
+        ticked = named && checked ? withChecks(named, checked) : named;
+      return ticked && measures ? withRisk(ticked, measures) : ticked;
+    }, [listed, noted, checked, measures]),
     // Every fresh list of trades asks what time it is, which is often enough for where "7 days" begins.
     from = useMemo(() => periodStart(period, all ? Date.now() : 0), [all, period]),
     shown = useMemo(() => closedIn(all ?? [], { from }), [all, from]),
-    named = !!noted?.setups.length,
-    group = named ? (picked ?? 'Setup') : 'Market',
+    ways = BY.filter(([one]) => (one === 'Setup' ? !!noted?.setups.length : one === 'Checklist' ? !!checked : true)),
+    group = ways.find(([one]) => one === picked)?.[0] ?? ways[0]![0],
     groups = useMemo(() => groupsOf(shown, group), [shown, group]),
     r = useMemo(() => tradeResults(shown), [shown]);
   // Before the first trade closed there is nothing to choose a time for, and the room says so itself.
@@ -126,9 +131,9 @@ export function Results(): JSX.Element | null {
         </div>
       ) : null}
       {notes.length ? <p className="words">{notes.join('. ')}.</p> : null}
-      {named && r.count ? (
+      {ways.length > 1 && r.count ? (
         <div className="filter">
-          <Lens<GroupBy> of={BY} on={group} set={by} label="Compare by" />
+          <Lens<GroupBy> of={ways} on={group} set={by} label="Compare by" />
         </div>
       ) : null}
       {groups.slice(0, every ? undefined : ROWS).map(({ name, market, results: one }) => (

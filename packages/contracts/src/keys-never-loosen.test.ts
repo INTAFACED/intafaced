@@ -91,6 +91,7 @@ describe("what a program's key may do to a person's own limits", () => {
       'notify.telegram.unlink',
       'trade.accountCopy.clear',
       'trade.accountCopy.take',
+      'trade.checks.keep',
       'trade.coolDown.off',
       'trade.dailyLoss.off',
       'trade.practiceRuns.add',

@@ -49,6 +49,7 @@ import { renew, soonEnough } from '../../base/use-hold.ts';
 import { useResized } from '../../base/use-resized.ts';
 import { openReview } from '../../base/warm-review.ts';
 import { leftFor, useHeard } from './left.ts';
+import { ticksFor } from './keep-ticks.ts';
 import { keepTyped } from './typed.ts';
 import { askReview } from './ask-review.ts';
 import { useOn, useSlow, waitsWords } from './kept.ts';
@@ -414,6 +415,7 @@ export function sendReviewed(
   tellPressed(r.draft);
   const { leave } = leftFor(plug),
     undo = undoOf(plug, r.draft),
+    ticks = ticksFor(plug, r.draft),
     since = Date.now(),
     finish = (out: Outcome): void => {
       tellPressed(null);
@@ -422,6 +424,7 @@ export function sendReviewed(
   plug.send(r, leaving(onSending)).then(
     (out) => {
       if (out.result === 'accepted') {
+        ticks();
         keepTyped(plug, said, out);
         did(plug, { words, ...undoAfter(plug, r.draft, out, undo) });
         if (market && r.draft.do === 'close') leave({ kind: 'weekend', market });

@@ -1665,6 +1665,8 @@ export interface Plug {
   watchAway?(): Promise<'watching' | 'not_covered' | 'not_linked' | null>;
   /** Why each trade was taken, in the person's own words, and its setup: `plug/notes.ts`. Absent on an account that isn't theirs. */
   notes?: import('./plug/notes.ts').Notes;
+  /** Whether their checklist was ticked at the order that opened each closed trade: `plug/checks.ts`. Absent on an account that isn't theirs. */
+  checks?: import('./plug/checks.ts').TradeChecks;
   /** What each closed trade risked and how far it went while open: `plug/measured.ts`. Only watch it where that is shown. */
   measured?: Live<import('./plug/measured.ts').Measured>;
   /** A trade that somebody shared, and a link to one of the own ones: `plug/shared.ts`. */

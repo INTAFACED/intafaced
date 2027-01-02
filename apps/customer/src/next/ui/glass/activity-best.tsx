@@ -3,8 +3,10 @@ import { useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 
 import type { Dec, Plug, Trade } from '../../plug.ts';
 import { largestFirst } from '../../base/all-of-it.ts';
 import { counted, factorSaid } from '../../base/results-said.ts';
+import { withChecks } from '../../base/trade-checks.ts';
 import { withSetups } from '../../base/trade-notes.ts';
-import { FEW, NO_SETUP, tradeResults } from '../../base/trade-results.ts';
+import { FEW, NO_SETUP, tickedOf, tradeResults } from '../../base/trade-results.ts';
+import { useChecked } from '../../base/use-checked.ts';
 import { useNoted } from '../../base/use-note.ts';
 import { add, isZero } from '../../base/dec.ts';
 import { BY_IDEAS, closedByIdeas, closedParts, noneEnded } from '../../base/ended.ts';
@@ -366,7 +368,7 @@ function coinsOf(plug: Plug, left: LeftOut): string {
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '');
 }
 
-type By = 'coin' | 'end' | 'side' | 'setup';
+type By = 'coin' | 'end' | 'side' | 'setup' | 'ticks';
 interface Group {
   key: string;
   name: string;
@@ -382,12 +384,23 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
     [pin, hold] = useState<string | null>(null),
     noted = useNoted(plug),
     named = !!noted?.setups.length,
-    by = turned === 'setup' && !named ? 'coin' : turned,
+    checked = useChecked(plug),
+    by = (turned === 'setup' && !named) || (turned === 'ticks' && !checked) ? 'coin' : turned,
+    ticks = useMemo(() => new Map(checked ? withChecks(trades, checked).map((t) => [t.id, tickedOf(t)]) : []), [trades, checked]),
     setups = useMemo(() => new Map(noted ? withSetups(trades, noted).map((t) => [t.id, t.setup ?? NO_SETUP]) : []), [trades, noted]);
   const groups = useMemo<Group[]>(() => {
     const m = new Map<string, Trade[]>();
     for (const t of trades) {
-      const k = by === 'coin' ? t.market : by === 'end' ? t.ended : by === 'side' ? t.side : (setups.get(t.id) ?? NO_SETUP);
+      const k =
+        by === 'coin'
+          ? t.market
+          : by === 'end'
+            ? t.ended
+            : by === 'side'
+              ? t.side
+              : by === 'ticks'
+                ? ticks.get(t.id)!
+                : (setups.get(t.id) ?? NO_SETUP);
       m.set(k, [...(m.get(k) ?? []), t]);
     }
     // coins that were sold in these weeks, with the fees of buying and selling them, so that nothing large is missing from the list
@@ -399,7 +412,7 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
       name:
         by === 'coin'
           ? baseOf(plug, key)
-          : by === 'setup'
+          : by === 'setup' || by === 'ticks'
             ? key
             : by === 'end'
               ? {
@@ -418,7 +431,7 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
         ) : (
           <Sign
             of={
-              by === 'setup'
+              by === 'setup' || by === 'ticks'
                 ? 'chart'
                 : by === 'end'
                   ? { target: 'check', stop: 'shut', 'by hand': 'person', liquidation: 'warn', unknown: 'line' }[key]!
@@ -431,7 +444,7 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
     }));
     // the list goes on below the edge: what cost most stands as high as what brought most
     return largestFirst(all, (g) => g.sum);
-  }, [trades, days, by, plug, setups]);
+  }, [trades, days, by, plug, setups, ticks]);
   // what is still open and some fees belong to no line, and the headline counts them. Coins that were sold have a line only by coin
   const { lines, rest } = useMemo(() => {
     const sums = groups.map((g) => g.sum),
@@ -467,7 +480,13 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
       <header className="title">
         <h2>Made by</h2>
         <Lens<By>
-          of={[['coin', 'Coin'], ['side', 'Side'], ['end', 'Ending'], ...(named ? ([['setup', 'Setup']] as const) : [])]}
+          of={[
+            ['coin', 'Coin'],
+            ['side', 'Side'],
+            ['end', 'Ending'],
+            ...(named ? ([['setup', 'Setup']] as const) : []),
+            ...(checked ? ([['ticks', 'Checklist']] as const) : []),
+          ]}
           on={by}
           set={(v) => {
             turn(v);

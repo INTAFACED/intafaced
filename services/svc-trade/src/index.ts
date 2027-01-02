@@ -61,6 +61,7 @@ import { RISK_KINDS, SqlPreparedActionStore } from './venue/prepared-action-stor
 import { SharedTrades, SqlSharedTradeStore } from './venue/shared-trades.js';
 import { SqlKeptMonthsStore } from './statements/kept-months.js';
 import { FreezeLeft, SqlFreezeLeftStore } from './venue/freeze-left.js';
+import { sqlTradeChecks } from './venue/trade-checks.js';
 import { SqlTradeNotesStore } from './venue/trade-notes.js';
 import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
 import { parseBuilderFee } from './venue/user-venue-door.js';
@@ -874,6 +875,7 @@ export const appRouter = createTradeRouter(
   new FreezeLeft({ doors: userVenueDoors, signed: userVenueStore, store: new SqlFreezeLeftStore(sql), now: () => new Date() }),
   protectionEngineMs > 0 && venueProtections ? venueAlgo : null,
   walkAways,
+  sqlTradeChecks(sql),
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({
