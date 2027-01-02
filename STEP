@@ -1,11 +1,6 @@
-await page.waitForTimeout(90000);
-await t.go('/activity'); await page.waitForTimeout(8000);
-await t.snap('activity-after-pay');
-let txt = await page.evaluate(() => document.body.innerText);
-let i = txt.search(/What this win paid for/i);
-if (i >= 0) return 'activity: ' + txt.slice(Math.max(0, i - 300), i + 500);
-await t.go('/money'); await page.waitForTimeout(6000);
-txt = await page.evaluate(() => document.body.innerText);
-i = txt.search(/What this win paid for/i);
-await t.snap('money-after-pay2');
-return i >= 0 ? 'money: ' + txt.slice(Math.max(0, i - 300), i + 500) : 'NOT THERE\n' + txt.split('\n').filter(l => /can spend|wallet|limit|holds|promised/i.test(l)).join(' | ');
+await page.keyboard.press('Escape');
+await page.getByRole('tab', { name: 'Activity' }).first().click(); await page.waitForTimeout(8000);
+await t.snap('activity-tab');
+const txt = await page.evaluate(() => document.body.innerText);
+const i = txt.search(/What this win paid for/i);
+return i >= 0 ? 'activity: ' + txt.slice(Math.max(0, i - 300), i + 500) : 'NOT THERE\n' + txt.slice(0, 900);
