@@ -1969,7 +1969,6 @@ live/money/index.ts
   .copied → value
   .dollars → total
   .each → mark
-  .everything → everything
   .free → free ×2
   .in → value ×2
   .of → add#1:value
@@ -1980,7 +1979,7 @@ live/money/index.ts
   .separateDollars → amount
   .stays → up | value
   .takes → add#0:asked | add#1:fee.value | add#1:fee | amount ×5
-  .value → value ×3
+  .value → value ×2
   .wallet → add#0:wallet | add#1:held
   .words → symbol ×2 | remaining
   =amount → amount | add#0:amount | add#1:amount
@@ -1989,7 +1988,7 @@ live/money/index.ts
   =coinsBehind → value.moved | value | one ×2
   =counted → value
   =debit → add#0:id
-  =everything → value.everything | value
+  =everything → value.everything ×2 | value ×2 | everything
   =extra → value | equity
   =freeOf → free
   =heardAt → min#0:at
@@ -2018,7 +2017,7 @@ live/money/index.ts
   =till → value
   =total → add#0:sum | add#1:amount
   =unsaid → value
-  =value → value
+  =value → value ×2
   =waits → value
   =ways → amount | add#0:credit
   =whole → value.moved | value
@@ -2768,7 +2767,6 @@ live/money/together.ts
   .at → value
   .everything → everything | value.everything | value
   .here → value.everything | value
-  .value → value
   =began → began ×2
   =drawnTogether → open
   =elsewhere → others
@@ -2783,6 +2781,7 @@ live/money/together.ts
   =own → have
   =theirs → value
   =total → total
+  =value → value
   =withAll → value
   =withTotal → value
   changeUntil() → value
