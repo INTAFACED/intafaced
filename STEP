@@ -1,8 +1,3 @@
-const px = Number(String(await page.evaluate(() => document.body.innerText.match(/BTC[\s\S]{0,40}?([\d,]{6,}(?:\.\d+)?)/)?.[1] ?? '')).replace(/,/g, ''));
-print('btc', px);
-const s = Math.round(px * 0.95), tp = Math.round(px * 1.05);
-print(await t.long('BTC', 500, { stop: s, target: tp }));
-const said = async (d, q) => { await d.ask(q); await (d.page ?? page).waitForTimeout(1500); return ((await (d.page ?? page).evaluate(() => document.body.innerText)).match(/.*BTC.*(stop|profit|target|order).*/gi) ?? []).slice(0, 14); };
-for (const q of ['btc', 'target', 'take profit', 'stop loss']) { print(q, await said(t, q)); await t.snap('laptop-' + q.replace(' ', '-')); }
-const p = await home('phone');
-for (const q of ['btc', 'target']) { try { print('phone', q, await said(p, q)); await p.snap('phone-' + q); } catch (e) { print('phone', q, String(e).slice(0, 300)); } }
+t = await home('laptop');
+const q1 = async (d, q) => { const pg = d.page ?? page; for (let i = 0; i < 3; i++) { await pg.keyboard.press('Escape'); await pg.waitForTimeout(200); } await d.ask(q); await pg.waitForTimeout(1200); return (await pg.evaluate(() => document.body.innerText)).match(/^BTC (stop|take|target).*$/gim) ?? []; };
+for (const q of ['target', 'stop loss', 'stop']) { print(q, await q1(t, q)); await t.snap('again-' + q.replace(' ', '-')); }
