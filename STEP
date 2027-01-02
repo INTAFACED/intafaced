@@ -1,5 +1,4 @@
 const l = await open('laptop');
-await l.page.getByRole('textbox', {name:/Your password/}).fill(l.who.password); await l.page.waitForTimeout(1000);
-const b = l.page.getByRole('button', {name:'Hold to freeze'}); await b.hover(); await l.page.mouse.down(); await l.page.waitForTimeout(3000); await l.page.mouse.up(); await l.page.waitForTimeout(12000);
-await l.snap('frozen');
-print(l.page.url()); print((await l.page.locator('body').innerText()).replace(/[^\s@]+@local-test\.invalid/g,'tester').replace(/\n+/g,' · ').slice(0,700));
+await kit.signIn(l, l.who).catch(e=>print('signin: '+e.message.slice(0,200))); await l.page.waitForTimeout(8000);
+await l.snap('frozen-in');
+print(l.page.url()); print((await l.page.locator('body').innerText()).replace(/[^\s@]+@local-test\.invalid/g,'tester').replace(/\n+/g,' · ').slice(0,900));
