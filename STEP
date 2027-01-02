@@ -1,7 +1,4 @@
-await page.locator('button:visible',{hasText:/^Buy the dip/}).first().click({timeout:8000}); await page.waitForTimeout(1000);
-await page.locator('button:visible',{hasText:/^Review strategy/}).first().click({timeout:8000}); await page.waitForTimeout(3500);
-const run = page.locator('button:visible',{hasText:/backtest|run|test it/i});
-const names = await run.allInnerTexts();
-if (names.length) { await run.first().click(); await page.waitForTimeout(12000); }
-await t.snap('20-idea-tested');
-return names.join(' | ') + '\n' + (await page.locator('body').innerText()).slice(0,2500) + '\n' + (await page.locator('button:visible').allInnerTexts()).join(' | ').slice(-700);
+await page.locator('button:visible',{hasText:/^Automate this idea/}).first().click({timeout:8000}); await page.waitForTimeout(3000);
+await t.snap('21-automate');
+const txt = await page.locator('body').innerText(); const i = txt.search(/balance|loss limit/i);
+return (await page.locator('input:visible').evaluateAll(es=>es.map((e,i)=>i+':'+e.type+' '+e.getAttribute('aria-label')+'/'+(e.labels?.[0]?.innerText||'')+'='+e.value))).join(' | ') + '\n' + txt.slice(Math.max(0,txt.indexOf('Automate this idea')-100)).slice(0,1500) + '\n' + (await page.locator('button:visible').allInnerTexts()).join(' | ').slice(-500);
