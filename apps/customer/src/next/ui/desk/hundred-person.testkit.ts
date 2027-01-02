@@ -170,7 +170,9 @@ export const plug = partial<Plug>({
     trades,
     gaps: live([]),
     days: () =>
-      live([partial({ at: Date.now() - 3_600_000, closed: '40', funding: '0', fees: '0', booked: '40', won: 2, lost: 1 })]) as never,
+      live([
+        partial({ at: Date.now() - 3_600_000, closed: '40', funding: '0', fees: '0', booked: '40', cents: '40', won: 2, lost: 1 }),
+      ]) as never,
     activity: () => live(partial({ lines: [], sums: null, gaps: [], more: false })) as never,
     moves: live([]),
     places: live([

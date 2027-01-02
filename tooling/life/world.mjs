@@ -1,5 +1,5 @@
-// One machine on which a whole life with money is lived: the app and its services as they run, beside them the card issuer and the bank that our
-// tests pretend, and a sum over everything after each step. Only for a walk's machine (tooling/walk), with TEST money.
+// One machine on which a whole life with money is lived: the app and its services as they run with the stack's own pretend card firm, beside
+// them a bank that our tests pretend, and a sum over everything after each step. Only for a walk's machine (tooling/walk), with TEST money.
 import { execFileSync, fork, spawn } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
 import { existsSync, openSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
@@ -8,6 +8,7 @@ import path from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { cents, said } from './adds.mjs';
+import { askBank, moveClock, whichBank } from './bank.mjs';
 import { partnerRecord } from '../scripts/local-test-partner-record.mjs';
 import { onlyHere, onlyOurs } from './only.mjs';
 
@@ -48,17 +49,25 @@ const asked = async (url, options) => {
 };
 const json = (body) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
-/* ---- the two pretend firms beside the bank, and the bank with them ---- */
-// The firms and the bank outlive the step that started them.
+/* ---- the pretend firms beside the bank, and the bank with them ---- */
+// The firm we start and the bank outlive the step that started them.
 const runs = (globalThis.lifeRuns ??= { bank: null });
 const rails = (runs.rails ??= {});
-const answers = (runs.answers ??= { issuer: [], bank: [] });
+const answers = (runs.answers ??= { bank: [] });
 const keyFile = (name) => {
   const file = path.join(STATE, 'data', `life-${name}.key`);
   if (!existsSync(file)) writeFileSync(file, randomBytes(32), { mode: 0o600 });
   return file;
 };
+/** The card firm runs with the stack already. Whoever speaks to it signs with the key that the bank was given for it. */
+const firmKey = () => {
+  const file = runs.bank?.env.RAIL_ISSUER_SECRET_FILE;
+  if (!file) throw new Error('this stack’s bank has no card firm');
+  return readFileSync(file);
+};
 async function rail(name, file, port, env) {
+  // A second bank beside the one that the service pays through would know of no transfer.
+  if (name === 'bank' && bankHere().is !== 'own') return;
   const log = openSync(path.join(STATE, 'logs', `life-${name}.log`), 'a');
   const child = fork(path.join(REPO, 'packages/pretend-rails/src', file), {
     env: { PATH: process.env.PATH, APP_ENV: 'test', ...env },
@@ -70,10 +79,6 @@ async function rail(name, file, port, env) {
   await until(`the pretend ${name}`, async () => (await answered(`${at(port)}/health`)).status === 200, { seconds: 15 });
 }
 export const railEnv = () => ({
-  RAIL_ISSUER: 'stand-in',
-  RAIL_MAKER: 'stand-in',
-  RAIL_ISSUER_URL: at(RAILS.issuer),
-  RAIL_ISSUER_SECRET_FILE: keyFile('issuer'),
   RAIL_BANK: 'stand-in',
   RAIL_BANK_URL: at(RAILS.bank),
   RAIL_BANK_SECRET_FILE: keyFile('bank'),
@@ -81,22 +86,9 @@ export const railEnv = () => ({
   BANK_SHOP_RATE_OLD_SECONDS: '60',
   BANK_SHOP_RATE_APART_BP: '50',
   BANK_SHOP_RATE_JUMP_BP: '200',
-  // The weekly payday and the bills with a date. Nothing in the stack turns it on yet.
-  BANK_WEEKLY_PAYDAY: 'on',
 });
 export async function startRails() {
-  const env = railEnv();
-  await Promise.all([
-    rail('issuer', 'issuer.mjs', RAILS.issuer, {
-      ...Object.fromEntries(Object.entries(env).filter(([k]) => /ISSUER|MAKER/.test(k))),
-      TEST_CARD_BANK_URL: at(PORTS.bank),
-      TEST_ISSUER_FILE: path.join(STATE, 'data', 'life-issuer.sqlite'),
-    }),
-    rail('bank', 'bank.mjs', RAILS.bank, {
-      ...Object.fromEntries(Object.entries(env).filter(([k]) => /BANK/.test(k))),
-      TEST_BANK_FILE: path.join(STATE, 'data', 'life-bank.sqlite'),
-    }),
-  ]);
+  await rail('bank', 'bank.mjs', RAILS.bank, { ...railEnv(), TEST_BANK_FILE: path.join(STATE, 'data', 'life-bank.sqlite') });
 }
 /** What only the one that started a firm may do: move its clock, lose an answer, let a stranger pay in. */
 export const tell = (name, words) =>
@@ -105,29 +97,36 @@ export const tell = (name, words) =>
     rails[name].send(words);
   });
 
-/** Does the bank take transfers to and from other banks here? */
-export const transfersRun = () => runs.transfers === true;
+/** The bank process as the stack started it, and the pretend bank that it pays through: the stack's where it has one, and only otherwise ours. */
+function bankHere() {
+  if (runs.bank) return runs.other;
+  // Whoever started it: the stack, or this world a step ago.
+  const pid = Number(execFileSync('pgrep', ['-f', 'crates/svc-bank/dist/svc-bank'], { encoding: 'utf8' }).trim().split('\n').at(-1));
+  onlyOurs(process.env, { cwd: readlinkSync(`/proc/${pid}/cwd`), repo: REPO });
+  const env = Object.fromEntries(
+    readFileSync(`/proc/${pid}/environ`, 'utf8')
+      .split('\0')
+      .filter(Boolean)
+      .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
+  );
+  runs.other = whichBank(env, { url: at(PORTS['test-transfer-bank']), data: path.join(STATE, 'data') });
+  const more = railEnv();
+  // The settings that the stack gave it for its bank stay as they are.
+  if (runs.other.is !== 'own') for (const k of Object.keys(more)) if (k.startsWith('RAIL_BANK')) delete more[k];
+  runs.bank = { pid, env: { ...env, ...more }, command: readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')[0] };
+  return runs.other;
+}
+/** Does the bank send transfers to other banks here? */
+export const transfersRun = () => bankHere().is !== 'closed';
+/** Can a stranger pay in by bank here? Only a pretend bank that we started ourselves hears of one. */
+export const strangersPayIn = () => bankHere().is === 'own';
+/** So many milliseconds pass at the other bank. */
+export const passAtBank = (ms) => (bankHere().is === 'stack' ? moveClock(runs.other, ms) : tell('bank', { advance: ms }));
 /** The bank stops where it stands and starts again with what it wrote down. */
 let dying = Promise.resolve();
 export const restartBank = (o) => (dying = dying.catch(() => {}).then(() => again(o)));
 async function again({ how = 'SIGKILL' } = {}) {
-  if (!runs.bank) {
-    // Whoever started it: the stack, or this world a step ago.
-    const pid = Number(execFileSync('pgrep', ['-f', 'crates/svc-bank/dist/svc-bank'], { encoding: 'utf8' }).trim().split('\n').at(-1));
-    onlyOurs(process.env, { cwd: readlinkSync(`/proc/${pid}/cwd`), repo: REPO });
-    const env = Object.fromEntries(
-      readFileSync(`/proc/${pid}/environ`, 'utf8')
-        .split('\0')
-        .filter(Boolean)
-        .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
-    );
-    // Beside the beta's settings, which a walk's machine copies, the bank takes no bank transfers yet. Its settings stay as they are, so there the
-    // steps with another bank are named as not there yet.
-    const more = railEnv();
-    runs.transfers = !env.BANK_TEST_PARTNER_WRITES;
-    if (!runs.transfers) for (const k of Object.keys(more)) if (k.startsWith('RAIL_BANK')) delete more[k];
-    runs.bank = { pid, env: { ...env, ...more }, command: readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')[0] };
-  }
+  bankHere();
   const { bank } = runs;
   const began = Date.now();
   try {
@@ -212,9 +211,7 @@ export async function cardFirm() {
   const day = new Date().toISOString().slice(0, 10);
   const url = `/statement?day=${day}`;
   const stamp = Math.floor(Date.now() / 1000);
-  const v1 = createHmac('sha256', readFileSync(keyFile('issuer')))
-    .update(`${stamp}.${url}`)
-    .digest('hex');
+  const v1 = createHmac('sha256', firmKey()).update(`${stamp}.${url}`).digest('hex');
   const { events } = await asked(at(RAILS.issuer) + url, { headers: { 'issuer-signature': `t=${stamp},v1=${v1}` } });
   return events.map((e) => ({ ...JSON.parse(e.payload), result: e.result && JSON.parse(e.result), delivered: e.delivered }));
 }
@@ -256,25 +253,18 @@ export const terminal = (event) => pressed(() => toFirm(event));
 async function toFirm(event) {
   const raw = JSON.stringify(event);
   const stamp = Math.floor(Date.now() / 1000);
-  const v1 = createHmac('sha256', readFileSync(keyFile('issuer')))
-    .update(`${stamp}.${raw}`)
-    .digest('hex');
+  const v1 = createHmac('sha256', firmKey()).update(`${stamp}.${raw}`).digest('hex');
   return answered(`${at(RAILS.issuer)}/events`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'issuer-signature': `t=${stamp},v1=${v1}` },
     body: raw,
   });
 }
-/** What the landlord's bank says of itself. */
+/** What the landlord's bank says of itself. A service whose transfers are closed never sent one. */
 export async function transferBank(query = { op: 'statement' }) {
-  const raw = JSON.stringify(query);
-  const stamp = Math.floor(Date.now() / 1000);
-  const tag = createHmac('sha256', readFileSync(keyFile('bank')))
-    .update(`${stamp}.${raw}`)
-    .digest('hex');
-  return JSON.parse(
-    (await asked(`${at(RAILS.bank)}/bank`, { method: 'POST', headers: { 'bank-signature': `${stamp}.${tag}` }, body: raw })).body,
-  );
+  const other = bankHere();
+  if (other.is === 'closed') return { transfers: [] };
+  return askBank(other.is === 'stack' ? other : { url: at(RAILS.bank), file: keyFile('bank') }, query);
 }
 
 /** The bank's own tables, for the partner's book and for a clock that nobody wants to wait for. */

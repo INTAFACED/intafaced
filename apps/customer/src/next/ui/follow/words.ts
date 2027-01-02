@@ -454,7 +454,7 @@ export const wonOf = ({ starts, money }: Pick<FollowAnswer, 'starts' | 'money'>)
  * What stands behind "at worst" where that isn't the worst: something is unknown that no price tells. Without it, a worst end above the money and
  * "not surely" would stand side by side and contradict each other.
  */
-export const BY_KNOWN = 'by what is known';
+export const BY_KNOWN = '(estimate)';
 /** That there are few trades makes a gain luck, and its worst price no better known. */
 const isWorst = ({ unsure }: Pick<FollowAnswer, 'unsure'>): boolean => unsure.every((one) => one === 'few_trades');
 export const slowerWords = (a: Pick<FollowAnswer, 'unsure'>): string =>
@@ -467,7 +467,7 @@ export function startsWords(a: Pick<FollowAnswer, 'starts' | 'money'>): readonly
   const { sure, known } = wonOf(a),
     of = `of ${a.starts.length}`;
   return known > sure
-    ? [`${known} ${of}`, `days ended above ${dollars(a.money)} ${BY_KNOWN}, ${sure ? `only ${sure}` : 'none'} of them surely.`]
+    ? [`${known} ${of}`, `days ended above ${dollars(a.money)} ${BY_KNOWN}, ${sure || 'none'} confirmed.`]
     : [`${sure || 'None'} ${of}`, `days ended above ${dollars(a.money)}.`];
 }
 export function factsOf(a: FollowAnswer): readonly Fact[] {
@@ -475,18 +475,18 @@ export function factsOf(a: FollowAnswer): readonly Fact[] {
   const { sure, known } = wonOf(a);
   return [
     a.inBitcoin === null
-      ? { name: 'In Bitcoin return', value: 'Unknown', more: 'historical price missing' }
+      ? { name: 'Buy and hold', value: 'Unknown', more: 'historical Bitcoin price missing' }
       : {
-          name: 'In Bitcoin return',
+          name: 'Buy and hold',
           value: dollars(a.inBitcoin),
-          more: 'buy and hold',
+          more: 'Bitcoin',
           heed: cmp(a.inBitcoin, a.between.most) > 0,
         },
     a.starts.length
       ? {
           name: 'Other start dates',
           value: `${known} of ${a.starts.length}`,
-          more: `days ended above ${dollars(a.money)}${known > sure ? ` ${BY_KNOWN}, ${sure ? `only ${sure}` : 'none'} surely` : ''}${a.few && known === sure && sure > 0 ? ', by the same few trades' : ''}`,
+          more: `days ended above ${dollars(a.money)}${known > sure ? ` ${BY_KNOWN}, ${sure || 'none'} confirmed` : ''}${a.few && known === sure && sure > 0 ? ', by the same few trades' : ''}`,
           heed: a.few || sure * 2 < a.starts.length,
         }
       : { name: 'Other start dates', value: 'Unknown', more: 'too few days to compare' },
@@ -498,7 +498,7 @@ export function factsOf(a: FollowAnswer): readonly Fact[] {
             more:
               percent(a.fall.deepest, { up: true }) === percent(a.fall.atMost, { up: true })
                 ? 'from your highest point'
-                : `for a moment perhaps ${percent(neg(a.fall.atMost), { up: true })}`,
+                : `possibly ${percent(neg(a.fall.atMost), { up: true })} for a moment`,
           },
         ]
       : []),

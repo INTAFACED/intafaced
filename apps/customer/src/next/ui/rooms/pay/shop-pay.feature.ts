@@ -27,6 +27,7 @@ export default {
   proof: [
     'apps/customer/src/next/live/pay/spend.test.ts',
     'apps/customer/src/next/live/rooms/pay/bank.test.ts',
+    'apps/customer/src/next/live/rooms/pay/left-open.test.ts',
     'apps/customer/src/next/ui/rooms/pay/shop-pay.test.tsx',
     'apps/customer/src/next/ui/rooms/pay/shop-pay-said.test.tsx',
     'crates/svc-bank/tests/shop_number_db.rs',

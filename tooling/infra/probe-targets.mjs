@@ -37,11 +37,11 @@ function probeOf(service, def) {
   if (profiles.length && !profiles.includes('beta')) return null;
   const cmd = hc.test.slice(1).join(' ');
   const env = def.environment ?? {};
-  if (/\btooling\/infra\/healthcheck\.mjs\b/.test(cmd)) {
+  if (/\btooling\/infra\/healthcheck\.sh\b/.test(cmd)) {
     const port = env.HEALTHCHECK_PORT ?? env.HTTP_PORT ?? env.PORT ?? '3000';
     const path = env.HEALTHCHECK_PATH ?? '/health';
     if (!/^\d+$/.test(String(port)))
-      throw new Error(`${service}: healthcheck.mjs port is ${port}, not a number: translate it in probe-targets.mjs`);
+      throw new Error(`${service}: healthcheck.sh port is ${port}, not a number: translate it in probe-targets.mjs`);
     return { service, module: 'http_2xx', target: `http://${service}:${port}${path}` };
   }
   if (/\bcast block-number\b/.test(cmd)) {

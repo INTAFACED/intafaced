@@ -1,6 +1,6 @@
 /** A stop keeps the size it was placed with, so what an order adds to a position has none unless the order brings it along. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { stopOf, targetOf } from '../../base/exits';
+import { reviewLine, stopOf, targetOf } from '../../base/exits';
 import type { Draft, Outcome, Reviewed } from '../../plug';
 import { compare, dec, sumOf } from '../../../data/decimal';
 import type { Orders } from './engine';
@@ -112,6 +112,11 @@ describe('an order that adds to a position with a stop', () => {
     // 0.2 from 50,250 at worst to 48,000 and 5.5 in 10,000 each way
     expect(made.words).toContain('The added 0.2 BTC gets your stop loss at 48,000 too: est. loss on this order');
     expect(made.words).toContain('The stop losses cover all 0.6 BTC.');
+    // Catches: the review repeating in one long paragraph the losses that stand in the rows under it (#23782).
+    expect(reviewLine(made)).toContain(
+      'The added 0.2 BTC gets the same stop loss. Estimates include fees. A stop loss can fill at a worse price or fail to fill.',
+    );
+    expect(reviewLine(made)).not.toMatch(/est\. loss/);
     const before = x.state.submits;
     expect(await sent(tab, made)).toMatchObject({ result: 'accepted', filled: '0.2', protected: true });
     expect([x.state.submits - before, x.held(BTC), stops(x)]).toEqual([1, '0.6', ['0.4 at 48000', '0.2 at 48000']]);
@@ -136,6 +141,8 @@ describe('an order that adds to a position with a stop', () => {
     const made = await reviewed(tab, adds('yes'));
     expect(made.preview).toMatchObject({ cover: { taken: true }, stops: { covers: '0.3', of: '0.6' } });
     expect(made.words).toContain('The stop losses cover 0.3 of 0.6 BTC. The rest has no stop loss.');
+    // Not whole: the review says it in full.
+    expect(reviewLine(made)).toBe(made.words);
     // The exchange takes the order and turns its stop down: it is set on its own, for this order and not for what was left bare on purpose.
     x.state.onTheWay = () => {
       x.faults.set(BTC, 'stops');

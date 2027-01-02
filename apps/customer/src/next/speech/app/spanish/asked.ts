@@ -494,7 +494,7 @@ export default {
   '{coin} take profit to entry': 'take profit de {coin} a la entrada',
   '{coin} remove stop loss': 'quitar el stop loss de {coin}',
   '{coin} remove take profit': 'quitar el take profit de {coin}',
-  'turn {coin} around': 'darle la vuelta a {coin}',
+  'reverse {coin}': 'darle la vuelta a {coin}',
   'close everything': 'cerrar todo',
   'close half of everything': 'cerrar la mitad de todo',
   'close {share}% of everything': 'cerrar el {share}% de todo',

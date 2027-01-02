@@ -49,6 +49,7 @@ vi.mock('../ui/columns/times.tsx', () => ({
   },
 }));
 afterEach(() => {
+  choose('en');
   localStorage.clear();
   document.body.replaceChildren();
 });
@@ -83,26 +84,35 @@ it.each([
         await act(async () => undefined);
         for (const one of words) expect(box.querySelector(where)?.textContent).toContain(one);
       });
-  await act(async () => root.render(<Product plug={plug} at={{ room: 'more', part: 'shop' }} />));
-  await reads(en);
-  await vi.waitFor(async () => {
-    await act(async () => undefined);
-    expect(box.querySelector('.speech-switch')).not.toBeNull();
-  });
-  const field = box.querySelector<HTMLInputElement>('input')!;
-  field.value = '45000';
-  const press = (): Promise<void> => act(async () => box.querySelector<HTMLButtonElement>('.speech-switch')!.click());
-  await press();
-  await reads(id);
-  await press();
-  await reads(en);
-  // The second time its file is here already.
-  await press();
-  await reads(id);
-  expect(box.querySelector('input')).toBe(field);
-  expect(field.value).toBe('45000');
-  expect(draw).not.toHaveBeenCalled();
-  await act(async () => root.unmount());
-  choose('en');
-  off();
+  const press = async (next: 'id' | 'en'): Promise<void> => {
+    await vi.waitFor(async () => {
+      await act(async () => undefined);
+      expect(box.querySelector<HTMLButtonElement>('.speech-switch')?.lang).toBe(next);
+    });
+    await act(async () => box.querySelector<HTMLButtonElement>('.speech-switch')!.click());
+  };
+  try {
+    await act(async () => root.render(<Product plug={plug} at={{ room: 'more', part: 'shop' }} />));
+    await reads(en);
+    await vi.waitFor(async () => {
+      await act(async () => undefined);
+      expect(box.querySelector('.speech-switch')).not.toBeNull();
+    });
+    const field = box.querySelector<HTMLInputElement>('input')!;
+    field.value = '45000';
+    await press('id');
+    await reads(id);
+    await press('en');
+    await reads(en);
+    // The second time its file is here already.
+    await press('id');
+    await reads(id);
+    expect(box.querySelector('input')).toBe(field);
+    expect(field.value).toBe('45000');
+    expect(draw).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    choose('en');
+    off();
+  }
 });

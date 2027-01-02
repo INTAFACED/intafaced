@@ -10,6 +10,7 @@ import type { PayNow } from '../../../plug/pay.ts';
 import type { PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
 import type { Said } from '../../../speech/app/says.ts';
 import { HouseIs } from '../../columns/kit.tsx';
+import { keepsLeft } from './left-open.testkit.ts';
 
 const now = vi.hoisted(() => ({ said: null as Said | null }));
 vi.mock('react/jsx-dev-runtime', async (real) => {
@@ -55,6 +56,7 @@ async function reads(bank: Partial<BankPart>, id?: string, has: Partial<PayNow> 
       <HouseIs.Provider value={partial<ComponentProps<typeof HouseIs.Provider>['value']>({ plug })}>
         <ShopPay
           engine={partial<PayPart>({
+            leftOpen: keepsLeft(),
             bank: partial<BankPart>({ shopsOpen: async () => true, shopCodes: async () => [], shopOffers: async () => [], ...bank }),
             abroad: partial<PayPart['abroad']>({ codes: async () => [], lately: async () => ({ paid: [], lost: false }) }),
             scan: () => partial<ShopCode>({ scheme: 'QRIS', currency: 'IDR' }),

@@ -1,10 +1,13 @@
 /** What came to this wallet without the link. Only the seller knows what it was for, so they say it, and the two answers stand beside each amount. */
-import { useState, type JSX } from 'react';
+import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
 import { clockTime } from '../../../shared/time.ts';
+import { cameElse, type CameElse } from '../../base/came-else.ts';
 import { cmp } from '../../base/dec.ts';
 import type { GetPaidPart, Loose, Sale } from '../../plug/rooms/get-paid.ts';
 import { useSpeech } from '../../speech/speech.ts';
 import { cash } from '../columns/figure.ts';
+import { HouseIs, useKnown } from '../columns/kit.tsx';
+import type { Page } from '../columns/trail.ts';
 import { useOne } from './family.tsx';
 import './loose.css';
 
@@ -59,6 +62,64 @@ export function CameLoose({
         <p className="rk-note">{say('This opens no group access. To give it, import them under Existing members.')}</p>
       ) : null}
       {bad ? <p role="alert">{bad}</p> : null}
+    </section>
+  );
+}
+/**
+ * What came in another coin and may have been meant for that link or sale. Nothing once it is paid, and nothing where it pays another wallet than the one
+ * that is open here: then whoever stands at the till reads nothing of their own there.
+ */
+export function useCameElse(
+  of: Pick<Sale['offer'], 'amount' | 'paid' | 'createdAt' | 'wallet'> | undefined,
+  wallet: GetPaidPart['wallet'],
+): readonly CameElse[] {
+  const plug = useContext(HouseIs)?.plug,
+    open = useSyncExternalStore(wallet.watch, wallet.read, wallet.read),
+    moves = useKnown(plug?.money?.moves),
+    holdings = useKnown(plug?.holdings);
+  if (!of?.wallet || of.wallet.toLowerCase() !== open?.toLowerCase() || of.paid === true || !moves || !holdings) return [];
+  return cameElse({ amount: of.amount, since: Date.parse(of.createdAt), now: Date.now() }, moves, holdings);
+}
+/** `opens`: the form that sends it back, filled in. Without one, it says where that is. */
+export function InAnotherCoin({
+  all,
+  opens,
+}: {
+  all: readonly CameElse[];
+  opens?: ((page: Page) => void) | undefined;
+}): JSX.Element | null {
+  const { say, money } = useSpeech();
+  if (all.length === 0) return null;
+  return (
+    <section className="gr-loose">
+      <h3>{say('Came in another coin')}</h3>
+      <p className="rk-note">{say('Only USDC counts as paid here. Check with your buyer, send this back, and they can pay again.')}</p>
+      {all.map(({ id, amount, asset, worth, at, from }) => (
+        <div key={id}>
+          <p>
+            <b translate="no">
+              {amount} {asset}
+            </b>{' '}
+            · {say('about {amount}', { amount: money(cash(worth)) })} · {clockTime(at)} ·{' '}
+            <span translate="no">
+              {from.slice(0, 6)}…{from.slice(-4)}
+            </span>
+          </p>
+          {opens ? (
+            <div className="gr-loose-does">
+              <button
+                type="button"
+                className="press quiet"
+                onClick={() => opens({ k: 'send', to: from, name: null, asset, amount, from: 'wallet' })}
+              >
+                {say('Send it back')}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ))}
+      {opens ? null : <p className="rk-note">{say('Send it back from Money.')}</p>}
+      <BackByHand />
     </section>
   );
 }

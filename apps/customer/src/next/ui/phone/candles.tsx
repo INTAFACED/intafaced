@@ -56,9 +56,13 @@ export const PhoneCandles = memo(function PhoneCandles({
     /** While a line is dragged the prices stand still under the thumb. */ still = useRef<{ lo: number; hi: number } | null>(null),
     geo = useRef({ lo: 0, hi: 1, top: 0, bottom: 1 }),
     frame = useRef(0),
+    coveredRef = useRef(covered),
+    bg = useRef<{ canvas: OffscreenCanvas; key: string } | null>(null),
     latest = useRef<() => void>(() => {}),
     /** Where each word stood last, so that it stays there as long as it can. */ stood = useRef(new Map<string, Spot>());
+  coveredRef.current = covered;
   const again = useCallback(() => {
+      if (coveredRef.current || document.hidden) return;
       if (!frame.current)
         frame.current = requestAnimationFrame(() => {
           frame.current = 0;
@@ -66,7 +70,7 @@ export const PhoneCandles = memo(function PhoneCandles({
         });
     }, []),
     [step, want, ms] = WAY[span];
-  useLook();
+  const look = useLook();
   latest.current = () => {
     // Keep receiving candles and prices. Uncovering the chart schedules
     // a draw with their latest values, even if no new quote comes in.
@@ -123,26 +127,80 @@ export const PhoneCandles = memo(function PhoneCandles({
     geo.current = { lo, hi, top, bottom: low };
     const seen: Seen = { lo, hi, top, bottom: low, plot, pitch, bars, grip: null, still, again };
     (el as { seen?: Seen }).seen = seen;
-    // the days
-    g.textAlign = 'left';
-    let lastX = -1e9;
-    for (let i = 2; i < bars.length; i++) {
-      const t = bars[i]!.t,
-        d = new Date(t),
-        was = new Date(bars[i - 1]!.t),
-        turn =
-          span === '1D'
-            ? Math.floor(d.getHours() / 3) !== Math.floor(was.getHours() / 3)
-            : span === '1Y'
-              ? d.getMonth() !== was.getMonth()
-              : d.getDate() !== was.getDate();
-      if (!turn || x(i) - lastX < 62 || x(i) > plot - 34) continue;
-      lastX = x(i);
-      g.fillStyle = LINE;
-      g.fillRect(snap(x(i) + body / 2), 0, px, bottom);
-      g.fillStyle = DIM;
-      g.fillText(span === '1D' ? hour(t) : span === '1Y' ? dateWords(d, { month: 'short' }) : day(t), x(i) + body / 2, bottom + 12);
+    // the days, horizontal grid lines, and historical candles (0..bars.length-2) cached onto an OffscreenCanvas
+    const most = Math.max(...bars.map((b) => b.v), 1e-9),
+      prevBar = bars.length > 1 ? bars[bars.length - 2] : undefined,
+      priceSteps = steps(lo, hi, Math.max(3, Math.round(H / 58))),
+      drawBar = (ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, b: Candle, i: number) => {
+        const X = x(i),
+          up = b.c >= b.o,
+          col = up ? UP : DOWN;
+        if (X < -body) return;
+        ctx.fillStyle = col;
+        ctx.globalAlpha = 0.13;
+        const v = (b.v / most) * Math.min(64, H * 0.16);
+        ctx.fillRect(X, bottom - v, body, v);
+        ctx.globalAlpha = 0.6;
+        ctx.fillRect(snap(X + body / 2 - px / 2), y(b.h), px, Math.max(px, y(b.l) - y(b.h)));
+        ctx.globalAlpha = up ? 0.95 : 0.9;
+        const a = y(Math.max(b.o, b.c)),
+          z = Math.max(px * 1.5, y(Math.min(b.o, b.c)) - a);
+        ctx.beginPath();
+        ctx.roundRect(X, a, body, z, Math.min(1.5, z / 2, body / 2));
+        ctx.fill();
+      },
+      drawDays = (ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D) => {
+        ctx.textAlign = 'left';
+        let lastX = -1e9;
+        for (let i = 2; i < bars.length; i++) {
+          const t = bars[i]!.t,
+            d = new Date(t),
+            was = new Date(bars[i - 1]!.t),
+            turn =
+              span === '1D'
+                ? Math.floor(d.getHours() / 3) !== Math.floor(was.getHours() / 3)
+                : span === '1Y'
+                  ? d.getMonth() !== was.getMonth()
+                  : d.getDate() !== was.getDate();
+          if (!turn || x(i) - lastX < 62 || x(i) > plot - 34) continue;
+          lastX = x(i);
+          ctx.fillStyle = LINE;
+          ctx.fillRect(snap(x(i) + body / 2), 0, px, bottom);
+          ctx.fillStyle = DIM;
+          ctx.fillText(span === '1D' ? hour(t) : span === '1Y' ? dateWords(d, { month: 'short' }) : day(t), x(i) + body / 2, bottom + 12);
+        }
+      },
+      bgKey = `${el.width}|${el.height}|${k}|${lo}|${hi}|${head}|${low}|${most}|${span}|${bars.length}|${bars[0]?.t}|${prevBar?.t}|${prevBar?.c}|${DIM}|${LINE}|${UP}|${DOWN}`;
+    let cached = bg.current;
+    if (typeof OffscreenCanvas === 'function' && (!cached || cached.key !== bgKey)) {
+      const off = cached?.canvas ?? new OffscreenCanvas(el.width, el.height);
+      if (off.width !== el.width || off.height !== el.height) {
+        off.width = el.width;
+        off.height = el.height;
+      }
+      const bctx = off.getContext('2d');
+      if (bctx) {
+        bctx.setTransform(k, 0, 0, k, 0, 0);
+        bctx.clearRect(0, 0, W, H);
+        bctx.font = '500 11px Glass, sans-serif';
+        bctx.textBaseline = 'middle';
+        bctx.fontKerning = 'none';
+        (bctx as { fontVariantNumeric?: string }).fontVariantNumeric = 'tabular-nums';
+        drawDays(bctx);
+        bctx.fillStyle = LINE;
+        for (const v of priceSteps) {
+          const Y = y(v);
+          if (Y < head - 2 || Y > bottom - 6) continue;
+          bctx.fillRect(0, Y, plot, px);
+        }
+        for (let i = 0; i < bars.length - 1; i++) drawBar(bctx, bars[i]!, i);
+        bctx.globalAlpha = 1;
+        cached = { canvas: off, key: bgKey };
+        bg.current = cached;
+      }
     }
+    if (cached) g.drawImage(cached.canvas, 0, 0, W, H);
+    else drawDays(g);
     /** The one line a finger can move, the same that it looks for. */
     const hand = lineOf(marks);
     // what is written at the right, each line with room for itself
@@ -183,36 +241,20 @@ export const PhoneCandles = memo(function PhoneCandles({
     for (let i = 0; i < place.length; i++) place[i] = Math.max(i ? place[i - 1]! + tall : head, place[i]!);
     for (let i = place.length - 1; i >= 0; i--) place[i] = Math.min(i === place.length - 1 ? bottom - 10 : place[i + 1]! - tall, place[i]!);
     g.textAlign = 'right';
-    for (const v of steps(lo, hi, Math.max(3, Math.round(H / 58)))) {
+    for (const v of priceSteps) {
       const Y = y(v);
       if (Y < head - 2 || Y > bottom - 6) continue;
-      g.fillStyle = LINE;
-      g.fillRect(0, Y, plot, px);
+      if (!cached) {
+        g.fillStyle = LINE;
+        g.fillRect(0, Y, plot, px);
+      }
       if (place.some((p) => Math.abs(p - Y) < 17)) continue;
       g.fillStyle = DIM;
       g.fillText(words(v, m), W - 16, Y);
     }
-    // what was traded, then the prices
-    const most = Math.max(...bars.map((b) => b.v), 1e-9);
-    for (let i = 0; i < bars.length; i++) {
-      const b = bars[i]!,
-        X = x(i),
-        up = b.c >= b.o,
-        col = up ? UP : DOWN;
-      if (X < -body) continue;
-      g.fillStyle = col;
-      g.globalAlpha = 0.13;
-      const v = (b.v / most) * Math.min(64, H * 0.16);
-      g.fillRect(X, bottom - v, body, v);
-      g.globalAlpha = 0.6;
-      g.fillRect(snap(X + body / 2 - px / 2), y(b.h), px, Math.max(px, y(b.l) - y(b.h)));
-      g.globalAlpha = up ? 0.95 : 0.9;
-      const a = y(Math.max(b.o, b.c)),
-        z = Math.max(px * 1.5, y(Math.min(b.o, b.c)) - a);
-      g.beginPath();
-      g.roundRect(X, a, body, z, Math.min(1.5, z / 2, body / 2));
-      g.fill();
-    }
+    // draw the live newest candle (or all candles if offscreen cache was unavailable)
+    const startBar = cached ? Math.max(0, bars.length - 1) : 0;
+    for (let i = startBar; i < bars.length; i++) drawBar(g, bars[i]!, i);
     g.globalAlpha = 1;
     // The words stand at the left, where the price is old; two that are close stand beside each other. The newest prices stay free.
     // A word takes the first place on its line that no candle needs, and keeps it until one does.
@@ -381,7 +423,12 @@ export const PhoneCandles = memo(function PhoneCandles({
     o.observe(el);
     void document.fonts?.load('500 11px Glass').then(again);
     const end = onBlank(el, again);
+    const onVis = (): void => {
+      if (!document.hidden) again();
+    };
+    document.addEventListener('visibilitychange', onVis);
     return () => {
+      document.removeEventListener('visibilitychange', onVis);
       end();
       o.disconnect();
       cancelAnimationFrame(frame.current);
@@ -390,7 +437,7 @@ export const PhoneCandles = memo(function PhoneCandles({
   }, [again]);
   useEffect(() => {
     again();
-  });
+  }, [covered, market, m, span, marks, drag, grips, height, look, again]);
   useEffect(() => {
     list.current = [];
     again();

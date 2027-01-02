@@ -242,9 +242,8 @@ const arrives = async (s, o, tick) => {
   const state = await endOf(s, o, tick);
   must(state === 'arrived', `it has enough, and says “${state}” about a payment`);
 };
-/** How long these took, one after the other as they were sent, the quickest first. */
-async function timesOf(s, orders) {
-  const began = Date.now();
+/** How long these took, the quickest first. `began`: before the first was sent, because whoever pays waits for the answer to the order as well. */
+async function timesOf(s, orders, began) {
   let skipped = 0;
   const took = [];
   for (const o of orders) {
@@ -496,8 +495,9 @@ export const QUESTIONS = [
       }
       must(doubts.size === 1, 'it says several times after which a payment is in doubt');
       const [doubt] = doubts;
+      const began = Date.now();
       await Promise.all(all.map((o) => s.ask(s.submit(o))));
-      const took = await timesOf(s, all);
+      const took = await timesOf(s, all, began);
       for (const o of all) s.wrote(o.ref, -(await s.costOf(o)));
       const [typical, slow] = [took[TIMED / 2], took[Math.ceil(TIMED * 0.9) - 1]];
       const says = `One in two takes ${seconds(typical)} or less, and the slowest tenth ${seconds(slow)} or more`;

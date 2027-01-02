@@ -1233,9 +1233,14 @@ export function restartsNothing(gitWith, checkout, from, to) {
   return diff.status === 0 && files.every((file) => NOT_SERVED.test(file) || SITES.test(file));
 }
 
-/** So long after somebody's last move in the app nobody is in the middle of something, and the services may restart. */
-export const HANDS_OFF_MS = 3 * 60_000;
-/** When the services may restart: three minutes after the last move a person made on the beta (our own walks leave no recording); null when they may now. */
+/**
+ * So long after somebody's last move in the app the services may restart, and after `HANDS_MOST_MS` they do, or the beta would stand still for as
+ * long as people trade: every version after one that restarts services waits behind it. What somebody presses while the door is shut waits at the
+ * front and goes out once (`beta-front.mjs`); the pause only makes it rare.
+ */
+export const HANDS_OFF_MS = 20_000;
+export const HANDS_MOST_MS = 3 * 60_000;
+/** When the services may restart, after the last move a person made on the beta (our own walks leave no recording); null when they may now. */
 export function handsOff(paths, now = Date.now()) {
   const rewind = path.join(paths.root, 'rewind');
   let last = 0;
@@ -1258,7 +1263,9 @@ export function handsOff(paths, now = Date.now()) {
       if (ms && ms <= now) last = Math.max(last, ms);
     }
   }
-  return last + HANDS_OFF_MS > now ? last + HANDS_OFF_MS : null;
+  const since = readJson(paths.waiting, null)?.since ?? now;
+  const at = Math.min(last + HANDS_OFF_MS, since + HANDS_MOST_MS);
+  return at > now ? at : null;
 }
 /** In % of the last minute that something waited for the disk. At 74 to 77 a switch kept the door shut for 72 seconds instead of 3 to 11 (1 January 2027). */
 export const DISK_BUSY_ABOVE = 50;
@@ -1275,9 +1282,9 @@ const diskWaits = () => {
 export function waitLine(paths) {
   const wait = readJson(paths.waiting, null);
   if (!wait) return null;
-  const last = new Date(wait.since + BOX_WAIT_MOST_MS).toISOString().slice(11, 16);
+  const last = new Date(wait.since + (wait.disk === null ? HANDS_MOST_MS : BOX_WAIT_MOST_MS)).toISOString().slice(11, 16);
   return wait.disk === null
-    ? `${wait.sha.slice(0, 9)} waits until nobody has touched the app for ${HANDS_OFF_MS / 60_000} minutes, because it restarts services`
+    ? `${wait.sha.slice(0, 9)} waits for a moment in which nobody touches the app, because it restarts services (it goes at ${last} UTC in any case)`
     : `${wait.sha.slice(0, 9)} waits for the box, because it restarts services: something waited for the disk ${Math.round(wait.disk)} % of the last minute (it goes at ${DISK_BUSY_ABOVE} or less, and at ${last} UTC in any case)`;
 }
 /**
