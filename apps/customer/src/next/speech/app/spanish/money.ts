@@ -45,7 +45,7 @@ export default {
   'On its way between your wallets': 'En camino entre tus billeteras',
   'In the total': 'En el total',
   'Not open now': 'No está abierta ahora',
-  'not open': 'sin abrir',
+
   'Your INTAFACED wallet couldn’t be read': 'No se pudo leer tu billetera INTAFACED',
   'Your INTAFACED wallet on {network} couldn’t be read': 'No se pudo leer tu billetera INTAFACED en {network}',
   'Your wallet {short} couldn’t be read': 'No se pudo leer tu billetera {short}',

@@ -45,5 +45,5 @@ it('draws one line over several wallets, without a step where money only went be
     [9, '1206'],
   ]);
   // where one of them knows nothing for longer than that, nobody knows the sum
-  expect(line(2).map(([t]) => t)).toEqual([0, 5, 6, 9]);
+  expect(line(3).map(([t]) => t)).toEqual([0, 5, 6, 7, 9]);
 });
