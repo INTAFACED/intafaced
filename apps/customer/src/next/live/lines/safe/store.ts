@@ -6,8 +6,9 @@ import type { Dec, Live, Time } from '../../../plug.ts';
 import type { Line, Silence } from '../../../plug/lines.ts';
 import type { SafeMoneySetting } from '../../../plug/safe-money.ts';
 import { keeper, type Scope } from '../../kept.ts';
-import { EMPTY_SILENCE, recordDismiss } from '../index.ts';
-import { formatDec, parseExactDec } from './math.ts';
+import { EMPTY_SILENCE, recordDismiss } from '../../../base/one-line.ts';
+import { formatDec } from '../../risk/draft-impact.ts';
+import { parseExactDec } from './target.ts';
 
 const GROUPED_DEC = /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
 

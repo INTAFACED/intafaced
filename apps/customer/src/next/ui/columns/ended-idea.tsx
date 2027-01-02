@@ -9,10 +9,11 @@ import { NOT_YET } from '../../base/known.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { EndedIdea } from '../../plug/also.ts';
 import { useEnded } from './alone.ts';
-import { HouseIs, cash, usePlug, when } from './kit.tsx';
+import { HouseIs, usePlug, when } from './kit.tsx';
+import { cash } from './figure.ts';
 import { known } from './trail.ts';
 
-interface Card {
+export interface Card {
   readonly Pane: ComponentType<{ className?: string; label: string; children: ReactNode }>;
   readonly Title: ComponentType<{ children: ReactNode; more?: ReactNode }>;
 }

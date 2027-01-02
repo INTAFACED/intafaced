@@ -2,7 +2,8 @@
 import type { JSX } from 'react';
 import { useLive } from '../../base/use-live.ts';
 import { madeBy, madeUntil, shareOf } from '../../base/made.ts';
-import { pct, tone, useKnown, usePlug, whole } from '../columns/kit.tsx';
+import { useKnown, usePlug } from '../columns/kit.tsx';
+import { pct, tone, whole } from '../columns/figure.ts';
 import { usePartOnly, useUnread } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
 import { ROOMS, type Room } from './dock-rooms.ts';

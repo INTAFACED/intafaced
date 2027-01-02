@@ -3,7 +3,8 @@ import type { Draft, Known, Live, Order, Plug, Position, Trail } from '../plug.t
 import { undoOf } from './command/did.ts';
 import { coverAll } from './cover.ts';
 import { plain } from './dec.ts';
-import { trailBehind, trailShown } from './trail.ts';
+import { trailBehind } from './trail.ts';
+import { trailShown } from './trail-same.ts';
 
 const live = <T>(value: T): Live<T> => ({
   read: (): Known<T> => ({ is: 'known', value, at: 0 }),

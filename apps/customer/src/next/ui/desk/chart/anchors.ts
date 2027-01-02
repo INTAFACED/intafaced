@@ -3,10 +3,10 @@
  * undone. The sum is the one an alert uses (`anchored`). Where the chart's own candles don't reach back to the start, the finest coarser ones that do count
  * what was before, and the chart says which.
  */
-import { anchored, type Anchored, type Before, startOf } from '@intafaced/conditions/studies';
+import { anchored, type Anchored, type Before, startOf } from '@intafaced/conditions/anchored';
 import type { Candle, MarketId, Plug, Time } from '../../../plug.ts';
 import { thin } from '../look/chart.ts';
-import { type Drawing, kindOf, type Paper } from './drawings.ts';
+import { type Drawing, isAnchor, type Paper } from './drawings.ts';
 import { type Fine, FineCandles, stepsAbove } from './profile.ts';
 import { type Interval, isHole, lasts, opens } from './steps.ts';
 import { type Columns, columns, type Line } from './studies.ts';
@@ -32,7 +32,6 @@ interface Here {
 }
 /** So many of its own candles a chart fetches for it. Beyond that coarser ones say the same at a fraction of the reading. */
 const OWN = 2_400;
-export const isAnchor = (d: Drawing): boolean => kindOf(d) === 'vwap';
 export const MOST_BANDS = 3;
 
 export class Anchors {

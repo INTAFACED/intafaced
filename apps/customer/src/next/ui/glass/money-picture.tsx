@@ -10,21 +10,16 @@ import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Plug } from '../../plug.ts';
 import type { Place, StuckPart, Way as Road, Where } from '../../plug/money.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
-import { SPENDING_STAYS, feeCoinWords, isFeeCoin, placesOf } from '../columns/can.ts';
+import { SPENDING_STAYS, feeCoinWords, isFeeCoin, placesOf } from '../columns/can-pay.ts';
 import { BecauseOf } from '../columns/because.tsx';
 import { EARNS_HERE, heldAt, isWayIn, notSaid, useByName, useLeaves } from '../columns/leaves.ts';
 import {
   Face,
   HouseIs,
   Sign,
-  cash,
   day,
-  many,
   marketsBy,
-  pct,
-  priced,
   seenOf,
-  tone,
   useKnown,
   useMarket,
   useOpen,
@@ -32,6 +27,7 @@ import {
   useSize,
   useSomeRead,
 } from '../columns/kit.tsx';
+import { cash, many, pct, priced, tone } from '../columns/figure.ts';
 import { useGap, useWhy } from '../columns/state.tsx';
 import { SELLS, SELLS_WHAT, ShopRow, useSells, useShops } from '../columns/sells.ts';
 import { baseOf, coinOf, known, placePage } from '../columns/trail.ts';

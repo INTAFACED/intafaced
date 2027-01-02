@@ -9,7 +9,8 @@ import { inCents } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Live, Plug } from '../../plug.ts';
 import type { Elsewhere } from '../../plug/money.ts';
-import { cash, usePlug } from './kit.tsx';
+import { usePlug } from './kit.tsx';
+import { cash } from './figure.ts';
 import { known } from './trail.ts';
 
 const NAME: Record<Holding['where'], string> = {

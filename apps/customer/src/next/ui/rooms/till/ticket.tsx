@@ -1,6 +1,6 @@
 import { useMemo, useState, type JSX } from 'react';
 import { useSpeech } from '../../../speech/speech.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { squareCode } from '../../you/qr.ts';
 import { Sum } from '../family.tsx';
 export function Ticket({ title, amount }: { title: string; amount: string | null }): JSX.Element {

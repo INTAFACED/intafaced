@@ -5,7 +5,7 @@ import { stopNoun } from '../../base/stop-words.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Plug } from '../../plug.ts';
 import type { Deal } from '../../plug/deal.ts';
-import { cash, pct } from './kit.tsx';
+import { cash, pct } from './figure.ts';
 
 export interface Reached {
   readonly name: string;

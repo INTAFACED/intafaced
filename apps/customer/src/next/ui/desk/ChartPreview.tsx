@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
-import { Slot } from './chart/loop';
+import { Slot } from './chart/slot.ts';
 import type { Market } from '../../plug';
 import { boxOf, roomOf } from '../../base/size';
 import { chartPart, type ChartChoice } from './chart';

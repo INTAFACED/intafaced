@@ -6,15 +6,14 @@ import { someRead } from '../../base/known.ts';
 import { exactGain } from '../../base/made.ts';
 import { metNoun } from '../../base/stop-words.ts';
 import { cmp, sub, toPixel, add, div, mul, isZero } from '../../base/dec.ts';
-import { useContext, useLayoutEffect, useRef, useSyncExternalStore, type JSX, type ReactNode } from 'react';
+import { useContext, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import type { Change, Dec, Holding, MarketId, Plug } from '../../plug.ts';
-import { Engine, type HeadParts, type Shape } from '../sheet/engine.ts';
+import { Engine, type DrawHead, type HeadParts, type Shape } from '../sheet/engine.ts';
 import { dollars, gained, pct, tone as toneOf } from '../sheet/figures.ts';
-import { Line, momentAt, moveWord, placeOf, rangeOf, spanOf, stamp, type Moment } from '../sheet/moment.ts';
+import { Line, moveWord, rangeOf, spanOf, stamp, type Moment } from '../sheet/moment.ts';
 import { markOf, type If, type Row } from '../sheet/rows.ts';
-import { HouseIs, useSize } from './kit.tsx';
+import { HouseIs } from './kit.tsx';
 import { known } from './trail.ts';
-import { useOnLayout } from './kept.ts';
 
 /** In the order the play account reads them. */
 const STEPS = [
@@ -22,9 +21,6 @@ const STEPS = [
   ['1d', 86_400_000],
   ['4h', 14_400_000],
 ] as const;
-const PAD = 13,
-  AXIS = 22,
-  SAID = 43;
 const tone = (n: number | null): string => {
   const t = toneOf(n);
   return t === 'dn' ? 'down' : t;
@@ -85,7 +81,7 @@ export class Times {
   at: Moment = { is: 'now' };
   private readonly plug: Plug;
   private readonly all = new Set<() => void>();
-  private heads: { parts: HeadParts; shape: Shape }[] = [];
+  private heads: { parts: HeadParts; draw: DrawHead; shape: Shape }[] = [];
   private readonly rows = new Map<string, Row>();
   private key = '';
   private worth = new Map<string, number | null>();
@@ -135,14 +131,14 @@ export class Times {
     };
   };
   /** Everything may stand there twice for a moment. The latest one is drawn. */
-  show(parts: HeadParts): () => void {
-    const h = { parts, shape: this.engine.shape };
+  show(parts: HeadParts, draw: DrawHead): () => void {
+    const h = { parts, draw, shape: this.engine.shape };
     this.heads.push(h);
-    this.engine.head(parts);
+    this.engine.head(parts, draw);
     return () => {
       this.heads = this.heads.filter((x) => x !== h);
       const last = this.heads.at(-1);
-      this.engine.head(last?.parts ?? null);
+      this.engine.head(last?.parts ?? null, last?.draw ?? null);
       if (last) this.engine.resize(last.shape);
     };
   }
@@ -467,7 +463,7 @@ export class Times {
   }
 }
 
-const useTimes = (): Times => useContext(HouseIs).times!,
+export const useTimes = (): Times => useContext(HouseIs).times!,
   never = (): (() => void) => () => {};
 /** A few words that belong to the moment of the line, as one text. Null as long as it stands at now. */
 export function useAt(of: (t: Times) => string | null): string | null {
@@ -553,106 +549,4 @@ export function useHead(): { word: string; figure: string; tone: string; more: s
   if (s === null) return null;
   const [word = '', figure = '', c = '', more = '', then = ''] = s.split('|');
   return { word, figure, tone: c, more, past: !!then };
-}
-
-/** The picture itself. Over it the line follows the hand; pressing holds it there, dragging moves it, and with the keys on it ← and → do. */
-export function Stretch({ high }: { high: number }): JSX.Element {
-  const t = useTimes(),
-    [box, size] = useSize<HTMLDivElement>(),
-    lanes = Math.max(0, size.w - 2 * PAD),
-    ahead = Math.min(420, Math.max(210, Math.round(lanes * 0.42))),
-    then = Math.max(1, lanes - ahead),
-    head = high - AXIS - SAID;
-  const canvas = useRef<HTMLCanvasElement>(null),
-    axis = useRef<HTMLCanvasElement>(null),
-    tag = useRef<HTMLSpanElement>(null),
-    rule = useRef<HTMLDivElement>(null),
-    veil = useRef<HTMLDivElement>(null),
-    words = useRef<HTMLSpanElement>(null),
-    parts = useRef<HeadParts | null>(null),
-    down = useRef<{ x: number; moved: boolean } | null>(null);
-  useLayoutEffect(() => {
-    const p = {
-      words: words.current!,
-      canvas: canvas.current!,
-      axis: axis.current!,
-      tag: tag.current!,
-      rule: rule.current!,
-      veil: veil.current!,
-    };
-    parts.current = p;
-    return t.show(p);
-  }, [t]);
-  useOnLayout([t, lanes, then, ahead, head, devicePixelRatio], () => {
-    if (parts.current && lanes) t.size(parts.current, { ...t.engine.shape, past: then, ahead, head });
-  });
-  const is = useSyncExternalStore(t.watch, () => t.at.is),
-    span = useSyncExternalStore(t.line.watch, () => t.line.span),
-    spot = (e: React.PointerEvent): number => e.clientX - box.current!.getBoundingClientRect().left - PAD,
-    line = t.line;
-  const put = (x: number, held?: boolean): void => {
-    t.put(momentAt(Math.max(0, Math.min(lanes, x)), then, ahead, line.span), held);
-  };
-  return (
-    <div
-      ref={box}
-      className="stretch"
-      data-is={is}
-      data-row="line"
-      tabIndex={-1}
-      role="slider"
-      aria-label="The time, or a move of every price"
-      aria-valuetext={t.word() || 'Now'}
-      aria-valuenow={0}
-      style={{ height: high }}
-      onPointerMove={(e) => {
-        const x = spot(e),
-          d = down.current;
-        if (d) {
-          if (!d.moved && Math.abs(e.clientX - d.x) > 4) {
-            d.moved = true;
-            box.current!.setPointerCapture(e.pointerId);
-          }
-          if (d.moved) put(x, true);
-        } else if (!line.held) put(x);
-      }}
-      onPointerLeave={() => {
-        if (!line.held && !down.current) line.now();
-      }}
-      onPointerDown={(e) => {
-        if (!e.button) down.current = { x: e.clientX, moved: false };
-      }}
-      onPointerUp={(e) => {
-        const d = down.current;
-        down.current = null;
-        if (!d) return;
-        if (d.moved ? line.moment.is === 'now' : false) line.now();
-        else if (!d.moved) {
-          const m = momentAt(spot(e), then, ahead, line.span);
-          if (m.is === 'now') line.now();
-          else t.put(m, true);
-        }
-      }}
-      onPointerCancel={() => {
-        down.current = null;
-      }}
-    >
-      <canvas ref={canvas} />
-      <canvas ref={axis} />
-      <div className="over" style={{ height: head + AXIS }}>
-        <div ref={veil} className="veil" hidden />
-        <div className="mid" style={{ left: Math.round(placeOf(0, then, ahead) * devicePixelRatio) / devicePixelRatio }} />
-        <div ref={rule} className="rule">
-          <span ref={tag} className="tag" />
-        </div>
-      </div>
-      <p>
-        <span>
-          Move the line: left goes back {{ day: 'a day', week: 'a week', month: 'a month', quarter: 'three months', year: 'a year' }[span]},
-          right moves every price. The figures here and in the first column go with it.
-        </span>
-        <span ref={words} />
-      </p>
-    </div>
-  );
 }
