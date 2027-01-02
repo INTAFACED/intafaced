@@ -1,2 +1,19 @@
 t = await open('phone');
-return {keys: Object.keys(t), hasPage: !!t.page, w: t.page ? t.page.viewportSize() : page.viewportSize()};
+const pg = t.page;
+await pg.reload();
+await pg.waitForTimeout(5000);
+const out = {};
+await pg.getByRole('button', { name: /Your account/ }).first().click();
+const ys = [];
+const t0 = Date.now();
+for (let i = 0; i < 16; i++) {
+  const y = await pg.evaluate(() => [...document.querySelectorAll('button')].filter(b => /^Your wallet/.test(b.innerText.trim()) && b.offsetParent).map(e => { let s = e.parentElement; while (s && s.scrollHeight <= s.clientHeight + 5) s = s.parentElement; return Math.round(e.getBoundingClientRect().top + (s ? s.scrollTop : 0)); }).join('/'));
+  ys.push([Date.now() - t0, y]);
+  await pg.waitForTimeout(150);
+}
+out.ys = ys;
+await t.snap('p-account');
+await pg.getByRole('button', { name: /^Your wallet/ }).last().click();
+await pg.waitForTimeout(2500);
+await t.snap('p-wallet');
+return out;
