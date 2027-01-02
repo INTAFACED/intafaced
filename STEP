@@ -1,20 +1,14 @@
-const pg=t.page; await pg.setViewportSize({width:1710,height:1107}); await pg.waitForTimeout(800);
+const pg=t.page; 
 const cv=pg.locator('.workArea .chart canvas').first(); const b=await cv.boundingBox();
 const draw=pg.locator('.workArea').getByRole('button',{name:'Draw',exact:true}).first();
-const say=()=>pg.evaluate(()=>{let n=0,names=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);const v=localStorage.getItem(k);if(/"shape"/.test(v||'')){const m=v.match(/"shape":"\w+"/g);n+=m.length}}return n});
-const T=['Trend line','Ray','Extended line','Level','Horizontal ray','Vertical line','Channel','Pitchfork','Brush','Box','Fibonacci','Fib extension','Price range','Date range','Measure','Long position','Short position'];
-const out=[]; const W=b.width-90,H=b.height-90;
-let i=0;
-for(const n of T){
-  try{
-  await draw.click({timeout:3000});
-  await pg.getByText(n,{exact:true}).first().click({timeout:3000});
-  const x=b.x+30+(i%5)*W/5.3, y=b.y+60+Math.floor(i/5)*H/4.6; i++;
-  await pg.mouse.move(x,y); await pg.mouse.down(); await pg.mouse.move(x+25,y+25,{steps:3}); await pg.mouse.move(x+W/7,y+H/8,{steps:3}); await pg.mouse.up();
-  if(/Channel|Pitchfork|Fib ext/.test(n)){await pg.mouse.move(x+W/9,y+H/6,{steps:2});await pg.mouse.down();await pg.mouse.up()}
-  await pg.waitForTimeout(120); await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape');
-  out.push([n,await say()]);
-  }catch(e){out.push([n,'FAIL '+String(e).slice(0,90)]); await pg.keyboard.press('Escape')}
+const shapes=()=>pg.evaluate(()=>{const o=[];for(let i=0;i<localStorage.length;i++){const v=localStorage.getItem(localStorage.key(i))||'';for(const m of v.match(/"shape":"\w+"(,"as":"\w+")?/g)||[])o.push(m)}return o});
+const out=[]; const W=b.width-90,H=b.height-90; let i=0;
+for(const n of ['Trend line','Level','Horizontal ray','Vertical line','Fibonacci','Volume profile','VWAP from a candle','Text']){
+  try{ await draw.click({timeout:3000}); await pg.locator('button').filter({hasText:new RegExp('^'+n)}).last().click({timeout:3000});
+  const x=b.x+40+i*W/10,y=b.y+80+i*H/12;i++;
+  await pg.mouse.move(x,y); await pg.mouse.down(); await pg.mouse.move(x+30,y+20,{steps:3}); await pg.mouse.move(x+70,y+60,{steps:3}); await pg.mouse.up(); await pg.waitForTimeout(300);
+  if(n==='Text'){await pg.keyboard.type('breakout');await pg.keyboard.press('Enter')}
+  await pg.keyboard.press('Escape');await pg.keyboard.press('Escape'); out.push([n,(await shapes()).length]);
+  }catch(e){out.push([n,'FAIL '+String(e).slice(0,160)]);await pg.keyboard.press('Escape')}
 }
-print(JSON.stringify(out)); await pg.mouse.move(5,5); await pg.waitForTimeout(400); print(await t.snap('tools-3'));
-print(JSON.stringify(await pg.evaluate(()=>[...document.querySelectorAll('[role=dialog],[role=alert]')].map(x=>x.textContent.slice(0,120)))));
+print(JSON.stringify(out),JSON.stringify(await shapes())); await pg.mouse.move(5,5); await pg.waitForTimeout(500); print(await t.snap('tools-4'));
