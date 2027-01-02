@@ -259,6 +259,10 @@ it('one press stops it, also from a frozen account, and only the one it names', 
   const { next: first } = await w.ok(seller, call.PAID_INTO_SET, body);
   const stop = (who: Human, id = first?.id) => w.ok(who, call.PAID_INTO_STOP, { body: { id } });
   await tell();
+  // What Home asks: the seller's own change, and nothing of it for anybody else.
+  expect((await w.ok(seller, call.PAID_INTO_READ)).next).toMatchObject({ id: first?.id, wallet: at(own) });
+  expect((await w.ok(other, call.PAID_INTO_READ)).next).toBeUndefined();
+  expect(await w.no(null, call.PAID_INTO_READ)).toMatch(/^401 /);
   expect(await w.no(other, call.PAID_INTO_STOP, { body: { id: first?.id } })).toBe('404 get_paid.not_found');
   w.frozen.add(seller.id);
   expect((await stop(seller)).next).toBeUndefined();

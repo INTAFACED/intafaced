@@ -1,10 +1,11 @@
 /** Which wallet their links pay: the one the app gave them, or one of their own that they open here and that signs for it. */
-import { useState, useSyncExternalStore, type JSX } from 'react';
+import { useContext, useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import { day, hour } from '../../../base/locale.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { shortOf } from '../../../get-paid/trading-says.ts';
 import type { Morning, PaidInto } from '../../../plug/rooms/get-paid.ts';
-import { Sign } from '../../columns/kit.tsx';
+import { HouseIs, Sign } from '../../columns/kit.tsx';
+import { leftFor } from '../../columns/left.ts';
 import { known } from '../../columns/trail.ts';
 import { No, useGo, useHere } from './kit.tsx';
 
@@ -79,6 +80,14 @@ export const IntoSays = ({ into: { next, pausedAt } }: { into: PaidInto }): JSX.
   ) : next ? (
     <p className="rk-note">Stops working {from(next.counts)}, when your new wallet counts.</p>
   ) : null;
+/** Whoever comes here and finds a change waiting has seen it, so Home on this device says it no longer. Who has just asked for it here still finds it there. */
+function useSeen(change: string | undefined): void {
+  const house = useContext(HouseIs),
+    [found] = useState(change);
+  useEffect(() => {
+    if (found !== undefined && house) leftFor(house.plug).seeInto(found);
+  }, [found, house]);
+}
 export function PaidIntoPage({ into, morning }: { into: PaidInto; morning: Morning }): JSX.Element {
   const { engine, Box, to } = useHere(),
     { busy, no, run } = useGo(),
@@ -93,6 +102,7 @@ export function PaidIntoPage({ into, morning }: { into: PaidInto; morning: Morni
       void run(() => (sure === 'ours' ? engine.payIntoOurs() : engine.payInto())).then((done) => {
         if (done) ask(null);
       });
+  useSeen(next?.id);
   return (
     <div className="gr one">
       <Box className="gr-main">

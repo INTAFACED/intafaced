@@ -692,6 +692,7 @@ const fromWallet = fromWalletLater(
         api: () => api.read(),
         userId,
         address: ordersOf,
+        brought: derive(broughtName),
         sign,
         node: nodeFor,
         async reach(address, chainId) {
@@ -1489,6 +1490,7 @@ const rooms = later(async () => {
     api: () => api.read(),
     userId,
     address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+    made: derive((get) => get(madeNow)?.wallet?.address.toLowerCase() ?? null),
     brought: derive(broughtName),
     shut: derive(shutNow),
     connect: (address) => access.acting().connect(address),
@@ -1719,6 +1721,9 @@ const plug: Plug = {
         running: nextDoor,
       }),
     ),
+  ),
+  intoWaits: lazyLive(() =>
+    import('./rooms/get-paid/waits').then((m) => m.intoWaits({ api: () => api.read(), userId, read, running: nextDoor })),
   ),
   shopAsks: lazyLive(() => import('./rooms/shop/asks').then((m) => m.shopAsks({ api: () => api.read(), userId, read }))),
   more: {

@@ -6,6 +6,7 @@ import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafac
 import { createDb } from '@intafaced/db/drizzle';
 import { PostgresEmbeddedWalletStore, postgresSecondWallets } from '../embedded-wallet/embedded.pg.js';
 import { PostgresVenueConnectionStore } from '../venue-wallet/connection.pg.js';
+import { postgresOwnAccounts } from './own-account.js';
 import { postgresFollowStore } from './warnings.pg.js';
 import { postgresIsMade, postgresPeopleOf } from './while-frozen.pg.js';
 
@@ -82,4 +83,15 @@ it('knows the owner of an account by the key that owns it now, and nobody by ano
   expect(await of(at(4), { at: at(50), owner: at(53) })).toEqual([]);
   expect(await of(at(4), { at: at(50), owner: at(51) }, 1)).toEqual([]);
   expect(await of(at(4), { at: at(60), owner: at(51) })).toEqual([]);
+});
+
+// Catches: what somebody takes out of their own protected account, taken for a payment by somebody else.
+it('knows whose an account itself is once they showed its key, and not by who follows it', async () => {
+  const store = postgresFollowStore(db.sql);
+  for (const userId of [ANNA, BEN])
+    await store.add({ userId, chainId: CHAIN, account: at(70), seenBlock: 1n, sinceBlock: 1n, key: null }, 9);
+  expect(await of(at(70))).toEqual([]);
+  await postgresOwnAccounts(db.sql).note({ userId: ANNA, chainId: CHAIN, account: at(70) }, at(71));
+  expect(await of(at(70))).toEqual([ANNA]);
+  expect(await of(at(70), null, 1)).toEqual([]);
 });

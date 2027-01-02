@@ -1,6 +1,6 @@
-import { BACKS_WAITING } from '@intafaced/get-paid-contract';
+import { BACKS_WAITING, PAID_INTO_READ } from '@intafaced/get-paid-contract';
 import type { Live } from '../../../plug';
-import type { BackWaiting } from '../../../plug/rooms/get-paid';
+import type { BackWaiting, IntoWaiting } from '../../../plug/rooms/get-paid';
 import { live, LOADING, type Answer } from '../../store';
 import type { RoomDeps } from '../index';
 
@@ -44,6 +44,34 @@ export function backsWait({
         })),
         at: now.at,
       };
+    },
+  );
+}
+
+/** It can be stopped for a day, and whoever didn't ask for it should read of it soon. */
+const INTO_MS = 60_000;
+/** The other wallet that waits to be paid what they sell. Where that can’t be read nothing is claimed here either: the notice of it still stands in their list. */
+export function intoWaits({
+  api,
+  userId,
+  read,
+  running,
+}: Pick<RoomDeps, 'api' | 'userId' | 'read' | 'running'>): Live<readonly IntoWaiting[]> {
+  return live(
+    (get) => get(userId) ?? '',
+    (get): Answer<readonly IntoWaiting[]> => {
+      const user = get(userId),
+        runs = get(running);
+      if (!user || !('value' in runs) || !runs.value.some((one) => one.name === 'get-paid')) return { value: [], at: 0 };
+      const { data, failure, at } = get(
+        read(
+          `next-get-paid:${user}:into`,
+          (signal) => api().scopedRest('get-paid', PAID_INTO_READ.path, PAID_INTO_READ.output, { method: 'GET', signal }),
+          INTO_MS,
+        ),
+      );
+      if (data === null) return failure ? { value: [], at } : LOADING;
+      return { value: data.next ? [data.next] : [], at };
     },
   );
 }

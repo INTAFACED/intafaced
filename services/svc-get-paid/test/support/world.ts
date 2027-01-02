@@ -82,6 +82,9 @@ class Frozen extends Set<string> {
   }
 }
 /** A real Postgres, a real chain, the real service, the practice town beside it, and a stand-in for who people are, which believes the front door alone. */
+/** As on the beta: the exchange takes dollars in at this address, and sends from it what somebody takes out. */
+export const TRADING = '0x00000000000000000000000000000000de905170';
+
 export class World {
   readonly door = pretendFrontDoor();
   readonly people = new Map<string, Human>();
@@ -151,6 +154,7 @@ export class World {
       DATABASE_URL: database,
       GET_PAID_RPC_URL: chain.url,
       GET_PAID_TOKEN: USD,
+      GET_PAID_TRADING_PAYS_FROM: TRADING,
       GET_PAID_KEY_FILE: keyFile,
       GET_PAID_PRACTICE: 'on',
       GET_PAID_POLL_MS: '60',

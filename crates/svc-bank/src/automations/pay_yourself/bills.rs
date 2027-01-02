@@ -336,7 +336,7 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
         c.query(&format!("SELECT {fields},o.stage,{goes_now},{turn},p.monthly_zone IS NOT NULL
           FROM bank.dated_bills b LEFT JOIN bank.bank_orders o ON b.bank_routed AND o.id=b.id
           LEFT JOIN bank.bank_plans p ON p.id=o.plan AND p.user_id=b.user_id
-          WHERE b.user_id=$1 ORDER BY (b.stage IN ('waiting','reserved','cancelling')) DESC,b.due_at,b.id LIMIT 100"),&[&user]).map_err(|e|pg(&e))
+          WHERE b.user_id=$1 AND NOT EXISTS (SELECT 1 FROM bank.wallet_bills w WHERE w.id=b.id) ORDER BY (b.stage IN ('waiting','reserved','cancelling')) DESC,b.due_at,b.id LIMIT 100"),&[&user]).map_err(|e|pg(&e))
     })?;
     let history = if rows.is_empty() {
         None

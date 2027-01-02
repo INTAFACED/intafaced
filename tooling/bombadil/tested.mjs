@@ -115,6 +115,55 @@ export const RULES = {
   noUnhandledPromiseRejections: { is: 'An answer that failed was handled by nobody', private: false },
 };
 
+/** Unknown stays unknown: `Number(null)` would be a zero. */
+const sumOf = (...all) => all.reduce((sum, one) => sum + (one === null || one === undefined || one === '' ? NaN : Number(one)), 0);
+const dollars = (n) =>
+  `${Number(n.toFixed(2)) < 0 ? '−' : ''}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** All that is theirs, as rules.ts adds it up in the page, where nothing can be imported. */
+const wholeOf = ({ total, coins, positions, wallet, prices }) =>
+  sumOf(total, coins, ...positions.map((p) => p.pnl), wallet?.dollars, wallet?.way, sumOf(wallet?.eth) * sumOf(prices?.ETH));
+const everything = ({ money, truth }) => {
+  const whole = wholeOf(truth);
+  return { shows: money.everything, who: 'the exchange and the chain', least: whole - sumOf(truth.wallet?.paying), most: whole };
+};
+/**
+ * The amounts that a rule held against each other, from the `seen` of a fault, by its `as`: what the page showed, and who held how much. What was sent and
+ * is in no block yet may be off the page already, so that is from `least` to `most`. These are amounts: only the sealed report.md may say them.
+ */
+const AMOUNTS = {
+  free: ({ free, leaving, truth }) => ({
+    shows: free,
+    who: 'the exchange',
+    did: leaving ? 'let them take out' : 'let them use',
+    most: sumOf(leaving ? truth.leaves : truth.free),
+  }),
+  worth: ({ money, noCoins, truth }) => ({
+    shows: money.trading,
+    who: 'the exchange',
+    most: sumOf(truth.total, noCoins ? 0 : truth.coins, ...truth.positions.map((p) => p.pnl)),
+  }),
+  wallet: ({ money, path, truth: { wallet, prices } }, phone) => {
+    // The phone's Money room has one line for the whole wallet, with the coin in it that pays the network.
+    const most = sumOf(wallet?.dollars, phone && path === '/money' ? sumOf(wallet?.eth) * sumOf(prices?.ETH) : 0);
+    return { shows: money.wallet, who: 'the chain', least: most - sumOf(wallet?.paying, wallet?.entering), most };
+  },
+  everything,
+  way: (seen) => ({ ...everything(seen), more: `, ${dollars(sumOf(seen.truth.wallet?.way))} of it on its way` }),
+  spend: ({ money, truth }) => ({ shows: money.canSpend, who: 'the chain', most: sumOf(truth.wallet?.dollars) }),
+};
+/** What the page showed, what was true, by how much it was off and for how long, in one line. Null where a rule compares no amount, or one isn't known. */
+export function amountsOf(rule, seen, phone = false) {
+  const as = RULES[rule]?.as;
+  if (!seen?.truth || !Object.hasOwn(AMOUNTS, as ?? '')) return null;
+  const { shows, who, did = 'held', most, least = most, more = '' } = AMOUNTS[as](seen, phone);
+  const shown = sumOf(shows);
+  if (![shown, least, most].every(Number.isFinite)) return null;
+  const off = shown > most ? shown - most : shown - least;
+  const was = dollars(least) === dollars(most) ? dollars(most) : `between ${dollars(least)} and ${dollars(most)}`;
+  const seconds = Math.round((seen.wrongFor?.[as] ?? 0) / 100) / 10;
+  return `The page showed ${dollars(shown)}, ${who} ${did} ${was}${more}: ${dollars(Math.abs(off))} too ${off > 0 ? 'much' : 'little'}, for ${seconds} s.`;
+}
+
 /** The rules of trading that have nothing to judge where somebody only looks after their money. */
 const TRADING = [
   'goneIsGone',
@@ -345,32 +394,37 @@ export function reached(all) {
   return `Reached ${names.length - never.length} of ${names.length} situations (${by.join(', ')}). Never: ${never.join(', ') || 'none'}`;
 }
 
+/** The last looks of a rule, and those in which another one that turned red saw something wrong. */
+const looksOf = (states, rule, red) => {
+  const all = states.map((state) => of(state, 'truth')).filter(Boolean);
+  const names = red.filter((one) => one !== rule).map((one) => RULES[one]?.as);
+  const last = all.filter(MET[rule] ?? (() => true)).slice(-60);
+  const wrong = all.filter((l) => names.some((name) => l.wrongFor?.[name] > 0)).slice(0, 60);
+  return all.filter((l) => l.truth && (last.includes(l) || wrong.includes(l)));
+};
 /** What was held against each other when a rule looked, without the rest of the page: why a planted fault got past it. */
-export const beside = (states, rule) =>
-  states
-    .map((state) => of(state, 'truth'))
-    .filter((l) => l && (MET[rule] ?? (() => true))(l))
-    .slice(-60)
-    .map(({ at, path: room, positions, everything, walletDollars, equity, canSpend, wrongFor, truth }) => ({
-      at: at - truth.began,
-      room,
-      everything,
-      walletDollars,
-      equity,
-      canSpend,
-      wrongFor,
-      total: truth.total,
-      wallet: truth.wallet,
-      eth: truth.prices?.ETH,
-      pnl: truth.positions.map((p) => p.pnl),
-      // What the page said of each stop, beside those at the exchange.
-      stops: [
-        positions?.map((p) => `${p?.market} ${p?.stop}`),
-        truth.orders.flatMap((o) => (o.role === 'stop_loss' ? `${o.market} ${o.left} at ${o.price}${o.waits ? ', waits' : ''}` : [])),
-      ],
-      calmFor: truth.calmFor,
-      left: truth.left,
-    }));
+export const beside = (states, rule, red = []) =>
+  looksOf(states, rule, red).map(({ at, path: room, positions, everything, walletDollars, equity, canSpend, wrongFor, truth }) => ({
+    at: at - truth.began,
+    room,
+    everything,
+    walletDollars,
+    equity,
+    canSpend,
+    wrongFor,
+    total: truth.total,
+    coins: truth.coins,
+    wallet: truth.wallet,
+    eth: truth.prices?.ETH,
+    pnl: truth.positions.map((p) => p.pnl),
+    // What the page said of each stop, beside those at the exchange.
+    stops: [
+      positions?.map((p) => `${p?.market} ${p?.stop}`),
+      truth.orders.flatMap((o) => (o.role === 'stop_loss' ? `${o.market} ${o.left} at ${o.price}${o.waits ? ', waits' : ''}` : [])),
+    ],
+    calmFor: truth.calmFor,
+    left: truth.left,
+  }));
 
 export function told(states, { sent, yes, weather }) {
   const looks = states.map((state) => of(state, 'truth')).filter(Boolean);
@@ -397,6 +451,9 @@ export function told(states, { sent, yes, weather }) {
   for (const l of looks)
     for (const [what, ms] of Object.entries(l.wrongFor ?? {}))
       if (ms > 0) longest[what] = Math.max(longest[what] ?? 0, Math.round(ms / 100) / 10);
+  for (const l of looks)
+    for (const [words, ms] of Object.entries(l.waitedFor ?? {}))
+      if (ms > 5000) longest[`“${words}”`] = Math.max(longest[`“${words}”`] ?? 0, Math.round(ms / 100) / 10);
   const broken = {};
   for (const state of states)
     for (const one of state.metadata.violations) {

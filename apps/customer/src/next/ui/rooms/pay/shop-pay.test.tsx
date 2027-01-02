@@ -34,7 +34,7 @@ const shop: TillShop = {
   paid: null,
 };
 const order = (stage: BankOrder['stage']): BankOrder => ({
-  ...{ id: 'o', plan: 'sent', payee: 'p', shop: shop.name, minor: '45000', currency: 'IDR', debit: '243', fee: '0' },
+  ...{ id: 'o', plan: 'sent', payee: 'p', shop: shop.name, minor: '45000', currency: 'IDR', debit: '243', fee: '0', theirs: '0' },
   ...{ cadence: 'once', times: '1', number: '1', dueMs: '1798776000000', stage },
 });
 const plug = partial<Plug>({
@@ -852,6 +852,66 @@ it('says with the price that the partner has to know somebody first', async () =
   expect(page.text()).toContain('The partner that pays the shop doesn’t know you yet.');
   expect(page.holds()!.disabled).toBe(true);
   page.end();
+});
+// Catches: cents that leave the wallet and that no line names, and "No fee" beside a partner that takes one.
+it('names what the partner asks beyond its rate, and the lines add up to what leaves', async () => {
+  const at = async (minor: string, debit: string, theirs: string | undefined, ours = '0') => {
+    scan(`a code for ${minor} at ${debit} with ${theirs} and ${ours}`);
+    const page = await draw(
+        {
+          shop: async () => ({ ...shop, minor }),
+          quote: async (payee, of) => ({
+            ...(await straightPrice({ perDollar: '18500', ours, theirs })(payee, of)),
+            debit,
+          }),
+        },
+        undefined,
+        wallet('100'),
+      ),
+      text = page.text();
+    page.end();
+    return text;
+  };
+  const five = await at('92500', '504', '4');
+  for (const words of [
+    'You pay$5.04',
+    '$1 = Rp 18,500At this rate$5.00Partner’s fee$0.04',
+    'Our partNone',
+    'all of them back, its fee included.',
+  ])
+    expect(five).toContain(words);
+  expect(await at('61000', '333', '3')).toContain('At this rate$3.30Partner’s fee$0.03');
+  expect(await at('92500', '506', '4', '2')).toMatch(/You pay\$5\.06.*At this rate\$5\.00Partner’s fee\$0\.04.*Our part\$0\.02 of it/);
+  // Only ours on top: the rate has its line, and nobody else has a fee.
+  const us = await at('92500', '502', '0', '2');
+  expect(us).toContain('At this rate$5.00');
+  expect(us).not.toContain('Partner’s fee');
+  for (const none of [await at('92500', '500', '0'), await at('92500', '500', undefined)])
+    expect(none).not.toMatch(/At this rate|Partner’s fee/);
+});
+it('names that part on the receipt, and says that it comes back with the rest', async () => {
+  const at = async (stage: BankOrder['stage'], more: Partial<BankOrder>) => {
+    const page = await draw(
+        { orders: async () => [{ ...order(stage), debit: '504', fromWallet: true, straight: true, ours: '0', theirs: '4', ...more }] },
+        'sent',
+      ),
+      text = page.text();
+    page.end();
+    return text;
+  };
+  expect(await at('arrived', {})).toContain('$5.04 left your wallet, $0.04 of it the partner’s fee.');
+  expect(await at('arrived', { straight: undefined, ours: '2', debit: '506' })).toContain(
+    '$5.06 left your wallet, $0.04 of it the partner’s fee and $0.02 for us.',
+  );
+  expect(await at('arrived', { backCents: '504' })).toContain(
+    '$5.04 left your wallet. The shop gave back $5.04, the partner’s fee included, and it is in your wallet.',
+  );
+  expect(await at('arrived', { backCents: '168' })).toContain(
+    '$5.04 left your wallet, $0.04 of it the partner’s fee. The shop gave back $1.68, its share of the fee included, and it is in your wallet.',
+  );
+  expect(await at('returned', {})).toContain('The shop couldn’t be paid. $5.04 is back in your wallet, the partner’s fee included.');
+  // Paid before the bank wrote it down: it isn't known, and that isn't none.
+  for (const more of [{}, { backCents: '168' }]) expect(await at('arrived', { theirs: undefined, ...more })).not.toMatch(/fee/i);
 });
 // Catches: "set aside", "pay another way" or "you get it back" of dollars that only the partner has, and a day that has passed told as one to come.
 it('says every end of dollars that went straight to the partner', async () => {

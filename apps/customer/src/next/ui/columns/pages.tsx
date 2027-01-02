@@ -37,7 +37,7 @@ export function PageOf({ page: p }: { page: Page }): JSX.Element {
     case 'order':
       return <OrderIs id={p.id} />;
     case 'move':
-      return <MoveIs id={p.id} />;
+      return <MoveIs key={p.id} id={p.id} />;
     case 'line':
       return <LineIs id={p.id} />;
     case 'morning':

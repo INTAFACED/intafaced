@@ -26,6 +26,7 @@ export interface Left {
   gut: number;
   /** Where now stands. */
   nowX: number;
+  /** The total of now lacks a place: the line ends at its last point, and doesn't go on to now. */ open?: boolean;
   marks: readonly Mark[];
 }
 export function exposureOf(positions: readonly { side: 'long' | 'short' }[], coins: boolean): Right['exposure'] {
@@ -254,7 +255,7 @@ export function drawLeft(p: Pen, l: Left, s: Scale, total: number): void {
     if (q.gap) runs.push([]);
     runs.at(-1)!.push([X(q.t), s.y(q.v)]);
   }
-  if (now - pts.at(-1)!.t < HOUR * 1.1) runs.at(-1)!.push([end, base]);
+  if (!l.open && now - pts.at(-1)!.t < HOUR * 1.1) runs.at(-1)!.push([end, base]);
   const soft = g.createLinearGradient(0, TOP, 0, bottom);
   soft.addColorStop(0, tint('t3', 0.15));
   soft.addColorStop(1, tint('t3', 0));

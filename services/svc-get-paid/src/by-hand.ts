@@ -12,7 +12,7 @@ import { idFrom, newCode, nonceOf } from './ids.js';
 import { toAmount } from './money.js';
 import type { Head, Network } from './network.js';
 import { notFound } from './offers.js';
-import { isOwnMoney } from './own-money.js';
+import { isOwnMoney, neverBuyers } from './own-money.js';
 import type { Who } from './people.js';
 import { oneAtATime } from './purse.js';
 import { isOnlyOnce, type OfferRow, type PaymentRow } from './rows.js';
@@ -62,6 +62,8 @@ export class ByHand {
   /** Says of each transfer whether it came from outside. What nobody can say now is asked again in the next look, and stands nowhere until then. */
   private async sort(): Promise<void> {
     const app = { ...this.app, network: this.network };
+    // Also what was sorted before we knew the address.
+    await app.sql`UPDATE loose SET own = true WHERE own = false AND from_wallet IN ${app.sql([...neverBuyers(app.network)])}`;
     const open = await app.sql<LooseRow[]>`SELECT * FROM loose WHERE own IS NULL ORDER BY at DESC, tx, log LIMIT ${MOST_ASKED}`;
     await Promise.all(
       open.map(async (l) => {

@@ -938,13 +938,15 @@ function WorkspaceApp({
   );
   // The work area is shut before the native Search dialog can remember its opener.
   const beforeSearch = useRef<HTMLElement | ReturnType<typeof ticketOpener>>(null);
+  /** Where the keyboard stood on the desk before another window or a review lay over it. */
+  const stood = useRef<HTMLElement | null>(null);
   const signedIn = val(useFeed(p.who))?.as === 'person';
   useLayoutEffect(() => {
     beforeSearch.current = null;
   }, [noticeAccount, signedIn]);
   const go = useCallback(
     (page: Page, market?: string, part?: string) => {
-      beforeSearch.current = null;
+      beforeSearch.current = stood.current = null;
       show(null);
       if (page !== 'desk') {
         if (!leave) {
@@ -965,9 +967,12 @@ function WorkspaceApp({
     [leave, enter],
   );
   const popup = useCallback((next: Popup | null, text = '') => {
+    const on = document.activeElement;
+    // Search has a way back of its own, and may lead to another market.
+    if (next === 'search') stood.current = null;
+    else if (next && on instanceof HTMLElement && on.closest('.workArea')) stood.current = on.matches(':focus-visible') ? on : null;
     if (next === 'search') {
-      const chart = searchChart(),
-        on = document.activeElement;
+      const chart = searchChart();
       // Asked for again from a window it opened, the way back is still the one from before.
       if (typeof beforeSearch.current !== 'function') beforeSearch.current = chart && on instanceof HTMLElement ? on : ticketOpener(on);
       seed({ text, chart });
@@ -1003,7 +1008,6 @@ function WorkspaceApp({
     go('desk', compared.before);
     popup('search', compared.words);
   }, [go, popup, compared]);
-  const stood = useRef<HTMLElement | null>(null);
   const review = useCallback(
     (draft: Draft, hold?: RowHold) => {
       if (p.mode === 'watching') {
