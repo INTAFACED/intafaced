@@ -28,7 +28,7 @@ const server = Fastify({
 });
 const chain = new Chain(node, env.PAYOUT_DESK_LOG_RANGE, contract);
 await chain.checkAtBoot();
-const practised = practice ? await Practice.begin(node, relayerAccount?.address) : null;
+const practised = practice ? await Practice.begin(node, relayerAccount?.address, settings.limits.perPayout) : null;
 
 const app: App = {
   sql: openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX),
