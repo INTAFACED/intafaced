@@ -143,10 +143,12 @@ export function Picture({
       <div className="f-left">
         <Trading p={of('trading')} plan={plan} lit={lit('trading')} />
         {few ? (
-          <Pane className="offers" label="Coins you can own">
-            <Title>Coins you can own</Title>
-            <Offers has={own.split(',')} />
-          </Pane>
+          <div className="f-rest">
+            <Pane className="offers" label="Coins you can own">
+              <Title>Coins you can own</Title>
+              <Offers has={own.split(',')} />
+            </Pane>
+          </div>
         ) : null}
       </div>
       <div className={`f-right${ways.some((w) => w.from === 'spending' && w.to === 'somebody') ? ' pays' : ''}`}>
