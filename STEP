@@ -1,7 +1,12 @@
 const p = mm.t.page;
-await p.goto(kit.PUBLIC + '/home'); await kit.wait(4000);
-await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1200);
-await p.getByRole('button', { name: /^Your wallet/ }).first().click(); await kit.wait(2000);
-await mm.t.snap('g36-wallet');
-print(await p.getByRole('dialog').last().getByRole('button').allInnerTexts());
-print((await kit.squash(p.getByRole('dialog').last())).slice(0, 900));
+await p.getByRole('dialog').last().getByRole('button', { name: /INTAFACED wallet/ }).click(); await kit.wait(4000);
+await p.goto(kit.PUBLIC + '/home'); await kit.wait(3500);
+await p.getByRole('button', { name: 'Pay', exact: true }).first().click(); await kit.wait(2000);
+await p.getByPlaceholder(/@handle/).last().fill(addr); await p.getByPlaceholder('0', { exact: true }).last().fill('300'); await kit.wait(2000);
+await p.getByRole('button', { name: /^(Review|Send)/ }).last().click(); await kit.wait(2500);
+await p.getByRole('textbox').last().fill(addr.slice(-4));
+await p.getByRole('checkbox').last().check().catch(() => p.getByText('I am not located in').last().click());
+await kit.wait(800);
+await hold(p, /Hold to send/); await kit.wait(12000);
+await mm.t.snap('g36-funded');
+print((await kit.squash(p.locator('body'))).slice(-500));
