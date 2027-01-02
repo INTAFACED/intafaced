@@ -1,7 +1,6 @@
 const s = Date.now();
-await me.page.getByRole('button', { name: /Allow trading/ }).click({ timeout: 8000 });
-await me.page.getByRole('button', { name: /Allow trading|Allowing/ }).waitFor({ state: 'hidden', timeout: 12000 }).catch(() => {});
+await me.page.getByRole('button', { name: /Review/ }).first().click({ timeout: 8000 });
 const w = Date.now() - s;
-await me.page.waitForTimeout(700);
-await me.snap('14');
+await me.page.waitForTimeout(1000);
+await me.snap('15');
 return w;
