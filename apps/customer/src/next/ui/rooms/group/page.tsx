@@ -62,6 +62,7 @@ export interface Around {
 }
 export const AroundIs = createContext<Around>(null as never);
 
+let landing = 0;
 /**
  * What was pressed goes away with its row, or rests while it is sent, and the focus goes with it. Once it is done the focus stands on the same button again, else
  * on the next one of its kind (`like`), the one before it, or what its box goes on with (`data-next`). Whoever went elsewhere meanwhile stays there.
@@ -69,10 +70,14 @@ export const AroundIs = createContext<Around>(null as never);
 export function landAfter(pressed: HTMLElement, done: unknown, like = ''): void {
   const box = pressed.closest('.gp-box'),
     alike = (): HTMLElement[] => (like ? [...(box?.querySelectorAll<HTMLElement>(like) ?? [])] : []),
-    at = alike().indexOf(pressed);
-  void Promise.resolve(done).then(() =>
-    requestAnimationFrame(() => {
-      if (!box || (document.activeElement ?? document.body) !== document.body) return;
+    at = alike().indexOf(pressed),
+    mine = ++landing;
+  // The page is drawn anew a moment after it is done, and until then a button still rests: so it is looked at over a few pictures.
+  const look = (left: number): void => {
+    // Another press since has the say.
+    if (mine !== landing) return;
+    const on = document.activeElement ?? document.body;
+    if (box && (on === document.body || on.matches(':disabled'))) {
       const all = alike(),
         to = pressed.isConnected
           ? pressed
@@ -83,8 +88,10 @@ export function landAfter(pressed: HTMLElement, done: unknown, like = ''): void 
             box.querySelector<HTMLElement>('button'));
       // On a phone a field would bring the keyboard up over what was just done.
       if (!(to instanceof HTMLInputElement && matchMedia('(pointer: coarse)').matches)) to?.focus();
-    }),
-  );
+    }
+    if (left) requestAnimationFrame(() => look(left - 1));
+  };
+  void Promise.resolve(done).then(() => requestAnimationFrame(() => look(8)));
 }
 /** For who listens: that a copy is done. It stands there before there is anything to say, or nobody would hear it. */
 const Said = ({ children }: { children: string | null }): JSX.Element => (
