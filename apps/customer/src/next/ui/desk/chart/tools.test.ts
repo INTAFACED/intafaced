@@ -23,6 +23,16 @@ const paper: Paper = {
   y: (p) => 400 - p,
   edge: (t) => t / HOUR,
   profile: () => null,
+  // An average that stands still: what it is worked out to is asked in `anchors.test.ts`.
+  vwap: (d) => ({
+    start: d.at[0]!.t / HOUR,
+    end: 600,
+    mean: new Float64Array(601).fill(300),
+    deviation: new Float64Array(601),
+    before: null,
+  }),
+  at: (place) => place,
+  place: (x) => x,
   left: 0,
   right: 600,
   top: 0,

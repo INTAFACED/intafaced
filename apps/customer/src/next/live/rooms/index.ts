@@ -241,14 +241,12 @@ export const ROOMS: readonly RoomOf[] = [
   roomOf<GroupPart>({
     name: 'group',
     title: ROOM_NAMES.group,
-    called: ['my group', 'trading group', 'leave my group'],
-    also: 'invitation leader join leave community',
-    tells: 'Who leads it, what a trade costs, and the way out.',
+    called: ['my group', 'trading group', 'leave my group', 'start a group', 'lead a group'],
+    also: 'invitation leader join leave community markets scans sessions lessons results',
+    tells: 'Its markets, scans, sessions and the leader’s results. Or start one of your own.',
     sign: 'person',
     under: 'trade',
     needs: [],
-    // Only a leader's link leads there, or the group they are in.
-    emptyFor: (deps) => lazyLive(() => import('./group').then((m) => m.groupOf(deps).none)),
     engine: (deps) => import('./group').then((m) => m.groupOf(deps)),
     goes: (group) => group.waits,
   }),
