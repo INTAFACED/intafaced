@@ -1,11 +1,5 @@
-await me.page.mouse.move(1155, 796);
 const s = Date.now();
-await me.page.mouse.down();
-await me.page.waitForTimeout(1500);
-await me.page.mouse.up();
+await me.page.mouse.click(1330, 100);
 await me.page.waitForTimeout(700);
-await me.snap('16');
-const a = Date.now() - s;
-await me.page.waitForTimeout(3000);
-await me.snap('17');
-return a;
+await me.snap('18');
+return [Date.now() - s, await Promise.race([paid, 'still running'])];
