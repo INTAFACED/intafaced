@@ -542,7 +542,16 @@ export function Form({
         set={(mode) => {
           if (t.out && mode === shown) return;
           if (mode === 'send' && pays?.k === 'pay') open('', pays);
-          else set({ mode, text: '', asked: null, paying: null, outside: false, ...(t.out ? { who: null, ...leaves() } : {}) });
+          // Whoever clicked "Send" before People loaded opened the address form: keep it instead of yanking it away when People arrives.
+          else
+            set({
+              mode,
+              text: '',
+              asked: null,
+              paying: null,
+              outside: mode === 'send' && !pay,
+              ...(t.out ? { who: null, ...leaves() } : {}),
+            });
         }}
         label="What you want to do"
       />
