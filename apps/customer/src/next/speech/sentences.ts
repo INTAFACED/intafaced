@@ -127,9 +127,6 @@ export const SENTENCES = {
       'Te devuelven {amount}. Salen de la app del vendedor, que tiene que estar abierta. Los recibís segundos después.',
     '{amount} is in your wallet. For a few more minutes the network could still undo it.':
       '{amount} ya están en tu billetera. Por unos minutos más, la red todavía podría deshacerlo.',
-    '{amount} is in the guest’s wallet. For a few more minutes the network could still undo it.':
-      '{amount} ya están en la billetera de tu cliente. Por unos minutos más, la red todavía podría deshacerlo.',
-    '{amount} in the guest’s wallet': '{amount} en la billetera de tu cliente',
     'Checking…': 'Revisando…',
     'Keep holding until it is full': 'Seguí apretando hasta que se llene',
     'Not sent.': 'No se envió.',
@@ -933,6 +930,9 @@ export const SENTENCES = {
       'Le pedimos al dueño que devuelva {amount}. Todavía no se devolvió nada.',
     'If the owner says yes, the refund leaves in a few minutes, once the payment is confirmed.':
       'Si el dueño dice que sí, el reembolso sale en unos minutos, cuando el pago esté confirmado.',
+    '{amount} is in the guest’s wallet. For a few more minutes the network could still undo it.':
+      '{amount} ya están en la billetera de tu cliente. Por unos minutos más, la red todavía podría deshacerlo.',
+    '{amount} in the guest’s wallet': '{amount} en la billetera de tu cliente',
     '{amount} goes back to the guest. It leaves in a few minutes, once the payment is confirmed. Until then the owner can still cancel it.':
       '{amount} vuelven a tu cliente. Salen en unos minutos, cuando el pago esté confirmado. Hasta entonces el dueño todavía puede cancelarlo.',
     '{amount} goes back to the guest. It’s sent from the owner’s app, which has to be open. The guest has it seconds later.':
