@@ -1,9 +1,6 @@
-const r=[];
-await page.locator('button:visible',{hasText:/^ETH/}).first().click({timeout:8000}); await page.waitForTimeout(2000);
-const label = page.getByText('Repartir en el tiempo').locator('visible=true').first();
-const cb = page.getByLabel('Repartir en el tiempo').locator('visible=true').first();
-if (await cb.count() && !(await cb.isChecked())) await cb.check(); 
-await page.locator('input:visible').first().fill('900'); await page.waitForTimeout(3000);
-await t.snap('45-es-desk-refused');
-r.push((await page.locator('body').innerText()).split('\n').filter(x=>/repartid|necesita|orden|esperando|total|Cancel|already|waiting|protected|spread/i.test(x)).join(' | ').slice(0,900));
+const p = ph2.page; const r=[];
+await p.bringToFront(); await p.reload(); await p.waitForTimeout(6000);
+await p.locator('button:visible',{hasText:/Tu cuenta/}).first().click({timeout:8000}); await p.waitForTimeout(3000);
+await p.locator('button:visible',{hasText:/^Idioma/}).first().click({timeout:8000}); await p.waitForTimeout(4000);
+r.push((await p.locator('body').innerText()).split('\n').filter(x=>/^(English|Español|Bahasa|Language|Idioma|Bahasa Indonesia)/.test(x)).join(' | '));
 return r.join('\n');
