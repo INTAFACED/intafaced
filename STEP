@@ -1,5 +1,7 @@
 globalThis.say = print;
-globalThis.bal = async () => say('wallet', await usdc(addr));
-globalThis.btns = async (q = p) => say((await q.getByRole('button').evaluateAll((l) => l.filter((b) => b.offsetParent && b.getBoundingClientRect().left > 1040).map((b) => b.innerText.replace(/\s+/g, ' ').trim()))).join(' | '));
-await p.getByRole('button',{name:'$100',exact:true}).first().click(); await kit.wait(2500); await btns();
-await p.getByRole('button',{name:/^(Review|Move)/}).last().click(); await kit.wait(3500); await btns(); await mm.t.snap('mreview');
+globalThis.sent = () => out.filter(([u]) => /sends|sign|venue|orders|own-moves|action/i.test(u)).slice(-6).map(([u,b]) => u.replace(/^https?:\/\/[^/]+/, '').slice(0,90)).join(' ; ');
+await hold(p, /Hold to move/); await kit.wait(3500);
+say('ASK', ((await mm.asks())||'none').slice(0,600)); await text(p, 200); await btns(); await mm.t.snap('m-asked');
+out.length = 0;
+await p.getByRole('button',{name:'Back'}).last().click(); await kit.wait(2000); await btns(); await mm.t.snap('m-left');
+await yesAll('LATE', 100); await kit.wait(9000); await bal(); say('calls', sent()); await text(p, 700);
