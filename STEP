@@ -1,6 +1,9 @@
 const s = Date.now();
-await me.page.getByLabel('Email').first().fill(me.who.email);
-await me.page.getByRole('button', { name: 'Send code' }).click({ timeout: 8000 });
-await me.page.waitForTimeout(1000);
-await me.snap('11');
+const code = await me.mailedCode(me.who.email, 'signup-code');
+await me.page.keyboard.type(String(code));
+await me.page.waitForTimeout(600);
+const b = me.page.getByRole('button', { name: 'Verify email' });
+if (await b.isVisible().catch(()=>false)) await b.click({ timeout: 3000 }).catch(()=>{});
+await me.page.waitForTimeout(1500);
+await me.snap('12');
 return Date.now() - s;
