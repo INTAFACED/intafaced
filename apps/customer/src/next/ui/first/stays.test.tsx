@@ -8,6 +8,7 @@ import type { CopyNow, CopyPart } from '../../plug/copy.ts';
 import { still } from '../../base/known.ts';
 import { cell } from '../../live/cell.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import { FIRST_TRADE, TwoDoors, useDoorsOn } from './doors.tsx';
 import { useFirst, useFirstLine, type First } from './entry.ts';
 import { Risk } from './risk.tsx';
 
@@ -55,12 +56,13 @@ it('opens the market and the side they chose, also after this part was away, and
   expect(said[1]).toBe('long ETH risk $100 stop 2%');
 });
 
-// Catches: the connection was away for a moment, Home put something else under their finger, and what they had chosen was gone.
-it('the first page stays while a read is late, and goes once there is a trade', () => {
+// Catches: the connection was away for a moment, Home put something else under their finger, and both doors were gone. One door that closes the other.
+it('both doors stay while a read is late, each leads on, and they go with the first order', () => {
   const rows = <T,>(value: T) => cell<T>(known(value));
-  const account = rows(partial<Account>({ everything: '10000', inTrading: '10000' } as never)),
+  const HAS = partial<Account>({ everything: '10000', hasPlacedOrder: false }),
+    account = rows(HAS),
     positions = rows<readonly unknown[]>([]),
-    fills = rows<readonly unknown[]>([]);
+    dismissed = { ...rows<boolean | number>(false) };
   const plug = partial<Plug>({
     mode: 'practice',
     who: rows({ as: 'person', name: 'A', blocked: null } as never),
@@ -68,28 +70,39 @@ it('the first page stays while a read is late, and goes once there is a trade', 
     markets: rows([]),
     holdings: rows([]),
     orders: rows([]),
+    fills: rows([]),
     positions: positions as never,
-    fills: fills as never,
     account,
-    daily: { todo: rows([{ id: 'trade', state: 'open' }]) } as never,
+    quote: () => still({ is: 'loading' }),
+    kept: (() => dismissed) as never,
   });
+  const went: unknown[] = [];
   let first!: First;
-  const Home = () => ((first = useFirst()), null);
-  const root = rootFor(document.createElement('div'));
+  const Home = () => {
+    first = useFirst();
+    return useDoorsOn(first) ? <TwoDoors first={first} go={(to) => went.push(to)} /> : <i>no doors</i>;
+  };
+  const box = document.createElement('div'),
+    root = rootFor(box);
   act(() =>
     root.render(
-      <HouseIs.Provider value={partial<House>({ plug })}>
+      <HouseIs.Provider value={partial<House>({ plug, desk: () => went.push('desk') })}>
         <Home />
       </HouseIs.Provider>,
     ),
   );
-  expect(first.visible).toBe(true);
+  const press = (word: string) => act(() => [...box.querySelectorAll('button')].find((b) => b.textContent === word)!.click());
   act(() => {
-    account.set({ ...known(partial<Account>({ everything: '10000', inTrading: '10000' } as never)), is: 'old' } as never);
-    positions.set({ is: 'old', value: [], at: 1 } as never);
-    fills.set({ is: 'loading' });
+    account.set({ is: 'old', value: HAS, at: 1 });
+    positions.set({ is: 'loading' });
   });
-  expect(first.visible).toBe(true);
+  press('Buy Bitcoin');
+  press('Open the desk');
+  expect(went).toEqual([FIRST_TRADE, 'desk']);
+  press('Import from Hyperliquid');
+  expect([first.visible, box.textContent]).toEqual([true, 'no doors']);
+  act(() => first.leave());
+  expect(box.textContent).toContain('I’m new');
   act(() => positions.set(known([{ market: 'BTC-PERP' }])));
-  expect(first.visible).toBe(false);
+  expect(box.textContent).toBe('no doors');
 });

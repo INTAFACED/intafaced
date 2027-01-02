@@ -16,6 +16,15 @@ export default {
     'Vende {size} {coin}. Si {coin2} sube a {a} vende con una pérdida de unos {replace}, comisiones incluidas.',
   'Sells {size} {coin}. If {coin2} rises to {a} it buys back for a loss of about {replace}, fees included.':
     'Vende {size} {coin}. Si {coin2} sube a {a} recompra con una pérdida de unos {replace}, comisiones incluidas.',
+  'One account to trade, hold and spend': 'Una cuenta para operar, guardar y gastar',
+  'I’m new': 'Soy nuevo aquí',
+  'Buy Bitcoin from $100. If the price falls 2%, it sells by itself. You see what that costs before you buy.':
+    'Compra Bitcoin desde $100. Si el precio baja 2%, se vende solo. Ves cuánto cuesta eso antes de comprar.',
+  'Buy Bitcoin': 'Comprar Bitcoin',
+  'I trade already': 'Ya opero',
+  'Charts, order book and your own layout on the desk. Or copy your positions from Hyperliquid.':
+    'Gráficos, libro de órdenes y tu propia disposición en la mesa. O copia tus posiciones de Hyperliquid.',
+  'Charts, order book and your own layout on the desk.': 'Gráficos, libro de órdenes y tu propia disposición en la mesa.',
   'Buy {a}': 'Comprar {a}',
   'Short {a}': 'Short {a}',
   '{stopCap} {priced}. It closes the trade by itself there.': '{stopCap} {priced}. Ahí cierra la operación por sí solo.',
