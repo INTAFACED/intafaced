@@ -60,6 +60,12 @@ export const notLoaded = (why: unknown): boolean => NOT_LOADED.test(String(why))
 /** Something here broke before anything left. Where only a reload helps, it says that: trying again would end the same way. */
 export const brokeUnsent = (why: unknown, what = 'anything'): Refusal =>
   notLoaded(why) ? UNSENT : { refused: 'next.failed', words: `That went wrong before ${what} was sent.` };
+/** The same after a step of this press had gone through already. `next.not_loaded` promises that nothing did, and a screen says so. */
+const BROKE_PART_WAY: Refusal = {
+  refused: 'next.broke_part_way',
+  words: 'A part of the app didn’t load, so the rest wasn’t sent. Reload the page and review it again.',
+};
+export const partWay = (one: Refusal): Refusal => (one.refused === UNSENT.refused ? BROKE_PART_WAY : one);
 export const STOPPED: Refusal = { refused: 'next.stopped', words: 'Stopped. Nothing was sent.' };
 /** Check before asking for the last facts and again when they arrive, before the first write. */
 export function staleReview(
