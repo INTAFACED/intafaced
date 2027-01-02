@@ -1,6 +1,11 @@
-for (const pg of [page, ph.page]) { await pg.goto(new URL('/uc/account', pg.url()).href); await pg.waitForTimeout(6000); for (let i=0;i<3;i++) { const s = await pg.locator('body').innerText(); if (/Sign out/.test(s) && /Language/.test(s)) break; const b = pg.getByRole('button', { name: /^(Bahasa|Language|Idioma)/ }).first(); if (await b.count()) await b.click({timeout:8000}).catch(()=>{}); await pg.waitForTimeout(3000); } }
-await rows(page, t, [], 'x');
-await page.goto(new URL('/my', page.url()).href); await page.waitForTimeout(5000);
-await page.getByText('Protected money', {exact:true}).first().click({timeout:8000}); await page.waitForTimeout(8000);
-await t.snap('en-protected');
-return await page.evaluate(()=>{const e=[...document.querySelectorAll('*')].find(e=>e.children.length===0 && /friends sign/.test(e.textContent)&&/7/.test(e.textContent)); return e && [e.textContent, e.scrollWidth, e.clientWidth]});
+const out=[];
+globalThis.dp = await page.context().newPage();
+await dp.setViewportSize({width:1440,height:900});
+for (const [n,u] of [['desks','https://desks.local-test.invalid'],['payouts','https://payouts.local-test.invalid'],['record','https://record.local-test.invalid']]) {
+  await dp.goto(u).catch(e=>out.push(e.message)); await dp.waitForTimeout(8000);
+  const { writeFileSync } = {};
+  await dp.screenshot({ path: '/tmp/x.png' }).catch(()=>{});
+  await t.snap('side-'+n+'-app').catch(()=>{});
+  out.push([n, dp.url(), (await kit.pressable(dp)).slice(0,600), (await dp.locator('body').innerText()).slice(0,300)]);
+}
+return { out, snapFn: String(t.snap).slice(0,300), keys: Object.keys(t) };
