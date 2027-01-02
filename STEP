@@ -1,9 +1,11 @@
 const q = async (f) => { try { await f(); return 'ok'; } catch (e) { return 'ERR ' + String(e.message).split('\n')[0].slice(0,200); } };
 const p = t.page;
-print(await q(() => t.go('/home/markets')), p.url());
-await p.waitForTimeout(800);
-print((await p.locator('body').innerText()).includes('Nothing is here'));
-print(await q(() => p.locator('nav >> text=Markets').first().click({ timeout: 3000 })), p.url());
-await p.waitForTimeout(2000);
+await p.keyboard.press('Escape'); await p.waitForTimeout(500);
+print(await q(() => p.getByText('Markets', { exact: true }).first().click({ timeout: 3000 })));
+await p.waitForTimeout(2500);
+print(p.url());
 await t.snap('markets');
-print((await p.locator('[role=dialog]').allInnerTexts()).map((x)=>x.slice(0,200)).join(' || '));
+print(await q(() => p.getByText('Bitcoin', { exact: true }).first().click({ timeout: 3000 })));
+await p.waitForTimeout(2500);
+print(p.url());
+await t.snap('coin');
