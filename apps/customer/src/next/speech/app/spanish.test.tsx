@@ -224,6 +224,11 @@ it('only a figure is counted in minutes or hours', () => {
     ...['entró hace 14 min', 'entró hace 1 h', 'hace 14 min', 'en 2 h 5 min'],
   ]);
 });
+// Catches: "Esperas más cortas: minutes here, days with real money.", with the bold words before "minutes" refused as no figure (#23511).
+it('bold words before minutes leave the sentence whole', () => {
+  const bold = { b: 'Shorter waiting periods:' };
+  expect(childrenSaid([bold, ' minutes here, days with real money.'], said)).toEqual([bold, ' aquí minutos, con dinero real días.']);
+});
 // Catches: money that "reaches your wallet on Base" said as if Base were a day.
 it('a network is never said as a day', () => {
   const on = saidBy({ 'It comes on {day}': 'Llega el {day}', 'It comes on {name}': 'Llega en {name}', Friday: 'viernes' });
