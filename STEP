@@ -1,9 +1,11 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-const open = await page.locator('textarea:visible').count();
-if (!open) { await page.getByRole('button', { name: /^Write to us/ }).first().click(); await page.waitForTimeout(2500); }
+await page.reload(); await page.waitForTimeout(9000);
+const btn = page.getByRole('button', { name: /^Write to us/ });
+if (!(await btn.count())) { await page.getByRole('button', { name: /^(Your account|Account)$/ }).first().click(); await page.waitForTimeout(3000); }
+await btn.first().click(); await page.waitForTimeout(2500);
 await t.snap('a16-form');
-await page.getByRole('radio', { name: 'Something else', exact: true }).last().click();
+const radio = page.getByRole('radio', { name: 'Something else', exact: true }).last();
+await radio.click({ timeout: 6000 });
 await page.locator('textarea:visible').first().fill('A short question about my last receipt. Nothing is broken.');
 await page.getByRole('button', { name: 'Send it', exact: true }).click(); await page.waitForTimeout(6000); await t.snap('a17-sent');
 const b = await page.locator('body').innerText();
-return [open, (await page.locator('button:visible').allInnerTexts()).slice(-8), b.slice(-700)];
+return [(await page.locator('button:visible').allInnerTexts()).slice(-8), b.slice(-700)];
