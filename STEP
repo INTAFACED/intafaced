@@ -1,2 +1,1 @@
-const d = new Date(Date.now() + 6.4*3600e3).toISOString(); print('clock to', d); await kit.clock(d); await new Promise((r)=>setTimeout(r,15000));
-const p = op; await p.goto(U + '/uc/account?kept=money'); await till(p, /Withdraw/, 45000); await p.waitForTimeout(6000); print('AFTER', await say(p, 900)); await openRow(p, 'Heir').catch((e)=>print(e.message)); print('HEIR', await txt(box(p), 1200).catch((e)=>e.message));
+const p = op; await p.goto(U + '/uc/account?kept=protect'); await till(p, /Withdraw/, 45000); await p.waitForTimeout(6000); print('AFTER', await say(p, 1300)); await openRow(p, 'Heir'); print('HEIR', await txt(box(p), 1200));
