@@ -9841,8 +9841,10 @@ ui/desk/slippage.tsx
   · Market closes → most
 ui/desk/waits/cards.tsx
   # with a line at ### now# → mark | price
+  # · # SL PnL# est. from nowAt # # · est. · from nowAt ## → loss
   =foot → min#0:o | min#1:c
   =line → price
+  =loss → makes
   =now → mark
   =out → effect ×2
   =source → leaving
@@ -9866,6 +9868,7 @@ ui/desk/waits/cards.tsx
   WalkFix() tightenButton#1 → fixLoss
   WalkFix() → ready
   className=<b → earns.amount | ownIfStop | ownIfTarget
+  draft=<Does → ask
   height=<rect → max·1
   with a line at # → price
   …As soon as it happens At the trigger → says | price | undefined | effect
