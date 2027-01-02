@@ -1,9 +1,5 @@
-await o.page.getByRole('button',{name:'Close'}).last().click().catch(()=>{});
-await o.page.setViewportSize({ width: 390, height: 844 });
-await o.page.reload(); await o.page.waitForTimeout(8000);
-await o.go('/money'); await o.page.waitForTimeout(3000);
-await o.page.getByRole('button',{name:'Pay',exact:true}).first().click({force:true,timeout:6000});
-await o.page.waitForTimeout(5000);
-await o.snap('pay-narrow');
-const names = (await kit.pressable(o.page));
-return [names.slice(-900), (await o.page.locator('body').innerText()).includes('Pay an invoice')];
+await o.page.getByRole('button',{name:/^Pay an invoice/}).click({force:true});
+await o.page.waitForTimeout(6000);
+await o.snap('invoice-narrow');
+const inputs = await o.page.locator('input,textarea').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder));
+return [inputs, (await kit.pressable(o.page)).slice(-500)];
