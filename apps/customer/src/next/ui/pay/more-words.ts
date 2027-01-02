@@ -128,17 +128,21 @@ export function meansOf(x: PayItem, speech: Speech = ENGLISH): string | null {
   if (isKept(x))
     return x.kind === 'link'
       ? say('Nothing was sent, and nobody can collect it. Make a new link if you still want one.')
-      : x.may.includes('finish') || x.may.includes('yes')
-        ? (until
-            ? say(
-                'Nothing was sent, and it won’t go out on its own. Once your account is unfrozen, you can pay it, until {day}, or leave it.',
-                {
-                  day: until,
-                },
-              )
-            : say('Nothing was sent, and it won’t go out on its own. Once your account is unfrozen, you can pay it, or leave it.')) +
-          (x.setAside ? ` ${say('If you leave it, the {amount} is yours to spend again.', free)}` : '')
-        : say('Nothing was sent, and it can no longer go out.');
+      : x.heldFor
+        ? say(
+            'Nothing was sent, and this one never goes out. Until you leave it, its amount still counts in your limit. Leave it, then make a new payment.',
+          )
+        : x.may.includes('finish') || x.may.includes('yes')
+          ? (until
+              ? say(
+                  'Nothing was sent, and it won’t go out on its own. Once your account is unfrozen, you can pay it, until {day}, or leave it.',
+                  {
+                    day: until,
+                  },
+                )
+              : say('Nothing was sent, and it won’t go out on its own. Once your account is unfrozen, you can pay it, or leave it.')) +
+            (x.setAside ? ` ${say('If you leave it, the {amount} is yours to spend again.', free)}` : '')
+          : say('Nothing was sent, and it can no longer go out.');
   if (x.waits === 'frozen' && x.kind === 'link' && (x.state === 'waits' || x.state === 'collecting'))
     return until
       ? say('Nobody can collect it while your account is frozen. If it isn’t collected by {day}, it comes back to you.', { day: until })

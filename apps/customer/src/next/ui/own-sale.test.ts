@@ -170,6 +170,23 @@ const LINES = OWNED.flatMap((o, i) =>
     'sell everything over 1 hour',
   ];
 
+// Catches: "wait for it, or go in now?" left out on the phone, where the coin's price stood in place of the question.
+it.each(['long btc $500 at 120 stop 2%', 'short btc $500 at 80 stop 2%'])(
+  'asks on every screen whether “%s” waits or goes in now',
+  (typed) => {
+    const plug = PEOPLE['nothing of it'];
+    for (const phone of [true, false]) {
+      const { c } = createRoomCommand({ plug, here: () => null, go: () => {}, visit: () => {}, onColours: () => {}, phone });
+      c.open();
+      c.type(typed);
+      const { rows } = c.read();
+      c.close();
+      expect(rows[0]!.off).toContain('Wait for it, or go in now?');
+      expect([asked(plug, typed, understood(rows), rows[0]), formsOf(plug, typed)]).toEqual([null, []]);
+    }
+  },
+);
+
 describe('a sale of what somebody has is never a short', () => {
   for (const [who, plug] of Object.entries(PEOPLE))
     it(`typed by who has ${who}`, () => {
@@ -400,9 +417,15 @@ describe('a sale of what somebody has is never a short', () => {
       c.type('sell 0.5 btc breakout 40');
       const first = c.read().rows[0]!;
       if (who.startsWith('a coin in trading') && !who.endsWith('long'))
-        expect([who, first.off]).toEqual([who, 'You have BTC. Sell it, or go short?']);
-      else if (!who.includes('coin')) expect(first.off ?? '').not.toContain('Sell it, or go short?');
+        expect([who, first.off]).toEqual([who, expect.stringMatching(/^You have BTC\. Sell it now, or go short below 40/)]);
+      else if (!who.includes('coin')) expect(first.off ?? '').not.toContain('Sell it now');
       c.close();
+      // Catches: the price it waits for taken as the number of coins, in a form beside the line.
+      for (const line of ['sell my btc stop entry 40', 'sell my btc breakout 40']) {
+        const { draft, problems } = plug.say(line, 'BTC-PERP');
+        expect([who, formsOf(plug, line).filter((f) => 'amount' in f.page), draft]).toEqual([who, [], null]);
+        expect([who, problems[0]?.words]).toEqual([who, expect.not.stringMatching(/not 40|Enter a stop price/)]);
+      }
     }
   });
 

@@ -117,6 +117,10 @@ fn settings(dir: &Path, addr: SocketAddr) -> BTreeMap<String, String> {
             dir.join("signing").display().to_string(),
         ),
         ("RAIL_BANK_URL".into(), format!("http://{addr}")),
+        ("BANK_SHOP_RATE_SOURCE".into(), "fixed:18522".into()),
+        ("BANK_SHOP_RATE_OLD_SECONDS".into(), "60".into()),
+        ("BANK_SHOP_RATE_APART_BP".into(), "50".into()),
+        ("BANK_SHOP_RATE_JUMP_BP".into(), "200".into()),
     ])
 }
 #[test]

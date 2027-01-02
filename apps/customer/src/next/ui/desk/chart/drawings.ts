@@ -1,6 +1,7 @@
 /** Drawings: where they stand (a time and a price, so they are the same on every interval), what they look like, how they are grabbed. */
 import { sameValue } from '../../../base/known.ts';
 import type { Known, Time } from '../../../plug.ts';
+import { isAnchor, lineAt, type Run } from './anchors.ts';
 import { type Profile, pricesOf } from './profile.ts';
 import { type Added, gripsTool, movedTool, placed } from './tools.ts';
 
@@ -23,6 +24,13 @@ export interface Drawing {
   ink?: string;
   words?: string;
   locked?: boolean;
+  /** Not drawn and not grabbed, until somebody shows it again. */
+  hidden?: boolean;
+  /** How its lines run, and how wide they are. Without it: solid, 1. */
+  dash?: 'solid' | 'dash' | 'dot';
+  wide?: 1 | 2 | 3;
+  /** Around a VWAP: how many standard deviations on each side have a line. */
+  bands?: number;
 }
 /** How a tool is kept: as the older shape (`of`) for an app that doesn't know it. */
 export interface Tool {
@@ -59,6 +67,14 @@ export const SHAPES: readonly Tool[] = [
   { shape: 'prices', name: 'Price range', spots: 2, icon: 'M4 3h16M4 21h16M12 7v10M9 9.500l3-3 3 3', group: 'Measure', of: 'measure' },
   { shape: 'dates', name: 'Date range', spots: 2, icon: 'M3 4v16M21 4v16M7 12h10M14.500 9l3 3-3 3', group: 'Measure', of: 'measure' },
   { shape: 'profile', name: 'Volume profile', spots: 2, icon: 'M4 3v18M4 6h6M4 10h15M4 14h10M4 18h4', group: 'Measure' },
+  {
+    shape: 'vwap',
+    name: 'VWAP from a candle',
+    spots: 1,
+    icon: 'M5 20V4M5 16c5 0 5-7 9-7s4 3 7 2M5 16h.01',
+    group: 'Measure',
+    of: 'line',
+  },
   { shape: 'long', name: 'Long position', spots: 1, icon: 'M4 4h16v10H4zM4 14h16v5H4zM12 11V7m-2 2 2-2 2 2', group: 'Plan a trade' },
   { shape: 'short', name: 'Short position', spots: 1, icon: 'M4 5h16v5H4zM4 10h16v10H4zM12 13v4m-2-2 2 2 2-2', group: 'Plan a trade' },
 ];
@@ -81,6 +97,11 @@ export interface Paper {
   edge(t: Time): number;
   /** What was traded in the time that is drawn. */
   profile(d: Drawing): Profile | null;
+  /** The average price since the candle it stands on. Null: no candles from then. */
+  vwap(d: Drawing): Run | null;
+  /** Where the middle of a candle stands, and which one stands somewhere. */
+  at(place: number): number;
+  place(x: number): number;
   left: number;
   right: number;
   top: number;
@@ -89,6 +110,11 @@ export interface Paper {
 export type P = readonly [number, number];
 export function onPaper(d: Drawing, s: Paper): P[] {
   const kind = kindOf(d);
+  if (kind === 'vwap') {
+    // Its price is worked out, and nobody can take it where its first candle isn't on the chart.
+    const run = s.vwap(d);
+    return [run && !run.before ? [s.at(run.start), s.y(run.mean[run.start] as number)] : [-1e4, -1e4]];
+  }
   // One press made them, and only that one is an end. What stands behind it is for an older app.
   if (kind === 'hray' || kind === 'vertical')
     return d.at.slice(0, 1).map((a) => [s.x(a.t), kind === 'hray' ? s.y(a.p) : (s.top + s.bottom) / 2]);
@@ -141,6 +167,7 @@ export function grips(d: Drawing, px: number, py: number, s: Paper, near = 6): G
       return i;
     }
   }
+  if (isAnchor(d)) return lineAt(d, s, px, py, near) === null ? null : 'body';
   const added = gripsTool(d, kindOf(d), px, py, c, s, near);
   if (added !== undefined) return added;
   const [a, b] = c as [P, P];
@@ -184,6 +211,8 @@ export function grips(d: Drawing, px: number, py: number, s: Paper, near = 6): G
     }
   }
 }
+/** A VWAP is moved by its start alone: who pulls its line moves the chart, as everywhere beside a drawing. */
+export const movesBy = (d: Drawing, grip: Grip): boolean => !d.locked && (!isAnchor(d) || grip !== 'body');
 /** The same drawing with one end, or all of it, somewhere else. */
 export function moved(d: Drawing, grip: Grip, from: Spot, to: Spot, snap: (p: number) => number): Drawing {
   const dt = to.t - from.t,

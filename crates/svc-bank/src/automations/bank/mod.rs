@@ -10,6 +10,8 @@ mod monthly;
 pub(crate) mod orders;
 mod ours;
 mod rail;
+pub(crate) use rail::switched_off;
+mod rate;
 mod refund;
 mod share;
 mod spends;
@@ -294,11 +296,17 @@ impl Bank {
         }
         let cost = positive(field(&charge, "debit")?)?;
         let per_dollar = field(&charge, "perDollar")?;
-        let ours = if row.get(2) {
+        let at_shop: bool = row.get(2);
+        let mut unfair = false;
+        let ours = if at_shop {
             let rate = positive(per_dollar)?;
+            let market = self.market_rate(d, rate, (cost, local))?;
+            unfair = !market.is_some_and(|(_, agrees)| agrees);
+            // The guest's two percent are counted from the better of the two rates, so a partner can't hide a part in its own.
+            let best = market.map_or(0, |(rate, _)| rate).max(rate * 100);
             // Each partner has to say that we may keep a part. Until it does, a guest pays what it asks.
             let may = field(&charge, "margin").is_ok_and(|says| says == "allowed");
-            Some(ours::of(d, user, (cost, local, rate), plan, may)?)
+            Some(ours::of(d, user, (cost, local, best), plan, may)?)
         } else {
             None
         };
@@ -358,8 +366,9 @@ impl Bank {
         {
             fields.push(("wallet".to_owned(), Json::str(wallet)));
         }
-        // Only a shop's partner says this: it has too few rupiah for it right now, or it doesn't answer others.
-        if (charge.get("enough") == Some(&Json::Bool(false))
+        // Only a shop's partner says this: it has too few rupiah for it right now, or it doesn't answer others. Or nobody can confirm its rate.
+        if (unfair
+            || charge.get("enough") == Some(&Json::Bool(false))
             || (charge.get("enough").is_some() && rail::stopped(d)?))
             && let Json::Object(fields) = &mut preview
         {
@@ -612,6 +621,8 @@ impl Bank {
         }
         let aside = at_shop.as_ref().is_some_and(|shop| !shop.known);
         if aside {
+            let rate = price.get("preview").ok_or_else(unavailable)?;
+            self.fair_rate(d, field(rate, "perDollar")?, (debit - ours, minor))?;
             self.set_aside(d, id, v("shopCode"), v("minor"))?;
         }
         let at_shop = at_shop.map(|shop| shop.once);

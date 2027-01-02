@@ -8,10 +8,12 @@ import { useLive } from '../../base/use-live.ts';
 import { losesAt, winsAt } from '../../base/exits.ts';
 import type { Dec, Known, Live, Market, Plug } from '../../plug.ts';
 import type { Mark } from '../columns/chart.tsx';
+import { DateMarks } from '../columns/dates-way.tsx';
 import { plain, usePlug } from '../columns/kit.tsx';
 import { cash, pct, priced, tone } from '../columns/figure.ts';
 import { known } from '../columns/trail.ts';
 import { alike, isOn, ownIn, pressed, setsOf, words } from '../desk/chart/chart-sets.ts';
+import { isAnchor, MOST_BANDS } from '../desk/chart/anchors.ts';
 import { NONE, SHAPES, type Drawing, type Drawings, type Shape, type Shelf } from '../desk/chart/drawings.ts';
 import { Slot } from '../desk/chart/loop.ts';
 import type { Mark as Line } from '../desk/chart/marks.ts';
@@ -166,7 +168,10 @@ export function Study({ id, m, name, step, studies, volume, own, spot, at, heigh
           }
         }
         tick(4);
-        pull(y);
+        // On a line that is worked out the finger means its exact price.
+        const on = one.lineNear(x, y, 14);
+        if (on) spot.set(on);
+        else pull(y);
       },
       // Lying down there is no card with its price to close: a tap on the line does it.
       off: () => spot.set(null),
@@ -237,6 +242,7 @@ export function Study({ id, m, name, step, studies, volume, own, spot, at, heigh
       <canvas />
       <canvas role="img" aria-label={`${name}, candles of ${step}`} />
       {stage ? <Around stage={stage} held={held} /> : null}
+      {stage ? <DateMarks plug={plug} m={m} stage={stage} thumb /> : null}
       {stage && large ? <Aimed stage={stage} m={m} /> : null}
       {stage && large ? <Pulled stage={stage} m={m} /> : null}
       {refused ? (
@@ -348,14 +354,14 @@ function useShelfOf(plug: Plug, market: string): Live<Drawings> & Shelf {
   }
   return one;
 }
-const SHORT: Partial<Record<Shape, string>> = { fib: 'Fib', profile: 'Profile', long: 'Long', short: 'Short' };
+const SHORT: Partial<Record<Shape, string>> = { fib: 'Fib', profile: 'Profile', vwap: 'VWAP', long: 'Long', short: 'Short' };
 const Glyph = ({ d }: { d: string }): JSX.Element => (
   <svg viewBox="0 0 24 24" aria-hidden>
     <path d={d} />
   </svg>
 );
 /** Under the chart while somebody draws: the shapes, and for the one that is picked its colours and what can be done to it. */
-export function DrawRow({ pen, done }: { pen: Pen; done(): void }): JSX.Element {
+export function DrawRow({ pen, done, tell }: { pen: Pen; done(): void; tell(since: number): void }): JSX.Element {
   const { stage, tool, take, one, writing, write, some } = pen;
   if (writing) return <Note key={writing.id} pen={pen} d={writing} done={() => write(null)} />;
   if (one)
@@ -368,7 +374,7 @@ export function DrawRow({ pen, done }: { pen: Pen; done(): void }): JSX.Element 
               type="button"
               className="dot"
               aria-label={i}
-              aria-pressed={(one.ink ?? 'pale') === i}
+              aria-pressed={(one.ink ?? (isAnchor(one) ? 'lilac' : 'pale')) === i}
               onClick={() => {
                 tick(4);
                 stage.alter(one.id, { ink: i });
@@ -387,10 +393,23 @@ export function DrawRow({ pen, done }: { pen: Pen; done(): void }): JSX.Element 
             <Glyph d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3" />
             {one.locked ? 'Unlock' : 'Lock'}
           </button>
-          <button type="button" onClick={() => stage.copy(one.id)}>
-            <Glyph d="M9 9h11v11H9zM5 15H4V4h11v1" />
-            Copy
-          </button>
+          {isAnchor(one) ? (
+            <button type="button" onClick={() => stage.alter(one.id, { bands: ((one.bands ?? 0) + 1) % (MOST_BANDS + 1) })}>
+              <Glyph d="M3 8c6-4 12 4 18 0M3 16c6-4 12 4 18 0" />
+              {one.bands ? `Bands ±${one.bands}σ` : 'Bands'}
+            </button>
+          ) : null}
+          {isAnchor(one) ? (
+            <button type="button" onClick={() => tell(one.at[0]!.t)}>
+              <Glyph d="M6 17V11a6 6 0 0 1 12 0v6l1.500 2h-15zM10 21h4" />
+              Alert
+            </button>
+          ) : (
+            <button type="button" onClick={() => stage.copy(one.id)}>
+              <Glyph d="M9 9h11v11H9zM5 15H4V4h11v1" />
+              Copy
+            </button>
+          )}
           <button type="button" onClick={() => stage.drop(one.id)}>
             <Glyph d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" />
             Remove

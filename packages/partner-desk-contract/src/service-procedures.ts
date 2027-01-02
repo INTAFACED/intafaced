@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { defineProcedure } from '@intafaced/contracts/procedure';
+import { groupPageChangeSchema, groupPageSchema, ledGroupSchema } from '@intafaced/contracts/trade-group-page';
 import { refusalsOf } from './refusals.js';
-import { addressString, instantString, recipientSchema, unsignedDecimalString, uuidString } from './schemas.js';
+import { addressString, groupName, instantString, leaderName, recipientSchema, unsignedDecimalString, uuidString } from './schemas.js';
 
 const tenthsOfABasisPoint = z.number().int().min(1).max(100);
 
@@ -222,5 +223,86 @@ export const PARTNER_DESK_LEADERS_PART = defineProcedure({
   samples: [
     { verdict: 'accept', input: {} },
     { verdict: 'refuse', input: 'all' },
+  ],
+});
+
+const ofAccount = { account: '0x1111111111111111111111111111111111111111', code: 'F3VgSKeCTZf1anc5' } as const;
+
+/** The groups this wallet leads, and none that is closed. */
+export const PARTNER_DESK_GROUPS_LED = defineProcedure({
+  ...ofSvcTrade,
+  name: 'partnerDesk.service.groupsLed',
+  path: '/internal/groups-led',
+  refusals: refusalsOf('request.invalid', 'service.required', 'service.not_allowed'),
+  input: z.object({ account: addressString }),
+  output: z.object({ led: z.array(ledGroupSchema).max(50) }),
+  samples: [
+    { verdict: 'accept', input: { account: ofAccount.account } },
+    { verdict: 'refuse', input: {} },
+  ],
+});
+
+/** Somebody starts a group inside the app. The leader's whole part goes to their own wallet; they share it out on the Partner desk. */
+export const PARTNER_DESK_START_FROM_APP = defineProcedure({
+  ...ofSvcTrade,
+  name: 'partnerDesk.service.startFromApp',
+  path: '/internal/group-start',
+  refusals: refusalsOf(
+    'request.invalid',
+    'service.required',
+    'service.not_allowed',
+    'owner.app_fee_unset',
+    'owner.leader_share_unset',
+    'owner.early_share_unset',
+    'owner.early_most_unset',
+    'owner.early_days_unset',
+    'owner.builder_unset',
+    'account.not_on_venue',
+    'desk.name_taken',
+    'desk.name_not_yours',
+    'desk.name_someone_elses',
+    'venue.unavailable',
+  ),
+  input: z.object({ account: addressString, name: groupName, ledBy: leaderName.nullable() }),
+  output: z.object({ group: ledGroupSchema }),
+  samples: [
+    { verdict: 'accept', input: { account: ofAccount.account, name: 'Night desk', ledBy: null } },
+    { verdict: 'refuse', input: { account: ofAccount.account, name: '', ledBy: null } },
+  ],
+});
+
+const pageAnswer = z.object({
+  page: groupPageSchema.nullable(),
+  /** The leader's wallet, whose results the page shows where they switched that on. */
+  leader: addressString.nullable(),
+});
+/** The page of a group, for its leader and for whoever is a member now. Null to everybody else, whether there is such a group or not. */
+export const PARTNER_DESK_GROUP_PAGE = defineProcedure({
+  ...ofSvcTrade,
+  name: 'partnerDesk.service.groupPage',
+  path: '/internal/group-page',
+  refusals: refusalsOf('request.invalid', 'service.required', 'service.not_allowed'),
+  input: z.object({ account: addressString, code: codeString }),
+  output: pageAnswer,
+  samples: [
+    { verdict: 'accept', input: ofAccount },
+    { verdict: 'refuse', input: { account: ofAccount.account } },
+  ],
+});
+
+/** Its leader changes it. To everybody else, a member too, there is no such group. The same change again changes nothing. */
+export const PARTNER_DESK_CHANGE_GROUP_PAGE = defineProcedure({
+  ...ofSvcTrade,
+  name: 'partnerDesk.service.changeGroupPage',
+  path: '/internal/group-page-change',
+  refusals: refusalsOf('request.invalid', 'service.required', 'service.not_allowed', 'desk.not_found', 'page.changed'),
+  input: z.object({ account: addressString, code: codeString, version: z.number().int().nonnegative(), change: groupPageChangeSchema }),
+  output: pageAnswer,
+  checks: {
+    holds_together: { at: 'input.change', says: 'each market, session and scan stands there once, and every panel of a desk in one place' },
+  },
+  samples: [
+    { verdict: 'accept', input: { ...ofAccount, version: 0, change: { markets: ['BTC-PERP'] } } },
+    { verdict: 'refuse', by: 'holds_together', input: { ...ofAccount, version: 0, change: { markets: ['BTC-PERP', 'BTC-PERP'] } } },
   ],
 });

@@ -51,6 +51,8 @@ const CUT: readonly [Plain, Tone] = ['Nothing was sent', 'doubt'];
 const NOT_STARTED: readonly [Plain, Tone] = ['Hasn’t started yet', 'doubt'];
 /** They froze their account before it went. */
 const PAUSED: readonly [Plain, Tone] = ['Paused', 'doubt'];
+/** The wallet that signed it was disconnected before it went. */
+const UNSIGNED: readonly [Plain, Tone] = ['Not paid: the wallet was disconnected', 'doubt'];
 const KEPT_LINK: readonly [Plain, Tone] = ['Not sent: your account was frozen', 'over'];
 /** A freeze kept it back, and they haven't paid it since. */
 export const isKept = (x: Pick<PayItem, 'state' | 'heldBack'>): boolean =>
@@ -75,7 +77,7 @@ function stoppedOf(x: Pick<PayItem, 'amount' | 'each'>): readonly [string, Tone]
   return gone ? [`Stopped, ${gone} of ${all} went out: ${paid}`, 'over'] : STATE.stopped;
 }
 export const stateOf = (
-  x: Pick<PayItem, 'state' | 'cut' | 'heldBack'> &
+  x: Pick<PayItem, 'state' | 'cut' | 'heldBack' | 'heldFor'> &
     (Pick<PayItem, 'kind' | 'waits' | 'amount' | 'each'> | { kind?: never; waits?: 'frozen' }) & { final?: boolean },
   { say }: Speech = ENGLISH,
 ): readonly [string, Tone] => {
@@ -85,7 +87,9 @@ export const stateOf = (
     : isKept(x)
       ? x.kind === 'link'
         ? KEPT_LINK
-        : STATE['not paid']
+        : x.heldFor
+          ? UNSIGNED
+          : STATE['not paid']
       : x.waits === 'frozen'
         ? PAUSED
         : x.kind === 'repeat' && x.state === 'not there'

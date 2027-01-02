@@ -1,5 +1,6 @@
 import { trailShown } from '../../base/trail-same.ts';
 import { madeInCents } from '../../base/total.ts';
+import { DateAhead } from '../columns/dates-way.tsx';
 import { SpreadRows } from '../columns/spread';
 import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
@@ -284,10 +285,15 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             draws={draws}
           />
         </div>
+        {m ? <DateAhead plug={plug} m={m} /> : null}
         <There a={a} market={future} spot={spot} />
         <div className="spans">
           {pen && (draws || pen.one || pen.writing) ? (
-            <DrawRow pen={pen} done={() => draw(false)} />
+            <DrawRow
+              pen={pen}
+              done={() => draw(false)}
+              tell={(since) => go({ k: 'alert', id: a.id, market: a.main, since, step: choice.step ?? choice.last })}
+            />
           ) : (
             <Lengths choice={choice} set={(next) => setChoice(plug, next)} />
           )}

@@ -1016,7 +1016,7 @@ function walkAway(plug: Plug, t: string): Asked | null {
     fixPos = fix ? positionsWithExits(plug.positions.read())?.find((p) => p.market === fix.market) : undefined;
   return read(
     w.words,
-    [w.line, ...(beside && !beside.includes(w.line) ? [beside] : [])],
+    [w.line, ...(w.ahead ? [w.ahead] : []), ...(beside && !beside.includes(w.line) ? [beside] : [])],
     fix
       ? [
           to?.covers ? `Cover all of ${baseOf(plug, fix.market)}` : `Set a ${stopNoun(fixPos?.side)} for ${baseOf(plug, fix.market)}`,

@@ -12,6 +12,7 @@ import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, typedOf, whoIn } from '../../base/command/match.ts';
 import { plain as bare } from '../../base/command/plain.ts';
 import { ordinaryIn } from '../../base/command/everyday.ts';
+import { offersToWait, waitsToBreak } from '../../base/command/breakout-words.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, priceWord, readsAsDollars, unclearDollars } from '../../base/command/numbers.ts';
 import { overTime, spreads } from '../../base/command/over-time.ts';
 import { isSale, ownSale, ownThing } from '../../base/command/own-sale.ts';
@@ -381,6 +382,8 @@ export function formsOf(plug: Plug, typed: string): readonly Opens[] {
     all = formsIn(plug, words).filter(
       (f) =>
         f.leaves !== 'untold' &&
+        // "Sell my eth stop entry 1450" waits for a price, and a form would take that price for an amount.
+        !((f.page.k === 'swap' || f.page.k === 'trade') && !f.leaves && waitsToBreak(words)) &&
         !(page && f.sign === 'find') &&
         (!own || (f.deed !== 'short' && !(f.deed === 'close' && shorted(f.asset)))),
     );
@@ -799,7 +802,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     // "Long sol $500 at 61", with the price at 60: the line asks whether to wait or go in now, and a form would leave that price out.
     const asksWhen = [said, dollars].some((one) => {
       const read = one ? say(one) : null;
-      return !!read && !read.draft && read.next.some((next) => /^(?:buy|sell) stop /.test(next));
+      return !!read && !read.draft && offersToWait(read.next);
     });
     return asksWhen ? { ...form, leaves: 'untold' } : form;
   };

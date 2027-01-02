@@ -2,7 +2,18 @@ import type { Feature } from '../../../feature';
 
 export default {
   name: 'Drawing on the chart',
-  called: ['drawing tools', 'trend line', 'horizontal ray', 'fibonacci', 'fib extension', 'price range', 'date range', 'undo a drawing'],
+  called: [
+    'drawing tools',
+    'trend line',
+    'horizontal ray',
+    'fibonacci',
+    'fib extension',
+    'price range',
+    'date range',
+    'undo a drawing',
+    'hide drawings',
+    'lock drawings',
+  ],
   for: 'Lets a trader mark a market’s chart with lines, levels and measures, kept for every chart of it and for the phone.',
   never: [
     'A drawing moves no stop, and where both lie the press is the stop’s.',
@@ -15,6 +26,7 @@ export default {
   on: { desktop: 'apps/customer/src/next/ui/desk/chart/Draw.tsx', phone: 'apps/customer/src/next/ui/phone/study.tsx' },
   code: [
     'apps/customer/src/next/ui/desk/chart/Draw.tsx',
+    'apps/customer/src/next/ui/desk/chart/Drawn.tsx',
     'apps/customer/src/next/ui/desk/chart/drawings.ts',
     'apps/customer/src/next/ui/desk/chart/tools.ts',
     'apps/customer/src/next/ui/desk/chart/shapes.ts',

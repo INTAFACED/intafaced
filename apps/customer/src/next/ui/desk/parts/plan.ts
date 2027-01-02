@@ -1,4 +1,5 @@
 import { noBetter } from '../../../base/cents.ts';
+import { useBegins } from '../../../base/first-order.ts';
 import { lossStop, NO_RANGE } from '../../../base/loss.ts';
 import { useLossUnit, type TicketUnit } from '../../../base/use-loss-unit.ts';
 import { isTestMoneyPage } from '../../../base/one-line.ts';
@@ -190,6 +191,11 @@ export function usePlan(m: Market, seat: Seat = '') {
     !!p.spreads && p.replayAt === undefined && m.kind === 'perp' && kind === 'market' && when === null && !reduce && !p.borrowed;
   const spread = canSpread && unit !== 'risk' && unit !== 'loss' ? schedule : null;
   const byLoss = unit === 'loss';
+  /** The very first order, as on the phone: how much to buy, and one sentence about its stop. Who picks a unit, a spread or another kind knows the ticket. */
+  const [chosen, chose] = useState(false);
+  const asFirst = useBegins(preference.first, size !== null),
+    plain = kind === 'market' && when === null && !laddered && !reduce && !pos && schedule === null,
+    firstOrder = asFirst && plain && unit === 'quote' && !chosen;
   const leaveLoss = () => {
     if (!byLoss) return;
     unitTo('quote');
@@ -329,7 +335,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     // A new page has no draft. A suggestion must not become a new order when the default unit changes after the first trade.
     chooseSize =
       testMoney && p.mode === 'practice' && p.replayAt === undefined && m.kind === 'perp' && !reduce && val(who)?.as !== 'visitor',
-    offer = unit === 'quote' && !usual.waits ? first : null,
+    offer = unit === 'quote' && !usual.waits && !firstOrder ? first : null,
     sizeText = size ?? (chooseSize ? '' : (offer ?? ''));
   const sizeIn = reduce ? closeIn : unit,
     sizeStep = sizeIn === 'base' ? m.sizeStep : '1';
@@ -857,8 +863,11 @@ export function usePlan(m: Market, seat: Seat = '') {
     scheduleTo,
     unit,
     unitTo,
+    /** It asks how much to buy, and says the rest in one sentence. */
+    firstOrder,
     offerLoss: preference.enabled && !ladder && when == null,
     chooseUnit: (next: typeof unit) => {
+      chose(true);
       unitTo(next);
       if (next === 'loss' || next === 'risk') scheduleTo(null);
       if (next !== 'free') preference.remember(next);

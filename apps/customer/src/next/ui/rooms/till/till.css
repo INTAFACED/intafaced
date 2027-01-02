@@ -46,6 +46,11 @@
     color: var(--w2);
     font-size: var(--rk-small);
   }
+  & .till-who {
+    color: var(--w1);
+    font-size: 17px;
+    font-weight: 560;
+  }
   & svg[role='img'] {
     display: block;
     align-self: center;

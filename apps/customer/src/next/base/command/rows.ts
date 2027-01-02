@@ -66,6 +66,7 @@ import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asks
 import { ownMoney } from './own-money.ts';
 import { STOP_ENTRY, typedRow, typedToo, WHAT_IF } from './typed.ts';
 import { billRow } from './bill-said.ts';
+import { dateRows, isDate } from './date-said.ts';
 import { closeBy } from './close-by.ts';
 import { feltRow } from './felt.ts';
 import { several } from './several.ts';
@@ -1185,6 +1186,8 @@ function findAll(s: Seen, words: string): readonly Group[] {
   // A whole morning in one sentence: none of its parts is done from the list.
   const morning = morningRow(s, words);
   if (morning) return [{ title: 'Do', rows: [morning] }];
+  const dates = dateRows(s, words);
+  if (dates) return [{ title: TITLES.answer, rows: dates }];
   // What isn't here is said plainly, before a reader makes another order out of half of the words.
   if (lacking(s, words)) return closeBy(s, words);
   // A bill to keep in mind is no payment, and no question about what was paid.
@@ -2119,6 +2122,7 @@ export function again(s: Seen, r: Row, typed: string): Row | null {
   }
   if (r.id === 'said') return saidRow(s, text);
   if (r.id === 'bill') return billRow(s, typed);
+  if (isDate(r)) return dateRows(s, typed)?.find(({ id }) => id === r.id) ?? null;
   if (r.typed) {
     const names = marketsOf(s.plug),
       one = typedRow(s, names, expand(s, text));

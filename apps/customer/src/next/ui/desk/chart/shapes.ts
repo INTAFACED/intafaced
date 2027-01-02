@@ -3,6 +3,7 @@ import { cmp, div, sub } from '../../../base/dec.ts';
 import { percent } from '../../../base/format.ts';
 import type { Dec, Time } from '../../../plug.ts';
 import { face, plotInk as ink, thin } from '../look/chart.ts';
+import { drawAnchored, isAnchor } from './anchors.ts';
 import { type Drawing, LEVELS, type Paper, type Spot, apart, beyond, kindOf, onPaper } from './drawings.ts';
 import { type Profile, drawProfile, pricesOf } from './profile.ts';
 import { type Interval, lasts } from './steps.ts';
@@ -35,7 +36,8 @@ interface Tell {
   source(p: Profile): string;
 }
 const inks: Record<string, string> = { sand: ink.sand, sky: ink.sky, lilac: ink.lilac, sea: ink.sea, rose: ink.rose, pale: ink.pale };
-export const shapeInk = (d: Drawing): string => inks[d.ink ?? 'pale'] ?? ink.pale;
+const DASHES: Record<string, readonly number[]> = { dash: [7, 5], dot: [2, 4] };
+export const shapeInk = (d: Drawing): string => inks[d.ink ?? (isAnchor(d) ? 'lilac' : 'pale')] ?? ink.pale;
 /** "+1.24%" from one exact price to another. */
 const share = (a: Dec, b: Dec): string => percent(div(sub(b, a), a, 'half-up'));
 export function span(ms: number): string {
@@ -66,7 +68,8 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
   const color = shapeInk(d),
     first = d.at[0] as Spot,
     second = d.at[1] as Spot;
-  const stroke = (x1: number, y1: number, x2: number, y2: number, ink = color, dash: readonly number[] = []) => {
+  const dashes = (d.dash && DASHES[d.dash]) ?? [];
+  const stroke = (x1: number, y1: number, x2: number, y2: number, ink = color, dash: readonly number[] = dashes) => {
     c.setLineDash(dash as number[]);
     c.strokeStyle = ink;
     c.beginPath();
@@ -121,7 +124,7 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
       tell(text, x < s.left + 4 ? Math.max(x0, s.left) + 6 : x, y);
     }
   };
-  c.lineWidth = t.picked ? 1.6 : 1.25;
+  c.lineWidth = (t.picked ? 1.6 : 1.25) + (d.wide ?? 1) - 1;
   const added = drawTool(d, kindOf(d), p, s, {
     c,
     color,
@@ -139,7 +142,9 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
     iv: t.iv,
     places: t.places,
   });
-  switch (added ? null : d.shape) {
+  const anchor = isAnchor(d);
+  if (anchor) drawAnchored(c, d, s, { color, picked: t.picked });
+  switch (added || anchor ? null : d.shape) {
     case null:
       break;
     case 'line':
@@ -178,7 +183,9 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
       c.beginPath();
       c.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
       c.fill();
+      c.setLineDash(dashes as number[]);
       c.stroke();
+      c.setLineDash([]);
       break;
     case 'fib': {
       const x0 = Math.min(a[0], b[0]);

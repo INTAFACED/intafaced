@@ -14,6 +14,8 @@ const Batch = later(
   () => import('./KeepReview').then((m) => m.KeepReview),
   ({ close }) => close,
 );
+/** Its review, here before the press (`base/way-out.ts`). */
+export const keepsHere = (): Promise<unknown> => Batch.prefetch();
 export type Change = { row: Position; left: string; draft: Draft };
 type Edits = Record<string, { row: Position; raw: string }>;
 export const same = (r: Position, now?: Position) =>
