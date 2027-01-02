@@ -1,12 +1,7 @@
-const out = [];
-for (let i = 0; i < 6; i++) {
-  await page.waitForTimeout(1700 + i * 230);
-  await page.getByText('Set stop loss for BTC').click().catch(e => out.push('gone'));
-  await page.waitForTimeout(900);
-  const body = await page.locator('body').innerText();
-  const open = /BTC and ETH have no stop loss/.test(body);
-  out.push({ i, open, just: /This just changed/.test(body), review: body.split('\n').filter(x => /^Review/.test(x)) });
-  if (!open) break;
-}
-await t.snap('setstop');
-return out;
+await page.getByRole('button', { name: /Review exits/ }).click();
+await page.waitForTimeout(2500);
+await t.snap('review');
+const review = (await page.locator('body').innerText()).split('\n').filter(x=>/stop|confirm|loss|if /i.test(x)).slice(0,25);
+const c = page.getByRole('button', { name: /^Confirm|^Send|^Set/ });
+const names = await c.allInnerTexts();
+return {review, names};
