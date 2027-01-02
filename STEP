@@ -1,7 +1,1 @@
-const l = await open('laptop');
-await l.page.getByRole('button',{name:'Close'}).last().click().catch(()=>{});
-await l.go('/'); await l.page.waitForTimeout(8000);
-await l.snap('home-after-clock-laptop');
-const txt = (await l.page.locator('body').innerText()).replace(/\n+/g,' | ');
-const i = txt.indexOf('Upcoming');
-return [txt.slice(i, i+600), txt.slice(0,300)];
+return [typeof t.user, t.user && typeof t.user === 'object' ? Object.keys(t.user) : null, typeof t.who, String(kit.signIn).slice(0,80).includes('password'), String(kit.signIn).split('=>')[0].slice(0,80)];
