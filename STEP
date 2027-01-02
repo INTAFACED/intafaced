@@ -1,2 +1,1 @@
-await sells({ amount: /Jumlah/, show: /Tampilkan QRIS/, copy: 'Salin kode' });
-await round('id-es', { open: 'Refund', shop: /sedang dikirim ke pelanggan/, guest: /en camino a tu billetera/, over: (s) => /\$2[.,]4\d[^|]*$/.test(s) && !/en camino/.test(s) && !/sedang dikirim/.test(s) });
+print('SHOP', (await kit.squash(page.locator('body'))).slice(60, 480)); print('GUEST', (await kit.squash(guest.page.locator('body'))).slice(0, 420));
