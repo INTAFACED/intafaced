@@ -1,8 +1,6 @@
 const ph = await open('phone');
 const p = ph.page;
-for (let i=0;i<3;i++){ const c = p.getByRole('button', { name: 'Close this page' }); if (await c.count()) { await c.first().click({timeout:4000}).catch(()=>{}); await p.waitForTimeout(700);} }
-await p.keyboard.press('Escape'); await p.waitForTimeout(700);
-const ctl = async () => p.locator('button:visible, [role=tab]:visible, input:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean));
-await ph.ask('close my account'); await p.waitForTimeout(2000);
-await ph.snap('close-search');
-return (await ctl()).slice(-14);
+await p.getByRole('button', { name: /← Back/ }).click().catch(()=>{});
+await p.waitForTimeout(2000);
+await ph.snap('phone-state');
+return (await p.locator('body').innerText()).split('\n').filter(Boolean).slice(0,25);
