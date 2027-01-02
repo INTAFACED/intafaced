@@ -14,11 +14,8 @@ on:
         description: 'The id of a finished CI or Real-app journeys run, on main or a branch, to judge again.'
         required: true
         type: string
-  # Until the launch stale-refresh.mjs does nothing (tooling/ci/phase.mjs), and starting this on every merge booted a runner
-  # to exit at once. The word `launch` in tooling/ci/phase.mjs needs these two lines back under `on:`, and
-  # stale-refresh.test.mjs is red without them:
-  #   push:
-  #     branches: [main]
+  push:
+    branches: [main]
 
 permissions: {}
 
