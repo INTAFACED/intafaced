@@ -1,13 +1,5 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
-const out={}
-await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(5000)
-out.deskPress = String(await kit.pressable(page)).slice(0,1500)
-await page.getByRole('tab',{name:/Exposure/}).or(page.getByRole('button',{name:/Exposure/})).first().click().catch(e=>out.err=e.message.slice(0,200))
-await page.waitForTimeout(2500)
-await t.snap('exposure')
+await page.getByText('What can hurt me?').click()
+await page.waitForTimeout(3000)
+await t.snap('hurt')
 const x = await page.locator('body').innerText()
-const i = x.indexOf('If every stop'); out.exp = x.slice(Math.max(0,i-700), i+300)
-await t.ask('how did I do in the last 30 days'); await page.waitForTimeout(3000)
-const y = await page.locator('body').innerText(); const j=y.indexOf('Your trades'); out.desk30 = y.slice(j, j+300); await t.snap('desk30')
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
-return out
+const i = x.indexOf('If every'); return x.slice(Math.max(0,i-900), i+300)
