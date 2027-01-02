@@ -1,8 +1,8 @@
-await page.setViewportSize({ width: 1710, height: 980 });
-print(await page.evaluate(() => Notification.permission));
-print(await t.long('BTC', 1000, { stop: false }));
-print(await t.long('ETH', 500, { limit: 1000, stop: false }));
-await page.getByRole('button', { name: 'Walk away', exact: true }).filter({ visible: true }).first().click();
-await page.waitForTimeout(3000);
-await t.snap('review');
-print((await page.getByRole('dialog').last().innerText()).slice(0, 900));
+await page.keyboard.press('Enter');
+const t0 = Date.now(); let last = '';
+while (Date.now() - t0 < 20000) {
+  const s = await page.evaluate(() => JSON.stringify({ bar: document.querySelector('.tellme-bar')?.innerText ?? null, inside: [...document.querySelectorAll('.tellme:not(.tellme-bar)')].map(e => e.innerText), h: document.querySelector('.receipt h2')?.innerText ?? null }));
+  if (s !== last) { print((Date.now() - t0) + ' ' + s); last = s; }
+  await page.waitForTimeout(60);
+}
+await t.snap('receipt');
