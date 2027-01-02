@@ -1,9 +1,0 @@
-const fresh=async()=>{ await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(2600); };
-const cvs=()=>page.locator('canvas[aria-label^="BTC chart"]').first();
-const dia=()=>page.evaluate(()=>[...document.querySelectorAll('[role=dialog],[popover]')].filter(e=>e.checkVisibility()&&e.innerText.trim()).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,170)).join(' || '));
-const pos=()=>page.evaluate(()=>{const m=document.body.innerText.match(/Positions\s*\n?\s*(\d+)/);return m&&m[1]});
-for (const [word,gap] of [['sol',90],['btc',90],['15',90]]) {
-  await fresh(); await cvs().focus(); print('--- '+word+' + Enter, chart focused. positions before '+await pos());
-  for (const k of word){ await page.keyboard.press(k); await page.waitForTimeout(gap); }
-  await page.waitForTimeout(150); print('before Enter: '+(await dia())); await page.keyboard.press('Enter'); await page.waitForTimeout(2500); print('after Enter: '+(await dia())+' positions '+await pos()); await t.snap('h-'+word);
-}
