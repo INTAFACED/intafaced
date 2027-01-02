@@ -1,2 +1,6 @@
-await t.go('/'); await t.ask('send money'); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(4000); await t.snap('j-payroom');
-return page.url().replace(/^https?:\/\/[^/]+/, '') + '\n' + (await page.locator('body').innerText()).slice(0,500);
+const out = [];
+t = await open('phone'); const p = t.page || (await page.context().pages());
+await t.go('/money'); await page.waitForTimeout(2500); await t.snap('k-money');
+await t.ask('what can i spend'); await new Promise(r=>setTimeout(r,1500)); await t.snap('k-search');
+await t.go('/'); await t.snap('k-home');
+return Object.keys(t).join(',') + ' | ' + typeof t.page;
