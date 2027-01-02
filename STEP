@@ -1,16 +1,13 @@
 const P = 'https://app.local-test.invalid/my/pay', text = globalThis.ptext, sq = (s) => s.join(' || ').replace(/\s+/g, ' ');
+await kit.clock('2027-01-30T13:10:00Z'); await page.waitForTimeout(12000);
 await page.goto(P); await page.waitForTimeout(3000);
-await page.locator('.py-open .py-head').first().click(); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: /^Stop$/ }).first().click(); await page.waitForTimeout(9000);
-print('STOP', sq(await page.locator('[role=dialog], .pay-paid').allInnerTexts()).slice(0, 700));
-globalThis.stoppedAt = Date.now(); globalThis.mono = performance.now();
-await page.goto(P); await page.waitForTimeout(3000);
-print('LIST', sq(await page.locator('.py-open').allInnerTexts()));
-// A payment that was never confirmed: its signature doesn't get through.
-await page.route(/people-pay.*\/sign(\?|$)/, (r) => r.abort());
+const c = page.getByRole('button', { name: 'Close' }).first(); if (await c.count()) await c.click().catch(() => {});
+print('30 JAN at once', sq(await page.locator('.py-open').allInnerTexts()));
+await page.route(/\/sign(\?|$)/, (r) => r.abort());
 const line = page.getByPlaceholder(/Name, shop, address/).first();
 await line.fill(globalThis.fname + ' 0.50 Key'); await page.waitForTimeout(2000); await line.press('Enter'); await page.waitForTimeout(2000);
 await page.getByRole('button', { name: /^Review/ }).first().click(); await page.waitForTimeout(3000);
 const b = await page.getByRole('button', { name: /^Hold/ }).first().boundingBox();
 await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(8000);
-print('HUNG', (await text(page)).slice(0, 900));
+print('HUNG', (await text(page)).slice(60, 700));
+print(new Date().toISOString());
