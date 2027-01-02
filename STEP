@@ -1,22 +1,5 @@
-const partner = await kit.straight(); await partner.knows();
-const ph = globalThis.ph ?? await kit.sameAt('phone', t, t.who ?? who); ph.page.setDefaultTimeout(20000);
-const read = () => kit.squash(ph.page.locator('.py-till, body').first());
-let n = 0;
-for (const [l, end, rupiah] of [['en', 'returning', 52001], ['id', 'returning', 52002], ['id', null, 52003], ['id', 'kept', 52004], ['es', 'returning', 52005], ['es', null, 52006]]) {
-  try {
-    await ph.page.evaluate((l) => localStorage.setItem('if.speech', l), l);
-    await ph.page.goto(`${kit.PUBLIC}/my/pay/shop`);
-    await ph.page.locator('.py-tries .py-hit').filter({ hasText: 'Warung Dua' }).first().click();
-    await ph.page.locator('input[inputmode]:visible').first().fill(String(rupiah));
-    const hold = ph.page.getByRole('button', { name: /^(Hold|Tahan|Mant)/ }).first(); await hold.waitFor();
-    for (let i = 0; i < 60 && ((await hold.isDisabled()) || (await hold.getAttribute('aria-disabled')) === 'true'); i++) await kit.wait(250);
-    await ph.snap(`phone-${l}-${end ?? 'paid'}-before`);
-    if (end) await partner.hand('ends', end);
-    const known = (await partner.orders()).length;
-    await hold.click({ delay: 1800 });
-    for (let i = 0; i < 90; i++) { const o = (await partner.orders())[known]; if (o && ['PAID', 'RETURNING', 'KEPT_FOR_GUEST'].includes(o.state)) break; await kit.wait(500); }
-    await kit.wait(9000);
-    await ph.snap(`phone-${l}-${end ?? 'paid'}-after`);
-    print(l, end, (await kit.squash(ph.page.locator('body'))).slice(0, 420));
-  } catch (e) { print(l, end, 'FAILED', kit.why(e), (await kit.squash(ph.page.locator('body'))).slice(0, 300)); await ph.snap(`phone-${l}-${end}-failed`); }
-}
+const partner = await kit.straight();
+const mm = await kit.metamask(); globalThis.mm = mm; const who2 = kit.freshTester(); globalThis.who2 = who2;
+await kit.signUp(mm.t, who2); await kit.wait(6000); await partner.knows();
+await mm.t.page.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1500);
+await mm.t.snap('account'); print((await kit.pressable(mm.t.page)).join?.(', ') ?? '');
