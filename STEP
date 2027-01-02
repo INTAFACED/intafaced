@@ -1,2 +1,5 @@
-console.log('hello from walk');
-return { keys: Object.keys(mm), t: Object.keys(mm.t), url: page.url() };
+const pg = mm.t.page;
+await mm.t.go('/home').catch(e=>0);
+await pg.waitForTimeout(4000);
+await mm.t.snap('mm-02-home');
+return { url: pg.url(), press: await kit.pressable(pg) };
