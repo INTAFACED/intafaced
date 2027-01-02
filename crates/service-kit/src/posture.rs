@@ -9,13 +9,6 @@ pub const LOCAL_TEST_FIXTURE_REFUSE_CODE: &str = "config.local_test_fixture_outs
 
 const BETA_POSTURE_ENV: &str = "INTAFACED_BETA_POSTURE";
 const BETA_POSTURE_VALUE: &str = "test-networks";
-const MAINNET_HOSTS: [&str; 4] = [
-    "api.hyperliquid.xyz",
-    "cloudflare-eth.com",
-    "eth.llamarpc.com",
-    "base.llamarpc.com",
-];
-
 const KNOWN_DEV_PRIVATE_KEYS: [&str; 20] = [
     "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
     "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
@@ -508,7 +501,7 @@ pub fn beta_posture_issues(env: &BTreeMap<String, String>) -> Vec<String> {
                 .map(|host| host.trim_end_matches('.').to_lowercase())
         });
         host.is_some_and(|host| {
-            MAINNET_HOSTS.contains(&host.as_str())
+            crate::mainnet_hosts::MAINNET_HOSTS.contains(&host.as_str())
                 || host.split('.').any(|label| {
                     label == "mainnet"
                         || label.starts_with("mainnet-")
@@ -663,7 +656,7 @@ mod tests {
         );
         for (key, value) in [
             ("LEDGER_RAIL_URL", "https://mainnet.example.com/statement"),
-            ("A_URL", "http://127.0.0.1:1, https://api.hyperliquid.xyz"),
+            ("A_URL", "http://127.0.0.1:1, https://cloudflare-eth.com"),
             ("BANK_CARD_ISSUER", "a-real-bank"),
         ] {
             assert_eq!(issues(&[(key, value)]).len(), 1, "{key}");
