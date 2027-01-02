@@ -1,2 +1,6 @@
-console.log('hello', page.url())
-return 'returned ' + page.url()
+const out = {}
+try { await kit.price('SOL', 150); out.price = 'own prices ok' } catch (e) { out.price = e.message.slice(0,150) }
+out.money = (await page.locator('body').innerText()).slice(0,1800)
+const p = await home('phone'); await p.go('/money'); await p.page?.waitForTimeout?.(100); await page.waitForTimeout(1500); await p.snap('01-money')
+out.keys = Object.keys(p)
+return JSON.stringify(out, null, 1)
