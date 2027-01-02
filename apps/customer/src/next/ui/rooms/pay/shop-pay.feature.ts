@@ -1,7 +1,7 @@
 import type { Feature } from '../../../feature';
 export default {
   name: 'Pay a shop by QRIS',
-  called: ['qris', 'scan to pay', 'pay a shop', 'rupiah'],
+  called: ['qris', 'QRIS payment', 'scan to pay', 'pay a shop', 'rupiah'],
   for: 'Scan an Indonesian till’s code and pay from your wallet or Spending. The shop gets rupiah.',
   never: [
     'The hold shows the whole price, any charge, our part and the rate. We take 2% at most, nothing on a trader’s first $300 a month.',
@@ -16,11 +16,14 @@ export default {
   code: [
     'apps/customer/src/next/ui/rooms/pay/shop-pay.tsx#ShopPay',
     'crates/svc-bank/src/automations/bank/shop.rs#at_shop',
+    'crates/svc-bank/src/automations/bank/shop.rs#takes',
+    'crates/svc-bank/src/automations/bank/shop.rs#known_by',
     'crates/svc-bank/src/automations/bank/orders/wallet.rs#advance',
     'crates/svc-bank/src/automations/bank/ours.rs#of',
     'packages/pretend-rails/src/shops.mjs#readShopCode',
     'packages/rail-kit/src/scan.ts#readShop',
   ],
+  decides: ['takes', 'known_by'],
   proof: [
     'apps/customer/src/next/live/pay/spend.test.ts',
     'apps/customer/src/next/live/rooms/pay/bank.test.ts',
