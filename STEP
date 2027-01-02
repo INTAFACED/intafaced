@@ -1,7 +1,4 @@
-await page.getByText('Not collected yet').first().click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Copy the link Enter'}).click(); await page.waitForTimeout(800);
-globalThis.link20 = await page.evaluate(()=>navigator.clipboard.readText());
-const ctx = await page.context().browser().newContext({ignoreHTTPSErrors:true, viewport:{width:1440,height:900}});
-globalThis.guest = await ctx.newPage(); await guest.goto(link20).catch(e=>print(e.message.slice(0,200))); await guest.waitForTimeout(8000);
-await guest.screenshot({path:'/tmp/guest.png'}).catch(()=>{});
-print((await guest.locator('body').innerText()).slice(-900)); print(JSON.stringify(await kit.pressable(guest)).slice(0,900));
+print(guest.url().split('#')[0]); const x = JSON.stringify(await kit.pressable(guest)); print(x.length); print(x.slice(-900));
+await guest.goto('about:blank'); await guest.goto(link20); await guest.waitForTimeout(9000); print(guest.url().split('#')[0]);
+print((await guest.locator('body').innerText()).slice(0,600)); 
+print(await guest.getByRole('dialog').allInnerTexts());
