@@ -1,13 +1,5 @@
-const ans = async (k,q) => { await t.ask(q); await page.waitForTimeout(2000); await t.snap(k); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(400); };
-// not yet answered
-let h = await t.holdBack('fills');
-await page.reload(); await page.waitForTimeout(5000);
-for (const [k,q] of [['w-last','my last trade'],['w-win','win rate'],['w-d30','how much did I make in the last 30 days'],['w-d7','how much did I make in the last 7 days'],['w-btc','what did I make on BTC today']]) await ans(k,q);
-await h.letGo();
-// failing
-h = await t.holdBack('fills', { fail: 503 });
-await page.reload(); await page.waitForTimeout(14000);
-for (const [k,q] of [['f-last','my last trade'],['f-d30','how much did I make in the last 30 days'],['f-d7','how much did I make in the last 7 days'],['f-btc','what did I make on BTC today']]) await ans(k,q);
-await t.snap('f-home');
-await h.letGo();
-return 'ok';
+await t.go('/money'); await page.waitForTimeout(3000);
+await t.snap('money-1');
+const main = await page.locator('body').innerText();
+const btns = (await page.getByRole('button').allInnerTexts()).filter(Boolean);
+return { main: main.slice(0,2500), btns };
