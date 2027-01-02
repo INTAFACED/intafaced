@@ -1,10 +1,4 @@
-const state = await o.page.context().storageState();
-const ctx = await o.browser.newContext({ storageState: state, viewport: { width: 390, height: 844 }, hasTouch: true, ignoreHTTPSErrors: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
-globalThis.m = await ctx.newPage();
-const cdp = await ctx.newCDPSession(m);
-await cdp.send('WebAuthn.enable');
-await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,hasPrf:true,isUserVerified:true,automaticPresenceSimulation:true}});
-globalThis.HERE = new URL(o.page.url()).origin;
-await m.goto(HERE + '/money'); await m.waitForTimeout(10000);
+await m.getByRole('button',{name:/^Protected money/}).first().click();
+await m.waitForTimeout(7000);
 await m.screenshot({ path: '/tmp/none.png' }).catch(()=>{});
-return (await m.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900);
+return [(await m.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900), (await kit.pressable(m)).slice(-700)];
