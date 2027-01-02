@@ -34,6 +34,11 @@ const LIST_AGAIN_MS = [60_000, 1_200_000] as const;
 /** From this share of the minute on it gets later, and at the other it is as late as it gets. */
 const ROOM = [0.3, 0.8] as const;
 
+/** External: funding is paid at the full hour. So long after it, it is in every answer. */
+const PAID_MS = 10_000;
+const HOUR_MS = 3_600_000;
+const hourOf = (ms: number): number => Math.floor(ms / HOUR_MS) * HOUR_MS;
+
 const LIGHT = new Set(['clearinghouseState', 'spotClearinghouseState']);
 const ORDERS = 'frontendOpenOrders';
 const STATE = 'clearinghouseState';
@@ -58,6 +63,8 @@ interface Known {
   /** What the answer says that only an event changes, so that two can be compared. */
   readonly figures: string;
   readonly coins: readonly string[];
+  /** The positions alone, or null where there are none. */
+  readonly held: string | null;
   readonly askedMs: number;
   /** When the first of the readings was asked for that all said the same, up to this one. */
   readonly sameSinceMs: number;
@@ -111,9 +118,12 @@ export class StandingAnswers {
     if (said === null) return void person.known.delete(at);
     const counts = before !== undefined && before.askedMs >= person.movedMs;
     const isSame = counts && before.figures === said.figures;
+    // Funding changes the cash and nothing else, so over a full hour another sum proves nothing, one way or the other.
+    const isPaid =
+      counts && !isSame && said.held !== null && before.held === said.held && hourOf(before.askedMs - PAID_MS) < hourOf(askedMs);
     person.known.set(at, { ...said, askedMs, sameSinceMs: isSame ? before.sameSinceMs : askedMs });
     for (const coin of said.coins) this.follow(coin);
-    if (counts && !isSame) person.movedMs = askedMs;
+    if (counts && !isSame && !isPaid) person.movedMs = askedMs;
   }
 
   /** Something happened to this account at this moment: what was asked for before it, or right after it, no longer stands. */
@@ -122,7 +132,10 @@ export class StandingAnswers {
     if (person !== undefined) person.movedMs = Math.max(person.movedMs, atMs + SETTLE_MS);
   }
 
-  /** Until when this kept answer is known to be true. Null where it has to be asked for again. */
+  /**
+   * Until when this kept answer is known to be true. Null where it has to be asked for again. What a position is worth moves with every price:
+   * of an account that holds something, only what it holds is true that long, and `reprice.ts` works out the rest.
+   */
   trueUntil(key: string, user: string, { isAsked = true }: { readonly isAsked?: boolean } = {}): number | null {
     const person = this.people.get(user);
     const answer = person?.answers.get(key);
@@ -134,8 +147,8 @@ export class StandingAnswers {
     for (const list of this.of.lists) {
       const [state, orders] = [person.known.get(`${STATE}:${list}`), person.known.get(`${ORDERS}:${list}`)];
       if (state === undefined || orders === undefined || Math.min(state.askedMs, orders.askedMs) < person.movedMs) return null;
-      // What a position is worth moves with every price.
-      if (answer.type === STATE && listOf(key) === list && state.coins.length > 0) return null;
+      // Somebody who holds something pays or gets funding at every full hour.
+      if (LIGHT.has(answer.type) && state.coins.length > 0 && answer.askedMs < hourOf(now) + PAID_MS) return null;
       const provenMs = state.sameSinceMs <= answer.askedMs ? Math.max(answer.askedMs, state.askedMs) : answer.askedMs;
       for (const coin of new Set([...state.coins, ...orders.coins])) {
         const { sinceMs } = this.follow(coin);
@@ -211,21 +224,22 @@ const listOf = (key: string): string => {
 };
 
 /** What one answer says that no price changes. Null: it can't be told. */
-function saidBy(type: string, text: string): Pick<Known, 'figures' | 'coins'> | null {
+function saidBy(type: string, text: string): Pick<Known, 'figures' | 'coins' | 'held'> | null {
   const said: unknown = JSON.parse(text);
   if (type === ORDERS) {
     if (!Array.isArray(said)) return null;
     const rows = said.filter(isObj);
     const coins = [...new Set(rows.flatMap(({ coin }) => (typeof coin === 'string' ? [coin] : [])))];
-    return { figures: JSON.stringify(rows.map(({ oid, sz }) => [oid, sz])), coins };
+    return { figures: JSON.stringify(rows.map(({ oid, sz }) => [oid, sz])), coins, held: null };
   }
   if (!isObj(said)) return null;
-  if (type !== STATE) return { figures: JSON.stringify(said.balances ?? null), coins: [] };
-  const held = arrayOf(said.assetPositions).map((one) => (isObj(one) && isObj(one.position) ? one.position : {}));
-  const coins = held.flatMap(({ coin }) => (typeof coin === 'string' ? [coin] : []));
+  if (type !== STATE) return { figures: JSON.stringify(said.balances ?? null), coins: [], held: null };
+  const open = arrayOf(said.assetPositions).map((one) => (isObj(one) && isObj(one.position) ? one.position : {}));
+  const coins = open.flatMap(({ coin }) => (typeof coin === 'string' ? [coin] : []));
   // What the account would hold in cash with everything closed at the mark: only trades, funding and money in or out change it.
   const cash = isObj(said.marginSummary) ? said.marginSummary.totalRawUsd : undefined;
-  if (coins.length !== held.length || typeof cash !== 'string') return null;
-  return { figures: JSON.stringify([held.map(({ coin, szi }) => [coin, szi]), cash]), coins };
+  if (coins.length !== open.length || typeof cash !== 'string') return null;
+  const held = JSON.stringify(open.map(({ coin, szi, leverage }) => [coin, szi, isObj(leverage) ? [leverage.type, leverage.value] : null]));
+  return { figures: `${held} ${cash}`, coins, held: open.length === 0 ? null : held };
 }
 const arrayOf = (value: Json | undefined): readonly Json[] => (Array.isArray(value) ? value : []);

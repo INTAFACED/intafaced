@@ -21,6 +21,7 @@ import { fastWithdrawalChains, FastWithdrawals } from './fast-withdrawal.js';
 import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket } from './market-stream.js';
 import { HL_TESTNET, type HlNetwork } from './network.js';
 import { HyperliquidNetworkRefusedError } from './signing.js';
+import { atMarks } from './reprice.js';
 import { StandingAnswers } from './standing.js';
 import { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
 
@@ -148,12 +149,6 @@ export interface VenueWeightMinute {
   readonly byType: Readonly<Record<string, { readonly requests: number; readonly weight: number; readonly accounts?: number }>>;
   readonly streamed?: Readonly<Record<string, number>>;
   readonly subscriptions?: number;
-}
-/** The same answer so much later: what it says of its own time moves along, and nothing else does. */
-function ofTime(text: string, laterMs: number): string {
-  const said = parseJson(text);
-  if (said === null || typeof said !== 'object' || Array.isArray(said) || typeof said.time !== 'number') return text;
-  return JSON.stringify({ ...said, time: said.time + laterMs });
 }
 const freshFor = (type: string) =>
   LIGHT_READS.has(type)
@@ -329,6 +324,7 @@ export abstract class HyperliquidCore {
   protected readonly marketStream: HyperliquidMarketStream | null;
   /** Which kept answers about an account are still true. Null where no live connection tells of every trade. */
   private readonly standing: StandingAnswers | null;
+  private marks: Map<string, string> | null = null;
   protected readonly perpDexs: readonly string[];
   protected readonly warn: (message: string) => void;
   private readonly kept = new Map<string, { text: string; atMs: number; askedMs: number; user: string | null; type: string }>();
@@ -556,7 +552,10 @@ export abstract class HyperliquidCore {
     const paidSince = type === 'predictedFundings' && kept && Math.floor(now / HOUR_MS) !== Math.floor(kept.atMs / HOUR_MS);
     if (!fresh && kept && !paidSince && now - kept.atMs < (withinMs ?? this.keepMs[type] ?? freshFor(type))) return kept.text;
     const trueMs = fresh || user === null || !kept ? null : (this.standing?.trueUntil(key, user) ?? null);
-    if (kept && trueMs !== null && now - trueMs < (withinMs ?? Number.POSITIVE_INFINITY)) return ofTime(kept.text, trueMs - kept.askedMs);
+    if (kept && trueMs !== null && now - trueMs < (withinMs ?? Number.POSITIVE_INFINITY)) {
+      const text = this.textAt(body, kept, trueMs);
+      if (text !== null) return text;
+    }
     let inFlight = fresh ? undefined : this.reading.get(key);
     if (carriesAnOrder(this.laneOf()) && inFlight?.waitsForRoom() === true) inFlight = undefined;
     if (!inFlight) {
@@ -630,6 +629,41 @@ export abstract class HyperliquidCore {
     this.readsEpoch.set(user, { ...epoch, orders: epoch.orders + 1 });
     for (const reads of [this.kept, this.reading])
       for (const [k, v] of reads) if (v.user === user && outdated.includes(v.type)) reads.delete(k);
+  }
+
+  /** A kept answer as it is at a later moment for which it is still true, or null where that can't be told. */
+  private textAt(body: Record<string, Json>, kept: { readonly text: string; readonly askedMs: number }, trueMs: number): string | null {
+    const said = parseJson(kept.text);
+    if (said === null || typeof said !== 'object' || Array.isArray(said)) return kept.text;
+    const time = typeof said.time === 'number' ? { time: said.time + trueMs - kept.askedMs } : {};
+    if (body.type !== 'clearinghouseState' || arr(said.assetPositions ?? [], 'assetPositions').length === 0)
+      return JSON.stringify({ ...said, ...time });
+    const { type: _type, ...of } = body;
+    const orders = this.kept.get(JSON.stringify({ type: 'frontendOpenOrders', ...of }));
+    const markets = this.marketsCache?.index.byCoin;
+    const marks = this.marksNow();
+    if (orders === undefined || markets === undefined) return null;
+    const now = atMarks(said, {
+      markOf: (coin) => marks.get(coin),
+      tiersOf: (coin) => markets.get(coin)?.marginTiers ?? null,
+      orders: arr(parseJson(orders.text), 'open orders').map((one) => obj(one, 'open order')),
+    });
+    return now && JSON.stringify({ ...now, ...time });
+  }
+
+  /** Every market's mark as the live connection says it, followed from the first time somebody needs one. */
+  private marksNow(): ReadonlyMap<string, string> {
+    if (this.marks === null) {
+      const marks = (this.marks = new Map<string, string>());
+      this.marketStream?.watchMarks({
+        onMarks: (pushed, isWhole) => {
+          if (isWhole) marks.clear();
+          for (const [coin, mark] of pushed) marks.set(coin, mark);
+        },
+        onRefusal: () => marks.clear(),
+      });
+    }
+    return this.marks;
   }
 
   private epochOf(user: string | null, type: string): number {
