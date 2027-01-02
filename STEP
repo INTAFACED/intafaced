@@ -1,0 +1,56 @@
+const a = await kit.another('laptop', 'older', { older: true });
+const p = a.page;
+const { chooseWay } = await import(process.cwd() + '/apps/customer/tests/real-app/next-hl-money.mjs');
+const lines = async (x) => (await x.page.locator('body').innerText()).replace(/\s+/g, ' ').match(/(Dollars to spend|In Spending|Set aside|Dollars in your wallet) ?\$[\d,.]+/g);
+const look = async (x, name) => {
+  await x.go('/');
+  await x.page.getByText(/Dollars to spend|In Spending/).first().waitFor({ timeout: 40000 }).catch(() => {});
+  await x.page.waitForTimeout(6000);
+  await x.page.getByText(/^(Dollars to spend|In Spending)$/).first().evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await x.page.waitForTimeout(500);
+  print(name, JSON.stringify(await lines(x)), await x.snap(name));
+};
+await a.go('/money');
+await chooseWay(p, 'Spending', 'Your wallet');
+const pane = p.getByRole('region', { name: 'Move, send, add', exact: true });
+await pane.getByRole('textbox', { name: /^Amount/ }).fill('894.490001');
+await pane.getByRole('button', { name: /^Review\b/, disabled: false }).click({ timeout: 30000 });
+const hold = p.getByRole('button', { name: /^Hold to/ }).first();
+await hold.waitFor({ timeout: 20000 });
+print('asks', (await hold.innerText()));
+const b = await hold.boundingBox();
+await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+await p.mouse.down(); await p.waitForTimeout(1500); await p.mouse.up();
+await p.getByText(/Arrived/).first().waitFor({ timeout: 60000 }).catch(() => print('no "Arrived" seen'));
+await look(a, 'home-no-reserve');
+
+
+const text = async () => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
+await a.go('/money');
+await p.getByRole('button', { name: /^Pay yourself/ }).or(p.getByRole('link', { name: /^Pay yourself/ })).first().click({ timeout: 20000 });
+const opens = p.getByText('Set aside a bill', { exact: true }).first();
+await opens.waitFor({ timeout: 30000 }).catch(async () => print('no bill button', (await text()).slice(0, 2500), await a.snap('payday')));
+await opens.click({ timeout: 5000 });
+const review = p.getByRole('button', { name: 'Review bill' });
+await review.waitFor({ timeout: 20000 });
+const day = new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10);
+const set = async (label, v) => { const f = p.getByLabel(label).first(); if (await f.count()) await f.fill(v); else print('no field', String(label)); };
+await set(/^Bill name/, 'Rent');
+if (await p.getByLabel(/^Recipient name/).count()) {
+  await set(/^Recipient name/, 'Test Apartment'); await set(/^Account or IBAN/, '0000000001'); await set(/^Bank code/, '000000000'); await set(/^Amount with currency/, 'USD 10.00');
+} else await set(/^Bill in dollars/, '10');
+await set(/^Due date/, day);
+await p.waitForTimeout(1000);
+print('form', (await p.locator('.pd-grid').allInnerTexts()).join(' | ').replace(/\s+/g, ' ').slice(0, 1200), await a.snap('bill-form'));
+await review.click({ timeout: 10000 });
+await p.waitForTimeout(3000);
+const h = p.getByRole('button', { name: /^Hold to set aside/ });
+if (await h.count()) {
+  await h.scrollIntoViewIfNeeded(); const q = await h.boundingBox();
+  await p.mouse.move(q.x + q.width / 2, q.y + q.height / 2); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up();
+} else await p.getByRole('button', { name: /^(Confirm|Set aside|Yes)/ }).last().click({ timeout: 10000 }).catch(async () => print('no yes', JSON.stringify(await p.getByRole('button').allInnerTexts())));
+await p.waitForTimeout(6000);
+print('after', (await p.locator('.pd-plan').allInnerTexts()).join(' | ').replace(/\s+/g, ' ').slice(0, 1500), await a.snap('bill-after'));
+await look(a, 'home-with-bill');
+const ph = await kit.sameAt('phone', a, a.who, { shotName: (x) => `older-phone-${x}.webp` });
+await look(ph, 'home-with-bill');
