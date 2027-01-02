@@ -28,20 +28,6 @@ export interface Then {
   /** How much more or less a move of every price would make, against today's line. */
   bend(move: number): number;
 }
-export class Would {
-  private at: Then | null = null;
-  private ears = new Set<() => void>();
-  read = (): Then | null => this.at;
-  watch = (f: () => void): (() => void) => {
-    this.ears.add(f);
-    return () => this.ears.delete(f);
-  };
-  say(next: Then | null): void {
-    if (next === this.at) return;
-    this.at = next;
-    for (const f of this.ears) f();
-  }
-}
 
 const less = (a: Dec, b: Dec): Dec => {
   const x = sub(a, b);

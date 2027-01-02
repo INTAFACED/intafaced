@@ -7,7 +7,8 @@ import { FROZEN } from '../../../base/stopped.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Dec, Refused, Time } from '../../../plug.ts';
 import type { LimitsPart, Paid, Ward } from '../../../plug/rooms/limits.ts';
-import { day, hour, useKeepsSpending, useKnown, usePlug } from '../../columns/kit.tsx';
+import { day, hour, useKnown, usePlug } from '../../columns/kit.tsx';
+import { useKeepsSpending } from '../../columns/pieces.tsx';
 import { cash } from '../../columns/figure.ts';
 import { brief, canUse, Chips, Letter, Sum, useOne } from '../family.tsx';
 

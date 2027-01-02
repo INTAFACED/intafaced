@@ -3,7 +3,8 @@ import { add, cmp, isZero, neg, sub } from '../../base/dec.ts';
 import { stopCap, stopNoun } from '../../base/stop-words.ts';
 import type { Dec, Market } from '../../plug.ts';
 import type { Deal, DealAsk, DealExit, DealOrder, DealStep } from '../../plug/deal.ts';
-import { booked, cut, digitsOf } from './cents.ts';
+import { cut } from './cents.ts';
+import { booked, digitsOf } from './cents-of.ts';
 import { day, hour, long, plain } from './kit.tsx';
 import { cash, many, priced } from './figure.ts';
 

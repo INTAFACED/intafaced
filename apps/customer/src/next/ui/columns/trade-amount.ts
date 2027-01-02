@@ -4,7 +4,8 @@ import { cmp, mul } from '../../base/dec.ts';
 import { partOf } from '../../base/part-of.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, MarketId, Side } from '../../plug.ts';
-import { good, hour, usePlug } from './kit.tsx';
+import { hour, usePlug } from './kit.tsx';
+import { good } from './pieces.tsx';
 
 export const REDUCTIONS = [
   ['Quarter', '0.25'],

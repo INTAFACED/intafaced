@@ -1,7 +1,5 @@
 import { flushSync } from 'react-dom';
 import { beside } from '../../base/windows';
-// A replay brings the desk directly, without the page change in Front.
-import '../../desk-way';
 import { ticketChoice, visibleTickets, type TicketChoice } from './ticket-target';
 import { MovingStop } from './parts/StopKeys';
 import type { RowHold } from './parts/RowExit';
@@ -10,7 +8,6 @@ import { recordOf, sharedAtStart, useCame } from './parts/shared-link';
 import { useMeant } from './asked';
 import { useSuggestion } from '../../base/command/use-suggestion.ts';
 import { Accounts, AccountGlance } from './parts/public-accounts';
-import { ActivityNotice } from './parts/ActivityNotice';
 import { useNoticeAccount } from '../columns/left';
 import { LateNews } from './LateNews';
 import { OneClick } from './one-click';
@@ -1440,12 +1437,27 @@ function WorkspaceApp({
     </Shell.Provider>
   );
 }
+// It draws nothing, so its files come behind the first picture. What rang meanwhile is said when they are here, and without a line they are asked for again.
+const ActivityNotice = later(async () => (await import('./parts/ActivityNotice')).ActivityNotice);
+const ASKED_AGAIN_MS = 20_000;
+function Activity() {
+  const [since] = useState(Date.now),
+    { is: Notice, failed } = ActivityNotice.useWay(true);
+  useEffect(() => {
+    if (!failed) return;
+    const asks = setInterval(ActivityNotice.near, ASKED_AGAIN_MS);
+    return () => clearInterval(asks);
+  }, [failed]);
+  // The way back to Home comes now too. A replay brings the desk directly, without the page change in Front.
+  useEffect(() => void import('../../desk-way').catch(() => undefined), []);
+  return Notice && <Notice since={since} />;
+}
 /** Each part of it hears by itself of what it shows. As one piece it isn't drawn again with everything around it, such as at each way here and back. */
 const WORK = (
   <>
     <DraftKeeper />
     <Pulse />
-    <ActivityNotice />
+    <Activity />
     <Top />
     <MovingStop>
       <TicketLink>

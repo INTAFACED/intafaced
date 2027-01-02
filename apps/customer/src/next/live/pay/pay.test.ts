@@ -25,7 +25,7 @@ import {
 import type { Overview as SavingsNow } from '@intafaced/savings-contract';
 import { fills, overviews as savingsNow } from '@intafaced/savings-contract/examples';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { meansOf } from '../../ui/pay/words';
+import { meansOf } from '../../ui/pay/more-words';
 import { pageSession } from '../../../features/session/page-session';
 import { createApiClient, type ApiResult } from '../../../shared/api';
 import type { SignResult } from '../../../features/protocol/plain';

@@ -26,7 +26,8 @@ import { BetweenYou } from './between.tsx';
 import { putAs } from './elsewhere.ts';
 import { MyCode } from './my-code.tsx';
 import { PayLine, PhoneAsks } from './lines.tsx';
-import { fullDay, meansOf, openSays } from './words.ts';
+import { fullDay } from './words.ts';
+import { meansOf, openSays } from './more-words.ts';
 import { GoOnPaying, PhoneCollect, PhonePaid, PhonePay, PhonePeople, PhoneSurePay } from './phone.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

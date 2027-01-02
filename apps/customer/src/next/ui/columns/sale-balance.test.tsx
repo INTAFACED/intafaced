@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { Holding, Known } from '../../plug.ts';
 import type { Gap } from '../../plug/money.ts';
-import { saleBalance } from './kit.tsx';
+import { saleBalance } from './pieces.tsx';
 
 const read = <T,>(value: T): Known<T> => ({ is: 'known', value, at: 0 });
 const sale = (holdings: Known<readonly Holding[]>, gaps: Known<readonly Gap[]> = read([])) => saleBalance(holdings, gaps, 'BTC').free;

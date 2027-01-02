@@ -4,7 +4,8 @@
  */
 import { someRead } from '../../base/known.ts';
 import { asksWatch, trails } from '../../base/command/newer-lines.ts';
-import { EVERY, listOf, short as briefly } from '../pay/words.ts';
+import { EVERY, short as briefly } from '../pay/words.ts';
+import { listOf } from '../pay/more-words.ts';
 import { add, cmp, isDec, mul, places, toPixel } from '../../base/dec.ts';
 import { dealAsked, type Way } from '../../base/command/deal-asked.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
@@ -37,22 +38,14 @@ import { madeInCents } from '../../base/total.ts';
 import type { Dec, Live, Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Activity } from '../../plug/money.ts';
-import {
-  isUnread,
-  payFrom,
-  placesOf,
-  sells as canSell,
-  sendable,
-  staysHome,
-  staysInWallet,
-  unreadHere,
-  walletHas,
-} from '../columns/can.ts';
+import { sells as canSell, sendable, walletHas } from '../columns/can.ts';
+import { isUnread, payFrom, placesOf, staysHome, staysInWallet, unreadHere } from '../columns/can-pay.ts';
 import { nameAt } from '../columns/called.tsx';
 import { marketsBy } from '../columns/kit.tsx';
 import { cash, many, whole } from '../columns/figure.ts';
 import { short } from '../columns/outcome.ts';
-import { SOME, leftOut, notKnownOf } from '../columns/state.tsx';
+import { SOME, leftOut } from '../columns/state.tsx';
+import { notKnownOf } from '../columns/state-move.tsx';
 import { walletSays } from '../from-wallet/words.ts';
 import { baseOf, futureOf, idOf, known, marketOf, whereOf, type Page } from '../columns/trail.ts';
 

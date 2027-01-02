@@ -2,7 +2,7 @@
 import type { JSX } from 'react';
 import { useSpeech } from '../../speech/speech.ts';
 import type { PayItem } from '../../plug/pay.ts';
-import { openSays } from './words.ts';
+import { openSays } from './more-words.ts';
 
 export function Before({ of }: { of: readonly PayItem[] }): JSX.Element {
   const speech = useSpeech();

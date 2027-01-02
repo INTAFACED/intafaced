@@ -41,7 +41,7 @@ import { overWhat, useGlassStand } from './way-back.ts';
 import type { FollowProps } from '../follow/index.tsx';
 import type { LabProps } from '../lab/index.tsx';
 import type { RoomsProps } from '../rooms/screen.ts';
-import { Would } from './would.ts';
+import { Would } from './would-here.ts';
 import { WouldIs } from './would-is.ts';
 import './glass.css';
 import './press.css';

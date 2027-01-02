@@ -5,7 +5,7 @@ import { timeWords } from '../columns/locale.ts';
 import { neg } from '../../base/dec.ts';
 import { isWithout } from '../../base/fired.ts';
 import { stopAction, stopNoun } from '../../base/stop-words.ts';
-import { booked } from '../columns/cents.ts';
+import { booked } from '../columns/cents-of.ts';
 import { day, Face, HouseIs, long, Sign, type Col } from '../columns/kit.tsx';
 import { cash, many, tone } from '../columns/figure.ts';
 import { AGAIN, lostOf, useAgain } from '../columns/again.ts';

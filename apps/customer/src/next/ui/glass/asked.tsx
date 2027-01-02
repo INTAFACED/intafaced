@@ -45,7 +45,7 @@ import { asksSpend, spendLive } from '../../base/can-spend.ts';
 import { asksWord, manual } from '../../base/manual.ts';
 import { asksSafe as namesSecurity } from '../../base/open-pages.ts';
 import '../../base/manual-mark.css';
-import { unreadHere } from '../columns/can.ts';
+import { unreadHere } from '../columns/can-pay.ts';
 import { SOME } from '../columns/state.tsx';
 import { Face, Moved, Price, marketsBy, plain, seenOf, usePlug, useSomeRead } from '../columns/kit.tsx';
 import { cash, many, pct, priced, tone } from '../columns/figure.ts';

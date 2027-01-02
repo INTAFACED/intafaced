@@ -2,7 +2,8 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import type { Dec } from '../../plug.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
-import { Would, type Then, type TradeThen } from './would.ts';
+import type { Then, TradeThen } from './would.ts';
+import { Would } from './would-here.ts';
 
 export const WouldIs = createContext(new Would());
 /** `of` gives a thing out of the maps, or a plain value, so that a row draws only when its own answer changes. */

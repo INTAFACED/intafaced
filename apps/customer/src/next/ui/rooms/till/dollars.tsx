@@ -9,7 +9,8 @@ import { useKnown, usePlug } from '../../columns/kit.tsx';
 import { cash } from '../../columns/figure.ts';
 import { SpeechSwitch } from '../../../speech/switch.tsx';
 import { usePay } from '../../pay/here.ts';
-import { dayOf, nothingMoved, stateOf, withOf } from '../../pay/words.ts';
+import { stateOf, withOf } from '../../pay/words.ts';
+import { dayOf, nothingMoved } from '../../pay/more-words.ts';
 import { canUse, Sum } from '../family.tsx';
 
 /** Until somebody says that the money is real, it isn't. */

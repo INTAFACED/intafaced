@@ -9,7 +9,7 @@ import { useCovered } from '../../../base/veil.ts';
 import type { Dec } from '../../../plug.ts';
 import type { MoneyReviewed } from '../../../plug/money.ts';
 import type { DueBill, PaydayPlan } from '../../../plug/payday.ts';
-import { booked } from '../../columns/cents.ts';
+import { booked } from '../../columns/cents-of.ts';
 import { useKnown, usePlug } from '../../columns/kit.tsx';
 import { cash } from '../../columns/figure.ts';
 import { dayOf, readyOf } from './first.ts';

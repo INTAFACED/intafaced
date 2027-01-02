@@ -1,10 +1,12 @@
 /** Money that comes in: the address to send to, in groups of four so that it can be compared, what is lost if it is used wrongly, and what came before. */
 import { useState, type JSX } from 'react';
 import { gets } from '../columns/cents.ts';
-import { Fact, Go, Head, Left, Part, Row, Sign, Words, useKnown, usePlug, when, useSomeRead } from '../columns/kit.tsx';
+import { Left, Sign, useKnown, usePlug, when, useSomeRead } from '../columns/kit.tsx';
+import { Fact, Go, Head, Part, Row, Words } from '../columns/pieces.tsx';
 import type { Event, Plug } from '../../plug.ts';
 import { NO_WAY_IN } from '../columns/money.tsx';
-import { Why, useNoMoves } from '../columns/state.tsx';
+import { Why } from '../columns/state.tsx';
+import { useNoMoves } from '../columns/state-move.tsx';
 import { outcomeOf, whenEnded } from '../columns/outcome.ts';
 import { known } from '../columns/trail.ts';
 import { BEGIN, useBegin } from '../you/begin-way.ts';

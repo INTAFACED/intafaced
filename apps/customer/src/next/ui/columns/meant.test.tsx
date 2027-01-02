@@ -4,7 +4,8 @@ import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { Press } from '../glass/stage-parts.tsx';
-import { Go, type Step } from './kit.tsx';
+import type { Step } from './kit.tsx';
+import { Go } from './pieces.tsx';
 import { SEEN, useMeant } from './meant.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

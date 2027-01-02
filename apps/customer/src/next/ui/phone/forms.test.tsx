@@ -22,7 +22,8 @@ import type {
 import type { Alert, Alerts, Asset, Done, Swap } from '../../plug/markets.ts';
 import type { Gap, Money, MoneyPreview, MoneyReviewed, Move, Place, Way } from '../../plug/money.ts';
 import { add, cmp, sub } from '../../base/dec.ts';
-import { HouseIs, useStepOf, type House } from '../columns/kit.tsx';
+import { HouseIs, type House } from '../columns/kit.tsx';
+import { useStepOf } from '../columns/pieces.tsx';
 import { SEEN } from '../columns/meant.ts';
 import { Opens } from './opens.ts';
 import { AlertForm, Amount, End, GoBar, MarginForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';

@@ -35,7 +35,8 @@ import {
   useAllLeaves,
   useByName,
 } from '../columns/leaves.ts';
-import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
+import { Unread, Why, useGap, useUnread } from '../columns/state.tsx';
+import { useNoMoves } from '../columns/state-move.tsx';
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
 import { ShutWallet, useShut } from '../columns/shut.tsx';
 import { SIMULATED, useSimulated } from '../columns/simulated.tsx';

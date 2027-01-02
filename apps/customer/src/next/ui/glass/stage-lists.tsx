@@ -18,7 +18,8 @@ import { pressedEnter } from '../columns/meant.ts';
 import { buysWith } from '../../base/free-in.ts';
 import { BecauseOf } from '../columns/because.tsx';
 import { heldShort, notSaid, useByName, usePlaces, useLeaves } from '../columns/leaves.ts';
-import { booked, gets, listed } from '../columns/cents.ts';
+import { gets } from '../columns/cents.ts';
+import { booked, listed } from '../columns/cents-of.ts';
 import { Brings, Made, sharesOf, shareText, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
 import {
   Away,
@@ -46,7 +47,8 @@ import {
 import { cash, many, pct, priced, tone } from '../columns/figure.ts';
 import { baseOf, coinOf, known, placePage, type Page } from '../columns/trail.ts';
 import { brought, onlyPaid } from '../columns/trade-line.ts';
-import { Did, SOME, useHad, useUnread, Why as Said } from '../columns/state.tsx';
+import { SOME, useHad, useUnread, Why as Said } from '../columns/state.tsx';
+import { Did } from '../columns/state-move.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { Copy, NAME, SIGN } from './money-form.tsx';
 import { Lens } from './parts.tsx';

@@ -6,7 +6,7 @@ import type { Move, MoneyDraft, MoneyPreview, MoneyReviewed } from '../../plug/m
 import type { Dec } from '../../plug.ts';
 import { ENGLISH, useSpeech, type Plain, type Speech } from '../../speech/speech.ts';
 import { dueWords, feeAhead, hasLeft, moveAmounts, outcomeOf, sumIn } from '../columns/outcome.ts';
-import { dayOf } from './words.ts';
+import { dayOf } from './more-words.ts';
 
 const PLACES: Partial<Record<string, string>> = { spending: 'Spending', trading: 'trading' },
   isOwn = (from: string, to: string, asset: string): boolean => asset === 'USDC' && to === 'wallet' && from in PLACES;

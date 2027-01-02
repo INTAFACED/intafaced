@@ -1,7 +1,7 @@
 /** What a sentence would do, in a few figures: the strip on the Mac and the panel on the phone say the same. */
 import { someRead } from '../../base/known.ts';
 import { Affords } from '../columns/afford.tsx';
-import { isUnread } from '../columns/can.ts';
+import { isUnread } from '../columns/can-pay.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { add, cmp, neg, round, sign, sub } from '../../base/dec.ts';
@@ -13,8 +13,10 @@ import { useAge } from '../../base/prices.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
-import { costs, gets, makes } from '../columns/cents.ts';
-import { marketsBy, plain, useDraftMarket, useMarket, usePlug } from '../columns/kit.tsx';
+import { gets, makes } from '../columns/cents.ts';
+import { costs } from '../columns/cents-of.ts';
+import { marketsBy, plain, useMarket, usePlug } from '../columns/kit.tsx';
+import { useDraftMarket } from '../columns/pieces.tsx';
 import { cash, many, priced, tone } from '../columns/figure.ts';
 import { arrives } from '../columns/sure.tsx';
 import { feeAhead } from '../columns/outcome.ts';

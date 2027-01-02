@@ -1,6 +1,7 @@
 /** The way from a form to its review. */
 import { useEffect, useRef, type JSX } from 'react';
-import { Go, useCol, useOpen, type Step } from './kit.tsx';
+import { useOpen, type Step } from './kit.tsx';
+import { Go, useCol } from './pieces.tsx';
 import type { Page } from './trail.ts';
 
 /**

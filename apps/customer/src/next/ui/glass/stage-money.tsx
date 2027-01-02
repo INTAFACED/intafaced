@@ -3,7 +3,7 @@ import { useContext, useMemo, useRef, type JSX } from 'react';
 import { ColIs, HouseIs, type Col } from '../columns/kit.tsx';
 import { useOn } from '../columns/kept.ts';
 import { nowhere } from '../columns/later.tsx';
-import { useMove } from '../columns/state.tsx';
+import { useMove } from '../columns/state-move.tsx';
 import { paysOf, type Page } from '../columns/trail.ts';
 import { GlassCollect, GlassPaid, GlassSurePay } from '../pay/glass.tsx';
 import { Form, MoveCard, Review, Waits, useCameFor, useTill } from './money-form.tsx';

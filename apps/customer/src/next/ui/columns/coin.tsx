@@ -27,18 +27,13 @@ import type { Asset } from '../../plug/markets.ts';
 import type { Mark } from './chart.tsx';
 import {
   Away,
-  Fact,
   Face,
   Left,
   Moved,
-  Part,
   Price,
-  Row,
   Sign,
-  Words,
   day,
   everyTrade,
-  useCol,
   useKnown,
   useMarket,
   usePlug,
@@ -46,12 +41,14 @@ import {
   when,
   useSomeRead,
 } from './kit.tsx';
+import { Fact, Part, Row, Words, useCol } from './pieces.tsx';
 import { cash, many, pct, priced, tone, rough } from './figure.ts';
 import { known, placePage } from './trail.ts';
 import { useKept } from './kept.ts';
 import { useNearest } from './nearest.ts';
 import { useIdeasAt } from './ideas-at.ts';
-import { SOME, Why, notKnownOf, useCoinUnread } from './state.tsx';
+import { SOME, Why } from './state.tsx';
+import { notKnownOf, useCoinUnread } from './state-move.tsx';
 
 const SPANS = [
   ['1D', 'Day'],

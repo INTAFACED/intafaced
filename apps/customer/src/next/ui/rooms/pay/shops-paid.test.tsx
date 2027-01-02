@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { BankOrder } from '../../../plug/rooms/bank.ts';
 import type { AbroadPaid } from '../../../plug/rooms/pay.ts';
-import { dayOf } from '../../pay/words.ts';
+import { dayOf } from '../../pay/more-words.ts';
 import { shopsPaid } from './shops-paid.ts';
 
 const spend = (id: string, some: Partial<AbroadPaid>): AbroadPaid & { id: string } => ({

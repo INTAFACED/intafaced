@@ -8,7 +8,8 @@ import { cmp, isZero } from '../../base/dec.ts';
 import { A_LINK, YOUR_LINK } from '../../base/pay-link-names.ts';
 import type { Dec } from '../../plug.ts';
 import type { End, Move, MoneyPreview, Way } from '../../plug/money.ts';
-import { arrived, costs, exact } from './cents.ts';
+import { arrived, exact } from './cents.ts';
+import { costs } from './cents-of.ts';
 import { day, hour, plain, when } from './kit.tsx';
 import { many } from './figure.ts';
 

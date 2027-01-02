@@ -74,8 +74,10 @@ import type { AtDoor, DoorPart, In } from './ui/door';
 type Product = Exclude<NextPage, 'door'>;
 const LOADS = {
   desk: async () => {
-    const [desk] = await Promise.all([import('./ui/desk'), import('./desk-way')]);
-    return desk;
+    const desk = import('./ui/desk');
+    // From Home it opens through a picture of its own. Whoever opens the desk directly doesn't wait for that.
+    if (standing?.is === 'home') await import('./desk-way').catch(() => undefined);
+    return await desk;
   },
   home: () => import('./ui/glass'),
   // Whoever comes from the film arrives on a sheet of the phone, so its files come along.

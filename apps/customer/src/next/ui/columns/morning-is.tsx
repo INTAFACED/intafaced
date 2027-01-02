@@ -1,7 +1,8 @@
 import { useMemo, type JSX } from 'react';
 import { Mine, shelfOf } from '../../base/command/mine.ts';
 import type { Seen } from '../../base/command/rows.ts';
-import { Head, Sign, useOpen, usePlug } from './kit.tsx';
+import { Sign, useOpen, usePlug } from './kit.tsx';
+import { Head } from './pieces.tsx';
 import { MorningPage } from './morning.tsx';
 
 /** A whole morning on one page, in a column of Home and in a sheet of the phone. The charts stay with the desk. */

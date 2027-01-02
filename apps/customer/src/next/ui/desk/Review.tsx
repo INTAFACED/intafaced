@@ -97,7 +97,7 @@ import { asMeant, stopPrice, valid } from './parts/plan';
 import { goodUntil } from '../../base/good-until.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
 import { openReview } from '../../base/warm-review.ts';
-import { booked } from '../columns/cents.ts';
+import { booked } from '../columns/cents-of.ts';
 import { marginDone } from '../columns/margin.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { triesAgain } from '../columns/ask-review.ts';

@@ -21,7 +21,8 @@ import { NOT_YET, someRead } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Draft, MarketId, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
-import { costs, makes } from '../columns/cents.ts';
+import { makes } from '../columns/cents.ts';
+import { costs } from '../columns/cents-of.ts';
 import {
   costOf,
   Face,
@@ -31,15 +32,14 @@ import {
   Price,
   Sign,
   plain,
-  useAsset,
   useKnown,
-  useDraftMarket,
   useMarket,
   usePlug,
   waitingOrder,
   when,
   useSomeRead,
 } from '../columns/kit.tsx';
+import { useAsset, useDraftMarket } from '../columns/pieces.tsx';
 import { cash, many, pct, priced, tone, whole } from '../columns/figure.ts';
 import { sentTo } from '../columns/called.tsx';
 import {
@@ -58,8 +58,9 @@ import {
 } from '../columns/trail.ts';
 import { idea } from '../first/entry.ts';
 import { question, usePriceCommand } from '../first/scenario.tsx';
-import { unreadHere } from '../columns/can.ts';
-import { SOME, useOfDays } from '../columns/state.tsx';
+import { unreadHere } from '../columns/can-pay.ts';
+import { SOME } from '../columns/state.tsx';
+import { useOfDays } from '../columns/state-move.tsx';
 import { TRADING_ASK, tellsTrading } from '../columns/asks-trading.tsx';
 import { Drawn, ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from './asked.tsx';
 import { useAskedMove } from './if-asked.ts';

@@ -35,7 +35,7 @@ import { dollars } from '../../../base/dollars';
 import { dayDate } from '../../../base/shared';
 import { riskedFor, tradeResults, type Closed } from '../../../base/trade-results';
 import { noteOf } from '../../../base/use-note';
-import { NOT_PUBLISHED, booked, listed } from '../../columns/cents.ts';
+import { NOT_PUBLISHED, booked, listed } from '../../columns/cents-of.ts';
 import { PENDING } from '../../columns/pending.ts';
 import { keep } from '../../columns/paper.tsx';
 import { Note, PayMyself, usePlayed, Picture, Why } from '../after';

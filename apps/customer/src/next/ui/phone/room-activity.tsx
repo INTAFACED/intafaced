@@ -13,7 +13,7 @@ import { noteOf, useNoted } from '../../base/use-note.ts';
 import type { Trade } from '../../plug.ts';
 import type { ActivityAsk, Day, Line as Told } from '../../plug/money.ts';
 import { AsksTrading, useAsksTrading } from '../columns/asks-trading.tsx';
-import { booked, feeNotice, knownSubtotal, madeIn, missingFees, pendingIn, pendingNotice } from '../columns/cents.ts';
+import { booked, feeNotice, knownSubtotal, madeIn, missingFees, pendingIn, pendingNotice } from '../columns/cents-of.ts';
 import { PENDING } from '../columns/pending.ts';
 import { paidOn, rowsOf } from '../columns/happened.ts';
 import { Made, swapped } from '../columns/home.tsx';
@@ -21,7 +21,8 @@ import { Face, Sign, day, hour, plain, useKnown, usePlug } from '../columns/kit.
 import { cash, inCoin, many, tone } from '../columns/figure.ts';
 import { SaveList } from '../columns/paper.tsx';
 import { Rest, sinceWhen } from '../columns/rest.tsx';
-import { Did, Why, summed, useGap } from '../columns/state.tsx';
+import { Why, useGap } from '../columns/state.tsx';
+import { Did, summed } from '../columns/state-move.tsx';
 import { briefTrade, WHOLE_TRADE, lastOf, madeBy, onlyFee, partOf, tellsWhole } from '../columns/trade-line.ts';
 import { baseOf } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';

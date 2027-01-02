@@ -36,7 +36,7 @@ import { EndsReplay } from '../replay/ends.ts';
 import { useStageKeys } from '../glass/stage-keys.ts';
 import { useTuner } from '../glass/tuner-state.ts';
 import { dealOfPage, pressedIn } from '../columns/landed.ts';
-import { Would } from '../glass/would.ts';
+import { Would } from '../glass/would-here.ts';
 import { WouldIs } from '../glass/would-is.ts';
 import { useCompared } from './compared.ts';
 import { Dock } from './dock.tsx';

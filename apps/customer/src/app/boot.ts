@@ -427,8 +427,10 @@ function partsOf(id: string, ctx: Rolldown.ChunkingContext): Parts | null {
   return { page: reach(page), door: reach(door), start: reach(app), pages, more };
 }
 
-/** More than the parts that the app fetches later. */
-const RANKS = 21;
+/** More than the parts that one module is shared by. */
+const SETS = 21;
+/** For one page that begins with a module, for two, three and four, and above them the files of the start. */
+const RANKS = 4 * SETS + 4;
 
 /**
  * One file for what says that another one didn't come, one for the door that asks who this is, and one for what every page of the app starts with. The
@@ -456,9 +458,10 @@ export function appChunks(): Rolldown.CodeSplittingGroup[] {
       if (one.owners && [...one.owners].every((p) => eagerSet.has(p))) continue;
       by.add(one.name);
     }
-    return { name: `page-${[...by].sort().join('-')}`, rank: Math.min(by.size, RANKS - 5) };
+    return { name: `page-${[...by].sort().join('-')}`, rank: (eager.length - 1) * SETS + Math.min(by.size, SETS - 1) };
   };
-  // A group takes along what its modules import. Whatever more parts lean on is therefore taken first, into its own file.
+  // A group takes along what its modules import. Whatever more pages begin with, and then more parts lean on, is therefore taken first, into its own file.
+  // By the parts alone two sets were as long, and the desk began with all of Home's kit for the sake of three small files it shares with it.
   return Array.from({ length: RANKS }, (_, rank) => ({
     name: (id, ctx) => {
       const file = fileOf(id, ctx);

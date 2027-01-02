@@ -1198,7 +1198,8 @@ async function screens(plug: Plug) {
   // The desk by its own door first, as in the app: some of its parts load each other, and side by side one was now and then drawn before it was there.
   await import('./ui/desk');
   const [
-    { ColIs, HouseIs, useAsset },
+    { ColIs, HouseIs },
+    { useAsset },
     { Stage },
     { PageOf },
     { Times },
@@ -1221,6 +1222,7 @@ async function screens(plug: Plug) {
     { Story },
   ] = await Promise.all([
     import('./ui/columns/kit'),
+    import('./ui/columns/pieces'),
     import('./ui/glass/stage'),
     import('./ui/columns/pages'),
     import('./ui/columns/times'),
@@ -1418,7 +1420,7 @@ async function screens(plug: Plug) {
   ];
   const [{ WouldIs }, { Would }, forms, pro, last, { ReadSum }, take2, { EndsFoot, DraftSum, MoneySum, WhatSum }] = await Promise.all([
     import('./ui/glass/would-is'),
-    import('./ui/glass/would'),
+    import('./ui/glass/would-here'),
     import('./ui/phone/forms'),
     import('./ui/phone/pro'),
     import('./ui/desk/parts/LastVisit'),

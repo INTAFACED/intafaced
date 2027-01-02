@@ -30,32 +30,13 @@ import type { Dec, Draft, Market, MarketId, Outcome, Plug, Preview, Refused, Rev
 import type { SaleOutcome } from '../../plug/money.ts';
 import { filteredAnswers } from '../../base/known.ts';
 import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
-import {
-  Face,
-  Fact,
-  Go,
-  Head,
-  Part,
-  Row,
-  Sign,
-  Words,
-  plain,
-  useCol,
-  useDoor,
-  useKnown,
-  useDraftMarket,
-  useMarket,
-  useOpen,
-  usePlug,
-  waitsAt,
-  useStep,
-  type Step,
-  useSomeRead,
-} from './kit.tsx';
+import { Face, Sign, plain, useKnown, useMarket, useOpen, usePlug, waitsAt, type Step, useSomeRead } from './kit.tsx';
+import { Fact, Go, Head, Part, Row, Words, useCol, useDoor, useDraftMarket, useStep } from './pieces.tsx';
 import { cash, many, pct, priced, tone } from './figure.ts';
 import { useLeftOpen } from './all-ends.tsx';
 import { dealAfter, tellPressed, trades } from './landed.ts';
-import { costs, gets, makes, afterwards } from './cents.ts';
+import { gets, makes } from './cents.ts';
+import { costs, afterwards } from './cents-of.ts';
 import { Others, Soonest, Stops } from './below.tsx';
 import { MadeOf } from './home.tsx';
 import { marginDone, marginRows } from './margin.ts';

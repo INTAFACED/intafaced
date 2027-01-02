@@ -7,36 +7,27 @@ import { byForce } from '../../base/activity-amounts.ts';
 import { isZero, mul, toStep } from '../../base/dec.ts';
 import { stopEntry } from '../../base/distance.ts';
 import { stopNoun } from '../../base/stop-words.ts';
-import { Why, Did } from './state.tsx';
+import { Why } from './state.tsx';
+import { Did } from './state-move.tsx';
 import { useState, type JSX } from 'react';
 import type { Draft } from '../../plug.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
 import { AGAIN, useAgain } from './again.ts';
 import { aloneBut, staysWords, useAlone } from './alone.ts';
 import { stopToSet } from './one-line.ts';
-import { NOT_PUBLISHED, booked, listed } from './cents.ts';
+import { NOT_PUBLISHED, booked, listed } from './cents-of.ts';
 import { PENDING } from './pending.ts';
 import {
   Away as Far,
-  Chips,
-  Fact,
   Face,
-  Field,
-  Head,
   MovedIn,
-  Part,
   Price,
-  Row,
   Sign,
-  Tabs,
-  Words,
   day,
   everyTrade,
-  good,
   hour,
   long,
   plain,
-  useCol,
   useKnown,
   useMarket,
   useOpen,
@@ -44,6 +35,7 @@ import {
   when,
   useSomeRead,
 } from './kit.tsx';
+import { Chips, Fact, Field, Head, Part, Row, Tabs, Words, good, useCol } from './pieces.tsx';
 import { cash, inCoin, many, priced, tone } from './figure.ts';
 import { WhatFor } from '../glass/what-for.tsx';
 import { ToReview } from './act.tsx';

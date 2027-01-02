@@ -13,7 +13,8 @@ import type { Asset } from '../../plug/markets.ts';
 import type { SharedTrade, TakeHow } from '../../plug/shared.ts';
 import { coverage } from '../desk/protection.ts';
 import { NONE } from './arrives.ts';
-import { good, stepOf, useAsset, useKnown, useMarket, usePlug, useStep, type Step, useSomeRead } from './kit.tsx';
+import { useKnown, useMarket, usePlug, type Step, useSomeRead } from './kit.tsx';
+import { good, stepOf, useAsset, useStep } from './pieces.tsx';
 import { idOf, known, type Page } from './trail.ts';
 
 /** The link this page was opened with, until it is over. */

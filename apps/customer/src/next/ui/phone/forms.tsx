@@ -66,32 +66,12 @@ import type { MoneyDraft, MoneyPreview, SaleAsk, Where } from '../../plug/money.
 import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Mark } from '../columns/chart.tsx';
 import { buysWith } from '../../base/free-in.ts';
-import { outToAddress, placesOf, sendUnread, shutOut, youCanUse } from '../columns/can.ts';
+import { outToAddress, placesOf, sendUnread, shutOut, youCanUse } from '../columns/can-pay.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useTrouble } from '../columns/trouble.ts';
 import { useMarks } from '../columns/coin.tsx';
-import {
-  Away,
-  Face,
-  MovedIn,
-  Price,
-  Sign,
-  plain,
-  stepOf,
-  useDoor,
-  useStepOf,
-  typedNumber,
-  useAsset,
-  useHeld,
-  useKnown,
-  useMarket,
-  usePlug,
-  useSaleBalance,
-  useStep,
-  type Step,
-  useFreeIn,
-  useSomeRead,
-} from '../columns/kit.tsx';
+import { Away, Face, MovedIn, Price, Sign, plain, useKnown, useMarket, usePlug, type Step, useSomeRead } from '../columns/kit.tsx';
+import { stepOf, useDoor, useStepOf, typedNumber, useAsset, useHeld, useSaleBalance, useStep, useFreeIn } from '../columns/pieces.tsx';
 import { cash, many, pct, priced, tone } from '../columns/figure.ts';
 import { Called, nameAt } from '../columns/called.tsx';
 import { plainly, useWhole } from '../columns/number.ts';
@@ -116,7 +96,8 @@ import { Fresh } from '../columns/fresh.tsx';
 import { useKept } from '../columns/kept.ts';
 import { withoutOne } from '../columns/no-stop.ts';
 import { useMeant } from '../columns/meant.ts';
-import { Why, useNoneInTrading } from '../columns/state.tsx';
+import { Why } from '../columns/state.tsx';
+import { useNoneInTrading } from '../columns/state-move.tsx';
 
 const NO_BILLS_FEED: Live<readonly Bill[]> = still<readonly Bill[]>({ is: 'known', value: [], at: 0 });
 const NO_SAFE_SETTING_FEED: Live<SafeMoneySetting> = still<SafeMoneySetting>({

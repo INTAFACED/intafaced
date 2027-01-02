@@ -51,7 +51,7 @@ import { LastOrders, LastPositions } from './ui/desk/parts/LastVisit.tsx';
 import { Flow } from './ui/desk/parts/Book.tsx';
 import { Lists } from './ui/desk/parts/Lists.tsx';
 import Desktop from './ui/desk/index.tsx';
-import { Head } from './ui/columns/kit.tsx';
+import { Head } from './ui/columns/pieces.tsx';
 import { parts } from './ui/desk/parts/index.ts';
 import { Guard } from './ui/columns/guard.tsx';
 import { Waits } from './ui/columns/later.tsx';

@@ -35,34 +35,27 @@ import { standingFields, useTargets } from '../../base/use-targets.ts';
 import { MoreTargets, TargetList } from '../columns/target-list.tsx';
 import { OrderNote } from '../columns/note.tsx';
 import { buysWith } from '../../base/free-in.ts';
-import { sells, youCanUse } from '../columns/can.ts';
+import { sells } from '../columns/can.ts';
+import { youCanUse } from '../columns/can-pay.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useTrouble } from '../columns/trouble.ts';
 import { useMarks } from '../columns/coin.tsx';
+import { Away, Face, day, hour, marketsBy, plain, useKnown, useMarket, usePlug, when } from '../columns/kit.tsx';
 import {
-  Away,
-  Face,
   amountSaid,
-  day,
   good,
-  hour,
-  marketsBy,
-  plain,
   stepOf,
   useDoor,
   useStepOf,
   typedNumber,
   useAsset,
   useHeld,
-  useKnown,
-  useMarket,
-  usePlug,
   useSaleBalance,
-  when,
   useFreeIn,
-} from '../columns/kit.tsx';
+} from '../columns/pieces.tsx';
 import { cash, many, pct, priced, tone } from '../columns/figure.ts';
-import { costs, gets, makes } from '../columns/cents.ts';
+import { gets, makes } from '../columns/cents.ts';
+import { costs } from '../columns/cents-of.ts';
 import { plainly } from '../columns/number.ts';
 import { useMarginForm, type End as Ending, type Way } from '../columns/margin.ts';
 import { baseOf, known } from '../columns/trail.ts';
@@ -75,7 +68,8 @@ import { Ends, OrderSlip, Review, ReviewSale } from './stage-sure.tsx';
 import { useRecord } from '../columns/made.ts';
 import { Fresh, Now } from '../columns/fresh.tsx';
 import { useKept, useOn } from '../columns/kept.ts';
-import { Why, useNoneInTrading } from '../columns/state.tsx';
+import { Why } from '../columns/state.tsx';
+import { useNoneInTrading } from '../columns/state-move.tsx';
 
 const NO_QUOTE: Live<Quote> = { read: () => ({ is: 'loading' }), watch: () => () => {} },
   NO_BOOK: Live<Book> = { read: () => ({ is: 'loading' }), watch: () => () => {} };

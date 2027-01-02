@@ -6,10 +6,11 @@ import { isZero, neg, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId, Position, Side, Step, Trade } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
 import { AGAIN, useAgain } from '../columns/again.ts';
-import { NOT_PUBLISHED, booked, listed } from '../columns/cents.ts';
+import { NOT_PUBLISHED, booked, listed } from '../columns/cents-of.ts';
 import { PENDING } from '../columns/pending.ts';
 import { paidOn } from '../columns/happened.ts';
-import { Did, summed, useMove, Why } from '../columns/state.tsx';
+import { Why } from '../columns/state.tsx';
+import { Did, summed, useMove } from '../columns/state-move.tsx';
 import {
   Face,
   Sign,

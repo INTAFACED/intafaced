@@ -12,19 +12,18 @@ import {
   answerOf,
   at as nameOf,
   capital,
-  dayOf,
   EVERY,
   fullDay,
   hasPaid,
   isOpen,
   moneyOf,
   needsMe,
-  nothingMoved,
   saysOf,
   short,
   sum,
   withOf,
 } from '../../pay/words.ts';
+import { dayOf, nothingMoved } from '../../pay/more-words.ts';
 import { Letter } from '../family.tsx';
 import { isShop, together, type ShopsPaid } from './shops-paid.ts';
 
