@@ -1,4 +1,4 @@
-me.page.setDefaultTimeout(8000);
-await tap(b(/^Allow trading/)); await say('08-allowed', 1500);
-const h = b(/^Hold to/); print('HOLD', await h.innerText());
-await h.click({delay:1300}); await kit.wait(2000); await say('09-bought',2500);
+globalThis.say = async (name, n=1600) => { await kit.wait(700); await me.settle(); await me.snap(name); const d = me.page.getByRole('dialog').filter({visible:true}).last(); print('##', name, at(), me.page.url().replace(kit.PUBLIC,'')); print((await kit.squash((await d.count())? d : me.page.locator('body'))).slice(0,n)); print('PRESS', (await kit.pressable(me.page)).slice(0,900)); };
+globalThis.b = (name, exact=false) => me.page.getByRole('button',{name,exact}).filter({visible:true}).last();
+globalThis.tap = async (l) => me.size==='phone' ? l.tap() : l.click();
+await say('10-after', 3500);
