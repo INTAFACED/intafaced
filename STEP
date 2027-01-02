@@ -1,5 +1,10 @@
-await me.page.mouse.click(195, 802);
-await me.page.waitForTimeout(1200);
-await me.snap('17');
-const s = me.page.locator('select').first();
-return [await me.page.locator('select').count(), (await s.locator('option').allTextContents().catch(()=>[])).filter(x=>/sp|es/i.test(x)).slice(0,20)];
+await me.page.locator('select').nth(0).selectOption({ label: 'Spain' });
+await me.page.waitForTimeout(300);
+await me.snap('18a');
+await me.page.locator('select').nth(1).selectOption({ label: 'Spain' });
+await me.page.mouse.click(276, 605);
+await me.page.mouse.click(150, 661);
+await me.page.keyboard.type(me.who.password);
+await me.page.waitForTimeout(500);
+await me.snap('18');
+return 'ok';
