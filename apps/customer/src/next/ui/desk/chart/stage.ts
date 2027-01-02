@@ -2717,7 +2717,7 @@ export class Stage implements Drawn {
       return;
     }
     if (this.tool && p.x < this.X && p.y < this.bottom + 8) {
-      this.dot(p, this.aimed(e, p, this.before));
+      this.dot(p, this.aimed(e, p, this.before), true);
       this.hold = { ...plain, what: 'draw' };
       return;
     }
@@ -2871,6 +2871,8 @@ export class Stage implements Drawn {
     } else if (h.what === 'draw') {
       // Pulled in one go, or set point by point: both work. A line by hand ends where the hand lets go.
       if (this.brushes && !h.moved) this.making = null;
+      if (this.wordless) this.ears.write(this.wordless);
+      this.wordless = null;
       if (this.tool && h.moved && this.making && this.making.at.length >= 2) this.finish(this.aimed(e, p, this.before));
     } else if (h.what === 'pan') {
       if (h.moved) {
@@ -2903,6 +2905,7 @@ export class Stage implements Drawn {
   cancel = (): boolean => {
     const busy = !!(this.drag?.moved || this.pencil || this.making || this.tool || this.choosing);
     this.choosing?.(null);
+    this.wordless = null;
     this.money.cancel();
     this.pencil = null;
     if (this.making || this.tool) this.ears.tool(null);
@@ -3070,7 +3073,9 @@ export class Stage implements Drawn {
   protected grown(d: Drawing, to: Spot): Drawing {
     return { ...d, at: [...(toolFor(d).hand ? d.at : d.at.slice(0, -1)), to] };
   }
-  protected dot(p: { x: number; y: number }, at = this.hit(p.x, p.y)): void {
+  /** A text that stands and waits for its words: the press that set it takes the keyboard to the chart, so they are asked for when it ends. */
+  private wordless: Drawing | null = null;
+  protected dot(p: { x: number; y: number }, at = this.hit(p.x, p.y), pressed = false): void {
     const shape = this.tool as Shape;
     if (this.making) {
       if (this.making.at.length >= spotsOf(shape)) this.finish(at);
@@ -3097,7 +3102,9 @@ export class Stage implements Drawn {
       const d = begun(id, shape, [at]);
       this.keep((all) => [...all, d], id);
       this.drawnOne(shape);
-      if (shape === 'text') this.ears.write(d);
+      if (shape !== 'text') return;
+      if (pressed) this.wordless = d;
+      else this.ears.write(d);
     } else this.making = begun(id, shape, [at, at]);
   }
   protected finish(at: Spot): void {
