@@ -1,11 +1,15 @@
 /* The counter and its day stand as one thing: both as tall as the taller one, and no taller than what is in them. */
 .glass main.rm:is([data-room='till'], [data-room='shop']) {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 440px);
-  grid-template-rows: fit-content(100%);
-  place-content: center;
-  gap: 12px;
+  grid-template: max-content fit-content(100%) / repeat(2, minmax(0, 534px));
+  column-gap: 11px;
+  align-content: start;
+  /* A counter alone is as wide as a form. */
+  &:not(:has(.pane ~ .pane)) {
+    grid-template-columns: minmax(0, 560px);
+  }
+  & .till-box {
+    align-self: stretch;
+  }
 }
 .glass .till-box {
   min-width: 0;
@@ -39,8 +43,8 @@
     align-items: center;
     justify-content: center;
     gap: 10px;
-    font-size: 19px;
-    font-weight: 560;
+    font-size: var(--rk-head);
+    font-weight: 600;
   }
   & p {
     color: var(--w2);

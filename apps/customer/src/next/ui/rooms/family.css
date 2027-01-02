@@ -2,10 +2,13 @@
 :is(.glass, .ph) .rm {
   --rk-read: 12.5px;
   --rk-small: 11.5px;
+  /* What a pane begins with. The name of the room stands over it, larger. */
+  --rk-head: 15px;
 }
 .ph .rm {
   --rk-read: 15px;
   --rk-small: 13px;
+  --rk-head: 17px;
 }
 .rm .rk-sum {
   display: block;
@@ -106,7 +109,7 @@
 }
 .ph .rm .press:not(em) {
   --bh: 48px;
-  --bf: 16px;
+  --bf: 14px;
 }
 /* What can't be pressed yet is a quiet outline, never a black block. */
 .rm .press:disabled::before {

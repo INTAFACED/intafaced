@@ -24,7 +24,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 20px 22px 22px;
+  padding: 18px;
 }
 .ph .rm .po-main {
   padding: 16px 14px;
@@ -35,7 +35,7 @@
   gap: 12px;
 }
 .rm :is(.po-main, .po-form) > h2 {
-  font-size: 20px;
+  font-size: var(--rk-head);
   font-weight: 600;
   color: var(--w1);
   overflow-wrap: anywhere;
