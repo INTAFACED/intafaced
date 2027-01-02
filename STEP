@@ -1,3 +1,2 @@
-await page.getByRole('button', { name: 'Close', exact: true }).first().click().catch(()=>{});
-await page.getByRole('link', { name: 'Activity' }).or(page.getByRole('button', { name: 'Activity', exact: true })).first().click(); await page.waitForTimeout(6000); print(page.url()); await t.snap('p27-activity');
+await page.getByRole('tab', { name: 'Activity' }).click(); await page.waitForTimeout(6000); print(page.url()); await t.snap('p27-activity');
 const tx = await page.locator('body').innerText(); print(tx.slice(0,2500).replace(/\n+/g,' | '));
