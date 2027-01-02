@@ -16207,7 +16207,7 @@ ui/you/kept/money.tsx
   …agreed to it, so it can be confirmed sooner. → agreed
 ui/you/kept/older.tsx
   =friends → need | waits
-  Active() at#0 → heir.from
+  from # → heir.from
 ui/you/kept/order.tsx
   , or # if one of your friends a → agreed
   =after → after | waits
