@@ -44,10 +44,10 @@ const SOFT = `#version 300 es
 precision highp float; in vec2 uv; out vec4 o; uniform sampler2D s; uniform vec2 step;
 void main(){ vec3 c=texture(s,uv).rgb*.1964; float w[5]=float[](.1747,.1210,.0650,.0270,.0141); for(int i=0;i<5;i++){ vec2 d=step*(float(i)*1.6+1.3); c+=(texture(s,uv+d).rgb+texture(s,uv-d).rgb)*w[i]; } o=vec4(c,1.); }`;
 const GROUND = `#version 300 es
-precision highp float; in vec2 uv; out vec4 o; uniform sampler2D s; uniform float grain; uniform vec3 foot; uniform vec3 base;
+precision highp float; in vec2 uv; out vec4 o; uniform sampler2D s,s2; uniform float grain,far; uniform vec3 foot; uniform vec3 base;
 float rnd(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 // The first figures stand on the open liquid without glass. There it lies quieter, so that they are the brightest thing; beside and below them it is as light as on the Mac, only that a bright fold never glares: words stand on it here.
-void main(){ vec3 c=texture(s,uv).rgb; float m=max(c.r,max(c.g,c.b)); if(m>.09) c*=(.09+(m-.09)*.45)/m; float y=foot.x+(1.-uv.y)*foot.y; vec2 q=vec2((uv.x-.30)/.62,(y-150.)/150.); c*=1.-.62*exp(-dot(q,q)); c=mix(base,c,smoothstep(0.,150.,foot.z-y)); o=vec4(c+(rnd(gl_FragCoord.xy)-.5)*grain,1.); }`;
+void main(){ vec3 c=mix(texture(s,uv).rgb,texture(s2,uv).rgb,far); float m=max(c.r,max(c.g,c.b)); if(m>.09) c*=(.09+(m-.09)*.45)/m; float y=foot.x+(1.-uv.y)*foot.y; vec2 q=vec2((uv.x-.30)/.62,(y-150.)/150.); c*=1.-.62*exp(-dot(q,q)); c=mix(base,c,smoothstep(0.,150.,foot.z-y)); o=vec4(c+(rnd(gl_FragCoord.xy)-.5)*grain,1.); }`;
 
 const PANE_V = `#version 300 es
 in vec2 a; in vec4 box; in vec4 tint; in vec4 how; in float on; uniform vec2 screen; uniform vec3 finger; out vec2 p; flat out vec4 b; flat out vec4 c; flat out vec4 h; flat out vec2 s; out vec2 at;
@@ -55,13 +55,13 @@ void main(){ float m=how.z*2.6+4.; vec2 half_=box.zw*.5; p=a*(half_+m); vec2 q=b
 /** how: radius, darkness, lift, edge. The light under a finger gathers inside the pane it lies on, and nowhere else. */
 const PANE_F = `#version 300 es
 precision highp float; in vec2 p; in vec2 at; flat in vec4 b; flat in vec4 c; flat in vec4 h; flat in vec2 s; out vec4 o;
-uniform sampler2D clear; uniform sampler2D frost; uniform vec2 screen; uniform vec3 finger; uniform float k,unit; uniform vec3 fill;
+uniform sampler2D clear,clear2,frost,frost2; uniform vec2 screen; uniform vec3 finger; uniform float k,unit,far; uniform vec3 fill;
 // Corners are circles, because the page draws the bright line on top of them, as sharp as the screen is.
 float sd(vec2 q,vec2 e,float r){ q=abs(q)-e+r; if(min(q.x,q.y)<=0.) return max(q.x,q.y)-r; return length(q)-r; }
 float rnd(vec2 q){ return fract(sin(dot(q,vec2(12.9898,78.233)))*43758.5453); }
-vec3 see(sampler2D t,vec2 q){ return textureLod(t,vec2(q.x/screen.x,1.-q.y/screen.y),0.).rgb; }
+vec3 see(sampler2D t,sampler2D t2,vec2 q){ q=vec2(q.x/screen.x,1.-q.y/screen.y); return mix(textureLod(t,q,0.).rgb,textureLod(t2,q,0.).rgb,far); }
 // Behind letters the liquid keeps its light and gives up some of its colour: green belongs to the folds and the edges.
-vec3 milk(vec2 q){ vec3 x=see(frost,q); return mix(x,vec3(dot(x,vec3(.3,.5,.2))),.30); }
+vec3 milk(vec2 q){ vec3 x=see(frost,frost2,q); return mix(x,vec3(dot(x,vec3(.3,.5,.2))),.30); }
 // A bright fold that passes under a pane shines through it, but never turns the whole pane pale: every pane lies equally dark, as on the Mac.
 vec3 even(vec3 q){ float m=max(q.r,max(q.g,q.b)); return m>.07?q*((.07+(m-.07)*.42)/m):q; }
 /** The light under a finger: a breath on the glass, and more of it where the rim is. */
@@ -72,13 +72,13 @@ void main(){
   if(-d>=h.w){ vec3 col=mix(mix(even(milk(at)*1.15),fill,h.y),c.rgb,c.a)+touch(0.); col+=(1.-smoothstep(0.,e.y*2.,p.y+e.y))*.012; col+=(rnd(gl_FragCoord.xy)-.5)*.010; o=vec4(col*s.x,s.x); return; }
   // It ends just inside its box, under the page's own line, so that nothing soft stands outside of it.
   float in_=smoothstep(.15*k,-.95*k,d);
-  float far=max(sd(p-vec2(0.,h.z*.42),e,r),0.); float shade=h.z>0.?.50*exp(-far*far/(h.z*h.z*.9))*(1.-in_):0.;
+  float off=max(sd(p-vec2(0.,h.z*.42),e,r),0.); float shade=h.z>0.?.50*exp(-off*off/(h.z*h.z*.9))*(1.-in_):0.;
   if(in_<=0.){ o=vec4(0.,0.,0.,shade*s.x); return; }
   // The bending turns a corner in a wider arc than its outline, so that light flows around it instead of breaking there.
   float R=min(max(r,h.w*1.5),min(e.x,e.y)); vec2 g=vec2(sd(p+vec2(.6,0.),e,R)-sd(p-vec2(.6,0.),e,R),sd(p+vec2(0.,.6),e,R)-sd(p-vec2(0.,.6),e,R)); g/=max(length(g),1e-4);
   float u=clamp(-sd(p,e,R)/h.w,0.,1.),bev=1.-u; float push=pow(bev,2.4)*h.w*3.1;
   vec2 q=at-g*push;
-  vec3 sharp=vec3(see(clear,at-g*push*.93).r,see(clear,q).g,see(clear,at-g*push*1.08).b); sharp.b=max(sharp.b,sharp.g*.64); sharp.r=min(sharp.r,sharp.b*.8); sharp=mix(sharp,vec3(dot(sharp,vec3(.3,.5,.2))),.14); // light that is taken apart runs from the tone's own green to blue, never through yellow
+  vec3 sharp=vec3(see(clear,clear2,at-g*push*.93).r,see(clear,clear2,q).g,see(clear,clear2,at-g*push*1.08).b); sharp.b=max(sharp.b,sharp.g*.64); sharp.r=min(sharp.r,sharp.b*.8); sharp=mix(sharp,vec3(dot(sharp,vec3(.3,.5,.2))),.14); // light that is taken apart runs from the tone's own green to blue, never through yellow
   vec3 soft=milk(q);
   vec3 col=mix(sharp*1.35,even(soft*1.15),smoothstep(.0,.9,u));
   float dark=h.y*(1.-.45*pow(bev,1.6)); col=mix(col,fill,dark); col=mix(col,c.rgb,c.a);
@@ -125,6 +125,11 @@ const FINE = 1.5;
 const ABOVE = 220;
 /** While it only flows, the next picture comes once this many ms have passed. */
 const FLOWS = 64;
+/** Keyframe spacing in `t` units (~160 ms of flow at t += dt/24_000): cross-faded between two keyframes at 15 fps so FLOW+SOFT runs 2.5× less often. */
+const APART_T = 160 / 24_000;
+const NEAR = [0, 1] as const,
+  FROST = [2, 3] as const,
+  WET = 4;
 /** It gets up so long before that picture is due, so that it never comes a frame late. */
 const EARLY = 12;
 
@@ -146,6 +151,9 @@ export class Liquid {
   private slept = 0;
   private last = 0;
   private t = 12 + Math.random() * 20;
+  private slot = 0;
+  private fromT = 0;
+  private ahead = false;
   private speed = 1;
   private fresh = false;
   private stale = true;
@@ -240,8 +248,8 @@ export class Liquid {
     this.at = {
       flow: of(this.prog.flow, 'part', 'wide', 't', 'hue', 'upto', 'ink', 'base'),
       soft: of(this.prog.soft, 's', 'step'),
-      ground: of(this.prog.ground, 's', 'grain', 'foot', 'base'),
-      pane: of(this.prog.pane, 'clear', 'frost', 'screen', 'finger', 'k', 'unit', 'fill'),
+      ground: of(this.prog.ground, 's', 's2', 'grain', 'far', 'foot', 'base'),
+      pane: of(this.prog.pane, 'clear', 'clear2', 'frost', 'frost2', 'screen', 'finger', 'k', 'unit', 'far', 'fill'),
     };
     const corners = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, corners);
@@ -269,7 +277,7 @@ export class Liquid {
       gl.vertexAttribPointer(i, n, gl.FLOAT, false, 52, at * 4);
       gl.vertexAttribDivisor(i, 1);
     }
-    for (let i = 0; i < 4; i++) this.tex.push({ t: gl.createTexture(), f: gl.createFramebuffer(), w: 0, h: 0 });
+    for (let i = 0; i < 5; i++) this.tex.push({ t: gl.createTexture(), f: gl.createFramebuffer(), w: 0, h: 0 });
   }
 
   moment(): Moment {
@@ -414,7 +422,7 @@ export class Liquid {
     if (flow || lit || this.stale) {
       // While only the liquid flows, the floating glass goes along in this very frame: one of its own would wake the page again.
       const alone = !lit && !this.stale && !moving;
-      if (flow || turns) this.fresh = false;
+      if (turns) this.fresh = false;
       this.stale = turns;
       this.draw(alone ? now : undefined);
     } else if (this.asked) {
@@ -476,15 +484,13 @@ export class Liquid {
       canvas.height = H;
       this.fresh = false;
     }
-    const px = Math.min(1, Math.sqrt(260_000 / (W * H))),
+    const px = Math.min(1, Math.sqrt(65_000 / (W * H))),
       w = Math.max(2, Math.round(W * px)),
       h = Math.max(2, Math.round(H * px)),
       sw = Math.max(2, w >> 2),
       sh = Math.max(2, h >> 2);
-    this.fit(0, w, h);
-    this.fit(1, sw, sh);
-    this.fit(2, sw, sh);
-    this.fit(3, sw, sh);
+    for (const i of NEAR) this.fit(i, w, h);
+    for (const i of [...FROST, WET]) this.fit(i, sw, sh);
     const full = (): void => {
         gl.bindVertexArray(this.quad);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -496,36 +502,54 @@ export class Liquid {
       into = (i: number): void => {
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.tex[i]!.f);
         gl.viewport(0, 0, this.tex[i]!.w, this.tex[i]!.h);
-      };
-    if (!this.fresh) {
-      this.fresh = true;
-      gl.useProgram(this.prog.flow);
-      gl.disable(gl.BLEND);
-      into(0);
-      gl.uniform4f(at.flow['part']!, 0, this.top, this.wide, this.high);
-      pourInto(gl, at.flow, this.moment());
-      full();
-      gl.useProgram(this.prog.soft);
-      gl.uniform1i(at.soft['s']!, 0);
-      for (const [a, b, dx, dy] of [
-        [0, 1, 1, 0],
-        [1, 2, 0, 1],
-        [2, 1, 2, 0],
-        [1, 3, 0, 2],
-      ] as const) {
-        from(a);
-        into(b);
-        gl.uniform2f(at.soft['step']!, dx / sw, dy / sh);
+      },
+      renderFlow = (slot: number, tVal: number): void => {
+        gl.useProgram(this.prog.flow);
+        gl.disable(gl.BLEND);
+        into(NEAR[slot]!);
+        gl.uniform4f(at.flow['part']!, 0, this.top, this.wide, this.high);
+        pourInto(gl, at.flow, { t: tVal, wide: this.wide, is });
         full();
-      }
+        gl.useProgram(this.prog.soft);
+        gl.uniform1i(at.soft['s']!, 0);
+        // Half linear resolution + 2 separable passes at step 1.12 matches the prior 4-pass UV blur radius.
+        for (const [a, b, dx, dy] of [
+          [NEAR[slot]!, WET, 1.12, 0],
+          [WET, FROST[slot]!, 0, 1.12],
+        ] as const) {
+          from(a);
+          into(b);
+          gl.uniform2f(at.soft['step']!, dx / sw, dy / sh);
+          full();
+        }
+      };
+    const flows = this.speed > 0 && !this.calm && !this.fixed && !this.soft && !this.held,
+      late = this.t - this.fromT;
+    if (!this.fresh || (flows && this.ahead && (late >= 2 * APART_T || late < 0))) {
+      this.fromT = flows ? this.t - APART_T / 4 : this.t;
+      renderFlow(this.slot, this.fromT);
+      this.fresh = true;
+      this.ahead = false;
+    } else if (flows && this.ahead && late >= APART_T) {
+      this.slot = 1 - this.slot;
+      this.fromT += APART_T;
+      this.ahead = false;
     }
+    if (flows && !this.ahead) {
+      renderFlow(1 - this.slot, this.fromT + APART_T);
+      this.ahead = true;
+    }
+    const far = this.ahead ? Math.max(0, Math.min(1, (this.t - this.fromT) / APART_T)) : 0;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, W, H);
     gl.disable(gl.BLEND);
     gl.useProgram(this.prog.ground);
-    from(0);
+    from(NEAR[this.slot]!, 0);
+    from(NEAR[1 - this.slot]!, 1);
     gl.uniform1i(at.ground['s']!, 0);
+    gl.uniform1i(at.ground['s2']!, 1);
     gl.uniform1f(at.ground['grain']!, 0.012);
+    gl.uniform1f(at.ground['far']!, far);
     gl.uniform3f(at.ground['foot']!, this.top, this.high, this.long);
     gl.uniform3fv(at.ground['base']!, is.subarray(27, 30));
     full();
@@ -538,14 +562,19 @@ export class Liquid {
       this.data.set([x.x * k, (x.y - this.top) * k, x.w * k, x.h * k, ...x.tint, x.r * k, x.dark, x.lift * k, x.edge * k, x.on], i * 13),
     );
     gl.useProgram(this.prog.pane);
-    from(0, 0);
-    from(3, 1);
+    from(NEAR[this.slot]!, 0);
+    from(NEAR[1 - this.slot]!, 1);
+    from(FROST[this.slot]!, 2);
+    from(FROST[1 - this.slot]!, 3);
     gl.uniform1i(at.pane['clear']!, 0);
-    gl.uniform1i(at.pane['frost']!, 1);
+    gl.uniform1i(at.pane['clear2']!, 1);
+    gl.uniform1i(at.pane['frost']!, 2);
+    gl.uniform1i(at.pane['frost2']!, 3);
     gl.uniform2f(at.pane['screen']!, W, H);
     gl.uniform3f(at.pane['finger']!, this.finger.x * k, (this.finger.y - this.top) * k, this.finger.on);
     gl.uniform1f(at.pane['k']!, Math.max(1, k * 0.75));
     gl.uniform1f(at.pane['unit']!, k);
+    gl.uniform1f(at.pane['far']!, far);
     gl.uniform3fv(at.pane['fill']!, is.subarray(30, 33));
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
     gl.bufferData(gl.ARRAY_BUFFER, this.data.subarray(0, list.length * 13), gl.DYNAMIC_DRAW);
