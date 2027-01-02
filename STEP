@@ -1,0 +1,40 @@
+const load = (f) => import(`${process.cwd()}/.walk/tooling/walk/${f}`);
+const { showsStop, stopSaid } = await load('day/after.mjs');
+const { until, visit } = await load('day.mjs');
+const f = await import(`${process.cwd()}/apps/customer/tests/real-app/next-front.mjs`);
+const ph = await home('phone');
+const lt = await home('laptop');
+await lt.long('BTC', 500, { stop: 58000 });
+await lt.long('ETH', 300, { stop: 2900 });
+const stops = async (coin) => (await kit.venueBook(user)).orders.filter((o) => o.symbol === `${coin}-PERP` && o.trigger?.role === 'stop_loss').map((o) => [o.venueOrderId, o.side, o.amount, o.remaining, o.trigger.price, o.trigger.state]);
+const [first] = await stops('BTC');
+print('the first record', first.slice(1));
+const bad = [];
+const look = async (what, should, size) => {
+  for (const d of [lt, ph]) {
+    let said;
+    try { said = `ACCEPTED ${await showsStop(d, 'BTC', first)}`; } catch (e) { said = `REJECTED ${e.message.slice(0, 260)}`; }
+    await visit(d, d.size === 'phone' ? '/coin/BTC' : '/trade/futures?symbol=BTC-PERP');
+    await new Promise((r) => setTimeout(r, 1500));
+    const old = (await d.page.evaluate(() => document.body.innerText)).includes('58,000');
+    print(`${what} | ${d.size} | ${said} | “58,000” in the page's text: ${old}`);
+    await d.snap(`${what.replace(/\W+/g, '-')}`);
+    if (said.startsWith('ACCEPTED') !== should) bad.push(`${what} on the ${d.size}`);
+  }
+};
+await look('right', true);
+const other = await showsStop(lt, 'ETH', first).then(() => 'ACCEPTED', (e) => `REJECTED ${e.message.slice(0, 200)}`);
+print(`the stop of another market | ${other}`);
+if (other === 'ACCEPTED') bad.push('another market');
+await lt.go('/trade/futures');
+const move = await f.anotherStop(lt.page, 'BTC-PERP', '57000');
+const rev = await f.review(move); print(rev.words?.slice(0, 200)); await f.send(move);
+await until('moved', async () => (await stops('BTC'))[0]?.[4] === '57000' || JSON.stringify(await stops('BTC')));
+await look('replaced by 57000', false);
+await visit(lt, '/trade/futures?symbol=BTC-PERP');
+const off = f.cancel(lt.page, '57000');
+await f.review(off); await f.send(off);
+await until('no stop', async () => (await stops('BTC')).length === 0 || 'there');
+await lt.long('BTC', 200, { limit: 58000, stop: false }).then(print, (e) => print(String(e)));
+await look('no stop and an order at 58000', false);
+if (bad.length) throw new Error(`not as it should be: ${bad.join(', ')}`);
