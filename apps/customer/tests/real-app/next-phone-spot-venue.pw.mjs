@@ -21,9 +21,17 @@ test('on the phone a coin stays in trading and only the part reviewed is sold', 
   const browserWallet = await installTestWallet(page, { privateKey, chainId: (await venueInfo()).chainId });
   const { listed } = run.read();
   const enter = await heard(page);
-  // PLANTED, never merged: the page draws the old empty value again after it took the amount.
+  // PLANTED, never merged: the form never hears of the amount, and the field is empty again.
   await page.addInitScript(() =>
-    addEventListener('input', (e) => e.target.closest?.('.f-amount') && requestAnimationFrame(() => (e.target.value = ''))),
+    addEventListener(
+      'input',
+      (e) => {
+        if (!e.target.closest?.('.f-amount')) return;
+        e.stopImmediatePropagation();
+        e.target.value = '';
+      },
+      true,
+    ),
   );
   // The first visit, in a browser that was never here. Keep what it remembers and expire just the session.
   await page.goto('/login?redirect=/home');
