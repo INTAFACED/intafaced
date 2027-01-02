@@ -273,7 +273,9 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
         id: `paid ${x.id}`,
         face: 'alarm',
         name: `${short(x.amount)} to ${withOf(x)}${x.note ? ` · ${x.note}` : ''}`,
-        more: `Not paid: your account was frozen. ${frozen ? 'Once your account is open, pay it or leave it.' : 'Pay it now or leave it.'} Nothing happens automatically.`,
+        more: x.heldFor
+          ? 'Not paid: the wallet was disconnected. Leave it, or make a new payment. Nothing happens automatically.'
+          : `Not paid: your account was frozen. ${frozen ? 'Once your account is open, pay it or leave it.' : 'Pay it now or leave it.'} Nothing happens automatically.`,
         at: PAY,
       });
       continue;
