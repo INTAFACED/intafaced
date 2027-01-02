@@ -1,7 +1,4 @@
 const out={};
-await t.go('/money'); await t.draws(12); await t.snap('l-frozen-money');
-let s=await page.locator('body').innerText(); const i=s.indexOf('Between you'); out.list= i>=0? s.slice(i,i+300): s.slice(0,600);
-out.paused=(s.match(/[^\n]*Paused[^\n]*/g)||[]);
-await page.getByRole('button',{name:/every week/}).first().click().catch(e=>out.e=e.message.slice(0,200)); await t.draws(8); await t.snap('l-frozen-weekly');
-s=await page.locator('body').innerText(); out.w=(s.match(/[^\n]*(Paused|frozen|goes by itself)[^\n]*/gi)||[]); out.url=new URL(page.url()).pathname;
+await page.getByRole('tab',{name:'People'}).click().catch(e=>out.e0=e.message.slice(0,300)); await t.draws(8); await t.snap('l-frozen-people');
+let s=await page.locator('body').innerText(); const i=s.indexOf('Between you'); out.list= i>=0? s.slice(i,i+300): 'none'; out.tabs=await page.getByRole('tab').allInnerTexts();
 return out;
