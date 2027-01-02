@@ -106,7 +106,9 @@ function ByHand({ offer }: { offer: Offer }): JSX.Element | null {
     sale = known(useLive(engine.sale(offer.code)));
   return sale?.loose?.length ? (
     <Box>
-      <CameLoose of={sale} take={engine.byHand} stray={(id) => to(`paid-${offer.code}.${id}`)} />
+      <div className="gr-in">
+        <CameLoose of={sale} take={engine.byHand} stray={(id) => to(`paid-${offer.code}.${id}`)} />
+      </div>
     </Box>
   ) : null;
 }

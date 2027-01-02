@@ -16,11 +16,11 @@
   gap: 8px;
 }
 .gr-loose > div > div {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 8px;
 }
 .gr-loose button {
-  flex: 1 1 140px;
+  width: 100%;
   min-height: 44px;
 }

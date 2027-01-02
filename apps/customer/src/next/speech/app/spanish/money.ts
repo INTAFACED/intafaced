@@ -1812,7 +1812,6 @@ export default {
   'Take a payment of your own': 'Aceptar un pago propio',
   'What your buyer sees': 'Lo que ve tu comprador',
   'closed, not paid': 'cerrado, sin pagar',
-  'just paid': 'recién pagado',
   'once you confirm, after the fee': 'cuando confirmes, después de la comisión',
   'Seller since {day}': 'Vende desde el {day}',
   'Withdraw {n} {name} to your everyday wallet {name2}': 'Retirar {n} {name} a tu billetera diaria {name2}',
