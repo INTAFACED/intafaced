@@ -1,6 +1,13 @@
-const vpl = page.viewportSize();
-await page.setViewportSize({width:390,height:844}); await page.waitForTimeout(6000); await t.snap('51-till-refused-narrow');
-print('NARROW', (await page.locator('body').innerText()).split('\n').filter(l=>/wait|refused|code|cancel|\$20/i.test(l)).slice(0,8));
-await page.getByRole('button',{name:'Cancel this code'}).click().catch(()=>print('no cancel button')); await page.waitForTimeout(7000); await t.snap('52-till-cancelled');
-print('AFTER', (await page.locator('body').innerText()).split('\n').filter(l=>/wait|refused|code|cancel|\$20|Show/i.test(l)).slice(0,8));
-await page.setViewportSize(vpl);
+const asCard = (text) => { const j = JSON.parse(text); const fix = (c) => { c.wallet = null; c.left = c.amount; c.back = '0'; c.backComing = '0'; c.waiting = undefined; c.toSend = null; c.how = 'card'; return c; }; if (j.came) j.came.forEach(fix); return JSON.stringify(j); };
+const bodies = new Map(); const on = async (r) => { if (r.request().method()==='GET' && /\/api\/get-paid\/v1\/(sales\/|morning)/.test(r.url())) { const b = await r.text().catch(()=>null); if (b) bodies.set(new URL(r.url()).pathname, b); } };
+const fill = async (pg) => { await pg.route('**/*', async (route) => { const u = route.request().url(); const k = new URL(u).pathname; if (route.request().method()==='GET' && bodies.has(k)) return route.fulfill({ status:200, contentType:'application/json', body: asCard(bodies.get(k)) }); return route.fallback(); }); };
+const open = async (pg) => { await pg.getByRole('button',{name:'Money', exact:true}).or(pg.getByRole('tab',{name:'Money'})).first().click(); await pg.waitForTimeout(2500); await pg.getByRole('button',{name:/^Get paid/}).first().click(); await pg.waitForTimeout(4000); await pg.getByRole('button',{name:/\+\$40/}).first().click(); await pg.waitForTimeout(4000); };
+const dist = async (pg) => pg.evaluate(() => { const el=[...document.querySelectorAll('p')].find(e=>/^Paid by card, so/.test(e.textContent)); if(!el) return null; let b=el.parentElement; while(b && getComputedStyle(b).borderTopWidth==='0px' && getComputedStyle(b).backgroundColor==='rgba(0, 0, 0, 0)') b=b.parentElement; const r=document.createRange(); r.selectNodeContents(el); const a=r.getBoundingClientRect(), c=b.getBoundingClientRect(); return { left:Math.round(a.left-c.left), right:Math.round(c.right-a.right), below:Math.round(c.bottom-a.bottom) }; });
+for (const [size] of [['laptop'],['phone']]) {
+  const who = size==='laptop' ? t : await home('phone'); const pg = who.page;
+  await pg.keyboard.press('Escape'); await pg.goto('https://app.local-test.invalid/'); await pg.waitForTimeout(6000);
+  bodies.clear(); pg.on('response', on); await open(pg); await fill(pg);
+  await pg.goto('https://app.local-test.invalid/'); await pg.waitForTimeout(6000); await open(pg);
+  await who.snap('53-card-receipt-'+size); print(size, await dist(pg), (await pg.locator('body').innerText()).split('\n').filter(l=>/Paid by card|Refund/.test(l)).slice(0,4));
+  pg.off('response', on); await pg.unroute('**/*');
+}
