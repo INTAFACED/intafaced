@@ -62,7 +62,7 @@ export function ShopRoom({ engine, at, to, door, pane, plug, simple, first, besi
   ) : (
     <Pane className="till-box" label={say('Your shop')}>
       <div className="till">
-        {usd ? null : <SpeechSwitch has="id" />}
+        <SpeechSwitch has={usd ? 'es' : 'id'} />
         <h2>{say('Your shop')}</h2>
         <p>
           {at.startsWith(WORK)
@@ -575,9 +575,9 @@ function Sale({
         back={() => take(false)}
       />
     );
-  // The shop in dollars has receipts of its own.
+  // The shop in dollars has PDF receipts for code sales; cash sales share a text receipt.
   const isReversed = sale.unpaid === 'reversed';
-  const takeAlong = !usd && shop && hasReceipt(sale) && !isReversed ? <ShareReceipt shop={shop} sale={sale} /> : null;
+  const takeAlong = (!usd || sale.cash) && shop && hasReceipt(sale) && !isReversed ? <ShareReceipt shop={shop} sale={sale} /> : null;
   const payInCash = till ? (
     <button type="button" className="till-back" disabled={!!busy} onClick={() => take(true)}>
       {say('Paid in cash instead')}

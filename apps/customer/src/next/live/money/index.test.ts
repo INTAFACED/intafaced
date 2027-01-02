@@ -4355,6 +4355,60 @@ describe('whose money it is', () => {
     for (const stop of stops) stop();
     vi.unstubAllGlobals();
   });
+  // Catches: $25 in the wallet and on its way to trading as well, once the exchange's list had it: another payment had left the wallet just before, and from
+  // then on nothing asked the wallet's own list any more (Bombadil, 2 Jan 2027).
+  it('counts a deposit that this browser sent once, also where the exchange lists it before the wallet was read again', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    beside('0xann');
+    w.answers.set('next-deposits:0xann', ok([]));
+    const lies = (amount: string, block: number) =>
+      ok({ block: String(block), rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [] });
+    const row = { network: 'Test', asset: 'USDC', token: '0xdollar', sure: true, failed: false, link: null, way: 'out' };
+    const list = (whole: number, ...rows: object[]) =>
+      ok({ network: 'Test', chainId: 84532, from: 0, coins: null, costs: [], whole, rows: rows.map((one) => ({ ...row, ...one })) });
+    w.answers.set('wallet', lies('500', 10));
+    w.answers.set('passage', list(10));
+    const sentAt = Date.now() + 1_000;
+    const sent = {
+      ...{ id: 'm', kind: 'deposit', owner: '0xann', asset: 'USDC', coin: 'USDC', amount: '25', fee: '0', signed: '25', takes: 10 },
+      ...{ to: null, into: null, way: null, gas: null, code: false, approval: null, network: 'Test', key: 'k', at: sentAt, is: 'left' },
+      ...{ door: { chainId: 84532, token: '0xdollar', decimals: 6, address: '0xdoor' }, confirmedAt: null, sentAt, endedAt: null },
+      ...{ nonce: null, count: 1, tx: '0x25', why: null, back: false, doubt: false },
+    };
+    let length = 0;
+    const box = { key: () => 'if.next.money.0xann.m', getItem: () => JSON.stringify(sent) };
+    vi.stubGlobal('localStorage', Object.defineProperty(box, 'length', { get: () => length }));
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const { drawnAccount } = await load('./index');
+    const all = () => {
+      const now = drawnAccount.read();
+      return 'value' in now ? now.value.everything : now.is;
+    };
+    const reading = (start: string) => [...w.readings].find(([name]) => name.startsWith(start))![1];
+    expect(all()).toBe('1520.5');
+    // somebody else is paid
+    reading('next-wallet:').set(lies('440', 11));
+    expect(all()).toBe('1460.5');
+    length = 1;
+    onTestFinished(drawnAccount.watch(() => undefined));
+    const listed = {
+      status: 'confirming',
+      txHash: '0x25',
+      depositRef: 'd',
+      asset: 'USDC',
+      amount: '25',
+      seenAt: new Date(sentAt).toISOString(),
+    };
+    reading('next-deposits:').set(ok([listed]));
+    const paid = { id: 'a', hash: '0x60', at: sentAt - 9_000, amount: '60', with: '0xben', block: 11 };
+    reading('next-passage:').set(list(11, paid));
+    expect(all()).toBe('1460.5');
+    reading('next-passage:').set(list(12, paid, { id: 'b', hash: '0x25', at: sentAt, amount: '25', with: '0xdoor', block: 12 }));
+    expect(all()).toBe('1460.5');
+    reading('next-wallet:').set(lies('415', 12));
+    expect(all()).toBe('1460.5');
+  });
   // Catches: "Opening balance" $5 higher until the wallet was read again, because the list of what left it was read first.
   it('keeps what the month began with whichever of the wallet and its list tells of a payment first', async () => {
     account('0xann', 'ann', '1020.5');

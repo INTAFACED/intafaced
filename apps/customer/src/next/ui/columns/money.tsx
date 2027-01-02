@@ -481,8 +481,8 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
   if (!m)
     return (
       <>
-        <Head face={<Sign of="between" />} name="This move" />
-        <div className="empty">{why}</div>
+        <Head face={<Sign of="between" />} name={say('This move')} />
+        <div className="empty">{why ? heard(why) : why}</div>
       </>
     );
   const reply = async (x: Parameters<typeof money.reply>[1]): Promise<void> => {
@@ -524,7 +524,7 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
               go={() => void reply({ code: code.trim() })}
               wrong={bad}
             />
-            {bad ? <Words warn>{heard(bad)}</Words> : plug.mode === 'practice' ? <Words>Any six digits work here.</Words> : null}
+            {bad ? <Words warn>{heard(bad)}</Words> : plug.mode === 'practice' ? <Words>{say('Any six digits work here.')}</Words> : null}
             <Go off={!/^\d{6}$/.test(code.trim()) || busy} press={() => void reply({ code: code.trim() })}>
               {say('Confirm the code')}
             </Go>
