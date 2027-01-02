@@ -6,7 +6,7 @@ import type { RoomPayout } from '../../../plug/rooms/payouts';
 import { paidOutIn } from '../../pay/payouts-moved';
 import { betweenIn, type Moved } from '../../money/moved';
 import type { RoomDeps } from '../index';
-import { createPayouts, waitsSays } from './index';
+import { createPayouts, payoutOf, waitsSays } from './index';
 import { wrongPayout } from './may-sign';
 
 /** Worked out by the service's own code (`src/chain/desk.ts`), for these two people and until this moment. */
@@ -239,4 +239,17 @@ it('names a payout in the list of what moved, for whoever paid it and for whoeve
     ['back', 'Came back from a payout', 'January', undefined],
     ['in', 'Got paid by North Studio', 'January', undefined],
   ]);
+});
+
+// Catches: "58.068" that the service has read, asked again as if it could be a thousand times as much.
+it('says of an amount with parts of a cent that it was read', () => {
+  const says = { level: 'error' as const, message: 'Write it so.' },
+    { problems } = payoutOf({
+      ...asked(),
+      problems: [
+        { ...says, line: 1, code: 'amount_too_fine' },
+        { ...says, line: 2, code: 'amount_two_ways' },
+      ],
+    });
+  expect(problems.map((one) => one.isTooFine === true)).toEqual([true, false]);
 });
