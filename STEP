@@ -1,10 +1,2 @@
-await page.setViewportSize({ width: 1440, height: 900 });
-const lim = String(await t.long('ETH', 100, { limit: 1200, stop: false })).slice(0, 200);
-await page.getByRole('button', { name: /^(Back to desk|Dismiss|Done)/ }).last().click({ timeout: 3000 }).catch(() => {});
-await page.goto(new URL(page.url()).origin + '/home'); await page.waitForTimeout(6000);
-await page.keyboard.press('Control+k');
-const i = page.getByRole('combobox', { name: /^Search/ }).last(); await i.fill('cancel all my orders'); await page.waitForTimeout(1500); await i.press('Enter'); await page.waitForTimeout(6000);
-await t.snap('cancel-review');
-const dlg = page.getByRole('dialog').last();
-const geo = await dlg.evaluate((d) => { const b = [...d.querySelectorAll('button')].find((x) => /Hold to cancel/.test(x.textContent)); const bb = b.getBoundingClientRect(); const walk = [...d.querySelectorAll('*')].filter((e) => e.children.length === 0 && /^(Available|Reserved|Equity)$/.test(e.textContent.trim())).map((e) => { const r = e.getBoundingClientRect(); return [e.textContent.trim(), Math.round(r.top), Math.round(r.bottom)]; }); const s = [...d.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(e).overflowY)).map((e) => [e.className, e.scrollHeight, e.clientHeight]); return { dialog: Math.round(d.getBoundingClientRect().height), button: [Math.round(bb.top), Math.round(bb.bottom)], rows: walk, scrollers: s }; });
-return { lim, geo };
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["a stop that is gone after the fill"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA1vep+eG56XNP2gNQAIeD\nZoBFIIEbD62SFgYmn6FgcGu4u0c5rMhhuekPTEfxoOi1HEhTfUuw6ZX94Wyx9oUz\nLjlBmtewhDgsdrngWWbbi1FrlWnmvlTJhPNIMEPFCweAccv197LCEPHOwUmlKbyh\nRoRrhfGHqHdcSJrN/+SFGO8Sc6uzQ+9lcOS4n594amISjTJvedbJKMy7WMrv3s4A\ne60MDvfFUXcMwo/cuaeh7wVHrXgq30/JnLywNDLdcaGhxvWUo/7GHi+AnZGmALUV\nbpxPWJeMyoMNdaLlMJxXxNrJKka9vvbZ6Zh54CWAIHsj2b3zM7PkPZgyygJ0NhUA\nafBhLUW33nNEvHBjV93BJORam27kzNwXMz6bPiFVtBJARBaKIZYGr5MdjaWxDLdp\nrmG9QnB1GYCDWljq2/vAlA5EibWDTSM6+4eQSY+RkVMFzKcMlb6N1yyTJ/AyQaG6\negcDD5PZAezntNuKKtNyLjnoDKnrNIxp3zuaDoxT/duwJOgoDB4iiWGL3CBEyiTp\nS6KN2SsTaLsa9BwTidy9D1yC58d+R4+P6MGd0g+nTjabjeqtA3u/6UaQrcCVbQpr\ngKtojuiEreSG/GIBEJMu5SGz3abgdjf6zZ+4GFNhzwZrdaL91C3mvLfpVrueJDmw\nJjTvryotP1LYsdmHh+/th2MCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
