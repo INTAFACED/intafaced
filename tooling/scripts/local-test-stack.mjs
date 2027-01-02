@@ -2606,7 +2606,7 @@ async function startTestChain(secrets, { afterPostgres = Promise.resolve() } = {
   return [...forgotten, ...(await fromBefore())];
 }
 
-const askChainLong = (method, params) => rpcCall(method, params, CHAIN_KEEP_BUDGET_MS);
+const askChainLong = (method, params, timeoutMs = CHAIN_KEEP_BUDGET_MS) => rpcCall(method, params, timeoutMs);
 const writeChainRecord = (record) =>
   fs.writeFileSync(chainRecordPath(STATE), `${JSON.stringify({ ...record, rpcUrl: GATE_URL }, null, 2)}\n`);
 
@@ -2629,6 +2629,7 @@ async function goOnWithKeptChain() {
   // Without its contracts it isn't recorded, and is seeded like one that has them no more.
   if (await chainHasCode(record.factory)) writeChainRecord(record);
   say(`  chain: goes on at block ${kept.block}, with what every wallet held at ${new Date(kept.savedAt).toISOString()}`);
+  say(`  chain: payments between ${new Date(kept.savedAt).toISOString()} and ${new Date().toISOString()} may be missing on it`);
   await payForgotten();
   return kept;
 }

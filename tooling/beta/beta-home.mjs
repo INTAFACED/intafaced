@@ -206,7 +206,7 @@ export async function homeChain(stateDir) {
       }
     },
     head: () => rpc('eth_blockNumber'),
-    longAsk: (method, params) => rpc(method, params, 120_000),
+    longAsk: (method, params, within = 0) => rpc(method, params, Math.max(120_000, within)),
   };
 }
 
