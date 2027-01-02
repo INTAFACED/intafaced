@@ -1,3 +1,8 @@
 t = await open('laptop'); const p = t.page;
-await p.getByRole('button',{name:'Allow stops Enter'}).click(); await p.waitForTimeout(5000); await t.snap('allowed');
-return String(await kit.pressable(p)).slice(0,300) + '\n' + (await p.locator('body').innerText()).split('SOL, coin').pop().slice(-700);
+const b = p.getByRole('button',{name:'Hold to set stop loss'}); const box = await b.boundingBox();
+await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up();
+await p.waitForTimeout(3000); await t.snap('stopset');
+await kit.depth('SOL', 60);
+await kit.price('SOL', 146.9);
+await p.waitForTimeout(3000); await t.snap('partsold');
+return (await p.locator('body').innerText()).split('SOL, coin').pop().slice(-900) + '\n=== BOOK ' + JSON.stringify(await kit.venueBook(t.user), (k,v)=>typeof v==='bigint'?String(v):v).slice(-1500);
