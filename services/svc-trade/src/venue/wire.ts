@@ -69,6 +69,7 @@ const VENUE_SUBMIT_TIMEOUT_MS = 12_000;
 const DAY_LINES_AT_ONCE = 2;
 export function wireUserVenue(deps: {
   stopSpreads?: import('./user-venue-door.js').UserVenueDoorDeps['stopSpreads'];
+  cameBack?: import('./user-venue-door.js').UserVenueDoorDeps['cameBack'];
   app: FastifyInstance;
   sql: Sql;
   /** Null: what it sends carries no name, and an order whose process died is free only when its time is over. */
@@ -170,6 +171,7 @@ export function wireUserVenue(deps: {
     (url, i) =>
       new UserVenueDoor({
         stopSpreads: deps.stopSpreads,
+        cameBack: deps.cameBack,
         connect: async () => {
           const venue = await HttpUserVenue.connect({
             baseUrl: url,

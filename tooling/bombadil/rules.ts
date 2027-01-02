@@ -78,7 +78,27 @@ const look = extract((state) => {
   const hidden = shown('[aria-pressed="true"]').some((e) => /my amounts/i.test(e.ariaLabel ?? '')) || /\$?••+ ?(?:\$|USDC)|\$••/.test(body);
   const seen = hidden ? null : (positions ?? (tally('Positions') === '0' ? [] : null));
   const listed = orders ?? (tally('Open orders') === '0' ? [] : null);
-  const equity = shown('section.wallet strong data')[0]?.value ?? inTrading;
+  // Home and Money, where each place a person keeps money in says what lies there. Their own wallet, and what all of it comes to.
+  const figure = (s, from = document) => number(text([...from.querySelectorAll(s)].filter((e) => e.checkVisibility())[0]));
+  const place = (name) => shown(`[data-goes="place ${name}"]`).map((e) => figure('.n, .lb b', e))[0] ?? null;
+  const vessel = (name) => shown('.vessel').find((e) => e.ariaLabel === name) ?? null;
+  const walletDollars = small
+    ? window.location.pathname === '/home'
+      ? place('wallet')
+      : null
+    : vessel('Your wallet')
+      ? number(
+          (/^Dollars (\$[\d,.]+)/.exec(
+            text([...vessel('Your wallet').querySelectorAll('.v-coin')].find((e) => /^Dollars/.test(text(e)))),
+          ) ?? [])[1],
+        )
+      : place('wallet');
+  const everything = figure(small && window.location.pathname === '/home' ? 'strong.total, .total' : '.m-all strong, .hero-sum strong');
+  const canSpend = figure('.m-spend strong, .ph-spend strong');
+  const equity =
+    shown('section.wallet strong data')[0]?.value ??
+    inTrading ??
+    (vessel('Trading') ? figure('.v-head strong', vessel('Trading')) : place('trading'));
   const near = (one, other, part) => Math.abs(Number(one) - Number(other)) <= 1 + Math.abs(Number(other)) * part;
   const worthOf = (all) => all.reduce((sum, p) => sum + Number(p.size) * Number(p.mark), 0);
   const profit = (truth?.positions ?? []).reduce((sum, p) => sum + Number(p.pnl), 0);
@@ -131,6 +151,17 @@ const look = extract((state) => {
         : null,
     // What the account is worth, with what the open trades would make now.
     worth: !hidden && equity !== null && truth?.total ? near(equity, Number(truth.total) + profit, 0.002) : null,
+    wallet:
+      !hidden && walletDollars !== null && truth?.wallet ? Math.abs(Number(walletDollars) - Number(truth.wallet.dollars)) <= 0.011 : null,
+    everything:
+      !hidden && everything !== null && truth?.wallet
+        ? near(
+            everything,
+            Number(truth.total) + profit + Number(truth.wallet.dollars) + Number(truth.wallet.eth) * truth.prices.ETH,
+            0.0005,
+          )
+        : null,
+    spend: !hidden && canSpend !== null && truth?.wallet ? Number(canSpend) <= Number(truth.wallet.dollars) + 0.011 : null,
     exits: truth ? !truth.wrong.some((one) => one.rule === 'noExitWithoutTrade') : null,
     filled: !(body.length < 20 && window.location.pathname !== '/__world/begin'),
     width: wide <= 2,
@@ -155,6 +186,18 @@ const look = extract((state) => {
     orders: listed ?? (resting.length ? resting : null),
     tallies,
     equity,
+    walletDollars,
+    everything,
+    canSpend,
+    // Nothing to read is no zero, and that holds at once: a wrong $0.00 frightens in one second.
+    falseZero:
+      truth?.wallet && !hidden
+        ? ([
+            ['the wallet', walletDollars, truth.wallet.dollars],
+            ['trading', equity, truth.total],
+            ['everything', everything, truth.total],
+          ].find(([, said, is]) => said !== null && Number(said) === 0 && Number(is) > 1)?.[0] ?? null)
+        : null,
     free,
     review: review ? { label: review.ariaLabel, words: text(review).slice(0, 600) } : null,
     nonsense: /(?:^|[\s($:])(?:NaN|undefined|null|Infinity)(?=$|[\s),.%])|\[object Object\]/.exec(body)?.[0] ?? null,
@@ -182,6 +225,15 @@ export const stopsAreReal = within(12, 'stops');
 export const availableIsReal = within(15, 'free');
 /** What the account is worth, on the desk and on the phone's Home. */
 export const worthIsReal = within(15, 'worth');
+
+/** The dollars in their own wallet are those on the chain. The app reads them every ten seconds. */
+export const walletIsReal = within(16, 'wallet');
+/** "Everything you have" is what the exchange and the chain hold together, each dollar once. */
+export const everythingIsReal = within(16, 'everything');
+/** "You can spend" is never more than is there. */
+export const spendIsThere = within(16, 'spend');
+/** What can't be read is never shown as nothing. */
+export const unknownIsNoZero = always(() => look.current.falseZero === null);
 
 const judged = (rule) => () => !(look.current.truth?.wrong ?? []).some((one) => one.rule === rule);
 /** No order leaves without a press of its own, in any weather. */

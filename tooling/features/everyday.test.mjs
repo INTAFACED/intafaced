@@ -75,6 +75,18 @@ test('a wide desk leads to what picks its width and the desk it begins on', () =
   leads(['group desk'], 'A leader’s trading group');
 });
 
+test('the desk on the desktop is the desk, not the tour, its keys or a group’s', () => {
+  leads(
+    ['desktop trading desk', 'the desktop trading desk', 'desktop desk', 'desktop workspace'],
+    'Desks and layout',
+    /desks\.ts#widthOf \(line \d+\)/,
+    /desks\.ts#beginsOn \(line \d+\)/,
+    /boxes\/(store|workspaces)\.test\.ts/,
+  );
+  leads(['desktop tour', 'desktop onboarding'], 'Welcome tour');
+  leads(['desk keys', 'desktop keyboard shortcuts'], 'Desk keys');
+});
+
 test('paying a shop’s QRIS code and taking a payment with one are two features', () => {
   leads(
     ['pay a QRIS shop', 'QRIS payment', 'scan a QRIS code to pay', 'paying an existing shop code'],
@@ -83,6 +95,14 @@ test('paying a shop’s QRIS code and taking a payment with one are two features
     /bank\/shop\.rs#known_by \(line \d+\)/,
     /shop_(payments|number)_db\.rs|shop-pay\.test\.tsx|rooms\/pay\/bank\.test\.ts/,
   );
-  leads(['accept a QRIS payment', 'accept QRIS', 'QRIS refund'], 'Your shop');
+  leads(
+    ['accept a QRIS payment', 'accept QRIS', 'receive a QRIS payment', 'receive QRIS', 'merchant accepts a QRIS payment'],
+    'Your shop',
+    /bank\/till\.rs#ask_came \(line \d+\)/,
+    /till_db\.rs#one_bill_is_paid_once_and_its_shop_reads_rupiah_alone/,
+  );
+  for (const asked of ['accept a QRIS payment', 'receive a QRIS payment']) assert.doesNotMatch(first(asked), /bank\/shop\.rs#takes/, asked);
+  leads(['QRIS refund'], 'Your shop');
+  leads(['pay a merchant by QRIS'], 'Pay a shop by QRIS');
   leads(['take a payment'], 'Take a payment');
 });

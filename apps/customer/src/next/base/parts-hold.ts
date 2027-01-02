@@ -129,6 +129,7 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   leaving: null,
   also: null,
   walkAway: null,
+  watchAway: null,
   shared: null,
   replay: null,
   lab: null,

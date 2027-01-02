@@ -58,6 +58,22 @@ test('a hold on the phone is a yes to what its review says', () => {
   assert.deepEqual(told({ yes: [hold], sent: [sells('0.16')] }), ['reviewedIsSent']);
   assert.deepEqual(told({ yes: [hold], sent: [sells('0.1666', { side: 'buy' })] }), ['sentOnlyAfterYes']);
 });
+test('with one-click on, one press is a yes to one order of that side and coin, and to nothing else', () => {
+  const sells = (amount, more = {}) => sent(order({ symbol: 'SOL-PERP', side: 'sell', amount, ...more }));
+  const row = { how: 'once', words: 'One row: Sell 6.31 SOL', review: 'Sell SOL', label: null, at: 1000 };
+  const key = { ...row, words: 'One press: Sell 6.31 SOL', review: 'Sell 6.31 SOL' };
+  for (const once of [row, key]) {
+    assert.deepEqual(told({ yes: [once], sent: [sells('6.31')] }), []);
+    assert.deepEqual(told({ yes: [once], sent: [sells('6.31'), { ...sells('6.31'), name: 'order:b' }] }), ['sentOnlyAfterYes']);
+    assert.deepEqual(told({ yes: [once], sent: [sells('6.31', { side: 'buy' })] }), ['sentOnlyAfterYes']);
+    assert.deepEqual(told({ yes: [once], sent: [sells('6.31', { symbol: 'ETH-PERP' })] }), ['sentOnlyAfterYes']);
+    assert.deepEqual(told({ yes: [once], sent: [sells('6.31', { reduceOnly: true })] }), ['sentOnlyAfterYes']);
+  }
+  assert.deepEqual(told({ yes: [key], sent: [sells('6.32')] }), ['reviewedIsSent']);
+  const closes = { ...key, words: 'One press: Close 4 SOL', review: 'Close 4 SOL' };
+  assert.deepEqual(told({ yes: [closes], sent: [sells('4', { side: 'buy', reduceOnly: true })] }), []);
+  assert.deepEqual(told({ yes: [closes], sent: [sells('4', { side: 'buy' })] }), ['sentOnlyAfterYes']);
+});
 const long = { market: 'BTC-PERP', side: 'long', size: '0.01' };
 const exit = (more = {}) => ({
   ref: '1',
@@ -87,6 +103,13 @@ test('a trade sent with a stop has one, unless its person took it away', () => {
   assert.deepEqual(told(filled), ['sentWithStopHasStop']);
   assert.deepEqual(told({ ...filled, orders: [exit()] }), []);
   assert.deepEqual(told({ ...filled, sent: [...filled.sent, sent({ kind: 'cancel_orders' }, 5000, 'cancel:a')] }), []);
+  const cancels = (symbol) => sent({ kind: 'cancel_orders', orders: [{ symbol, venueClientOrderId: 'x' }] }, 5000, 'cancel:b');
+  assert.deepEqual(told({ ...filled, sent: [...filled.sent, cancels('BTC-PERP')] }), []);
+  assert.deepEqual(
+    told({ ...filled, sent: [...filled.sent, cancels('ETH-PERP')] }),
+    ['sentWithStopHasStop'],
+    'another market is no excuse',
+  );
   assert.deepEqual(told({ ...filled, elsewhere: 6000 }), []);
   assert.deepEqual(told({ ...filled, at: 2000 }), []);
   const fell = (price) => [{ at: 5000, market: 'BTC-PERP', price }];

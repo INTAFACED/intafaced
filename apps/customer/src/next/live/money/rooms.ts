@@ -413,6 +413,11 @@ const resultsFor = perKey((range) => {
     });
   });
 });
+/**
+ * Why no calendar can be made of these lines. An unknown wallet charge affects only its own period (`Day.missingFees`); every other missing input still blocks
+ * it. One place for Activity and for Search: one old charge emptied Search for good while Activity went on (#23192).
+ */
+const uncountable = (rows: readonly Row[]): string | null => uncounted(rows.filter((one) => !one.missingFee));
 const daysFor = perKey((key) => {
   const [range, by] = key.split(' ') as [Range, 'day' | 'week' | 'month'];
   const days = kept(({ rows, trades, since, today }: Pick<Told, 'rows' | 'trades'> & { since: Time; today: Time }) =>
@@ -432,9 +437,9 @@ const daysFor = perKey((key) => {
     const first = Math.max(earliest - 1, time - LONG[range] * 86_400_000);
     // the first day is a whole one, like all the others: it says so, and every list of days then has the same sum for it
     const since = begins(has(past) ? Math.min(first, past.value.first.t) : first, by);
-    const why = uncounted(now.value.rows.filter((one) => one.at >= since));
-    if (why !== null) return { missing: 'unread', why };
     const { rows, trades } = now.value;
+    const why = uncountable(rows.filter((one) => one.at >= since));
+    if (why !== null) return { missing: 'unread', why };
     return { ...now, value: days({ rows, trades, since, today: begins(time, 'day') }) };
   });
 });
@@ -446,9 +451,8 @@ const daysFor = perKey((key) => {
 const drawnOf = kept(
   ({ rows, trades, untold, gaps, today }: Pick<Told, 'rows' | 'trades' | 'untold' | 'gaps'> & { today: Time }): Drawn => {
     const { lines, more } = activityOf(rows, {}, PAGE, gaps, today);
-    // An unknown wallet charge affects only its period. Other missing inputs still block a complete reading.
-    const why = rows.find((row) => row.uncounted && !row.missingFee)?.uncounted;
-    if (why) return { days: [], weeks: [], uncounted: why, trades, untold, lines, more, gaps };
+    const why = uncountable(rows);
+    if (why !== null) return { days: [], weeks: [], uncounted: why, trades, untold, lines, more, gaps };
     let first = today;
     for (const at of bookedOf(rows)) if (at < first) first = at;
     const by = (one: 'day' | 'week') => daysOf(rows, trades, first, today, one);

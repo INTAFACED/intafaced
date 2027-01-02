@@ -155,7 +155,7 @@ export function envOf(room, { paths, dbPort, env = process.env }) {
   };
   const shared = readJson(paths.stackSecrets);
   // Who asks, as the app's front door has signed it. A room gets the half of its key that can't sign, never the other one.
-  if (room.edge && shared?.edgePrincipalPrivateKey) Object.assign(out, edgeTrust(shared.edgePrincipalPrivateKey));
+  if ((room.edge || room.knowsAccounts) && shared?.edgePrincipalPrivateKey) Object.assign(out, edgeTrust(shared.edgePrincipalPrivateKey));
   // What a service of the beta and this room say to each other. One not made yet leaves that call off, never the room.
   for (const [name, slot] of Object.entries(room.shares ?? {})) if (shared?.[slot]) out[name] = shared[slot];
   // Whoever holds that word has to take only calls signed for their own content, or it doesn't start (`packages/config/src/production-posture.ts`).

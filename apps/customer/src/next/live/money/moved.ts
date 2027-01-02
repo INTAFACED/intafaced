@@ -358,7 +358,7 @@ export const namedIn = (moved: readonly Moved[], names: ReadonlyMap<string, stri
 export type Between = Readonly<Record<string, string | Sold>>;
 /** What was sold or bought by a link of Get paid, and with whom. Null: they said no name. */
 export interface Sold {
-  readonly did: 'sold' | 'bought' | 'gave_back' | 'got_back' | 'paid' | 'came_back';
+  readonly did: 'sold' | 'bought' | 'gave_back' | 'got_back' | 'paid' | 'came_back' | 'got_from';
   readonly who: string | null;
   readonly for: string;
   /** What stands under it instead of who it went to. */
@@ -369,6 +369,8 @@ export interface Sold {
   readonly as?: 'bill' | 'card';
   /** Whose shared card paid it. Its dollars came through this person's wallet in the same step, so they stand in the list twice: in, and out again. */
   readonly card?: string;
+  /** What it is called when it comes in: a part of what this transaction paid out that came back in the same step. */
+  readonly cameBack?: string;
 }
 const DID: Readonly<Record<Sold['did'], string>> = {
   sold: 'Got paid for',
@@ -378,6 +380,8 @@ const DID: Readonly<Record<Sold['did'], string>> = {
   /** Through a partner who paid them: `for` is whoever was paid. */
   paid: 'Paid',
   came_back: 'Came back from',
+  /** A firm paid its people: `for` is the firm. */
+  got_from: 'Got paid by',
 };
 /**
  * The same moves, those between people saying who it was: whoever pays by name never saw an address. `between`: by the transaction. A link's money goes
@@ -393,7 +397,8 @@ export function betweenIn(moved: readonly Moved[], between: Between): readonly M
     const name = by(one) ?? (isLinks(one) ? (one.kind === 'in' ? A_LINK : YOUR_LINK) : undefined);
     if (name === undefined) return one;
     if (typeof name === 'object') {
-      const { did, who, card, as = 'name' } = name;
+      const { did, who, card, as = 'name', cameBack } = name;
+      if (cameBack !== undefined && one.kind === 'in') return { ...one, more: name.under ?? null, between: true, words: cameBack };
       if (card !== undefined && one.kind === 'in')
         return { ...one, name: `@${card}`, more: `For ${name.for}`, between: true, words: `Came from @${card}’s card` };
       return {

@@ -297,6 +297,27 @@ it('a withdrawn payout: its words are free once nobody can pay it any more, and 
   await expect(ask(app, holder, second, 'January 2027')).rejects.toThrow('"January 2027" was already for "January 2027".');
 });
 
+// Catches: a list of hundreds that has to be typed in again because a second person didn't approve in time.
+it('one whose approval ran out goes on with the same list, as the same payout, and only with a new approval', async () => {
+  const first = await make('January 2027', [line(1, '900')]);
+  const { call } = await approvedAgain(app, holder, first);
+  await expect(takeUp(app, holder, first)).rejects.toEqual(expect.objectContaining({ code: 'payout_desk.not_possible_now' }));
+  chain.time(700);
+  chain.pass(FINAL_AFTER + 5);
+  await readChain(app);
+  await readChain(app);
+  expect(await payoutOf(sql, first)).toMatchObject({ state: 'expired', version: 1 });
+  await takeUp(app, holder, first);
+  await takeUp(app, holder, first);
+  expect(await payoutOf(sql, first)).toMatchObject({ state: 'draft', version: 2 });
+  await ask(app, holder, first);
+  // What was signed the first time pays nobody any more.
+  chain.stranger(call, 'paid');
+  await readChain(app);
+  expect(await payoutOf(sql, first)).toMatchObject({ state: 'awaiting_approval', version: 2 });
+  expect(chain.payments()).toEqual([]);
+});
+
 it('a withdrawn payout whose approval has ended unused: the same words are free, and it stays over', async () => {
   const first = await make('January 2027', [line(1, '900')]);
   await approvedAgain(app, holder, first);

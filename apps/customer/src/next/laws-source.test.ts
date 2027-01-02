@@ -2357,7 +2357,6 @@ live/money/rooms.ts
   =toldAll → value
   =value → value
   =volume → volume.value | account.volume
-  =why → value
   =years → value
   file() → value
   nextTier() said#0 → perpetual.takerFeeBps | perpetual.makerFeeBps
@@ -2954,6 +2953,7 @@ live/moves/sending/index.ts
   .ownFee → value
   .places → value
   .price → mark
+  .staysTheirs → data.stays
   .value → value | data.value | by
   .verified → value
   .watch → add#0:onChange
@@ -5300,7 +5300,7 @@ live/rooms/passes/index.ts
   =of → value
 live/rooms/pay/abroad.ts
   .amount → amount ×2
-  .dollars → amount
+  .dollars → dollars | amount
   .ours → price.ours | price | ours
   =agrees → hundredths#0:total | price.amount | price ×2 | amount | price.ours | ours | rate
   =moved → data.moved
@@ -11490,6 +11490,7 @@ ui/glass/stage-told.ts
   =funded → paid.funding
   =gain → v
   =gone → from | to | booked | alone.settled | alone
+  =got → of | is
   =has → min·1 | min#0:n
   =held → change ×2
   =here → onItsWay
@@ -11524,7 +11525,6 @@ ui/glass/stage-told.ts
   =past → from | to
   =price → mark ×2
   =rawMark → mark
-  =read → booked
   =reads → value
   =ready → ready
   =said → value | price
@@ -11534,6 +11534,7 @@ ui/glass/stage-told.ts
   =sold → sold
   =source → leaving
   =span → closed
+  =subtotal → v
   =sum → amount
   =target → mul·half-up
   =together → abs#0:v | add#1:ideasLose
@@ -15827,7 +15828,7 @@ live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 0
 live/pay/pay.feature.ts → 0 | 1
-live/pay/spend.ts → 1 | 1
+live/pay/spend.ts → 2 | 2
 live/pay/spends-moved.ts → 3 | 0
 live/pay/words.ts → 0 | 5
 live/protected/check.ts → 0 | 2
@@ -16190,7 +16191,7 @@ ui/glass/stage-money.tsx → 3 | 0
 ui/glass/stage-own.tsx → 21 | 10
 ui/glass/stage-sure.tsx → 5 | 29
 ui/glass/stage-taken.tsx → 1 | 6
-ui/glass/stage-told.ts → 78 | 114
+ui/glass/stage-told.ts → 79 | 120
 ui/glass/stage.tsx → 1 | 4
 ui/glass/sums.tsx → 6 | 5
 ui/glass/tiles.tsx → 12 | 9
@@ -16310,7 +16311,7 @@ ui/rooms/pay/parts.tsx → 34 | 19
 ui/rooms/pay/pay-from.tsx → 1 | 4
 ui/rooms/pay/phone.tsx → 2 | 3
 ui/rooms/pay/received-invoice.ts → 1 | 3
-ui/rooms/pay/shop-pay.tsx → 0 | 16
+ui/rooms/pay/shop-pay.tsx → 0 | 20
 ui/rooms/pay/shops-paid.ts → 1 | 0
 ui/rooms/pay/state.ts → 8 | 13
 ui/rooms/payday/bill-account.tsx → 2 | 3

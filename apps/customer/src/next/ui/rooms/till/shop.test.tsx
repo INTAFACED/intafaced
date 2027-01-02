@@ -75,6 +75,7 @@ async function draw(at: string, part: Partial<ShopPart>, knows = '', came: reado
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
     to = vi.fn(),
+    follow = vi.fn<(code: string) => void>(),
     none = { is: 'known', value: [] as readonly CashKept[], at: 0 } as const,
     shop = partial<ShopPart>({
       owner: { read: () => 'alex', watch: () => () => {} },
@@ -89,6 +90,7 @@ async function draw(at: string, part: Partial<ShopPart>, knows = '', came: reado
       owner: shop.owner,
       shop,
       sales: partial<TillPart['sales']>({
+        follow,
         urlOf: ({ code }) => 'https://shop.test/pay/' + code,
         wallet: { read: () => OWNERS, watch: () => () => {} },
         sale: () =>
@@ -116,7 +118,7 @@ async function draw(at: string, part: Partial<ShopPart>, knows = '', came: reado
       }),
     button = (words: string) => [...host.querySelectorAll('button')].find((one) => one.textContent === words)!,
     press = (words: string) => act(async () => button(words).click());
-  return { host, to, write, press, button, text: () => host.textContent!, close: () => act(async () => root.unmount()) };
+  return { host, to, follow, write, press, button, text: () => host.textContent!, close: () => act(async () => root.unmount()) };
 }
 
 // Catches: cents that are read as dollars, change that is wrong, and cash added to what came into the wallet.
@@ -362,6 +364,32 @@ it('puts the sum the cashier asked for on the owner’s refund button', async ()
     const page = await draw('sale/ABC123123123' + at, {}, '', came);
     expect(page.text(), at).toContain(says);
     expect(page.text(), at).not.toContain(not);
+    await page.close();
+  }
+});
+// Catches: a refund that both were told "leaves by itself", and that stays for good once the owner's page has loaded again.
+it('sends what waits from every page of an opened shop', async () => {
+  const one = (code: string, more: Partial<Came>) =>
+      partial<Came>({
+        id: code,
+        code,
+        kind: 'sale',
+        amount: '45',
+        left: '4.5',
+        back: '0',
+        backComing: '0',
+        ownBack: true,
+        at: new Date().toISOString(),
+        ...more,
+      }),
+    came = [
+      one('WAITS1231231', { final: false, waiting: [{ back: 'b1', amount: '40.5' }] }),
+      one('MAYGO1231231', { final: true, toSend: partial<NonNullable<Came['toSend']>>({ back: 'b2', amount: '40.5', over: false }) }),
+      one('DONE12312312', { final: true, back: '40.5' }),
+    ];
+  for (const at of ['', 'book', id(2)]) {
+    const page = await draw(at, { day: async () => ({ ...day, sales: [sale(2, '4500', paid)] }) }, 'own', came);
+    expect(page.follow.mock.calls.flat(), at).toEqual(['WAITS1231231', 'MAYGO1231231']);
     await page.close();
   }
 });

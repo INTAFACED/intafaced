@@ -18,6 +18,7 @@ import { deployedCodeMatches, loadArtifact } from './artifacts.js';
 import { renewKeeper, SAME_STORAGE } from './keeper-in-place.js';
 import firstOne from './account-keeper-first.json' with { type: 'json' };
 import secondOne from './account-keeper-second.json' with { type: 'json' };
+import thirdOne from './account-keeper-third.json' with { type: 'json' };
 
 const chainUp = await devChainReachable();
 const safeCode = JSON.parse(readFileSync(new URL('../../contracts/keeper/safe-1.4.1.json', import.meta.url), 'utf8')) as Record<
@@ -30,6 +31,7 @@ const codeOf = ({ bytecode }: { bytecode: string }): Hex => (isHex(bytecode) ? b
 describe.skipIf(!chainUp && !devChainRequired()).each([
   ['the first', codeOf(firstOne), false],
   ['the second', codeOf(secondOne), true],
+  ['the third', codeOf(thirdOne), true],
 ] as const)('protected accounts on a practice network that were made with %s contract', (_, first, hadAllowances) => {
   const now = loadArtifact('AccountKeeper');
   const { abi, bytecode } = now;
@@ -42,7 +44,21 @@ describe.skipIf(!chainUp && !devChainRequired()).each([
     PrivateKeyAccount,
     ...PrivateKeyAccount[],
   ];
-  const args = [...parts.map((one) => one.address), { slow: 60n, recovery: 90n, appeal: 60n, overrule: 150n, silence: 120n, notice: 100n }];
+  const places = parts.map((one) => one.address);
+  const waits = { recovery: 90n, appeal: 60n, overrule: 150n, silence: 120n, notice: 100n };
+  /** The earlier ones know one wait for all that gives more away, and no friend makes it shorter. */
+  const before = [...places, { slow: 60n, ...waits }];
+  const args = [...places, { slow: 420n, agreed: 60n, ...waits }];
+  const abiBefore = abi.map((one) =>
+    one.type !== 'constructor'
+      ? one
+      : {
+          ...one,
+          inputs: one.inputs.map((input) =>
+            'components' in input ? { ...input, components: input.components.filter(({ name }) => name !== 'agreed') } : input,
+          ),
+        },
+  );
   let clients: Awaited<ReturnType<typeof devSuiteClients>>;
   let keeper: Address;
   let usd: Address;
@@ -72,9 +88,7 @@ describe.skipIf(!chainUp && !devChainRequired()).each([
     left: await read('leftToday', safe, usd, app.address),
     held: await read('heldBy', owner.address),
     safe: await held(safe),
-    waits: await Promise.all(
-      ['slowWait', 'recoveryWait', 'appealWait', 'overruleWait', 'minSilence', 'heirNotice'].map((one) => read(one)),
-    ),
+    waits: await Promise.all(['recoveryWait', 'appealWait', 'overruleWait', 'minSilence', 'heirNotice'].map((one) => read(one))),
   });
 
   beforeAll(async () => {
@@ -82,7 +96,7 @@ describe.skipIf(!chainUp && !devChainRequired()).each([
     clients = await devSuiteClients(import.meta.url);
     for (const { address, code } of parts) await tester().setCode({ address, bytecode: code });
     for (const one of people) await tester().setBalance({ address: one.address, value: 10n ** 18n });
-    keeper = await deploy({ abi, bytecode: first }, args);
+    keeper = await deploy({ abi: abiBefore, bytecode: first }, before);
     usd = await deploy(coin, ['TEST USD', 'TESTUSD', 6]);
     const guardians = friends.map((one) => one.address).sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1));
     const start = {
@@ -126,11 +140,13 @@ describe.skipIf(!chainUp && !devChainRequired()).each([
     });
     if (!hadAllowances) await expect(read('allowancesOf', safe)).rejects.toThrow();
     expect(SAME_STORAGE.has(keccak256(first))).toBe(true);
+    expect(await read('slowWait')).toBe(60n);
 
     const at = { address: keeper, madeWith: keccak256(first), args };
     expect(await renewKeeper(clients.publicClient, { abi, bytecode }, at)).toBe(true);
     expect(deployedCodeMatches(now, await clients.publicClient.getCode({ address: keeper }))).toBe(true);
     expect(await everything()).toEqual(was);
+    expect([await read('slowWait'), await read('agreedWait')]).toEqual([420n, 60n]);
     expect(await read('allowancesOf', safe)).toEqual([]);
     expect(await read('accountOf', safe)).toMatchObject({ gifts: 0n });
 
@@ -141,13 +157,28 @@ describe.skipIf(!chainUp && !devChainRequired()).each([
     expect(await send(daily, 'alive', safe)).toBe(true);
     expect(await seen()).toBeGreaterThan(before);
 
-    // What was paid before still counts today, and what was asked for before goes out once, after its wait.
+    // What was paid before still counts today, and what was asked for before goes out once, after the wait it was told then.
     expect(await send(daily, 'pay', safe, usd, app.address, 181n)).toBe(false);
     expect(await send(daily, 'pay', safe, usd, app.address, 80n)).toBe(true);
     await tester().increaseTime({ seconds: 61 });
     await tester().mine({ blocks: 1 });
     expect(await send(owner, 'paySlowly', safe, usd, app.address, 7_000n)).toBe(true);
     expect(await held(app.address)).toBe(7_200n);
+
+    // What is asked from now on waits the long time, and the short one from the asking once a friend agrees.
+    const call = encodeFunctionData({ abi, functionName: 'paySlowly', args: [safe, usd, app.address, 700n] });
+    const pays = () => send(owner, 'paySlowly', safe, usd, app.address, 700n);
+    expect(await pays()).toBe(true);
+    const [asked] = await clients.publicClient.getContractEvents({ address: keeper, abi, eventName: 'Asked' });
+    const id = asked?.topics[2];
+    await tester().increaseTime({ seconds: 61 });
+    await tester().mine({ blocks: 1 });
+    expect(await pays()).toBe(false);
+    const until = (await clients.publicClient.getBlock()).timestamp + 600n;
+    for (const one of [owner, daily, heir]) expect(await send(one, 'agree', safe, id, call, one.address, until, '0x')).toBe(false);
+    expect(await send(friends[0]!, 'agree', safe, id, call, friends[0]!.address, until, '0x')).toBe(true);
+    expect(await pays()).toBe(true);
+    expect(await held(app.address)).toBe(7_900n);
 
     const { timestamp } = await clients.publicClient.getBlock();
     const terms = { token: usd, perDay: 50n, total: 90n, until: Number(timestamp) + 3_600, payees: [] };
@@ -156,7 +187,7 @@ describe.skipIf(!chainUp && !devChainRequired()).each([
     expect(await send(app, 'pay', safe, usd, app.address, 50n)).toBe(true);
     expect(await send(owner, 'stopAll', safe)).toBe(true);
     for (const one of [app, daily]) expect(await send(one, 'pay', safe, usd, app.address, 1n)).toBe(false);
-    expect([await held(app.address), await held(safe)]).toEqual([7_250n, 2_750n]);
+    expect([await held(app.address), await held(safe)]).toEqual([7_950n, 2_050n]);
     expect((await everything()).owner).toBe(owner.address);
   }, 60_000);
 

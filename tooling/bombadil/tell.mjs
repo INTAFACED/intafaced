@@ -9,14 +9,17 @@ import path from 'node:path';
 export function news(found, url) {
   const issues = new Map();
   const once = [];
-  for (const { mood, faults } of found)
+  for (const { mood, phone, faults } of found)
     for (const one of faults) {
       const title = one.private ? 'Bombadil found something near money' : `Bombadil: ${one.name}`;
       const had = issues.get(title);
       if (one.private) {
-        issues.set(title, [
-          'What the app shows or sends about money was not what the exchange holds, or an order went another way than it was confirmed.',
-        ]);
+        const lines = had ?? [
+          'What the app shows or sends about money was not what the exchange holds, or an order went another way than it was confirmed. To meet it:',
+          '',
+        ];
+        const again = `- \`node tooling/bombadil/bombadil.mjs --mood "${mood}"${phone ? ' --phone' : ''} --minutes 5 --machines 6\``;
+        issues.set(title, lines.includes(again) ? lines : [...lines, again]);
       } else if (!one.again && one.games < 2) once.push(`${one.name} (${mood})`);
       else if (!had || one.steps.length < had.steps) {
         const way = one.again ? 'The shortest way there:' : 'It could not be played again, so these are only the last steps before it:';
@@ -39,7 +42,7 @@ export function news(found, url) {
   const tested = {};
   for (const { tested: counts } of found) for (const [rule, n] of Object.entries(counts)) tested[rule] = (tested[rule] ?? 0) + n;
   const closing = {
-    near: `${url}\n\nThe steps lie in the run's artifacts (\`*.sealed\`). Only the Linux box can open them: \`tooling/ci/sealed.sh open\`. What they say stays off this repository until it is repaired.`,
+    near: `${url}\n\nThat plays the same again on six machines, for about 12 minutes, and seals what it finds to a key made for that one hunt, so the steps reach whoever started it and nobody else. Found nothing? Once more, and then say so here. Which rule it is, the steps and the amounts stay off this repository until it is repaired: they belong into project-state.`,
     open: `${url}\n\nFound by a robot that uses the app in random ways. Steps without a button, like "price: BTC, 1.1", are the weather around it (tooling/bombadil/README.md). See it on your branch: \`node tooling/bombadil/bombadil.mjs --branch <branch>\`.`,
   };
   return {

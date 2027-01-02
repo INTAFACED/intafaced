@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { asksSpend, canSpend } from './can-spend.ts';
-import type { Known, Live, Plug } from '../plug.ts';
+import type { Known, Live, Plug, Who } from '../plug.ts';
 import type { Standing } from '../plug/person.ts';
 import type { SpendNow } from '../plug/spend.ts';
 
@@ -18,9 +18,10 @@ const HAS: SpendNow = {
     { pocket: 'wallet', amount: '1204' },
   ],
 };
-const says = (now: Known<SpendNow | null>, is: Standing['is'] = 'open') =>
+const says = (now: Known<SpendNow | null>, is: Standing['is'] = 'open', as: Who['as'] = 'visitor') =>
   canSpend(
     partial<Plug>({
+      who: of(known<Who>({ as, name: null, blocked: null })),
       spend: partial<NonNullable<Plug['spend']>>({ now: of(now) }),
       person: partial<NonNullable<Plug['person']>>({ standing: of(known(partial<Standing>({ is }))) }),
     }),
@@ -44,6 +45,11 @@ it('says what can be spent now, and no sum that can’t', () => {
     'in your wallet can’t be read',
   );
   expect(says(known(null))).toBeNull();
+  // Somebody signed in hears that there is none, and no sum.
+  expect(says(known(null), 'open', 'person')).toEqual({
+    title: 'What you can spend isn’t known right now',
+    words: 'Money in Trading can’t pay a shop or a friend directly.',
+  });
 });
 
 // Catches: "No spendable balance outside Trading." to somebody whose $149.00 lies in MetaMask, which is outside Trading.

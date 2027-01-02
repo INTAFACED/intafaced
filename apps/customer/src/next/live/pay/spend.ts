@@ -27,6 +27,8 @@ export interface SpendRead {
   readonly payee: string;
   /** The wallet of whoever makes it, where the page was told. */
   readonly partner?: string | undefined;
+  /** The page said that the dollars go straight to the partner. Then its address is made for this payment alone, and has to carry the partner's signature. */
+  readonly straight?: true | undefined;
   /** Whether the text that is signed says what the person read. */
   readonly fits: (agreed: string) => boolean;
 }
@@ -87,7 +89,10 @@ export function createSpends({ api, userId, address, brought, connect, sign, alo
       return no('next.pay_differs', 'The prepared payment doesn’t match what you reviewed. Nothing was signed.');
     if ((read.savings === undefined) !== (savings === undefined) || !equal(spend.fromSavings ?? '0', read.savings ?? '0'))
       return no('next.pay_differs', 'The prepared payment takes a different amount from your savings. Nothing was signed.');
-    if (read.partner !== undefined && read.partner.toLowerCase() !== terms.partner.toLowerCase())
+    // Whether our contract keeps the dollars until the shop is paid is part of what they said yes to.
+    if ((read.straight === true) !== (terms.straight !== undefined))
+      return no('next.pay_differs', 'The signature request isn’t what you reviewed. Nothing was signed.');
+    if (!read.straight && read.partner !== undefined && read.partner.toLowerCase() !== terms.partner.toLowerCase())
       return no('next.pay_differs', 'The signature request pays someone else. Nothing was signed.');
     const wrong = await wrongSpend(toSign, {
       ...{ id, from, terms, amount: spend.amount, agreed: spend.agreed, waits: WAYS[spend.way].waits },

@@ -55,7 +55,7 @@ import {
   protectedMoves,
   protectedReads,
 } from './protected';
-import { askWallet, credits, depositRoute, intoSpending, spending, wallet } from './reads';
+import { askWallet, credits, depositRoute, intoSpending, spending, spendingKept, wallet } from './reads';
 import { whichOne } from './settled';
 import { createStands } from './stands';
 
@@ -588,7 +588,9 @@ function seenNow(get: Get): Answer<Seen> {
       )
     : null;
   const last = wholes();
-  const moving = onces()(whose, lyingNow(get, coins, bank, { behind, ideas, savings }), between(get));
+  // Spending that was emptied is no place any more, and still one that money left.
+  const left = isWhole ? (bank ?? spendingKept(get)) : null;
+  const moving = onces()(whose, lyingNow(get, coins, left, { behind, ideas, savings }), between(get));
   if (moving.asks) asksAgain(get, moving.asksFrom);
   const seen = seenOf(get, coins, bank, { behind, ideas, savings, orders }, moving);
   if (moving.apart && has(seen)) {

@@ -32,6 +32,7 @@ import type {
   Quote,
   Said,
   Trade,
+  Who,
 } from '../../plug.ts';
 import { Moves } from '../columns/coin.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
@@ -137,7 +138,9 @@ it('answers with the same last tenth as Home and never offers a remembered balan
   const one = plugWith('1', {});
   const holdings = ['BTC', 'ETH', 'SOL'].map((asset) => partial<Holding>({ where: 'wallet', asset, amount: '1', value: '1' }));
   const account = partial<Account>({ everything: '3', free: '100' });
-  const plug = { ...one, holdings: live(holdings), account: live(account) };
+  // A visitor: somebody signed in hears what they can spend, and never what lies in trading.
+  const who = live(partial<Who>({ as: 'visitor' }));
+  const plug = { ...one, who, holdings: live(holdings), account: live(account) };
   const part = (p: Plug) => asked(p, 'how much btc do i have', false)?.lines.find((l) => l.words === 'Of everything you have')?.text;
   expect(part(plug)).toBe('33.4%');
   expect(part({ ...plug, account: staleRows(account) })).toBeUndefined();
@@ -428,6 +431,56 @@ it('answers for a longer time from everything that was booked, never from the se
   expect(title(plugWith('5000', {}), 'how much did i make on btc')).toBe('Your past trades can’t be read right now');
 });
 
+// Catches: one old network fee that isn't known taking away every figure, or a subtotal told as the whole result (#23192).
+it('keeps a missing network fee to its own time and never calls a subtotal the result', () => {
+  const now = new Date(),
+    on = (ago: number, booked: string, more: Partial<Day> = {}) =>
+      partial<Day>({
+        at: new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago).getTime(),
+        closed: booked,
+        funding: '0',
+        fees: '0',
+        booked,
+        cents: booked,
+        won: 0,
+        lost: 0,
+        markets: [{ market: 'BTC-PERP', booked, made: booked }],
+        ...more,
+      }),
+    gap = { missingFees: 1 },
+    plug = (...days: Day[]): Plug => ({
+      ...plugWith('5000', {}),
+      money: partial<Money>({ people: live([]), places: live([]), days: () => live(days) }),
+    }),
+    MONTH = 'how did i do in the last 30 days';
+  // outside the time that is asked for it changes nothing
+  expect(title(plug(on(50, '9', gap), on(3, '-5')), MONTH)).toBe('Your trades lost $5.00 in the last 30 days, costs inside');
+  // inside it the figure is the subtotal that Activity shows, and the fee is named
+  const part = asked(plug(on(5, '9', gap), on(3, '-5')), MONTH, false)!;
+  expect(part.title).toBe('Known subtotal in the last 30 days: +$4.00');
+  expect(part.lines).toContainEqual({ words: 'Network fees not known', text: '1' });
+  expect(title(plug(on(5, '0', { ...gap, markets: [] })), MONTH)).toBe('Your result in the last 30 days isn’t known');
+  // the fee belongs to a transfer, so what one coin made is whole
+  expect(title(plug(on(5, '9', gap), on(3, '-5')), 'how much did i make on btc in the last 30 days')).toBe(
+    'Your BTC trades made $4.00 in the last 30 days, costs inside',
+  );
+  // and a day without all of its fees is never the best or the worst
+  const worst = asked(plug(on(5, '-9', gap), on(3, '-5')), 'what was my worst day', false)!;
+  expect(worst.title).toMatch(/was your worst day, −\$5\.00$/);
+  expect(worst.lines).toContainEqual({ words: 'Not compared, a network fee isn’t known', text: '1 day' });
+  expect(title(plug(on(5, '-9', gap)), 'what was my worst day')).toBe('Your worst day isn’t known');
+});
+// Catches: "can't be read" for good, and nobody ever learns what is missing (#23192).
+it('names what is missing where past trades can’t be added up', () => {
+  const why = 'Your funding at the exchange couldn’t be read.',
+    days = () => ({ ...live<readonly Day[]>([]), read: () => ({ is: 'unknown' as const, why }) }),
+    plug: Plug = { ...plugWith('5000', {}), money: partial<Money>({ people: live([]), places: live([]), days }) };
+  for (const ask of ['how did i do in the last 30 days', 'how much did i make on btc last month', 'what was my best day']) {
+    const said = asked(plug, ask, false)!;
+    expect(said.title, ask).toBe('Your past trades can’t be read right now');
+    expect(said.foot, ask).toBe(`${why} No result is shown without it.`);
+  }
+});
 // Catches: "No trade of yours ended yet" and "Nothing was booked" from a list of before, while the trade that ended just now isn't on it yet.
 it('says none of their past trades only of what was read just now', () => {
   const day = {
