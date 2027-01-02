@@ -1,1 +1,6 @@
-await t.go('/home?y=' + Date.now()); await kit.wait(2500); const n = await t.names(); print(n.slice(0, 900)); await t.tap('Buy'); await kit.wait(1800); await P.log(); print((await t.names()).slice(0, 600), t.snap('low-0'));
+if ((await t.see(/^Bitcoin BTC/)).there) { await t.tap(/^Bitcoin BTC/); await kit.wait(1800); }
+print((await t.names()).slice(0, 500)); const fields = await t.js(() => [...document.querySelectorAll('.sh.on input')].filter((e) => e.checkVisibility()).map((e) => [e.ariaLabel || e.labels?.[0]?.innerText || e.name, Math.round(e.getBoundingClientRect().top)])); print(fields);
+const f = fields.at(-1)[0].replace(/\s+/g, ' ').trim(); await t.tap(f, { box: true }); await kit.wait(1600); print(t.snap('low-1'), await t.state());
+const a = await t.js(() => { const r = [...document.querySelectorAll('.sh.on')].at(-1).getBoundingClientRect(); return { top: r.top, h: r.height, vv: visualViewport.offsetTop, out: scrollY }; }); print(a);
+await t.js(() => { window.__ev.length = 0; setTimeout(() => document.activeElement.blur(), 2000); return 1; });
+await t.device.touch(120, 62 + (a.top - a.vv) + 40, 3500); await kit.wait(1500); print(t.snap('low-2'), 'sheets', await t.js(() => document.querySelectorAll('.sh.on').length)); print((await t.js(() => window.__ev)).join(' / ').slice(0, 2500));
