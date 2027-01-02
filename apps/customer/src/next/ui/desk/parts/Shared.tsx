@@ -213,6 +213,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
               label="Risk"
               value={risk}
               step="1"
+              counts="dollars"
               change={(x) => {
                 set(x);
                 say('');
@@ -229,6 +230,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
                 }}
                 step={m.priceStep(valid(stop) ? stop : t.entry)}
                 unit={m.quote}
+                counts={{ near: now }}
               />
             )}
             <div className="facts">
@@ -416,15 +418,15 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
           if (!blocked) review(d);
         }}
       >
-        <Field label="Risk" value={risk} step="1" change={set} unit="USDC" />
-        <Field label={stopFormLabel(side)} value={stop} change={move} step={step(stop)} unit={m.quote}>
+        <Field label="Risk" value={risk} step="1" change={set} unit="USDC" counts="dollars" />
+        <Field label={stopFormLabel(side)} value={stop} change={move} step={step(stop)} unit={m.quote} counts={{ near: now }}>
           {!stop && now && (
             <button type="button" onClick={() => move(stopPrice(m, now, side))}>
               2%
             </button>
           )}
         </Field>
-        <Field label="Take profit price" value={target} change={aim} step={step(target)} unit={m.quote} />
+        <Field label="Take profit price" value={target} change={aim} step={step(target)} unit={m.quote} counts={{ near: now }} />
         <div className="facts">
           <Pair name="Order size">{v?.size ? units(v.size) + ' ' + m.base : '—'}</Pair>
           <Pair name={`At ${stopNoun(side)} · after fees`}>

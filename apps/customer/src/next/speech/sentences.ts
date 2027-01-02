@@ -1038,6 +1038,7 @@ export const SENTENCES = {
       'Escribí el PIN que te dio el dueño. En este teléfono dura doce horas.',
     'Open the shop again for this account.': 'Abrí el negocio de nuevo con esta cuenta.',
     'The drawer isn’t open. Open it first.': 'La caja no está abierta. Abrila primero.',
+    'Give the shop its own name first. This one reads as ours.': 'Ponele antes al negocio su propio nombre. Este parece nuestro.',
     'That is more than what is left of this bill.': 'Es más de lo que queda de esta cuenta.',
     'This sale can’t be written down like this.': 'Esta venta no se puede anotar así.',
     'This shop has no wallet yet. Its owner signs in on this page once, and then codes work.':

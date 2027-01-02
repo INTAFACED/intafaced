@@ -115,12 +115,14 @@ export function usePartOnly(): boolean {
 const VISIT_MS = 60_000;
 /** The sum's name while it is the one from the last visit: "What you had at 14:30". Null once it is of now. Beside it stands `useWhy`: that the newest is being read, or why it can't be. */
 export function useHad(): string | null {
-  const now = usePart(seenOf(usePlug()).account, () => true),
+  const now = usePart(seenOf(usePlug()).account, (a) => a.part === true),
     out = useLeftOut();
   // with a place that doesn't answer the sum is of an earlier moment, however short ago
   if (now.is !== 'old' || (out === null && Date.now() - now.at < VISIT_MS)) return null;
-  return hadWords(now.at);
+  return hadTotal(now.at, now.value);
 }
+/** The name of a total from before. One that lacked a place is never what they had. */
+export const hadTotal = (at: number, part: boolean | undefined): string => hadWords(at, part ? SOME : undefined);
 /**
  * From when the amounts are that stand in the list of what somebody owns while a place couldn't be read: "as it was at 14:30". Null: all of them are of
  * now. Where the list itself is of now, only what lies in the place that fell silent is from before.
