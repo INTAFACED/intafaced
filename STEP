@@ -1,6 +1,2 @@
-const o = await kit.another('laptop', 'older5', { older: true });
-const p = o.page;
-globalThis.o = o;
-await o.ask('card'); await p.getByRole('option', { name: /^Your card/ }).click(); await p.getByRole('button', { name: 'Open Card' }).click(); await p.waitForTimeout(8000);
-await o.snap('card5-l');
-return (await p.locator('body').innerText()).slice(0,2000) + '\nURL ' + new URL(p.url()).pathname;
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["long shown as short","money that is not there","an order that goes out twice","NaN on the screen"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAtDABGcP00qdc4J9QjJ1j\nOUhJN3XzLB781m/IHbWufHMX9CbXXSmNeEZD6NDoH1CSAyvdPrbzRrTleXT/bNtZ\nLLBVsPNURPIowqREpnqX8QxdUPRDMMqk1lvl0SutF0jbC7v87Mim8WMuuOxeSyD4\nWVSmVNmaaM0A8j8FDkVyWRegjglFE/0BnTp2SS1ME6EjOFD6ahKOJ1QMOjpJr7qF\ngRbdxTdYi7BzcaFXqmV8uVJL/gxyEViM9fc9Bllyrcm/nXY8MWO9o5rfgqdDyZ2H\nZcs4Pr9OB9DbbJTuLn1AiI9UrEpFBEXupYM3je7rt9T3On/33+tNv1f0TYYSwNik\nzkRpq1EE3llkgPnBK5NuFtUUUmUvFjabaWqkB5CSUWj7nF6udXLtSrz8EXnHEesq\nvFT+pQz//hkGPo0+Dk78gXUb6kzX0oqS6KcvcpsNKfWW9olaMD4a/57mWWOhubIs\ncTuskkIIcr8Ld44/74VZEQRCIhfjLHInCnJ/gKdRfY2s+TVbCQg6QqenxOM1XAvZ\nahgu8DhO3vL8cfqq7TBruDZVBCC1/3JvDh+xuVy0bUgq+InuKkd7qGNyU53jCh/H\nHStQkDnOt7sZ1W+XIu9sHeNZXZqpgewuQv6fzvkDd+64qZU7/irqs7zBEU1DrvgV\n1u/qURBpv0vFka3KfpeuZkcCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
