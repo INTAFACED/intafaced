@@ -21,7 +21,7 @@ import { rupiahBook } from './rupiah.mjs';
 /** The exam measures how long this partner takes, and this is what came out. */
 const DOUBT_MS = 20_000;
 
-/** The rupiah of a payment that had arrived lie here again. */
+/** The rupiah of a payment that had arrived lie here again. What the shop has given back of it already doesn't come a second time. */
 function takeBack(db, ref, now) {
   // One that knows a number only for a day has it with that day.
   const order = db
@@ -30,7 +30,10 @@ function takeBack(db, ref, now) {
   if (!order) throw new Error('That payment hasn’t arrived.');
   ref = order.ref;
   db.prepare("INSERT INTO journal(ref,at,state) VALUES(?,?,'returned')").run(ref, now);
-  rupiahBook(db, () => now).back(ref, JSON.parse(order.terms).minor, 'returned');
+  const gone = db
+    .prepare('SELECT CAST(coalesce(sum(minor),0) AS TEXT) AS minor FROM refunds WHERE paid=? AND at IS NOT NULL')
+    .get(ref).minor;
+  rupiahBook(db, () => now).back(ref, BigInt(JSON.parse(order.terms).minor) - BigInt(gone), 'returned');
 }
 
 export function rehearsal(db, clock) {

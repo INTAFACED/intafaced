@@ -741,7 +741,7 @@ export default {
   'Width {wide}': 'Grosor {wide}',
   '{hidden} hidden': '{hidden} ocultos',
   'Drawn here: {length}': 'Dibujado aquí: {length}',
-  '{name} tool': 'Herramienta: {name}',
+  '{awaited} tool': 'Herramienta: {awaited}',
   '{MOD_WORDS}: no snapping. Shift: straight or 45°.': '{MOD_WORDS}: sin imán. Shift: recto o a 45°.',
   Level: 'Nivel',
   Channel: 'Canal',

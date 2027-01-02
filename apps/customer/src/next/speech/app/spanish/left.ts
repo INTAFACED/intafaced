@@ -1367,7 +1367,7 @@ export default {
   'Hold to sell half of your {coin}': 'Mantén pulsado para vender la mitad de tu {coin}',
   'Hold to long {coin} with {n} orders': 'Mantén pulsado para abrir long en {coin} con {n} órdenes',
   'Hold to short {coin} with {n} orders': 'Mantén pulsado para abrir short en {coin} con {n} órdenes',
-  'Hold to turn {coin} around': 'Mantén pulsado para dar la vuelta a {coin}',
+  'Hold to reverse {coin}': 'Mantén pulsado para dar la vuelta a {coin}',
   'Hold to set {n} stops': 'Mantén pulsado para poner {n} stops',
   'Hold to change the leverage': 'Mantén pulsado para cambiar el apalancamiento',
   'Hold to add margin to {coin}': 'Mantén pulsado para añadir margen a {coin}',

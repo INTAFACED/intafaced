@@ -1041,10 +1041,15 @@ export async function copyRecording({ rewindDir, viewer, id, from, until, into }
   };
 }
 
-const MODEL = path.join(os.homedir(), '.cache', 'huggingface', 'hub', 'models--istupakov--parakeet-tdt-0.6b-v3-onnx', 'snapshots');
+/** The speech model lies with the beta's own things: from the shared cache it was cleaned away once, and a recording stayed without its words. */
+const MODELS = [
+  path.join(LIVE, 'speech-model'),
+  path.join(os.homedir(), '.cache', 'huggingface', 'hub', 'models--istupakov--parakeet-tdt-0.6b-v3-onnx', 'snapshots'),
+];
 /** Voice to words, on this machine and nowhere else. */
-export function hear(files, { model = MODEL } = {}) {
-  const at = names(model)[0];
+export function hear(files, { models = MODELS } = {}) {
+  const model = models.find((dir) => names(dir).some((n) => !n.startsWith('.'))),
+    at = model && names(model).find((n) => !n.startsWith('.'));
   if (!at) throw new Error('the speech model is not on this machine');
   const env = { ...process.env, PATH: `${path.join(os.homedir(), '.local', 'bin')}:${process.env.PATH ?? ''}` };
   const r = spawnSync(

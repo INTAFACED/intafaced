@@ -10,6 +10,8 @@ import { load, ofFile } from '../features/feature.mjs';
 const PLAYED = /^(apps\/customer\/src|services\/svc-trade|packages\/venue-[^/]+)\/.*\.(ts|tsx)$/;
 const SAYS_NOTHING = /\.(test|feature|testkit|property)\.|\/(manual|words|i18n)\//;
 const TRADES = ['order', 'protection'];
+/** What lies where, what can be spent of it, and what is on its way. */
+const DOLLARS = ['balance', 'spendable', 'transfer'];
 
 /** The rows of walk/day/bombadil.mjs this change has to pass: none for most. */
 export async function picks(files, world = null) {
@@ -22,7 +24,10 @@ export async function picks(files, world = null) {
       return [...states, ...starts.flatMap((one) => one.changes ?? [])];
     }),
   );
-  return [...(TRADES.some((one) => changed.has(one)) ? ['Two devices', 'Phone'] : []), ...(changed.has('transfer') ? ['Money rooms'] : [])];
+  return [
+    ...(TRADES.some((one) => changed.has(one)) ? ['Two devices', 'Phone'] : []),
+    ...(DOLLARS.some((one) => changed.has(one)) ? ['Money rooms'] : []),
+  ];
 }
 
 /** One sight of it can be the weather. It counts when it was played again, or met in two games. */

@@ -5,7 +5,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { verifyTypedData } from 'viem';
 import { addressWords } from '../one-address.mjs';
-import { TERMS } from '../terms.mjs';
+import { ASKED, TERMS } from '../terms.mjs';
 import { NoAnswer } from './wire.mjs';
 
 const MINUTE = 60_000;
@@ -64,7 +64,7 @@ async function readFile(ask) {
 const seconds = (ms) => `${Math.ceil(ms / SECOND)} s`;
 
 /** One sitting: the connection, and what the partner really moved under each of our numbers. `before`: the lines that were in its file already. */
-export function sitting({ ask: asks, hands, agreed = [] }, before = new Set()) {
+export function sitting({ ask: asks, hands, agreed = [], answers = {} }, before = new Set()) {
   const moved = new Map();
   /** What each payment gives its shop, whatever it costs us. */
   const rupiahOf = new Map();
@@ -177,12 +177,14 @@ export function sitting({ ask: asks, hands, agreed = [] }, before = new Set()) {
     ask,
     hands,
     agreed,
+    answers,
     before,
     moved,
     rupiahOf,
     says,
     costOf,
     isDollars: () => float !== undefined,
+    /** What left it for each payment that came back, and what of that came back then. */
     reversed: new Map(),
     /** Dollars of a guest that never reached the shop, and the lines they have to have. */
     unpaid: new Map(),
@@ -287,6 +289,15 @@ const refundWords = ({ wallet, units, until, nonce }) => ({
   primaryType: 'ReceiveWithAuthorization',
   message: { from: wallet, to: WAITING.contract, value: String(units), validAfter: '0', validBefore: String(until), nonce },
 });
+/** Its own words for each part. That there are some is all that can be asked here: a person reads them. */
+function inWriting({ answers }, about) {
+  const said = Object.entries(ASKED[about].parts).map(([part, question]) => {
+    const answer = answers[about]?.[part];
+    must(typeof answer === 'string' && answer.trim() !== '', `it hasn’t answered this: “${question}”`);
+    return answer.trim();
+  });
+  return `It wrote, and a person has to read: “${said.join(' ')}”`;
+}
 const newNumber = () => `0x${randomBytes(32).toString('hex')}`;
 
 export const QUESTIONS = [
@@ -567,8 +578,36 @@ export const QUESTIONS = [
         must(state === 'returned', `its rupiah are back, and it says “${state}”`);
       });
       must(came === -gone, `${s.says(came)} came back of ${s.says(-gone)}`);
-      s.reversed.set(o.ref, came);
+      s.reversed.set(o.ref, [gone, came]);
       return 'Said as soon as it is asked, and all of it is back.';
+    },
+  },
+  {
+    asks: 'A sale is reversed after a part of it went back to the guest',
+    needs: ['back'],
+    offers: 'tills',
+    async sit(s) {
+      const owner = randomUUID();
+      await s.ask({ op: 'claim', owner, name: 'Exam Shop', city: 'Jakarta' });
+      const { code } = await s.ask({ op: 'bill', owner, bill: `EXAM${Date.now()}`, minor: '60006' });
+      const o = await s.order(60_006, code);
+      const paid = await s.changes(async () => {
+        await s.hold(o);
+        await s.ask(s.submit(o));
+        await arrives(s, o);
+      }, o.ref);
+      await once(s, o, paid);
+      const part = { op: 'refund', ref: randomUUID(), of: o.ref, owner, minor: '20002' };
+      const one = await s.changes(async () => must((await s.ask(part)).state === 'done', 'the part isn’t given back'), part.ref);
+      const rest = await s.changes(async () => {
+        await s.hands.back(o.ref);
+        const { state } = await s.ask(s.look(o));
+        must(state === 'returned', `its rupiah are back, and it says “${state}”`);
+      });
+      must(one + rest === -paid, `${s.says(one + rest)} came back of ${s.says(-paid)}`);
+      s.moved.delete(o.ref);
+      s.reversed.set(o.ref, [paid, rest]);
+      return 'Only the rest of it came back.';
     },
   },
   {
@@ -730,9 +769,9 @@ export const QUESTIONS = [
           `its file has ${rupiah(paid?.rupiah ?? 0n)} for ${ref}, and the shop was to get ${rupiah(s.rupiahOf.get(ref) ?? 0n)}`,
         );
       }
-      for (const [ref, minor] of s.reversed) {
+      for (const [ref, [paid, back]] of s.reversed) {
         const its = ours.filter((line) => line.ref === ref).map((line) => `${line.kind} ${line.minor}`);
-        must(its.join() === `paid ${-minor},returned ${minor}`, `its file says “${its.join(', ')}” for a payment that came back`);
+        must(its.join() === `paid ${paid},returned ${back}`, `its file says “${its.join(', ')}” for a payment that came back`);
       }
       for (const [ref, lines] of s.unpaid) {
         const its = ours.filter((line) => line.ref === ref).map((line) => `${line.kind} ${line.minor}`);
@@ -768,6 +807,15 @@ export const QUESTIONS = [
       return Promise.resolve('The dollars’ own contract. It has read that and said yes, and this exam can’t see whether it does.');
     },
   },
+  {
+    asks: ASKED.reversal.asks,
+    needs: [],
+    sit(s) {
+      must(s.agreed.includes(TERMS.neverMore), `it hasn’t said yes to this: “${TERMS.neverMore}”`);
+      return Promise.resolve(inWriting(s, 'reversal'));
+    },
+  },
+  { asks: ASKED.kept.asks, needs: [], sit: (s) => Promise.resolve().then(() => inWriting(s, 'kept')) },
 ];
 
 /** What only some partners do. `isOffered`: when one says nothing about it. */
