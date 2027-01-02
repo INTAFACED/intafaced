@@ -1138,7 +1138,9 @@ function Replays({
   stage: Stage | null;
   choose: (on: boolean) => void;
 }) {
-  const { longAgo, replayAt } = usePlug(),
+  const { longAgo: kept, replayAt } = usePlug(),
+    // What is traded there can be held both ways. A coin that somebody owns can't.
+    longAgo = m.kind === 'perp' && kept,
     past = useSlot(pastAsked),
     trades = useTrades().filter((t) => t.market === m.id),
     // Their own ended trades of now say what comes later. Those of the practice end with it.

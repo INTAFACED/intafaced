@@ -326,7 +326,7 @@ export function AtPrice({ x, y, price: p, mark, drawing, m, stage, close }: AtPr
         <Glyph d="M3 12h18M8 12h.01" size={13} />
         Draw a level
       </button>
-      {plug.longAgo && closed !== null && (
+      {plug.longAgo && m.kind === 'perp' && closed !== null && (
         <button role="menuitem" type="button" onClick={go(() => replayFrom({ market: m.id, iv: stage.interval, at: closed }))}>
           <Icon name="history" size={13} />
           Replay from this candle

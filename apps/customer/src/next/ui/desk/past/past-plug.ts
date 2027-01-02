@@ -136,7 +136,9 @@ export function createPastDesk(
   clock: () => Time = Date.now,
 ): PastDesk {
   // Nobody can say which of them were closed then. Here they all take a practice order.
-  const markets = [...someRead(real.markets.read())].map((m): Market => ({ ...m, open: true, closed: null })),
+  const markets = [...someRead(real.markets.read())]
+      .filter((m) => m.kind === 'perp')
+      .map((m): Market => ({ ...m, open: true, closed: null })),
     byId = new Map(markets.map((m) => [m.id, m])),
     tape = new Tape(source, market, step, at, clock),
     costs = new Map<MarketId, Terms['costs']>(),
