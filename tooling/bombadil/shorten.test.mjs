@@ -13,7 +13,7 @@ test('only what the fault takes is left, in its order', async () => {
   for (const needs of [[131, 137, 139], [3, 139], [139], [], [20, 21, 22, 90]]) {
     let tries = 0;
     const play = async (some) => (tries++, needs.every((n) => some.includes(n)) ? some : null);
-    assert.deepEqual(await shorten(list, play, () => true), needs);
+    assert.deepEqual(await shorten([list], play, () => true), needs);
     assert.ok(tries < 70, `${needs}: ${tries}`);
   }
 });
@@ -26,10 +26,14 @@ test('a guess that loses the fault is forgotten, and one that keeps it counts', 
   ]) {
     const play = async (some) => (needs.every((n) => some.includes(list[n])) ? some : null);
     assert.deepEqual(
-      await shorten(list, play, () => true, likely),
+      await shorten([list], play, () => true, likely),
       needs.map((n) => list[n]),
     );
   }
+});
+test('a game that goes another way each time does not stand in the way of one that comes again', async () => {
+  const play = async (some) => (some.includes('h') && some.includes('g') ? some : null);
+  assert.deepEqual(await shorten([[...'abcdef'], [...'xyzugwh']], play, () => true), ['g', 'h']);
 });
 test('what never comes again is said, and when time is up the best so far counts', async () => {
   assert.equal(

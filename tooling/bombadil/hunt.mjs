@@ -38,7 +38,7 @@ const wrongIn = (rule) => (state) => {
   return !!(look?.truth?.soon?.includes(rule) || (as && look?.wrongFor[as] > 0) || (rule === 'waitingEnds' && look?.waits > 0));
 };
 /** Plays a fault again with fewer and fewer presses. `run` is the shortest game that still showed it, `list` its presses, `seconds` how long it then took. */
-async function shortest({ kit, rule, states, at, minutes, how }) {
+async function shortest({ kit, rule, met, minutes, how }) {
   const ends = Date.now() + minutes * 60_000;
   const left = () => (ends - Date.now()) / 60_000;
   const wrong = wrongIn(rule);
@@ -60,7 +60,12 @@ async function shortest({ kit, rule, states, at, minutes, how }) {
     if (!best || made.length < best.list.length) best = { run, list: made, seconds: (time(end) - time(from)) / 1e6 };
     return made;
   };
-  await shorten(pressed(states, beganAt(states, at, wrong)), tried, () => left() > 0.4, likely);
+  const lists = met.map(({ run, at }) => {
+    const states = statesOf(run);
+    return pressed(states, beganAt(states, at, wrong));
+  });
+  lists.sort((a, b) => a.length - b.length);
+  await shorten(lists, tried, () => left() > 0.4, likely);
   return { ...best, tries, failed: best ? null : (failed ?? (tries.length ? 'it did not come again' : 'no time')) };
 }
 const sum = (all) => {
@@ -84,12 +89,12 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     games.push(run);
     for (const [rule, { at, times }] of Object.entries(run.broken)) {
       const had = met.get(rule);
-      if (had) had.games++;
-      if (!had || at < had.at) met.set(rule, { run, at, times, games: had?.games ?? 1 });
+      const all = [...(had?.all ?? []), { run, at }];
+      met.set(rule, !had || at < had.at ? { run, at, times, all } : { ...had, all });
     }
   }
   const faults = [];
-  for (const [rule, { run, at, times, games: inGames }] of met) {
+  for (const [rule, { run, at, times, all }] of met) {
     const states = statesOf(run);
     const look0 = lookOf(states, at);
     const own = { noUnhandledPromiseRejections: look0?.rejected, ourStepsWork: look0?.broken, waitingEnds: look0?.waiting };
@@ -97,7 +102,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     const says = (run.wrong[rule]?.[0] ?? error?.split('\n')[0] ?? '').slice(0, 300);
     const time = Math.min(5, left() / (met.size - faults.length) - 0.3);
     print(RULES[rule]?.private === false ? `shrinking ${rule}` : 'shrinking what is near money');
-    const short = await shortest({ kit, rule, states, at, minutes: time, how });
+    const short = await shortest({ kit, rule, met: all, minutes: time, how });
     const small = short.run ? statesOf(short.run) : null;
     const end = small ? short.run.broken[rule].at : at;
     // The last look before it too: after a crash the page stands empty.
@@ -142,7 +147,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
       says,
       error,
       times,
-      games: inGames,
+      games: all.length,
       again: !!small,
       steps: small ? steps : steps.slice(-25),
       tries: short.tries,

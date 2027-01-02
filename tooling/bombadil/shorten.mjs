@@ -42,32 +42,27 @@ export function beganAt(states, at, wrong) {
 
 /**
  * Most faults come from the last few presses, and a long list goes another way more easily than a short one. So the end alone is played first, then more and
- * more of it, until the fault is there. Then parts of it are left out, smaller and smaller ones, for as long as it stays. `play(list)` answers with the
+ * more of it, until the fault is there. `lists` are those of all the games that met it. Then parts of it are left out, smaller and smaller ones, for as long as it stays. `play(list)` answers with the
  * presses that were really made until the fault was there, or null. `left()` says whether there is time for one more. `guess` leaves out at once what
  * probably has nothing to do with it, and counts only if the fault is still there.
  */
-export async function shorten(list, play, left, guess = (some) => some) {
+export async function shorten(lists, play, left, guess = (some) => some) {
   let best = null;
-  const probable = guess(list);
   const end = (all, n) => all.slice(Math.max(0, all.length - n));
+  // Another game may have got there by a way that is easier to go again, so the short ends of all of them come before the long ones of any.
   const ways = [
-    [],
-    end(probable, 3),
-    end(list, 4),
-    end(probable, 6),
-    end(list, 10),
-    end(probable, 12),
-    end(list, 25),
-    end(list, 60),
-    list,
-    list,
-  ];
-  const known = new Set();
-  for (const [i, way] of ways.entries()) {
-    // The whole of it gets a second chance, everything else is tried once.
-    const same = JSON.stringify(way);
-    if (known.has(same) && i < ways.length - 1) continue;
-    known.add(same);
+    () => [],
+    (list) => end(guess(list), 3),
+    (list) => end(list, 4),
+    (list) => end(guess(list), 6),
+    (list) => end(list, 10),
+    (list) => end(guess(list), 12),
+    (list) => end(list, 25),
+    (list) => end(list, 60),
+    (list) => list,
+  ].flatMap((way) => lists.map(way));
+  // The whole of one gets a second chance, everything else is tried once.
+  for (const way of [...new Map(ways.map((one) => [JSON.stringify(one), one])).values(), ...lists]) {
     if (!left()) return best;
     best = await play(way);
     if (best) break;

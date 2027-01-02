@@ -120,12 +120,12 @@ export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule
       if (steps.current.wants && (list[at] as Press).MouseDrag && now - since < 5000) return [agree()];
       const waited = now - since;
       const wanted = decides(list[at]!);
-      const once = wanted && asked && !twice && waited > 3000 ? possible(asked) : null;
+      const once = wanted && asked && !twice && waited > 2500 ? possible(asked) : null;
       if (once) {
         twice = true;
         return [once];
       }
-      if (waited < (wanted ? (asked ? 7000 : 1500) : 1000)) return ['Wait'];
+      if (waited < (wanted ? (asked ? 6000 : 1500) : 700)) return ['Wait'];
       [since, paused, asked, twice] = [now, false, null, false];
     }
     const undecided = soon.includes(rule) || (as !== null && behind.includes(as)) || (rule === 'waitingEnds' && waits > 0);
