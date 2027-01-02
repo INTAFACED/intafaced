@@ -1,8 +1,6 @@
 t = await open('phone'); const p = t.page; const d = p.getByRole('dialog', {name:'Protected money'});
-const creds = (await t.keep()).credentials; print('credentials: ' + creds.length);
-for (const c of creds) {
-  await p.evaluate((b64) => { const id = Uint8Array.from(atob(b64), x => x.charCodeAt(0)); const c = navigator.credentials; const prev = c.__base ?? (c.__base = c.get.bind(c)); c.get = (o) => o?.publicKey?.extensions?.prf ? prev({ ...o, publicKey: { ...o.publicKey, allowCredentials: [{ type: 'public-key', id }] } }) : prev(o); }, c.credentialId);
-  await d.getByRole('button', {name:'Connect main key'}).first().click().catch(()=>{}); await p.waitForTimeout(8000);
-  const x = (await d.innerText()).split('Deposit')[0]; if (!/another main key/.test(x) && /Main key/.test(await d.innerText()) && !/not connected/.test(await d.innerText())) { print('connected'); break; }
-}
-const y = await d.innerText(); print(y.slice(0,300)); print(y.split('Main key')[1]?.slice(0,60));
+const grab = async () => (await d.innerText()).split('Withdraw\n')[1]?.slice(0,350);
+const row = d.getByRole('button', {name:/^Withdraw/}).first(); if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click(); await p.waitForTimeout(2000);
+await d.getByRole('textbox').last().fill('100').catch(e=>print('no amount box')); await p.waitForTimeout(1500); print(await grab()); print((await kit.pressable(p)).slice(0,600)); await t.snap('frozen-wd2');
+const rv = d.getByRole('button', {name:'Review', exact:true}).last(); if (await rv.count()) { print('review off=' + await rv.isDisabled()); if (!(await rv.isDisabled())) { await rv.click(); await p.waitForTimeout(3000); print(await grab()); print((await kit.pressable(p)).slice(0,600)); await t.snap('frozen-wd3'); } }
+const lim = d.getByRole('button', {name:/^Daily limit/}).first(); await lim.click(); await p.waitForTimeout(1500); await d.getByRole('textbox', {name:'New daily limit'}).fill('2000').catch(()=>print('no limit box')); await p.waitForTimeout(1500); print((await d.innerText()).split('Daily limit\n')[1]?.slice(0,300)); await t.snap('frozen-lim');
