@@ -1,0 +1,21 @@
+// two orders first, so that the third is one of many and goes to the line
+print(await t.long('SOL', 500, { stop: 120 }));
+await page.evaluate(() => {
+  globalThis.told = []; const t0 = performance.now();
+  setInterval(() => { const el = document.querySelector('.sent'); const s = el ? (el.dataset.bad ? 'BAD ' : 'ok  ') + el.innerText.replace(/\s+/g, ' ') : '-'; if (told.at(-1)?.[1] !== s) told.push([Math.round(performance.now() - t0), s]); }, 50);
+});
+print(await t.long('BTC', 400, { limit: 48000, stop: false }));
+await t.snap('placed');
+const tab = page.getByRole('tab', { name: /Open orders|Orders/ }).first();
+if (await kit.vis(tab)) await tab.click();
+const x = page.getByRole('button', { name: /^Cancel BTC/ }).filter({ visible: true }).first();
+await x.click();
+await page.waitForTimeout(1500);
+await t.snap('review');
+const names = await page.getByRole('dialog').last().getByRole('button').allInnerTexts().catch(() => []);
+print(JSON.stringify(names));
+await page.getByRole('button', { name: /Confirm cancel|^Cancel order|^Confirm/ }).filter({ visible: true }).last().click();
+await page.waitForTimeout(2000); await t.snap('cancelled');
+await page.waitForTimeout(25000); await t.snap('later');
+print(await t.book());
+print((await page.evaluate(() => told)).map((x) => x.join('  ')).join('\n'));
