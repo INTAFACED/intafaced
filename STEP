@@ -1,2 +1,4 @@
 t = await open('phone'); page = t.page;
-print((await kit.pressable(page)).slice(900,2600));
+await page.getByRole('button',{name:/^Language English/}).click(); await page.waitForTimeout(1500);
+await page.getByText('Español',{exact:true}).last().click(); await page.waitForTimeout(6000);
+await t.snap('m-es-account'); print(await kit.squash(page.locator('[role=dialog]:visible').last()));
