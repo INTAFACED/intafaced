@@ -1078,6 +1078,7 @@ live/index.ts
   =runsNow → value
   =saysFrozen → value
   =share → mul·floor | mul#0:bps
+  =startAt → room
   =turnedDown → value
   =undoable → value
   =up → up
