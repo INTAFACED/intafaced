@@ -1,5 +1,8 @@
 const pg = mm.t.page;
-await pg.getByRole('button', { name: 'Create an account' }).click();
-await pg.waitForTimeout(2000);
-await mm.t.snap('mm-07-create');
-return { press: (await kit.pressable(pg)).slice(0,700), fn: String(mm.t.mailedCode).slice(0,400) };
+await pg.getByRole('textbox', { name: 'Email' }).fill('mm.walk@local-test.invalid');
+await pg.getByRole('button', { name: 'Send code' }).click();
+const code = await mm.t.mailedCode('mm.walk@local-test.invalid', 'signup-code');
+await pg.waitForTimeout(1500);
+await mm.t.snap('mm-08-code');
+const boxes = await pg.locator('input:visible').count();
+return { boxes, press: (await kit.pressable(pg)).slice(0,700), len: code.length };
