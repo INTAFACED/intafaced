@@ -1,0 +1,8 @@
+page.setDefaultTimeout(20000);
+print(JSON.stringify(await t.long('BTC', 1000, { leverage: 3, stop: 58000 })));
+await page.waitForTimeout(2500);
+const b = page.getByRole('button', { name: 'Walk away', exact: true }).first();
+await b.click(); await page.waitForTimeout(6000);
+print(await page.locator('[role=dialog]').last().innerText().catch(() => 'no dialog'));
+print(await t.snap('away-1-window'));
+print(JSON.stringify(kit.phone()));
