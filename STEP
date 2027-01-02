@@ -1,13 +1,9 @@
-const p = globalThis.p, mm = globalThis.mm, sql = globalThis.sql;
+const p = globalThis.p, mm = globalThis.mm;
 const body = async () => (await p.locator('body').innerText()).replace(/\n+/g, ' · ');
-await p.setViewportSize({ width: 1440, height: 900 }); await p.goto('/uc/account'); await p.waitForTimeout(4500);
-await p.locator('button:visible').filter({ hasText: /^Language/ }).first().click(); await p.waitForTimeout(1500);
-print('langs ' + (await p.locator('button:visible, [role=option]:visible, [role=radio]:visible').filter({ hasText: /Espa/ }).allInnerTexts()).join('|'));
-await p.locator('button:visible, [role=option]:visible, [role=radio]:visible').filter({ hasText: /Espa/ }).first().click(); await p.waitForTimeout(3500);
-await p.goto('/my/pay'); await p.waitForTimeout(6500);
-const row = p.locator('button:visible').filter({ hasText: /300/ }).filter({ hasText: /billetera/ }).first(); print('row ' + (await row.count()) + ' veil ' + (await p.locator('.veil').count()));
-if (!(await p.locator('.veil').count())) { await row.click(); await p.waitForTimeout(2500); }
-const d = await body(); const k = d.indexOf('No se envió nada, y este'); print('ES ITEM ' + d.slice(Math.max(0, k - 120), k + 300)); await mm.t.snap('spanish-item');
-await p.keyboard.press('Escape'); await p.waitForTimeout(1200);
-const f = p.locator('input:visible').last(); await f.click(); await f.fill(globalThis.qname + ' 300 cena'); await p.waitForTimeout(3000); await p.keyboard.press('Enter'); await p.waitForTimeout(3000);
+print(p.url() + ' ' + (await p.locator('html').getAttribute('lang')) + ' ' + (await body()).slice(60, 700));
+await mm.t.snap('spanish-room');
+print('rows ' + (await p.locator('button:visible').filter({ hasText: /300/ }).allInnerTexts()).join(' | ').replace(/\n/g, ' '));
+const row = p.locator('button:visible').filter({ hasText: /\$300/ }).filter({ hasText: /agar|paid/ }).first();
+if (await row.count()) { await row.click(); await p.waitForTimeout(2500); const d = await body(); print('ES ITEM ' + d.slice(-620)); await mm.t.snap('spanish-item'); await p.keyboard.press('Escape'); await p.waitForTimeout(1200); }
+const f = p.locator('input:visible').last(); await f.click(); await f.fill(globalThis.qname + ' 300'); await p.waitForTimeout(3000); await p.keyboard.press('Enter'); await p.waitForTimeout(3000);
 const c = await body(); const j = c.indexOf('Tu límite'); print('ES REFUSED ' + c.slice(Math.max(0, j - 60), j + 520)); await mm.t.snap('spanish-refused');
