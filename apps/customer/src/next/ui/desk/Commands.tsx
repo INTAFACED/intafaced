@@ -5,6 +5,7 @@ import { runDeskLinePress } from './one-line.tsx';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { asOffered, heard } from '../../base/command/heard.ts';
 import { suggestionFor } from '../../base/command/suggestion.ts';
+import { STOP_ENTRY } from '../../base/command/typed.ts';
 import { dollars, shownOpenSums } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, reviewStop } from '../../base/exits.ts';
 import { draftExitSide, stopNoun } from '../../base/stop-words.ts';
@@ -405,7 +406,7 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
         </button>
       </div>
       <div className="scroll inkbody" {...box.list}>
-        {waits && <WaitCard look={waits} />}
+        {waits && <WaitCard look={waits} held={first?.id === STOP_ENTRY} />}
         {match?.thing.is === 'market' && (!preview || preview.id === match.thing.market.id) && (
           <PriceCard
             key={match.thing.market.id}
