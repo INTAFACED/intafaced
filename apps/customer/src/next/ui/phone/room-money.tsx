@@ -40,6 +40,7 @@ import { useNoMoves } from '../columns/state-move.tsx';
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
 import { ShutWallet, useShut } from '../columns/shut.tsx';
 import { SIMULATED, useSimulated } from '../columns/simulated.tsx';
+import { PAYS_OUT, usePaysOut } from '../columns/pays-out.ts';
 import { SELLS, SELLS_WHAT, ShopRow, useSells, useShops } from '../columns/sells.ts';
 import { known, placePage } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
@@ -559,6 +560,7 @@ export function MoneyRoom(): JSX.Element {
     none = useNoMoves(),
     open = useOpens(),
     sell = useSells(),
+    desk = usePaysOut(),
     shops = useShops(),
     pay = usePay(),
     unkept = useKeptCount(plug) === 0,
@@ -802,6 +804,11 @@ export function MoneyRoom(): JSX.Element {
               <ShopRow more={shops} draw={({ name, sub, go }) => <Line press={go} face={<Sign of="wallet" />} name={name} sub={sub} />} />
             </Suspense>
           ) : null}
+        </Pane>
+      ) : null}
+      {desk ? (
+        <Pane label={PAYS_OUT}>
+          <Line press={desk.go} face={<Sign of="people" />} name={PAYS_OUT} sub={desk.says} />
         </Pane>
       ) : null}
       <PhoneFromWallet />

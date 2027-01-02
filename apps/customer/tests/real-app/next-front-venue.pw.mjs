@@ -237,7 +237,8 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
     }
   };
   await protectedAt(trade.stop, trade.target);
-  await expect(page.getByRole('dialog', { name: /^(Unconfirmed|Receipt|Exchange answered)$/ })).toBeVisible({ timeout: 30_000 });
+  // Nothing stands over the desk, and its line says what became of the order, or that nobody knows yet.
+  await expect(page.locator('.sentOne[data-sent]').first()).toBeVisible({ timeout: 30_000 });
   await page.reload();
   await expectFront(page, 'next');
   await shown(page, trade.stop, trade.target);

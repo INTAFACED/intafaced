@@ -321,10 +321,12 @@ function read(s: Seen, names: Shelf, q: Question): Row {
       from = activity;
       const value = current(activity);
       if (value && !value.gaps.length && !value.coming?.length) facts.sums = value.sums;
+      // A missing network fee stands among the gaps too, and is said in plainer words.
+      facts.lacks = value?.sums?.missingFees ? 'network fee' : (value?.gaps[0] ?? null);
       // A list that failed stands in `coming` too, and it can stay like that for as long as its service is down.
       const loads = value?.coming?.some(stillLoading) ?? false;
       reads ||= loads;
-      facts.pastUnread = !loads && !!value?.coming?.length;
+      facts.pastUnread = loads ? null : (value?.coming?.[0] ?? null);
       // What closed is exact by itself. The trades only say whether something is still open, and for that the last answer is good enough.
       if (q.intent === 'result') {
         const open = p.positions.read();

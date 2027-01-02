@@ -255,17 +255,44 @@ export interface SpendSeen {
     readonly guard: string;
     readonly ours: Dec;
     readonly until: string;
+    /** The partner's signature under `partner`, where that is an address for this payment alone. */
+    readonly straight?: string | undefined;
   };
   /** What they read that comes out of their savings, and what has to be signed for it. */
   readonly savings?: { readonly amount: Dec; readonly part: Words; readonly shares: Words | null } | undefined;
 }
+/**
+ * The dollars go straight to the partner, and nothing calls them back. So the address has to carry a signature of a partner that this app knows, for this
+ * payment, this wallet, this amount and this end, and the number that is signed stands for every word they read.
+ */
+async function wrongStraight(typed: Words, { id, from, amount, agreed, terms }: SpendSeen, signature: string): Promise<string | null> {
+  const { isGiven, straightId, NO_GUARD } = await import('@intafaced/personal-pay-vault');
+  const m = typed.message,
+    hex = (text: string) => text as `0x${string}`,
+    { chainId, token, partner } = terms,
+    until = BigInt(terms.until),
+    place = { chainId, token: hex(token), payment: id, from: hex(from), to: hex(partner), amount: units(amount), until };
+  if (!is('TransferWithAuthorization', typed, { chainId, contract: token }))
+    return 'The signature request isn’t a dollar payment. Nothing was signed.';
+  if (m['value'] !== String(place.amount)) return 'The signature request has a different amount. Nothing was signed.';
+  if (!same(m['from'], from)) return 'This is paid from a different wallet. Open that one, then review it again.';
+  if (!same(m['to'], partner) || same(partner, from) || !(await isGiven(place, hex(signature))))
+    return 'This address isn’t confirmed by the partner that pays the shop. Nothing was signed.';
+  if (m['validAfter'] !== '0' || !/^\d{1,12}$/.test(m['validBefore'] ?? '') || BigInt(m['validBefore']!) > until)
+    return 'It could still be paid after the time shown. Nothing was signed. If this device’s clock is wrong, set it first.';
+  return same(m['nonce'], straightId(place, agreed)) && units(terms.ours) === 0n && same(terms.guard, NO_GUARD)
+    ? null
+    : 'The signature request doesn’t match what you reviewed. Nothing was signed.';
+}
 /** The dollars go into our contract and nowhere else, and the number they go under fits this payment alone: its text, its partner, our part and its end. */
-export async function wrongSpend(
-  all: readonly ToSign[],
-  { id, from, amount, agreed, waits, terms, savings }: SpendSeen,
-): Promise<string | null> {
-  const [first, ...more] = all;
+export async function wrongSpend(all: readonly ToSign[], seen: SpendSeen): Promise<string | null> {
+  const { id, from, amount, agreed, waits, terms, savings } = seen,
+    [first, ...more] = all;
   if (!first || more.length || first.id !== id) return 'The signature request doesn’t match what you reviewed. Nothing was signed.';
+  if (terms.straight !== undefined)
+    return savings
+      ? 'The signature request takes a different amount from your savings. Nothing was signed.'
+      : wrongStraight(first.typedData, seen, terms.straight);
   const { payOnceAddress, payTogetherAddress, purposeOf, spendId } = await import('@intafaced/personal-pay-vault');
   const m = first.typedData.message,
     hex = (text: string) => text as `0x${string}`,

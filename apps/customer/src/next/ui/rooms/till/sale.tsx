@@ -7,7 +7,7 @@ import { useLive, useNow } from '../../../base/use-live.ts';
 import type { Came, Page, Payment } from '../../../plug/rooms/get-paid.ts';
 import type { OwnerSays, TillChoice, TillPart } from '../../../plug/rooms/till.ts';
 import type { Plug } from '../../../plug.ts';
-import { readDollars } from '../../../speech/amount.ts';
+import { readDollars, typedAs } from '../../../speech/amount.ts';
 import { Meant } from '../../../speech/meant.tsx';
 import { useSpeech } from '../../../speech/speech.ts';
 import { Sign, useKnown } from '../../columns/kit.tsx';
@@ -141,11 +141,14 @@ function Return({
   line,
   code,
   asking,
+  asked,
 }: {
   sales: TillPart['sales'];
   line: Came;
   code: string;
   asking: boolean;
+  /** What a cashier asked for. It stands there, so that nobody gives the whole sale back instead. */
+  asked?: string | undefined;
 }): JSX.Element | null {
   const { busy, bad, run } = useOne(),
     doing = useKnown(sales.doing),
@@ -155,7 +158,9 @@ function Return({
     /** What could still go back when one was sent. As soon as that is another sum, the next part can go. */ [sent, send] = useState<
       string | null
     >(null),
-    /** Null: all of it goes back. */ [typed, type] = useState<string | null>(null),
+    /** Null: all of it goes back. */ [typed, type] = useState<string | null>(() =>
+      asked && !byCard && cmp(asked, line.left) !== 0 ? typedAs(asked, lang) : null,
+    ),
     read = typed === null ? null : readDollars(typed, lang),
     fits = (amount: string): boolean => cmp(amount, line.left) <= 0,
     part = read?.is === 'one' && fits(read.amount) ? read.amount : null,
@@ -301,7 +306,7 @@ export function TakenBack({ sales, but }: { sales: TillPart['sales']; but?: stri
     </>
   );
 }
-export function Seller({ sales, code, to }: SaleProps & { to(where: string): void }): JSX.Element {
+export function Seller({ sales, code, to, asked }: SaleProps & { to(where: string): void; asked?: string | undefined }): JSX.Element {
   const status = useLive(sales.sale(code)),
     morning = useLive(sales.morning),
     { say, money, no } = useSpeech(),
@@ -333,7 +338,7 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
           </button>
           {/* While the network could still take it back, their own wallet only signs what goes back. It leaves once the payment is final. */}
           {!line.final && !line.ownBack ? null : 'value' in morning ? (
-            <Return sales={sales} line={line} code={code} asking={morning.is !== 'known' || status.is !== 'known'} />
+            <Return sales={sales} line={line} code={code} asking={morning.is !== 'known' || status.is !== 'known'} asked={asked} />
           ) : (
             <Checking loading={morning.is === 'loading'} />
           )}

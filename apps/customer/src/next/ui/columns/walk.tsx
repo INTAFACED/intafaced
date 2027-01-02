@@ -4,10 +4,12 @@
  */
 import { useState, type JSX } from 'react';
 import { answerTo } from '../../base/answer-to.ts';
+import { useAway } from '../../base/away.ts';
 import { canOfferFix } from '../../base/cover.ts';
 import { leaveTitle } from '../../base/leave-words.ts';
 import { filteredAnswers, NOT_YET } from '../../base/known.ts';
 import { afterSays, alsoCancel, alsoWaits, goesLines, seenLines, useWalked, type Walked } from '../../base/walked.ts';
+import { TellInside } from '../alerts/later.ts';
 import { aheadOf, staysWords } from './alone.ts';
 import { Sign, plain, useKnown, usePlug } from './kit.tsx';
 import { cash, many, priced, tone } from './figure.ts';
@@ -140,6 +142,17 @@ export function useWalkedAway(
       }
     : all;
 }
+/** Whether they hear of it when that changes, on Home and on the phone: with the offer to be told on this very device. */
+export function Tells({ go, as }: { go: boolean; as: string }): JSX.Element | null {
+  const plug = usePlug(),
+    away = useAway(plug, go);
+  return away ? (
+    <>
+      <p className={away.warn ? `${as} warn` : as}>{away.words}</p>
+      {away.ask ? <TellInside plug={plug} moment="leave" /> : null}
+    </>
+  ) : null;
+}
 /** The phone's page of it. */
 export function WalkDone({ out }: { out: Accepted }): JSX.Element {
   const now = useWalkedAway(out);
@@ -161,6 +174,7 @@ export function WalkDone({ out }: { out: Accepted }): JSX.Element {
           </Words>
         ))}
         {now.stays ? <Words>{now.stays}</Words> : null}
+        <Tells go={now.good} as="words" />
       </div>
     </>
   );

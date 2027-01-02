@@ -9,7 +9,7 @@ export interface Kept {
   sealed: Reviewed;
 }
 const DAY = 24 * 3_600_000;
-const opened = Date.now();
+const opened = performance.timeOrigin;
 
 /** An order that only rests, a moved line and a cancelled order are no trades: they stand on the chart. */
 export const isTrade = (d: Draft, out: Outcome): out is Kept['out'] => {

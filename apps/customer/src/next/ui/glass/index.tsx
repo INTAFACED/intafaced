@@ -417,7 +417,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
                 rooms
                 label="Rooms"
                 on={
-                  room === 'more' && /^(card|pay|get-paid|till|shop)\b/.test(part ?? '')
+                  room === 'more' && /^(card|pay|payouts|passes|savings|get-paid|till|shop)\b/.test(part ?? '')
                     ? 'money'
                     : ALONE.has(room) && room !== 'lab'
                       ? 'home'

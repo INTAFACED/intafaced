@@ -22,14 +22,13 @@ import {
 } from '../../base/exits.ts';
 import { slipSaid } from '../../base/slippage.ts';
 import { draftExitSide, noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
-import { waitingSize } from '../../base/waiting-size.ts';
 import { RiskList } from './waits/cards';
 import { AlsoCancel, GoesLines, WalkedAway } from './Leave';
 import { seenLines, type SeenLines } from '../../base/walked.ts';
 import { leaveTitle } from '../../base/leave-words.ts';
 import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
-import { coverage, type Cover, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
+import { coverage, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
 import {
   useCallback,
   useEffect,
@@ -41,23 +40,7 @@ import {
   type ReactNode,
 } from 'react';
 import { NOT_YET } from '../../base/known';
-import type {
-  Dec,
-  Draft,
-  Guard,
-  Live,
-  Market,
-  Order,
-  OrderRecord,
-  Outcome,
-  Plug,
-  Position,
-  Preview,
-  Quote,
-  Reviewed,
-  Refused,
-  Side,
-} from '../../plug';
+import type { Dec, Draft, Guard, Live, Market, Order, Outcome, Plug, Position, Preview, Quote, Reviewed, Refused, Side } from '../../plug';
 import {
   base,
   called,
@@ -90,7 +73,10 @@ import { Exposure } from './parts/Exposure';
 import { recordOf } from './parts/shared-link';
 import { OVERDUE_MS } from './overdue';
 import { toldOf, type Told } from './told';
-import { useKept } from '../columns/kept.ts';
+import { bareAfter, UNREAD, useJudged, type Part } from '../sent/judged.ts';
+import { ANSWERS_MS, countHand, goesSmall, ON_ITS_WAY, waitsSmall } from '../sent/by-hand.ts';
+import { seen } from '../sent/judges.tsx';
+import { broughtBy, LATE, NO_STOP, scopeOf, sentOf, useSent, type Sent } from '../sent/sent.ts';
 import { useHeard } from '../columns/left.ts';
 import { Field, Leverage } from './look';
 import { missingSays, worthName } from '../../base/aside';
@@ -109,7 +95,7 @@ import { triesAgain } from '../columns/ask-review.ts';
 import { notYet, pending, useShifts } from '../columns/sure.tsx';
 import { useMeant } from '../columns/meant.ts';
 import { waitingAfter } from '../columns/waiting.ts';
-import { becameOf, closed as closes, closedSince, countsWords, madeBy, type Made } from '../columns/made.ts';
+import { closed as closes, closedSince, countsWords, type Made } from '../columns/made.ts';
 import { GuestDoor, useVisits } from './parts/TakeOver';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
 import { Moved, Moves } from './Moved';
@@ -127,7 +113,9 @@ import { TargetResults, TargetRow, TargetsLeft } from './parts/Targets';
 import { TrailField, TrailPicks } from './parts/TrailField';
 import { ONE_TARGET, standingAims } from '../../base/targets';
 import { standingFields, useTargets } from '../../base/use-targets';
-import { HoldingCost, memory, PayMyself, TradeReceipt } from './after';
+import { HoldingCost, memory } from './after';
+import { PayMyself } from './after/PayMyself';
+import { TradeReceipt } from './after/SaidWas';
 import './after/receipt.css';
 import { isTrade, type Kept } from './after/receipt';
 import { ENTER } from '../../base/keys.ts';
@@ -980,7 +968,7 @@ function Late({
           <Pair name={stopCap(pos.side)}>
             {status.full && status.trigger ? (
               <>
-                <span className="pos">{price(status.trigger)} · Active</span>
+                <span className="pos">{price(status?.trigger)} · Active</span>
                 <Trails stop={pos.stop} />
               </>
             ) : (
@@ -1021,29 +1009,13 @@ function Left({ ids, open }: { ids: readonly string[] | 'all'; open: readonly { 
     </p>
   );
 }
-/** What an exit is called while nobody has read what became of it. */
-const UNREAD = /^(Unknown|Check|Unconfirmed|Waiting)/;
-/** So long an answer may be there before the account was read again. Whoever is still waiting then is told to look. */
-const READ_AGAIN_MS = 5000;
-type Part = NonNullable<Extract<Outcome, { result: 'accepted' }>['parts']>[number];
-/** What an order did that leaves a position on its own side. */
-const ENTERS: ReadonlySet<OrderRecord['did']> = new Set(['opened', 'added', 'turned']);
-/** This position is the one the order filled into. One from before everything that was read has no beginning, and an order that added to it proves it. */
-const startedBy = (pos: Position, fill: OrderRecord): boolean => (pos.openedAt === null ? fill.did === 'added' : pos.openedAt <= fill.at);
-/** A changed stop is there once it is read at the price that was asked for, over the whole position. One at another price says nothing about it. */
-function exitStands(d: Draft, asked: Dec | null | undefined, pos: Position, status: Cover, before: Side | undefined): boolean {
-  if (d.do === 'protect' && d.stop === 'keep') return status.full || !!status.all;
-  if (d.do !== 'protect' && (d.do !== 'flip' || !before || pos.side === before)) return false;
-  // One that follows the price has moved on already, perhaps. It is there once it follows by what was asked for.
-  if (d.do === 'protect' && d.trail) return status.full && sameTrail(pos.stop?.trail, d.trail);
-  return status.full && !!status.trigger && !!asked && cmp(status.trigger, asked) === 0;
-}
 function Receipt({
   out: answer,
   accountUnread = false,
   sealed,
   close,
   since,
+  heard,
   beforeSide,
   again,
   brought,
@@ -1053,138 +1025,28 @@ function Receipt({
   sealed: Reviewed;
   close: () => void;
   since: number;
+  /** When its answer came, where the receipt is opened later. */ heard?: number | undefined;
   /** Position side held before this order was sent, used before the post-order position is read (especially for flip and protect). */
   beforeSide?: Side | undefined;
-  again?: () => void;
-  /** The stops of the orders that are cancelled. */ brought?: readonly { market: string; stop: string }[];
+  again?: (() => void) | undefined;
+  /** The stops of the orders that are cancelled. */ brought?: readonly { market: string; stop: string }[] | undefined;
 }) {
   const { go, popup, market: shown } = useShell(),
     p = usePlug(),
-    positions = useFeed(accountUnread ? NOT_YET : p.positions),
-    orders = useFeed(accountUnread ? NOT_YET : p.orders),
-    holds = useFeed(p.holds);
-  const d = begun(sealed.draft, sealed.preview),
-    market = 'market' in d ? d.market : null;
-  const told = val(useFeed(toldOf(p)));
-  /** What became of a part that had no answer, by the name of its own press. */
-  const endOf = (r: Part) => (r.state === 'unanswered' && !accountUnread ? answerTo(r.press, told) : undefined);
+    judged = useJudged(p, { out: answer, sealed, since, heard, beforeSide, accountUnread }),
+    { d, market, listed, coinStop, records, made, endOf, positions, orders, over, pos, receiptSide, status, asked, early } = judged,
+    { covers, between, reads } = judged;
   // Closing everything has a receipt of its own, which hears them itself.
   useHeard(p, d.do !== 'close all' && answer.result === 'accepted' ? (answer.parts?.flatMap((r) => endOf(r) ?? []) ?? []) : []);
-  const listed = useFeed(p.markets);
-  const coinStop = d.do === 'protect' && val(listed)?.some((m) => m.id === market && m.kind === 'spot');
-  // An execution is history. Its position and exits still need a current read.
-  const [later, advance] = useState<Made['record']>(null);
-  const [stood, stands] = useState<'open' | 'gone' | null>(null);
-  /** When the account was first read without the part that filled. */ const [none, sees] = useState<number | null>(null);
-  const over = stood === 'gone';
-  // A resting limit can fill after the acknowledgement. Only its own execution record can advance the receipt.
-  // A position alone might be from another order, and an attached exit has its own fills.
-  const records = useFeed(accountUnread ? NOT_YET : (p.records ?? NORECORDS));
-  const made = madeBy(val(records) ?? null, answer);
-  const record = made.record;
-  let closedByExit = false;
-  if (
-    !over &&
-    answer.result === 'accepted' &&
-    d.do === 'open' &&
-    records.is === 'known' &&
-    records.at >= since &&
-    record &&
-    record.market === d.market &&
-    record.side === (d.side === 'long' ? 'buy' : 'sell') &&
-    !record.asked?.closesOnly &&
-    record.did &&
-    sealed.preview.size &&
-    cmp(record.size, sealed.preview.size) <= 0
-  ) {
-    // The whole trade can fit between position reads. While the entry can still fill, even a close can be followed by another opening.
-    closedByExit =
-      (record.did === 'opened' || record.did === 'added') &&
-      record.state !== 'waits' &&
-      cmp(record.size, sealed.preview.size) === 0 &&
-      records.value.some(
-        (exit) =>
-          exit.did === 'closed' &&
-          exit.market === record.market &&
-          exit.side !== record.side &&
-          exit.asked?.closesOnly &&
-          exit.asked.trigger &&
-          exit.at >= record.at &&
-          answer.orders.some((id) => id.toLowerCase() === exit.id.toLowerCase()),
-      );
-    // The first look for the stop can fail. The order's own fill then dates the read that has to show it: an older one can lack what was added.
-    const unseen = !later && !answer.protected && ENTERS.has(record.did) && cmp(record.size, answer.filled) === 0;
-    if (closedByExit || unseen || (d.kind === 'limit' && cmp(record.size, later?.size ?? answer.filled) > 0)) advance(record);
-  }
-  const fresh = positions.is === 'known' && positions.at >= since && (!later || positions.at >= later.at);
-  const pos = fresh && !over ? positions.value.find((r) => r.market === market) : null;
-  // A partial fill can be stopped out and the rest open a new position. Only follow a disappearance after the full entry.
-  const complete =
-    d.do !== 'open' ||
-    d.kind !== 'limit' ||
-    (answer.result === 'accepted' && sealed.preview.size && cmp(later?.size ?? answer.filled, sealed.preview.size) === 0);
-  // After a close one look without the position proves nothing: it may be listed again. What is left of it has its own evidence, in `Rest`.
-  if (closedByExit || (fresh && !pos && stood === 'open' && d.do !== 'close')) stands('gone');
-  // A reversal closes one position on its way: only the one on the other side is its own.
-  else if (complete && pos && stood === null && !(d.do === 'flip' && pos.side === beforeSide)) stands('open');
-  const staleSide = val(positions)?.find((r) => r.market === market)?.side;
-  const receiptSide = coinStop
-    ? ('coin' as const)
-    : pos
-      ? pos.side
-      : draftExitSide(d, beforeSide ?? (fresh ? undefined : staleSide), false);
-  const status = pos && (!later || (d.do === 'open' && pos.side === d.side)) ? coverage(pos) : null;
-  const asked =
-    answer.result !== 'accepted'
-      ? null
-      : d.do === 'open' || d.do === 'ladder' || d.do === 'protect'
-        ? valid(d.stop)
-          ? d.stop
-          : sealed.preview.cover?.taken
-            ? sealed.preview.cover.stop
-            : sealed.preview.exits?.stop
-        : d.do === 'flip'
-          ? sealed.preview.exits?.stop
-          : null;
-  const out =
-    later && answer.result === 'accepted' && d.do === 'open'
-      ? {
-          ...answer,
-          filled: later.size,
-          price: later.price,
-          protected: !!pos && pos.side === d.side && startedBy(pos, later) && !!(status?.full || status?.all),
-        }
-      : answer.result === 'accepted' && !answer.protected && pos && status && exitStands(d, asked, pos, status, beforeSide)
-        ? { ...answer, protected: true }
-        : answer;
-  const watch = out.result === 'accepted' && out.protected && (status?.full || status?.all) ? market : null;
-  const quote = useFeed(useMemo<Live<Quote>>(() => (watch ? p.quote(watch) : NOT_YET), [p, watch]));
-  // The answer is there before the account was read again. For a moment that is no alarm: nothing is said about the stop until it was read.
-  const [early, waits] = useState(true);
-  useEffect(() => {
-    const t = setTimeout(() => waits(false), READ_AGAIN_MS);
-    return () => clearTimeout(t);
-  }, []);
-  const covers = !!(status?.full || status?.all);
-  /** The account as it stood when the answer came. An entry and its stop can be two orders, and this may have been read between them. */
-  const before = useKept([answer], () => (positions.is === 'known' ? positions.at : 0)),
-    between =
-      early &&
-      since > 0 &&
-      out.result === 'accepted' &&
-      out.protected &&
-      !!status?.none &&
-      positions.is === 'known' &&
-      positions.at <= before;
-  const reads = early && (!status || between || UNREAD.test(status.status) || (covers && out.result === 'accepted' && !out.protected));
   // Refused while a step was missing, such as allowing this tab to trade: that step stands here, and then the same order is reviewed again.
   const step = val(useFeed(p.who))?.next,
-    [stepped] = useState(() => out.result === 'refused' && !!again && !!step),
+    [stepped] = useState(() => answer.result === 'refused' && !!again && !!step),
     action = stepped && step ? step.words : '',
     press = useMeant(action, false, () => (stepped && step ? void step.start() : again?.())),
-    late = out.result === 'refused' && !!again && LATE.has(out.code);
-  if (out.result === 'refused' && isNotLoaded(out.code)) return <LoadsAgain draft={sealed.draft} />;
-  if (out.result !== 'accepted')
+    late = answer.result === 'refused' && !!again && LATE.has(answer.code);
+  if (judged.is === 'no') {
+    const { out } = judged;
+    if (out.result === 'refused' && isNotLoaded(out.code)) return <LoadsAgain draft={sealed.draft} />;
     return (
       <div className="receipt" role="alert">
         <p className="statement">{dollars(out.words)}</p>
@@ -1206,6 +1068,7 @@ function Receipt({
         )}
       </div>
     );
+  }
   if (d.do === 'open' && d.spread)
     return (
       <div className="receipt">
@@ -1216,106 +1079,8 @@ function Receipt({
         </button>
       </div>
     );
-  const filled = cmp(out.filled, '0') > 0,
-    requested = sealed.preview.size;
-  const partial = filled && (d.do === 'open' || d.do === 'close') && requested && cmp(out.filled, requested) < 0;
-  const rest =
-    orders.is === 'known' &&
-    orders.at >= since &&
-    orders.value.find(
-      (o) =>
-        out.orders.includes(o.id) &&
-        o.market === market &&
-        !o.waitsFor &&
-        o.role !== 'stop' &&
-        o.role !== 'target' &&
-        cmp(waitingSize(o), '0') > 0,
-    );
-  const waitingStop =
-    rest && orders.is === 'known' && orders.value.some((o) => o.market === rest.market && o.role === 'stop' && o.waitsFor === rest.id);
-  /**
-   * What filled is closed again, and the rest still waits with its stop behind it. Or a reversal closed the old position and nothing is open now. Never
-   * kept: a new position can still show. The first look at the account may have left before the fill, or between the two orders of a reversal, so one look
-   * without a position says nothing yet: a later one has to say the same.
-   */
-  const empty = fresh && !pos && (d.do === 'flip' || (partial && d.do === 'open' && !!rest && !!waitingStop)) ? positions.at : null;
-  if (empty === null ? none !== null : none === null || empty < none) sees(empty);
-  const twice = !reads && empty !== null && none !== null && empty > none;
-  const ended = twice && d.do === 'open',
-    /** Nothing is open after the reversal, so there is no stop to speak of. */ nothing = twice && d.do === 'flip';
-  /** What the close did. A position that isn't in the list, or still is, may have been read before it. */
-  const became = filled ? becameOf(d, out, made.record, undefined) : null;
-  /** Something of the trade went and the rest is still there, or nobody knows that yet: then the receipt is about both. */
-  const less = d.do === 'close' && filled && !!market && became !== 'closed';
-  const waiting = d.do === 'open' && !filled,
-    failed = out.parts?.some((r) => r.state !== 'done');
-  const flat =
-    fresh &&
-    positions.value.length === 0 &&
-    orders.is === 'known' &&
-    orders.at >= since &&
-    !orders.value.length &&
-    holds.is === 'known' &&
-    !holds.value.length;
-  const title = failed
-    ? 'Check each result'
-    : partial
-      ? 'Partially filled'
-      : d.do === 'open'
-        ? filled
-          ? 'Order filled'
-          : rest
-            ? d.when
-              ? 'Stop entry placed · Waiting for trigger'
-              : 'Order placed · Waiting to fill'
-            : early
-              ? 'Checking fill…'
-              : 'Can’t confirm the fill yet. Check open orders.'
-        : d.do === 'close'
-          ? filled
-            ? became === 'closed'
-              ? 'Position closed'
-              : became === 'smaller'
-                ? 'Position reduced'
-                : 'Close filled'
-            : 'Close order accepted'
-          : d.do === 'close all'
-            ? flat
-              ? 'No open positions or orders'
-              : 'Check remaining positions'
-            : d.do === 'protect'
-              ? coinStop
-                ? d.stop === 'none'
-                  ? 'Stop removal accepted'
-                  : 'Stop change accepted'
-                : (fresh && pos) || reads
-                  ? 'Exit change accepted'
-                  : 'Check exits'
-              : d.do === 'cancel'
-                ? 'Cancellation accepted'
-                : d.do === 'withdraw'
-                  ? 'Withdrawal accepted'
-                  : d.do === 'flip'
-                    ? pos
-                      ? (pos.side === 'long' ? 'Long ' : 'Short ') + units(pos.size) + ' ' + base(pos.market) + ' open'
-                      : reads
-                        ? 'Change accepted'
-                        : 'Check positions'
-                    : 'Change accepted';
-  // A mark at a trigger can arrive before the account reflects the fill.
-  const live = quote.is === 'known' && quote.at >= since ? quote.value.mark : null;
-  const reached = (trigger: string) =>
-    !!pos && [pos.mark, live].some((mark) => !!mark && cmp(mark, trigger) * (pos.side === 'long' ? 1 : -1) <= 0);
-  const checking = status?.trigger
-    ? reached(status.trigger)
-    : status?.all && pos?.guards?.some((g) => g.kind === 'stop' && g.state === 'armed' && reached(g.trigger));
-  const checked = out.protected && status?.full,
-    parted = out.protected && status?.all;
-  const missing =
-    ((opening(d) && filled) || (d.do === 'protect' && !coinStop) || d.do === 'flip') &&
-    !checked &&
-    !parted &&
-    sealed.preview.effect !== 'closes';
+  const { out, filled, requested, partial, rest, waitingStop, ended, nothing, less, waiting, failed, flat, title } = judged,
+    { checking, checked, parted, missing } = judged;
   // A moved line or a cancelled order is on the chart already: the word stands long enough to read and leaves by itself.
   const plain = !failed && !missing && !out.parts && ['protect', 'change order', 'cancel', 'leverage', 'margin'].includes(d.do);
   if (missing && !between && asked && pos && status && (status.none || status.status.startsWith('Lost ')))
@@ -1341,15 +1106,7 @@ function Receipt({
   if (d.do === 'protect all')
     return <Guarded out={out} list={sealed.preview.guards ?? []} endOf={endOf} positions={positions} close={close} />;
   // What filled is open, and the stop that came with it isn't there: the next step is that stop, not a list of answers.
-  const lost =
-    d.do === 'cancel' && fresh
-      ? brought?.flatMap((b) => {
-          const mine = positions.value.find((r) => r.market === b.market),
-            part = out.parts?.find((r) => r.market === b.market && r.state !== 'done'),
-            cov = mine ? coverage(mine) : null;
-          return part && mine && cov && (cov.none || cov.status.startsWith('Lost ')) ? [{ mine, stop: b.stop, words: part.words }] : [];
-        })[0]
-      : null;
+  const lost = brought && bareAfter(judged, brought);
   if (lost) return <Bare pos={lost.mine} stop={lost.stop} close={close} filled={lost.words} />;
   if (d.do === 'close all' && out.parts?.length)
     return (
@@ -1389,7 +1146,7 @@ function Receipt({
           {ended ? 'What filled is no longer open. The rest still waits.' : rest ? 'The rest is still open.' : 'Remainder unconfirmed.'}
         </p>
       )}
-      {less && (
+      {less && market && (
         <Rest
           b={base(market)}
           left={out.left}
@@ -1409,7 +1166,7 @@ function Receipt({
             ) : nothing ? (
               'None open'
             ) : waiting ? (
-              d.stop === 'none' && !sealed.preview.cover?.taken ? (
+              d.do === 'open' && d.stop === 'none' && !sealed.preview.cover?.taken ? (
                 'Not requested'
               ) : waitingStop || (d.do === 'open' && d.when && rest) ? (
                 'Awaiting fill'
@@ -1424,11 +1181,11 @@ function Receipt({
               'Checking'
             ) : checked && pos ? (
               <>
-                <span className="pos">{price(status.trigger)} · Active</span>
+                <span className="pos">{price(status?.trigger)} · Active</span>
                 <Trails stop={pos.stop} />
               </>
             ) : parted && pos ? (
-              <span className="pos">{status.status} · Active</span>
+              <span className="pos">{status?.status} · Active</span>
             ) : reads ? (
               'Checking'
             ) : (
@@ -1615,7 +1372,6 @@ function Leaves({ close }: { close: () => void }) {
 const NOTHING = { is: 'known', value: [], at: 0 } as const,
   none = { read: () => NOTHING, watch: () => () => {} };
 const NOCOINS: NonNullable<Plug['owned']> = none;
-const NORECORDS: NonNullable<Plug['records']> = none;
 const NOTRADES: NonNullable<Plug['trades']> = none;
 /** Out of everything: what it all earned, then each market by itself. */
 function Cleared({
@@ -1830,18 +1586,6 @@ function TradeResult({ id, since }: { id: string; since: number }) {
   const trade = val(trades)?.find((r) => r.market === id && r.closedAt >= since);
   return trade ? <TradeReceipt trade={trade} /> : null;
 }
-/** Nothing left, and nobody said no to the order itself. The same one can be reviewed again. */
-const LATE: ReadonlySet<string> = new Set([
-  'next.too_slow',
-  'next.review_old',
-  'next.price_moved',
-  'next.account_changed',
-  'next.account_unread',
-  'next.turn_passed',
-  'next.busy',
-  'next.not_loaded',
-  'next.broke_part_way',
-]);
 /** So long after a review was read again in its place, a press still means the one before it: that is what was read. */
 const READ_MS = 400;
 /** Slower than this, and the desk says so. */
@@ -1941,6 +1685,7 @@ export function Review({
   sends,
   accepted,
   refused: declined,
+  settles,
   hold,
 }: {
   hold?: RowHold;
@@ -1948,15 +1693,20 @@ export function Review({
   close: () => void;
   /** Said before anything of that press leaves. `press`: the name its hold goes by (`Hold.review`). */
   sends?: ((press: string) => void) | undefined;
-  accepted: (draft: Draft, press: string) => void;
+  /** It went out, and its ticket is free for the next one. `sure`: the exchange has taken it. Otherwise its answer isn't there yet. */
+  accepted: (draft: Draft, press: string, sure: boolean) => void;
   /** Nothing of it went out. */
   refused?: ((draft: Draft, press: string) => void) | undefined;
+  /** Its answer came long after this window had gone, and somebody may be writing the next order by then. */
+  settles?: ((draft: Draft, press: string, went: boolean) => void) | undefined;
 }) {
   const [options] = useTicketOptions();
   const p = usePlug(),
     { tell, popup } = useShell(),
     lock = useRef(false),
     quit = useRef<AbortController>(null),
+    /** The wait for its answer stands in the line, and this window has left. */ waiting = useRef(false),
+    waits = useRef<ReturnType<typeof setTimeout>>(undefined),
     sentAt = useRef(0),
     scope = useFeed(p.noticeScope ?? NOT_YET),
     sentFor = useRef<string | null>(null),
@@ -2011,15 +1761,7 @@ export function Review({
     offered = useRef(false);
   if (meant.current.draft !== draft) meant.current = { draft, is: first };
   // The stops that came with what is cancelled, each with its market, as they stood when somebody looked. An exchange lists them on their own.
-  const [brought] = useState(() => {
-    if (draft.do !== 'cancel') return [];
-    const all = val(p.orders.read()) ?? [],
-      goes = (id: string) => draft.orders === 'all' || draft.orders.includes(id);
-    return all.flatMap((o) => {
-      const stop = o.role === 'stop' && o.waitsFor && goes(o.waitsFor) ? o.trigger : o.role === 'entry' && goes(o.id) ? o.stop : null;
-      return stop ? [{ market: o.market, stop }] : [];
-    });
-  });
+  const [brought] = useState(() => broughtBy(p, draft));
   /** The same order with another stop. The review that stands stays until the new one is here, can't be sent meanwhile, and stays when the answer is no. */
   function instead(change: Exits) {
     const now = meant.current.is;
@@ -2130,11 +1872,57 @@ export function Review({
   }, [sealed, dismiss]);
   const keep = useStored<Kept | null>('receipt', null)[1];
   // Only a new answer is kept, with the review it answers.
-  const file = useEffectEvent(() => {
+  const files = useEffectEvent(() => {
     if (!anotherAccount && !accountUnread && out && sealed && !('refused' in sealed) && isTrade(sealed.draft, out))
       keep({ at: sentAt.current, out, sealed });
   });
-  useEffect(() => file(), [out]);
+  useEffect(() => files(), [out]);
+  /** What became of it goes to the line at the foot of the desk, and this window leaves. False: it stays, and says it in full. */
+  function file(read: Reviewed, answer: Outcome): boolean {
+    const d = read.draft,
+      whose = sentFor.current ?? scopeOf(p),
+      moved = waiting.current,
+      small = moved || (whose !== '' && whose === scopeOf(p) && goesSmall(p, d, answer));
+    clearTimeout(waits.current);
+    if (whose === scopeOf(p)) countHand(p, d, answer);
+    if (!small) return false;
+    // The window has left already, and another order may be written by now: this answer only settles its own.
+    if (moved) {
+      if (answer.result !== 'unanswered') settles?.(d, read.id, answer.result === 'accepted');
+    } else if (answer.result === 'refused') declined?.(d, read.id);
+    else accepted(d, read.id, answer.result === 'accepted');
+    if (whose === scopeOf(p) && isTrade(d, answer)) keep({ at: sentAt.current, out: answer, sealed: read });
+    stand(read, answer, whose);
+    if (!moved) leave();
+    return true;
+  }
+  const stand = (read: Reviewed, answer: Outcome, scope: string, more: { waits?: true } = {}) =>
+    sentOf(p).add({
+      id: read.id,
+      scope,
+      sealed: read,
+      out: answer,
+      since: sentAt.current,
+      heard: Date.now(),
+      beforeSide: heldSide.current,
+      brought,
+      asks: !more.waits,
+      settled: (late) => settles?.(read.draft, read.id, late.result === 'accepted'),
+      ...more,
+    });
+  function leave() {
+    close();
+    enterRests();
+  }
+  /** It has left, so nothing here can stop or change it: the wait for a slow answer goes on in the line, and the desk is free. */
+  function goesOn(read: Reviewed) {
+    const whose = sentFor.current ?? scopeOf(p);
+    if (whose === '' || whose !== scopeOf(p) || !waitsSmall(p, read.draft)) return;
+    waiting.current = true;
+    accepted(read.draft, read.id, false);
+    stand(read, ON_ITS_WAY, whose, { waits: true });
+    leave();
+  }
   function refresh() {
     wish.current++;
     turns(false);
@@ -2189,19 +1977,29 @@ export function Review({
     quit.current = new AbortController();
     sends?.(read.id);
     try {
-      const answer = await p.send(read, { stop: quit.current.signal, left: () => leaves(true) });
-      if (answer.result === 'refused' && answer.code === 'next.stopped') {
+      const answer = await p.send(read, {
+        stop: quit.current.signal,
+        left: () => {
+          leaves(true);
+          clearTimeout(waits.current);
+          waits.current = setTimeout(() => goesOn(read), ANSWERS_MS);
+        },
+      });
+      if (answer.result === 'refused' && answer.code === 'next.stopped' && !waiting.current) {
+        clearTimeout(waits.current);
         declined?.(d, read.id);
         close();
         tell(answer.words, true);
         return;
       }
+      if (file(read, answer)) return;
       result(answer);
       if (options.sounds && answer.result === 'refused') chime('refused');
-      if (answer.result === 'accepted') accepted(d, read.id);
+      if (answer.result === 'accepted') accepted(d, read.id, true);
       else if (answer.result === 'refused') declined?.(d, read.id);
     } catch {
-      result({ result: 'unanswered', words: 'Order unconfirmed. Don’t send it again. Check Positions and Open orders.' });
+      const lost: Outcome = { result: 'unanswered', words: 'Order unconfirmed. Don’t send it again. Check Positions and Open orders.' };
+      if (!file(read, lost)) result(lost);
     } finally {
       setBusy(false);
     }
@@ -2225,7 +2023,7 @@ export function Review({
     held = holds.is === 'known' ? holds.value.some((h) => h.since >= sentAt.current - 2000) : null,
     waited = useRef(false);
   // `accepted` is new at every draw and must never ask again by itself.
-  const took = useEffectEvent((draft: Draft, press: string) => accepted(draft, press)),
+  const took = useEffectEvent((draft: Draft, press: string) => accepted(draft, press, true)),
     tookNo = useEffectEvent((draft: Draft, press: string) => declined?.(draft, press));
   useEffect(() => {
     // Only whoever sent it knows this press: anybody else would say that nothing was sent.
@@ -2400,6 +2198,62 @@ export function PastReceipt({ kept, close }: { kept: Kept; close: () => void }) 
         {clock(kept.at)}
       </small>
       <Receipt key={key} since={0} out={kept.out} sealed={kept.sealed} close={close} />
+    </Window>
+  );
+}
+/** One from the line at the foot of the desk, in full. Whoever closes it has seen it. */
+export function SentReceipt({ sent, close: shut }: { sent: Sent; close: () => void }) {
+  const p = usePlug(),
+    { review } = useShell(),
+    { all, bad } = useSent(p),
+    listed = all.find((x): x is Sent => x.id === sent.id && 'sealed' in x),
+    // A good one leaves the line while its receipt is still being read: what it said last stands.
+    [last, keeps] = useState(sent),
+    now = listed ?? last,
+    wrong = bad.find((x) => x.of.id === sent.id),
+    told = val(useFeed(toldOf(p))),
+    /** Whose account stands here by now. Empty: not known. Only the one that sent it says what became of its trade. */ here = scopeOf(p),
+    other = here !== '' && here !== sent.scope,
+    { out, sealed } = now,
+    late = out.result === 'unanswered' && here === sent.scope ? answersTo(out.presses, told) : undefined;
+  if (listed && listed !== last) keeps(listed);
+  const close = () => {
+    shut();
+    // A missing stop stays until it stands, or until they said to leave it so.
+    if (wrong && (wrong.line.rank !== NO_STOP || !val(memory(p).bare.read()))) seen(p, wrong);
+  };
+  const again = () => {
+    close();
+    setTimeout(() => review(sealed.draft));
+  };
+  const title =
+    late || out.result === 'accepted'
+      ? 'Receipt'
+      : out.result === 'refused'
+        ? LATE.has(out.code)
+          ? 'Not sent'
+          : 'Declined'
+        : 'Unconfirmed';
+  return (
+    <Window title={title} kind="review" close={close}>
+      {other ? (
+        <OtherAccount unanswered={out.result === 'unanswered'} close={close} />
+      ) : late ? (
+        <Late told={late} atOnce={out.result === 'unanswered' ? out.atOnce : undefined} draft={sealed.draft} close={close} />
+      ) : (
+        <Receipt
+          key={out.result}
+          accountUnread={here === ''}
+          out={out}
+          sealed={sealed}
+          since={now.since}
+          heard={now.heard}
+          beforeSide={now.beforeSide}
+          brought={now.brought}
+          close={close}
+          again={out.result === 'refused' ? again : undefined}
+        />
+      )}
     </Window>
   );
 }

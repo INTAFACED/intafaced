@@ -145,9 +145,12 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
       if (who) again('next-money-pay-yourself:' + who, 'next-money-partner-holds:' + who, 'next-money-spaces:' + who);
       return receipt;
     },
-    async fromWallet(plan, { shop, ours, partner, bill, savings }) {
+    async fromWallet(plan, { shop, ours, partner, bill, savings, straight }) {
       // Nothing leaves by this: it is written down, and the wallet signs next. Pressed again it is the same payment.
-      const goes = () => request(() => api().call(BANK_PAY_SCHEDULE, { ...plan, from: 'wallet' }));
+      // Where the dollars go straight to the partner, its address is made for one wallet, and for no other one afterwards.
+      const payer = straight ? deps.address.read() : undefined;
+      if (payer === null) throw new BankRefusal('Open your wallet first. Nothing was signed.');
+      const goes = () => request(() => api().call(BANK_PAY_SCHEDULE, { ...plan, from: 'wallet', ...(payer && { payer }) }));
       const { stage } = await goes().catch((error: unknown) => {
         if (error instanceof BankRefusal || signed.has(plan.id)) throw error;
         // The bank answered, and the wallet signed nothing yet, so this is a sure no. Only its own partner that didn't answer it is no answer.
@@ -165,6 +168,7 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
         payee: shop,
         savings,
         partner,
+        straight,
         fits: bill ? isInvoice(plan, { shop, bill }) : isBill(plan, ours),
       };
       signed.add(plan.id);

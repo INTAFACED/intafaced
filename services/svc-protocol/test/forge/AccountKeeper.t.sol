@@ -240,11 +240,11 @@ contract AccountKeeperTest is KeeperKit {
         _no(daily, _payCall(thief, 401), OVER);
         _yes(owner, _limit(0, 0));
         _no(daily, _payCall(thief, 1), OVER);
-        _later(1 days);
+        _later(SLOW);
         _yes(owner, raise); // only asks again
         _no(daily, _payCall(thief, 1), OVER);
         // Control: it was asked for on top of the lower limit now.
-        _later(1 days);
+        _later(SLOW);
         _yes(owner, raise);
         _yes(daily, _payCall(shop, 5_000));
     }
@@ -254,7 +254,7 @@ contract AccountKeeperTest is KeeperKit {
         _yes(owner, _limit(2_000, 50));
         (uint128 perDay, uint128 perPayee) = keeper.limitOf(safe, address(usd));
         require(perDay == 1_000 && perPayee == 50, "not the lower half");
-        _later(1 days);
+        _later(SLOW);
         _yes(owner, _limit(2_000, 50));
         (perDay, perPayee) = keeper.limitOf(safe, address(usd));
         require(perDay == 2_000 && perPayee == 50, "not the whole");
@@ -265,7 +265,7 @@ contract AccountKeeperTest is KeeperKit {
         bytes memory rent = abi.encodeCall(AccountKeeper.setCap, (safe, address(usd), shop, 3_000));
         _yes(owner, rent);
         _no(daily, _payCall(shop, 401), OVER);
-        _later(1 days);
+        _later(SLOW);
         _yes(owner, rent);
         _no(daily, _payCall(shop, 1_001), OVER);
         _yes(daily, _payCall(shop, 1_000));
@@ -280,10 +280,10 @@ contract AccountKeeperTest is KeeperKit {
         bytes memory raise = abi.encodeCall(AccountKeeper.setCap, (safe, address(usd), shop, 900));
         _yes(owner, raise);
         _yes(owner, abi.encodeCall(AccountKeeper.setCap, (safe, address(usd), shop, 0)));
-        _later(1 days);
+        _later(SLOW);
         _yes(owner, raise);
         _no(daily, _payCall(shop, 1), OVER);
-        _later(1 days);
+        _later(SLOW);
         _yes(owner, raise);
         _yes(daily, _payCall(shop, 900));
     }
@@ -307,7 +307,7 @@ contract AccountKeeperTest is KeeperKit {
         // The same cap once more is a raise now, and waits.
         _yes(owner, usual);
         _capIs(shop, 0, true);
-        _later(DAY);
+        _later(SLOW);
         _yes(owner, usual);
         _capIs(shop, 400, true);
         // And a higher limit for everybody never lifts one that was set lower.
@@ -346,13 +346,13 @@ contract AccountKeeperTest is KeeperKit {
         bytes memory theft = _payLater(thief, 900_000);
         _yes(owner, theft);
         _yes(owner, _stopCall());
-        _later(1 days);
+        _later(SLOW);
         _yes(owner, theft); // only asks
         _slowly(owner, abi.encodeCall(AccountKeeper.setOwner, (safe, fresh)));
         _yes(fresh, _acceptCall());
         _yes(fresh, theft); // only asks
         require(usd.balanceOf(thief) == 0, "it survived");
-        _later(1 days);
+        _later(SLOW);
         _yes(fresh, theft);
         require(usd.balanceOf(thief) == 900_000, "the control failed");
     }
@@ -374,11 +374,11 @@ contract AccountKeeperTest is KeeperKit {
         _yes(shop, _recover(thief));
     }
 
-    // Catches: a slow payment before its day, twice, long after everybody forgot it, or with another amount.
+    // Catches: a slow payment before its week, twice, long after everybody forgot it, or with another amount.
     function test_a_slow_payment_waits_and_happens_once() public {
         bytes memory house = _payLater(shop, 500_000);
         _yes(owner, house);
-        _later(1 days - 1);
+        _later(SLOW - 1);
         _no(owner, house, TOO_SOON);
         _later(1);
         _yes(owner, _payLater(shop, 500_001)); // another payment, which only asks
@@ -386,7 +386,7 @@ contract AccountKeeperTest is KeeperKit {
         _yes(owner, house);
         require(usd.balanceOf(shop) == 500_000, "not paid");
         _yes(owner, house); // asks anew
-        _later(16 days);
+        _later(SLOW + 15 days);
         _yes(owner, house); // forgotten for too long: asks anew
         require(usd.balanceOf(shop) == 500_000, "paid twice");
     }
@@ -398,7 +398,7 @@ contract AccountKeeperTest is KeeperKit {
         _no(owner, _payCall(thief, 401), OVER);
         bytes memory all = _payLater(thief, 900_000);
         _yes(owner, all);
-        _later(1 days - 1);
+        _later(SLOW - 1);
         _no(owner, all, TOO_SOON);
         require(usd.balanceOf(thief) == 0, "the thief got it");
         // Control: when nobody answers, the owner does get it.
@@ -471,7 +471,7 @@ contract AccountKeeperTest is KeeperKit {
             abi.encodeCall(AccountKeeper.setGuardians, (safe, new address[](0), 1, 0))
         ];
         for (uint256 i; i < bad.length; ++i) _yes(owner, bad[i]);
-        _later(1 days);
+        _later(SLOW);
         for (uint256 i; i < bad.length; ++i) _no(owner, bad[i], no);
         // Control
         _slowly(owner, abi.encodeCall(AccountKeeper.setGuardians, (safe, new address[](0), 0, 0)));
@@ -744,7 +744,7 @@ contract AccountKeeperTest is KeeperKit {
         _yes(owner, hasty);
         _yes(owner, both);
         _yes(owner, fine);
-        _later(1 days);
+        _later(SLOW);
         _no(owner, hasty, NOT_ALLOWED);
         _no(owner, both, NOT_ALLOWED);
         _yes(owner, fine);
@@ -752,7 +752,7 @@ contract AccountKeeperTest is KeeperKit {
         _no(owner, abi.encodeCall(AccountKeeper.setDaily, (safe, friends[0])), NOT_ALLOWED);
         _no(owner, abi.encodeCall(AccountKeeper.setDaily, (safe, owner)), NOT_ALLOWED);
         _yes(owner, abi.encodeCall(AccountKeeper.setHeir, (safe, owner, 90 days)));
-        _later(1 days);
+        _later(SLOW);
         _no(owner, abi.encodeCall(AccountKeeper.setHeir, (safe, owner, 90 days)), NOT_ALLOWED);
     }
 
@@ -799,17 +799,19 @@ contract AccountKeeperTest is KeeperKit {
     function test_waits_that_protect_nobody_are_refused() public {
         address f = address(keeper.factory());
         (address s, address h) = (keeper.singleton(), keeper.fallbackHandler());
-        AccountKeeper.Waits[8] memory bad;
-        for (uint256 i; i < 8; ++i) bad[i] = _waits();
-        bad[0].slow = 0;
-        bad[1].slow = 3 days;
+        AccountKeeper.Waits[10] memory bad;
+        for (uint256 i; i < 10; ++i) bad[i] = _waits();
+        bad[0].agreed = 0;
+        bad[1].slow = 1 days; // nobody would need a guardian's word
+        bad[8].recovery = 1 days;
+        bad[9].slow = 9 days + 1; // no time left to replace the guardians in
         bad[2].notice = 3 days;
         bad[3].silence = 30 days - 1;
         bad[4].overrule = 3 days;
         bad[5].appeal = 0;
-        bad[6].appeal = 15 days + 1; // no time left to replace the guardians in
+        bad[6].appeal = 9 days + 1; // the same
         bad[7].recovery = 14 days;
-        for (uint256 i; i < 8; ++i) {
+        for (uint256 i; i < 10; ++i) {
             try new AccountKeeper(f, s, h, bad[i]) {
                 revert("taken");
             } catch {}
@@ -818,7 +820,7 @@ contract AccountKeeperTest is KeeperKit {
             revert("taken");
         } catch {}
         AccountKeeper.Waits memory long = _waits();
-        long.appeal = 15 days;
+        long.appeal = 9 days;
         new AccountKeeper(f, s, h, long);
     }
 
@@ -843,7 +845,7 @@ contract AccountKeeperTest is KeeperKit {
         _no(daily, abi.encodeCall(AccountKeeper.pay, (safe, address(usd), safe, 5)), NOT_ALLOWED);
         bytes memory itself = abi.encodeCall(AccountKeeper.paySlowly, (safe, safe, shop, 5));
         _yes(owner, itself);
-        _later(1 days);
+        _later(SLOW);
         _no(owner, itself, NOT_ALLOWED);
         // Paying nothing would call any contract at all, with a limit of nothing.
         _no(daily, abi.encodeCall(AccountKeeper.pay, (safe, address(new OddToken()), shop, 0)), NOT_ALLOWED);
@@ -854,7 +856,7 @@ contract AccountKeeperTest is KeeperKit {
         bytes memory leave = abi.encodeCall(AccountKeeper.leave, (safe, fresh));
         _yes(owner, leave);
         _no(owner, leave, TOO_SOON);
-        _later(1 days);
+        _later(SLOW);
         _yes(owner, leave);
         (address[] memory modules, ) = ISafeReads(safe).getModulesPaginated(address(1), 5);
         address[] memory owners = ISafeReads(safe).getOwners();
@@ -875,7 +877,7 @@ contract AccountKeeperTest is KeeperKit {
     function test_an_owner_moves_to_another_key_of_their_own() public {
         _yes(owner, abi.encodeCall(AccountKeeper.setOwner, (safe, thief)));
         _no(thief, _acceptCall(), NOT_YOURS); // it was only asked for
-        _later(1 days);
+        _later(SLOW);
         _yes(owner, abi.encodeCall(AccountKeeper.setOwner, (safe, thief)));
         require(_ownerNow() == owner, "nobody accepted");
         _yes(owner, _stopCall());

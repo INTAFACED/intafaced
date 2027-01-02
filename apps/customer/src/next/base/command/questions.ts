@@ -71,8 +71,10 @@ export interface QuestionFacts {
   withdrawable?: Dec | null;
   /** Activity for the requested period, only when every source answered. Negative means paid. */
   sums?: Pick<Sums, 'fees' | 'funding' | 'earned' | 'blind' | 'missingFees' | 'pending'> | null;
-  /** A list those sums need couldn't be read, and nothing else is on its way. */
-  pastUnread?: boolean;
+  /** What keeps those sums from being whole although every list answered: a network fee, or the engine's own sentence about a gap. */
+  lacks?: string | null;
+  /** The list those sums need and that couldn't be read, by its sentence, while nothing else is on its way. */
+  pastUnread?: string | null;
   /** Coverage is decided by Money. The amount in trading cannot certify a bill. */
   cover?: {
     short: Dec;
@@ -770,8 +772,15 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
         return reply(
           say('Your past trades can’t be read right now', 'Deine bisherigen Trades können gerade nicht gelesen werden'),
           'cant tell',
+          // the engine names its lists in English alone
+          say(f.pastUnread, ''),
         );
-      if (intent !== 'funding' && f.sums?.missingFees) return unknown;
+      if (f.lacks === 'network fee' || (intent !== 'funding' && f.sums?.missingFees))
+        return {
+          ...unknown,
+          why: say('A network fee from that time isn’t known', 'Eine Netzwerkgebühr aus dieser Zeit ist nicht bekannt'),
+        };
+      if (f.lacks) return { ...unknown, why: say(f.lacks, '') };
       // Funding that was taken and isn't told yet is no reason to say that nothing was paid.
       if (intent === 'funding' && f.sums?.pending && !sign(f.sums.funding)) return unknown;
       const value = intent === 'result' ? f.sums?.earned : f.sums?.[intent];

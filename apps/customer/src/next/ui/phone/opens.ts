@@ -221,7 +221,8 @@ export function applyOpen<L = null>(
   page: Any,
   at: number,
   fromId: number | undefined,
-  make: (page: Any) => StackSheet<L>,
+  /** Null: what was asked is over and its answer stands in the row at the foot, so its sheets go and none comes. */
+  make: ((page: Any) => StackSheet<L>) | null,
 ): readonly StackSheet<L>[] {
   const keep = stack.filter((x) => !x.out),
     { from, openerLive } = resolveFrom(keep, at, fromId),
@@ -244,6 +245,7 @@ export function applyOpen<L = null>(
   // What it takes the place of goes down while it comes up. Where it stands under those already, they only go down.
   const stays = new Set(base.map((x) => x.id)),
     left = stack.map((x) => (x.out || stays.has(x.id) ? x : { ...x, out: true }));
+  if (!make) return left;
   if (base.at(-1) && JSON.stringify(base.at(-1)!.page) === JSON.stringify(page)) return base.length === keep.length ? stack : left;
   return [...left, make(page)];
 }

@@ -147,7 +147,15 @@ export type Page =
   | { k: 'suresell'; ask: SaleAsk }
   | { k: 'sold'; asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }
   /** `since`: when it was sent. What became of it later is told from then on. `heard`: when its answer came. Only what was read after that can know of it. */
-  | { k: 'done'; draft: Draft; out: Outcome; words: string; since?: number; heard?: number };
+  | {
+      k: 'done';
+      draft: Draft;
+      out: Outcome;
+      words: string;
+      since?: number;
+      heard?: number;
+      /** On the phone: what it says stands in the row at the foot (`phone/sent.tsx`), so it only puts away what it answers. */ quiet?: true;
+    };
 
 /**
  * The room of the house each page belongs to, or null when a page lives inside the current room without a house room of its own.

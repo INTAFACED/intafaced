@@ -106,6 +106,8 @@ const AHEAD: Readonly<Record<string, readonly [list: string, name: string][]>> =
     [GLASS, 'ToEntry.prefetch'],
     [PHONE, 'ToEntry.prefetch'],
   ],
+  'next/ui/desk/after/LastTrade.tsx': [[DESK, 'closedHere']],
+  'next/ui/desk/SentLine.tsx': [[DESK, 'SentAtFoot.prefetch']],
   'next/ui/phone/pro.tsx': [[PHONE, 'ProForm.prefetch']],
   'next/ui/phone/study.tsx': [[PHONE, 'Study.prefetch']],
 };
@@ -113,6 +115,7 @@ const AHEAD: Readonly<Record<string, readonly [list: string, name: string][]>> =
 const WHOLE: readonly (readonly [string, string])[] = [
   [GLASS, 'Stage.prefetch'],
   [PHONE, 'Sheets.prefetch'],
+  [PHONE, 'SentLater.prefetch'],
 ];
 /** Nobody needs these to get out. Whoever adds one here says why. */
 const NOT_NEEDED: Readonly<Record<string, readonly string[]>> = {

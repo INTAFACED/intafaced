@@ -36,7 +36,7 @@ import { Chips, End, Fact, GoBar, Tick, Top, useTyped, within } from './forms.ts
 import { useOpens } from './opens.ts';
 import { placeOf } from './place.ts';
 import { ProBook } from './pro-book.tsx';
-import { HoldSaid, HoldSwitch, useHolds, useStanding } from './pro-hold.tsx';
+import { HoldSwitch, useHolds } from './pro-hold.tsx';
 import { Pick } from './pro-pick.tsx';
 import { ProSwitch } from './pro-switch.tsx';
 import { usePro, type ProProps } from './pro-way.ts';
@@ -127,16 +127,11 @@ export function Pro({ page, at }: ProProps): JSX.Element {
       <Shell.Provider value={shell}>
         <DeskEvents.Provider value={events}>
           <DraftKeeper />
-          <Standing />
           {m ? <Sides m={m} page={page} at={at} since={since} drafts={drafts} /> : <div className="sh-body pro" />}
         </DeskEvents.Provider>
       </Shell.Provider>
     </Engine.Provider>
   );
-}
-function Standing(): null {
-  useStanding();
-  return null;
 }
 const NONE = { read: () => ({ is: 'loading' }) as const, watch: () => () => {} };
 
@@ -198,7 +193,7 @@ const far = (price: Dec | null | undefined, from: Dec | null | undefined): strin
   price && from && valid(price) && valid(from) ? pct(sub(div(price, from, 'half-up'), '1'), 1) : '';
 const EMPTY = 'Enter a size above zero';
 
-function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Side; other(t: Plan): void }): JSX.Element {
+function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; other(t: Plan): void }): JSX.Element {
   const plug = usePlug(),
     t = usePlan(m, seatOf(seat)),
     { side, pos, quote: q, preview: v, selected } = t,
@@ -212,7 +207,7 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
     [slid, slides] = useState<Plan['unit'] | null>(null),
     door = useDoor(),
     visitor = needsAccount(useKnown(plug.who)),
-    holds = useHolds(m, t, at);
+    holds = useHolds(m, t);
   // The ticket begins on the side that is open here. This page was opened for the side that was pressed.
   const begin = useEffectEvent(() => {
     if (t.side !== seat) t.sideChange(seat);
@@ -732,7 +727,6 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
         hold={holds?.button}
         beside={
           <>
-            <HoldSaid />
             {danger && !issue ? (
               <DangerWords
                 of={danger}

@@ -1,11 +1,8 @@
 /** What sends at one press, and what is drawn around it. The switch, and what the desk asks here, stand in `one-click.tsx`. */
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type RefObject } from 'react';
 import type { Stored } from '../../base/kept';
-import { answersTo } from '../../base/answer-to';
 import { agreedAs, agreedIn, AT_ONCE_MOST } from '../../base/at-once';
 import { cmp } from '../../base/dec';
-import { dollars } from '../../base/dollars';
-import { staysFor } from '../../base/renews';
 import type { AtOnce, Dec, Draft, Market, Plug } from '../../plug';
 import { Card } from './card';
 import { useAccountScope, useFeed, usePlug, useShell, val } from './core';
@@ -19,7 +16,6 @@ import {
   named,
   orderOf,
   press,
-  STAYS_MS,
   tone,
   toRead,
   upTo,
@@ -32,7 +28,6 @@ import {
 } from './one-click-send';
 import { useTicketOptions } from './parts/Preferences';
 import type { Plan } from './parts/plan';
-import { toldOf } from './told';
 import './one-click.css';
 
 /** The key said "Review" until this long ago: a press that was on its way then was meant for the review. */
@@ -268,49 +263,6 @@ function ChartKey({ m, price }: { m: Market; price: Dec }) {
     </div>
   );
 }
-/** What the last press did, and one press to take it back. */
-function Said() {
-  const p = usePlug(),
-    desk = deskOf(p),
-    scope = useAccountScope(),
-    said = useSyncExternalStore(desk.watch, desk.said),
-    told = val(useFeed(toldOf(p)));
-  // Words that nobody has read yet keep the page from renewing itself.
-  useEffect(() => staysFor(() => !!desk.said()), [desk]);
-  // The answer came after all. The desk says what became of it in a line of its own, so this one no longer asks for it.
-  const answered = said?.scope === scope && !!answersTo(said.waits, told);
-  useEffect(() => {
-    if (answered && desk.said() === said) desk.say(null);
-  }, [desk, said, answered]);
-  useEffect(() => {
-    if (!said || said.is === 'going' || said.is === 'no') return;
-    const t = setTimeout(() => desk.said() === said && desk.say(null), said.is === 'placed' ? STAYS_MS : 5_000);
-    return () => clearTimeout(t);
-  }, [desk, said]);
-  if (!said || said.scope !== scope || answered) return null;
-  return (
-    <div
-      role={said.is === 'no' ? 'alert' : 'status'}
-      className={'notice oneClickSaid' + (said.is === 'no' ? '' : ' good')}
-      data-is={said.is}
-    >
-      <span>{dollars(said.words)}</span>
-      {said.back && (
-        <button type="button" className="minor" onClick={said.back}>
-          {said.is === 'no' ? 'Try again' : 'Take it back'}
-        </button>
-      )}
-      {said.is !== 'going' && (
-        <button type="button" aria-label="Dismiss notification" onClick={() => desk.say(null)}>
-          ×
-        </button>
-      )}
-    </div>
-  );
-}
-type Shows = { part: 'said' } | { part: 'book'; price: Dec | null; m: Market } | { part: 'chart'; price: Dec; m: Market };
+type Shows = { part: 'book'; price: Dec | null; m: Market } | { part: 'chart'; price: Dec; m: Market };
 /** All that the desk asks for by `one-click.tsx`, as one thing that comes at once. */
-export const All = Object.assign(
-  (its: Shows) => (its.part === 'said' ? <Said /> : its.part === 'book' ? <BookLine {...its} /> : <ChartKey {...its} />),
-  { pressOf },
-);
+export const All = Object.assign((its: Shows) => (its.part === 'book' ? <BookLine {...its} /> : <ChartKey {...its} />), { pressOf });

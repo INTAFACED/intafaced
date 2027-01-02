@@ -843,8 +843,24 @@ function LoadsAgain({ draft }: { draft: Draft }): JSX.Element {
   );
 }
 type DoneAsk = Omit<Extract<Page, { k: 'done' }>, 'k'>;
-export const Done = (p: DoneAsk): JSX.Element =>
-  p.draft.do === 'leave' && p.out.result === 'accepted' ? <WalkDone out={p.out} /> : <DoneIs {...p} />;
+export function Done(p: DoneAsk): JSX.Element {
+  // What became of a trade is read from the account that stands here. In another one it would be the trade of that one.
+  const other = useReviewChanged(usePlug(), true) && 'market' in p.draft && p.out.result !== 'refused';
+  if (other)
+    return (
+      <>
+        <Head face={<Sign of="warn" />} name="Receipt" />
+        <div className="body">
+          <Words warn>
+            {p.out.result === 'unanswered'
+              ? 'This was sent from your other account and has no response yet. Don’t send it again. Switch back to that account to see what became of it.'
+              : 'Switch back to the account that placed this order to see its receipt.'}
+          </Words>
+        </div>
+      </>
+    );
+  return p.draft.do === 'leave' && p.out.result === 'accepted' ? <WalkDone out={p.out} /> : <DoneIs {...p} />;
+}
 function DoneIs({ draft, out, words, since, heard }: DoneAsk): JSX.Element {
   const plug = usePlug(),
     { rows } = useCol(),

@@ -32,6 +32,8 @@ export function marketReview({ words, preview }: Pick<Reviewed, 'words' | 'previ
 }
 export const STOP_WARNING = 'Estimates include fees. A stop can fill at a worse price or fail to fill.';
 export const atExit = (e: Exit | null | undefined): Dec | null => e?.ahead ?? e?.rest ?? e?.result ?? null;
+/** The same exit counted from the entry, as the review of a new trade counts it: it stands still while the price moves. Null: not known, or a part stays open. */
+export const atExitFromEntry = (e: Exit | null | undefined): Dec | null => e?.rest ?? e?.result ?? null;
 export const atStop = (v: Preview | null | undefined): Dec | null => v?.aheadIfStop ?? entryAt(v, 'stop');
 export const atTarget = (v: Preview | null | undefined): Dec | null => v?.aheadIfTarget ?? entryAt(v, 'target');
 /** The same where it counts from the price of now. Null: the trade isn't open yet, or nobody knows. A screen always says "from now" beside it. */

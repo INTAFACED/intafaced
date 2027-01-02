@@ -7,8 +7,8 @@ import { recordOf, sharedAtStart, useCame } from './parts/shared-link';
 import { useMeant } from './asked';
 import { useSuggestion } from '../../base/command/use-suggestion.ts';
 import { useNoticeAccount } from '../columns/left';
-import { LateNews } from './LateNews';
-import { Late as OneClickHere, OneClick } from './one-click';
+import { isSent, sentOf } from '../sent/sent.ts';
+import { Late as OneClickHere } from './one-click';
 import { keepsHere } from './parts/Keep';
 import { savedHere } from './parts/Ledger';
 import { TARGETS } from './parts/Targets';
@@ -86,7 +86,7 @@ import { Flow } from './parts/Book';
 import { Watch } from './parts/Markets';
 import { Card, Window } from './card';
 import { AGAIN, useLook, useDeskReader } from './look-up';
-import { Pulse } from './after';
+import { closedHere, Pulse } from './after';
 import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
 import { LeftToday } from './LeftToday';
@@ -134,6 +134,16 @@ const ReviewModal = later<ComponentProps<typeof import('./Review').Review>>(
   () => import('./Review').then((m) => m.Review),
   (p) => p.close,
 );
+const SentReceiptModal = later<ComponentProps<typeof import('./Review').SentReceipt>>(
+  () => import('./Review').then((m) => m.SentReceipt),
+  (p) => p.close,
+);
+/** What became of the orders just sent: fetched as soon as the desk stands. Until it is here every receipt opens in full. */
+const SentAtFoot = later<object>(() => import('./SentLine').then((m) => m.SentLine));
+function SentFoot() {
+  const It = SentAtFoot.useWay(true).is;
+  return It && <It />;
+}
 const GoOnModal = later<ComponentProps<typeof import('./Review').GoOn>>(
   () => import('./Review').then((m) => m.GoOn),
   (p) => p.close,
@@ -280,6 +290,8 @@ const WAY_OUT = [
   timedHere,
   waitsHere,
   savedHere,
+  closedHere,
+  SentAtFoot.prefetch,
 ];
 const ShareModal = modalLater<ComponentProps<typeof import('./parts/Shared').Share>>(() => import('./parts/Shared').then((m) => m.Share));
 const SharedTradeModal = modalLater<ComponentProps<typeof import('./parts/Shared').SharedTrade>>(() =>
@@ -490,6 +502,7 @@ function Footer() {
         ))
       )}
       <i className="grow" />
+      {p.mode !== 'watching' && p.replayAt === undefined && <SentFoot />}
       {compared && (
         <button data-goes="comparison" onClick={recompare}>
           Back to {compared.names} <kbd>Esc</kbd>
@@ -814,7 +827,7 @@ function WorkspaceApp({
     here?.({ room: 'desk', market: match.market });
   }, [stopLink, positions, modal, p.mode, p.lines, here]);
   // An order whose answer came late and that arrived whole needs nobody, so it is said in passing. Its own window says it there, so here it is said to
-  // whoever closed that. After every other answer somebody may have to act: `LateNews` keeps those until they were read.
+  // whoever closed that. After every other answer somebody may have to act: `SentLine` keeps those until they were read.
   const told = val(useFeed(toldOf(p)))?.find((one) => one.whole),
     heard = useRef({ account: noticeAccount, at: Date.now() }),
     reviewing = !!modal && typeof modal === 'object' && 'draft' in modal;
@@ -822,8 +835,12 @@ function WorkspaceApp({
     if (heard.current.account !== noticeAccount) heard.current = { account: noticeAccount, at: Date.now() };
     if (!told || told.at <= heard.current.at) return;
     heard.current.at = told.at;
-    if (!reviewing) tell(told.words, told.reached);
-  }, [told, reviewing, tell, noticeAccount]);
+    // The line at the foot says it of an order that stands there.
+    const there = sentOf(p)
+      .read()
+      .all.some((one) => isSent(one) && one.out.result === 'unanswered' && !!told.review && !!one.out.presses?.includes(told.review));
+    if (!reviewing && !there) tell(told.words, told.reached);
+  }, [told, reviewing, tell, noticeAccount, p]);
   const drafts = useMemo(() => makeDrafts(p.mode === 'watching' ? undefined : p.unsent), [p]);
   // A new choice, account, copy or run ends any question about a ticket.
   const forgetQuestion = useCallback(() => say((now) => (now.asks ? { account: now.account, words: '', good: false } : now)), []);
@@ -1231,7 +1248,7 @@ function WorkspaceApp({
       stop();
     };
   }, [reads]);
-  // What a reload would lose: a window that stands open, a half-written order, words that nobody has read yet (those of one click: `one-click-go.tsx`).
+  // What a reload would lose: a window that stands open, a half-written order, words that nobody has read yet (what was sent: `SentLine.tsx`).
   const holdsOn = useEffectEvent(() => !!modal || !!(notice.words && !notice.good) || p.replayAt !== undefined || p.mode === 'watching');
   useEffect(() => staysFor(() => holdsOn()), []);
   // Also while the desk rests behind Home, where an effect of the other kind would have ended.
@@ -1266,8 +1283,6 @@ function WorkspaceApp({
                   <Tool name="close" label="Dismiss notification" click={() => tell('')} />
                 </div>
               )}
-              <LateNews quiet={reviewing} />
-              <OneClick part="said" />
             </div>
             {modal === 'signIn' && (
               <Card title="Sign in">
@@ -1327,13 +1342,16 @@ function WorkspaceApp({
                 <GoOnModal {...modal} close={shutModal} />
               ) : 'receipt' in modal ? (
                 <PastReceiptModal kept={modal.receipt} close={shutModal} />
+              ) : 'sent' in modal ? (
+                <SentReceiptModal sent={modal.sent} close={shutModal} />
               ) : (
                 <ReviewModal
                   key={modal.draft.do}
                   hold={modal.hold}
                   sends={(press) => drafts.sends(press, modal.draft)}
-                  accepted={(draft, press) => {
-                    if (draft.do === 'open' || draft.do === 'ladder' || draft.do === 'close') drafts.went(draft.market, press, draft);
+                  accepted={(draft, press, sure) => {
+                    if (draft.do === 'open' || draft.do === 'ladder' || draft.do === 'close')
+                      drafts[sure ? 'went' : 'frees'](draft.market, press, draft);
                     setAccepted(draft);
                     setChosen(null);
                     stood.current = null;
@@ -1342,6 +1360,11 @@ function WorkspaceApp({
                   }}
                   refused={(draft, press) => {
                     if ('market' in draft && draft.market) drafts.refused(draft.market, press, modal.draft);
+                  }}
+                  settles={(draft, press, went) => {
+                    if (!('market' in draft) || !draft.market) return;
+                    if (went) drafts.settled(draft.market, press);
+                    else drafts.refused(draft.market, press, modal.draft);
                   }}
                   draft={modal.draft}
                   close={shutModal}

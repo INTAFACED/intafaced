@@ -4,9 +4,10 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { canSpend } from '../../base/can-spend.ts';
 import { Command } from '../../base/command/command.ts';
+import { bringManual } from '../../base/manual.ts';
 import { still } from '../../base/still.ts';
 import { cell } from '../../live/cell.ts';
-import type { Account, Known, Plug } from '../../plug.ts';
+import type { Account, Known, Plug, Who } from '../../plug.ts';
 import type { PayNow } from '../../plug/pay.ts';
 import type { Standing } from '../../plug/person.ts';
 import type { SpendNow } from '../../plug/spend.ts';
@@ -295,4 +296,104 @@ it('says no zero while a place that could hold something is silent', () => {
   // What was found stands, and a freeze makes it nothing whatever lies there.
   expect(asked([{ pocket: 'spending', amount: '20' }, wallet], '20')?.sum).toBe('20');
   expect(asked([wallet], '0', true)?.sum).toBe('0');
+});
+
+// Catches: "You can use $6,000.00 in trading" with "Buy a coin" under it, or only a page of the manual, to somebody signed in whose account has no "You can
+// spend". What lies in Trading is no answer to that, and the two ways to ask are one question.
+it('keeps a question about spending about spending where there is no figure, until there is one', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  await bringManual();
+  const none = still(known([])),
+    spend = cell<SpendNow | null>(known(null)),
+    who = cell(known<Who>({ as: 'person', name: null, blocked: null })),
+    world = (now: NonNullable<Plug['spend']> | undefined): Plug => {
+      const { spend: _, ...rest } = plugOf({});
+      return partial<Plug>({
+        ...rest,
+        ...(now ? { spend: now } : {}),
+        account: still(known(partial<Account>({ equity: '6000', free: '6000', everything: '6000' }))),
+        person: partial<NonNullable<Plug['person']>>({
+          standing: still(known(partial<Standing>({ is: 'open', limits: [], may: [] }))),
+          me: cell(),
+          devices: cell(),
+          security: cell(),
+        }),
+        who,
+        pay: partial<NonNullable<Plug['pay']>>({ now: still(known(partial<PayNow>({ most: '564' }))), here: still(known(false)) }),
+        orders: none,
+        holdings: none,
+        dangers: none,
+        quotes: still(known({})),
+        watchlist: { ...none, set: vi.fn() },
+        say: () => ({ draft: null, parts: [], problems: [], next: [] }),
+      });
+    },
+    plug = world(partial<NonNullable<Plug['spend']>>({ now: spend })),
+    UNKNOWN = 'What you can spend isn’t known right now',
+    ASKED = ['what can i spend', 'how much can i spend'];
+  /** What the list and the answer on Home and the phone say, and where both lead. */
+  const says = (on: Plug, text: string) => {
+    const command = new Command(on, { here: () => null, open: vi.fn() });
+    command.open(text);
+    const row = command.read().rows.find((r) => r.id === 'answer'),
+      told = asked(on, text, false, row);
+    command.close();
+    return {
+      row: row?.title,
+      note: row?.note,
+      acts: row?.acts?.map((one) => one.id),
+      told: told?.title,
+      text: told?.topic?.text,
+      page: told?.page?.[0],
+    };
+  };
+  const nothing = {
+    row: UNKNOWN,
+    note: 'Money in Trading can’t pay a shop or a friend directly.',
+    acts: ['money', 'manual', 'save'],
+    told: UNKNOWN,
+    text: ['Money in Trading can’t pay a shop or a friend directly.'],
+    page: 'Open Money',
+  };
+  // Null, and left out altogether.
+  for (const on of [plug, world(undefined)]) for (const text of ASKED) expect(says(on, text)).toEqual(nothing);
+  // A question about trading keeps its answer.
+  expect(asked(plug, 'how much can i trade with', false)).toMatchObject({
+    title: 'You can use $6,000.00 in trading',
+    page: ['Buy a coin', { k: 'markets', buy: true }],
+  });
+
+  // The answer that stands open follows the figure as it comes and goes.
+  function Search({ text }: { text: string }) {
+    const time = useAskedTime(plug, text),
+      answer = useKept([time], () => asked(plug, text, false));
+    return <output>{answer?.title}</output>;
+  }
+  const box = document.createElement('div'),
+    root = createRoot(box),
+    shown = () => [...box.querySelectorAll('output')].map((one) => one.textContent);
+  try {
+    await act(async () =>
+      root.render(
+        <>
+          {ASKED.map((text) => (
+            <Search key={text} text={text} />
+          ))}
+        </>,
+      ),
+    );
+    expect(shown()).toEqual([UNKNOWN, UNKNOWN]);
+    await act(async () => spend.set(known<SpendNow | null>(HAS)));
+    expect(shown()).toEqual(['You can spend $981.51', 'You can spend $981.51']);
+    for (const text of ASKED) expect(says(plug, text)).toMatchObject({ row: 'You can spend $981.51', told: 'You can spend $981.51' });
+    await act(async () => spend.set(known<SpendNow | null>(null)));
+    expect(shown()).toEqual([UNKNOWN, UNKNOWN]);
+    // A visitor has no figure of their own, and hears what they heard before.
+    await act(async () => who.set(known<Who>({ as: 'visitor', name: null, blocked: null })));
+    expect(shown()[1]).toBe('You can use $6,000.00 in trading');
+    for (const text of ASKED) expect(says(plug, text).row).not.toBe(UNKNOWN);
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
 });

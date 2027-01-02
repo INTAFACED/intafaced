@@ -2,7 +2,8 @@
 import type { JSX } from 'react';
 import { toPixel } from '../../base/dec.ts';
 import type { Payee, PayItem } from '../../plug/pay.ts';
-import { Sign, useKnown, useOpen, usePlug, useSomeRead } from '../columns/kit.tsx';
+import { Sign, useOpen, usePlug, useSomeRead } from '../columns/kit.tsx';
+import { PAYS_OUT, usePaysOut } from '../columns/pays-out.ts';
 import { Dot, Title } from '../glass/parts.tsx';
 import { Pane } from '../glass/pool.tsx';
 import { useBetween } from './all-between.ts';
@@ -40,12 +41,13 @@ export const Bar = ({ x }: { x: PayItem }): JSX.Element => (
 export function PeopleByName({ lit }: { lit: string }): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    all = useSomeRead(plug.pay?.people);
+    all = useSomeRead(plug.pay?.people),
+    desk = usePaysOut();
   return (
     <Pane className={`people${lit}`} label="Pay somebody">
       <Title press={() => open('', { k: 'pay' })}>Pay somebody</Title>
       <div className="p-in" data-end="somebody">
-        {all.slice(0, 5).map((p) => (
+        {all.slice(0, desk ? 4 : 5).map((p) => (
           <button key={keyOf(p)} type="button" className="p-one" onClick={() => open('', { k: 'pay', who: [p] })}>
             <Face of={p} />
             <span>
@@ -65,6 +67,17 @@ export function PeopleByName({ lit }: { lit: string }): JSX.Element {
             <small>Each their share</small>
           </span>
         </button>
+        {desk ? (
+          <button type="button" className="p-one" title={desk.says} onClick={desk.go}>
+            <i className="m-dot new">
+              <Sign of="out" />
+            </i>
+            <span>
+              <b>{PAYS_OUT}</b>
+              <small>{desk.waits ? 'Waits for you' : 'Pay a whole list'}</small>
+            </span>
+          </button>
+        ) : null}
       </div>
     </Pane>
   );

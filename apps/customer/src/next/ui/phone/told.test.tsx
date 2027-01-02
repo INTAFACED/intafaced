@@ -11,6 +11,7 @@ import { still } from '../../base/known.ts';
 import type { Market, Plug, Quote } from '../../plug.ts';
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import { Head } from '../columns/pieces.tsx';
 import { Times } from '../columns/times.tsx';
 import { CoinSlim } from './coin.tsx';
 import { Top } from './forms.tsx';
@@ -80,18 +81,71 @@ const head = (
   </div>
 );
 
-// Catches: the price in the order sheet under the Feedback button, where neither could be read (#23030).
-it.for<[string, JSX.Element]>([
+const sheet = (starts: ReactNode): JSX.Element => (
+  <div className="sh on">
+    {head}
+    <div className="sh-in">
+      <div className="sh-body">{starts}</div>
+    </div>
+  </div>
+);
+const LONG = 'Lo que pagaste a la tienda de la esquina con dinero que ganaste operando';
+
+// Catches: the price in the order sheet under the Feedback button, where neither could be read (#23030), and then the amount that arrived (#23187).
+it.for<[string, JSX.Element, RegExp]>([
   [
     'the order sheet',
-    <div key="o" className="sh on">
-      {head}
-      <div className="sh-in">
-        <div className="sh-body">
-          <Top face={<i className="face" />} name="Short Ethereum" sub="You earn when it falls" market="BTC-PERP" />
+    sheet(<Top face={<i className="face" />} name="Short Ethereum" sub="You earn when it falls" market="BTC-PERP" />),
+    /123,456\.7.*105\.59%/,
+  ],
+  [
+    'what arrived in the wallet',
+    sheet(
+      <Head
+        face={<i className="face" />}
+        name="Arrived in your wallet"
+        sub="$500.00 left trading, including the $1.00 fee"
+        figure="$1,234,499.00"
+        more="02:37"
+      />,
+    ),
+    /\$1,234,499\.00 02:37/,
+  ],
+  [
+    'a review',
+    sheet(
+      <div className="sure">
+        <div className="s-head">
+          <i className="face" />
+          <span>
+            <b>{LONG}</b>
+            <small>Revisar orden</small>
+          </span>
         </div>
-      </div>
-    </div>,
+      </div>,
+    ),
+    /Revisar orden/,
+  ],
+  [
+    'a page with a long title and a button at its end',
+    sheet(
+      <>
+        <Head name={LONG} sub={LONG} figure="$1,234,499.00" />
+        <button type="button" style={{ display: 'block', width: '100%' }}>
+          Review
+        </button>
+      </>,
+    ),
+    /\$1,234,499\.00.*Review/,
+  ],
+  [
+    'a page that starts with a button',
+    sheet(
+      <button type="button" style={{ display: 'block', width: '100%' }}>
+        Review
+      </button>,
+    ),
+    /Review/,
   ],
   [
     'a coin’s page once it is scrolled',
@@ -102,33 +156,36 @@ it.for<[string, JSX.Element]>([
       {head}
       <div style={{ height: 200 }} />
     </div>,
+    /123,456\.7.*105\.59%/,
   ],
-])(
-  'name, price, change, Feedback and the cross stand free of each other on %s',
-  { timeout: BROWSER_TEST_TIMEOUT },
-  async ([, what], ctx) => {
-    if (!chrome.browser) return ctx.skip(chrome.why);
-    const page = await chrome.browser.newPage();
+])('Feedback and the cross cover no figure, word or button on %s', { timeout: BROWSER_TEST_TIMEOUT }, async ([, what, shows], ctx) => {
+  if (!chrome.browser) return ctx.skip(chrome.why);
+  const page = await chrome.browser.newPage(),
+    html = drawn(what);
+  for (const word of ['Feedback', 'Comentarios']) {
     await page.setContent(
-      `<!doctype html><html data-feedback=""><style>*{box-sizing:border-box;margin:0}button{border:0}${css}</style><body><div class="ph">${drawn(what)}</div></body></html>`,
+      `<!doctype html><html data-feedback=""><style>*{box-sizing:border-box;margin:0}button{border:0}${css}</style><body><div class="ph">${html.replace('>Feedback<', `>${word}<`)}</div></body></html>`,
     );
     for (const width of [360, 390]) {
       await page.setViewportSize({ width, height: 844 });
       const seen = await page.evaluate(() => {
-        const all = [...document.querySelectorAll('.sh :is(b, small, .sh-slim > span, .feedback, .sh-x)')].filter(
+        const all = [...document.querySelectorAll('.sh :is(b, small, h2, p, .sh-slim > span, button)')].filter(
             (e) => e.textContent || e.matches('.sh-x'),
           ),
           at = all.map((e) => {
             const words = document.createRange();
             words.selectNodeContents(e);
-            const r = (e.matches('button') ? e : words).getBoundingClientRect(),
+            const box = e.getBoundingClientRect(),
+              r = e.matches('button') ? box : words.getBoundingClientRect(),
               more = e.matches('.feedback') ? 8 : 0;
             return {
               is: e.textContent || 'cross',
               l: r.left,
               r: r.right,
               t: r.top - more,
-              b: r.bottom + more,
+              // A title that ends after two lines still counts the lines nobody sees.
+              b: (e.matches('h2, p') ? Math.min(r.bottom, box.bottom) : r.bottom) + more,
+              ours: e.matches('.feedback, .sh-x'),
               cut: !e.matches('button') && e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0,
             };
           });
@@ -138,14 +195,14 @@ it.for<[string, JSX.Element]>([
             ...(x.cut || x.l < 0 || x.r > innerWidth ? [`${x.is} is cut`] : []),
             ...at.slice(i + 1).flatMap((y) => (x.l < y.r && y.l < x.r && x.t < y.b && y.t < x.b ? [`${x.is} on ${y.is}`] : [])),
           ]),
-          high: at.filter((x) => x.is === 'Feedback' || x.is === 'cross').map((x) => x.b - x.t),
+          high: at.filter((x) => x.ours).map((x) => x.b - x.t),
         };
       });
-      expect(seen.names.join(' ')).toMatch(/123,456\.7.*105\.59%/);
-      expect(seen.names).toEqual(expect.arrayContaining(['Feedback', 'cross']));
-      expect(seen.bad, `${width} wide`).toEqual([]);
+      expect(seen.names.join(' ')).toMatch(shows);
+      expect(seen.names).toEqual(expect.arrayContaining([word, 'cross']));
+      expect(seen.bad, `${width} wide, ${word}`).toEqual([]);
       for (const high of seen.high) expect(high).toBeGreaterThanOrEqual(44);
     }
-    await page.close();
-  },
-);
+  }
+  await page.close();
+});

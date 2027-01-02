@@ -85,10 +85,10 @@ contract AccountKeeperDisputeTest is KeeperKit {
         uint256 start = block.timestamp;
         _thiefActs();
         // The first two answer within the slow wait.
-        _thiefUntil(start + 1 + _dice(1 days - 2));
+        _thiefUntil(start + 1 + _dice(SLOW - 2));
         _yes(shop, _recover(fresh));
         uint256 gone = _stolen();
-        require(gone <= 1_000, "more than a day's limit before the claim");
+        require(gone <= 1_000 * (1 + (block.timestamp - start) / 1 days), "more than the limit of each day before the claim");
         // The new key takes it some time after the wait. Until it has, the thief can still stop it once.
         uint256 takes = block.timestamp + 3 days + _dice(14 days);
         while (block.timestamp < takes && _claimed()) _thiefUntil(_min(takes, block.timestamp + 6 hours));
@@ -144,7 +144,7 @@ contract AccountKeeperDisputeTest is KeeperKit {
         _no(owner, all, DISPUTED);
         _later(1);
         _yes(owner, all);
-        _later(1 days);
+        _later(SLOW);
         _no(shop, _recover(fresh), TOO_SOON);
         _yes(owner, all);
         _no(owner, _stopCall(), NOT_YOURS);
@@ -155,7 +155,7 @@ contract AccountKeeperDisputeTest is KeeperKit {
         _yes(shop, _recover(fresh));
         _yes(owner, _stopCall());
         _yes(owner, abi.encodeCall(AccountKeeper.leave, (safe, thief)));
-        _later(1 days);
+        _later(SLOW);
         _yes(owner, abi.encodeCall(AccountKeeper.leave, (safe, thief)));
     }
 
@@ -204,7 +204,7 @@ contract AccountKeeperDisputeTest is KeeperKit {
             _badUntil(block.timestamp + _dice(3 days - 1) + 1, 2);
             gone = _ownerLooks();
             require(_ownerNow() == owner, "the owner lost it");
-            require(block.timestamp - start <= 3 weeks, "held up for too long");
+            require(block.timestamp - start <= 4 weeks, "held up for too long");
         }
         _badUntil(block.timestamp + 60 days, 2);
         require(_ownerNow() == owner && usd.balanceOf(safe) == 1_000_000, "they got something");
@@ -224,7 +224,7 @@ contract AccountKeeperDisputeTest is KeeperKit {
             _badUntil(block.timestamp + _dice(3 days - 1) + 1, 2);
             gone = _ownerLooks();
             require(_ownerNow() == owner, "the owner lost it");
-            require(block.timestamp - turns <= 3 weeks, "held up for too long");
+            require(block.timestamp - turns <= 4 weeks, "held up for too long");
         }
         require(usd.balanceOf(safe) == 1_000_000, "money left");
     }
@@ -345,14 +345,23 @@ contract AccountKeeperDisputeTest is KeeperKit {
 
     // Catches: signatures from before that still count once the account has another owner or other guardians, in each of the ways it can get them.
     function test_nothing_signed_before_counts_for_a_new_owner_or_new_guardians() public {
+        // The guardians were set again. They sign a day before, so that not one of these has run out.
+        bytes memory change = abi.encodeCall(AccountKeeper.setGuardians, (safe, friends, 2, 3));
+        _yes(owner, change);
+        _later(SLOW - 1 days);
         uint256 deadline = block.timestamp + 7 days;
-        // The guardians were set again.
         bytes32[3] memory old = _everythingFor(thief, deadline);
-        _slowly(owner, abi.encodeCall(AccountKeeper.setGuardians, (safe, friends, 2, 3)));
+        _later(1 days);
+        _yes(owner, change);
         _allVoid(old, deadline, owner);
         // The owner took another key.
+        change = abi.encodeCall(AccountKeeper.setOwner, (safe, fresh));
+        _yes(owner, change);
+        _later(SLOW - 1 days);
+        deadline = block.timestamp + 7 days;
         old = _everythingFor(thief, deadline);
-        _slowly(owner, abi.encodeCall(AccountKeeper.setOwner, (safe, fresh)));
+        _later(1 days);
+        _yes(owner, change);
         _yes(fresh, _acceptCall());
         _allVoid(old, deadline, fresh);
         // The friends brought somebody back, who keeps the same friends.
@@ -429,7 +438,7 @@ contract AccountKeeperDisputeTest is KeeperKit {
         for (uint256 i; i < 200; ++i) {
             _yes(owner, out);
             _yes(owner, away);
-            _later(1 days - 1);
+            _later(SLOW - 1);
             _yes(owner, _stopCall());
             if (keeper.accountOf(safe).byGuardians || i % 70 != 0) continue;
             _yes(shop, _recover(fresh));
@@ -458,7 +467,7 @@ contract AccountKeeperDisputeTest is KeeperKit {
             safe = _make(keeper, owner);
             usd.mint(safe, 5_000);
             _yes(owner, _payLater(shop, 5_000));
-            _later(15 days - 1 + i);
+            _later(SLOW + 14 days - 1 + i);
             uint256 had = usd.balanceOf(shop);
             _yes(owner, _payLater(shop, 5_000));
             require((usd.balanceOf(shop) == had + 5_000) == (i == 0), "pay");
@@ -502,6 +511,7 @@ contract AccountKeeperDisputeTest is KeeperKit {
         (address[] memory five, uint256[] memory keys) = _five();
         safe = _make(keeper, owner);
         _slowly(owner, abi.encodeCall(AccountKeeper.setGuardians, (safe, five, 3, 4)));
+        deadline = block.timestamp + 3 days;
         _yes(shop, _name(five, keys, 30, true));
         digest = keeper.standDigest(safe, deadline);
         (who, said) = (new address[](2), new bytes[](2));
