@@ -35,10 +35,10 @@ export default {
   'In the trading account of your INTAFACED wallet: {many}': 'En la cuenta de trading de tu billetera de INTAFACED: {many}',
   'In the trading account of your wallet {address}': 'En la cuenta de trading de tu billetera {address}',
   // what of the total lies in a wallet that isn't open
-  '{cash} of it is in {whose} and {cash2} in its trading account': '{cash} están en {whose} y {cash2} en su cuenta de trading',
-  '{cash} of it is in {whose}': '{cash} están en {whose}',
-  '{cash} of it is in the trading account of {whose}': '{cash} están en la cuenta de trading de {whose}',
-  '{cash} of it is on its way between {whose} and another place of yours': '{cash} están en camino entre {whose} y otro lugar tuyo',
+  '{cash} of the total is in {whose} and {cash2} in its trading account': '{cash} están en {whose} y {cash2} en su cuenta de trading',
+  '{cash} of the total is in {whose}': '{cash} están en {whose}',
+  '{cash} of the total is in the trading account of {whose}': '{cash} están en la cuenta de trading de {whose}',
+  '{cash} of the total is on its way between {whose} and another place of yours': '{cash} están en camino entre {whose} y otro lugar tuyo',
   'Your INTAFACED wallet couldn’t be read and isn’t counted here': 'No se pudo leer tu billetera INTAFACED y no se cuenta aquí',
   'Your wallet {short} couldn’t be read and isn’t counted here': 'No se pudo leer tu billetera {short} y no se cuenta aquí',
   'Your INTAFACED wallet couldn’t be read, so only its trading account is counted here':
@@ -68,6 +68,8 @@ export default {
   'Your wallet {short} couldn’t be read': 'No se pudo leer tu billetera {short}',
   'Your wallet {short} on {network} couldn’t be read': 'No se pudo leer tu billetera {short} en {network}',
   'The trading account of {whose} couldn’t be read': 'No se pudo leer la cuenta de trading de {whose}',
+  'The trading account of {whose} isn’t connected, so it isn’t counted':
+    'La cuenta de trading de {whose} no está conectada, así que no se cuenta',
   'Your other wallets couldn’t be read': 'No se pudieron leer tus otras billeteras',
   'Whether {amount} {asset} has arrived in your other wallet is unknown': 'No se sabe si {amount} {asset} llegaron a tu otra billetera',
   '“Came in” has the {cash} that lay in {whose} when its first month began.':

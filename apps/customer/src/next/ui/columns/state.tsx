@@ -116,9 +116,13 @@ const VISIT_MS = 60_000;
 /** The sum's name while it is the one from the last visit: "What you had at 14:30". Null once it is of now. Beside it stands `useWhy`: that the newest is being read, or why it can't be. */
 export function useHad(): string | null {
   const now = usePart(seenOf(usePlug()).account, (a) => a.part === true),
-    out = useLeftOut();
+    out = useLeftOut(),
+    missing = missingOf(usePlug()),
+    gaps = useWhy('It', missing),
+    // nobody has said what is missing, and it takes too long to be a page that has just been opened
+    isSilent = !!missing && gaps !== null && !/^(Read|Check)ing /.test(gaps);
   // with a place that doesn't answer the sum is of an earlier moment, however short ago
-  if (now.is !== 'old' || (out === null && Date.now() - now.at < VISIT_MS)) return null;
+  if (now.is !== 'old' || (out === null && !isSilent && Date.now() - now.at < VISIT_MS)) return null;
   return hadTotal(now.at, now.value);
 }
 /** The name of a total from before. One that lacked a place is never what they had. */
