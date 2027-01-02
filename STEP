@@ -1,18 +1,3 @@
-const b = globalThis.b, B = b.page;
-const code = /join\/(\S+)/.exec(await page.locator('.po code').innerText())[1];
-// Somebody who wasn't named: the owner themselves opens the link.
-const mine = await page.evaluate(async (c) => [location.pathname], code);
-await B.goto(new URL('/my/payouts/join/' + code, page.url()).href); await B.waitForTimeout(3000);
-await b.snap('join'); print('B:', (await B.locator('.po').first().innerText()).slice(0, 400));
-await B.getByRole('button', { name: 'Approve for this firm' }).click(); await B.waitForTimeout(1500);
-print('B:', (await B.locator('.po').first().innerText()).slice(0, 300));
-const hex = (n) => '0x' + (n + 0x1000).toString(16).padStart(40, 'a');
-const names = ['Ada', 'Sam', 'Kim', 'Lee', 'Noa', 'Max', 'Ira', 'Uma', 'Joe'];
-const list = [...names.map((n, i) => `${hex(i)}, ${(90 + i) + '.05'}, ${n}`), `${b.user}, 100.10, Second`].join('\n');
-await page.getByRole('button', { name: 'New payout' }).click();
-await page.getByLabel('For', { exact: true }).fill('January');
-await page.getByLabel(/One person a line/).fill(list);
-await t.snap('new');
-await page.getByRole('button', { name: 'Check the list' }).click(); await page.waitForTimeout(3000);
-await t.snap('draft');
-print(page.url()); print((await page.locator('.po').first().innerText()).slice(0, 2200));
+const { execSync } = await import('node:child_process');
+print(execSync(`tail -c 2500 /home/runner/work/_temp/rooms/rooms/firm-payouts/service.log`, { encoding: 'utf8' }));
+print(b.who.handle);
