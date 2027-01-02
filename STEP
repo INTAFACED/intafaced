@@ -4,14 +4,14 @@ const press = async (l) => { await l.waitFor({ timeout: 4000 }); phone ? await l
 const b = (name, exact = true) => p.getByRole('button', { name, exact }).filter({ visible: true }).last();
 const began = Date.now(); let bad = null;
 try {
-for (let i=0;i<4 && await p.getByRole('dialog').filter({visible:true}).count();i++) { await p.getByRole('button',{name:/^Cerrar( esta página)?$/}).filter({visible:true}).last().tap({timeout:2000}).catch(()=>{}); await new Promise((r)=>setTimeout(r,600)); } await p.goto('https://app.local-test.invalid/home'); await new Promise((r)=>setTimeout(r,1500));
-const qs = ['comprar 100 dólares de eth con stop 2%','mis operaciones','¿cuánto pagué en comisiones?']; let n = 0;
+await p.goto('https://app.local-test.invalid/home'); await new Promise((r)=>setTimeout(r,1500));
+const qs = ['buy 100 dollars of eth with stop 2%','compra 100 de eth','compra 100 eth stop 2%']; let n = 0;
 for (const q of qs) { const c = p.getByRole('combobox').filter({visible:true}).first(); await press(c); await c.fill(q); await new Promise((r)=>setTimeout(r,2200));
- const box = await p.evaluate(() => { const c = document.querySelector('[role=combobox]:focus') ?? document.activeElement; let e = c; for (let i=0;i<6 && e?.parentElement && e.innerText.length<40;i++) e = e.parentElement; const l = [...document.querySelectorAll('[role=listbox],[role=dialog],.answer,.found')].filter((x)=>x.offsetParent).map((x)=>x.innerText).join(' || '); return (l + ' ## ' + (e?.innerText ?? '')).replace(/\n+/g,' | ').slice(0,900); });
+ const box = await p.evaluate(() => [...document.querySelectorAll('[role=listbox],[role=dialog]')].filter((x)=>x.offsetParent).map((x)=>x.innerText).join(' || ').split('\n').join(' | ').slice(0,900));
  await t.snap('buscar-' + (++n)); print('ASK', q, '=>', box); await c.fill(''); }
 } catch (e) { bad = String(e.message).slice(0, 250); }
 await new Promise((r) => setTimeout(r, 1000));
-await t.snap('20-buscar');
+await t.snap('21-ingles');
 const top = p.getByRole('dialog').filter({ visible: true }).last();
 if (bad) print('NOT PRESSED', bad);
 print('URL', new URL(p.url()).pathname + new URL(p.url()).search, 'clock', new Date().toISOString().slice(11, 19));
