@@ -629,7 +629,7 @@ function Sale({
           {engine ? asksFor : null}
           {next}
           {takeAlong}
-          {!arrivedMs && !(engine && signs) ? null : !engine ? (
+          {!arrivedMs && !signs ? null : !engine ? (
             asksFor
           ) : signs ? (
             // Also while the network could still undo the sale: signed there, it leaves once the sale is final.

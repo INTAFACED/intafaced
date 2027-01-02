@@ -8,7 +8,7 @@ use crate::{door::Ctx, spaces::space::in_tx, transfers::notices::RefundAsked};
 const SINCE: &str = "NOT EXISTS (SELECT 1 FROM bank.till_refunds r WHERE r.user_id=a.user_id AND r.sale=a.sale
       AND NOT r.new_guest AND r.refused_ms IS NULL AND r.made_ms>=a.asked_ms)
     AND NOT EXISTS (SELECT 1 FROM bank.till_cash c WHERE c.user_id=a.user_id AND c.sale=a.sale AND c.kind='back' AND c.at_ms>=a.asked_ms)";
-const ASKS: &str = "SELECT a.id::text,a.sale::text,a.minor,w.name,a.asked_ms,a.no_ms IS NOT NULL,a.user_id FROM bank.till_refund_asks a
+const ASKS: &str = "SELECT a.id::text,a.sale::text,a.minor,w.name,a.asked_ms,a.no_ms IS NOT NULL,a.user_id,a.agreed_ms IS NOT NULL FROM bank.till_refund_asks a
     JOIN bank.till_staff w ON w.id=a.staff";
 
 fn no(message: impl Into<String>) -> Refusal {
@@ -22,16 +22,17 @@ fn view(r: &postgres::Row) -> Json {
         ("by", Json::str(r.get::<_, String>(3))),
         ("atMs", Json::str(r.get::<_, i64>(4).to_string())),
         ("no", Json::Bool(r.get(5))),
+        ("agreed", Json::Bool(r.get(7))),
     ])
 }
-/// What waits for the owner. A cashier reads their own, and those the owner said no to.
+/// What waits for the owner. A cashier reads their own, also those the owner said no to or has signed already.
 pub(super) fn at_till(d: &Deps<'_>, at: &At) -> Result<Json, Refusal> {
     let since = d.now().0 - refund::DAYS * DAY;
     with(d.store(), |c| {
         c.query(
             &format!(
                 "{ASKS} WHERE a.user_id=$1 AND a.asked_ms>$3 AND (a.staff=$2::text::uuid OR $2::text IS NULL)
-                 AND (a.no_ms IS NULL OR $2::text IS NOT NULL) AND {SINCE} ORDER BY a.asked_ms DESC,a.id LIMIT 100"
+                 AND (a.no_ms IS NULL AND a.agreed_ms IS NULL OR $2::text IS NOT NULL) AND {SINCE} ORDER BY a.asked_ms DESC,a.id LIMIT 100"
             ),
             &[&at.shop, &at.staff, &since],
         )
@@ -41,8 +42,24 @@ pub(super) fn at_till(d: &Deps<'_>, at: &At) -> Result<Json, Refusal> {
 }
 /// For Home, over both shops of this person, also while they work at somebody else's till. `sells` false: nobody works for them, so nobody asks.
 pub(super) fn waiting(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
-    let shops = vec![user.to_owned(), dollars::shop_of(user)];
+    let usd = dollars::shop_of(user);
+    let shops = vec![user.to_owned(), usd.clone()];
     let since = d.now().0 - refund::DAYS * DAY;
+    // In dollars the owner answers in their own wallet, which only the network's side knows of. When that can't be read, what was known last stands.
+    let of_usd = with(d.store(), |c| {
+        c.query(
+            &format!(
+                "SELECT DISTINCT a.sale::text FROM bank.till_refund_asks a JOIN bank.till_sales t ON t.user_id=a.user_id AND t.id=a.sale
+                 WHERE a.user_id=$1 AND a.asked_ms>$2 AND a.no_ms IS NULL AND t.code IS NOT NULL AND {SINCE} LIMIT 20"
+            ),
+            &[&usd, &since],
+        )
+        .map(|rows| rows.iter().map(|r| r.get(0)).collect::<Vec<String>>())
+        .map_err(|e| pg(&e))
+    })?;
+    if !of_usd.is_empty() {
+        let _read = dollars::there(d, &usd, &of_usd);
+    }
     let (sells, rows) = with(d.store(), |c| {
         let sells = c
             .query_one(
@@ -54,7 +71,7 @@ pub(super) fn waiting(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
         let rows = c
             .query(
                 &format!(
-                    "{ASKS} WHERE a.user_id=ANY($1) AND a.asked_ms>$2 AND a.no_ms IS NULL AND {SINCE} ORDER BY a.asked_ms,a.id LIMIT 20"
+                    "{ASKS} WHERE a.user_id=ANY($1) AND a.asked_ms>$2 AND a.no_ms IS NULL AND a.agreed_ms IS NULL AND {SINCE} ORDER BY a.asked_ms,a.id LIMIT 20"
                 ),
                 &[&shops, &since],
             )
@@ -86,6 +103,14 @@ impl Bank {
         let [id, sale] = ["id", "sale"].map(|k| text(&ctx.input, k).to_ascii_lowercase());
         let minor = positive(text(&ctx.input, "minor"))?;
         let now = d.now().0;
+        // Dollars are there before the sale is final. The owner can sign their refund at once, so a cashier can ask at once.
+        let there = if dollars::is(&at.shop) {
+            dollars::there(d, &at.shop, std::slice::from_ref(&sale))
+                .ok()
+                .and_then(|all| all.get(&sale).copied())
+        } else {
+            None
+        };
         in_tx(d.store(), |tx| {
             // Two asks for one sale wait for each other here.
             let sold = tx
@@ -109,17 +134,21 @@ impl Bank {
             }
             let (whole, arrived, cash): (i64, Option<i64>, bool) =
                 (sold.get(0), sold.get(1), sold.get(2));
-            if !cash {
-                let Some(arrived) = arrived else {
-                    return Err(no(
-                        "This sale isn’t paid yet, so there is nothing to give back.",
-                    ));
-                };
-                if !dollars::is(&at.shop) && now > arrived.saturating_add(refund::DAYS * DAY) {
-                    return Err(no(
-                        "This sale is older than seven days. It can’t be given back here.",
-                    ));
-                }
+            if !cash && arrived.is_none() && there.is_none() {
+                return Err(no(
+                    "This sale isn’t paid yet, so there is nothing to give back.",
+                ));
+            }
+            if !cash
+                && !dollars::is(&at.shop)
+                && arrived.is_some_and(|ms| now > ms.saturating_add(refund::DAYS * DAY))
+            {
+                return Err(no(
+                    "This sale is older than seven days. It can’t be given back here.",
+                ));
+            }
+            if there.is_some_and(|open| open > 0) {
+                return Err(no("The owner is giving money of this sale back already."));
             }
             let row = tx
                 .query_one(

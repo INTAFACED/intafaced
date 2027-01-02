@@ -832,6 +832,17 @@ test('that only dollars can be withdrawn is never cut off over the coins', () =>
   expect(/& \.name \{([^}]*)/.exec(line ?? '')?.[1]).toContain('white-space: normal;');
 });
 
+// Catches: "Coins you can own" on top of "Recent transfers", and "BTC sh…", beside two coins, two trades and an order at 1440 × 900 (#23143).
+test('the coins to buy give way before their heading lies on another, and the names of trades have their width', () => {
+  const rules = readFileSync('src/next/ui/glass/money.css', 'utf8').replace(/\s+/g, ' ');
+  expect(/\.money \.f-rest \{([^}&]*)/.exec(rules)?.[1]).toContain('container: rest / size;');
+  // 11 over the card, 42 for its heading, 30 for a line and 10 under it make 93.
+  expect(rules).toContain('@container rest (max-height: 92px) { .money .offers { display: none; } }');
+  expect(readFileSync('src/next/ui/glass/money-picture.tsx', 'utf8')).toMatch(/<div className="f-rest">\s*<Pane className="offers"/);
+  const wide = /@media \(max-width: 1900px\) \{ \.money \.flow\.few:has\(\.v-two:not\(\.one\)\) \{([^}]*)/.exec(rules)?.[1];
+  expect(wide).toContain('minmax(0, 1.7fr)');
+});
+
 // Catches: rejecting a wallet signature or leaving a move at `needs.what === 'signature'` immediately re-prompting the wallet via `sign()`.
 test('does not automatically re-prompt the wallet when a move waits for a signature', async () => {
   const reply = vi.fn(async () => ({ ok: true as const }));
