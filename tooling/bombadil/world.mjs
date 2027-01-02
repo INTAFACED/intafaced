@@ -9,7 +9,6 @@ import tls from 'node:tls';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { DOLLAR, node, onChain, transfers } from '../life/world.mjs';
 import { judge } from './judge.mjs';
 
 const OF_ONE_LINE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade']);
@@ -44,6 +43,8 @@ export async function world({
   keys = path.join(process.env.RUNNER_TEMP, 'door'),
 }) {
   const [host, port] = kit.here.door.split(':');
+  // The chain is asked as the life test asks it. That file runs on a walk's machine alone, so it comes only when it is needed.
+  const { DOLLAR, node, onChain, transfers } = mood === 'money' ? await import('../life/world.mjs') : {};
   const exchange = async (at, more) => {
     const r = await fetch(kit.here.exchange + at, {
       ...(more && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(more) }),
