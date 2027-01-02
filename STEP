@@ -1,5 +1,6 @@
 const p = mm.t.page;
-await p.getByText('Your wallet',{exact:false}).filter({hasText:'Open'}).last().click().catch(async()=>{ await p.locator('button:visible, a:visible').filter({hasText:/^\s*Your wallet/}).first().click(); });
-await kit.wait(2500);
-print(p.url(), await mm.t.snap('g'));
-print((await p.locator('button:visible, a:visible').evaluateAll(a=>a.map(e=>(e.ariaLabel||e.innerText||'').replace(/\n/g,' ').slice(0,60)))).slice(-30).join(' | '));
+await p.getByRole('button',{name:/^MetaMask/}).last().click(); await kit.wait(2000);
+for (let i=0;i<4;i++){ const a = await mm.asks(); print('ASK', a && a.slice(0,150)); if(!a) { await kit.wait(1500); if (i>1) break; continue;} await mm.yes(); await p.bringToFront(); await kit.wait(1500);}
+await p.bringToFront(); await kit.wait(1500);
+print(await mm.t.snap('h'));
+print((await p.locator('button:visible, a:visible').evaluateAll(a=>a.map(e=>(e.ariaLabel||e.innerText||'').replace(/\n/g,' ').slice(0,60)))).slice(-12).join(' | '));
