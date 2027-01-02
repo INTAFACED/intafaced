@@ -197,9 +197,18 @@ export async function claim() {
     } catch {}
     // Held by a tester whose machine has ended, or by a start that never got one.
     const run = readJson(at(n, 'tester.json'))?.run;
-    const old = Date.now() - fs.statSync(held).mtimeMs > 20 * 60_000;
+    const since = fs.statSync(held).mtimeMs;
+    const old = Date.now() - since > 20 * 60_000;
     if (old && (!run || (await patient(() => api(`/actions/runs/${run}`))).status === 'completed')) {
+      // Several starts may see the same old one at once. Only the first gets this file, which stands for that one old hold.
+      const taken = `taken-${Math.round(since)}`;
+      try {
+        fs.writeFileSync(at(n, taken), '', { flag: 'wx' });
+      } catch {
+        continue;
+      }
       fs.writeFileSync(held, `${process.pid}`);
+      for (const f of fs.readdirSync(at(n))) if (/^taken-/.test(f) && f !== taken) fs.rmSync(at(n, f), { force: true });
       return n;
     }
   }
