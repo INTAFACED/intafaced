@@ -1,6 +1,3 @@
-const sleep = (n) => new Promise((r) => setTimeout(r, n)); const ph = globalThis.ph, q = ph.page;
-for (let i = 0; i < 4 && !(await q.locator('.ck input').count()); i++) { const b = q.getByRole('button', { name: /^(Allow trading|Agree|Continue)/ }).last(); if (await kit.vis(b)) await b.click(); await sleep(3000); }
-print('boxes', await q.locator('.ck input').count(), (await kit.squash(q.getByRole('dialog').last())).slice(0, 500));
-await q.locator('.ck input').first().check(); await sleep(400); await ph.snap('r1');
-await q.goto(`${kit.PUBLIC}/uc/account`); await ph.settle(); await sleep(1200); await q.getByRole('button', { name: /^Language/ }).first().click(); await sleep(900); await q.locator('button[lang=es]').first().click(); await sleep(3000); print('lang', await q.evaluate(() => document.documentElement.lang));
-await q.goto(`${kit.PUBLIC}/home`); await ph.settle(); await sleep(1500); await ph.ask('checklist'); await sleep(1500); print('search', (await kit.squash(q.getByRole('dialog').last())).slice(0, 300)); await q.getByText(/^Lista antes de operar$/).last().click(); await sleep(1500); await ph.snap('s2'); print('es:', await kit.squash(q.locator('.ck-edit')));
+const sleep = (n) => new Promise((r) => setTimeout(r, n)); const ph = globalThis.ph, q = ph.page, p = t.page;
+print('lang', await q.evaluate(() => document.documentElement.lang));
+await q.goto(`${kit.PUBLIC}/home`); await ph.settle(); await sleep(1500); await ph.ask('checklist').catch((e) => print(String(e).slice(0, 200))); await sleep(1500); await ph.snap('s1'); await q.getByText(/^Lista antes de operar$/).last().click(); await sleep(1500); await ph.snap('s2'); print('es:', await kit.squash(q.locator('.ck-edit')));
