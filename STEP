@@ -1,9 +1,8 @@
 const pg = mm.t.page;
-await pg.locator('select[name=nationality]').selectOption('ID');
-await pg.locator('select').nth(1).selectOption('ID');
-for (const el of await pg.getByRole('textbox', { name: 'No' }).all()) await el.check().catch(async()=>el.click());
+await pg.locator('select[name*=ountry], select[name=residence]').first().selectOption('ID').catch(async()=>{ const s = pg.locator('select[name]'); for (const el of await s.all()) await el.selectOption('ID').catch(()=>{}); });
+for (const el of await pg.locator('input[type=radio]').all()) { const v = await el.getAttribute('value'); const lab = await el.evaluate(e=>e.closest('label')?.innerText || ''); if (/^no$/i.test(lab.trim()) || v==='no' || v==='false') await el.check().catch(()=>{}); }
 await pg.getByRole('textbox', { name: 'Choose a password' }).fill('Walk-Tester-pass-2027!');
 await pg.getByRole('button', { name: 'Create account' }).click();
-await pg.waitForTimeout(5000);
+await pg.waitForTimeout(6000);
 await mm.t.snap('mm-12-created');
 return { url: pg.url(), press: (await kit.pressable(pg)).slice(0,1200) };
