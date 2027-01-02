@@ -3177,7 +3177,7 @@ live/orders/engine.ts
   .quantity → size
   .rows → spread
   .sent → sent
-  .size → size ×5
+  .size → size ×5 | lot
   .sum → sum
   .takerFeeBps → market.takerFeeBps ×2
   .terms → leverage ×2
