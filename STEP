@@ -1,9 +1,6 @@
-const g = await kit.openTester({ size: 'laptop', invited: kit.freshTester() });
-globalThis.g = g; globalThis.t0 = Date.now();
-globalThis.at = () => ((Date.now() - t0) / 1000).toFixed(1) + 's';
 const p = g.page;
-await p.goto('https://app.local-test.invalid/'); await g.settle();
-print(at(), 'first page', p.url());
-await g.snap('01-first');
-print(await kit.squash(p.locator('body')));
-print('PRESS', await kit.pressable(p));
+await p.getByRole('button', { name: 'Buy Bitcoin', exact: true }).first().click(); await kit.wait(2500);
+print(at(), 'form'); await g.snap('02-form');
+const s = p.getByRole('dialog').last(); print(await kit.squash((await s.count()) ? s : p.locator('main').last()));
+const c = p.getByRole('button', { name: /^\$100/ }).first(); if (await kit.vis(c)) await c.click(); await kit.wait(1500);
+await g.snap('03-form-100'); print('PRESS', await kit.pressable(p));
