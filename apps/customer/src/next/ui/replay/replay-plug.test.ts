@@ -3,7 +3,7 @@ import { atExit } from '../../base/exits';
 import type { ReplayDecision, ReplayScenarioPublic } from '../../plug/replay';
 import { deskAt, metaOf, read as readDesks, type Kinds } from '../desk/boxes/desks';
 import { suggestedStop } from './prices';
-import { exitsOf } from '../../base/exits.ts';
+import { exitsOf } from '../../base/exits-of.ts';
 import { createReplayPlug } from './replay-plug';
 
 const START_MS = Date.parse('2026-12-24T18:15:00.000Z');

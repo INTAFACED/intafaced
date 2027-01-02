@@ -819,6 +819,14 @@
     text-underline-offset: 3px;
   }
 }
+/* A phone writes it like the words around it, whichever file comes first. */
+.ph .pay-me {
+  margin-block-start: 0;
+  & button {
+    color: inherit;
+    font-weight: inherit;
+  }
+}
 /* In the place of the code while nobody can find them: it begins where the title over it begins. A laptop's form has that space already. */
 .glass .pay-hidden {
   padding: 0 18px 8px;

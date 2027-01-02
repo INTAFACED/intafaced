@@ -1,6 +1,7 @@
 /** Setting it up. On the Mac somebody tries it out and takes it along to their phone. There the main key is made, and there it stays. */
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
-import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
+import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import type { Dec, Refused } from '../../../plug.ts';
 import { BY_ITSELF, CANT_SEND, NAMED_FOR_LATER } from '../../../base/protected-said.ts';
 import type { Account, Found, MainKey, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';

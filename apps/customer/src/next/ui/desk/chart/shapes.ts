@@ -1,23 +1,19 @@
-/** How a drawing looks. Quiet when it only stands there, with its ends to grab when it is picked. */
+/**
+ * How a drawing looks. Quiet when it only stands there, with its ends to grab when it is picked. A chart asks for this once it has something drawn on it
+ * (`stage.ts`); the colours and the words, which every chart knows, lie in `shape-ink.ts`.
+ */
 import { cmp, div, sub } from '../../../base/dec.ts';
 import { percent } from '../../../base/format.ts';
 import type { Dec, Time } from '../../../plug.ts';
 import { face, plotInk as ink, thin } from '../look/chart.ts';
-import { drawAnchored, isAnchor } from './anchors.ts';
-import { type Drawing, LEVELS, type Paper, type Spot, apart, beyond, kindOf, onPaper } from './drawings.ts';
+import { drawAnchored } from './anchors.ts';
+import { type Drawing, LEVELS, type Paper, type Spot, apart, beyond, kindOf, onPaper, isAnchor } from './drawings.ts';
 import { type Profile, drawProfile, pricesOf } from './profile.ts';
+import { type Word, drawWord, shapeInk } from './shape-ink.ts';
 import { type Interval, lasts } from './steps.ts';
 import { strokeIn } from './stroke.ts';
-import { drawTool } from './tools.ts';
+import { drawTool } from './draw-tool.ts';
 
-/** Words of a drawing that stand clear of everything that crosses them: `x` is their left end, `y` their middle. */
-export interface Word {
-  text: string;
-  x: number;
-  y: number;
-  wide: number;
-  ink: string;
-}
 /** How close two of them may stand, and how far under the figures at the top of the chart. */
 const LINE = 13;
 interface Tell {
@@ -36,9 +32,7 @@ interface Tell {
   /** "5m candles" */
   source(p: Profile): string;
 }
-const inks: Record<string, string> = { sand: ink.sand, sky: ink.sky, lilac: ink.lilac, sea: ink.sea, rose: ink.rose, pale: ink.pale };
 const DASHES: Record<string, readonly number[]> = { dash: [7, 5], dot: [2, 4] };
-export const shapeInk = (d: Drawing): string => inks[d.ink ?? (isAnchor(d) ? 'lilac' : 'pale')] ?? ink.pale;
 /** "+1.24%" from one exact price to another. */
 const share = (a: Dec, b: Dec): string => percent(div(sub(b, a), a, 'half-up'));
 export function span(ms: number): string {
@@ -46,22 +40,6 @@ export function span(ms: number): string {
   return m >= 2880 ? `${Math.round(m / 1440)} d` : m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
 }
 
-export function drawWord(c: CanvasRenderingContext2D, w: Word): void {
-  c.font = face(450);
-  c.textAlign = 'left';
-  c.fillStyle = w.ink;
-  c.fillText(w.text, w.x, w.y);
-}
-/** What this sheet has behind the word steps back, by `much` of its strength. */
-export function makeRoom(c: CanvasRenderingContext2D, w: Word, much: number): void {
-  c.save();
-  c.globalCompositeOperation = 'destination-out';
-  c.fillStyle = `rgba(0,0,0,${much})`;
-  c.beginPath();
-  c.roundRect(w.x - 4, w.y - 7, w.wide + 8, 14, 3);
-  c.fill();
-  c.restore();
-}
 export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: Tell): void {
   const kind = kindOf(d);
   if (kind === 'brush' && !strokeIn(d, s, s.left, s.top, s.right, s.bottom)) return;

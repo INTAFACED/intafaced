@@ -14,7 +14,8 @@ import { stopEntry } from '../../base/distance.ts';
 import { atExit } from '../../base/exits.ts';
 import { makes } from '../columns/cents.ts';
 import { stopAction, stopCap } from '../../base/stop-words.ts';
-import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
+import { coinsWithStops, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
+import { currentStop } from '../../base/held-now.ts';
 import { NOT_YET, someRead } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, MarketId, Owned } from '../../plug.ts';
@@ -22,32 +23,11 @@ import type { Asset, Facts } from '../../plug/markets.ts';
 import { madeInCents } from '../../base/total.ts';
 import { longOf } from '../columns/coin.tsx';
 import { shareText, useShares } from '../columns/home.tsx';
-import {
-  Away,
-  Off,
-  HouseIs,
-  Left,
-  Sign,
-  cash,
-  day,
-  everyTrade,
-  many,
-  pct,
-  plain,
-  priced,
-  tone,
-  useAsset,
-  useCol,
-  useKnown,
-  useMarket,
-  usePlug,
-  useStep,
-  when,
-  whole,
-  rough,
-  useSomeRead,
-} from '../columns/kit.tsx';
-import { isUnread, sells, staysInWallet } from '../columns/can.ts';
+import { Away, HouseIs, Left, Sign, day, everyTrade, plain, useKnown, useMarket, usePlug, when, useSomeRead } from '../columns/kit.tsx';
+import { Off, useAsset, useCol, useStep } from '../columns/pieces.tsx';
+import { cash, many, pct, priced, tone, whole, rough } from '../columns/figure.ts';
+import { sells } from '../columns/can.ts';
+import { isUnread, staysInWallet } from '../columns/can-pay.ts';
 import { useIdeasAt } from '../columns/ideas-at.ts';
 import { LateHere } from '../columns/late-here.tsx';
 import { ReadyHere } from '../columns/ready-here.tsx';
@@ -60,7 +40,8 @@ import { Group, Line, Say, Tell } from './stage-parts.tsx';
 import { useWalletHas } from '../from-wallet/form.ts';
 import { walletSays } from '../from-wallet/words.ts';
 import { CoinWalletOrders } from '../from-wallet/glass.tsx';
-import { SOME, Why, notKnownOf, useCoinUnread, useOnce, useSellUnread } from '../columns/state.tsx';
+import { SOME, Why } from '../columns/state.tsx';
+import { notKnownOf, useCoinUnread, useOnce, useSellUnread } from '../columns/state-move.tsx';
 
 const WHERE = {
   wallet: 'in your wallet',

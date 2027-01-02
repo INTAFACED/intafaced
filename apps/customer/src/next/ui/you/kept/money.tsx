@@ -16,7 +16,8 @@ import {
 } from '../../../base/protected-said.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Account, Offer, ProtectedOrder, Someone, WaitingDeed } from '../../../plug/protected.ts';
-import { many, useKnown, usePlug } from '../../columns/kit.tsx';
+import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { many } from '../../columns/figure.ts';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
 import { atLeast, canAgree, friendsWords, linkHelp, linkTo, long, proposed, soonerWords, soonest, twoAlone } from './ends.ts';

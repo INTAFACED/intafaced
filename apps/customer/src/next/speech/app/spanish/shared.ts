@@ -2837,6 +2837,8 @@ export default {
   'Request to unfreeze first. Then a waiting period starts.': 'Pide primero descongelarla. Entonces empieza un plazo de espera.',
   'Trading on this account is restricted by us. It can’t be closed until that ends. Ask Support for the reason.':
     'Restringimos el trading en esta cuenta. No se puede cerrar hasta que eso termine. Pregunta el motivo a Soporte.',
+  'We are still checking your identity. It can be closed once that is done. Support can tell you more.':
+    'Aún estamos comprobando tu identidad. Se podrá cerrar cuando termine. Soporte puede decirte más.',
   'Something is still open since you last checked. Go back and check again.':
     'Algo sigue abierto desde la última vez que miraste. Vuelve y míralo otra vez.',
   'We can’t read what is still open. Nothing was requested. Try again in a minute.':

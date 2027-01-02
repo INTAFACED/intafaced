@@ -2,7 +2,7 @@
 import { useState, type JSX } from 'react';
 import { clockTime } from '../../../../shared/time.ts';
 import type { CardAsk } from '../../../plug/rooms/card.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { Hold } from '../../glass/hold.tsx';
 
 export function Asks({ all, busy, answer }: { all: readonly CardAsk[]; busy: string | null; answer(ask: CardAsk, yes: boolean): void }) {

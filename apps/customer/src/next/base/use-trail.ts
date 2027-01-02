@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { Dec, Draft, Exit, Side, Trail } from '../plug.ts';
 import { asItStands } from './held.ts';
-import { FIRST_TRAIL, sameTrail, trailIn, trailStart, trailTo } from './trail.ts';
+import { FIRST_TRAIL, trailIn, trailStart, trailTo } from './trail.ts';
+import { sameTrail } from './trail-same.ts';
 
 interface Of {
   /** The exchange lets a stop follow the price, and this is the stop of a trade that is open. */ offered: boolean;

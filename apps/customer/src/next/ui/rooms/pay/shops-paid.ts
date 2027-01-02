@@ -6,7 +6,8 @@ import type { Dec } from '../../../plug.ts';
 import type { BankOrder } from '../../../plug/rooms/bank.ts';
 import type { AbroadPaid, PayPart } from '../../../plug/rooms/pay.ts';
 import type { PayItem } from '../../../plug/pay.ts';
-import { dayOf, sum } from '../../pay/words.ts';
+import { sum } from '../../pay/words.ts';
+import { dayOf } from '../../pay/more-words.ts';
 import { fromMinor, useAsked } from '../family.tsx';
 import { cameBack, placeOf, STATE, stateOf } from './abroad.tsx';
 

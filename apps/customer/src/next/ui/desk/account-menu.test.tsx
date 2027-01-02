@@ -58,6 +58,8 @@ async function openMenu(mode: Plug['mode'], away?: typeof leave, as: 'person' | 
   });
   await act(async () => root.render(<Desktop plug={plug} version={1} {...(away ? { leave: away } : {})} />));
   await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Trading account"]')!.click());
+  // Its files come behind the first picture of the desk.
+  await act(async () => void (await import('./parts/AccountBox')));
 }
 const line = (words: string) => [...document.querySelectorAll<HTMLButtonElement>('dialog button')].find((one) => one.textContent === words);
 

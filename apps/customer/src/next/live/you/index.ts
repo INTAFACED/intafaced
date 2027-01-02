@@ -3,7 +3,8 @@ import { IDENTITY_ASSISTANT_DECIDE, type AssistantDecision, type AssistantReply 
 import type { Known, Live } from '../../plug';
 import type { ApiClient } from '../../../shared/api';
 import { all, derive, has, live, map, type Answer, type Get, type Store } from '../store';
-import { allowed, devices, endedAt, happened, hiddenMail, lockOf, reach, security, standing } from './facts';
+import { allowed, devices, endedAt, happened, hiddenMail, lockOf, reach, security } from './facts';
+import { standing } from './standing';
 import { createLetters } from './letters';
 import { createReads, type MakeOwn } from './reads';
 import { createTraders, type Trading } from './traders';

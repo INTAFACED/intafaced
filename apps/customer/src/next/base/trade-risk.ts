@@ -1,15 +1,13 @@
 import type { Dec, Plug, Position, WhatIf } from '../plug.ts';
 import { cmp, mul } from './dec.ts';
+import { DEFAULT_MOVE } from './asked-move.ts';
 import { ifMoved } from './if-moved.ts';
 
-export const DEFAULT_MOVE = 5;
 export const against = (p: Pick<Position, 'side'>, percent: number) => (p.side === 'long' ? -percent : percent);
 
 /** How far the price goes in what is asked: `move` in percent with its sign, or 5 % against the trade while nobody moved anything. */
 export const distanceAsked = (move: number | null, trade: Pick<Position, 'side'> | null | undefined): number =>
   move ?? (trade ? against(trade, DEFAULT_MOVE) : -DEFAULT_MOVE);
-/** The same without its direction, for a list in which each trade is moved against itself. */
-export const percentAsked = (move: number | null): number => Math.abs(move || DEFAULT_MOVE);
 
 /** Orders of one's own that fill on the way there, so that a trade loses more than it holds now. Its stop and target aren't meant. */
 export const joining = (end: Pick<WhatIf['positions'][number], 'met'> | null | undefined): number =>
