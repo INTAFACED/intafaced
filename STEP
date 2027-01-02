@@ -1,0 +1,12 @@
+globalThis.S = {}; const p = t.page; const text = async (x, n = 1500) => (await x.locator('body').innerText()).replace(/\n+/g, ' · ').slice(190, n);
+await t.go('/my/get-paid'); await kit.wait(1000); await p.getByRole('button', { name: /^Send an invoice/ }).click(); await kit.wait(800);
+await p.getByRole('textbox', { name: 'Who it’s for' }).first().fill('Harbour Studio'); await p.getByRole('textbox', { name: 'What line 1 is for' }).fill('Logo design'); await p.getByRole('textbox', { name: 'Price of line 1' }).fill('40');
+await p.getByRole('button', { name: 'Create invoice' }).click(); await kit.wait(2500);
+S.pay = (await p.content()).match(/app\.local-test\.invalid\/pay\/[A-Za-z0-9_-]+#to=0x[0-9a-fA-F]{40}/)?.[0];
+S.ta = await kit.openTester({ shotName: (x) => `stranger-${x}.webp` }); S.a = S.ta.page; await S.a.route(/\/send(\?|$)/, (r) => r.abort());
+S.press = async (pg, re) => { await pg.bringToFront(); const go = pg.getByRole('button', { name: re }).first(); await go.waitFor({ timeout: 15000 }); await kit.wait(400); const bx = await go.boundingBox(); await pg.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await pg.mouse.down(); await kit.wait(2300); await pg.mouse.up(); await kit.wait(2500); };
+await S.a.goto('https://' + S.pay); await kit.wait(1200); await S.a.getByRole('button', { name: /new wallet with/ }).click(); await kit.wait(3000);
+await S.press(S.a, /Pay \$40/); print('SIGNED', (await text(S.a, 520)).slice(-250));
+await kit.clock(new Date(Date.now() + 11 * 60e3).toISOString()); await kit.wait(4000);
+await S.a.reload(); await kit.wait(2500); await S.ta.snap('20-ran-out'); print('RAN OUT', await text(S.a, 900));
+print((await S.a.getByRole('button').evaluateAll(b => b.map(x => (x.getAttribute('aria-label') || x.textContent).slice(0,40)).join(' | '))));
