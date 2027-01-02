@@ -8,7 +8,7 @@ export default {
     'The partner’s fee is named, and the lines add up.',
     'A refund comes from the partner once, or the till says beforehand that none does.',
   ],
-  note: 'On the beta: Warung Delapan, Toko Sembilan, and a shop called Warung Langsung. Sales of one called Langsung Kembali come back after five minutes.',
+  note: 'On the beta: Warung Delapan, Toko Sembilan, shops called Warung Langsung or Langsung Kembali.',
   reads: ['spendable'],
   changes: ['spendable'],
   on: { desktop: 'apps/customer/src/next/ui/rooms/pay/shop-pay.tsx', phone: 'apps/customer/src/next/ui/rooms/pay/shop-pay.tsx' },
