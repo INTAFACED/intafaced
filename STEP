@@ -1,4 +1,6 @@
-await o.page.getByRole('button', {name:'Choose a name'}).click(); await o.page.waitForTimeout(3000);
-const inp = o.page.locator('input:visible').last(); await inp.fill('payer_walk'); await o.page.waitForTimeout(1000);
-print((await o.page.locator('button:visible').evaluateAll(x=>x.map(e=>(e.innerText||'').replace(/\n/g,' ').slice(0,40)))).filter(Boolean).slice(8,30).join(' | '));
-await o.snap('findme2');
+await o.page.getByRole('button', {name:/Others can find me by it/}).or(o.page.getByRole('switch')).first().click().catch(e=>print('toggle '+e.message.slice(0,100))); await o.page.waitForTimeout(4000);
+const handle = (await o.page.locator('body').innerText()).match(/trader_[0-9a-f]{12}/)[0]; globalThis.h = handle; print(handle);
+await mm.page.goto(new URL('/my/pay', mm.page.url()).href); await mm.page.waitForTimeout(6000);
+await mm.page.getByRole('button', {name:/^Request money/}).click(); await mm.page.waitForTimeout(3000);
+await mm.snap('ask-1');
+print((await mm.page.locator('button:visible, input:visible').evaluateAll(x=>x.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,40)))).filter(Boolean).slice(8,30).join(' | '));
