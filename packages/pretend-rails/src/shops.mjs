@@ -57,6 +57,27 @@ const shops = [
     adds: field('55', '01'),
   },
 ];
+/** Two more, with a second pretend partner that takes the guest's dollars directly (`straight.mjs`). They are offered only where it stands, and the partner
+ * of the shops above can't read their codes. `end`: what becomes of each payment there. Blank: the shop is paid. */
+const straightShops = [
+  {
+    id: 'ID0000000000008',
+    token: 'shop_straight',
+    name: 'Warung Delapan',
+    city: 'Ubud',
+    about: 'Your dollars go from your wallet straight to the partner that pays the shop.',
+    bill: '61000',
+  },
+  {
+    id: 'ID0000000000009',
+    token: 'shop_straight_back',
+    name: 'Toko Sembilan',
+    city: 'Denpasar',
+    about: 'Your dollars go straight to the partner. It can’t pay the shop, and sends them back in about a minute.',
+    bill: '35000',
+    end: 'returning',
+  },
+];
 /** What a code calls its shop, so that no cashier and no other app takes it for a real one. Whoever asks us hears the shop's own name. */
 export const inCode = (name) => 'Simulated ' + name;
 export const shopOf = (token) => {
@@ -69,11 +90,14 @@ export const isSilent = (token) => token === 'shop_silent';
 export const isClosed = (token) => token === 'shop_closed';
 
 /** What the code of one of these shops says. Null: it isn't theirs, or something in it was changed. */
-export function readShopCode(code) {
+export const readShopCode = (code) => readsIn(shops, code);
+/** The same for the shops of the partner that takes the guest's dollars directly. */
+export const readStraightCode = (code) => readsIn(straightShops, code);
+function readsIn(list, code) {
   const said = readCode(code);
-  const shop = shops.find((one) => one.id === said?.number);
+  const shop = list.find((one) => one.id === said?.number);
   if (!shop || said.name !== inCode(shop.name) || said.city !== shop.city) return null;
-  return { token: shop.token, ...said, name: shop.name };
+  return { token: shop.token, ...said, name: shop.name, ...(shop.end && { end: shop.end }) };
 }
 export function writeShopCode({ id, name, city, adds = '' }, bill, minor) {
   const text =
@@ -92,8 +116,10 @@ export function writeShopCode({ id, name, city, adds = '' }, bill, minor) {
   return text + checksum(text);
 }
 /** Something to scan for whoever tries this. Every bill has a new number, so each of them can be paid. */
-export const sampleCodes = () =>
-  shops.map((shop) => ({
+export const sampleCodes = () => codesOf(shops);
+export const straightCodes = () => codesOf(straightShops);
+const codesOf = (list) =>
+  list.map((shop) => ({
     name: shop.name,
     about: shop.about,
     minor: shop.bill ?? null,

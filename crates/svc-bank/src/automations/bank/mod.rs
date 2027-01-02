@@ -300,7 +300,7 @@ impl Bank {
         let at_shop: bool = row.get(2);
         // Their own dollars go straight to this partner, and only from somebody whom it knows.
         let is_guests = rail::of_guests(&charge);
-        let unknown = is_guests && (d.w.spends.is_none() || rail::known_as(d, user)?.is_none());
+        let unknown = is_guests && (d.w.spends.is_none() || !self.knows(d, user)?);
         let mut unfair = false;
         let ours = if at_shop {
             let rate = positive(per_dollar)?;

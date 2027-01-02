@@ -9,6 +9,7 @@ import { onlyForADay } from './daily.mjs';
 import { partnerKey } from './partner-key.mjs';
 import { rehearsal } from './rehearsal.mjs';
 import { isSilent } from './shops.mjs';
+import { beside } from './straight.mjs';
 
 const env = process.env;
 if (!['dev', 'test'].includes(env.APP_ENV) || env.RAIL_BANK !== 'stand-in' || env.LOCAL_STACK_PUBLIC_ORIGIN)
@@ -28,6 +29,18 @@ const wallet = partnerKey(key, 'rupiah');
 const goesWrong = rehearsal(db, clock);
 const book = bankBook(db, clock, wallet.address(), () => goesWrong.slow());
 const daily = onlyForADay(book.request, clock);
+const first = (q) => (goesWrong.isDaily() ? daily : book.request)(q);
+const { PARTNER_NODE: node, PARTNER_TOKEN: token, PARTNER_FILE: file } = env;
+/** Beside it one that takes the guest's dollars directly, where the stack has a practice network. Without one there is only this partner. */
+const both = node
+  ? beside({
+      first,
+      file,
+      clock,
+      chain: async () => (await import('./connect/stand-ins/practice-chain.mjs')).practiceChain({ node, token, secret: key }),
+      hasBill: (bill) => Boolean(db.prepare('SELECT 1 FROM till_bills WHERE bill=?').get(String(bill))),
+    })
+  : { request: first };
 const sign = (raw) => createHmac('sha256', key).update(raw).digest();
 let drop = null;
 const send = (res, status, value) => {
@@ -57,7 +70,7 @@ async function handle(req, res) {
     return send(res, 400, {});
   }
   if (goesWrong.isSilent() || goesWrong.isNow('deaf', q.op)) return void res.destroy();
-  const result = (goesWrong.isDaily() ? daily : book.request)(q);
+  const result = await both.request(q);
   if (!result) return send(res, 400, {});
   if (result.sign) {
     const signature = await wallet.sign(result.sign);

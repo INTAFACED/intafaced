@@ -2059,6 +2059,8 @@ async function startServices(all, { chain = testChain(), start = startNodeServic
 const ISSUER = 'test-card-issuer';
 const TRANSFERS = 'test-transfer-bank';
 const transferUrl = urlOf(TRANSFERS);
+/** The dollars in everybody's practice wallet, as the rooms in beta-rooms-list.mjs have them. */
+const PRACTICE_DOLLAR = '0x000000000000000000000000000000000000d011';
 const transferSettings = () => ({
   RAIL_BANK: 'stand-in',
   RAIL_BANK_URL: transferUrl,
@@ -2115,7 +2117,8 @@ function prepareAdapterFiles(state, name, create) {
     if (!st.isDirectory() || fs.realpathSync(dir) !== dir || st.uid !== process.getuid() || st.mode & 0o022)
       throw new Error('Use the stack’s own TEST state.');
   }
-  for (const suffix of ['.signing', '.sqlite', '.sqlite-wal', '.sqlite-shm', '.sqlite-journal']) {
+  const books = ['.sqlite', '-straight.sqlite'];
+  for (const suffix of ['.signing', ...books.flatMap((book) => ['', '-wal', '-shm', '-journal'].map((side) => book + side))]) {
     const file = path.join(data, name + suffix);
     const st = fs.lstatSync(file, { throwIfNoEntry: false });
     if (!st) {
@@ -2128,7 +2131,7 @@ function prepareAdapterFiles(state, name, create) {
     if (!st.isFile() || st.nlink !== 1 || st.uid !== process.getuid() || st.mode & 0o077 || (suffix === '.signing' && st.size !== 32))
       throw new Error('The TEST adapter files must belong to this stack.');
   }
-  checkAdapterDatabase(path.join(data, name + '.sqlite'));
+  for (const book of books) checkAdapterDatabase(path.join(data, name + book));
 }
 
 // A broken adapter is temporary. Removing it permanently is a separate bank action.
@@ -2180,14 +2183,30 @@ export async function syncTransfers(
 }
 
 function transferPart() {
-  return paymentPart(TRANSFERS, { ...transferSettings(), TEST_BANK_FILE: path.join(P.data, TRANSFERS + '.sqlite') }, transferUrl, [
+  // Beside it stands one that takes a guest's dollars straight from their wallet: practice dollars, on the TEST chain of this computer and no other.
+  const straight = !profileOff('protocol') &&
+    anvilBin(process.env) && {
+      PARTNER_NODE: `http://${HOST}:${CHAIN_PORTS.anvil}/`,
+      PARTNER_TOKEN: PRACTICE_DOLLAR,
+      PARTNER_FILE: path.join(P.data, TRANSFERS + '-straight.sqlite'),
+    };
+  const settings = { ...transferSettings(), TEST_BANK_FILE: path.join(P.data, TRANSFERS + '.sqlite'), ...straight };
+  return paymentPart(TRANSFERS, settings, transferUrl, [
     'bank',
     'bank-book',
+    'connect/code',
+    'connect/core',
+    'connect/formats/from-guest',
+    'connect/line',
+    'connect/stand-ins/from-guest',
+    'connect/stand-ins/practice-chain',
+    'connect/tills',
     'incoming',
     'refunds',
     'rehearsal',
     'rupiah',
     'shops',
+    'straight',
     'tills',
   ]);
 }

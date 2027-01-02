@@ -1,6 +1,7 @@
 /**
  * A partner that takes a guest's dollars directly, in a walk: `const partner = await kit.straight()`. It takes the place of the pretend partner behind the
- * bank of this machine, before anybody has paid a shop, and its dollars are the ones in everybody's practice wallet here. No stack has it, and nor has the beta.
+ * bank of this machine, before anybody has paid a shop, and its dollars are the ones in everybody's practice wallet here. A stack and
+ * the beta have both of them side by side (packages/pretend-rails/src/straight.mjs). This one is for what goes wrong, by hand.
  *
  *   await partner.knows()                   it has checked everybody who has an account here by now. Before that it knows nobody
  *   await partner.sit({ t, user, print })   the partner's exam through the app, question by question (straight-exam.mjs)

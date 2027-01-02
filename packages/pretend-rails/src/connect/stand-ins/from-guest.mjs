@@ -5,7 +5,9 @@
  * and isn't that goes back to the wallet it came from, each transfer for itself: too late, another amount, a second time, from somebody else.
  *
  * Beside "paid" it has two ends of its own: the dollars go back to the wallet they came from, within a working day, and the rupiah stay with it in the
- * guest's name. */
+ * guest's name.
+ *
+ * With a `db` it lies on disk, and goes on after a restart where it was. Whatever it sends is written down with its number first, so that it goes out once. */
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { practicePartner, addressWords } from '../../one-address.mjs';
 import { inCode, readShopCode, writeShopCode } from '../../shops.mjs';
@@ -22,8 +24,14 @@ const OPEN_MS = 180_000;
 const ends = { returning: 'RETURNING', kept: 'KEPT_FOR_GUEST' };
 const isWallet = (text) => /^0x[0-9a-f]{40}$/.test(text ?? '');
 
+/** What lies on disk: amounts in the smallest unit keep every digit. */
+const write = (value) => JSON.stringify(value, (_, one) => (typeof one === 'bigint' ? { units: String(one) } : one));
+const readBack = (text) =>
+  JSON.parse(text, (_, one) => (one && typeof one === 'object' && Object.keys(one).join() === 'units' ? BigInt(one.units) : one));
+
 /** `share` and `least`: what it takes, in hundredths of a percent, and in rupiah at least. `backAfter`: how long dollars that go back need. `keeps`: broken
- * on purpose, it says nothing of dollars that don't fit and sends none of them back. */
+ * on purpose, it says nothing of dollars that don't fit and sends none of them back. `reads`: the shops' codes that it knows beside those of its own bills.
+ * `numberOf`: the national number that a shop has already. `givesBack`: whether it gives guests something back for a shop. It says so with each bill. */
 export async function standIn({
   clock,
   share = 70n,
@@ -32,6 +40,10 @@ export async function standIn({
   backAfter = DAY,
   keeps = false,
   chain = madeUpChain({ clock }),
+  reads = readShopCode,
+  numberOf = () => undefined,
+  givesBack = false,
+  db = null,
 }) {
   const keys = { pass: randomBytes(24).toString('hex'), calls: randomBytes(32).toString('hex') };
   const signer = practicePartner();
@@ -44,24 +56,55 @@ export async function standIn({
   /** The shops that it signed up, and the code of each of their bills. */
   const shops = new Map();
   const bills = new Map();
-  /** Whether it gives guests something back for a shop. It says so with each bill. */
-  let givesBack = false;
-  const shopOf = (code) => [...bills.values()].find((one) => one.code === code)?.shop ?? readShopCode(code);
+  db?.exec('CREATE TABLE IF NOT EXISTS partner_kept(kind TEXT NOT NULL,id TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(kind,id))');
+  const puts = db?.prepare('INSERT INTO partner_kept VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value');
+  const kept = (kind) => db?.prepare('SELECT id,value FROM partner_kept WHERE kind=? ORDER BY rowid').all(kind) ?? [];
+  for (const { id, value } of kept('shop')) shops.set(id, readBack(value));
+  for (const { id, value } of kept('bill')) bills.set(id, readBack(value));
+  for (const { id, value } of kept('order')) {
+    const { came, refunds, main, ...one } = readBack(value);
+    Object.assign(one, { came: new Map(came.map((each) => [each.tx, each])), refunds: new Map(refunds.map((each) => [each.ref, each])) });
+    orders.set(id, Object.assign(one, { main: one.came.get(main) }));
+  }
+  const keepShop = (owner) => puts?.run('shop', owner, write(shops.get(owner)));
+  const keepBill = (number_) => puts?.run('bill', number_, write(bills.get(number_)));
+  const keep = (one) => {
+    const plain = (all) => [...all.values()].map((each) => ({ ...each, going: undefined }));
+    const all = { ...one, turn: undefined, came: plain(one.came), refunds: plain(one.refunds), main: one.main?.tx };
+    puts?.run('order', one.ref, write(all));
+  };
+  const shopOf = (code) => [...bills.values()].find((one) => one.code === code)?.shop ?? reads(code);
   const cost = (minor) => {
     const part = (BigInt(minor) * share + 9_999n) / 10_000n;
     return ((BigInt(minor) + (part > least ? part : least)) * 1_000_000n + rate - 1n) / rate;
   };
-  /** Back to where it came from, and only once: its transaction is written down with it. */
-  const sendsBack = async (one, coming) => {
-    coming.back ??= chain.sends({ from: one.to, to: coming.from, units: coming.units });
-    return coming.back;
+  /** To where it came from, and only once: its number among what this address sends is written down before it goes, and its transaction after. */
+  const sendsBack = async (one, its, to = its.from) => {
+    if (its.back) return its.back;
+    if (its.nth === undefined) {
+      its.nth = one.sent;
+      one.sent += 1;
+      keep(one);
+    }
+    its.going ??= chain
+      .sends({ ref: one.ref, from: one.to, to, units: its.units, nth: its.nth, since: one.born })
+      .then((tx) => {
+        its.back = tx;
+        keep(one);
+        return tx;
+      })
+      // One that failed is tried again with the next look, under the same number.
+      .finally(() => void (its.going = undefined));
+    return its.going;
   };
   const move = async (one) => {
-    for (const coming of await chain.came(one.to)) {
-      // Anybody can write "nothing came from your wallet" on a chain.
-      if (coming.units === 0n || one.came.has(coming.tx)) continue;
-      one.came.set(coming.tx, { ...coming, back: null });
-    }
+    const was = one.state;
+    const { all, next: since } = await chain.came(one.to, one.since);
+    // Anybody can write "nothing came from your wallet" on a chain.
+    const fresh = all.filter((coming) => coming.units !== 0n && !one.came.has(coming.tx));
+    for (const coming of fresh) one.came.set(coming.tx, { ...coming, back: null });
+    one.since = since;
+    if (fresh.length > 0) keep(one);
     for (const coming of one.came.values()) {
       const isGuests = coming.from === one.from;
       const fits = isGuests && coming.units === one.units && coming.at <= one.until * SECOND;
@@ -76,6 +119,7 @@ export async function standIn({
       one.back = await sendsBack(one, one.main);
       one.state = 'RETURNED';
     }
+    if (one.state !== was) keep(one);
   };
   /** One after the other, so that nothing goes back twice. */
   const now = async (one) => {
@@ -116,14 +160,25 @@ export async function standIn({
     if (dollars < cost(q.rupiah)) return no('price');
     const one = {
       ...{ ref: q.ref, from: q.from, code: q.code, rupiah: q.rupiah },
-      ...{ state: 'WAITING', units: dollars, until: Math.floor((clock() + OPEN_MS) / SECOND), end: next },
-      ...{ came: new Map(), refunds: new Map(), receipt: String(800_000_000_000 + orders.size) },
+      ...{ state: 'WAITING', units: dollars, until: Math.floor((clock() + OPEN_MS) / SECOND), end: next ?? ends[shop.end] ?? null },
+      ...{ came: new Map(), refunds: new Map(), sent: 0, receipt: String(800_000_000_000 + orders.size) },
     };
     next = null;
     orders.set(q.ref, one);
-    one.to = await chain.address();
-    const { chainId, token } = chain;
-    one.signature = await signer.signTypedData(addressWords({ chainId, token, payment: one.ref, ...one }));
+    // Whoever asks for the same one meanwhile waits for its address.
+    one.turn = (async () => {
+      const { to, since } = await chain.address(one.ref);
+      Object.assign(one, { to, since, born: since });
+      const { chainId, token } = chain;
+      one.signature = await signer.signTypedData(addressWords({ chainId, token, payment: one.ref, ...one }));
+      keep(one);
+    })();
+    try {
+      await one.turn;
+    } catch (err) {
+      orders.delete(one.ref);
+      throw err;
+    }
     return tell(one);
   };
   /** A bill is paid once one payment for its code is, and it stays so unless that one is sent back. */
@@ -132,12 +187,18 @@ export async function standIn({
       const shop = [...shops.values()].find((one) => one.id === q.merchant);
       if (!shop) return no('shop');
       const code = writeShopCode({ ...shop, name: inCode(shop.name) }, q.bill, q.rupiah);
-      if (!bills.has(q.bill)) bills.set(q.bill, { code, shop: { name: shop.name, minor: q.rupiah }, isClosed: false, refunds: givesBack });
+      if (!bills.has(q.bill)) {
+        bills.set(q.bill, { code, shop: { name: shop.name, minor: q.rupiah }, isClosed: false, refunds: givesBack });
+        keepBill(q.bill);
+      }
       return { body: { code: bills.get(q.bill).code, refunds: bills.get(q.bill).refunds } };
     }
     const bill = bills.get(number_);
     if (!bill) return { status: 404, body: { why: 'bill' } };
-    if (what === 'close') bill.isClosed = true;
+    if (what === 'close') {
+      bill.isClosed = true;
+      keepBill(number_);
+    }
     const its = [...orders.values()].filter((one) => one.code === bill.code);
     for (const one of its) await now(one);
     const payer = its.find((one) => one.state === 'PAID');
@@ -146,16 +207,16 @@ export async function standIn({
   /** What a shop gives back: it takes the rupiah from the shop, and sends the dollars to the wallet they came from. Once for each number. */
   const refunds = async (one, { refund, rupiah, dollars }) => {
     const was = one.refunds.get(refund);
-    if (was) return { status: 200, body: { back: await was.back } };
+    if (was) return { status: 200, body: { back: await sendsBack(one, was, one.from) } };
     if (!rupiah) return { status: 404, body: { why: 'missing' } };
     const bill = [...bills.values()].find(({ code }) => code === one.code);
     const units = unitsOf(dollars, PLACES);
     const sum = (name, first) => [...one.refunds.values()].reduce((all, each) => all + each[name], first);
     if (!bill?.refunds || one.state !== 'PAID' || sum('units', units) > one.units || sum('rupiah', BigInt(rupiah)) > BigInt(one.rupiah))
       return no('refund');
-    const its = { units, rupiah: BigInt(rupiah), back: chain.sends({ from: one.to, to: one.from, units }) };
+    const its = { ref: refund, units, rupiah: BigInt(rupiah), back: null };
     one.refunds.set(refund, its);
-    return { status: 200, op: 'refund', body: { back: await its.back } };
+    return { status: 200, op: 'refund', body: { back: await sendsBack(one, its, one.from) } };
   };
   const answer = async ({ method, url, headers, raw }) => {
     if (headers.authorization !== `Bearer ${keys.pass}`) return { status: 401, body: {} };
@@ -167,8 +228,10 @@ export async function standIn({
       return shop ? { body: { name: shop.name, rupiah: shop.minor === null ? null : number(shop.minor) } } : no('code');
     }
     if (room === 'shops') {
-      const id = `ID${String(9_000_000_000_000 + shops.size)}`;
-      if (!shops.has(q.owner)) shops.set(q.owner, { id, name: q.name, city: q.city });
+      // It keeps its number for good, whatever it is called later.
+      const id = shops.get(q.owner)?.id ?? numberOf(q.owner) ?? `ID${String(9_000_000_000_000 + shops.size)}`;
+      shops.set(q.owner, { id, name: q.name, city: q.city });
+      keepShop(q.owner);
       return { body: { number: shops.get(q.owner).id } };
     }
     if (room === 'bills') return billed(q, ref, what);
@@ -177,11 +240,17 @@ export async function standIn({
     const one = orders.get(ref);
     if (!one) return { status: 404, body: { why: 'order' } };
     // The dollars are what counts. The word that they were sent only makes it look.
-    if (what === 'sent') one.named = q.payment;
+    if (what === 'sent') {
+      one.named = q.payment;
+      keep(one);
+    }
     await now(one);
     if (what === 'refunds') return refunds(one, raw ? q : { refund: url.searchParams.get('refund') });
     if (what === 'sent') return { ...tell(one), op: 'submit' };
-    if (what === 'close' && one.state === 'WAITING') one.state = 'CLOSED';
+    if (what === 'close' && one.state === 'WAITING') {
+      one.state = 'CLOSED';
+      keep(one);
+    }
     return tell(one);
   };
   const server = await serve(
@@ -220,6 +289,7 @@ export async function standIn({
       if (one.refunds.size > 0) throw new Error('The shop gave some of it back already');
       one.back = await sendsBack(one, one.main);
       one.state = 'RETURNED';
+      keep(one);
     },
     /** From the next bill on it gives guests back what their shop gives back, or doesn't any more. */
     givesBack: (on) => void (givesBack = on),
@@ -228,13 +298,10 @@ export async function standIn({
     /** Every payment that it has an address for, as it stands now. */
     orders: async () => {
       for (const one of orders.values()) await now(one);
-      const all = [...orders.values()].map(async (one) => ({
+      return [...orders.values()].map((one) => ({
         ...{ ref: one.ref, state: one.state, from: one.from, to: one.to, units: String(one.units), rupiah: one.rupiah, code: one.code },
-        came: await Promise.all(
-          [...one.came.values()].map(async ({ tx, units, back }) => ({ tx, units: String(units), back: await back })),
-        ),
+        came: [...one.came.values()].map(({ tx, units, back }) => ({ tx, units: String(units), back })),
       }));
-      return Promise.all(all);
     },
     guest: (who) => (who === 'known' ? 'guest-known' : 'guest-nobody-knows'),
   };
