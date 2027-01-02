@@ -186,6 +186,17 @@ export async function receiptFile({ till, counter }) {
   return name;
 }
 
+/** This shop's wallet opens with a passkey, which the app's window hasn't. A refund says where it can be confirmed, and nothing leaves the wallet. */
+export async function refundElsewhere({ counter, shop, dollars }) {
+  if (await counter.run(() => 'PublicKeyCredential' in window)) throw new Error('this window has passkeys now: refund in it instead');
+  const before = await dollars(shop.wallet);
+  const button = /Hold to refund \$[\d.,]+/.exec(await counter.text())?.[0];
+  if (!button) throw new Error('no refund is offered');
+  await counter.press(button, 1300);
+  await counter.says('This app can’t use passkeys. Open INTAFACED in your browser to confirm this. Nothing was signed or sent.');
+  return (await dollars(shop.wallet)) === before;
+}
+
 /** What the network itself says about all of them. */
 export async function tally(W, done, before) {
   const units = (amount) => BigInt(amount.replace('.', '')) * 10_000n;

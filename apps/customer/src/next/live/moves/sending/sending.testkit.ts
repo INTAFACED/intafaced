@@ -14,6 +14,7 @@ import { doorIn, type SignRequest, type SignResult } from '../../../../features/
 import { withdraw } from '../../../../features/trade/venue/approvals.testkit';
 import type { MoneyDraft, MoneyReviewed } from '../../../plug/money';
 import { handsIn, type ByUs } from './by-us';
+import { CONFIRM_IN_BROWSER } from '../../../../shared/passkeys-here';
 import { bookOf, type Box } from './book';
 import type { Purse } from './person';
 import { rowOf } from './rows';
@@ -139,7 +140,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     connected: true,
     proof: 'passkey' as 'passkey' | 'code' | 'none',
     approvalGood: true,
-    wallet_: 'signs' as 'signs' | 'turns down' | 'had it' | 'lost after' | 'lost before',
+    wallet_: 'signs' as 'signs' | 'turns down' | 'no passkeys' | 'had it' | 'lost after' | 'lost before',
     onWallet: null as null | (() => void),
     onSubmit: null as null | (() => void),
     keeps: true,
@@ -450,6 +451,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     state.onWallet?.();
     if (state.wallet_ === 'turns down')
       return { is: 'no', refused: 'next.wallet_rejected', words: 'Rejected in your wallet. Nothing was sent.' };
+    if (state.wallet_ === 'no passkeys') return { is: 'no', refused: 'wallet.no_passkeys', words: CONFIRM_IN_BROWSER };
     if (state.wallet_ === 'had it')
       return { is: 'no', refused: 'wallet.twice', words: 'You sent exactly this before.', at: Date.now() - 3 * 60_000 };
     if (state.wallet_ === 'lost before') return { is: 'lost' };
