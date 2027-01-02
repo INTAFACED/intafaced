@@ -1,1 +1,2 @@
-print('OWN',(await rows('OWN open')).slice(0,900)); print(await toW(/^MetaMask/)); print(await rows('MM open')); print(await figs('MM open'));
+globalThis.dm=async()=>{const d=await day(); await M.goto('https://app.local-test.invalid/money'); await M.waitForTimeout(4500); const s=await S(M,14000); return d+' || '+now()+' '+s.match(/Came in .{0,70}/)?.[0];};
+await W(true); for(const w of [/^INTAFACED/,/^MetaMask/,/^INTAFACED/]){print(await toW(w)); print(await dm());}
