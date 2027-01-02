@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** The line at the top before what it finds is here: no letter is lost, nothing is pressed that nobody saw, and a file that doesn't come is told and asked for again. TEST figures. */
+import { readFileSync } from 'node:fs';
 import { Profiler, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi, type Mock } from 'vitest';
@@ -566,6 +567,14 @@ test('"stop following" and Enter lead to the copy that runs', async () => {
   key('Enter');
   expect(followLook.read()).toBe('copy:run');
   followLook.set(null);
+});
+
+// Catches: "From now, 3 of your 5 trades can lose about $462.16 at their stop losses" pushing "Set a stop loss on DOGE" out of the card on a laptop (#23193).
+test('the first line of an answer takes a second line and never pushes its button out', () => {
+  const css = readFileSync(`${import.meta.dirname}/palette.css`, 'utf8'),
+    top = /& \.a-top:not\(:has\(> small:not\(:empty\)\)\) \{((?:[^{}]|\{[^{}]*\})*)\}/.exec(css)?.[1] ?? '';
+  expect(top).toMatch(/flex-wrap: wrap/);
+  expect(/& > h4 \{([^{}]*)\}/.exec(top)?.[1]).toMatch(/min-width: 0;[^]*white-space: normal;/);
 });
 
 // Catches: the page that answers for any other account found by the search and left out of the card, where only an empty strip stood.

@@ -109,7 +109,10 @@ import { SqlMarginUseStore } from './venue/margin-use-store.js';
 import { registerNewOrdersStop, SqlNewOrdersStop } from './venue/new-orders-stop.js';
 import { busUncoveredNotices } from './venue/uncovered-notice.js';
 import { UrgentNoticeWatch } from './venue/urgent-notice-watch.js';
+import { coinOfSymbol } from './venue/urgent-notice-math.js';
 import { SqlUrgentNoticeStore } from './venue/urgent-notice-store.js';
+import { SqlWalkAwayStore } from './venue/walk-away-store.js';
+import { WalkAways } from './venue/walk-away.js';
 import { SqlRiskAlertStore } from './venue/risk-alerts-store.js';
 import { busProfitLockNotices, VenueProfitLocks } from './venue/profit-lock.js';
 import { ageProfitLock, SqlProfitLockStore } from './venue/profit-lock-store.js';
@@ -245,6 +248,7 @@ const stepUp = createStepUpCheck({
 // There is no goodbye when this process ends: its last order may still be on its way then (who-sends.ts).
 const sender = new OrderSender(sql, postgres(env.DATABASE_URL, { ...line, ...SENDER_LINE }));
 await sender.start();
+const walkAwayStore = new SqlWalkAwayStore(sql);
 const userVenueWiring = wireUserVenue({
   app,
   sql,
@@ -255,6 +259,7 @@ const userVenueWiring = wireUserVenue({
   outS2s,
   doorS2s,
   stopSpreads: async (exit) => venueAlgoRef?.stopSpreads(exit),
+  cameBack: (who, at) => walkAwayStore.over(who, at),
 });
 const newOrdersStop = new SqlNewOrdersStop(sql);
 registerNewOrdersStop(app, { stop: newOrdersStop, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
@@ -464,6 +469,13 @@ const urgentNoticeWatch = new UrgentNoticeWatch({
   unwatched: async (notice) => {
     await bus.publish('venueUnwatched', notice, { idempotencyKey: notice.noticeKey });
   },
+  away: {
+    store: walkAwayStore,
+    broken: async ({ symbols, ...notice }) => {
+      const coins = symbols.map(coinOfSymbol);
+      await bus.publish('venueWalkAwayBroken', { ...notice, coins }, { idempotencyKey: notice.noticeKey });
+    },
+  },
   now: () => new Date(),
   restPerMinute:
     2 *
@@ -472,6 +484,9 @@ const urgentNoticeWatch = new UrgentNoticeWatch({
 });
 const venueDailyLoss = userVenue
   ? new VenueDailyLossLimits({ door: userVenue, store: dailyLossStore, now: () => new Date(), days: personDays })
+  : null;
+const walkAways = userVenue
+  ? new WalkAways({ door: userVenue, store: walkAwayStore, signed: userVenueStore, now: () => new Date() })
   : null;
 const venueCoolDowns = userVenue ? new VenueCoolDowns({ door: userVenue, store: coolDownStore, now: () => new Date() }) : null;
 const venueTradeLimits = userVenue ? new VenueTradeLimits({ door: userVenue, store: tradeLimitStore, now: () => new Date() }) : null;
@@ -850,6 +865,7 @@ export const appRouter = createTradeRouter(
   new SqlTradeNotesStore(sql),
   new FreezeLeft({ doors: userVenueDoors, signed: userVenueStore, store: new SqlFreezeLeftStore(sql), now: () => new Date() }),
   protectionEngineMs > 0 && venueProtections ? venueAlgo : null,
+  walkAways,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({

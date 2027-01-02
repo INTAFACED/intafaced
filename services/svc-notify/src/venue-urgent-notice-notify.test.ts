@@ -412,6 +412,49 @@ it('tells its owner alone which order is still open, once, and hides the size wh
   expect((await store.list({ userId: BOB, limit: 10, unreadOnly: false })).items).toEqual([]);
 });
 
+// Catches: somebody who left and never hears that their stop is gone, somebody else who does, and an amount on the locked screen of whoever hides them.
+it('tells whoever walked away what isn’t true any more, once for each time they left', async () => {
+  const { push, targets, store, bus } = await setup();
+  await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice' });
+  await verifyTarget(targets, { userId: BOB, channel: 'push', address: 'https://push.example.invalid/bob' });
+  const gone = {
+    noticeKey: 'away:1',
+    userId: ALICE,
+    what: 'stop_gone',
+    symbol: 'BTC-PERP',
+    coin: 'BTC',
+    side: 'long',
+    coins: ['BTC'],
+    coveredShare: null,
+    more: null,
+    leftAt: '2027-01-01T00:00:00.000Z',
+    raisedAt: '2027-01-01T01:00:00.000Z',
+  } as const;
+  const at = (noticeKey: string, minute: number) => ({ noticeKey, leftAt: `2027-01-01T00:0${minute}:00.000Z` });
+  await bus.publish('venueWalkAwayBroken', { ...gone, coins: ['BTC'] });
+  await bus.publish('venueWalkAwayBroken', { ...gone, coins: ['BTC'] });
+  await bus.publish('venueWalkAwayBroken', { ...gone, ...at('away:2', 1), what: 'opened', side: 'short', coins: ['BTC'] });
+  await bus.publish('venueWalkAwayBroken', { ...gone, ...at('away:3', 2), what: 'opened', coveredShare: '50%', coins: ['BTC'] });
+  await bus.publish('venueWalkAwayBroken', { ...gone, ...at('away:4', 3), coveredShare: '40%', coins: ['BTC'] });
+  await bus.publish('venueWalkAwayBroken', { ...gone, ...at('away:5', 4), what: 'larger', more: '200.00', coins: ['BTC'] });
+  await bus.publish('venueWalkAwayBroken', { ...gone, ...at('away:6', 5), what: 'several', coins: ['BTC', 'ETH'] });
+  await bus.publish('venueWalkAwayBroken', { ...gone, ...at('away:7', 6), what: 'stuck', coins: ['BTC'] });
+  expect(push.sent.map((m) => [m.title, m.body])).toEqual([
+    ['BTC has no stop loss anymore', 'Your BTC long had a stop loss when you walked away. No stop loss covers it now.'],
+    ['BTC opened without a stop loss', 'This changed after you walked away: a BTC short is open, and no stop loss covers it.'],
+    ['BTC stop loss is partial', 'Your BTC long has grown since you walked away. Its stop loss covers 50% of it.'],
+    ['BTC stop loss is partial', 'Your BTC long was fully covered when you walked away. Its stop loss covers 40% of it now.'],
+    ['Your worst case is larger', 'Your stops can lose $200.00 more than when you walked away. Most of it is BTC.'],
+    ['Several trades aren’t fully covered', 'This changed after you walked away: no stop loss covers all of BTC, ETH.'],
+    ['BTC is still open after its stop loss', 'The stop loss fired and couldn’t close your whole BTC long. The rest is still open.'],
+  ]);
+  expect(new Set(push.sent.map((m) => m.address))).toEqual(new Set(['https://push.example.invalid/alice']));
+  expect(new Set(push.sent.map((m) => m.tag)).size).toBe(7);
+  expect(push.sent[0]?.href).toBe('/trade/futures?symbol=BTC-PERP&stop=1');
+  expect(push.sent[4]?.quiet?.body).not.toContain('200');
+  expect((await store.list({ userId: BOB, limit: 10, unreadOnly: false })).items).toEqual([]);
+});
+
 describe('a forced close that got nearer', () => {
   // Catches: the second warning that takes the place of the first on the phone without a sound.
   it('has a name of its own on the phone, and says that it is nearer', async () => {

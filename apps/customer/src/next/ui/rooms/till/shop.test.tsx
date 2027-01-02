@@ -75,6 +75,7 @@ async function draw(at: string, part: Partial<ShopPart>, knows = '', came: reado
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
     to = vi.fn(),
+    follow = vi.fn<(code: string) => void>(),
     none = { is: 'known', value: [] as readonly CashKept[], at: 0 } as const,
     shop = partial<ShopPart>({
       owner: { read: () => 'alex', watch: () => () => {} },
@@ -89,11 +90,19 @@ async function draw(at: string, part: Partial<ShopPart>, knows = '', came: reado
       owner: shop.owner,
       shop,
       sales: partial<TillPart['sales']>({
+        follow,
         urlOf: ({ code }) => 'https://shop.test/pay/' + code,
         wallet: { read: () => OWNERS, watch: () => () => {} },
         sale: () =>
           live({
-            offer: partial<Offer>({ code: 'ABC123123123', title: 'Flat white', amount: '12.4', dueAt: '', kind: 'sale', paid: true }),
+            offer: partial<Offer>({
+              code: 'ABC123123123',
+              title: 'Flat white',
+              amount: '12.4',
+              dueAt: '2027-01-02T10:05:00Z',
+              kind: 'sale',
+              paid: true,
+            }),
             came: [...came],
           }),
         doing: live(null),
@@ -109,7 +118,7 @@ async function draw(at: string, part: Partial<ShopPart>, knows = '', came: reado
       }),
     button = (words: string) => [...host.querySelectorAll('button')].find((one) => one.textContent === words)!,
     press = (words: string) => act(async () => button(words).click());
-  return { host, to, write, press, button, text: () => host.textContent!, close: () => act(async () => root.unmount()) };
+  return { host, to, follow, write, press, button, text: () => host.textContent!, close: () => act(async () => root.unmount()) };
 }
 
 // Catches: cents that are read as dollars, change that is wrong, and cash added to what came into the wallet.
@@ -323,6 +332,66 @@ it('lets a cashier ask before the sale is final, and says when the refund leaves
   const final = await draw(id(2), at([asked], paid));
   expect(final.text()).not.toContain(leaves);
   await final.close();
+});
+// Catches: an owner who says yes to $40.50 and, on the page that signs it, gives the whole $45.00 back.
+it('puts the sum the cashier asked for on the owner’s refund button', async () => {
+  const sold = sale(2, '4500', { onWay: 'received', by: 'Made' }),
+    asks = [{ id: id(70), sale: id(2), minor: '4050', by: 'Made', atMs: now, no: false }],
+    owner = await draw(id(2), { day: async () => ({ ...day, sales: [sold], asks }) });
+  await owner.press('Give money back');
+  expect(owner.to).toHaveBeenCalledWith('sale/ABC123123123/4050');
+  await owner.close();
+  const came = [
+    partial<Came>({
+      id: 'p1',
+      kind: 'sale',
+      amount: '45',
+      left: '45',
+      back: '0',
+      backComing: '0',
+      final: false,
+      ownBack: true,
+      at: new Date().toISOString(),
+    }),
+  ];
+  for (const [at, says, not] of [
+    ['/4050', 'Hold to refund $40.50', 'Hold to refund $45.00'],
+    ['', 'Hold to refund $45.00', 'stays with you'],
+    ['/4500', 'Hold to refund $45.00', 'stays with you'],
+    // More than is left of the sale: nothing can be signed.
+    ['/9900', 'At most $45.00 can go back.', 'Hold to refund $'],
+  ] as const) {
+    const page = await draw('sale/ABC123123123' + at, {}, '', came);
+    expect(page.text(), at).toContain(says);
+    expect(page.text(), at).not.toContain(not);
+    await page.close();
+  }
+});
+// Catches: a refund that both were told "leaves by itself", and that stays for good once the owner's page has loaded again.
+it('sends what waits from every page of an opened shop', async () => {
+  const one = (code: string, more: Partial<Came>) =>
+      partial<Came>({
+        id: code,
+        code,
+        kind: 'sale',
+        amount: '45',
+        left: '4.5',
+        back: '0',
+        backComing: '0',
+        ownBack: true,
+        at: new Date().toISOString(),
+        ...more,
+      }),
+    came = [
+      one('WAITS1231231', { final: false, waiting: [{ back: 'b1', amount: '40.5' }] }),
+      one('MAYGO1231231', { final: true, toSend: partial<NonNullable<Came['toSend']>>({ back: 'b2', amount: '40.5', over: false }) }),
+      one('DONE12312312', { final: true, back: '40.5' }),
+    ];
+  for (const at of ['', 'book', id(2)]) {
+    const page = await draw(at, { day: async () => ({ ...day, sales: [sale(2, '4500', paid)] }) }, 'own', came);
+    expect(page.follow.mock.calls.flat(), at).toEqual(['WAITS1231231', 'MAYGO1231231']);
+    await page.close();
+  }
 });
 // Catches: a day closed $8.90 too high, because a refund that wasn't finished yet stood nowhere.
 it('says what is still going back, and closes no day before it is there', async () => {

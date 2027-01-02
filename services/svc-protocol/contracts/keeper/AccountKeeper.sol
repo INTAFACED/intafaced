@@ -46,16 +46,19 @@ interface ISafe {
  * Money leaves in one way: `transfer` of a token, or the network's own coin, to an address. There is no free contract call,
  * no approval and no signature by the account, so nothing can be allowed today that takes money tomorrow.
  *
- *   owner     everything below. What gives more away waits `slowWait`, what gives less counts at once.
+ *   owner     everything below. What gives more away waits `slowWait`, or only `agreedWait` once a guardian has signed that they agree. What gives less
+ *             counts at once.
  *   daily     a key for every day. It only pays, within the limits, and whatever it does says that the owner is there. All it can stop is everything
  *             (`stopAll`), itself too. In the wrong hands it keeps the heir waiting, until the guardians give the account to somebody else.
  *   allowed   a person, an app or a card with an allowance: one token, a limit a day, a total, an end and, if wanted, only these payees. Every
  *             payment counts against the limits of the account as well, so all allowances together never take more than those. It is no sign of
  *             life: a subscription goes on without anybody.
- *   guardians at least three. Two or more, but never all of them needed, claim the account for a new owner.
+ *   guardians at least three. Two or more, but never all of them needed, claim the account for a new owner. Any one of them may agree to one thing that
+ *             the owner asked for, and can't ask for anything themselves.
  *   heir      after `silence` without the owner and the daily key, gives notice, and becomes the owner `heirNotice` later.
  *
- * A slow call is made twice: the first asks, and the same one again after the wait does it.
+ * A slow call is made twice: the first asks, and the same one again after the wait does it. Whatever gives more away waits equally long, a payment as much
+ * as a higher limit, other guardians or another key, so none of them is a way around another.
  *
  * WHO IS THE OWNER, WHEN THE KEY AND THE GUARDIANS DISAGREE. From a claim until it is settled nothing leaves, by any key, and nothing is set.
  *
@@ -145,8 +148,17 @@ contract AccountKeeper {
         Terms terms;
     }
 
+    /// Something the owner asked for.
+    struct Ask {
+        uint256 at;
+        /// The account, its round and the whole call.
+        bytes32 what;
+    }
+
     struct Waits {
         uint256 slow;
+        /// The same after a guardian agreed. Both are counted from when it was asked for.
+        uint256 agreed;
         uint256 recovery;
         uint256 appeal;
         uint256 overrule;
@@ -172,11 +184,16 @@ contract AccountKeeper {
     bytes32 private constant DOMAIN = keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
     bytes32 private constant RECOVER = keccak256("Recover(address account,address newOwner,bool overrules,uint256 claim,uint256 deadline)");
     bytes32 private constant STAND = keccak256("StandWithOwner(address account,uint256 claim,uint256 deadline)");
+    bytes32 private constant AGREE_PAYMENT =
+        keccak256("AgreeToPayment(address account,address token,address to,uint256 amount,uint256 asked,bytes32 request,uint256 deadline)");
+    bytes32 private constant AGREE_CHANGE =
+        keccak256("AgreeToChange(address account,bytes change,uint256 asked,bytes32 request,uint256 deadline)");
 
     ISafeFactory public immutable factory;
     address public immutable singleton;
     address public immutable fallbackHandler;
     uint256 public immutable slowWait;
+    uint256 public immutable agreedWait;
     uint256 public immutable recoveryWait;
     uint256 public immutable appealWait;
     uint256 public immutable overruleWait;
@@ -197,9 +214,13 @@ contract AccountKeeper {
     mapping(address safe => mapping(uint256 gifts => Allowance[])) private _allowances;
     /// What each took with its allowance, also with one that ended since.
     mapping(address safe => mapping(address who => mapping(address token => mapping(uint256 piece => uint256)))) private _took;
+    /// By the same name as `readyAt`.
+    mapping(bytes32 id => Ask) private _asks;
 
     event Made(address indexed safe, address indexed owner);
     event Asked(address indexed safe, bytes32 indexed id, uint256 from, bytes call);
+    /// A guardian agreed to what was asked for under this name, and it can be done from then on.
+    event Agreed(address indexed safe, bytes32 indexed id, address indexed guardian, uint256 from);
     /// `until`: whether whose it is stays open, for the guardians to say more. Zero: it doesn't.
     event Stopped(address indexed safe, uint256 until);
     event Paid(address indexed safe, address indexed token, address indexed to, uint256 amount, address by);
@@ -231,13 +252,14 @@ contract AccountKeeper {
 
     constructor(address factory_, address singleton_, address fallbackHandler_, Waits memory w) {
         if (block.chainid != 31337 && block.chainid != 84532 && block.chainid != 421614) revert OnlyTestNetworks(block.chainid);
-        // The owner has longer to stop the guardians than the guardians have to stop the key, and longest where the key alone can't.
-        if (w.slow == 0 || w.recovery <= w.slow || w.overrule <= w.recovery || w.appeal == 0) revert NotAllowed();
+        // The owner has longer to stop the guardians than anything takes that one of them agreed to, and longest where the key alone can't. How long a
+        // thing waits that nobody agreed to has nothing to do with that: the owner stops a claim at once, and the peace after it is long enough for both.
+        if (w.agreed == 0 || w.slow <= w.agreed || w.recovery <= w.agreed || w.overrule <= w.recovery || w.appeal == 0) revert NotAllowed();
         // In every peace the owner can ask for new guardians, wait, and confirm them with days to spare.
         if (w.appeal + w.slow + OPEN > PEACE || w.notice <= w.recovery || w.silence < w.notice) revert NotAllowed();
         if (factory_.code.length == 0 || singleton_.code.length == 0 || fallbackHandler_.code.length == 0) revert NotAllowed();
         (factory, singleton, fallbackHandler) = (ISafeFactory(factory_), singleton_, fallbackHandler_);
-        (slowWait, recoveryWait, appealWait, overruleWait) = (w.slow, w.recovery, w.appeal, w.overrule);
+        (slowWait, agreedWait, recoveryWait, appealWait, overruleWait) = (w.slow, w.agreed, w.recovery, w.appeal, w.overrule);
         (minSilence, heirNotice) = (w.silence, w.notice);
     }
 
@@ -450,6 +472,22 @@ contract AccountKeeper {
         emit OwnerNamed(safe, newOwner, from, true, overrules);
     }
 
+    /// One guardian agrees to one thing that waits, and it waits `agreedWait` from when it was asked for. They call it themselves, or anybody hands their
+    /// signature in. It is for this one request and no later one like it, so it can't be given before. The heir can't agree, as a guardian neither: they may gain by it.
+    function agree(address safe, bytes32 id, bytes calldata call, address guardian, uint256 deadline, bytes calldata signature) external {
+        Account storage a = _accounts[safe];
+        if (!_guards(a, guardian) || guardian == a.heir) revert NotYours();
+        bytes32 digest = agreeDigest(safe, id, call, deadline);
+        if (block.timestamp >= deadline || deadline > block.timestamp + MAX_SIGNED) revert NotAllowed();
+        if (msg.sender != guardian && !SignatureChecker.isValidSignatureNow(guardian, digest, signature)) revert NotAllowed();
+        uint256 from = _asks[id].at + agreedWait;
+        if (from < block.timestamp) from = block.timestamp;
+        // It was done, or nothing would come sooner.
+        if (readyAt[id] <= from) revert NotAllowed();
+        readyAt[id] = from;
+        emit Agreed(safe, id, guardian, from);
+    }
+
     /// Whom the guardians claimed it for, or the heir when the notice has run out, takes it. That proves that their key works.
     /// Nothing the old key had set counts any more, and what the new one says counts at once.
     function take(address safe, Start calldata s) external {
@@ -477,6 +515,18 @@ contract AccountKeeper {
     /// What a guardian signs to stop the claim that runs now, together with the owner's key. It is good for no other claim, and until the deadline.
     function standDigest(address safe, uint256 deadline) public view returns (bytes32) {
         return _digest(keccak256(abi.encode(STAND, safe, _accounts[safe].claims, deadline)));
+    }
+
+    /// What a guardian signs to agree: a payment with everything in it, and anything else with the whole call. It is refused for what isn't waiting,
+    /// and for another call than the one that waits under this name.
+    function agreeDigest(address safe, bytes32 id, bytes calldata call, uint256 deadline) public view returns (bytes32) {
+        Ask memory ask = _asks[id];
+        if (ask.what != _what(_accounts[safe], safe, call)) revert NotAllowed();
+        if (bytes4(call) != this.paySlowly.selector) {
+            return _digest(keccak256(abi.encode(AGREE_CHANGE, safe, keccak256(call), ask.at, id, deadline)));
+        }
+        (, address token, address to, uint256 amount) = abi.decode(call[4:], (address, address, address, uint256));
+        return _digest(keccak256(abi.encode(AGREE_PAYMENT, safe, token, to, amount, ask.at, id, deadline)));
     }
 
     // ── Heir ────────────────────────────────────────────────────────────────
@@ -606,12 +656,19 @@ contract AccountKeeper {
         if (ready == 0 || block.timestamp >= ready + OPEN) {
             ready = block.timestamp + slowWait;
             readyAt[id] = ready;
+            _asks[id] = Ask(block.timestamp, _what(a, safe, msg.data));
             emit Asked(safe, id, ready, msg.data);
             return false;
         }
         if (block.timestamp < ready) revert TooSoon(ready);
         delete readyAt[id];
+        delete _asks[id];
         return true;
+    }
+
+    /// A claim, a stop and a new owner end the round, and with it whatever was asked for in it.
+    function _what(Account storage a, address safe, bytes calldata call) private view returns (bytes32) {
+        return keccak256(abi.encode(safe, a.round, call));
     }
 
     /// What was spent today stays, so that a new key is no way around the limit.

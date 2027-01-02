@@ -21,6 +21,8 @@ const MINE_MS = 120_000;
 
 let audio: AudioContext | undefined;
 let sounding = 0;
+/** A press has allowed this page its sound. A page that loads again needs a new one. */
+export const mayBeHeard = (): boolean => audio !== undefined;
 /** Within two seconds the browser says whether this page may be heard. Where it waits for a press it never answers. */
 async function opened(): Promise<AudioContext | null> {
   try {

@@ -73,7 +73,7 @@ pub(super) fn unsure(d: &Deps<'_>, plan: &str) -> Result<(), Refusal> {
 const SILENCE: &str = "The partner that pays shops doesn’t answer. New payments have stopped until every open one has its end.";
 const UNSURE: &str =
     "SELECT count(*) FROM bank.shop_payments s JOIN bank.bank_orders o ON o.plan=s.plan
-    WHERE s.unsure_ms IS NOT NULL AND o.stage NOT IN ('arrived','cancelled','returned','stopped')";
+    WHERE s.unsure_ms IS NOT NULL AND o.stage<>'arrived' AND NOT bank.never_paid(o.stage)";
 /// Nobody starts a payment at a till while this is true. Switching shops off ends the alarm and not its reason: once they are on again, a payment
 /// that was open then still has to have its end.
 pub(super) fn stopped(d: &Deps<'_>) -> Result<bool, Refusal> {
@@ -157,6 +157,34 @@ pub(super) fn gave_back(d: &Deps<'_>, paid: &str) -> Result<(), Refusal> {
     done.map_or(Ok(()), |plan| alarm(d, "paid_twice", &plan, None))
 }
 
+/// The partner takes the guest's dollars directly.
+pub(super) fn of_guests(said: &Json) -> bool {
+    field(said, "from").is_ok_and(|from| from == "guest")
+}
+/// The number that the partner gave this person once it had checked who they are. None: it doesn't know them.
+pub(super) fn known_as(d: &Deps<'_>, user: &str) -> Result<Option<String>, Refusal> {
+    with(d.store(), |c| {
+        c.query_opt(
+            "SELECT guest FROM bank.partner_guests WHERE user_id=$1",
+            &[&user],
+        )
+        .map(|row| row.map(|r| r.get(0)))
+        .map_err(|e| pg(&e))
+    })
+}
+/// Whose dollars go straight to the partner: its own number for them, and the wallet they come from.
+pub(super) struct Guest<'a> {
+    pub number: &'a str,
+    pub wallet: &'a str,
+}
+/// What the partner has set aside for one payment.
+pub(super) struct Aside {
+    /// How long this partner may take before whoever stands at the till hears that nobody knows: its exam measured that.
+    pub doubt: i64,
+    /// Where a guest's dollars go, how many and until when, with the partner's signature.
+    pub pays: Option<Json>,
+}
+
 /// A doubt that comes sooner makes people pay twice, and nobody waits longer than that at a till.
 const DOUBTS: std::ops::RangeInclusive<i64> = 20_000..=300_000;
 
@@ -177,6 +205,11 @@ impl Bank {
     }
 
     fn note_rupiah(d: &Deps<'_>, said: &Json) -> Result<(), Refusal> {
+        // Guests pay it with their own dollars, so nothing of ours lies there and nothing can run out.
+        if of_guests(said) {
+            alarm(d, "rupiah_short", "", None)?;
+            return alarm(d, "rupiah_low", "", None);
+        }
         let (balance, free) = (whole(said, "balance")?, whole(said, "free")?);
         let low = said.get("low") == Some(&Json::Bool(true));
         let now = d.now().0;
@@ -200,37 +233,52 @@ impl Bank {
         alarm(d, "rupiah_low", "", says.as_deref())
     }
 
-    /// The rupiah for one payment, set aside under its number before any dollars move. Asked again, it stays the same rupiah. Gives how long
-    /// this partner may take before whoever stands at the till is told to pay another way: its exam measured that.
+    /// The rupiah for one payment, set aside under its number before any dollars move. Asked again, it stays the same rupiah.
     pub(super) fn set_aside(
         &self,
         d: &Deps<'_>,
         id: &str,
         code: &str,
         minor: &str,
-    ) -> Result<i64, Refusal> {
+        guest: Option<&Guest<'_>>,
+    ) -> Result<Aside, Refusal> {
         if stopped(d)? {
             return Err(not_now());
         }
         let id = id.to_ascii_lowercase();
-        let said = self
-            .ask(Json::obj([
-                ("op", Json::str("hold")),
-                ("ref", Json::str(&id)),
-                ("code", Json::str(code)),
-                ("minor", Json::str(minor)),
-            ]))
-            .map_err(|_| not_now())?;
+        let mut ask = vec![
+            ("op".to_owned(), Json::str("hold")),
+            ("ref".to_owned(), Json::str(&id)),
+            ("code".to_owned(), Json::str(code)),
+            ("minor".to_owned(), Json::str(minor)),
+        ];
+        if let Some(guest) = guest {
+            ask.push(("guest".to_owned(), Json::str(guest.number)));
+            ask.push(("from".to_owned(), Json::str(guest.wallet)));
+        }
+        let said = self.ask(Json::Object(ask)).map_err(|_| not_now())?;
+        // One kind never stands in for the other: it would be paid with somebody else's dollars.
+        if of_guests(&said) != guest.is_some() {
+            return Err(not_now());
+        }
         Self::note_rupiah(d, &said)?;
         if field(&said, "state")? == "held" {
             // One that doesn't say how long it takes isn't paid through: nobody would know when to doubt.
-            return whole(&said, "doubtMs")
+            let doubt = whole(&said, "doubtMs")
                 .ok()
-                .filter(|ms| DOUBTS.contains(ms))
-                .ok_or_else(|| {
+                .filter(|ms| DOUBTS.contains(ms));
+            let pays = said.get("pays").cloned();
+            return match doubt {
+                Some(doubt) if pays.is_some() == guest.is_some() => Ok(Aside { doubt, pays }),
+                _ => {
                     self.give_back(&id);
-                    not_now()
-                });
+                    Err(not_now())
+                }
+            };
+        }
+        // It doesn't know them, or its price has moved. Nobody here can do anything about either.
+        if guest.is_some() {
+            return Err(not_now());
         }
         let says = format!(
             "A payment of {} was refused: the partner has too few rupiah. Nothing left the customer.",

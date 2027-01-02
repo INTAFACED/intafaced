@@ -7,6 +7,7 @@ export default {
     'position changes by itself',
     'orders in pieces at the exchange',
     'scheduled orders',
+    'edit a scheduled order',
     'TWAP progress',
     'my orders',
     'what do I have open',
