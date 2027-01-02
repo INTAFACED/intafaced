@@ -1,0 +1,54 @@
+const old = await kit.another('laptop', 'older', { older: true });
+const p = old.page;
+p.setDefaultTimeout(15000);
+const due = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+const shownOn = async (t, where) => {
+  const text = await t.page.evaluate(() => document.body.innerText);
+  const at = text.lastIndexOf('It goes to');
+  print(`${where}: ${at < 0 ? 'no step there: ' + text.slice(0, 600) : text.slice(Math.max(0, at - 300), at + 120)}`.replace(/\s+/g, ' '));
+};
+try {
+  await old.go('/money');
+  await p.getByText('Pay yourself', { exact: true }).last().click();
+  await p.getByText('Set aside a bill', { exact: true }).last().click();
+  await p.getByLabel('Bill name').last().fill('Rent');
+  await p.getByLabel('Recipient name').last().fill('Test Apartment');
+  await p.getByLabel('Account or IBAN').last().fill('0000000001');
+  await p.getByLabel('Bank code').last().fill('000000000');
+  await p.getByLabel('Amount with currency').last().fill('USD 25');
+  await p.getByLabel('Due date').last().fill(due);
+  await old.snap('form');
+  await p.getByRole('button', { name: 'Review bill', exact: true }).last().click();
+  const hold = p.getByRole('button', { name: 'Hold to set aside' }).last();
+  await hold.waitFor();
+  await old.snap('review');
+  await hold.click({ delay: 1500 });
+  await p.getByText(/^Done\. It stands with your bills|^Another bill$/).first().waitFor();
+  await old.snap('set-aside');
+} catch (e) {
+  print('setting aside: ' + e);
+  print((await kit.pressable(p).catch(String)).slice(0, 1500));
+  await old.snap('broken-form');
+  throw e;
+}
+const ph = await kit.sameAt('phone', old, old.who, { shotName: (x) => `phone-${x}.webp` });
+ph.page.setDefaultTimeout(15000);
+for (const [t, room, name] of [
+  [ph, '/money', /to Rent/],
+  [old, '/money/activity', /Set aside for/],
+]) {
+  await t.page.goto(new URL(room, t.page.url()).href);
+  await t.settle();
+  const line = t.page.getByRole('button', { name }).filter({ visible: true }).first();
+  try {
+    await line.waitFor();
+    await line.click();
+    const step = t.page.getByText(/^It goes to/).filter({ visible: true }).last();
+    await step.waitFor();
+    await step.scrollIntoViewIfNeeded();
+  } catch (e) {
+    print(`${t.size} ${room}: ${String(e).slice(0, 300)}`);
+  }
+  await shownOn(t, `${t.size} ${room}`);
+  await t.snap('bill-open');
+}
