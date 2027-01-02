@@ -1,7 +1,5 @@
-const p = await home('phone'); await p.page.waitForTimeout(2000);
-await p.page.getByRole('button',{name:'Activity'}).last().click(); await p.page.waitForTimeout(4000); await p.snap('activity-sales');
-print((await p.page.locator('body').innerText()).slice(0,700));
-await p.page.goto('https://app.local-test.invalid/my/borrow'); await p.page.waitForTimeout(6000); await p.snap('borrow-sold2');
 const l = await home(); await l.page.goto('https://app.local-test.invalid/home'); await l.page.waitForTimeout(3000);
-await l.page.getByRole('button',{name:'Your account'}).first().click(); await l.page.waitForTimeout(3000); await l.snap('what-happened');
-print((await l.page.locator('body').innerText()).split('\n').filter(s=>/sold|loan|Liquidat|collateral/i.test(s)).join(' | '));
+await l.page.getByRole('button',{name:'Pay',exact:true}).first().click(); await l.page.waitForTimeout(4000);
+await l.snap('pay-open');
+print((await l.page.getByRole('dialog').first().innerText().catch(()=>'')).slice(0,800));
+print(await kit.pressable(l.page));
