@@ -169,9 +169,15 @@ export function useLeftOut(): string | null {
 /** The same of the pieces that somebody names, for a sentence that is written without a screen. */
 export function leftOut(out: readonly { words: string }[]): string {
   // one sentence: "Your wallet on Base, USDC on Arbitrum and what is on its way between your places couldn’t be read."
-  const all = out.map((g, i) => {
-    const what = g.words.replace(/ couldn’t be (read|valued)$/, '');
-    return i ? what.replace(/^(Your|What)\b/, (w) => w.toLowerCase()) : what;
-  });
-  return `${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}${UNREAD}.`;
+  const silent = / couldn’t be (read|valued)$/,
+    all = out
+      .filter((g) => silent.test(g.words))
+      .map((g, i) => {
+        const what = g.words.replace(silent, '');
+        return i ? what.replace(/^(Your|What)\b/, (w) => w.toLowerCase()) : what;
+      }),
+    // "This wallet isn’t connected for trading. …" says it all itself
+    own = out.filter((g) => !silent.test(g.words)).map((g) => `${g.words}.`);
+  const read = all.length ? [`${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}${UNREAD}.`] : [];
+  return [...read, ...own].join(' ');
 }
