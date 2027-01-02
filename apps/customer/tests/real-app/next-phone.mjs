@@ -112,12 +112,7 @@ export async function openReview(sheet, review, asked, browserWallet) {
   }
 }
 
-/**
- * Fills in a form that is still coming up, and holds that each entry stays. Twice an amount was gone while the prices typed after it stood
- * (#17954, and main at 6ae423bbd4), and the saved page couldn't say when it went. This says it, with what happened to the fields until then.
- * Call `heard` before the page opens. Since #20949 it went once more (#23635), so this also says what React holds for the field: the typed
- * amount in a state above an empty field means that only the drawing was lost.
- */
+/** What React holds for a field: the props and states of it and of what is above it. */
 const held = (el) => {
   const say = (x) => (typeof x === 'string' || x === null ? JSON.stringify(x) : typeof x);
   const out = [];
@@ -129,6 +124,13 @@ const held = (el) => {
   }
   return out;
 };
+
+/**
+ * Fills in a form that is still coming up, and holds that each entry stays. Twice an amount was gone while the prices typed after it stood
+ * (#17954, and main at 6ae423bbd4), and the saved page couldn't say when it went. This says it, with what happened to the fields until then.
+ * Call `heard` before the page opens. Since #20949 it went once more (#23635), so this also says what React holds for the field: the typed
+ * amount in a state above an empty field means that only the drawing was lost.
+ */
 export async function heard(page) {
   const broke = [];
   page.on('pageerror', (e) => broke.push(`the page broke: ${e.message}`));
