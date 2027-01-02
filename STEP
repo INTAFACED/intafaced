@@ -1,12 +1,4 @@
-const errors = []; page.on('pageerror', e => errors.push(e.message));
-await page.getByRole('button', {name:/Set SOL trailing stop/}).click(); await page.waitForTimeout(6000);
-await t.snap('l8-set');
-const b = async () => await page.getByText(/went wrong|Not an exact amount/i).count();
-const done = page.getByRole('button', {name:/^Done/}); if (await done.count()) await done.first().click();
-await page.waitForTimeout(800);
-await page.getByRole('button', { name: /Edit SOL exits/ }).first().click(); await page.waitForTimeout(1200);
-await t.snap('l9-edit-following');
-const field = page.getByRole('textbox', { name: /Stop loss/ }).last();
-print({ val: await field.inputValue(), unit: await page.getByRole('combobox', { name: 'Distance in' }).textContent() });
-for (const v of ['', 'x', '3']) { await field.fill(v); await page.waitForTimeout(600); print('v=' + v, { broke: await b(), errors: errors.slice(-2), review: await page.getByRole('button', {name:'Review exits'}).isEnabled().catch(()=>'gone') }); if (v==='') await t.snap('l10-empty-following'); }
-print(await user.id ? '' : '');
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.keyboard.press('b'); await page.waitForTimeout(1200);
+await t.snap('l11-ticket');
+print(await page.getByRole('checkbox').evaluateAll(x => x.map(e => e.getAttribute('aria-label') || e.closest('label')?.textContent)));
