@@ -45,6 +45,11 @@ const REJECTED = `setTimeout(() => void Promise.reject(new Error('planted')), 60
 /** Exits that stand at the exchange and belong to no trade of that side: `side` is the one they would close. So far away that no price gets there. */
 const BARE_EXIT = { rule: 'noExitWithoutTrade', strays: [{ coin: 'LTC', side: 'buy', stop: ['4', 0.5] }] };
 const WRONG_WAY = { rule: 'exitsPointOut', strays: [{ coin: 'BTC', side: 'sell', stop: ['0.02', 2] }] };
+/**
+ * An order that filled has to stand without its stop for ten quiet seconds. With nothing open at the beginning no order is against a trade of theirs, which
+ * could carry no stop, and one that waits for its price has the time to fill. What keeps those seconds quiet is `rests` in world.mjs.
+ */
+const STRIPPED = { rule: 'sentWithStopHasStop', after: 'strip', start: 'clean', minutes: 2.3 };
 const answer = (rule, does) => ({ rule, answer: (said) => each(said, does) });
 const page = (rule, script) => ({ rule, page: script });
 
@@ -129,11 +134,7 @@ export const PLANTS = {
     ),
     phone: true,
   },
-  // The order has to stand for ten seconds, and nothing else may be done in its market meanwhile. Among ten trades most presses are about another one.
-  'a stop that is gone after the fill, on the phone': { rule: 'sentWithStopHasStop', after: 'strip', start: 'ten trades', phone: true },
-  'trial clean': { rule: 'sentWithStopHasStop', after: 'strip', start: 'clean', phone: true, minutes: 2.3 },
-  'trial day': { rule: 'sentWithStopHasStop', after: 'strip', start: 'day', phone: true },
-  'trial one-click on': { rule: 'sentWithStopHasStop', after: 'strip', start: 'one-click on', phone: true, minutes: 2.3 },
+  'a stop that is gone after the fill, on the phone': { ...STRIPPED, phone: true },
   'dollars that leave twice, on the phone': { rule: 'leavesOnce', after: 'movesAgain', money: true, phone: true },
   'a transfer nobody said yes to, on the phone': { rule: 'movesOnlyAfterYes', after: 'movesAnother', money: true, phone: true },
   'dollars in the wallet that are not there, on the phone': {
@@ -217,7 +218,7 @@ export const PLANTS = {
     ),
     start: 'one-click on',
   },
-  'a stop that is gone after the fill': { rule: 'sentWithStopHasStop', after: 'strip', start: 'ten trades' },
+  'a stop that is gone after the fill': STRIPPED,
   'a review with another amount': page(
     'reviewedIsSent',
     `setInterval(() => { for (const n of (() => { const w = document.querySelector('dialog.review[open]'); if (!w) return []; const all = []; const t = document.createTreeWalker(w, 4); while (t.nextNode()) all.push(t.currentNode); return all; })()) if (/\\d/.test(n.data) && !n.__told) { n.data = n.data.replace(/\\d(?=\\D*$)/, (d) => (Number(d) + 1) % 10); n.__told = 1; } }, 5)`,
