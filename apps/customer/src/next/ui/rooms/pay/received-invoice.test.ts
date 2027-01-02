@@ -52,6 +52,24 @@ it('takes an invoice from the line where people pay, as pasted lines or as the c
   expect(readInvoice(invoiceIn(code('EUR1,000'), at) ?? '').amount).toBe('');
   expect(invoiceIn(code('EUR45.5').replace('SCT', 'INST'), at)).toBeNull();
 });
+// Catches: an Australian branch read together with the account beside it, and "$" on such an invoice taken for US dollars.
+it('reads an Australian invoice, with its branch and account on one line or on two', () => {
+  const invoice = (bank: string, total = 'A$120.00') => `Pay to: Test Beach House\n${bank}\nTotal: ${total}\nReference: AU-7`;
+  for (const bank of ['BSB: 062-000\nAccount number: 1234 5678', 'BSB 062-000 Acc: 1234 5678', 'BSB: 062 000, Account No.: 1234 5678'])
+    expect(readInvoice(invoice(bank))).toMatchObject({
+      name: 'Test Beach House',
+      bank: '062-000'.replace('-', bank.includes('062 ') ? ' ' : '-'),
+      account: '1234 5678',
+    });
+  for (const total of ['A$1,250.50', 'AU$1,250.50', 'AUD 1,250.50', '1,250.50 AUD', '$1,250.50 AUD'])
+    expect(priceOf(total)).toEqual({ currency: 'AUD', minor: '125050' });
+  const there = {
+    ...home,
+    directory: [{ country: 'AU', bank: '062000', name: 'Test Beach House', currency: 'AUD', account: '12345678' }],
+  } as BankHome;
+  expect(inspect(readInvoice(invoice('BSB 062-000 Acc: 1234 5678')), there).problem).toBeNull();
+  expect(inspect(readInvoice(invoice('BSB 062-000 Acc: 1234 5678', '$120.00')), there).problem).toContain('takes AUD');
+});
 // Catches: an invoice that was copied as one line and is called unreadable, or a figure of it that runs into the next one.
 it('gives an invoice that came as one line its lines back, and leaves everything else alone', () => {
   expect(

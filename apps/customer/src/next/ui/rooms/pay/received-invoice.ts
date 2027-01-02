@@ -7,8 +7,8 @@ export const canStartInvoice = (home: BankHome | null | undefined) => Boolean(ho
 
 const labels = {
   name: /^(?:from|supplier|beneficiary|recipient|biller|creditor|landlord|pay to|payee|name|vendor|account name)(?: name)?$/i,
-  account: /^(?:account(?: (?:no\.?|number))?|iban|bank account)$/i,
-  bank: /^(?:bank(?: code)?|sort code|routing(?: number)?)$/i,
+  account: /^(?:(?:account|acct?|a\/c)(?: (?:no\.?|number))?|iban|bank account)$/i,
+  bank: /^(?:bank(?: code)?|sort code|routing(?: number)?|bsb(?: (?:no\.?|number|code))?)$/i,
   amount: /^(?:amount(?: due)?|balance due|total(?: due)?|grand total)$/i,
   due: /^(?:due(?: date| day)?|pay by)$/i,
   reference: /^(?:reference|ref\.?|invoice(?: (?:no\.?|number|#))?|payment reference)$/i,
@@ -18,11 +18,14 @@ export const keys = Object.keys(labels) as (keyof InvoiceFields)[];
 export const clean = (s: string) => s.replace(/[ -]/g, '').toUpperCase();
 export const nameOf = (s: string) => s.trim().replace(/ +/g, ' ').toUpperCase();
 
+/** An Australian branch and the account beside it, as they mostly stand there: "BSB 062-000 Acc: 1234 5678". Each gets its own line. */
+const BSB = /^(\s*)bsb(?: (?:no\.?|number|code))?\s*[:=#]?\s*(\d{3}[ -]?\d{3})(?!\d)[\s,;|/]*/gim;
+
 /** Keep unknown, ambiguous and missing fields blank. Never infer an amount from a subtotal or a date from a locale. */
 export function readInvoice(text: string): InvoiceFields {
   const result: InvoiceFields = { name: '', account: '', bank: '', amount: '', due: '', reference: '' };
   const seen = new Set<keyof InvoiceFields>();
-  for (const line of text.split(/\r?\n/)) {
+  for (const line of text.replace(BSB, '$1BSB: $2\n').split(/\r?\n/)) {
     const pair = /^\s*([^:=\t#]+?)\s*[:=\t#]\s*(.+?)\s*$/.exec(line);
     if (!pair?.[1] || !pair[2]) continue;
     const key = keys.find((k) => labels[k].test(pair[1] ?? ''));
@@ -36,7 +39,7 @@ export function readInvoice(text: string): InvoiceFields {
 
 /** The labels above as they stand in the middle of a line, the longest first: "Total due:" is one label and not two. */
 const INSIDE =
-  /(^|\s)((?:invoice|account|routing) (?:number|no\.?|#)|(?:payment )?reference|ref\.?|invoice|bank account|bank code|sort code|account name|(?:beneficiary|recipient|supplier|payee|vendor) name|pay to|beneficiary|recipient|supplier|payee|vendor|account|iban|bank|(?:amount|balance|total) due|grand total|total|amount|due (?:date|day)|due|pay by|from) ?[:=]/gi;
+  /(^|\s)((?:invoice|account|routing) (?:number|no\.?|#)|(?:payment )?reference|ref\.?|invoice|bank account|bank code|sort code|bsb|account name|(?:beneficiary|recipient|supplier|payee|vendor) name|pay to|beneficiary|recipient|supplier|payee|vendor|account|acct?|iban|bank|(?:amount|balance|total) due|grand total|total|amount|due (?:date|day)|due|pay by|from) ?[:=]/gi;
 /**
  * An invoice that was copied as one line gets its lines back. Anything else stays as it is. Its total is never read from there: "VAT amount:" and
  * "Total incl. VAT:" can't be told from the total once the lines are gone, so the page asks for it, with the original beside it.
@@ -84,12 +87,16 @@ export function checkoutIn(text: string, origin: string): string | null {
 
 export function priceOf(raw: string) {
   const match =
-    /^(?:(USD|EUR|GBP|IDR|\$|€|£|Rp)\s*)?((?:0|[1-9]\d{0,11}|[1-9]\d{0,2}(?:,\d{3}){1,3}))(?:\.(\d{1,2}))?\s*(USD|EUR|GBP|IDR)?$/i.exec(
+    /^(?:(USD|EUR|GBP|IDR|AUD|AU?\$|\$|€|£|Rp)\s*)?((?:0|[1-9]\d{0,11}|[1-9]\d{0,2}(?:,\d{3}){1,3}))(?:\.(\d{1,2}))?\s*(USD|EUR|GBP|IDR|AUD)?$/i.exec(
       raw.trim(),
     );
-  if (!match?.[2] || (match[1] && match[4])) return null;
-  const code = (match[1] ?? match[4] ?? '').toUpperCase();
-  const currency = code === '$' ? 'USD' : code === '€' ? 'EUR' : code === '£' ? 'GBP' : code === 'RP' ? 'IDR' : code;
+  // "$" alone says US dollars. With a code behind the sum, the code says which dollars.
+  const named = match?.[4]?.toUpperCase(),
+    isDollars = match?.[1] === '$' && (named === 'USD' || named === 'AUD');
+  if (!match?.[2] || (match[1] && named && !isDollars)) return null;
+  const code = named ?? (match[1] ?? '').toUpperCase();
+  const currency =
+    code === '$' ? 'USD' : code === '€' ? 'EUR' : code === '£' ? 'GBP' : code === 'RP' ? 'IDR' : /^AU?\$$/.test(code) ? 'AUD' : code;
   if (!currency || (currency === 'IDR' && match[3])) return null;
   const minor = BigInt(match[2].replaceAll(',', '') + (currency === 'IDR' ? '' : (match[3] ?? '').padEnd(2, '0'))).toString();
   return minor === '0' || minor.length > 12 ? null : { currency, minor };
