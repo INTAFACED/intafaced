@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       journeys:
-        description: 'Journey files to run, separated by spaces or commas (e.g. next-front-venue.pw.mjs). Ignored on main.'
+        description: 'Journey files to run, separated by spaces or commas (e.g. next-front-venue.pw.mjs), or the word interrupted for that day alone. Ignored on main.'
         required: false
         default: ''
         type: string
@@ -73,6 +73,7 @@ jobs:
     outputs:
       mode: ${{ steps.pick.outputs.mode }}
       target: ${{ steps.pick.outputs.target }}
+      recovery: ${{ steps.recovery.outputs.touched }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request'
@@ -113,6 +114,8 @@ jobs:
           elif [ -z "$PR" ]; then
             [[ "$JOURNEYS_TARGET" =~ ^[A-Za-z0-9._,\ -]*$ ]] || { echo "::error::the journeys input holds something other than journey file names, spaces and commas"; exit 1; }
             target=$JOURNEYS_TARGET
+            # The job "The interrupted day" runs by itself then, on the build of this run.
+            if [ "$target" = interrupted ]; then mode=none target=; fi
           elif [ "$SAME_REPO" != true ]; then mode=none; echo "::notice::a fork's pull request runs no journeys here"
           else
             gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > "$RUNNER_TEMP/pull.json"
@@ -125,6 +128,30 @@ jobs:
           fi
           echo "$mode: ${target:-nothing named}"
           { echo "mode=$mode"; echo "target=$target"; } >> "$GITHUB_OUTPUT"
+      # Whether main walks the interrupted day again. Nothing else waits for the answer, and without one it is walked.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push'
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          sparse-checkout: |
+            tooling/ci
+            tooling/scripts
+          persist-credentials: false
+      - name: Can it change the interrupted day?
+        id: recovery
+        if: github.event_name == 'push'
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" > "$RUNNER_TEMP/came.json"
+          touched=$(node tooling/ci/recovery-pick.mjs < "$RUNNER_TEMP/came.json")
+          echo "touched: $touched"
+          echo "touched=$touched" >> "$GITHUB_OUTPUT"
 
   # Beside the build, which takes longer and needs none of it.
   plan:
@@ -514,7 +541,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: real-app-journeys-short-report-day-${{ matrix.part }}
+          name: real-app-journeys-short-report-${{ env.REPORT || format('day-{0}', matrix.part) }}
           path: ${{ runner.temp }}/day
           if-no-files-found: warn
           retention-days: 7
@@ -550,6 +577,25 @@ jobs:
       matrix:
         part: [watch, after]
     env: *day-env
+    steps: *day-steps
+
+  # The same person on a day where things go wrong (tooling/walk/interrupted.mjs). It stops nothing either, and its report goes to main's alarm under a
+  # name that the page of the day doesn't read. On main only after a change that can reach it (tooling/ci/recovery-pick.mjs); by hand on any branch with
+  # `journeys: interrupted`.
+  interrupted:
+    name: The interrupted day
+    needs: [touch]
+    if: ${{ !cancelled() && ((github.event_name == 'push' && needs.touch.outputs.recovery != 'no') || (github.event_name == 'workflow_dispatch' && inputs.journeys == 'interrupted')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25 # healthy run: about 11 minutes, 8 of them the walk
+    permissions: *day-permissions
+    strategy:
+      matrix:
+        part: [interrupted]
+    env:
+      INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+      INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+      REPORT: interrupted
     steps: *day-steps
 
   journeys:
