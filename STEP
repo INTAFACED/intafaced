@@ -1,7 +1,6 @@
-globalThis.friend = kit.freshTester();
-globalThis.me = await kit.openTester({ size: 'laptop', invited: friend, shotName: (x) => `me-${x}.webp` });
-me.who = friend;
-await me.page.goto('/');
-await me.page.waitForTimeout(1500);
-await me.snap('01');
-return 'open';
+await me.page.waitForTimeout(500);
+const s = Date.now();
+await me.page.mouse.click(444, 740);
+await me.page.waitForTimeout(700);
+await me.snap('02');
+return Date.now() - s;
