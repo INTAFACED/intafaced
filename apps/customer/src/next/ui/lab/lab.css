@@ -91,11 +91,6 @@
   &.answered .lab-ideas {
     display: none;
   }
-  /* As tall as the ideas there are, never taller than the page. */
-  &.asking .lab-ideas {
-    align-self: start;
-    max-height: 100%;
-  }
   & .title h2 {
     font-size: 13px;
   }

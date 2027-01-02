@@ -24,6 +24,12 @@
   align-items: flex-start;
   gap: 24px;
 }
+/* As tall from the first frame as it is with every line read, so that the picture under it doesn't move when they come. */
+@media (min-width: 1161px) and (min-height: 751px) {
+  .money .flow .m-total.spends {
+    min-height: 133px;
+  }
+}
 /* Nothing of it can be spent now: then all they have is the one figure, and this stands beside it, smaller. */
 .money .m-total.spends .m-spend .none {
   font-size: 15px;
