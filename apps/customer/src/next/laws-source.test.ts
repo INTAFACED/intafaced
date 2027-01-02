@@ -7531,6 +7531,10 @@ ui/desk/chart/AskAlert.tsx
   =place → style.left
   =top → max·4 | min#0:y
   at # → price
+ui/desk/chart/Band.tsx
+  .hi → up
+  .lo → down
+  =mark → mark
 ui/desk/chart/Cards.tsx
   , at worst# → worst
   .id → price
@@ -7595,14 +7599,11 @@ ui/desk/chart/Cards.tsx
   …kept at least lost won at both all s if it fires , from now → result
   …or more, liquidated at at its before fees → result
 ui/desk/chart/Chart.tsx
-  .hi → up
   .left → max·4
-  .lo → down
   .volume → volume
   =away → away
   =here → here
   =left → max·4 | min#0:x
-  =mark → mark
   =picked → picked
   =proposed → price
   =quoteStatus → waits
