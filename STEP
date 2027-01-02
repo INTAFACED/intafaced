@@ -1,3 +1,3 @@
 t = globalThis.ph;
-await t.page.getByRole('button',{name:/^Pro:/}).last().click(); await t.page.waitForTimeout(3000);
-print((await see()).split(' | ').slice(-45).join(' | ')); await t.snap('pro');
+await t.page.getByRole('switch',{name:/^Pro:/}).last().click(); await t.page.waitForTimeout(3500);
+print((await t.page.evaluate(()=>[...document.querySelectorAll('button,input,[role=switch]')].filter(b=>b.getClientRects().length).map(b=>b.tagName[0]+':'+(b.getAttribute('aria-label')||b.textContent||'').trim().slice(0,40)+(b.value?'='+b.value:'')))).slice(-45).join(' | ')); await t.snap('pro');
