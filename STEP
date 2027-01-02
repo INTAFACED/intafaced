@@ -1,6 +1,8 @@
 const out={};
 const o=globalThis.old;
-await o.page.getByRole('button',{name:/Back|Close/}).last().click().catch(e=>out.e0=e.message.slice(0,100)); await o.draws(4);
-await o.page.getByText('The other way: your wallet to spending').first().click().catch(e=>out.e=e.message.slice(0,300)); await o.draws(4);
+await o.page.getByRole('textbox').filter({visible:true}).last().fill('10').catch(e=>out.e=e.message.slice(0,200)); await o.draws(3);
 let s=await o.page.locator('body').innerText(); out.a=s.slice(s.lastIndexOf('From\n'),s.lastIndexOf('From\n')+300);
+await o.page.getByRole('button',{name:/^Review/}).last().click().catch(e=>out.e2=e.message.slice(0,200)); await o.draws(8); await o.snap('p-older-tospending-review');
+s=await o.page.locator('body').innerText(); out.r=s.slice(-500);
+out.btns=(await o.page.getByRole('button').allInnerTexts()).filter(x=>/hold|confirm|back/i.test(x)).slice(-5);
 return out;
