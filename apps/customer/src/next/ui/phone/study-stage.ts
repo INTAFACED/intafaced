@@ -6,7 +6,7 @@ import { cmp, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
 import type { Dec } from '../../plug.ts';
 import type { Mark as Own } from '../columns/chart.tsx';
-import { grips, moved, spotsOf, type Drawing, type Grip, type Shape, type Spot } from '../desk/chart/drawings.ts';
+import { grips, kindOf, moved, spotsOf, type Drawing, type Grip, type Shape, type Spot } from '../desk/chart/drawings.ts';
 import { Slot } from '../desk/chart/loop.ts';
 import type { Mark } from '../desk/chart/marks.ts';
 import { pulled, pushed } from '../desk/chart/scale.ts';
@@ -198,10 +198,12 @@ export class PhoneStage extends Stage {
         const p = this.inside(x, y),
           now = moved(d, grip, from, this.hit(p.x, p.y, grip !== 'body', d.shape), (v) => Number(this.exact(v)));
         this.pencil = { grip, from, first: d, now };
-        const at = grip === 'body' ? (d.shape === 'level' ? now.at[0] : undefined) : now.at[grip];
+        const kind = kindOf(d),
+          at = grip === 'body' ? (kind === 'level' || kind === 'hray' ? now.at[0] : undefined) : now.at[grip];
         this.aimAt(
           at ? { t: d.shape === 'level' ? this.hit(p.x, p.y).t : at.t, p: at.p } : null,
-          grip === 'body' ? null : (now.at[grip ? 0 : 1] ?? null),
+          // One that is set with one press has no other end to be far from.
+          grip === 'body' || spotsOf(kind) === 1 ? null : (now.at[grip ? 0 : 1] ?? null),
         );
         this.lay('back');
       },

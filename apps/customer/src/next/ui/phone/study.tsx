@@ -11,7 +11,7 @@ import type { Mark } from '../columns/chart.tsx';
 import { cash, pct, plain, priced, tone, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
 import { alike, isOn, ownIn, pressed, setsOf, words } from '../desk/chart/chart-sets.ts';
-import { NONE, SHAPES, type Drawing, type Drawings, type Shape, type Shelf } from '../desk/chart/drawings.ts';
+import { NONE, type Drawing, type Drawings, type Shape, type Shelf } from '../desk/chart/drawings.ts';
 import { Slot } from '../desk/chart/loop.ts';
 import type { Mark as Line } from '../desk/chart/marks.ts';
 import type { Ears, Setup } from '../desk/chart/stage.ts';
@@ -202,7 +202,7 @@ export function Study({ id, m, name, step, studies, volume, own, spot, at, heigh
     stage.picked.set(null);
   }, [large, stage]);
   useLayoutEffect(() => {
-    lends(stage && large ? { stage, tool, take, one, writing, write, some: drawings.length > 0 } : null);
+    lends(stage && large ? { stage, tool, take, one, writing, write, all: drawings } : null);
   }, [stage, large, tool, one, writing, drawings, lends]);
   useLayoutEffect(() => () => lends(null), [lends]);
   useEffect(() => {
@@ -346,130 +346,6 @@ function useShelfOf(plug: Plug, market: string): Live<Drawings> & Shelf {
     all.set(name, one);
   }
   return one;
-}
-const SHORT: Partial<Record<Shape, string>> = { fib: 'Fib', profile: 'Profile', long: 'Long', short: 'Short' };
-const Glyph = ({ d }: { d: string }): JSX.Element => (
-  <svg viewBox="0 0 24 24" aria-hidden>
-    <path d={d} />
-  </svg>
-);
-/** Under the chart while somebody draws: the shapes, and for the one that is picked its colours and what can be done to it. */
-export function DrawRow({ pen, done }: { pen: Pen; done(): void }): JSX.Element {
-  const { stage, tool, take, one, writing, write, some } = pen;
-  if (writing) return <Note key={writing.id} pen={pen} d={writing} done={() => write(null)} />;
-  if (one)
-    return (
-      <div className="st-pen" role="toolbar" aria-label="Drawing">
-        <div>
-          {INKS.filter((i) => i !== 'sand').map((i) => (
-            <button
-              key={i}
-              type="button"
-              className="dot"
-              aria-label={i}
-              aria-pressed={(one.ink ?? 'pale') === i}
-              onClick={() => {
-                tick(4);
-                stage.alter(one.id, { ink: i });
-              }}
-            >
-              <i style={{ background: plotInk[i] }} />
-            </button>
-          ))}
-          {one.shape === 'text' || one.shape === 'level' ? (
-            <button type="button" onClick={() => write(one)}>
-              <Glyph d="M5 6V4h14v2M12 4v16M9 20h6" />
-              Words
-            </button>
-          ) : null}
-          <button type="button" aria-pressed={!!one.locked} onClick={() => stage.alter(one.id, { locked: !one.locked })}>
-            <Glyph d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3" />
-            {one.locked ? 'Unlock' : 'Lock'}
-          </button>
-          <button type="button" onClick={() => stage.copy(one.id)}>
-            <Glyph d="M9 9h11v11H9zM5 15H4V4h11v1" />
-            Copy
-          </button>
-          <button type="button" onClick={() => stage.drop(one.id)}>
-            <Glyph d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" />
-            Remove
-          </button>
-        </div>
-        <button type="button" onClick={() => stage.picked.set(null)}>
-          <Glyph d="M5 12.500l4.500 4.500L19 7.500" />
-          Done
-        </button>
-      </div>
-    );
-  return (
-    <div className="st-pen" role="toolbar" aria-label="Draw">
-      <div className="shapes">
-        {SHAPES.map((x) => (
-          <button
-            key={x.shape}
-            type="button"
-            aria-label={x.name}
-            aria-pressed={tool === x.shape}
-            onClick={() => {
-              tick(4);
-              take(tool === x.shape ? null : x.shape);
-            }}
-          >
-            <Glyph d={x.icon} />
-            {SHORT[x.shape] ?? x.name}
-          </button>
-        ))}
-      </div>
-      {some ? (
-        <button type="button" onClick={() => stage.undo()}>
-          <Glyph d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />
-          Undo
-        </button>
-      ) : null}
-      <button
-        type="button"
-        onClick={() => {
-          take(null);
-          done();
-        }}
-      >
-        <Glyph d="M5 12.500l4.500 4.500L19 7.500" />
-        Done
-      </button>
-    </div>
-  );
-}
-function Note({ pen: { stage }, d, done }: { pen: Pen; d: Drawing; done(): void }): JSX.Element {
-  const [text, type] = useState(d.words ?? ''),
-    end = (): void => {
-      const said = text.trim();
-      if (said && said !== d.words) stage.alter(d.id, { words: said });
-      else if (d.shape === 'text' && !d.words && !said) stage.drop(d.id);
-      done();
-    };
-  return (
-    <form
-      className="st-pen note"
-      onSubmit={(e) => {
-        e.preventDefault();
-        end();
-      }}
-    >
-      <input
-        autoFocus
-        aria-label="Words on the chart"
-        placeholder="Write a note"
-        maxLength={80}
-        enterKeyHint="done"
-        value={text}
-        onChange={(e) => type(e.target.value)}
-      />
-      <button type="submit">
-        <Glyph d="M5 12.500l4.500 4.500L19 7.500" />
-        Done
-      </button>
-    </form>
-  );
 }
 /** The same list for the same indicators, so that a price that ticks works nothing out again. */
 function useUsed(raw: Choice['studies']): readonly Used[] {

@@ -275,6 +275,63 @@
     border-radius: var(--r);
   }
 }
+/* ---- all that is drawn here, over the row of the tools */
+.ph .spans:has(> .st-drawn) {
+  position: relative;
+}
+.ph .st-menu.st-drawn {
+  top: auto;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 46vh;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  & .st-all {
+    margin-bottom: 4px;
+  }
+  & .row {
+    display: flex;
+    align-items: center;
+  }
+  & .row button {
+    flex: none;
+    width: 44px;
+    display: grid;
+    place-items: center;
+    background: none;
+    box-shadow: none;
+  }
+  & .row button:first-child {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    gap: 10px;
+    padding: 0 4px;
+  }
+  & .row b {
+    flex: 1;
+    min-width: 0;
+    text-align: start;
+  }
+  & .row small {
+    flex: none;
+    font-size: 11px;
+  }
+  & .hides button:first-child {
+    opacity: 0.5;
+  }
+  & svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
 .ph .study > .loupe {
   z-index: 3;
   animation: none;

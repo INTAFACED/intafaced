@@ -23,10 +23,12 @@ export default {
   note: 'A newer tool is kept as one of the first eleven shapes, with its own name beside it (`as`).',
   reads: ['selection'],
   changes: ['setup'],
-  on: { desktop: 'apps/customer/src/next/ui/desk/chart/Draw.tsx', phone: 'apps/customer/src/next/ui/phone/study.tsx' },
+  on: { desktop: 'apps/customer/src/next/ui/desk/chart/Draw.tsx', phone: 'apps/customer/src/next/ui/phone/study-draw.tsx' },
   code: [
     'apps/customer/src/next/ui/desk/chart/Draw.tsx',
     'apps/customer/src/next/ui/desk/chart/Drawn.tsx',
+    'apps/customer/src/next/ui/phone/study-draw.tsx',
+    'apps/customer/src/next/ui/desk/chart/drawn-words.ts',
     'apps/customer/src/next/ui/desk/chart/drawings.ts',
     'apps/customer/src/next/ui/desk/chart/tools.ts',
     'apps/customer/src/next/ui/desk/chart/shapes.ts',

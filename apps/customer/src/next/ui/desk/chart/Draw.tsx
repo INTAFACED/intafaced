@@ -4,7 +4,8 @@ import { keys, MOD_WORDS } from '../../../base/keys';
 import { Icon, useStored } from '../core';
 import { drawAsked } from './draw-asked';
 import { Drop, drawingKey, Glyph, useSlot } from './Chart';
-import { DrawnList, forAll, GLYPHS } from './Drawn';
+import { DrawnList } from './Drawn';
+import { forAll, GLYPHS } from './drawn-words';
 import { SHAPES, toolOf, type Drawing, type Shape, type Tool } from './drawings';
 import type { Stage } from './stage';
 
