@@ -2565,6 +2565,7 @@ live/money/statements.ts
   =counted → value
   =end → add#0:idle | add#1:end | add#0:end ×2 | add#1:goes | add#1:left
   =everything → value.everything | value
+  =gaps → value
   =idle → end
   =last → one
   =left → sub#1:end
@@ -2788,6 +2789,7 @@ live/money/together.ts
   =theirs → value
   =total → total
   =unread → value
+  =unreadOf → value
   =value → value
   =withAll → value
   =withTotal → value
@@ -16670,12 +16672,12 @@ live/money/settled.ts → 4 | 1
 live/money/spared.ts → 1 | 5
 live/money/spent.ts → 1 | 3
 live/money/stands.ts → 12 | 2
-live/money/statements.ts → 22 | 10
+live/money/statements.ts → 23 | 10
 live/money/tax-file.ts → 1 | 7
 live/money/tax-report.feature.ts → 0 | 1
 live/money/then.ts → 135 | 44
 live/money/together-sums.ts → 46 | 16
-live/money/together.ts → 24 | 8
+live/money/together.ts → 26 | 8
 live/money/told.ts → 4 | 0
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 9
