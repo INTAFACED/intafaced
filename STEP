@@ -1,0 +1,5 @@
+print(new Date().toISOString());
+print(await t.long('BTC', 3000, {stop: 59000, target: 63000}));
+print(await t.short('SOL', 1500, {stop: false}));
+await t.go('/home'); await page.waitForTimeout(4000); print('HOME after', (await kit.squash(page.locator('body'))).slice(0,2200)); await t.snap('d0-home-after');
+await page.goto('https://app.local-test.invalid/trade/futures'); await page.waitForTimeout(5000); print('DESK', (await kit.squash(page.locator('body'))).slice(0,2500)); await t.snap('d0-desk-after');
