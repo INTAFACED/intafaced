@@ -7,6 +7,11 @@ export default {
   'button: limit': 'Límite',
   'button: market': 'Mercado',
   'button: stop entry': 'Entrada stop',
+  // ---- what stops somebody who has your phone
+  'Your passkey blocks it': 'Tu llave de acceso lo bloquea',
+  'Your authenticator blocks it': 'Tu autenticador lo bloquea',
+  'An email code blocks it': 'Un código por correo lo bloquea',
+  'The freeze blocks it': 'El bloqueo lo impide',
   // ---- walking away
   'Walk away': 'Irme',
   'walk away': 'irme',
@@ -72,6 +77,10 @@ export default {
   '1 move twice as far as usual': '1 se mueve el doble de lo habitual',
   'what is liquidation': 'qué es la liquidación',
   'what did i pay in fees': 'cuánto pagué en comisiones',
+  'how far to liquidation': 'cuánto falta para la liquidación',
+  'close half of {typedAs}': 'cerrar la mitad de {typedAs}',
+  'sell half of my {typedAs}': 'vender la mitad de mi {typedAs}',
+  'send 20 to {typedAs}': 'enviar 20 a {typedAs}',
   'how does a stop loss work': 'cómo funciona un stop loss',
   'what does a trade cost': 'cuánto cuesta una operación',
   'how do I take money out': 'cómo saco dinero',

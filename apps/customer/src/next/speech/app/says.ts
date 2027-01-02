@@ -82,6 +82,8 @@ interface Pattern {
   readonly clocks: ReadonlySet<string>;
   /** The gaps behind "el" that are a day: "on 3 Jan" is "el 3 ene", and "on Base" isn't. */
   readonly days: ReadonlySet<string>;
+  /** The gaps that count stop losses: "2 stop losses", and no name. Elsewhere the same gap holds what stops somebody, as in "Your passkey blocks it". */
+  readonly counts: ReadonlySet<string>;
   /** It is several labels with " · " between them. In any other one a gap holds no such mark, or it would reach into the label beside it. */
   readonly labels: boolean;
   /** The gaps that stand for sentences of their own: "Then our fee: {words}". In any other one a gap ends where its sentence ends. */
@@ -177,6 +179,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
         clocks: new Set([...says.matchAll(/\b(?:a|desde|hasta) las? \{(\w+)\}/g)].map(([, name]) => name!)),
         days: new Set([...says.matchAll(/\bel \{((?:\w*[dD]ay\w*|date\w*|when|until|billTime)\d*)\}/g)].map(([, name]) => name!)),
         whole: new Set(gaps.filter((_, i) => /(?:^|[:.?!] )$/.test(written[i]!) && /^(?: \p{Lu}|$)/u.test(written[i + 1]!))),
+        counts: new Set([...english.matchAll(/\{(stops\d*)\} stop loss/g)].map(([, name]) => name!)),
         labels: english.includes(' · '),
         quoted: new Set([...english.matchAll(/“\{(\w+)\}”/g)].map(([, name]) => name!)),
         weight: written.join('').length,
@@ -216,7 +219,13 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
         !speaks(text, false)
         ? text
         : null;
-    if ((name === 'booked' || name === 'stops') && !/[\d•]/.test(text)) return null;
+    if (name === 'booked' && !/[\d•]/.test(text)) return null;
+    // A line that Search offers holds a name as somebody types it: "close half of btc", "send 20 to mara".
+    if (name === 'typedAs')
+      return /^\S+(?: \S+){0,2}$/.test(text) &&
+        !/^(?:my|your|the|it|them|all|every\w*|each|half|this|that|these|those|several)\b/.test(text)
+        ? text
+        : null;
     // What ends a trade, by its name: "Oil stop loss" is none, and "Your US Oil stop loss is gone" is about US Oil.
     if (/^(?:guard|stopNoun|stopCap)$/.test(name) && !IS_EXIT.test(text)) return null;
     // "That is $5 in BTC, $2 in savings and $1 in ETH": each of them by itself.
@@ -256,7 +265,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     // "stop loss" in the middle of a line is the "Stop loss" of a label.
     if (same && text.length > 1) return (first === first.toLowerCase() ? same[0]!.toLowerCase() : same[0]!.toUpperCase()) + same.slice(1);
     const near = [...new Set(text.match(/[\p{L}’']+/gu))].flatMap((word) => byWord.get(word) ?? []);
-    for (const { test, gaps, says, weight, clocks, days, labels, whole: free, quoted } of [...near, ...bare]
+    for (const { test, gaps, says, weight, clocks, days, counts, labels, whole: free, quoted } of [...near, ...bare]
       .sort((a, b) => b.weight - a.weight)
       .flatMap((one) => one.tests.map((test) => ({ ...one, test })))) {
       const [, ...by] = test.exec(text) ?? [];
@@ -265,12 +274,14 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
       if (
         weight < SENTENCE &&
         !gaps.includes('line') &&
+        !gaps.includes('typedAs') &&
         !by.some((it) => !LETTERS.test(it) || /\d/.test(it) || names.has(it) || !speaks(it, false))
       )
         continue;
       const filled = new Map<string, string>();
       if (
         !gaps.every((name, i) => {
+          if (counts.has(name) && !/[\d•]/.test(by[i]!)) return false;
           // What stands in quotation marks is somebody's own name for a thing, or one of ours.
           if (!(free.has(name) && /[.?!]$/.test(by[i]!)) && !quoted.has(name) && name !== 'words' && REACHES.test(by[i]!)) return false;
           const it =

@@ -108,6 +108,20 @@ it('two names side by side are cut where the second one begins', () => {
     ['Stop loss 46,277. It closes the trade by itself there.', 'Stop loss 46,277. Ahí la operación se cierra sola.'],
     ['Your wallet can’t be read right now', 'Ahora no se puede leer tu billetera'],
     ['Strategy', 'Strategy'],
+    ['2 stop losses', '2 stop losses'],
+  ])
+    expect(withMarkets(en!)).toBe(es);
+});
+// Catches: a rule for the number of stops that also met what stops a thief, and a line of Search that stays English once a trade is open.
+it('what stops somebody else, and what Search offers with a trade open, have their Spanish', () => {
+  for (const [en, es] of [
+    ['Your passkey blocks it', 'Tu llave de acceso lo bloquea'],
+    ['Your authenticator blocks the rest', 'Tu autenticador bloquea el resto'],
+    ['how far to liquidation', 'cuánto falta para la liquidación'],
+    ['what did i pay in fees', 'cuánto pagué en comisiones'],
+    ['close half of btc', 'cerrar la mitad de btc'],
+    ['sell half of my bitcoin', 'vender la mitad de mi bitcoin'],
+    ['send 20 to mara', 'enviar 20 a mara'],
   ])
     expect(withMarkets(en!)).toBe(es);
 });
