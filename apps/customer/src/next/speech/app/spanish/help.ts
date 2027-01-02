@@ -871,6 +871,9 @@ export default {
   'Disconnected before it went out?': '¿Se desconectó antes de que saliera?',
   'Then nothing was paid. Connect the wallet again and make a new payment.':
     'Entonces no se pagó nada. Conecta la billetera otra vez y haz un pago nuevo.',
+  'The one that wasn’t sent still counts in your limit.': 'El que no se envió sigue contando en tu límite.',
+  'Leave it in Pay to free its amount sooner. Otherwise it is free shortly after its time is over.':
+    'Déjalo en Pagar para liberar antes su importe. Si no, queda libre poco después de que se acabe su plazo.',
   'Money that comes back': 'El dinero que vuelve',
   'goes to the wallet that paid.': 'va a la billetera que pagó.',
 } satisfies Readonly<Record<string, string>>;

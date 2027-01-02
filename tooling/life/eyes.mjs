@@ -1,7 +1,7 @@
 // What the app tells the person, beside what whoever keeps the money says. It reads the page as a person does: by its words.
 import { unexplained, unpromised } from './adds.mjs';
 import { cents, said, until, wait } from './world.mjs';
-import { amount, keptBack, tradingSays } from './says.mjs';
+import { amount, keptBack, spendingSays, tradingSays } from './says.mjs';
 import { text } from './steps.mjs';
 
 export { keptBack };
@@ -26,7 +26,7 @@ export async function moneySays(p) {
     trading: tradingSays(body),
     wallet: dollars,
     coins: wallet === null ? null : wallet - dollars,
-    spending: amount(body, 'Spending(?: Money you pay with(?: Can leave now)?)?'),
+    spending: spendingSays(body),
     kept: keptBack(body),
     canSpend: amount(body, 'You can spend'),
     // The month that runs, under "Month by month", ends on what they have now.

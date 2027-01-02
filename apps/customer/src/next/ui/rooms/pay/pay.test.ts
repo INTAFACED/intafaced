@@ -76,6 +76,12 @@ describe('what a frozen account says', () => {
       'Nothing was sent, and it won’t go out on its own. Once your account is unfrozen, you can pay it, or leave it.',
     );
     expect(meansOf(pays({ state: 'never left', final: true, may: [] }))).toBe('Nothing was sent, and it can no longer go out.');
+    // Catches: "leave it" about one that is over, and nothing about when it ends by itself for somebody who can't open that wallet any more.
+    const gone = { heldFor: 'wallet' as const, setAside: true as const, ends: new Date().setHours(23, 59, 0, 0) };
+    expect(meansOf(pays({ ...gone, may: ['stop'] }))).toBe(
+      'Nothing was sent, and this one never goes out. Its amount counts in your limit until you leave it, or until shortly after 23:59. Leave it, then make a new payment.',
+    );
+    expect(meansOf(pays({ ...gone, state: 'never left', final: true, may: [] }))).toBe('Nothing was sent, and it can no longer go out.');
     // What was kept for it: they read that it becomes theirs again, and while they leave it nobody says that it can still be paid.
     expect(meansOf(pays({ setAside: true }))).toContain('or leave it. If you leave it, the $5 is yours to spend again.');
     expect(meansOf(pays({ state: 'stopping', settles: 2, may: [] }))).toBe(

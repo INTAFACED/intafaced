@@ -747,6 +747,11 @@ test('a close shows what the trade made after fees, and never its size in that p
   expect(box.textContent).toContain('Entry60.327');
   expect(box.textContent).toContain('Time held15 min');
   for (const says of ['Net PnL', 'Value$59.76', 'Closing fee$0.0598', 'Close PnL after fee−$0.02']) expect(box.textContent).toContain(says);
+  // With its costs told the figure is explained right under it, and no other sum of a part stands beside it.
+  const [ended] = (trades.read() as { value: readonly Trade[] }).value;
+  act(() => trades.set([{ ...ended!, costs: { fees: '-0.191376', funding: '0' } }]));
+  expect(box.textContent).toContain('Price move+$0.04Fees−$0.19Entry60.327');
+  for (const gone of ['Closing fee', 'Close PnL after fee']) expect(box.textContent).not.toContain(gone);
 });
 
 // Catches: the receipt of a trade that lost saying nothing about living it again, on the laptop and on the phone, while Activity offers it (seen on the

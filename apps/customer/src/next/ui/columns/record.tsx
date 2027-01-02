@@ -18,7 +18,7 @@ import { cash, many, priced, tone } from './figure.ts';
 import { arrived } from './cents.ts';
 import { booked } from './cents-of.ts';
 import { timeWords } from './locale.ts';
-import { closed, countsWords, worthOf, type Made } from './made.ts';
+import { closed, countsWords, endedBy, whyOf, worthOf, type Made } from './made.ts';
 import { baseOf } from './trail.ts';
 
 type As = ComponentType<{ name: ReactNode; children: ReactNode }>;
@@ -81,9 +81,9 @@ export function OrderRows({
     m = useMarket(market),
     b = baseOf(plug, market),
     r = made.record,
-    // Match the closing fill, never an adjacent trade in the same market.
-    history = useKnown(closes && r?.did === 'closed' && got ? everyTrade(plug) : undefined),
-    trade = history?.find((t) => t.market === market && t.closingFillId && r?.fills.includes(t.closingFillId)),
+    trade = endedBy(r, market, useKnown(closes && r?.did === 'closed' && got ? everyTrade(plug) : undefined)),
+    /** Under the figure of the whole trade, what it is made of. Its last fee alone and what its last part made would be two more sums beside it. */ why =
+      made.whole ? whyOf(trade) : [],
     size = r?.size ?? got?.size ?? '0',
     price = r?.price ?? got?.price ?? null,
     some = cmp(size, '0') > 0,
@@ -95,6 +95,11 @@ export function OrderRows({
     reading = <span className="old">Checking…</span>;
   return (
     <>
+      {why.map((x) => (
+        <One key={x.name} name={x.name}>
+          <span className={tone(x.value)}>{x.says}</span>
+        </One>
+      ))}
       {trade ? <One name="Entry">{priced(m, trade.entry)}</One> : null}
       {r?.asked ? <One name="Requested">{askedWords(r.asked, b, m)}</One> : made.reads ? <One name="Requested">{reading}</One> : null}
       {r?.cutTo ? <One name="Cut by the exchange">{`to ${quantity(r.cutTo)} ${b}, as no more was open`}</One> : null}
@@ -127,7 +132,7 @@ export function OrderRows({
       {worth && r && owned(r) ? (
         <One name={r.fee.asset === r.arrives?.asset && market.endsWith('-USDC') ? 'You paid' : 'Value'}>{cash(worth)}</One>
       ) : null}
-      {r?.did ? (
+      {why.length ? null : r?.did ? (
         <One name={r.did === 'closed' ? 'Closing fee' : 'Fee'}>
           {r.fee.asset === 'USDC' ? booked(r.fee.amount) : `${quantity(r.fee.amount)} ${r.fee.asset}`}
         </One>
@@ -138,7 +143,7 @@ export function OrderRows({
         <One name={r.fee.asset === r.arrives.asset ? 'You got, after the fee' : 'You got'}>{arrived(r.arrives)}</One>
       ) : null}
       {trade ? <One name="Time held">{long(trade.closedAt - trade.openedAt)}</One> : null}
-      {made.alone ? <One name="Close PnL after fee">{cash(made.alone, true)}</One> : null}
+      {made.alone && !why.length ? <One name="Close PnL after fee">{cash(made.alone, true)}</One> : null}
       {closes && !made.amount ? <One name="Realized PnL">{reading}</One> : null}
     </>
   );

@@ -521,6 +521,21 @@ it('offers the higher limit, and says from when it counts', () => {
   expect(said('Raise to $5,000 a day')).toBe('Subir a $5,000 al día');
   expect(
     said(
+      'Your limit lets $400.00 go now. $600.00 of your limit is held for a payment that wasn’t sent. Leave that payment in Pay to free it sooner, or wait until shortly after 14:05.',
+    ),
+  ).toBe(
+    'Tu límite deja salir $400.00 ahora. $600.00 de tu límite están reservados para un pago que no se envió. Deja ese pago en Pagar para liberarlo antes, o espera hasta las 14:05 y un poco más.',
+  );
+  const counts = (when: string) =>
+    said(
+      `Nothing was sent, and this one never goes out. Its amount counts in your limit until you leave it, or until shortly after ${when}. Leave it, then make a new payment.`,
+    );
+  expect([counts('14:05'), counts('Sun 3 Jan')].map((words) => /o (hasta .+?)\. Déjalo/.exec(words)?.[1])).toEqual([
+    'hasta las 14:05 y un poco más',
+    'hasta el dom 3 ene y un poco más',
+  ]);
+  expect(
+    said(
       'If you ask now, it counts from tomorrow at 14:05. We tell you at once on every device and address you switched on, and one press stops it.',
     ),
   ).toBe(

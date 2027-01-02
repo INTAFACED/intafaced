@@ -8,8 +8,9 @@ import { cmp, sub } from '../../base/dec.ts';
 import { dollars } from '../../base/dollars.ts';
 import { atExitFromEntry } from '../../base/exits.ts';
 import { NOT_YET } from '../../base/known.ts';
-import type { Draft, Market, Outcome, Plug, Reviewed } from '../../plug.ts';
-import { closed as closes } from '../columns/made.ts';
+import type { Draft, Market, Outcome, Plug, Reviewed, Trade } from '../../plug.ts';
+import { everyTrade } from '../columns/kit.tsx';
+import { closed as closes, endedBy, whyOf } from '../columns/made.ts';
 import { base, cash, makes, price, units, useFeed, val } from '../desk/core.tsx';
 import { toldOf } from '../desk/told.ts';
 import { bareAfter, useJudged, type Judged } from './judged.ts';
@@ -91,7 +92,7 @@ function bareLine({ pos, fresh, status, asked, missing, reads, covers, over, end
     ? noStop(market, asked, [said(did)], `${b} stop loss stands at ${price(status.trigger)}, not at ${price(asked)}`)
     : null;
 }
-function tradeLine(j: Done, sent: Sent, markets: readonly Market[] | undefined): Line {
+function tradeLine(j: Done, sent: Sent, markets: readonly Market[] | undefined, trades: readonly Trade[] | undefined): Line {
   const { d, out, pos, ownStop, asked, made, filled, requested, partial, rest, reads, nothing, became, waitingStop } = j,
     { early, looks, orders, title, cancelled } = j,
     { sealed } = sent;
@@ -145,7 +146,10 @@ function tradeLine(j: Done, sent: Sent, markets: readonly Market[] | undefined):
   const opens = (d.do === 'open' && sealed.preview.effect !== 'closes' && became !== 'smaller' && became !== 'closed') || d.do === 'flip',
     brought =
       made.record && closes(made.record) && made.amount !== null
-        ? [said(`${made.whole ? 'Net PnL' : 'Realized PnL'} ${cash(made.amount, true)}`, toneOf(made.amount))]
+        ? [
+            said(`${made.whole ? 'Net PnL' : 'Realized PnL'} ${cash(made.amount, true)}`, toneOf(made.amount)),
+            ...(made.whole ? whyOf(endedBy(made.record, d.market, trades)).map((x) => said(`${x.name} ${x.says}`)) : []),
+          ]
         : [],
     left = d.do === 'close' && out.left ? [said(`${units(out.left.size)} ${out.left.side} left`)] : [],
     coin = markets?.find((m) => m.id === d.market)?.kind === 'spot',
@@ -244,6 +248,7 @@ export function useLine(p: Plug, one: Sent): Line {
   const j = useJudged(p, one),
     told = val(useFeed(toldOf(p))),
     markets = val(useFeed(p.markets ?? NOT_YET)),
+    trades = val(useFeed((one.sealed.draft.do === 'close' ? everyTrade(p) : undefined) ?? NOT_YET)),
     { out, sealed } = one;
   if (one.waits) return { is: 'reads', rank: FINE, head: `${orderName(sealed, markets)}: sent, waiting for the exchange…`, facts: [] };
   if (j.is === 'no') return notDone(out, sealed, markets, told);
@@ -252,7 +257,7 @@ export function useLine(p: Plug, one: Sent): Line {
     return { is: 'good', rank: FINE, head: `Spread order received: ${orderName(sealed, markets)} over ${d.spread.minutes} min`, facts: [] };
   const bare = one.brought && bareAfter(j, one.brought);
   if (bare) return noStop(bare.mine.market, bare.stop, [said(sentence(bare.words))], `${base(bare.mine.market)} has no stop loss`);
-  const line = d.do === 'open' || d.do === 'close' || d.do === 'flip' ? tradeLine(j, one, markets) : changeLine(j, one, markets);
+  const line = d.do === 'open' || d.do === 'close' || d.do === 'flip' ? tradeLine(j, one, markets, trades) : changeLine(j, one, markets);
   // What didn't go through stands before what did, and a missing stop before both.
   const open = (j.out.parts ?? []).flatMap((r) => (r.state === 'done' ? [] : [{ r, end: j.endOf(r) }])),
     wrong = open.filter(({ end }) => !(end?.reached && end.whole));
