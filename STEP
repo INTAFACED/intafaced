@@ -1,6 +1,0 @@
-page.setDefaultTimeout(15000); const n = kit.phone().length;
-await page.goto('/trade/futures'); await page.waitForTimeout(4000);
-print(JSON.stringify(await t.close('ETH', { half: true })).slice(0, 300));
-await kit.depth('ETH', 50); await kit.price('ETH', 2890);
-for (let i = 0; i < 36; i++) await page.waitForTimeout(5000);
-print(JSON.stringify(kit.phone().slice(n).map((x) => [x.kind, x.title])));
