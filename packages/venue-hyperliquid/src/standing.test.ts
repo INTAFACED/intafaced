@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { WaitingOrders } from './waiting-orders.js';
 import { BOX_WEIGHT_BUDGET, type VenueLane } from './budget.js';
 import { isObj } from './account-feed.js';
 import type { FetchLike, Json } from './core.js';
@@ -443,6 +444,27 @@ describe('the orders that wait, asked for one by one', () => {
     await s.look(STATE);
     s.caller.lane = lane;
     expect(await s.look(ORDERS)).toEqual([asked]);
+  });
+
+  // Catches: somebody with three orders whose list is never whole, because each time there is room for two of them and for the third there isn't.
+  it('are asked for together or not at all', async () => {
+    const lists = new WaitingOrders();
+    lists.whole({ key: 'list', user: ME, askedMs: 0 }, JSON.stringify([waits(1), waits(2)]));
+    lists.sent(ME, { type: 'order', orders: [{ c: '0x3' }] }, 0);
+    const [wanted, asked]: [unknown[], unknown[]] = [[], []];
+    const again = (hasRoom: boolean) =>
+      lists.again('list', {
+        room: async (orders) => {
+          wanted.push(orders);
+          if (!hasRoom) throw new Error('the minute is full');
+        },
+        ask: async (oid) => (asked.push(oid), statusOf({ orders: [waits(1), waits(2), waits(3)], gone: [] }, oid)),
+        isHere: () => true,
+        now: () => 0,
+      });
+    await expect(again(false)).rejects.toThrow('the minute is full');
+    expect({ wanted, asked }).toEqual({ wanted: [[1, 2, '0x3']], asked: [] });
+    expect(JSON.parse((await again(true)) ?? 'null')).toEqual([waits(3), waits(1), waits(2)]);
   });
 
   // Catches: a list for an order that is a page's look at each order, because both asked at the same moment.

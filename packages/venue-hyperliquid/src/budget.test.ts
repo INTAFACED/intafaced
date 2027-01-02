@@ -174,6 +174,19 @@ describe('the box venue weight budget', () => {
     expect(await jobs()).toBe(160);
   });
 
+  // Catches: a slow exchange that counts a question ten seconds after it was asked, so that its next minute goes over and it turns away a close.
+  it('counts a question for a minute from its answer', async () => {
+    const { b, tick } = setup({ perAccount: 80, background: 20 });
+    const slow = await b.admit('person', '0xa', { weight: 20 });
+    await b.admit('person', '0xb', { weight: 2 });
+    tick(10_000);
+    if (slow.ok) b.settle(slow.entry, 20);
+    tick(55_000);
+    expect(b.used()).toBe(20);
+    tick(10_000);
+    expect(b.used()).toBe(0);
+  });
+
   // Catches: a place that is kept for a page that was closed, so that room lies idle.
   it('keeps no place for one that no longer asks', async () => {
     const { b, tick } = setup({ limit: 100, background: 10, backgroundFloor: 0, perAccount: 100, waitMs: 0 });

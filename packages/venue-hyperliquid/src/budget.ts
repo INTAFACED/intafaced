@@ -74,8 +74,8 @@ type Learned = keyof typeof LEARNED;
 /** How soon a list that waits for others looks again. */
 const LIST_GAP_MS = 50;
 
-interface Spent {
-  readonly atMs: number;
+export interface Spent {
+  atMs: number;
   weight: number;
   readonly user: string | null;
   readonly lane: VenueLane;
@@ -308,8 +308,13 @@ export class WeightBudget {
     return limit - keptFor('background', backgroundFloor) - orders - keptFor('watch', watch);
   }
 
+  /** It is answered. The exchange counted it somewhere between the question and now, so its minute ends no sooner than a minute from now. */
   settle(entry: Spent, weight: number): void {
     if (weight > entry.weight) entry.weight = weight;
+    const at = this.spent.indexOf(entry);
+    if (at >= 0) this.spent.splice(at, 1);
+    entry.atMs = this.clock().getTime();
+    this.spent.push(entry);
   }
 
   private queued(place: Place, weight: number, refusal: BudgetRefusal | null): void {

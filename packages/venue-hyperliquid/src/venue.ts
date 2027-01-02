@@ -59,6 +59,7 @@ import {
   type Traded,
   numberOfOrder,
 } from './core.js';
+import { isObj } from './account-feed.js';
 import { assertSigningAgrees, SigningCrossCheckError } from './cross-check.js';
 import type { MsgpackValue } from './msgpack.js';
 import { FAST_WITHDRAWAL_GAS } from './fast-withdrawal.js';
@@ -1353,7 +1354,9 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
     if (counted === 'maybe_sent') return { definite: false, reason: 'already_submitted' };
     const before = this.standsNow(this.user(prepared.account));
     this.goesOut(before.user, built.action);
+    const approval = this.approvalOf(prepared);
     const outcome = await this.sendAndRead(prepared, { body, accounts, type: String(built.action.type) });
+    if (outcome.definite && outcome.accepted) approval();
     try {
       const press = this.quietPress(prepared, outcome);
       if (press !== null) this.afterQuietPress(before, press);
@@ -1363,6 +1366,24 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
     }
     await this.giveBackRefused(prepared.intent, counted, outcome);
     return outcome;
+  }
+
+  /** What an accepted permission leaves, so that nobody who has just arrived waits for two lists to hear what they signed a second ago. */
+  private approvalOf({ intent, account }: PreparedVenueAction): () => void {
+    const user = account.owner.toLowerCase();
+    if (intent.kind === 'approve_builder_fee') {
+      const tenths = bpsToTenths(intent.maxFeeBps);
+      const fee = this.beforeApproval({ type: 'maxBuilderFee', user, builder: intent.builder.toLowerCase() });
+      return () => void (tenths !== null && fee.is(tenths));
+    }
+    if (intent.kind !== 'approve_agent' || intent.validUntil === null) return () => {};
+    const agents = this.beforeApproval({ type: 'extraAgents', user });
+    const { said } = agents;
+    if (!Array.isArray(said)) return () => {};
+    const nameOf = (row: Json) => (isObj(row) && typeof row.name === 'string' ? row.name.replace(EXPIRY_IN_NAME, '') : null);
+    const added = { address: intent.agentAddress.toLowerCase(), name: intent.agentName, validUntil: intent.validUntil.getTime() };
+    // A name is held by one key: the newer one takes it.
+    return () => agents.is([...said.filter((row) => nameOf(row) !== intent.agentName), added]);
   }
 
   /** What this one changed, if it traded nothing and the exchange said so. Null: what the account has must be read again. */
