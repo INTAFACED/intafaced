@@ -1,0 +1,36 @@
+const p = await open('phone'), pg = p.page;
+// The beta's page says that somebody takes feedback; this machine's page is told the same.
+await pg.addInitScript(() => {
+  const say = () => document.documentElement && document.documentElement.dataset.feedback === undefined && (document.documentElement.dataset.feedback = '');
+  say();
+  new MutationObserver(say).observe(document, { childList: true });
+});
+pg.setDefaultNavigationTimeout(20000);
+await pg.reload();
+const look = async (name) => {
+  for (const width of [390, 360]) {
+    await pg.setViewportSize({ width, height: 844 });
+    await pg.waitForTimeout(900);
+    print(name, width, JSON.stringify(await pg.evaluate(() => [...document.querySelectorAll('.ph .sh')].map((sh) => {
+      const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); };
+      const f = sh.querySelector('.sh-head .feedback'); if (!f) return 'no button';
+      const a = box(f), thumb = [a[0] - 5, a[1] - 8, a[2] + 5, a[3] + 8], x = box(sh.querySelector('.sh-x'));
+      const hit = (q, w) => q[0] < w[2] && w[0] < q[2] && q[1] < w[3] && w[1] < q[3];
+      const words = [...sh.querySelectorAll('.c-head :is(b, small), header :is(h2, p, b), .sh-slim.on :is(b, span, small)')]
+        .filter((e) => e.textContent && e.getClientRects().length)
+        .map((e) => { const g = document.createRange(); g.selectNodeContents(e); const r = box(g), o = box(e), q = [r[0], r[1], Math.min(r[2], o[2]), r[3]];
+          return `${e.textContent} ${q} ${hit(q, a) ? 'UNDER THE BUTTON' : hit(q, thumb) ? 'in its thumb area' : 'free'}${hit(q, x) ? ' UNDER THE CROSS' : ''}${e.scrollWidth > e.clientWidth + 1 && e.clientWidth ? ' CUT' : ''}`; });
+      return { page: sh.dataset.page, feedback: a, cross: x, beside: hit(a, x) ? 'BUTTON ON CROSS' : 'apart', words };
+    }))));
+    await p.snap(`${name}-${width}`);
+  }
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await pg.waitForTimeout(500);
+};
+await p.long('BTC', 500);
+await kit.price('BTC', 123456.7);
+await pg.goto(new URL('/coin/BTC', pg.url()).href);
+await pg.waitForTimeout(1500);
+await pg.getByRole('button', { name: /Trade history/ }).last().tap();
+await pg.waitForTimeout(1500);
+await look('deal');
