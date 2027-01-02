@@ -1,11 +1,8 @@
 const text = async (x, n = 1500) => (await x.locator('body').innerText()).replace(/\n+/g, ' · ').slice(150, n);
-await S.a?.context().close().catch(() => {});
-S.mk = async (name) => kit.openTester({ shotName: (x) => `${name}-${x}.webp` });
-S.ta = await S.mk('stranger'); S.a = S.ta.page; S.calls = [];
-S.a.on('request', (r) => { if (r.method() === 'POST') S.calls.push([r.url().slice(0, 160), r.postData()?.slice(0, 700), JSON.stringify(Object.fromEntries(Object.entries(r.headers()).filter(([k]) => !/sec-|user-agent/.test(k)))).slice(0, 400)]); });
-await S.a.route(/\/send(\?|$)/, (r) => r.abort());
-await S.a.goto('https://' + S.pay); await kit.wait(1500);
-await S.a.getByRole('button', { name: /new wallet with/ }).click({ timeout: 8000 }); await kit.wait(3000);
-await S.ta.snap('05-opened');
-print(await text(S.a)); print((await S.a.getByRole('button').evaluateAll(b => b.map(x => (x.getAttribute('aria-label') || x.textContent).slice(0,40)).join(' | '))));
-for (const c of S.calls) print(JSON.stringify(c).slice(0, 1300));
+await S.a.bringToFront(); S.calls.length = 0;
+const names = async () => (await S.a.getByRole('button').evaluateAll(b => b.map(x => (x.getAttribute('aria-label') || x.textContent).slice(0,40)).join(' | ')));
+await S.ta.snap('06-funded'); print(await names());
+const go = S.a.getByRole('button', { name: /Approve|Hold|Pay \$40/ }).first(); const bx = await go.boundingBox();
+await S.a.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await S.a.mouse.down(); await kit.wait(2500); await S.a.mouse.up(); await kit.wait(4000);
+await S.ta.snap('07-approved'); print(await text(S.a)); print(await names());
+for (const c of S.calls) print(JSON.stringify(c).slice(0, 1200));
