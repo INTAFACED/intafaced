@@ -1,3 +1,4 @@
+globalThis.P = page;
 print('NOW', await now());
 await P.goto('https://app.local-test.invalid/my/limits');
 await P.waitForTimeout(7000);
