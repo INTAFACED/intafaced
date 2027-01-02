@@ -15,6 +15,7 @@ import { Head } from '../columns/pieces.tsx';
 import { Times } from '../columns/times.tsx';
 import { CoinSlim } from './coin.tsx';
 import { Top } from './forms.tsx';
+import { Lead } from './room-lead.tsx';
 import { Over } from '../over/index.tsx';
 import { TillHead } from '../rooms/till/head.tsx';
 
@@ -222,7 +223,7 @@ const marks = /marks\.textContent = `([^`]+)`/.exec(
 )![1]!;
 // Catches: 27 pixels for a thumb on Home, and a question of ours whose dot nobody could see there, because the glass draws itself with both
 // pseudo-elements; on the laptop a bare word with its dot 25 pixels away; a page with a way back and no Feedback; 29 pixels for a thumb in the
-// sign-in and wallet windows (#23656).
+// sign-in and wallet windows, and 36 under Day, Week and Month in Markets (#23656).
 it.for<[string, string, JSX.Element, number]>([
   [
     'the phone’s Home',
@@ -247,6 +248,26 @@ it.for<[string, string, JSX.Element, number]>([
       <Feedback />
     </header>,
     28,
+  ],
+  [
+    'the phone’s Markets, under how far back',
+    'ph',
+    <main className="markets">
+      <Lead
+        label="Markets"
+        figure="12 rose"
+        aside={
+          <div className="lens">
+            <button type="button">Day</button>
+            <button type="button">Week</button>
+            <button type="button">Month</button>
+          </div>
+        }
+      >
+        $4.1B traded
+      </Lead>
+    </main>,
+    44,
   ],
   [
     'the phone’s sign-in and wallet windows',
@@ -290,7 +311,7 @@ it.for<[string, string, JSX.Element, number]>([
           dot: [at.width, getComputedStyle(dot).backgroundColor, Math.abs(at.right - box.right) < 6, Math.abs(at.top - box.top) < 6],
           edge: parseFloat(look.borderTopWidth) > 0,
           cut: one.scrollWidth > one.clientWidth + 6 || box.right > innerWidth,
-          covers: beside.some((r) => r.left < box.right && box.left < r.right),
+          covers: beside.some((r) => r.left < box.right && box.left < r.right && r.top < box.bottom && box.top < r.bottom),
         };
       });
       expect(seen, word).toEqual({
