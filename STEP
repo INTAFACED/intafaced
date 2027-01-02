@@ -1,7 +1,40 @@
-const f = await kit.another('laptop', 'friend');
-await f.page.goto(new URL('/money', f.page.url()).href); await f.page.waitForTimeout(6000);
-await f.page.getByRole('tab', { name: 'People' }).click().catch(()=>{}); await f.page.waitForTimeout(2000);
-const t1 = await f.page.locator('body').innerText(); const m = t1.match(/Others can.t find @(\w+)/);
-const b = f.page.getByText('Let others find me'); if (await b.count()) await b.first().click();
-await f.page.waitForTimeout(3000); await f.snap('r-friend2');
-return JSON.stringify({ handle: m?.[1], after: (await f.page.locator('body').innerText()).match(/Between you and others[\s\S]{0,300}/)?.[0] });
+const { spawn } = await import('node:child_process');
+const { createInterface } = await import('node:readline');
+const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+const { pathToFileURL } = await import('node:url');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'assistant-'));
+const file = path.join(dir, 'assistant.mjs'), door = path.join(dir, 'door.mjs');
+const p = (await open('laptop')).page;
+await p.goto(new URL('/my/ai/new', p.url()).href); await p.waitForTimeout(6000);
+const start = p.getByRole('button', { name: 'Connect your assistant' });
+const [download] = await Promise.all([p.waitForEvent('download'), start.click()]);
+await download.saveAs(file);
+fs.writeFileSync(door, `import https from 'node:https';
+const [host, port] = process.env.DOOR.split(':');
+globalThis.fetch = (at, { method, headers, body }) => new Promise((ok, no) => {
+  const url = new URL(at);
+  const more = { host: url.host, 'content-length': Buffer.byteLength(body) };
+  https.request({ host, port, servername: url.hostname, ca: process.env.CERT, path: url.pathname, method, headers: { ...headers, ...more } }, async (r) =>
+    ok(new Response(Buffer.concat(await r.toArray()), { status: r.statusCode }))).on('error', no).end(body);
+});
+`);
+const child = spawn(process.execPath, ['--import', pathToFileURL(door).href, file], { env: { PATH: process.env.PATH, DOOR: kit.here.door, CERT: kit.here.cert }, stdio: ['pipe', 'pipe', 'ignore'] });
+const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+let id = 0;
+const ask = async (name, args = {}) => {
+  child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name, arguments: args } }) + '\n');
+  const { value } = await Promise.race([lines.next(), new Promise((_, no) => setTimeout(() => no(new Error('no answer to ' + name)), 15000))]);
+  return JSON.parse(JSON.parse(value).result.content[0].text);
+};
+const { match } = await ask('access');
+const shown = p.locator('.ai-words li'); await shown.first().waitFor();
+const same = (await shown.allInnerTexts()).join(' ').trim() === match;
+if (!match || !same) throw new Error('the words differ');
+const press = p.getByRole('button', { name: /^They match/ });
+const pressText = await press.innerText();
+await press.click();
+let job; for (let i = 0; i < 30 && !job?.id; i++) { await p.waitForTimeout(1000); job = (await ask('status')).job; }
+kit.helper = { ask, room: '/my/ai/' + job.id, ends: () => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); } };
+const drafted = await ask('prepare_payment', { handle: 'trader_9436931781ea', amount: '4.27', asset: 'USDC', note: 'Lunch' });
+const other = await ask('prepare_payment', { handle: 'trader_9436931781ea', amount: '9', asset: 'USDC' });
+return JSON.stringify({ wordsMatched: same, pressText, draft: { ok: drafted.ok, authority: drafted.authority, spendAuthority: drafted.spendAuthority, reason: drafted.reason }, secondAmount: { ok: other.ok, reason: other.reason } });
