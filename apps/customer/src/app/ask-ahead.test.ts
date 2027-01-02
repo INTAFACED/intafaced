@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { createProtocolApi } from '../features/protocol/api';
 import { venueApi } from '../features/trade/venue-api';
 import { createApiClient } from '../shared/api';
-import { askAhead } from './ask-ahead';
+import { askAhead, askPublicAhead } from './ask-ahead';
+import { hasReadyPublic, PUBLIC_NAME, PUBLIC_URLS } from '../shared/ahead';
 
 /** What our services answer the same to everybody. */
 const SAME_FOR_ALL = [
@@ -51,6 +52,7 @@ async function settled() {
 beforeEach(() => vi.stubGlobal('window', globalThis));
 afterEach(() => {
   delete (globalThis as { __ifcAhead?: unknown }).__ifcAhead;
+  delete (globalThis as { [PUBLIC_NAME]?: unknown })[PUBLIC_NAME];
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -133,5 +135,66 @@ describe('what the desk asks for while its code is still on the way', () => {
     head(Promise.resolve(json({}, 401)));
     await settled();
     expect(asked).toEqual([]);
+  });
+});
+
+describe('public venue prices and states asked in <head> before sign-in is known', () => {
+  const headPublic = () => (new Function(`return (${askPublicAhead})`)() as () => void)();
+  async function settledPublic() {
+    const { of }: { of: Record<string, Promise<unknown>> } = Reflect.get(globalThis, PUBLIC_NAME);
+    await Promise.all(Object.values(of));
+  }
+
+  it('asks only strictly public venue prices and states, never with an Authorization header', async () => {
+    const asked = services();
+    headPublic();
+    await settledPublic();
+    expect(asked.flatMap((one) => one.parts)).toEqual([...PUBLIC_URLS]);
+    expect(asked.every((one) => one.bearer === null)).toBe(true);
+    expect(PUBLIC_URLS.every((url) => hasReadyPublic(url))).toBe(true);
+    expect(hasReadyPublic('/api/v1/account/balance')).toBe(false);
+  });
+
+  it('serves the public answers once to a visitor or signed-in reader, expires after 5s, and never serves non-public URLs', async () => {
+    services();
+    headPublic();
+    await settledPublic();
+    // Plant a non-public URL on the public map: takeAhead must ignore anything outside PUBLIC_URLS.
+    Reflect.get(globalThis, PUBLIC_NAME).of['/api/v1/account/balance'] = Promise.resolve({ of: 'leaked' });
+
+    const visitor = app('');
+    expect(await visitor.read('/venue/tickers')).toMatchObject({ ok: true, data: { of: '/api/v1/venue/tickers' } });
+    expect(visitor.asked).toEqual([]);
+    expect(hasReadyPublic('/api/v1/venue/tickers')).toBe(false);
+    expect(hasReadyPublic('/api/v1/venue/market-states')).toBe(true);
+    // Consumed once: a second read asks the server anew.
+    expect(await visitor.read('/venue/tickers')).toMatchObject({ ok: false });
+    expect(visitor.asked).toHaveLength(1);
+    // Non-public URL planted on public map is never served.
+    expect(await visitor.read('/account/balance')).toMatchObject({ ok: false });
+    expect(visitor.asked).toHaveLength(2);
+
+    // Signed-in user can still take the remaining public market-states entry, while authenticated entries stay bound to their token.
+    const signed = app('TEST-1');
+    expect(await signed.read('/venue/market-states')).toMatchObject({ ok: true, data: { of: '/api/v1/venue/market-states' } });
+    expect(signed.asked).toEqual([]);
+
+    // Expired public entries are never served.
+    headPublic();
+    await settledPublic();
+    vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 5_001);
+    const late = app('');
+    expect(await late.read('/venue/tickers')).toMatchObject({ ok: false });
+    expect(late.asked).toHaveLength(1);
+  });
+
+  it('does not re-fetch tickers and market-states under Bearer when askPublicAhead already fired them', async () => {
+    const asked = services();
+    headPublic();
+    head(Promise.resolve(signedIn('TEST-1')));
+    await settledPublic();
+    await settled();
+    const authedParts = asked.filter((one) => one.bearer === 'Bearer TEST-1').flatMap((one) => one.parts);
+    expect(authedParts).toEqual(['/api/v1/venue/status', '/api/protocol/trpc/amm.pairs', '/api/v1/venue/markets']);
   });
 });
