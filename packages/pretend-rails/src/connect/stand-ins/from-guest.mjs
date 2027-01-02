@@ -70,7 +70,7 @@ export async function standIn({
   const keepBill = (number_) => puts?.run('bill', number_, write(bills.get(number_)));
   const keep = (one) => {
     const plain = (all) => [...all.values()].map((each) => ({ ...each, going: undefined }));
-    const all = { ...one, turn: undefined, came: plain(one.came), refunds: plain(one.refunds), main: one.main?.tx };
+    const all = { ...one, turn: undefined, wakes: undefined, came: plain(one.came), refunds: plain(one.refunds), main: one.main?.tx };
     puts?.run('order', one.ref, write(all));
   };
   const shopOf = (code) => [...bills.values()].find((one) => one.code === code)?.shop ?? reads(code);
@@ -120,6 +120,11 @@ export async function standIn({
       one.state = 'RETURNED';
     }
     if (one.state !== was) keep(one);
+    // It has said until when they are back, so it sends them then, whether anybody asks or not.
+    if (one.state === 'RETURNING') {
+      clearTimeout(one.wakes);
+      one.wakes = setTimeout(() => void now(one).catch(() => {}), Math.max(SECOND, one.main.at + backAfter - clock())).unref();
+    }
   };
   /** One after the other, so that nothing goes back twice. */
   const now = async (one) => {
@@ -128,6 +133,7 @@ export async function standIn({
     await one.turn;
     return one;
   };
+  for (const one of orders.values()) if (one.state === 'RETURNING') void now(one).catch(() => {});
   const no = (why) => ({ status: 422, body: { why } });
   const tell = (one) => ({
     status: 200,
