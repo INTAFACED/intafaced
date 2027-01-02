@@ -1,14 +1,18 @@
 /**
- * The lists the desk waits for that are the same for everybody: every market with its rules, the prices, which markets rest, whether the exchange is there,
- * our own pools. They are long, and left only once the page's code ran. Now the head script (`app/boot.ts`) asks for them as soon as our server has said
- * that somebody is signed in, in the very words the app uses. The app takes each answer once, for the same words and the same sign-in, also while it is
- * still on its way. Whatever isn't there, failed or was asked for another sign-in changes nothing: the app asks by itself, as before.
+ * The lists the app waits for that are the same for everybody: every market with its rules, the prices, which markets rest, whether the exchange is there,
+ * our own pools. Public venue prices and market states (`PUBLIC_URLS`) need no sign-in at all and leave the instant the head script runs (`PUBLIC_NAME`),
+ * completely separate from authenticated pre-fetches (`NAME`, which still wait for `auth.refresh` and check `mine === token`). The app takes each answer
+ * once, also while it is still on its way. Whatever isn't there, failed, expired or was asked for another sign-in changes nothing: the app asks by itself.
  *
- * Nothing about a person belongs in here. The app's code isn't there yet to hear that they signed out, took another wallet or moved money elsewhere.
+ * Nothing about a person belongs in either map. The app's code isn't there yet to hear that they signed out, took another wallet or moved money elsewhere.
  */
 import { parsedResponse } from './together';
 
 export const NAME = '__ifcAhead';
+export const PUBLIC_NAME = '__ifcPublicAhead';
+/** Public venue reads identical for every visitor and account — never sent with Authorization or user credentials. */
+export const PUBLIC_URLS = ['/api/v1/venue/market-states', '/api/v1/venue/tickers'] as const;
+const PUBLIC_SET: ReadonlySet<string> = new Set(PUBLIC_URLS);
 /** An answer older than this is asked for anew: there are prices among them. */
 export const GOOD_MS = 5_000;
 /** The app asks for this twice at its start: once to show it, once before it reads the own account. */
@@ -22,8 +26,21 @@ interface Ahead {
   statusTaken?: true;
 }
 
-/** The answer to exactly this question under exactly this sign-in. */
+interface PublicAhead {
+  readonly at: number;
+  readonly of: Record<string, Promise<unknown> | undefined>;
+}
+
+/** The answer to exactly this question: public venue prices/states from `__ifcPublicAhead` (allowlisted), or authenticated desk reads under the exact same sign-in. */
 export function takeAhead(url: string, token: string | undefined): Promise<Response | null> | undefined {
+  if (PUBLIC_SET.has(url)) {
+    const pub = (globalThis as { [PUBLIC_NAME]?: PublicAhead })[PUBLIC_NAME];
+    const answer = pub?.of[url];
+    if (pub && answer && performance.now() - pub.at <= GOOD_MS) {
+      void answer.then(() => void delete pub.of[url]);
+      return answer.then((body) => (body ? parsedResponse({ status: 200, body, id: null }) : null));
+    }
+  }
   const ahead = (globalThis as { [NAME]?: Ahead })[NAME];
   const answer = ahead?.of[url];
   if (!ahead || !answer || !token || performance.now() - ahead.at > GOOD_MS) return undefined;

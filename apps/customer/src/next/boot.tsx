@@ -6,6 +6,7 @@ import { createApiClient } from '../shared/api';
 import { catchTillLink } from './get-paid/came-with.ts';
 import { Waiting } from './enter/waiting';
 import { Whole } from './enter/whole';
+import { askNow } from './base/ask-ahead';
 import { isApple } from './base/keys';
 import { openVeil } from './base/veil';
 import { askFirstChart, askFirstHome, begin, comeAlong, Front } from './front';
@@ -84,6 +85,8 @@ export function open(visitor = false): void {
   begin();
   const { plug, door } = openPlug(visitor);
   if (!plain()) {
+    askNow(plug.markets, true);
+    askNow(plug.quotes, true);
     askFirstChart(plug);
     askFirstHome(plug);
   }
