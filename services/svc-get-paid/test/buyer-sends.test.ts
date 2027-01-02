@@ -245,7 +245,7 @@ it('on every real network the lock refuses before there is anything to sign, and
 });
 
 // Catches: two people who both pay one sale, because the network took back the blocks in which the first one was too late.
-// The last one here: it leaves the clock of this network far ahead.
+// From here on the clock of this network is far ahead, so no sale at the till is made after it.
 it('a sale that somebody was too late for is paid by one person, also when the network goes back to before the end of their time', async () => {
   const [seller, first, second] = await Promise.all([w.person('depot'), w.stranger(100), w.stranger(100)]);
   const { code } = await sale(seller);
@@ -273,3 +273,35 @@ it('a sale that somebody was too late for is paid by one person, also when the n
   expect(answer.status).toBe(409);
   expect((await w.ok(null, call.PAGE_READ, { params: { code } })).shut).toBe('paid');
 });
+
+// Catches: one wallet that keeps an invoice from everybody else for as long as it likes, by approving it and saying stop.
+it.each([false, true])(
+  'a wallet that approved an invoice three times and never paid it gets no fourth turn. It says stop: %s',
+  async (stops) => {
+    const [seller, buyer, other] = await Promise.all([w.person(stops ? 'press' : 'print'), w.stranger(100), w.stranger(100)]);
+    const { code } = await w.offer(seller, {
+      kind: 'invoice',
+      amount: '20',
+      to: 'Northwind',
+      lines: [{ words: 'One hour', count: 1, each: '20' }],
+      dueAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+    });
+    const shut = async () => (await w.ok(null, call.PAGE_READ, { params: { code } })).shut;
+    for (let n = 0; n < 3; n++) {
+      const id = await signs(buyer, code);
+      if (stops) await w.ok(buyer, call.OPEN_BUY_STOP, { params: { id } });
+      expect(await shut()).toBe('busy');
+      await w.wait(601n);
+      await w.finish();
+      await until('it to be free', shut, { good: (is) => is === null });
+    }
+    const again = { params: { code }, body: { id: randomUUID(), wallet: buyer.wallet.address, name: '@again' } };
+    const { toSign } = await w.ok(buyer, call.OPEN_BUYS_CREATE, again);
+    expect(await w.no(buyer, call.OPEN_BUY_SIGN, { params: { id: again.body.id }, body: await w.signed(buyer.wallet, toSign) })).toBe(
+      '409 get_paid.over',
+    );
+    // It keeps nobody else from it.
+    await sends(other, await signs(other, code));
+    await until('the other one to have paid', shut, { good: (is) => is === 'paid' });
+  },
+);
