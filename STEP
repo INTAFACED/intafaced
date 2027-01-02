@@ -1,1 +1,4 @@
-const s = globalThis.s; print(s ? s.page.url() + ' | ' + (await kit.squash(s.page.locator('body'))).slice(0, 400) : 'no shop owner here');
+const sleep = (n) => new Promise((r) => setTimeout(r, n)); const o = globalThis.s.page, code = o.url().split('/').pop();
+const ph = await home('phone'), q = ph.page; globalThis.ph = ph; await q.goto(`${kit.PUBLIC}/my/till/pay/${code}`); await sleep(4000); print('customer', (await kit.squash(q.locator('.till'))).slice(0, 400)); await ph.snap('m2-reads');
+print('buttons', JSON.stringify(await q.locator('.till button').evaluateAll((b) => b.map((x) => x.textContent + (x.disabled ? ' (off)' : '')))));
+const hold = q.getByRole('button', { name: /^(Hold|Pay)/ }).last(); print('press', await hold.innerText().catch(() => 'none'));
