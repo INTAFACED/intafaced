@@ -1,4 +1,4 @@
-await page.getByText('Change', { exact: true }).last().click(); await page.waitForTimeout(1000);
+await page.getByRole('button', { name: /New\s*address/ }).click(); await page.waitForTimeout(1000);
 await page.getByRole('textbox', { name: 'To', exact: true }).last().fill('0x2222222222222222222222222222222222222222');
 await page.waitForTimeout(1500);
 await page.getByRole('radio', { name: /Dollars/ }).last().click().catch(()=>{});
