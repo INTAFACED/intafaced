@@ -58,10 +58,10 @@ it('no text that moves money says the opposite, and none is called like a coin',
       [/\bliquidat/i, /\bliquid/i],
     ],
     time =
-      /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|\bshort pages\b|\bended short\b|\bcut short\b|\bshort of\b|\bshort word\b|^You’re\s+short for the bills\b|^Money outside trading is\s+short for your bills\b|\bis still short \(|\bbill falls short\b|\b(bills are|money is)\s+short$|\bshort (for ,|in free )|\bbeen\s+short\b|\bis \$\s*short\b|^\s*short$|^— |\b(is|are)\s+short( together|[.,]| —)/i,
+      /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|\bshort pages\b|\bended short\b|\bcut short\b|\bshort of\b|\bshort word\b|^You’re\s+short for the bills\b|^Money outside trading is\s+short for your bills\b|\bis still short \(|\bbill falls short\b|\bmore bills fall short$|^ short for  bills,|\blong text\b|\b(bills are|money is)\s+short$|\bshort (for ,|in free )|\bbeen\s+short\b|\bis \$\s*short\b|^\s*short$|^— |\b(is|are)\s+short( together|[.,]| —)/i,
     /** In an order book a bid buys and an ask sells. Everywhere else somebody asks for something. */
     book =
-      /^(?:[▲▼] |\{n\} )?(Bid|Ask)s?( \{(?!name|length)|, average|$)|\bbids?\b.*\basks?\b|^(Move the|Move|Move \{n\}|No) \{coin\} (bid|ask)s? |\b(bid|ask)s stay where they are$/i,
+      /^(?:[▲▼] |\{n\} )?(Bid|Ask)s?( \{(?!name|length)|, average|$)|\bbids?\b.*\basks?\b|^((Hold to |Confirm )?Move the|Move|Move \{n\}|No) \{coin\} (coin )?(bid|ask)s? |\b(bid|ask)s stay where they are$/i,
     wrong = rows.filter(({ en: whole, es: said }) => {
       if (book.test(whole))
         return ([/\bbids?\b/i, /\basks?\b/i] as const).some(
@@ -77,7 +77,7 @@ it('no text that moves money says the opposite, and none is called like a coin',
         moves.some(([here, there]) => here.test(en) && !there.test(es)) ||
         (!time.test(en) &&
           ['long', 'short'].some(
-            (side) => new RegExp(`\\b${side}(s|ing)?\\b`, 'i').test(en) !== new RegExp(`\\b${side}s?\\b`, 'i').test(es),
+            (side) => new RegExp(`\\b${side}(s|ing|ed)?\\b`, 'i').test(en) !== new RegExp(`\\b${side}s?\\b`, 'i').test(es),
           ))
       );
     });

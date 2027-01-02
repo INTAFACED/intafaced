@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -83,7 +84,7 @@ test('a run of only some files, of the first trade, of the wallets or of the way
   const issue = daily.slice(daily.indexOf('\n  issue:'));
   assert.match(
     issue,
-    /if: \$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/main' && !inputs\.files && !inputs\.only_first_trade && !inputs\.only_wallets && !inputs\.only_return && !inputs\.only_gather \}\}/,
+    /if: \$\{\{ !cancelled\(\) && needs\.turn\.result == 'success' && github\.ref == 'refs\/heads\/main' && !inputs\.files && !inputs\.only_first_trade && !inputs\.only_wallets && !inputs\.only_return && !inputs\.only_gather \}\}/,
   );
 });
 
@@ -194,7 +195,7 @@ test('the two money steps by hand do nothing else, on main alone and never besid
     .split(/\n(?= {2}[a-z-]+:\n)/)
     .slice(1);
   const conditions = Object.fromEntries(jobs.map((job) => [job.trim().split(':')[0], /\n {4}if: (.*)/.exec(job)[1]]));
-  assert.deepEqual(Object.keys(conditions).sort(), ['first-trade', 'gather', 'issue', 'live', 'way-back']);
+  assert.deepEqual(Object.keys(conditions).sort(), ['first-trade', 'gather', 'issue', 'live', 'turn', 'way-back']);
   assert.equal(conditions['way-back'], "github.ref == 'refs/heads/main' && inputs.only_return");
   assert.equal(conditions.gather, "github.ref == 'refs/heads/main' && inputs.only_gather");
   for (const other of ['first-trade', 'issue', 'live'])
@@ -209,4 +210,34 @@ test('the second wallet gives only what it can spare, first to the third and the
   assert.deepEqual(given(39.5, 30), { toThird: usd(1.5), toFirst: 0n });
   assert.deepEqual(given(38.999999, 30), { toThird: 0n, toFirst: 0n });
   assert.deepEqual(given(20, 30), { toThird: 0n, toFirst: 0n });
+});
+
+// Catches: a run by hand that spends what was filled in for a row that is being counted, and a schedule that such a row keeps from running.
+test("while a row is counted another run by hand starts nothing, and the day's own run does", () => {
+  const daily = fs.readFileSync('.github/workflows/hl-venue-daily.yml', 'utf8');
+  const jobs = daily
+    .slice(daily.indexOf('\njobs:'))
+    .split(/\n(?= {2}[a-z-]+:\n)/)
+    .slice(1);
+  const of = (name) => jobs.find((job) => job.trim().startsWith(`${name}:`));
+  for (const name of ['live', 'way-back', 'gather']) assert.match(of(name), /\n {4}needs: turn\n/, name);
+  for (const name of ['first-trade', 'issue']) {
+    assert.match(of(name), /\n {4}needs: \[turn, /, name);
+    assert.match(of(name), /\n {4}if: .*!cancelled\(\) && needs\.turn\.result == 'success' && /, name);
+  }
+  assert.match(of('turn'), /- if: github\.event_name == 'workflow_dispatch' && !inputs\.row\n/);
+  const filter = /--jq '([^']+)'/.exec(of('turn'))[1];
+  const at = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString().replace(/\.\d+Z/, 'Z');
+  const found = (...runs) =>
+    execFileSync('jq', ['-r', filter], {
+      encoding: 'utf8',
+      input: JSON.stringify({
+        workflow_runs: runs.map(([display_title, status, updated_at], n) => ({ display_title, status, updated_at, html_url: `run ${n}` })),
+      }),
+    }).trim();
+  const [plain, row] = ['Hyperliquid venue daily', 'Hyperliquid venue daily, counted row'];
+  assert.equal(found([plain, 'in_progress', at(0)], [plain, 'completed', at(1)]), '');
+  assert.equal(found([plain, 'in_progress', at(0)], [row, 'completed', at(44)]), 'run 1');
+  assert.equal(found([row, 'in_progress', at(90)]), 'run 0');
+  assert.equal(found([row, 'completed', at(46)]), '');
 });

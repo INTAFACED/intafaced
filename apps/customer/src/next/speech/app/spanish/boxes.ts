@@ -59,7 +59,7 @@ export default {
     'Cerrar termina una operación al precio de ahora, y lo que ganó o perdió queda para siempre. Puedes cerrarla entera, la mitad, o todas a la vez.',
   'Confirm cancel all orders': 'Confirmar cancelar todas las órdenes',
   'Confirm cancel order': 'Confirmar cancelar orden',
-  'Confirm close all positions': 'Confirmar cerrar todas las posiciones',
+  'Confirm close all positions': 'Confirmar cerrar todas',
   'Confirm close half': 'Confirmar cerrar la mitad',
   'Confirm close position': 'Confirmar cerrar posición',
   'Confirm reverse position': 'Confirmar invertir posición',
@@ -401,9 +401,9 @@ export default {
   '{a} is below the price, and a coin can’t wait for that.': '{a} está por debajo del precio, y una moneda no puede esperar a eso.',
   'This waits for a price. Say it as “buy stop btc 52000 $1000 stop 2%”.':
     'Esto espera un precio. Dilo así: “buy stop btc 52000 $1000 stop 2%”.',
-  'This waits for a price. Say it as “sell my btc if it drops to 48000”, or “sell stop btc 48000 $1000 stop 2%”.':
-    'Esto espera un precio. Dilo así: “sell my btc if it drops to 48000”, o “sell stop btc 48000 $1000 stop 2%”.',
-  'You have {coin}. Sell it, or go short?': 'Tienes {coin}. ¿Venderlo o abrir un short?',
+  'This waits for a price. Say “close my btc if it drops to 48000” for a trade, or “sell stop btc 48000 $1000 stop 2%” for a new short.':
+    'Esto espera un precio. Di “close my btc if it drops to 48000” para una operación, o “sell stop btc 48000 $1000 stop 2%” para un short nuevo.',
+  'You have {coin}. Sell it now, or go short below {price}?': 'Tienes {coin}. ¿Venderlo ahora o abrir un short por debajo de {price}?',
   'Sell later': 'Vender más tarde',
   'Average win so far': 'Ganancia media hasta ahora',
   '{n} of {m} won': '{n} de {m} ganadas',

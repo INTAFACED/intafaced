@@ -16,6 +16,9 @@ export default {
     'Vende {size} {coin}. Si {coin2} sube a {a} vende con una pérdida de unos {replace}, comisiones incluidas.',
   'Sells {size} {coin}. If {coin2} rises to {a} it buys back for a loss of about {replace}, fees included.':
     'Vende {size} {coin}. Si {coin2} sube a {a} recompra con una pérdida de unos {replace}, comisiones incluidas.',
+  'Buy {a}': 'Comprar {a}',
+  'Short {a}': 'Short {a}',
+  '{stopCap} {priced}. It closes the trade by itself there.': '{stopCap} {priced}. Ahí cierra la operación por sí solo.',
   'Change stop at {at}': 'Cambiar el stop en {at}',
   'You took out {short}.': 'Sacaste {short}.',
   '{short} less is in trading.': 'Hay {short} menos en trading.',
@@ -287,7 +290,7 @@ export default {
   Short: 'Short',
   Long: 'Long',
   Leverage: 'Apalancamiento',
-  'Daily limit, main key, recovery': 'Límite diario, clave principal, recuperación',
+  'Daily limit, main key, recovery': 'Límite diario, clave y recuperación',
   'Set up': 'Configurar',
   'Warnings only while the app is open': 'Avisos solo mientras la app está abierta',
   '{ideas} idea is running.': '{ideas} idea en marcha.',
@@ -535,7 +538,7 @@ export default {
   'Left {from}': 'Salió de {from}',
   'From {from}': 'Desde {from}',
   '{left} to {to}, arrived': '{left} a {to}, llegó',
-  '{big} received': '{big} recibió',
+  '{big} received': '{big} recibido',
   '{big} received {got}': '{big} recibió {got}',
   'Arrived {there}': 'Llegó {there}',
   '{got} from {from}': '{got} de {from}',
@@ -1119,8 +1122,8 @@ export default {
   'take profit at': 'take profit a',
   'liquidation at': 'liquidación a',
   'No {guard}es, take profits or liquidations.': 'Sin {guard}es, take profits ni liquidaciones.',
-  ', at take profit {#0}': ', en take profit {#0}',
-  'At take profit {#0}': 'En take profit {#0}',
+  ', at take profit {e}': ', en take profit {e}',
+  'At take profit {e}': 'En take profit {e}',
   'Hold the order button to send a limit order up to {upTo} straight to the exchange, without a review. Price, stop loss and take profit show above the button. Every other order still opens a review.':
     'Mantén pulsado el botón de la orden para enviar una orden límite de hasta {upTo} directamente al exchange, sin revisión. El precio, el stop loss y el take profit se ven encima del botón. Cualquier otra orden sigue abriendo una revisión.',
   'No {guard} or take profit hit': 'No se alcanza ningún {guard} ni take profit',
@@ -1383,7 +1386,7 @@ export default {
   'No {coin} left in trading.': 'Ya no queda {coin} en trading.',
   'No other coin to buy here right now.': 'Ahora no hay otra moneda para comprar aquí.',
   'No coin to buy here right now.': 'Ahora no hay ninguna moneda para comprar aquí.',
-  'In your watchlist': 'En tu lista de seguimiento',
+  'In your watchlist': 'Siguiendo',
   'Add to watchlist': 'Añadir a la lista de seguimiento',
   'Add a bill and its amount counts as safe money until it’s paid.':
     'Añade una factura y su importe cuenta como dinero a salvo hasta que se pague.',
@@ -1565,12 +1568,12 @@ export default {
   'Fictional traders': 'Traders ficticios',
   'Fictional trader': 'Trader ficticio',
   'Delete this trader and all loaded data?': '¿Eliminar este trader y todos los datos cargados?',
-  'View {#0}': 'Ver {#0}',
+  'View {e}': 'Ver {e}',
   'Remove these limits': 'Quitar estos límites',
   '{verdictWords} {endedWords} Based on only {many}, so it may be luck.':
     '{verdictWords} {endedWords} Se basa en solo {many}, así que puede ser suerte.',
-  '{#0}{verdictWords} {endedWords} Based on only {many}, so it may be luck.':
-    '{#0}{verdictWords} {endedWords} Se basa en solo {many}, así que puede ser suerte.',
+  '{e}{verdictWords} {endedWords} Based on only {many}, so it may be luck.':
+    '{e}{verdictWords} {endedWords} Se basa en solo {many}, así que puede ser suerte.',
   'In the queue': 'En la cola',
   'Loading trades': 'Cargando operaciones',
   'Calculating your result': 'Calculando tu resultado',
@@ -1582,11 +1585,11 @@ export default {
   'Market by market': 'Mercado por mercado',
   'After costs, worst to best case': 'Con costos, del peor al mejor caso',
   'Progress and elapsed time': 'Progreso y tiempo transcurrido',
-  '{#0} {certainWords} Your result comes next.': '{#0} {certainWords} Ahora viene tu resultado.',
+  '{e} {certainWords} Your result comes next.': '{e} {certainWords} Ahora viene tu resultado.',
   'Known so far:': 'Lo que se sabe:',
   'Couldn’t load': 'No se pudo cargar',
   'Too few days to compare start dates.': 'Muy pocos días para comparar fechas de inicio.',
-  'Started {#0}: likely {#1}, at worst {#2}{startRests}': 'Inicio {#0}: probable {#1}, en el peor caso {#2}{startRests}',
+  'Started {e}: likely {e2}, at worst {e3}{startRests}': 'Inicio {e}: probable {e2}, en el peor caso {e3}{startRests}',
   'Total volume': 'Volumen total',
   'Trades below your minimum': 'Operaciones por debajo de tu mínimo',
   'Closed by stop loss': 'Cerradas por stop loss',
@@ -2064,10 +2067,9 @@ export default {
     'Ya no recibes avisos sobre ella. Si le ayudas, su enlace la añade de nuevo.',
   'There is an open claim on this account. You can’t claim it until that is settled.':
     'Hay una reclamación abierta sobre esta cuenta. No puedes reclamarla hasta que se resuelva.',
-  'You can claim the account from {at}, if their main key isn’t used before then.':
-    'Puedes reclamar la cuenta desde {at}, si su clave principal no se usa antes.',
-  'Their main key hasn’t been used for {long}. Try to reach them first. We tell them about your claim, but with their app closed only if their notifications are on.':
-    'Su clave principal no se usa desde hace {long}. Intenta primero contactarle. Le avisamos de tu reclamación, pero con su app cerrada solo si tiene las notificaciones activadas.',
+  'You can claim the account from {at}, if they don’t use it before then.': 'Puedes reclamar la cuenta desde {at}, si no la usa antes.',
+  'They haven’t used it for {long}. Try to reach them first. We tell them about your claim, but with their app closed only if their notifications are on.':
+    'No la usa desde hace {long}. Intenta primero contactarle. Le avisamos de tu reclamación, pero con su app cerrada solo si tiene las notificaciones activadas.',
   'Claim account': 'Reclamar la cuenta',
   'Hold to claim account': 'Mantén pulsado para reclamar la cuenta',
   'Claimed. You can take it from {at}, unless they end the claim before then.':
@@ -2303,10 +2305,10 @@ export default {
     'La billetera abierta aquí será dueña de esta cuenta. Los ajustes anteriores ya no valen, así que configúralo todo de nuevo.',
   'Name different people, never yourself.': 'Nombra a personas distintas, nunca a ti.',
   'optional, can claim the account when you are gone': 'opcional, puede reclamar la cuenta cuando ya no estés',
-  '{name} can claim the account once your main key hasn’t been used for {long}, and take it {long2} later. You can end the claim with one press.':
-    '{name} puede reclamar la cuenta cuando tu clave principal no se haya usado durante {long}, y tomarla {long2} después. Puedes terminar la reclamación pulsando una vez.',
-  'They can claim the account once your main key hasn’t been used for {long}, and take it {long2} later. You can end the claim with one press.':
-    'Puede reclamar la cuenta cuando tu clave principal no se haya usado durante {long}, y tomarla {long2} después. Puedes terminar la reclamación pulsando una vez.',
+  '{name} can claim the account once your main key and everyday wallet haven’t been used for {long}, and take it {long2} later. You can end the claim with one press.':
+    '{name} puede reclamar la cuenta cuando tu clave principal y tu billetera diaria no se hayan usado durante {long}, y tomarla {long2} después. Puedes terminar la reclamación pulsando una vez.',
+  'They can claim the account once your main key and everyday wallet haven’t been used for {long}, and take it {long2} later. You can end the claim with one press.':
+    'Puede reclamar la cuenta cuando tu clave principal y tu billetera diaria no se hayan usado durante {long}, y tomarla {long2} después. Puedes terminar la reclamación pulsando una vez.',
   'Previously {name}, {short}. Name them again if that hasn’t changed.': 'Antes {name}, {short}. Nómbralo otra vez si no ha cambiado.',
   'Previously {short}. Name them again if that hasn’t changed.': 'Antes {short}. Nómbralo otra vez si no ha cambiado.',
   'optional, off by default': 'opcional, desactivada de inicio',
@@ -2455,10 +2457,10 @@ export default {
   'Friends: {join}. {need} recover the account, and nobody can overrule a stolen key':
     'Amigos: {join}. {need} recuperan la cuenta, y nadie puede anular una clave robada',
   'No friends: nobody can recover the account': 'Sin amigos: nadie puede recuperar la cuenta',
-  'Heir: {whole}, once your main key hasn’t been used for {long}. {NAMED_FOR_LATER}':
-    'Heredero: {whole}, cuando tu clave principal no se haya usado durante {long}. {NAMED_FOR_LATER}',
-  'Heir: {whole}. They can claim the account once your main key hasn’t been used for {long}':
-    'Heredero: {whole}. Puede reclamar la cuenta cuando tu clave principal no se haya usado durante {long}',
+  'Heir: {whole}, once your main key and everyday wallet haven’t been used for {long}. {NAMED_FOR_LATER}':
+    'Heredero: {whole}, cuando tu clave principal y tu billetera diaria no se hayan usado durante {long}. {NAMED_FOR_LATER}',
+  'Heir: {whole}. They can claim the account once your main key and everyday wallet haven’t been used for {long}':
+    'Heredero: {whole}. Puede reclamar la cuenta cuando tu clave principal y tu billetera diaria no se hayan usado durante {long}',
   '{inFull} can withdraw up to {many} {asset} a day without asking you, {many2} {asset2} in total, until {dayOf}. Only to {join}':
     '{inFull} puede retirar hasta {many} {asset} al día sin preguntarte, {many2} {asset2} en total, hasta el {dayOf}. Solo a {join}',
   '{inFull} can withdraw up to {many} {asset} a day without asking you, {many2} {asset2} in total, until {dayOf}. To any address':
@@ -2469,6 +2471,8 @@ export default {
   'End the everyday wallet, all allowances and all pending requests. Then only your main key can withdraw':
     'Terminar la billetera diaria, todas las asignaciones y todas las solicitudes pendientes. Después solo tu clave principal puede retirar',
   'This also ends your friends’ claim': 'Esto también termina la reclamación de tus amigos',
+  'End the heir’s claim': 'Terminar la reclamación del heredero',
+  'Hold to end the heir’s claim': 'Mantén pulsado para terminar la reclamación del heredero',
   'End the heir’s claim. You are still active': 'Terminar la reclamación del heredero. Sigues activo',
   'Move the account to your new main key {short}': 'Pasar la cuenta a tu nueva clave principal {short}',
   'Move the account to your new main key': 'Pasar la cuenta a tu nueva clave principal',

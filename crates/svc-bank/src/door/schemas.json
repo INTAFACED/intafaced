@@ -4719,6 +4719,39 @@
     {
       "t": "literal",
       "values": ["week"]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 574],
+        ["settled", 9],
+        ["reason", 575]
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^\\d{1,18}$/"
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "trim"
+        },
+        {
+          "k": "min_length",
+          "n": 12
+        },
+        {
+          "k": "max_length",
+          "n": 500
+        }
+      ]
     }
   ],
   "inputs": {
@@ -4852,6 +4885,7 @@
     "bankPay.tillCash": 558,
     "bankPay.tillCount": 559,
     "bankPay.tillSales": 566,
-    "bankPay.tillDays": 566
+    "bankPay.tillDays": 566,
+    "ops.settleShopAlarm": 573
   }
 }

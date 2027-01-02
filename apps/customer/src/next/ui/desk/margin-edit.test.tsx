@@ -381,6 +381,20 @@ test('a stop that was offered stands ready: the next Enter reviews it, and the s
   expect(send).not.toHaveBeenCalled();
 });
 
+// Catches: one letter in the stop's field taking the whole desk down ("Not an exact amount"), because the window compared it with the liquidation.
+test.each(['h', '19e', '-', '12,5168.3'])(
+  'a stop that is no price yet (%s) leaves the window standing, and only a price gets a review',
+  async (typed) => {
+    await show();
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Edit ETH exits"]')!.click());
+    await type(typed);
+    expect(field().value).toBe(typed);
+    expect(button('Review exits')?.disabled ?? true).toBe(true);
+    await type('1905');
+    expect(dialog()).toContain('doesn’t clear liquidation');
+  },
+);
+
 // Catches: a trade that was added to has a stop for each part. Its window neither said that they follow the price nor let anybody take that off or on.
 test('several stops that follow the price say so, and one that follows can take their place', async () => {
   const guard = (orderId: string, trigger: string) =>

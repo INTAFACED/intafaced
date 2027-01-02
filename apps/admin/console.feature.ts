@@ -6,6 +6,7 @@ export default {
     'Nothing on it is cached: an old kill switch is a wrong one.',
     'What needs two people needs two.',
     'It has no money logic of its own.',
+    'A shop alarm is settled with a name and a reason, and stays in the comparison of the books.',
   ],
   reads: ['account', 'balance'],
   changes: ['account', 'permission'],

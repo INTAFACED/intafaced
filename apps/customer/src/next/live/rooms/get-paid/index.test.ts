@@ -147,6 +147,7 @@ function room(
       read: (() => store<Reading<unknown>>({ data: morning, failure: null, at: 1 })) as never,
       again: () => undefined,
       moved: () => undefined,
+      choose: () => undefined,
     },
     { origin: () => 'https://here.test', wait: async () => undefined },
   );
@@ -435,6 +436,9 @@ it('one that their wallet didn’t send says so, and is sent later without signi
   expect(await later.part.sendBack(waiting)).toEqual({ done: { id: 'b' } });
   expect([later.signed.length, later.sent.length, later.asked.map((a) => a.path)]).toEqual([0, 1, ['/v1/backs/b/send']]);
   expect(await later.part.sendBack({ ...waiting, toSend: null })).toMatchObject({ refused: 'next.no_refund' });
+  const left = { ...waiting, toSend: { ...waiting.toSend, from: `0x${'9'.repeat(40)}` } };
+  expect(await later.part.sendBack(left)).toMatchObject({ refused: 'next.other_wallet' });
+  expect(later.sent.length).toBe(1);
 });
 
 it('one link for each form, and the link says whom a leader brought', async () => {
@@ -537,4 +541,35 @@ it('a trading wallet signs its own address and its leader’s name, and only the
   const no = room(() => ok(mine), { morning, signs: { status: 'rejected' } as SignResult });
   expect(await no.part.showTrading()).toMatchObject({ refused: 'next.wallet_rejected' });
   expect(no.asked).toEqual([]);
+});
+
+// Catches: a wallet that signs to be paid for somebody else, and links that go on naming the old one without a word.
+it('the wallet that is open here signs its own address and the seller’s name, and only then are they paid into it', async () => {
+  const fields: Partial<Morning> = { network, paidInto: { wallet: OTHER, own: false, seller: 'maya' } },
+    morning = fields as Morning,
+    mine = { wallet: ME, own: true, seller: 'maya' };
+  const { part, asked, signed } = room(() => ok(mine), { morning });
+  expect(await part.payInto()).toEqual({ done: mine });
+  const [is] = signed;
+  expect(is?.kind === 'typedData' ? is.typedData : null).toMatchObject({
+    primaryType: 'PayInto',
+    message: { wallet: ME, seller: '@maya', what: expect.stringContaining('This moves no money.') },
+  });
+  expect(asked).toEqual([{ path: '/v1/paid-into', body: { wallet: ME, at: expect.any(Number), signature: '0x11' } }]);
+  const no = room(() => ok(mine), { morning, signs: { status: 'rejected' } as SignResult });
+  expect(await no.part.payInto()).toMatchObject({ refused: 'next.wallet_rejected' });
+  expect(no.asked).toEqual([]);
+});
+it('a refund of what another wallet was paid names that wallet, and signs nothing with this one', async () => {
+  const { toSign } = await sale({ to: OTHER });
+  const words = toSign.slice(0, 1).map((one) => {
+    const message = { ...one.typedData.message, from: LEADER };
+    return { ...one, typedData: { ...one.typedData, message } };
+  });
+  const { part, signed } = room(() => ok({ back: { id: 'b' }, toSign: words }), { morning: { network } as Morning });
+  expect(await part.giveBack({ id: IDS[0], wallet: OTHER, left: '50' } as never, '50')).toMatchObject({
+    refused: 'next.other_wallet',
+    words: expect.stringContaining('0x2222…2222'),
+  });
+  expect(signed).toEqual([]);
 });
