@@ -1,5 +1,6 @@
 const out={};
-const b=page.getByRole('button',{name:/Hold to freeze/}).first(); const bb=await b.boundingBox();
-await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); for(let k=0;k<8;k++){ await t.draws(5); await new Promise(r=>setTimeout(r,500)); } await page.mouse.up(); await new Promise(r=>setTimeout(r,5000)); await t.draws(10);
-out.url=new URL(page.url()).pathname; let s=await page.locator('body').innerText(); out.tail=s.slice(-300); out.frozen=s.includes('Your account is frozen'); await t.snap('p-freeze-after');
+await page.getByRole('button',{name:'Sign in',exact:true}).first().click({timeout:10000}).catch(e=>out.e=e.message.slice(0,300)); await t.draws(12);
+const box=page.getByRole('textbox',{name:'Email, phone or handle'}); out.n=await box.count();
+if(out.n){ await box.fill('trader_521f10f02fbb'); await page.getByRole('button',{name:'Passkey'}).click(); await t.draws(15); await new Promise(r=>setTimeout(r,5000)); await t.draws(10); }
+let s=await page.locator('body').innerText(); out.url=new URL(page.url()).pathname; out.s=s.slice(0,400);
 return out;
