@@ -1,10 +1,6 @@
 const r=[];
+for (let i=0;i<5;i++) { await page.waitForTimeout(12000); await globalThis.tg.reload().catch(()=>{}); await globalThis.tg.waitForTimeout(1500); const s = await globalThis.tg.locator('body').innerText(); if (/SOL|BTC|fill|sold|bought/i.test(s)) break; }
+r.push('CHAT: '+(await globalThis.tg.locator('body').innerText()));
+await globalThis.tg.bringToFront(); await globalThis.tg.screenshot({path:'/tmp/tg.png'}).catch(()=>{});
 await page.bringToFront();
-await page.locator('button:visible',{hasText:/^Home$/}).first().click().catch(()=>{}); await page.waitForTimeout(1000);
-try { r.push(String(await t.close('BTC',{half:true})).slice(0,500)); } catch(e) { r.push(e.message.slice(0,600)); }
-try { r.push(String(await t.long('SOL', 200, { stop: 54 })).slice(0,500)); } catch(e) { r.push(e.message.slice(0,600)); }
-await page.waitForTimeout(8000);
-await globalThis.tg.bringToFront(); await globalThis.tg.waitForTimeout(2000);
-r.push('CHAT: '+(await globalThis.tg.locator('body').innerText()).slice(-900));
-await page.bringToFront();
-return r.join('\n');
+return r.join('\n').slice(-1800);
