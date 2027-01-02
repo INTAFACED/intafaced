@@ -31,10 +31,16 @@ export async function opensWithLeverage({ owner, wallet }) {
   const sent = await exchange('/submit', { prepared, signature: { digest: prepared.digest, signature, signedBy: owner } });
   if (!sent.accepted) throw new Error(`the exchange sets no leverage: ${JSON.stringify(sent).slice(0, 300)}`);
 }
-/** What the exchange itself has on record for a wallet. */
+/** What the exchange itself has on record for a wallet. This look stands behind everybody else's, so a full minute makes it wait. */
 export const onRecord = async (owner, path, more = {}) => {
   const { venue } = await exchange('/venue');
-  return (await exchange(path, { account: { venueId: venue.id, owner, subAccount: null }, ...more })).value;
+  for (let tries = 0; ; tries += 1)
+    try {
+      return (await exchange(path, { account: { venueId: venue.id, owner, subAccount: null }, ...more })).value;
+    } catch (err) {
+      if (tries >= 12 || !/share of the venue's weight is spent|rate limit/.test(err.message)) throw err;
+      await pause(10_000);
+    }
 };
 
 export async function post(to, seen = 0) {

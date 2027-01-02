@@ -24,7 +24,7 @@ const BUSY_TRADES = 9_000;
 /** Somebody who can't connect presses again for so long. */
 const PATIENCE_MS = 300_000;
 /** A whole round of a trader: in with a stop, a nearer one and the old one gone, an order that waits, taken back, and out again. */
-const ROUND_MS = 45_000;
+const ROUND_MS = workerData.roundMs;
 
 /** The exchange's own name of an order (`venueClientOrderId` in packages/venue-contracts). */
 export const orderName = (key) => `0x${createHash('sha256').update(`${venueId}\0${key}`).digest('hex').slice(0, 32)}`;
@@ -139,7 +139,9 @@ class Somebody extends Person {
     const keys = intent.orders?.map((one) => one.clientOrderKey) ?? (intent.kind === 'place_order' ? [key] : []);
     const why = ok ? null : (said.lost ?? JSON.stringify(said.outcome?.refusal ?? said.outcome).slice(0, 300));
     tell({ pressed: what, from, ms: Date.now() - from, ok, noes: this.noes, why, owner: this.owner, orders: keys.map(orderName) });
-    this.askAll(desk.afterPress.map((path) => this.mine(path)));
+    // Recorded at a way in. Only there the app asks the exchange once more for the leverage the order goes out by.
+    const asked = what === 'order' ? desk.afterPress : desk.afterPress.filter((path) => !/[?&]fresh=1/.test(path));
+    this.askAll(asked.map((path) => this.mine(path)));
     return ok;
   }
   async near() {
