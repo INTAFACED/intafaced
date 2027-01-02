@@ -38,7 +38,7 @@ test('a game that goes another way each time does not stand in the way of one th
 test('what never comes again is said, and when time is up the best so far counts', async () => {
   assert.equal(
     await shorten(
-      [1, 2, 3],
+      [[1, 2, 3]],
       async () => null,
       () => true,
     ),
@@ -46,7 +46,7 @@ test('what never comes again is said, and when time is up the best so far counts
   );
   let tries = 0;
   const got = await shorten(
-    [...'abcdefgh'],
+    [[...'abcdefgh']],
     async (some) => (some.includes('h') ? some : null),
     () => tries++ < 2,
   );
