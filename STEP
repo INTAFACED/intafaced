@@ -1,12 +1,6 @@
 const out={};
-globalThis.people = async ()=>{ await t.go('/home'); await t.go('/money'); await page.getByRole('tab',{name:'People'}).click().catch(()=>{}); await t.draws(2); };
-await globalThis.people();
-const a=await page.locator('body').innerText(); out.list=a.slice(a.indexOf('Between you'),a.indexOf('Between you')+500);
-await page.getByText('By link',{exact:true}).first().click(); await t.draws(2);
-const boxes=page.locator('input:visible'); out.n=await boxes.count();
-await boxes.nth(1).fill('5'); await t.draws(4);
-const b=await page.locator('body').innerText(); out.form=b.slice(b.indexOf('Pay\nAsk\nSplit'),b.indexOf('Pay\nAsk\nSplit')+400);
-await page.getByRole('button',{name:/^Review/}).first().click(); await t.draws(6); await t.snap('l-link-review');
-await globalThis.hold(page, /Hold/); await t.draws(20); await t.snap('l-link-made');
-const c=await page.locator('body').innerText(); const i=c.indexOf('Your link'); out.made=i>=0?c.slice(i-200,i+500):c.slice(-1200,-400);
+await t.go('/home'); await t.go('/money'); await page.getByRole('button',{name:/^Savings/}).first().click(); await t.draws(6); await t.snap('l-savings');
+const a=await page.locator('body').innerText(); out.s=a.slice(-1100);
+out.btns=(await page.getByRole('button').allInnerTexts()).filter(x=>/put|take|review|all|auto|\$/i.test(x)).slice(-14);
+out.n=await page.locator('input:visible').count();
 return out;
