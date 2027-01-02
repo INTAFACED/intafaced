@@ -1,7 +1,5 @@
 const p = g.page; const top = () => p.getByRole('dialog').last(), b = (n) => p.getByRole('button', { name: n }).filter({ visible: true }).last();
-const gone = async () => { for (let i = 0; i < 4 && (await p.getByRole('dialog').count()); i++) { await b(/^Close this page/).tap().catch(() => {}); await kit.wait(700); } };
-await g.snap('09-receipt-now'); await gone(); print(at(), 'home'); await g.snap('10-home'); print(await kit.squash(p.locator('.home').last()));
-await p.locator('.trades .ln-row').first().tap().catch((e) => print('no row ' + e.message.slice(0, 200))); await kit.wait(2000);
-print(at(), 'coin page'); await g.snap('11-coin'); print(await kit.squash(top())); print('PRESS', await kit.pressable(p));
-await b(/^Close half$/).tap(); await kit.wait(2500); print(at(), 'half review'); await g.snap('12-half-review'); print(await kit.squash(top()));
-const h = b(/^Hold to/); await h.click({ delay: 1200 }); await kit.wait(5000); print(at(), 'half done'); await g.snap('13-half-done'); print(await kit.squash(top())); print('PRESS', await kit.pressable(p));
+await b(/^Close$/).tap(); await kit.wait(2000); print(at(), 'close review'); await g.snap('14-close-review');
+await b(/^Hold to/).click({ delay: 1200 }); await kit.wait(4500); print(at(), 'closed'); await g.snap('15-closed'); print((await kit.squash(top())).slice(0, 1800)); print('PRESS', await kit.pressable(p));
+for (let i = 0; i < 4 && (await p.getByRole('dialog').count()); i++) { await b(/^Close this page/).tap().catch(() => {}); await kit.wait(600); }
+await kit.wait(800); print(at(), 'home flat'); await g.snap('16-home-flat'); print((await kit.squash(p.locator('.home').last())).slice(0, 1200));
