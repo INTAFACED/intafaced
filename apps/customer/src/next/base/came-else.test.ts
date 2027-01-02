@@ -37,6 +37,15 @@ it('names another coin worth about the price, with whom it goes back to, until i
   expect(look([came(), back({ state: 'came back' })])).toHaveLength(1);
   expect(look([came(), back({ asset: 'USDC' })])).toHaveLength(1);
 });
+// Catches: somebody who sent twice by mistake and gets only one of the two back.
+it('takes one that went back for one that came, the same amount first', () => {
+  const twice = [came({ id: 'first', amount: '0.0098', startedAt: NOW - 120_000 }), came({ id: 'second', amount: '0.0097' })],
+    ids = (moves: Moves) => look(moves).map(([id]) => id);
+  expect(ids(twice)).toEqual(['second', 'first']);
+  expect(ids([...twice, back({ amount: '0.0098' })])).toEqual(['second']);
+  expect(ids([...twice, back({ amount: '0.009' })])).toEqual(['first']);
+  expect(ids([...twice, back({ amount: '0.0098' }), back({ id: 'out2', amount: '0.0097' })])).toEqual([]);
+});
 it('names nothing that wasn’t sent for this, or that lies there no more', () => {
   for (const other of [
     came({ asset: 'USDC' }),

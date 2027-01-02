@@ -22,33 +22,35 @@ export interface CameElse {
   readonly worth: Dec;
   readonly from: string;
 }
+type Moves = readonly Pick<Move, 'id' | 'kind' | 'asset' | 'amount' | 'from' | 'to' | 'startedAt' | 'state' | 'forFees'>[];
+/** Each of them that went back, or may be on its way there. One that was sent back settles one that came: the same amount, or else the newest before it. */
+function settled(came: readonly CameElse[], moves: Moves): ReadonlySet<string> {
+  const done = new Set<string>();
+  for (const m of [...moves].sort((a, b) => a.startedAt - b.startedAt)) {
+    if (m.kind !== 'send' || m.state === 'stopped' || m.state === 'came back' || !('address' in m.to)) continue;
+    const to = m.to.address?.toLowerCase(),
+      open = came.filter((c) => !done.has(c.id) && c.asset === m.asset && c.from === to && c.at <= m.startedAt),
+      one = open.find((c) => cmp(c.amount, m.amount) === 0) ?? open[0];
+    if (one) done.add(one.id);
+  }
+  return done;
+}
 /** The newest first. What isn't worth about the price, lies there no more or went back already is left out. */
 export function cameElse(
   { amount, since, now }: { readonly amount: Dec; readonly since: Time; readonly now: Time },
-  moves: readonly Pick<Move, 'id' | 'kind' | 'asset' | 'amount' | 'from' | 'to' | 'startedAt' | 'state' | 'forFees'>[],
+  moves: Moves,
   holdings: readonly Pick<Holding, 'asset' | 'amount' | 'price' | 'where'>[],
 ): readonly CameElse[] {
-  const wentBack = (asset: string, to: string, after: Time): boolean =>
-    moves.some(
-      (m) =>
-        m.kind === 'send' &&
-        m.asset === asset &&
-        m.startedAt >= after &&
-        m.state !== 'stopped' &&
-        m.state !== 'came back' &&
-        'address' in m.to &&
-        m.to.address?.toLowerCase() === to,
-    );
-  return moves
-    .flatMap((m): CameElse[] => {
-      if (m.kind !== 'receive' || m.state !== 'arrived' || m.forFees || m.asset === PAID_IN) return [];
-      if (m.startedAt < since || now - m.startedAt > LOOKED_AT || m.from.where !== 'outside' || !m.from.address) return [];
-      const from = m.from.address.toLowerCase(),
-        lies = holdings.find((h) => h.where === 'wallet' && h.asset === m.asset);
-      if (!lies?.price || cmp(lies.amount, m.amount) < 0 || wentBack(m.asset, from, m.startedAt)) return [];
-      const worth = mul(m.amount, lies.price, 'floor');
-      if (cmp(abs(sub(worth, amount)), mul(amount, ABOUT, 'floor')) > 0) return [];
-      return [{ id: m.id, at: m.startedAt, asset: m.asset, amount: m.amount, worth, from }];
-    })
-    .sort((a, b) => b.at - a.at);
+  const came = moves
+      .flatMap((m): CameElse[] => {
+        if (m.kind !== 'receive' || m.state !== 'arrived' || m.forFees || m.asset === PAID_IN) return [];
+        if (m.startedAt < since || now - m.startedAt > LOOKED_AT || m.from.where !== 'outside' || !m.from.address) return [];
+        const lies = holdings.find((h) => h.where === 'wallet' && h.asset === m.asset);
+        if (!lies?.price || cmp(lies.amount, m.amount) < 0) return [];
+        const from = m.from.address.toLowerCase();
+        return [{ id: m.id, at: m.startedAt, asset: m.asset, amount: m.amount, worth: mul(m.amount, lies.price, 'floor'), from }];
+      })
+      .sort((a, b) => b.at - a.at),
+    back = settled(came, moves);
+  return came.filter((c) => !back.has(c.id) && cmp(abs(sub(c.worth, amount)), mul(amount, ABOUT, 'floor')) <= 0);
 }
