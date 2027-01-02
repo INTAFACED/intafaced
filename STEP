@@ -1,0 +1,14 @@
+t = await home('laptop'); page = t.page; page.setDefaultTimeout(8000); await page.setViewportSize({ width: 1710, height: 980 });
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(3500);
+globalThis.bar = async () => (await page.locator('.pastBar').innerText().catch(() => 'no bar')).replace(/\n+/g, ' ; ').replace(/1m ; 5m.*30× speed ; /, '');
+const c = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox();
+await page.mouse.click(c.x + c.width * 0.4, c.y + c.height * 0.3, { button: 'right' }); await page.waitForTimeout(500); print(await t.snap('press'));
+await page.getByRole('menuitem', { name: 'Replay from this candle' }).click(); await page.waitForTimeout(3500); print(await bar());
+await page.getByRole('button', { name: /^Review/ }).first().click(); await page.waitForTimeout(1000);
+print((await page.locator('dialog[open]').first().innerText().catch(() => 'no dialog')).replace(/\n+/g, ' ; ').slice(0, 500));
+await page.getByRole('button', { name: /^Confirm/ }).last().click(); await page.waitForTimeout(900); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+print('open', await bar());
+// Pull the practice stop on the chart up by 30 pixels.
+await page.keyboard.press('Shift+ArrowRight'); await page.waitForTimeout(300); print('key step', await bar());
+await page.keyboard.press(' '); await page.waitForTimeout(2200); await page.keyboard.press(' '); print('space', await bar());
+print(await t.snap('past2'));
