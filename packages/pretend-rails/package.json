@@ -9,6 +9,6 @@
     "test": "node --test src/*.test.mjs src/exam/*.test.mjs src/connect/*.test.mjs"
   },
   "dependencies": {
-    "viem": "^2.58.14"
+    "viem": "^2.58.16"
   }
 }

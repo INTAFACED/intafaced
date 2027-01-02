@@ -20,7 +20,7 @@
     "clean": "rimraf dist out .turbo"
   },
   "dependencies": {
-    "viem": "^2.58.14"
+    "viem": "^2.58.16"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
