@@ -1,12 +1,6 @@
-const out = [];
-const look = async (q, name) => {
-  await t.ask(q); await page.waitForTimeout(1500); await t.snap(name + '-list');
-  out.push(q + ' LIST: ' + (await page.locator('body').innerText()).slice(0,300));
-  await page.keyboard.press('Enter'); await page.waitForTimeout(2500); await t.snap(name + '-enter');
-  out.push(q + ' ENTER: ' + (await page.locator('body').innerText()).slice(0,300));
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await t.go('/');
-};
-await look('what can i spend', 'b-what');
-await look('how much can i spend', 'b-how');
-await look('how much can i trade with', 'b-trade');
+t = await home('phone'); await page.waitForTimeout(3000); await t.snap('c-home');
+const out = [(await page.locator('body').innerText()).slice(0,700)];
+out.push(JSON.stringify(await kit.pressable(page)).slice(0,600));
+await t.ask('what can i spend'); await page.waitForTimeout(2000); await t.snap('c-what');
+out.push('ASK: ' + (await page.locator('body').innerText()).slice(0,600));
 return out.join('\n----\n');
