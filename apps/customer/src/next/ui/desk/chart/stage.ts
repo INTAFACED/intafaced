@@ -30,8 +30,11 @@ import {
   planned,
   spotsOf,
   stepFrom,
+  freshOf,
+  nextOf,
   isAnchor,
 } from './drawings.ts';
+import type { Steps, Way } from '../doing.ts';
 import type { Anchors, Ran } from './anchors.ts';
 import { Feed } from './feed.ts';
 import { type Drawn, rest, wake } from './loop.ts';
@@ -3400,6 +3403,22 @@ export class Stage implements Drawn {
     if (kind !== 'vertical' && (hi < r.lo || lo > r.hi))
       this.manual = aired(this.setup.scale, { lo: Math.min(r.lo, lo), hi: Math.max(r.hi, hi) }, 0.05);
     this.redraw();
+  }
+  /** What is drawn here, as this chart's own steps (`doing.ts`). `said` gives them their words. */
+  lines(said: (was: Drawings, is: Drawings, way: Way) => string): Steps {
+    return {
+      next: (way) => {
+        this.catchUp();
+        return nextOf(this.drawings, way);
+      },
+      fresh: () => freshOf(this.drawings),
+      go: (way) => {
+        const was = this.drawings,
+          next = stepFrom(was, way);
+        if (next) this.ears.drawn(next);
+        return next && next !== was ? said(was, next, way) : null;
+      },
+    };
   }
   undo = (): void => void this.key({ key: 'z', metaKey: true, ctrlKey: false, shiftKey: false });
   redo = (): void => void this.key({ key: 'z', metaKey: true, ctrlKey: false, shiftKey: true });

@@ -5,6 +5,7 @@ import { Icon, useStored } from '../core';
 import { drawAsked } from './draw-asked';
 import { Drop, Glyph, useSlot } from './Chart';
 import { later } from '../../columns/later';
+import type { Way } from '../doing';
 import { forAll, GLYPHS } from './drawn-words';
 import { SHAPES, toolOf, type Drawing, type Shape, type Tool } from './drawings';
 import type { Stage } from './stage';
@@ -36,7 +37,10 @@ export function Draw({
   stage,
   drawings,
   w,
+  turn,
 }: {
+  /** Undo and redo, over everything that was done on this chart. */
+  turn: (way: Way) => void;
   tool: Shape | null;
   hold: (s: Shape | null) => void;
   stage: Stage | null;
@@ -61,7 +65,7 @@ export function Draw({
         on={!!now && !row.includes(now)}
         face={now && !row.includes(now) ? <Glyph d={now.icon} /> : w < 520 ? <Icon name="edit" size={13} /> : 'Draw'}
       >
-        {(close) => <DrawMenu tool={tool} take={take} mine={mine} pin={pin} stage={stage} drawings={drawings} close={close} />}
+        {(close) => <DrawMenu tool={tool} take={take} mine={mine} pin={pin} stage={stage} drawings={drawings} close={close} turn={turn} />}
       </Drop>
       {stage && hidden > 0 && w >= 440 && (
         <button

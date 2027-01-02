@@ -4,6 +4,7 @@ import { withWindows } from './store';
 import type { useBench } from './Boxes';
 import { partOf } from './Boxes';
 import type { Side } from './layout';
+import { historyWay } from '../doing';
 
 /** Opens the desks with the cursor in the name of the one that stands here. */
 export function saveAs(document: Document, name?: string) {
@@ -93,7 +94,6 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
     };
     hand.go = (id, ring) => window.requestAnimationFrame(() => go(id, ring));
     // Let a drawing use Undo first. Only an unclaimed key reaches the layout on the way back up.
-    const historyKey = (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && !e.altKey && e.code === 'KeyZ';
     const key = (e: KeyboardEvent) => {
       if (
         e.defaultPrevented ||
@@ -114,9 +114,10 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
         if (alt && !e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !isApple()) e.preventDefault();
         return;
       }
-      if (historyKey(e)) {
+      const way = historyWay(e);
+      if (way) {
         e.preventDefault();
-        if (e.shiftKey) store.redo();
+        if (way === 'ahead') store.redo();
         else store.undo();
         return;
       }
@@ -170,10 +171,10 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
     root.addEventListener('pointerdown', down, true);
     root.addEventListener('focusin', focused, true);
     const before = (e: KeyboardEvent) => {
-      if (!historyKey(e)) key(e);
+      if (!historyWay(e)) key(e);
     };
     const after = (e: KeyboardEvent) => {
-      if (historyKey(e)) key(e);
+      if (historyWay(e)) key(e);
     };
     window.addEventListener('keydown', before, true);
     window.addEventListener('keydown', after);

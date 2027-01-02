@@ -4,7 +4,7 @@ import { keys } from '../../../base/keys';
 import { Icon, Tool } from '../core';
 import { plotInk } from '../look/chart';
 import { MOST_BANDS } from './anchors';
-import { drawingKey, Glyph, useSlot } from './Chart';
+import { Glyph, useSlot } from './Chart';
 import { kindOf, toolOf, type Drawing, isAnchor } from './drawings';
 import { forAll, GLYPHS, lined, restyled, stands } from './drawn-words';
 import { shapeInk } from './shape-ink';
@@ -39,16 +39,7 @@ export function Picked({
   if (!d) return null;
   const now = restyled(d);
   return (
-    <div
-      ref={bar}
-      className="picked"
-      role="toolbar"
-      aria-label="Drawing"
-      onKeyDown={(e) => {
-        // Undo can take away the selected drawing and its entire toolbar.
-        if (drawingKey(e, stage)) stage.focus();
-      }}
-    >
+    <div ref={bar} className="picked" role="toolbar" aria-label="Drawing">
       <span className="swatches">
         {INKS.map((i) => (
           <button
