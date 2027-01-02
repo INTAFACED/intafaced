@@ -1,8 +1,12 @@
 const p = await open('phone');
 const pg = p.page;
-await p.snap('26-phone-return-later');
-const a = (await pg.locator('body').innerText()).slice(0, 700);
-await p.go('/money');
-await p.snap('27-phone-money-return');
+await p.snap('28-phone-money-back');
 const s = await pg.locator('body').innerText();
-return a + '\n---MONEY---\n' + s.split('\n').map((l,i,a)=>/Return|on its way|On its way|came back|Unconfirmed|Not sent|Transfers/.test(l) ? a.slice(Math.max(0,i-1), i+3).join(' | ') : null).filter(Boolean).slice(0,10).join('\n');
+const pick = (s) => s.split('\n').map((l,i,a)=>/Return|on its way|On its way|came back|Unconfirmed|Not sent|^Transfers/.test(l) ? a.slice(Math.max(0,i-1), i+4).join(' | ') : null).filter(Boolean).slice(0,10).join('\n');
+const out = ['PHONE MONEY:\n' + pick(s)];
+const row = pg.getByRole('button', { name: /came back|Test Return/ }).first();
+if (await row.count()) { await row.click(); await pg.waitForTimeout(2000); await p.snap('29-phone-back-page'); out.push('PHONE PAGE:\n' + (await pg.locator('body').innerText()).slice(0,900)); }
+await t.page.getByRole('tab', { name: 'Money' }).click(); await t.page.waitForTimeout(2000);
+await t.snap('30-laptop-money-back');
+out.push('LAPTOP:\n' + pick(await t.page.locator('body').innerText()));
+return out.join('\n----\n');
