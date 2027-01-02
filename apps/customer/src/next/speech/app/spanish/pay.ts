@@ -334,6 +334,11 @@ export default {
     'Sale de tu billetera. Por encima del límite se te pregunta cada vez, y sin respuesta es un no.',
   'A single-use card pays one purchase. A shared card lets somebody else pay from your wallet, up to your limit.':
     'Una tarjeta de un solo uso paga una compra. Con una compartida otra persona paga desde tu billetera, hasta tu límite.',
+  'Your wallet still allows shared cards to take dollars. None is open, so nothing can be taken.':
+    'Tu billetera aún permite a las tarjetas compartidas tomar dólares. No hay ninguna abierta, así que no se puede tomar nada.',
+  'Remove permission': 'Quitar permiso',
+  'Removing permission': 'Quitando el permiso',
+  'No response yet. Press again to remove it.': 'Aún no hay respuesta. Pulsa otra vez para quitarlo.',
   '{who} has this name now.': '{who} tiene ahora este nombre.',
   'Waiting for your answer': 'Esperan tu respuesta',
   '{who} asks for {amount}': '{who} pide {amount}',
@@ -344,10 +349,10 @@ export default {
   'Sends while the app is open, until {time}': 'Se envía con la app abierta, hasta las {time}',
   'Send it from your wallet until {time}': 'Envíalo desde tu billetera hasta las {time}',
   'Send it once the sale is confirmed, until {time}': 'Envíalo cuando la venta esté confirmada, hasta las {time}',
-  'Only you can give it back': 'Solo tú puedes devolverlo',
-  'A cashier asks for a refund': 'Un cajero pide un reembolso',
-  '{name} asks to give {amount} of a sale back. Only you can do it. Nothing has gone back yet.':
-    '{name} pide devolver {amount} de una venta. Solo tú puedes hacerlo. Todavía no se devolvió nada.',
+  'Give it back or decline': 'Devuélvelo o recházalo',
+  'A refund waits for an answer': 'Un reembolso espera respuesta',
+  '{name} asks to give {amount} of a sale back. Nothing has gone back yet.':
+    '{name} pide devolver {amount} de una venta. Todavía no se devolvió nada.',
   '{who} asks to use your card': '{who} pide usar tu tarjeta',
   '{shop} · answer by {time}': '{shop} · responde antes de las {time}',
   'answer by': 'responde antes de las',
@@ -534,10 +539,6 @@ export default {
   '{keeps}The refund leaves your wallet right away.': '{keeps}El reembolso sale de tu billetera al momento.',
   '{keeps}The refund leaves your wallet once this payment is confirmed. Keep the money there until then.':
     '{keeps}El reembolso sale de tu billetera cuando se confirme este pago. Deja el dinero ahí hasta entonces.',
-  'The refund is about to leave. Keep {sum} in your wallet until then.':
-    'El reembolso está a punto de salir. Deja {sum} en tu billetera hasta entonces.',
-  'The refund leaves once this payment is confirmed, in a few minutes. Keep {sum} in your wallet until then.':
-    'El reembolso sale cuando se confirme este pago, en unos minutos. Deja {sum} en tu billetera hasta entonces.',
   '{sum} in your wallet, {sum2} in Spending.': '{sum} en tu billetera, {sum2} en Spending.',
   'Not authorized yet': 'Aún sin autorizar',
   'Awaiting funds': 'Esperando fondos',
@@ -615,6 +616,16 @@ export default {
   'Your sales go to another wallet from {when}': 'Tus ventas irán a otra billetera desde el {when}',
   'Until then your links pay the wallet you have now. If this wasn’t you, stop it and freeze your account.':
     'Hasta entonces tus enlaces pagan a la billetera actual. Si no fuiste tú, detenlo y congela tu cuenta.',
+  'New bill of {amount} USDC': 'Nueva factura de {amount} USDC',
+  '“{name}” is set up, and you’ve never paid them before. The money leaves on {when} at the earliest. If this wasn’t you, cancel the bill and freeze your account.':
+    '“{name}” está preparada, y nunca le has pagado. El dinero sale el {when} como pronto. Si no fuiste tú, cancela la factura y congela tu cuenta.',
+  'This bill can’t be read right now.': 'Ahora no se puede leer esta factura.',
+  'This bill isn’t on your list any more.': 'Esta factura ya no está en tu lista.',
+  'Cancelled. Nothing leaves.': 'Cancelada. No sale nada.',
+  'It has left already, so it can’t be cancelled any more.': 'Ya salió, así que ya no se puede cancelar.',
+  'It comes every month. This ends all of them.': 'Se repite cada mes. Esto las termina todas.',
+  'The bank didn’t confirm. Press again in a moment.': 'El banco no lo confirmó. Pulsa otra vez en un momento.',
+  'The bank can’t be reached. Press again in a moment.': 'No se puede contactar con el banco. Pulsa otra vez en un momento.',
   'Your sales go to another wallet now': 'Tus ventas van ahora a otra billetera',
   'Links from before have stopped and say so. If this wasn’t you, pause your links and freeze your account.':
     'Los enlaces de antes dejaron de funcionar y lo dicen. Si no fuiste tú, pausa tus enlaces y congela tu cuenta.',

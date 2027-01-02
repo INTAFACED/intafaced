@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isRateLimitError } from '../venue/venue-capabilities.js';
 
@@ -50,7 +51,9 @@ export function createJobHost(opts?: {
   const setI = opts?.setIntervalFn ?? setInterval;
   const clearI = opts?.clearIntervalFn ?? clearInterval;
   const now = opts?.now ?? Date.now;
-  const onError = opts?.onError ?? ((name, err) => console.error(`[job-host] ${name}`, err));
+  const onError =
+    opts?.onError ??
+    ((name, err) => process.stderr.write(logLine({ level: 'error', msg: 'trade.job_host.tick_failed', job: name, message: String(err) })));
   const stoppers = new Map<string, () => void>();
 
   return {

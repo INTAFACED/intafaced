@@ -75,7 +75,7 @@ it('has Indonesian for every sentence that the shop in rupiah can say', () => {
 });
 it('says what the shop’s service words itself, with its sums in Indonesian', () => {
   const service = (file: string): string => readFileSync(join(NEXT, '../../../../crates/svc-bank/src/automations/bank', file), 'utf8'),
-    words = ['refund.rs', 'asks.rs', 'cash.rs', 'book.rs', 'staff.rs'].flatMap((file) =>
+    words = ['refund.rs', 'asks.rs', 'gives.rs', 'cash.rs', 'book.rs', 'staff.rs'].flatMap((file) =>
       [...service(file).matchAll(/"([A-Z][^"\n]* [^"\n]*\.)"/g)].map(([, one]) => one!),
     );
   expect(words.length).toBeGreaterThan(8);

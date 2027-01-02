@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import { randomUUID } from 'node:crypto';
 import { add, compare, formatAmount, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
@@ -308,9 +309,7 @@ export class VenueEntryExits {
             if (!(await this.deps.store.waiting()).some((one) => one.kind === 'stop_loss' && entryId(one) === key)) return;
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
-            process.stderr.write(
-              `${JSON.stringify({ level: 'warn', msg: 'trade.entry_exits.freeze_failed', entry: row.entryKey, message })}\n`,
-            );
+            process.stderr.write(logLine({ level: 'warn', msg: 'trade.entry_exits.freeze_failed', entry: row.entryKey, message }));
           }
           await sleep(FREEZE_AGAIN_MS);
         }
@@ -368,7 +367,12 @@ export class VenueEntryExits {
         if (!(await this.pass(rows[0], rows))) this.nextRead.set(key, now + UNAPPROVED_READ_MS);
       } catch (err) {
         process.stderr.write(
-          `${JSON.stringify({ level: 'warn', msg: 'trade.entry_exits.pass_failed', entry: first.entryKey, message: err instanceof Error ? err.message : String(err) })}\n`,
+          logLine({
+            level: 'warn',
+            msg: 'trade.entry_exits.pass_failed',
+            entry: first.entryKey,
+            message: err instanceof Error ? err.message : String(err),
+          }),
         );
       }
     };
@@ -493,7 +497,12 @@ export class VenueEntryExits {
 
   private untold(row: EntryExit, err: unknown): void {
     process.stderr.write(
-      `${JSON.stringify({ level: 'warn', msg: 'trade.entry_exits.notice_unsent', exit: row.id, message: err instanceof Error ? err.message : String(err) })}\n`,
+      logLine({
+        level: 'warn',
+        msg: 'trade.entry_exits.notice_unsent',
+        exit: row.id,
+        message: err instanceof Error ? err.message : String(err),
+      }),
     );
   }
 

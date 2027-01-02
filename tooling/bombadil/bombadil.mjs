@@ -5,7 +5,8 @@
  * with what the exchange holds the whole time (rules.ts). A fault comes back as the shortest list of presses that shows it, with a picture.
  *
  *   node tooling/bombadil/bombadil.mjs [--branch <pushed branch>]     a hunt of 4 minutes on seven machines at once: the desk, the phone, the money rooms, and two people who share one browser, about 9 minutes in all
- *        [--minutes 4] [--mood fair|storm|"two devices"|all|money|"two people"] [--phone] [--room /trade/futures] [--start day|clean]
+ *        [--minutes 4] [--mood fair|storm|"two devices"|all|money|"two people"] [--phone] [--room /trade/futures] [--start "ten trades"]   without it the games go round the STARTS in world.mjs
+ *        [--like-beta]    the exchange covers each part that fills by itself, as on the beta. Without it that is left to our own service, as on the real one
  *        [--machines 6]   the same hunt on so many at once: how to meet something again that the night found near money
  *   node tooling/bombadil/bombadil.mjs plants ["a wait, a wallet"] [--branch <b>] puts faults in on purpose, all or those that begin so: each has to be caught by its rule, or it is blind
  *   node tooling/bombadil/bombadil.mjs night [<run>]   on the Linux box: what a night found near money, with its steps, amounts and pictures. Without a number the last one
@@ -20,6 +21,8 @@ import { existsSync, globSync, mkdtempSync, readFileSync, writeFileSync } from '
 import os from 'node:os';
 import path from 'node:path';
 import { PLANTS } from './plants.mjs';
+import { reached } from './tested.mjs';
+import { STARTS } from './world.mjs';
 
 const args = process.argv.slice(2);
 const option = (name, otherwise) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : otherwise);
@@ -37,6 +40,7 @@ const dir = mkdtempSync(path.join(os.tmpdir(), 'bombadil-'));
 /** Opens every box that came back and prints what is in it. Gives how many faults those were. */
 function opened(key) {
   let broken = 0;
+  const hunts = [];
   const boxes = globSync('**/*.sealed', { cwd: dir }).sort();
   // Several machines may have played the same: then the folder they came in tells them apart.
   const same = new Set(boxes.map((box) => path.basename(box))).size < boxes.length;
@@ -45,9 +49,12 @@ function opened(key) {
     execFileSync('bash', [path.join(import.meta.dirname, '../ci/sealed.sh'), 'open', path.join(dir, box), into], {
       env: { ...process.env, SEAL_KEY: key },
     });
-    broken += JSON.parse(readFileSync(path.join(into, 'faults.json'), 'utf8')).faults.length;
+    const found = JSON.parse(readFileSync(path.join(into, 'faults.json'), 'utf8'));
+    broken += found.faults.length;
+    if (found.situations) hunts.push(found);
     console.log(`\n# ${path.basename(into)}\n${readFileSync(path.join(into, 'report.md'), 'utf8')}\n(${into})`);
   }
+  if (hunts.length > 1) console.log(`\n${reached(hunts)}`);
   return { boxes, broken };
 }
 if (args[0] === 'night') {
@@ -95,7 +102,8 @@ writeFileSync(path.join(dir, 'key.pem'), privateKey, { mode: 0o600 });
 const minutes = Number(option('minutes', 4));
 if (!(minutes > 0 && minutes <= 5))
   throw new Error('a step of a walk ends after 9 minutes, and half of them belong to making a fault short: --minutes is 5 at most');
-const how = { minutes, start: option('start', 'day'), ...(option('room') && { room: option('room') }) };
+if (option('start') && !STARTS[option('start')]) throw new Error(`--start is one of: ${Object.keys(STARTS).join(', ')}`);
+const how = { minutes, start: option('start'), ...(option('room') && { room: option('room') }) };
 const phone = args.includes('--phone');
 const mood = option('mood');
 const machines = Number(option('machines', 1));
@@ -103,19 +111,22 @@ if (!(machines >= 1 && machines <= 8)) throw new Error('--machines is 8 at most:
 // `plants "a wait, a wallet"` plays only what begins like one of them.
 const after = args[args.indexOf('plants') + 1];
 const only = plants && after && !after.startsWith('--') ? after : '';
-const names = Object.keys(PLANTS).filter((name) => only.split(/, */).some((begins) => name.startsWith(begins)));
+const names = Object.keys(PLANTS).filter((name) => only.split(/,(?! *on the phone) */).some((begins) => name.startsWith(begins)));
 if (!names.length) throw new Error(`no planted fault begins with "${only}": ${Object.keys(PLANTS).join(', ')}`);
 const jobs = plants
-  ? Array.from({ length: Math.min(6, names.length) }, (_, i) => ({ plants: names.filter((_name, n) => n % 6 === i) }))
+  ? Array.from({ length: Math.min(8, names.length) }, (_, i) => ({ plants: names.filter((_name, n) => n % 8 === i) }))
   : mood || phone
     ? Array.from({ length: machines }, () => ({ ...how, ...(mood === 'money' && { room: '/money' }), mood: mood ?? 'all', phone }))
     : [
-        ...['fair', 'storm', 'two devices'].map((one) => ({ ...how, mood: one })),
-        { ...how, mood: 'two devices', phone: true },
+        { ...how, mood: 'all' },
+        ...['fair', 'all'].map((one) => ({ ...how, mood: one, phone: true })),
         { ...how, room: '/money', mood: 'money' },
+        { ...how, mood: 'money', phone: true },
         { ...how, mood: 'two people' },
         { ...how, mood: 'two people', phone: true },
       ];
+// Without --start the games go round the starts, and each machine begins where the one before it ends.
+for (const [i, job] of jobs.entries()) job.from = i * Math.ceil(minutes);
 const files = jobs.map((job, i) => {
   const file = path.join(dir, `hunt-${i + 1}.js`);
   writeFileSync(
@@ -126,9 +137,22 @@ const files = jobs.map((job, i) => {
 });
 const walk = path.join(import.meta.dirname, '../walk/walk.mjs');
 const branch = option('branch');
-const ran = spawn(process.execPath, [walk, 'run', ...files, '--own-prices', '--into', dir, ...(branch ? ['--branch', branch] : [])], {
-  stdio: ['ignore', 'pipe', 'inherit'],
-});
+const ran = spawn(
+  process.execPath,
+  [
+    walk,
+    'run',
+    ...files,
+    '--own-prices',
+    ...(args.includes('--like-beta') ? [] : ['--like-real']),
+    '--into',
+    dir,
+    ...(branch ? ['--branch', branch] : []),
+  ],
+  {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  },
+);
 let said = '';
 ran.stdout.on('data', (d) => (said += d));
 await new Promise((end) => ran.on('close', end));

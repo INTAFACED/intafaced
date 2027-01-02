@@ -2,6 +2,7 @@
 import type { Time } from '../../../../plug.ts';
 import type { Run } from '../anchors.ts';
 import type { Drawing, Spot } from '../drawings.ts';
+import type { Fit } from '../fit.ts';
 import type { Profile } from '../profile.ts';
 
 /** Where a spot stands on the screen, and the frame it may fill. */
@@ -14,6 +15,8 @@ export interface Paper {
   profile(d: Drawing): Profile | null;
   /** The average price since the candle it stands on. Null: no candles from then. */
   vwap(d: Drawing): Run | null;
+  /** The line that lies closest to the closes between its two candles. Null: too few, or they aren't here yet. */
+  fit(d: Drawing): Fit | null;
   /** Where the middle of a candle stands, and which one stands somewhere. */
   at(place: number): number;
   place(x: number): number;

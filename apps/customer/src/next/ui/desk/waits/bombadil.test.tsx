@@ -14,7 +14,7 @@ import { WaitRow, waitsHere } from './index.tsx';
 
 interface Seen {
   orders: readonly { ref: string | null }[] | null;
-  wrongFor: { orders: number };
+  wrongFor: { orders: number; stops: number };
 }
 /** What the rules read off a page, without Bombadil itself: it is a program of its own, and its file is plain JavaScript that asks it for two things. */
 function reader(): (state: object) => Seen {
@@ -100,4 +100,30 @@ it('an order that waits here is none of the exchange’s, and one of the exchang
   judged();
   expect(box.querySelector('[data-state=waiting]')).not.toBeNull();
   act(() => root.unmount());
+});
+
+// Catches: an order that enters on a breakout taken for the stop of the trade beside it, and a stop that the desk doesn't show let pass.
+it('an order that enters on a breakout is no stop of the trade', () => {
+  const read = reader();
+  document.body.innerHTML = `<table class="openPositions"><tbody><tr><td><button class="marketLink"><b>SOL</b> Short</button></td><td>4</td>${'<td></td>'.repeat(6)}<td>No stop loss / None</td></tr></tbody></table>`;
+  const wrongFor = (reduceOnly: boolean): number => {
+    sessionStorage.clear();
+    const from = Date.now(),
+      clock = vi.spyOn(Date, 'now');
+    const look = (at: number): Seen => {
+      clock.mockReturnValue(from + at);
+      const positions = [{ market: 'SOL-PERP', side: 'short', size: '4', entry: '149', mark: '149', pnl: '0' }],
+        orders = [
+          { ref: '1', market: 'SOL-PERP', side: 'buy', left: '26.4', price: '150.74', role: 'stop_loss', reduceOnly, waits: false },
+        ];
+      Object.assign(window, { __truth: { who: 'me', at: from + at, calmFor: 60_000, positions, orders, wrong: [] } });
+      return read({ document, window });
+    };
+    look(0);
+    const last = look(3000);
+    clock.mockRestore();
+    return last.wrongFor.stops;
+  };
+  expect(wrongFor(false)).toBe(0);
+  expect(wrongFor(true)).toBe(3000);
 });

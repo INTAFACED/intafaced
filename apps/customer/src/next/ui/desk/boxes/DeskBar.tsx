@@ -23,8 +23,8 @@ export function useCharts() {
     [store],
   );
 }
-/** The small pictures and the words beside the names. They come once somebody is about to open that list, and until then their places are empty. */
-export const Glimpses = later<{ kind: string; words?: boolean }>(() => import('./Glimpse').then((m) => m.About));
+/** The panels to choose from, with their pictures. They come once somebody is about to open them. */
+const AddPanel = later<{ close: () => void }>(() => import('./AddPanel').then((m) => m.AddPanel));
 const BACK = {
   lead: 'Back returns this desk to how it was, and the order with it.',
   hint: (from: string) => `Keep ${base(from)} to leave both as they are.`,
@@ -78,10 +78,10 @@ export function DeskBar({ alone = false }: { alone?: boolean }) {
         data-add=""
         className="tool"
         face={<Icon name="plus" size={14} />}
-        onPointerEnter={Glimpses.near}
-        onFocus={Glimpses.near}
+        onPointerEnter={AddPanel.near}
+        onFocus={AddPanel.near}
       >
-        {(close) => <Held is="add" close={close} />}
+        {(close) => <AddPanel close={close} />}
       </Pop>
       {now.turned && (
         <button

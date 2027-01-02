@@ -1,5 +1,5 @@
 import { trace, SpanStatusCode } from '@opentelemetry/api';
-import { redactUrlsInText } from './chain/availability.js';
+import { messageOf } from '@intafaced/feature-kit';
 
 const tracer = trace.getTracer('svc-protocol');
 
@@ -13,7 +13,7 @@ export async function withSpan<T>(name: string, fn: () => Promise<T>): Promise<T
       span.setStatus({ code: SpanStatusCode.OK });
       return result;
     } catch (err) {
-      const safe = redactUrlsInText(err instanceof Error ? err.message : String(err));
+      const safe = messageOf(err);
       span.setStatus({ code: SpanStatusCode.ERROR, message: safe });
       const recorded = new Error(safe);
       recorded.name = err instanceof Error ? err.name : 'Error';

@@ -51,7 +51,8 @@ function Four({ r, m, now }: { r: Position; m: Market; now: RecordedDesk }) {
     [fault, tell] = useState(''),
     [typing, type] = useState(false);
   const stop = now.stop ?? '',
-    typed = useNumber(stop, now.askStop),
+    // The price of then tells 58.068 from 58,068.
+    typed = useNumber(stop, now.askStop, { counts: { near: r.mark } }),
     valid = isDec(stop) && cmp(stop, '0') > 0,
     closes = p.preview({ do: 'close', market: r.market, share: '1', kind: 'market' }),
     turns = p.preview({ do: 'flip', market: r.market }),

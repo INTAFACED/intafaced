@@ -28,6 +28,7 @@ import {
   type DoorIn,
 } from '../../../features/protocol/plain';
 import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
+import { asksOnceConnected } from '../../../shared/account-stands';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { ANY_COINS } from '../../base/total';
 import type { Aside, Coin, Network, Spending } from './have';
@@ -316,16 +317,40 @@ export function theirWallets(get: Get): readonly { readonly address: string; rea
 }
 
 /** Who the wallets of `theirWallets` are, once every list of them has answered. `home`: the one we made, which Pay and savings use. */
-export function walletsRead(get: Get): Answer<{ readonly all: ReturnType<typeof theirWallets>; readonly home: string | null }> {
+export function walletsRead(get: Get): Answer<{
+  readonly all: ReturnType<typeof theirWallets>;
+  readonly home: string | null;
+  /** Those they brought that our service doesn't let in any more: nobody reads them, and what lies there is still theirs. */
+  readonly blocked: readonly string[];
+}> {
   const user = get(userId);
   if (user === null) return SIGN_IN;
   const [made, brought] = [answered(get(madeWallet(user))), connections(get)];
   const home = has(made) ? (made.value?.wallet?.address.toLowerCase() ?? null) : null;
-  return all([made, brought], () => ({ all: theirWallets(get), home }));
+  return all([made, brought], () => {
+    const ours = theirWallets(get);
+    const blocked = (has(brought) ? brought.value.connections : []).flatMap(({ address, status }) => {
+      const low = address.toLowerCase();
+      return status === 'blocked' && !ours.some((one) => one.address === low) ? [low] : [];
+    });
+    return { all: ours, home, blocked };
+  });
 }
-/** Whether the exchange may be asked for the trading account of that wallet. */
-export const connectedAs = (get: Get, address: string): Answer<boolean> =>
-  map(connections(get), ({ connections: all }) => all.some((one) => one.status !== 'blocked' && one.address.toLowerCase() === address));
+// Somebody has just allowed trading with a wallet: the list of before doesn't have it, and its money would be missing until the next turn.
+asksOnceConnected(() => {
+  const user = userId.read();
+  if (user !== null) reloadVenueReads(`next-money-wallets:${user}`);
+});
+/**
+ * Whether the exchange may be asked for the trading account of that wallet. `never`: it was never connected, so it has none. `off`: it may not be asked
+ * (any more), and money can lie there all the same. The wallet we made needs no connection, and is on no list of them.
+ */
+export const connectedAs = (get: Get, address: string): Answer<'yes' | 'never' | 'off'> =>
+  map(connections(get), ({ connections: all, made }) => {
+    const is = [...all, ...(made ? [made] : [])].find((one) => one.address.toLowerCase() === address);
+    if (is) return is.status === 'blocked' || is.status === 'disconnected' ? 'off' : 'yes';
+    return theirWallets(get).some((one) => one.ours && one.address === address) ? 'off' : 'never';
+  });
 /** What our service said already of the wallet it made, also while the others are still being read. */
 export const homeNow = (get: Get): string | null => {
   const user = get(userId);

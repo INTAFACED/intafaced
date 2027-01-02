@@ -120,6 +120,8 @@ export const ROOMS = {
   'payout-desk': {},
   'personal-pay': { env: 'PERSONAL_PAY_URL', 'svc-trade': 'TRADE_PERSONAL_PAY_URL', 'svc-identity': 'IDENTITY_PAY_URL' },
 };
+/** Where the dollars of a payment link are real: Base. svc-money refuses to start on it, and then no start of this machine would count as done. */
+const REAL_NETWORKS = new Set(['8453']);
 /** Of the 1,200 points a minute that the exchange gives one address; the app keeps 700 (services/svc-partner-desk/README.md). */
 const DESKS_WEIGHT = '500';
 /** Nothing starts, or nobody could ever sign in, without these. */
@@ -197,16 +199,23 @@ const SIGNS =
 /** What the rooms that start need, and what the rest has to know about them: `{ env, own }`. */
 function roomSettings(named, { compose, site, desks, links }) {
   const rooms = (named ?? '').split(',').flatMap((one) => one.trim() || []);
+  const isReal = REAL_NETWORKS.has(links?.GET_PAID_CHAIN_ID);
+  if (isReal && rooms.includes('money')) throw new Error('ROOMS: svc-money takes no real dollars, so it can’t start beside links that do');
   // One wallet pays by a link, to people and into savings, so svc-money, which counts what all of them have promised, starts with the links.
-  if (links && !rooms.includes('money')) rooms.push('money');
+  if (links && !isReal && !rooms.includes('money')) rooms.push('money');
   const env = {};
   const own = {};
-  for (const room of rooms) {
-    if (!Object.hasOwn(ROOMS, room)) throw new Error(`ROOMS: "${room}" is none of ${Object.keys(ROOMS).join(', ')}`);
+  const addressOf = (room) => {
     const port = new RegExp(`\\n      SERVICE_NAME: svc-${room}\\n      HTTP_PORT: '(\\d+)'`).exec(compose)?.[1];
     if (!port) throw new Error(`ROOMS: docker-compose.apps.yml has no svc-${room}`);
+    return `http://svc-${room}:${port}`;
+  };
+  // Nobody answers there. So the wallets that the app made pay nothing and give nothing back, and whoever pays from a wallet of their own needs no yes.
+  if (isReal) own['svc-get-paid'] = { GET_PAID_MONEY_URL: addressOf('money') };
+  for (const room of rooms) {
+    if (!Object.hasOwn(ROOMS, room)) throw new Error(`ROOMS: "${room}" is none of ${Object.keys(ROOMS).join(', ')}`);
+    const at = addressOf(room);
     const { env: door, ...tells } = ROOMS[room];
-    const at = `http://svc-${room}:${port}`;
     if (door) env[door] = at;
     for (const [service, name] of Object.entries(tells)) (own[service] ??= {})[name] = at;
   }

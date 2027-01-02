@@ -295,6 +295,7 @@ it('carries nothing that lets money move', () => {
     'main-key-shown',
     'pay-links',
     'pay-waits',
+    'pay-paid-at',
     'protected-requests',
     'protected-draft',
     'wallet',
