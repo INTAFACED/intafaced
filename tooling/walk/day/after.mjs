@@ -182,6 +182,24 @@ function savedNow({ worth, putIn, takenOut }) {
   return is;
 }
 
+/** Whose an address is: their own wallet, the friend's, savings, or somebody else's. */
+function whose(me, overview) {
+  const places = new Map([[me, 'wallet'], [friend.user, 'friend'], ...overview.at.map((one) => [one.toLowerCase(), 'savings'])]);
+  return (address) => places.get(address?.toLowerCase()) ?? 'somebody else';
+}
+/** What is promised and may still leave is a movement of the day each, and nothing waits beside them. Says how many there are. */
+async function nothingElseHeld(t, named, overview) {
+  const { open, signed: alone, sending } = await answered(t, '/my/limits', '/money/v1/open');
+  const held = [...open, ...alone, ...sending].map((one) => ({ from: 'wallet', to: named(one.to), amount: units(one.amount) }));
+  holdsBelong(agreed, held);
+  for (const [what, sum] of [
+    ['savings speak for', overview.spokenFor],
+    ['on its way out of savings is', overview.coming],
+  ])
+    if (units(sum ?? fail(`nobody can say what ${what}`)) !== 0n) fail(`${what} ${sum}, and nothing of the day accounts for it`);
+  return held.map((one) => `${exact(one.amount)} to ${one.to}`).join(', ') || 'nothing';
+}
+
 export default {
   /** The win becomes money to live on, and the trade that is still open keeps all it needs. */
   async 'Get paid by it'({ lt, ph, at, part, proof, user }) {
@@ -258,7 +276,7 @@ export default {
     });
   },
   /** They pay a friend, and the friend pays them. */
-  async 'Live on it'({ lt, ph, part, proof, user }) {
+  async 'Live on it'({ lt, ph, part, proof, user, print }) {
     await part('A friend is paid by name, and has it to the cent', async () => {
       if (!moved) fail('the win wasn’t paid out, so there is nothing to live on');
       friend = await kit.another('phone', 'friend');
@@ -341,13 +359,15 @@ export default {
       await ph.page.getByRole('button', { name: 'Turn on savings', exact: true }).tap();
       agreed.push(save);
       const left = await changed(user(), had);
-      let saved;
+      let overview;
       await until('the deposit is in savings', async () => {
-        ({ savings: saved } = await answered(ph, '/my/savings', '/savings/v1/overview'));
-        return units(saved.putIn) > 0n || 'nothing is in it';
+        overview = await answered(ph, '/my/savings', '/savings/v1/overview');
+        return units(overview.savings.putIn) > 0n || 'nothing is in it';
       });
-      judge(save, { review, left, came: units(saved.putIn) });
-      spendable = units(KEEP) + centsDown(savedNow(saved));
+      judge(save, { review, left, came: units(overview.savings.putIn) });
+      // The network can still take the last payments back, so they are held now and not at the end of the day.
+      print(`held then: ${await nothingElseHeld(ph, whose(user(), overview), overview)}`);
+      spendable = units(KEEP) + centsDown(savedNow(overview.savings));
       await canSpend(spendable, ph, lt);
     });
   },
@@ -386,7 +406,7 @@ export default {
     });
   },
   /** Their desk follows them. What they hadn't sent doesn't. */
-  async 'Tomorrow, elsewhere'({ lt, at, part, proof, elsewhere, user }) {
+  async 'Tomorrow, elsewhere'({ lt, at, part, proof, elsewhere, user, print }) {
     const there = {};
     /** A device they never used, signed in once for the whole row. */
     const on = async (size) => {
@@ -493,8 +513,7 @@ export default {
       for (const one of left)
         if (units(one.accountFee) !== agreed.find((each) => each.from === 'trading').fee) fail(`the exchange kept ${one.accountFee}`);
       const overview = await answered(devices[0], '/my/savings', '/savings/v1/overview');
-      const places = new Map([[user(), 'wallet'], [friend.user, 'friend'], ...overview.at.map((one) => [one.toLowerCase(), 'savings'])]);
-      const named = (address) => places.get(address.toLowerCase()) ?? 'somebody else';
+      const named = whose(user(), overview);
       const paidOut = new Set(left.map((one) => one.txHash?.toLowerCase()));
       const all = (await transfers(user())).map((one) => ({
         from: paidOut.has(one.tx) ? 'trading' : named(one.from),
@@ -503,21 +522,7 @@ export default {
       }));
       const first = { what: 'The first dollars', from: 'somebody else', to: 'wallet', arrives: before.wallet };
       once([first, ...agreed], all);
-      // What is promised and may still leave: each is a movement of the day, and nothing waits beside them.
-      const { open, signed: alone, sending } = await answered(devices[0], '/my/limits', '/money/v1/open');
-      holdsBelong(
-        agreed,
-        [...open, ...alone, ...sending].map((one) => ({
-          from: 'wallet',
-          to: one.to ? named(one.to) : 'somebody else',
-          amount: units(one.amount),
-        })),
-      );
-      for (const [what, held] of [
-        ['savings speak for', overview.spokenFor],
-        ['on its way out of savings is', overview.coming],
-      ])
-        if (units(held ?? fail(`nobody can say what ${what}`)) !== 0n) fail(`${what} ${held}, and nothing of the day accounts for it`);
+      print(`held then: ${await nothingElseHeld(devices[0], named, overview)}`);
       if (overview.plan?.keep !== KEEP) fail(`savings keep ${overview.plan?.keep} in the wallet, and they said ${KEEP}`);
       if ((await stopOf(at)) !== outstanding) fail(`the stop is ${await stopOf(at)}, and it was ${outstanding}`);
       if ((await at.waiting('BTC')).length) fail('an order waits that nobody placed');
