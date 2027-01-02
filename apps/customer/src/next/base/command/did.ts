@@ -3,7 +3,7 @@ import type { Draft, Guard, MarketId, Order, Outcome, Plug } from '../../plug.ts
 import { isZero } from '../dec.ts';
 import { heldIn } from '../held.ts';
 import { standingAims, waitingAims } from '../targets.ts';
-import { sameTrail } from '../trail.ts';
+import { sameTrail } from '../trail-same.ts';
 import { marketsOf, val, type Undo } from './rows.ts';
 
 export interface Did {

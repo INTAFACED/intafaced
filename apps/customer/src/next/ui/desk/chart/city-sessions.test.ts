@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Candle, Known, Live, Market, Plug, Quote } from '../../../plug.ts';
 import type { Hands } from '../parts.ts';
 import { CITIES, FITS, hoursOf, sessionsIn } from './city-sessions.ts';
+import './counts.ts';
 import { FineCandles, pricesOf, profileOf } from './profile.ts';
 import { Stage, type Ears } from './stage.ts';
 import { DAY, HOUR, type Interval } from './steps.ts';

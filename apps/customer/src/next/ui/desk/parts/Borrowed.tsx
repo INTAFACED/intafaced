@@ -2,9 +2,9 @@
  * A public account that somebody borrowed, on the desk. The question they asked on Home goes on here, about the same trade and
  * the same percent (`Plug.borrowed`), and its answer is the same sum. The line that says whose it isn't is `LookOnly.tsx`.
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { still } from '../../../base/known';
-import { byLoss, percentAsked } from '../../../base/trade-risk';
+import { percentAsked } from '../../../base/asked-move';
 import { later, Waits } from '../../columns/later.tsx';
 import type { Dec, Live, Market, Position } from '../../../plug';
 import type { Asked } from '../../../plug/copy';
@@ -19,16 +19,49 @@ export function useAsked(): [Asked, (part: Partial<Asked>) => void] {
   return [now, (part) => asked?.set({ ...now, ...part })];
 }
 
-/** What each trade makes if its own price moves against it, for its row. Null: this isn't a borrowed account. */
+type Sums = Pick<typeof import('../../../base/trade-risk'), 'byLoss'>;
+let came: Sums | null = null;
+const ASKED_AGAIN_MS = 5_000;
+/** The sums about somebody else's trades. Only a borrowed account needs them, so they come with the first one. */
+function useSums(wanted: boolean): Sums | null {
+  const [sums, take] = useState(() => came),
+    waits = wanted && !sums;
+  useEffect(() => {
+    if (!waits) return;
+    let gone = false;
+    const ask = (): void =>
+      void import('../../../base/trade-risk').then(
+        (it) => {
+          came = it;
+          if (!gone) take(it);
+        },
+        () => undefined,
+      );
+    ask();
+    const again = setInterval(ask, ASKED_AGAIN_MS);
+    return () => {
+      gone = true;
+      clearInterval(again);
+    };
+  }, [waits]);
+  return sums;
+}
+/** What each trade makes if its own price moves against it, for its row: nothing stands there until that is worked out. Null: this isn't a borrowed account. */
 export function useAgainst(positions: readonly Position[] | undefined): { percent: number; of: ReadonlyMap<string, Dec | null> } | null {
   const p = usePlug(),
     [{ move }] = useAsked(),
     percent = percentAsked(move),
-    on = !!p.borrowed;
+    on = !!p.borrowed,
+    sums = useSums(on);
   return useMemo(
     () =>
-      on ? { percent, of: new Map(byLoss(p.whatIf, positions ?? [], percent).map(({ trade, change }) => [trade.market, change])) } : null,
-    [on, p, positions, percent],
+      on
+        ? {
+            percent,
+            of: new Map(sums?.byLoss(p.whatIf, positions ?? [], percent).map(({ trade, change }) => [trade.market, change])),
+          }
+        : null,
+    [on, p, positions, percent, sums],
   );
 }
 

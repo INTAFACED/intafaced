@@ -6,7 +6,7 @@ import { atRate } from './aside.ts';
 import { noBetter } from './cents.ts';
 import { several } from './cover.ts';
 import { add, mul, neg, sub } from './dec.ts';
-import { stopRisk } from './held.ts';
+import { stopRisk } from './held-now.ts';
 import type { Danger, Dec, Known, Position } from '../plug.ts';
 
 export interface AtStops {

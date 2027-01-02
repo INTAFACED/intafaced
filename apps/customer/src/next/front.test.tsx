@@ -18,7 +18,7 @@ const born = vi.hoisted(() => ({
   entry: null as typeof import('./base/desk-entry') | null,
 }));
 vi.mock('./ui/desk', async () => {
-  const { useContext, useLayoutEffect, useState } = await import('react');
+  const { useContext, useEffect, useLayoutEffect, useState } = await import('react');
   born.entry ??= await import('./base/desk-entry');
   return {
     default: ({ at, under, leave }: ProductProps) => {
@@ -27,6 +27,8 @@ vi.mock('./ui/desk', async () => {
         entry = useContext(born.entry!.DeskEntry);
       // what a box of the desk finds when it measures itself
       useLayoutEffect(() => void (born.seen = document.getElementById('film-held') ? 'held' : 'shown'), []);
+      // The desk brings its way back to Home by itself, once it stands.
+      useEffect(() => void import('./desk-way'), []);
       return (
         <main
           data-desk={n}

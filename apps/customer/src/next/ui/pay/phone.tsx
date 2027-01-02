@@ -6,7 +6,8 @@ import { useContext, useEffect, useId, useRef, useState, type JSX, type ReactNod
 import { cmp } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Every, Payee, PayDraft, PayItem } from '../../plug/pay.ts';
-import { HouseIs, Sign, useCol, useKnown, usePlug, useStep } from '../columns/kit.tsx';
+import { HouseIs, Sign, useKnown, usePlug } from '../columns/kit.tsx';
+import { useCol, useStep } from '../columns/pieces.tsx';
 import { useSpokenField } from '../../speech/field.ts';
 import { InShop } from '../../speech/in-shop.tsx';
 import { Meant } from '../../speech/meant.tsx';
@@ -26,31 +27,8 @@ import { MyName } from './my-name.tsx';
 import { cutNow, LINK_DAYS, MOST_TIMES, usePayForm, type Hunted, type PayAsked, type PayForm as Form } from './form.ts';
 import type { PayWay } from '../../base/pay-said.ts';
 import { letThemGo } from '../../base/stopped.ts';
-import {
-  answerOf,
-  capital,
-  at as nameOf,
-  changedOf,
-  dayOf,
-  fullDay,
-  hasPaid,
-  keyOf,
-  lastOf,
-  meansOf,
-  mustSays,
-  NAME_CHANGED,
-  namesNow,
-  needsMe,
-  owedOf,
-  saysOf,
-  stateOf,
-  runsSay,
-  short,
-  spokenThere,
-  sum,
-  whoSees,
-  withOf,
-} from './words.ts';
+import { answerOf, capital, at as nameOf, fullDay, hasPaid, needsMe, owedOf, saysOf, stateOf, short, sum, withOf } from './words.ts';
+import { changedOf, dayOf, keyOf, lastOf, meansOf, mustSays, NAME_CHANGED, namesNow, runsSay, spokenThere, whoSees } from './more-words.ts';
 import { useBetween } from './all-between.ts';
 import { BillBar, Face, PayLine } from './lines.tsx';
 import {

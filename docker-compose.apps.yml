@@ -166,6 +166,7 @@ services:
     command: ['node', 'tooling/infra/migrate-all.mjs']
     environment:
       NODE_ENV: production
+      APP_ENV: ${APP_ENV:?APP_ENV must be set to dev, test, staging or prod}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: '5432'
       POSTGRES_DB: intafaced

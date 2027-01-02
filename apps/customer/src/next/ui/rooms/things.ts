@@ -2,7 +2,7 @@
 import { useContext } from 'react';
 import { NOT_YET, someRead } from '../../base/known.ts';
 import { FOLLOW_TITLE, followRuns } from '../../base/follow-of.ts';
-import { labPlaces } from '../../base/lab-of.ts';
+import { labPlaces } from '../../base/lab-places.ts';
 import { placesNextDoor } from '../../base/next-door.ts';
 import { FIRST, RECORDED_TITLE, recordedOn, recordedOnPhone } from '../../base/recorded.ts';
 import { REPLAY_TITLE } from '../../base/replay-of.ts';

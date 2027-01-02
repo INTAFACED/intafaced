@@ -1,5 +1,5 @@
 /** What a payout is called at each step, the same on a laptop and on the phone. */
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import type { DeskRoom, RoomPayout, RoomSummary } from '../../../plug/rooms/payouts.ts';
 
 export const TELLS = 'Pay a whole list of people at once, from your own wallet. A second person approves with you.';

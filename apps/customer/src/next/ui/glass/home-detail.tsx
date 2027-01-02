@@ -1,6 +1,7 @@
 /** Wide-screen side dock beside Home: lazy-loaded so standard viewports (<2600px) do not pull Stage or TradeCard on cold open. */
 import type { JSX } from 'react';
-import { useAsset, useKnown, usePlug } from '../columns/kit.tsx';
+import { useKnown, usePlug } from '../columns/kit.tsx';
+import { useAsset } from '../columns/pieces.tsx';
 import { idOf, largest } from '../columns/trail.ts';
 import { useReading } from '../first/reading.tsx';
 import { Pane } from './pool.tsx';

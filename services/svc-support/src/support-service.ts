@@ -686,11 +686,19 @@ export class SupportService implements SupportContract {
     }
   }
 
-  async appointStaff(input: { actorId: string; userId: string; role: StaffRole; idempotencyKey: string }): Promise<StaffMember> {
+  /** The first lead is named by a founder (`runsTheHouse`); from then on a lead names the rest. */
+  async appointStaff(input: {
+    actorId: string;
+    runsTheHouse: boolean;
+    userId: string;
+    role: StaffRole;
+    idempotencyKey: string;
+  }): Promise<StaffMember> {
     return this.withIdempotency(`appoint:${input.idempotencyKey}`, `${input.actorId}:${input.userId}:${input.role}`, async () => {
       const existing = await this.staff.list();
       const actor = await this.staff.get(input.actorId);
       if (existing.length === 0) {
+        if (!input.runsTheHouse) throw new SupportError('only a founder can name the first lead', 'support.not_lead');
         if (input.role !== 'lead') throw new SupportError('the first staff appointment must be a lead', 'support.staff_bootstrap');
       } else if (actor?.role !== 'lead') {
         throw new SupportError('only a lead can appoint staff', 'support.not_lead');

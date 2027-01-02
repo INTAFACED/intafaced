@@ -1,6 +1,6 @@
 import type { Draft, Preview } from '../../../plug';
 import { add, cmp } from '../../../base/dec';
-import { waitingSize } from '../../../base/distance';
+import { waitingSize } from '../../../base/waiting-size';
 import { moment } from '../../../base/moment';
 import { waitingAtStop } from '../protection';
 import { base, makes, Pair, units, useFeed, useMarket, useNow, usePlug, useShell } from '../core';

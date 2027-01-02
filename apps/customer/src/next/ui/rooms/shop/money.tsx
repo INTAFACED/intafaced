@@ -5,7 +5,7 @@ import { LARGE } from '../../../get-paid/whose.ts';
 import { readDollars, typedAs } from '../../../speech/amount.ts';
 import { Meant } from '../../../speech/meant.tsx';
 import { useSpeech, type Plain, type Speech } from '../../../speech/speech.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { fromMinor, toMinor } from '../family.tsx';
 import { RupiahIn } from './rupiah-in.tsx';
 
