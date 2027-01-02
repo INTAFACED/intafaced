@@ -1410,3 +1410,77 @@ test.each(['Ann', 'May'])('whoever sends to %s sees what went between the two of
   expect(said).not.toContain('$45.00');
   act(() => root.unmount());
 });
+
+// Catches: clicking Send before pay.here has loaded opens the address form, then pay.here resolving yanks SendForm away and replaces it with GlassPay (leaving Bombadil's "write a transfer" with no 0x address field).
+test('Send keeps the address form when People finishes loading right after it was clicked', () => {
+  type Here = ReturnType<NonNullable<Plug['pay']>['here']['read']>;
+  const heard = new Set<() => void>();
+  let here: Here = { is: 'loading' };
+  const activity = Object.assign(
+      live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out: '0', fees: '0', lines: 0 }) })),
+      { older: async () => false },
+    ),
+    money = partial<Money>({
+      ways: live([]),
+      moves: live([]),
+      gaps: live([]),
+      places: live(wallet('known', '1000')),
+      statements: live([]),
+      years: live([]),
+      people: live([]),
+      activity: () => activity,
+    }),
+    pay = partial<NonNullable<Plug['pay']>>({
+      here: { read: () => here, watch: (tell: () => void) => (heard.add(tell), () => heard.delete(tell)) },
+      items: live([]),
+      people: live([]),
+      now: live({ most: '1000', off: null, links: false }),
+      elsewhere: live([]),
+      find: async () => null,
+    }),
+    plug = partial<Plug>({
+      who: signedIn,
+      money,
+      pay,
+      markets: live([]),
+      holdings: live([]),
+      positions: live([]),
+      account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box);
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <MoneyRoom {...partial<RoomProps>({ trail: [] })} />
+        </HouseIs.Provider>,
+      ),
+    );
+    const sendTab = [...box.querySelectorAll<HTMLButtonElement>('.m-form [role=tab]')].find((b) => b.textContent === 'Send');
+    expect(sendTab).toBeDefined();
+    act(() => sendTab!.click());
+    expect(box.querySelector('.m-line input[placeholder^="0x"]')).not.toBeNull();
+    // Now plug.pay.here finishes loading (as happens under slow network conditions).
+    act(() => {
+      here = { is: 'known', value: true, at: 1 };
+      heard.forEach((tell) => tell());
+    });
+    // The address form stays instead of being replaced by GlassPay ("Their @handle").
+    expect(box.querySelector('.m-line input[placeholder^="0x"]')).not.toBeNull();
+    expect(box.querySelector('input[placeholder="Their @handle"]')).toBeNull();
+    expect([...box.querySelectorAll('button')].some((b) => b.textContent === 'Pay by name')).toBe(true);
+    // Switching away and back once People is already known opens Pay by name as usual.
+    const moveTab = [...box.querySelectorAll<HTMLButtonElement>('.m-form [role=tab]')].find((b) =>
+      /^(Move|Withdraw)$/.test(b.textContent ?? ''),
+    );
+    act(() => moveTab!.click());
+    const peopleTab = [...box.querySelectorAll<HTMLButtonElement>('.m-form [role=tab]')].find((b) => b.textContent === 'People');
+    expect(peopleTab).toBeDefined();
+    act(() => peopleTab!.click());
+    expect(box.querySelector('input[placeholder="Their @handle"]')).not.toBeNull();
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
+});
