@@ -38,7 +38,7 @@ import { Six } from '../ui/rooms/pays-to';
 import { ReceiptFile } from '../ui/rooms/receipt-file';
 import { ask } from './calls';
 import { Fund, isEnough, Left, TopUp } from './from-exchange';
-import { asksSix, isLarge, lastSix } from '../get-paid/whose';
+import { asksSix, hasLost, isLarge, lastSix } from '../get-paid/whose';
 import { codeOf, inOurApp, playSum, usePayPage, type PayPage } from './use-page';
 import { hasMade, MAY_MAKE } from './wallets';
 
@@ -166,7 +166,7 @@ function ByLink(): JSX.Element {
                   </>
                 )}
               </Pane>
-              {(page.shut !== null && bought === null) || p.now.swapped ? null : (
+              {(page.shut !== null && bought === null) || p.now.swapped || (!member && hasLost(page, location.hash)) ? null : (
                 <Steps
                   page={page}
                   bought={member ? bought : null}
@@ -306,6 +306,13 @@ function Buy({
   // What became of the payment they approved here before.
   const before =
     was !== null && was.state === 'over' && was.address === null && !member ? <p role="status">{standing(was, speech)}</p> : null;
+  if (page.shut === null && hasLost(page, location.hash))
+    return (
+      <>
+        <h2>{say('Don’t pay here')}</h2>
+        <p role="alert">{say('This link has lost the seller’s address. Nothing was charged. Ask the seller for the whole link.')}</p>
+      </>
+    );
   if (page.shut !== null) {
     const [title, why] = shutSays({ ...page, shut: page.shut }, speech);
     return (

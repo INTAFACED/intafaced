@@ -260,7 +260,7 @@ export function makeSettings({ as, owner, compose }) {
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(site)) throw new Error('SITE is a name alone, such as app.example.com');
   // No message leaves the real-money application for anybody's phone unless the owner says so. The copy rings the founders for it then.
   const push = as === 'production' ? (PUSH === 'on' ? 'on' : 'off') : 'on';
-  // Payment links stand still too until the owner switches them on and says on which network. The service itself refuses every real one.
+  // Payment links stand still too until the owner switches them on and says on which network. On Base they hand out nothing without the release that both founders signed.
   const getPaid = GET_PAID === 'on';
   const unsaid = ['GET_PAID_CHAIN_ID', 'GET_PAID_RPC_URL', 'GET_PAID_TOKEN'].filter((name) => !owner.own['svc-get-paid']?.[name]);
   if (getPaid && unsaid.length) throw new Error(`GET_PAID is on, and under [svc-get-paid] these are blank: ${unsaid.join(', ')}`);

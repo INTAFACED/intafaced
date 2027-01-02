@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./real-dollars": {
+      "types": "./dist/real-dollars.d.ts",
+      "default": "./dist/real-dollars.js"
     }
   },
   "scripts": {

@@ -18,6 +18,7 @@ import { positive } from './offers.js';
 import type { Buyer } from './people.js';
 import { unseen } from './promises.js';
 import { freeAt, heldBy, liesNow, oneAtATime, seenNow, type At } from './purse.js';
+import { paysOf } from './real-money.js';
 import { caseOf, isProven, isUnfunded, termsOf, wholes, type PaymentRow } from './rows.js';
 import { settle } from './settle.js';
 import { purchaseOf } from './views.js';
@@ -118,8 +119,10 @@ export async function createRest(
   });
   const [rest] = await app.sql<PaymentRow[]>`SELECT * FROM payments WHERE id = ${id}`;
   if (!rest) throw new Error('a transfer that was made is gone');
+  const open = rest.signature === null && rest.outcome === null;
+  if (open) await app.gate.take(paysOf(rest));
   return {
-    toSign: rest.signature === null && rest.outcome === null ? [{ id, typedData: app.network.payData(termsOf(rest)) }] : [],
+    toSign: open ? [{ id, typedData: app.network.payData(termsOf(rest)) }] : [],
   };
 }
 export async function signRest(
@@ -132,6 +135,7 @@ export async function signRest(
   const rows = w.rests.filter((p) => p.signature === null && signatures.some((s) => s.id === p.id));
   if (wallet === null || (rows.length === 0 && !w.rests.some((p) => signatures.some((s) => s.id === p.id)))) throw notFound();
   if (rows.some((p) => p.outcome !== null || p.valid_before <= seenNow(app).time)) throw over('This took too long. Start again.');
+  for (const p of rows) await app.gate.take(paysOf(p));
   const good = await fitting(rows, signatures, (p) => app.network.payData(termsOf(p)));
   if (rows.length > 0) {
     const at = await liesNow(app, wallet);

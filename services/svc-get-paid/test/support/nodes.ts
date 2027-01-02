@@ -25,6 +25,10 @@ export interface Nodes {
   partial: boolean;
   /** From now on nobody hears whether a payment was used: that question fails. */
   mute: boolean;
+  /** From now on whatever is asked about this gets no answer at all, and neither does what was asked in the same breath. Null: it answers everything. */
+  silentOn: string | null;
+  /** So often it has kept silent. */
+  readonly kept: number;
   /** So often that question has failed. */
   readonly failed: number;
   /** So often a receipt was cut short that way. */
@@ -38,7 +42,18 @@ export interface Nodes {
 export async function nodesBefore(node: string): Promise<Nodes> {
   const known = new Map<string, unknown>();
   let held: { what: string; asked: () => void; gone: Promise<void> } | null = null;
-  const at = { stuck: false, behind: 0, early: 0, partial: false, mute: false, failed: 0, cut: 0, heads: 0 };
+  const at = {
+    stuck: false,
+    behind: 0,
+    early: 0,
+    partial: false,
+    mute: false,
+    silentOn: null as string | null,
+    kept: 0,
+    failed: 0,
+    cut: 0,
+    heads: 0,
+  };
   /** The same question again, whichever block it is asked at. */
   const keyOf = ({ method, params }: Call): string | null => {
     if (ABOUT_PAYMENTS.has(method))
@@ -99,6 +114,10 @@ export async function nodesBefore(node: string): Promise<Nodes> {
     void (async () => {
       let text = '';
       for await (const some of req) text += String(some);
+      if (at.silentOn !== null && text.toLowerCase().includes(at.silentOn)) {
+        at.kept++;
+        return;
+      }
       const asked: unknown = JSON.parse(text);
       const answer = Array.isArray(asked)
         ? await Promise.all(z.array(callSchema).parse(asked).map(one))

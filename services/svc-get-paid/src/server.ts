@@ -7,7 +7,7 @@ import { spendDoor } from '@intafaced/personal-pay-contract/spend-door';
 import { moneyDoor } from '@intafaced/money-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { App } from './app.js';
-import { sees } from './app.js';
+import { sees, nowOf } from './app.js';
 import { Discord } from './chat/discord.js';
 import { Telegram } from './chat/telegram.js';
 import type { ChatAdapter } from './chat/types.js';
@@ -20,7 +20,7 @@ import { Directory, People, whoReader } from './people.js';
 import { Practice } from './practice.js';
 import { Promises } from './promises.js';
 import { NextWallets } from './paid-into.js';
-import { moneyGate } from './real-money.js';
+import { keepsToItsNetwork, moneyGate } from './real-money.js';
 import { registerRoutes } from './routes.js';
 import { ShopDoor } from './shop-door.js';
 import { Trading } from './trading.js';
@@ -67,6 +67,10 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     practice = new Practice(network, giver, env.GET_PAID_TOWN_URL ?? null);
   }
   const sql = overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX));
+  await keepsToItsNetwork(sql, settings.network).catch(async (err: unknown) => {
+    await sql.end({ timeout: 5 });
+    throw err;
+  });
   const { moneyUrl: url, secret, recordUrl } = settings;
   const s2s = callerKey(env, 'svc-get-paid');
   const parts = {
@@ -81,7 +85,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
             settings: env,
             log: server.log,
           }),
-    gate: moneyGate({ sql, log: server.log }, settings.network.chainId),
+    gate: moneyGate({ sql, log: server.log, time: () => nowOf(app) }, settings.network.chainId),
     trading: recordUrl === null ? null : new Trading({ sql, log: server.log, settings: env }, recordUrl),
     network,
     directory: new Directory(settings),

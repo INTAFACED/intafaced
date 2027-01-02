@@ -61,6 +61,12 @@ class World {
   hangs = false;
   /** Whom the last look pays. */
   pays: `0x${string}` = seller.address;
+  /** What the last look hands to the wallet besides: another signature, or a payment that can be taken for longer. */
+  hands: `0x${string}` = `0x${'11'.repeat(65)}`;
+  longer = 0n;
+  /** As with real money: nothing is made before the wallet has shown that it is theirs. And what came along to show it. */
+  wantsProof = false;
+  proof: unknown = undefined;
   readonly calls: string[] = [];
   // ---- the wallet
   chain = '0x14a34';
@@ -120,7 +126,7 @@ class World {
     return {
       id: this.id,
       typedData: {
-        domain: { name: 'USD Coin', version: '2', chainId: 84532, verifyingContract: TOKEN },
+        domain: { name: 'USD Coin', version: '2', chainId: this.sold.network.chainId, verifyingContract: this.sold.network.token },
         primaryType: 'TransferWithAuthorization',
         types: {
           EIP712Domain: of({ name: 'string', version: 'string', chainId: 'uint256', verifyingContract: 'address' }),
@@ -146,9 +152,9 @@ class World {
         this.pays,
         BigInt(this.sold.amount.split('.')[0] ?? 0) * 1_000_000n,
         0n,
-        BigInt(this.until),
+        BigInt(this.until) + this.longer,
         await nonceOf(this.id),
-        `0x${'11'.repeat(65)}`,
+        this.hands,
       ],
     });
   }
@@ -156,7 +162,11 @@ class World {
     if (method === 'POST') this.calls.push(path.replace('/api/get-paid/v1/open', '').replace(this.id === '' ? '-' : this.id, 'ID'));
     const is = async (): Promise<unknown> => {
       if (path.endsWith('/buys')) {
-        this.id = JSON.parse(body).id;
+        const asked = JSON.parse(body) as { id: string; proof?: unknown };
+        this.proof = asked.proof;
+        if (this.wantsProof && asked.proof === undefined)
+          return { error: { code: 'get_paid.prove_wallet', message: 'Your wallet confirms first that it’s yours.' } };
+        this.id = asked.id;
         return { purchase: this.purchase(), toSign: [await this.words()] };
       }
       if (path.endsWith('/receipt')) return { name: 'receipt-one.pdf', pdf: btoa('%PDF') };
@@ -166,11 +176,15 @@ class World {
       }
       if (path.endsWith('/send')) {
         this.is = 'sending';
-        return { purchase: this.purchase(), send: { payment: this.id, chainId: 84532, to: TOKEN, data: await this.data() } };
+        return {
+          purchase: this.purchase(),
+          send: { payment: this.id, chainId: this.sold.network.chainId, to: this.sold.network.token, data: await this.data() },
+        };
       }
       return path.includes('/buys/') ? this.purchase() : this.sold;
     };
-    return new Response(JSON.stringify(await is()));
+    const said = await is();
+    return new Response(JSON.stringify(said), { status: typeof said === 'object' && said !== null && 'error' in said ? 412 : 200 });
   });
   readonly provider = {
     request: async ({ method, params = [] }: { method: string; params?: unknown[] | object }): Promise<unknown> => {
@@ -303,10 +317,14 @@ test('a wallet that gives no clear answer is never said to have sent nothing, an
 });
 
 // Catches: a service that is broken into and hands the wallet a payment to somebody else.
-test('what would pay somebody else never reaches the wallet', async () => {
+test.each([
+  ['would pay somebody else', { pays: OTHER }],
+  ['carries another signature than theirs', { hands: `0x${'22'.repeat(65)}` as const }],
+  ['could be taken for an hour', { longer: 3_600n }],
+])('what %s never reaches the wallet', async (_, is) => {
   await open();
   await press('Foxy');
-  w.pays = OTHER;
+  Object.assign(w, is);
   await press('Pay $20');
   await reads('What has to be sent isn’t this payment. Nothing was sent.');
   expect(w.asked).toEqual(['sign']);
@@ -361,8 +379,14 @@ test.each([
   await reads('Don’t pay here');
   expect(at.querySelectorAll('.gp-act button, .gp-steps')).toHaveLength(0);
 });
-const signedBy = (by: typeof seller, amount: string): Promise<string> => {
-  const { domain, types, primaryType, message } = offerData({ wallet: seller.address, code: CODE, title: 'Two coffees', amount, network }),
+const signedBy = (by: typeof seller, amount: string, on = network): Promise<string> => {
+  const { domain, types, primaryType, message } = offerData({
+      wallet: seller.address,
+      code: CODE,
+      title: 'Two coffees',
+      amount,
+      network: on,
+    }),
     { EIP712Domain: _, ...own } = types;
   return by.signTypedData({ domain: { ...domain, verifyingContract: TOKEN }, types: own, primaryType, message });
 };
@@ -389,6 +413,26 @@ test('a link without the seller’s address asks for its end, however small the 
   await open();
   await press('Foxy');
   await sees(() => expect(button('Pay $20')?.disabled).toBe(false));
+});
+
+// Catches: real money that goes where only our own server says it should, by a link that lost the seller's address.
+test('with real money a link without the seller’s address can’t be paid, also when somebody has signed it', async () => {
+  const real = { ...network, name: 'Base', chainId: 8453 };
+  w.sold = page({ network: real, practice: false, signed: await signedBy(seller, '20', real) });
+  await open('');
+  await reads('This link has lost the seller’s address. Nothing was charged.');
+  expect(at.querySelectorAll('.gp-act button, .gp-steps')).toHaveLength(0);
+  expect([w.calls, w.asked]).toEqual([[], []]);
+});
+// Catches: a buyer who is stopped by the question whose wallet this is, or who signs the payment without having been asked it.
+test('with real money the wallet first confirms that it is theirs, then signs and sends', async () => {
+  w.wantsProof = true;
+  await open();
+  await press('Foxy');
+  await press('Pay $20');
+  await sees(() => expect(w.out).toHaveLength(1));
+  expect(w.asked).toEqual(['sign', 'sign', 'send']);
+  expect(w.proof).toMatchObject({ signature: `0x${'11'.repeat(65)}` });
 });
 
 // Catches: a step for large sums that somebody can press past.
