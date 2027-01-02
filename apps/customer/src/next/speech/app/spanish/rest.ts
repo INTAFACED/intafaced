@@ -192,6 +192,7 @@ export default {
   'Finish this one instead of starting a new one: it can’t go out twice.':
     'Termina este en vez de crear uno nuevo: nunca puede salir dos veces.',
   'Or leave it, and it never goes out.': 'O déjalo, y no sale nunca.',
+  'It was sent a moment ago, so it can’t be left any more.': 'Salió hace un momento, así que ya no se puede dejar.',
   'Leave it, and it never goes out.': 'Déjalo, y no sale nunca.',
   'It failed. Nothing was sent.': 'No salió, y no se envió nada.',
   'It isn’t retried automatically. You can retry it, or pay something else.':

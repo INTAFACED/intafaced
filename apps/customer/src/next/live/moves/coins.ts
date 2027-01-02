@@ -57,6 +57,7 @@ import {
   getsCents,
   paysCents,
   refusal,
+  saleDoes,
   unsoldStep,
   wordsOf,
   type Around,
@@ -330,7 +331,7 @@ export function createCoins(deps: CoinsDeps) {
     const after = add(before, f.side === 'buy' ? -f.gives : f.gets);
     return {
       problems: f.side === 'sell' ? [...problems, ...unsoldStep(have.coin, f.size, pair.base, pair.lotSize)] : problems,
-      effect: f.side === 'buy' ? (have.coin > ZERO ? 'adds' : 'opens') : have.coin > f.size ? 'shrinks' : 'closes',
+      ...(f.side === 'buy' ? { effect: have.coin > ZERO ? 'adds' : 'opens' } : saleDoes(have, f.size, pair.lotSize)),
       size: str(f.size),
       value: str(f.gross),
       arrives: { asset: f.side === 'buy' ? pair.base : pair.quote, amount: str(f.gets) },

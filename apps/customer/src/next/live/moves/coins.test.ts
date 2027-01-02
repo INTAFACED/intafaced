@@ -764,6 +764,18 @@ describe('what a person types', () => {
     expect(swap(all).problems.map((one) => one.words)).toEqual([expect.stringMatching(small)]);
   });
 
+  // Catches: "Sell all of your BTC" over a sale of the free part, while a loan or an order holds the rest (#23634).
+  it('calls a sale of all that is free a part while something holds the rest', async () => {
+    const all = { from: 'BTC', to: 'USDC', give: 'all' } as const;
+    const told = async () => {
+      const { effect, partHeld, size } = (await reviewed(w.tab(), swap(all).draft!)).preview;
+      return [size, effect, partHeld];
+    };
+    expect(await told()).toEqual(['0.5', 'closes', undefined]);
+    w.state.kept = dec('0.0334957')!;
+    expect(await told()).toEqual(['0.5', 'shrinks', true]);
+  });
+
   // Catches: "You get about $10.53" for a leftover worth $0.61, because the smallest sale was counted instead (#18611).
   it('says of less than one step that it stays, and not what the smallest sale would bring', () => {
     w.state.coin = dec('0.0000067')!;

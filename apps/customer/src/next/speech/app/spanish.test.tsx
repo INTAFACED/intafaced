@@ -579,6 +579,19 @@ it('every answer of our services tells the names that are in it', async () => {
   expect(own('Late Opening')).toBe('Late Opening');
   names.forgetTyped();
 });
+// Catches: "Pagado a · Taxi", paid to nobody, for a payment with a note (#23670).
+it('a state with a note behind it names nobody, whether the note is known as typed or not', async () => {
+  const names = await import('../../../shared/typed-names.ts'),
+    own = saidBy(ALL);
+  const is = { 'Paid · Taxi': 'Pagado · Taxi', 'Received · Taxi': 'Recibido · Taxi', 'Paid Taxi': 'Pagado a Taxi' };
+  const all = (): object => Object.fromEntries(Object.keys(is).map((text) => [text, own(text)]));
+  expect(all()).toEqual(is);
+  names.onTyped(own.keep);
+  names.noteTyped('/api/people-pay/v1/overview', { items: [{ note: 'Taxi' }, { note: 'Late taxi home' }] });
+  expect(all()).toEqual(is);
+  expect(own('Paid · Late taxi home')).toBe('Pagado · Late taxi home');
+  names.forgetTyped();
+});
 // Catches: one half of a what-if answer staying English beside the other, or a buy on the way said as a sale.
 it('what a move of prices reaches has its Spanish, with take profit and stop loss as they stand', () => {
   for (const [en, es] of [
@@ -835,6 +848,14 @@ it.each([
   ['Say the exact coin or dollar size (for example “0.02 eth”).', 'Di el tamaño exacto en monedas o dólares (por ejemplo “0.02 eth”).'],
 ])('%s keeps its example as it is typed', (en, es) => expect(said.whole(en)).toBe(es));
 
+// Catches: one tab in English among Spanish ones, where somebody on the phone picks a coin to buy (#23658).
+it.each([
+  ['Largest', 'Más grandes'],
+  ['Up', 'Sube'],
+  ['Down', 'Baja'],
+  ['Your list', 'Tu lista'],
+])('the tab %s over the coins to buy reads %s', (en, es) => expect(said.whole(en)).toBe(es));
+
 // Catches: one sentence of several without its Spanish, which keeps all of them in English (#23506).
 it('says whole what became of the traders that were drawn, how many of them it was', () => {
   const row = (least: string, most: string, worse: string | null, n: number): FollowDrawnRow => ({
@@ -1008,3 +1029,19 @@ it('the foot of that list is Spanish too', () => {
 
 // Catches: two fields of a payment under one name, who gets it and what it is for.
 it('names who is paid and what it is for apart', () => expect([said.whole('To'), said.whole('For')]).toEqual(['Para', 'Concepto']));
+
+// Catches: "Created 18:43" in English beside "Gestionar enlace", because what was made today has a time there and no date (#23669).
+it('says in Spanish when a payment link was made and until when one can pay, on a day and today', () => {
+  for (const [en, es] of [
+    ['Created 2 Jan', 'Creado el 2 ene'],
+    ['Created 18:43', 'Creado a las 18:43'],
+    ['Not paid. Can be paid until 2 Jan', 'No pagado. Se puede pagar hasta el 2 ene'],
+    ['Not paid. Can be paid until 18:43', 'No pagado. Se puede pagar hasta las 18:43'],
+    [
+      'Cancel? Nothing more is charged, and you have access until 18:43.',
+      '¿Cancelar? No se cobra nada más, y tienes acceso hasta las 18:43.',
+    ],
+    ['Nothing after it is charged, and you have access until 18:43.', 'Después no se cobra nada, y tienes acceso hasta las 18:43.'],
+  ])
+    expect(said(en!)).toBe(es);
+});
