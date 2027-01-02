@@ -1,5 +1,5 @@
 const { g } = globalThis; const p = g.page; const T = Date.now();
-await p.goto(kit.PUBLIC + '/coin/ETH'); await g.settle(); await kit.wait(2000);
-await p.getByRole('button', { name: 'Make the chart large', exact: true }).tap(); await kit.wait(1500); print('large', (await kit.squash(p.getByRole('dialog').last())).slice(0, 700)); await g.snap('26-large'); print(JSON.stringify(await kit.pressable(p)).slice(0, 900));
-const draw = p.getByRole('button', { name: /draw/i }).filter({ visible: true }).first(); if (await kit.vis(draw)) { await draw.tap(); await kit.wait(900); print('draw', JSON.stringify(await kit.pressable(p)).slice(0, 1200)); await g.snap('27-draw'); }
-print('ms', Date.now() - T);
+await p.getByRole('button', { name: 'Long position', exact: true }).tap(); await kit.wait(600);
+const c = await p.locator('canvas').filter({ visible: true }).last().boundingBox(); print('canvas', JSON.stringify(c));
+await p.touchscreen.tap(c.x + c.width * 0.45, c.y + c.height * 0.55); await kit.wait(600); await p.touchscreen.tap(c.x + c.width * 0.7, c.y + c.height * 0.75); await kit.wait(1200);
+await g.snap('28-drawn'); print(JSON.stringify(await kit.pressable(p)).slice(0, 1200)); print('text', (await kit.squash(p.getByRole('dialog').last())).slice(0, 700), Date.now() - T);
