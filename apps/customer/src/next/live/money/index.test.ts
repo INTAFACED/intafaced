@@ -3492,6 +3492,31 @@ describe('whose money it is', () => {
     for (const one of [money.days!('1M'), money.years!, money.results('1M'), money.statements])
       expect(one.read()).toEqual({ is: 'unknown', why: `${why}.` });
   });
+  // Catches: two shop payments that no line told of, under sums that stood as whole, while the network's reader was hours behind (#23360).
+  it('says from when the wallet’s lines are missing while its network is read late, and adds nothing up', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const { moneyWith } = await openStatements();
+    const { clockTime, dayDate } = await import('../../../shared/time');
+    const passage = { network: 'Base Sepolia', chainId: 84532, from: 0, coins: null, rows: [], costs: [] };
+    const money = moneyWith();
+    const [all, moves, trades] = [money.activity(), money.activity({ what: 'money' }), money.activity({ what: 'trades' })];
+    const behindSince = Date.now() - 3 * 86_400_000;
+    all.read();
+    const list = [...w.readings].find(([key]) => key.startsWith('next-passage:'))![1];
+    list.set(ok({ ...passage, behindSince }));
+    const why = `Your wallet transfers on Base Sepolia since ${dayDate(behindSince)}, ${clockTime(behindSince)} are still loading`;
+    for (const one of [all, moves]) expect(one.read()).toMatchObject({ is: 'known', value: { sums: null, coming: [why] } });
+    // what the trades come to is the exchange's alone, and so is the calendar
+    expect(money.days!('1M').read().is).toBe('known');
+    expect(trades.read()).toMatchObject({ value: { sums: { earned: expect.any(String) } } });
+
+    list.set(ok(passage));
+    for (const one of [all, moves]) {
+      expect(one.read()).toMatchObject({ value: { sums: { in: '1000' } } });
+      expect(one.read()).not.toHaveProperty('value.coming');
+    }
+  });
   // Catches: a failed list of withdrawals or of what was sent told as "nothing left trading", so that profit already taken out was offered again (#19651).
   it('knows what left trading only once the exchange’s lists of it are read', async () => {
     account('0xann', 'ann', '1020.5');

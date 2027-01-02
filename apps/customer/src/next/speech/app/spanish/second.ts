@@ -34,8 +34,8 @@ export default {
   '{coin} long · {rate} every hour, {year} a year': '{coin} long · {rate} cada hora, {year} al año',
   '{coin} short · {rate} every hour, {year} a year': '{coin} short · {rate} cada hora, {year} al año',
   '{rate} every hour, {year} a year': '{rate} cada hora, {year} al año',
-  '{a}, by @name or wallet address. At least three, four recommended. Key lost: {n} of {n2} must sign. Key stolen: {n3} of {n4}, so one can be unavailable.':
-    '{a}, por @nombre o dirección de billetera. Al menos tres, mejor cuatro. Clave perdida: tienen que firmar {n} de {n2}. Clave robada: {n3} de {n4}, así que uno puede faltar.',
+  '{a}, by @name or wallet address. At least three, five recommended. Key lost: {n} of {n2} must sign. Key stolen: {n3} of {n4}, so one can be unavailable.':
+    '{a}, por @nombre o dirección de billetera. Al menos tres, mejor cinco. Clave perdida: tienen que firmar {n} de {n2}. Clave robada: {n3} de {n4}, así que uno puede faltar.',
   'Est. loss if stopped out · {cash}. Losses on other positions unknown.':
     'Pérdida est. si salta el stop · {cash}. Pérdidas en otras posiciones desconocidas.',
   'Est. loss if stopped out · {cash}. Loss on the full position unknown.':

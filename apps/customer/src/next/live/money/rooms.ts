@@ -22,7 +22,7 @@ import type {
   Way,
   Year,
 } from '../../plug/money';
-import { dayDate } from '../../../shared/time';
+import { clockTime, dayDate } from '../../../shared/time';
 import * as account from '../account';
 import { later } from '../later';
 import { feesIn } from '../rest/fees';
@@ -107,6 +107,24 @@ function missing(get: Get, lists: Listed): string[] {
   ]);
   return [...closed, ...networks, ...beside];
 }
+/**
+ * The networks whose reader is behind the chain, each with the moment from which the wallet's moves are missing. `came`, as with a transfer that is seconds
+ * old (`JUST_NOW`): it can take hours, and what trading made is the exchange's to say. Only a network fee of those moves isn't in the days until then.
+ */
+const lagging = ({ passages }: Listed): Listed['gaps'] =>
+  passages.flatMap(({ network, chainId, behindSince: at }) => {
+    if (at === undefined) return [];
+    const day = dayDate(at);
+    const since = day === dayDate(Date.now()) ? clockTime(at) : `${day}, ${clockTime(at)}`;
+    return [
+      {
+        of: 'wallet' as const,
+        words: `Your wallet transfers on ${network} since ${since} are still loading`,
+        chainId,
+        came: true as const,
+      },
+    ];
+  });
 /** The first list without which nobody knows what was booked. What was paid in is no part of it. `trades`: only what the trades alone are made of. */
 const unbooked = ({ silent }: Pick<Told, 'silent'>, trades = false): string | null =>
   silent.find((one) => !one.came && (!trades || one.of === 'trading'))?.words ?? null;
@@ -182,6 +200,7 @@ const told = derive((get): Answer<Told> => {
   const isCopied = has(copied) && copied.value;
   const { orders, ideas } = lists.value;
   const ours: Listed['gaps'] = [
+    ...lagging(lists.value),
     ...(has(copied) ? [] : [{ of: 'trading' as const, words: COPY_UNREAD }]),
     ...(orders?.unread ? [{ of: 'orders' as const, words: orders.unread }] : []),
     ...(ideas ? [{ of: 'ideas' as const, words: ideas }] : []),

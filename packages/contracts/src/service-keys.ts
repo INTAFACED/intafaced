@@ -26,7 +26,7 @@ export const SERVICE_NAMES = [
   'svc-quant',
   'svc-savings',
   'svc-support',
-  'svc-tax',
+  'svc-tax', // left the code, but a deployed keyring still names it (as svc-market)
   'svc-token', // left the code, but a deployed keyring still names it (as svc-market)
   'svc-trade',
   'svc-ws',
