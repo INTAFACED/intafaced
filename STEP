@@ -1,0 +1,14 @@
+await t.go('/money');
+const b = (n) => page.getByRole('button', { name: n }).filter({ visible: true }).first();
+await b(/^(Pay|Pay somebody)$/).click();
+await b('By link').click();
+const form = page.locator('.m-form').filter({ visible: true }).last();
+await form.locator('input[data-main]').fill('20');
+await form.locator('input[data-field=note]').fill('Taxi');
+print(await t.snap('1-form'));
+await form.locator('button').last().evaluate((e) => print).catch(() => {});
+print(await form.innerText());
+await page.keyboard.press('Enter').catch(() => {});
+await page.waitForTimeout(1500);
+print(await kit.pressable(page));
+print(await t.snap('2-review'));
