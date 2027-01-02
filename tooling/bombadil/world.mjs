@@ -91,6 +91,8 @@ export async function world({
     runs: now.runs + 1,
     ready: false,
     marks: [],
+    /** The questions that were told to come back later, by how often, and the longest they were told to wait. */
+    held: {},
     /** Who is signed in on this browser, since when, and how often that changed. Null: nobody. */
     in: 0,
     since: Date.now(),
@@ -343,6 +345,16 @@ export async function world({
       .map((one) => ({ rule: 'actsAsWhoIsIn', what: `an order left for somebody who had signed out (${one.name.split(':').at(-1)})` }));
   /** What the app waits for, for a fault that is a wait: the questions without an answer for over two seconds, and those whose newest answer was a no. */
   const [open, refused] = [new Map(), new Map()];
+  const answered = (path, status, said) => {
+    if (status < 400) return void refused.delete(path);
+    const { code, error, retryAfterSeconds } = said ?? {};
+    const again = retryAfterSeconds ?? error?.retryAfterSeconds;
+    refused.set(path, { at: Date.now(), status, code: code ?? error?.code, again });
+    if (!again) return;
+    const held = (now.held[path] ??= { times: 0, seconds: 0 });
+    held.times++;
+    held.seconds = Math.max(held.seconds, again);
+  };
   const asks = () => [
     ...[...open.values()]
       .filter((one) => Date.now() - one.at > 2000)
@@ -656,16 +668,17 @@ export async function world({
         return void res.writeHead(from.statusCode, back).end(whole);
       }
       if (/event-stream/.test(from.headers['content-type'] ?? '')) open.delete(req);
-      if (api && from.statusCode < 400) refused.delete(at.pathname);
+      // Many questions go in one, and its 200 says nothing about any of them.
+      const together = at.pathname === '/api/v1/together' && from.statusCode === 200 && !plant?.answer;
+      if (api && from.statusCode < 400 && !together) answered(at.pathname, from.statusCode);
       else if (api) {
         const whole = await body(from);
-        const { code, error, retryAfterSeconds } = parsed(whole.toString()) ?? {};
-        refused.set(at.pathname, {
-          at: Date.now(),
-          status: from.statusCode,
-          code: code ?? error?.code,
-          again: retryAfterSeconds ?? error?.retryAfterSeconds,
-        });
+        const said = parsed(whole.toString());
+        if (together)
+          at.searchParams
+            .getAll('ask')
+            .forEach((one, i) => answered(one.split('?')[0], said?.answers?.[i]?.status ?? 200, said?.answers?.[i]?.body));
+        else answered(at.pathname, from.statusCode, said);
         return void res.writeHead(from.statusCode, back).end(whole);
       }
       const html = /text\/html/.test(from.headers['content-type'] ?? '');
@@ -714,6 +727,7 @@ export async function world({
       sent: now.sent.map((one) => (one.way ? { ...one, amount: String(one.amount) } : one)),
       weather: now.weather,
       runs: now.runs,
+      held: now.held,
       failed,
     }),
     close: () => server.close(),

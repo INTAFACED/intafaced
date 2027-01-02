@@ -139,6 +139,11 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     transfers: sum(games.map((one) => one.transfers)),
     people: sum(games.map((one) => one.people)),
     weather: sum(games.map((one) => one.weather)),
+    held: Object.fromEntries(
+      games
+        .flatMap((one) => Object.entries(one.log.held))
+        .map(([path, { times, seconds }]) => [path.replace('/api/', ''), `${times} in a game, ${seconds} s`]),
+    ),
     longest: games.reduce((most, one) => {
       for (const [what, n] of Object.entries(one.longest)) most[what] = Math.max(most[what] ?? 0, n);
       return most;
@@ -152,6 +157,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
       .map(([rule, n]) => `${rule} ${n}`)
       .join(', ')}`,
     `Behind the truth for so many seconds at most: ${JSON.stringify(facts.longest)}`,
+    ...(Object.keys(facts.held).length ? [`Told to ask again later: ${JSON.stringify(facts.held)}`] : []),
     ...(facts.untested.length ? [`NOT TESTED, so nothing is known about them: ${facts.untested.join(', ')}`] : []),
     ...faults.map((f) =>
       [
