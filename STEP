@@ -1,5 +1,5 @@
-const p = mm.t.page;
-await p.goto('/login'); await kit.wait(1500);
-await p.getByRole('button',{name:'Create an account'}).or(p.getByRole('link',{name:'Create an account'})).first().click(); await kit.wait(2000);
-print(p.url(), await mm.t.snap('c'));
-print((await p.locator('main, [role=dialog], body').last().innerText()).slice(-900));
+await mm.t.page.goto('/');
+globalThis.who = kit.freshTester();
+await kit.signUp(mm.t, who);
+print(mm.t.page.url(), await mm.t.snap('d'));
+print((await mm.t.page.locator('[role=dialog]:visible, main:visible').last().innerText()).slice(0,1200));
