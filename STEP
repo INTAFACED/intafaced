@@ -1,15 +1,5 @@
-const sizes = [['laptop', await open('laptop')], ['phone', await open('phone')]];
-const bad = [];
-await Promise.all(sizes.map(async ([size, o]) => {
-  await o.page.goto(`${kit.PUBLIC}/my/ai/${globalThis.ends[0]}`);
-  for (let i = 0; i < 2; i++) {
-    const end = o.page.locator('.ai-allows > div').filter({ hasText: i ? /End time.*:59$/ : /End time.*\d\d:\d\d$/ });
-    try { await end.waitFor({ timeout: 110000 }); } catch { bad.push(`${size} ${i}`); return; }
-    await end.evaluate((e) => e.scrollIntoView({ block: 'center' }));
-    await kit.wait(1000);
-    const cut = await end.evaluate((e) => e.scrollWidth > e.clientWidth || [...e.children].some((c) => c.scrollWidth > c.clientWidth));
-    print(size, await kit.squash(end), 'cut off:', cut, await o.snap(i ? 'ends-with-seconds' : 'ends-whole-minute'));
-    if (!i) await o.page.getByRole('button', { name: /SOL, 20 and 50/ }).filter({ visible: true }).first().click();
-  }
-}));
-if (bad.length) { for (const [, o] of sizes) await o.snap('stuck'); throw new Error(bad.join()); }
+const seen = [];
+page.on('response', async (r) => { if (/lab|quant/i.test(r.url())) seen.push(`${r.status()} ${r.url().replace(kit.PUBLIC, '').slice(0, 130)} ${(await r.text().catch(() => '')).slice(0, 900)}`); });
+await page.goto(`${kit.PUBLIC}/my/ai/${globalThis.ends[0]}`);
+await kit.settlePage(page); await kit.wait(6000);
+for (const s of seen) print(s);
