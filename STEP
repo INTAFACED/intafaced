@@ -1,25 +1,19 @@
 const out = {};
 const txt = async (p) => (await p.locator('body').innerText()).replace(/\n+/g,' | ');
 const cut = (s, from, n=400) => { const i = s.indexOf(from); return i < 0 ? '(no "'+from+'")' : s.slice(i, i+n); };
-await t.go('/money'); await page.waitForTimeout(5000);
-await page.getByRole('tab', { name: 'People' }).click(); await page.waitForTimeout(1500);
-const find = page.getByRole('button', { name: 'Let others find me' }).or(page.getByRole('link', { name: 'Let others find me' }));
-if (await find.count()) { await find.first().click(); await page.waitForTimeout(3000); }
-let s = await txt(page); out.A = cut(s, 'Between you and others', 200);
 const o = await kit.another('laptop', 'b'); const q = o.page;
-await o.go('/money'); await q.waitForTimeout(5000);
+await o.go('/money'); await q.waitForTimeout(4000);
 await q.getByRole('tab', { name: 'People' }).click(); await q.waitForTimeout(1500);
-s = await txt(q); out.B = cut(s, 'Between you and others', 200);
-const bName = (s.match(/find (@trader_[0-9a-f]+) yet/)||[])[1]; const aName = (out.A.match(/@trader_[0-9a-f]+/)||[])[0];
-out.names = [aName, bName];
-// before they know each other: A asks for B by name
-await page.getByRole('textbox', { name: 'To', exact: true }).last().fill(bName);
-await page.getByRole('textbox', { name: /They get/ }).fill('1.25'); await page.waitForTimeout(4000);
-out.before = cut(await txt(page), 'They get', 300);
-await t.snap('a-before');
-// B asks A for money
+let s = await txt(q);
+const bName = (s.match(/find (@trader_[0-9a-f]+) yet/)||[])[1]; out.B = bName;
+await t.go('/money'); await page.waitForTimeout(4000);
+await page.getByRole('tab', { name: 'People' }).click(); await page.waitForTimeout(1500);
+const aName = (( await txt(page)).match(/You are (@trader_[0-9a-f]+)/)||[])[1]; out.A = aName;
 await q.getByRole('tab', { name: 'Ask' }).or(q.getByRole('button', { name: 'Ask', exact: true })).first().click(); await q.waitForTimeout(1500);
-out.askForm = cut(await txt(q), 'Pay | Ask', 400);
-out.press = (await kit.pressable(q)).slice(0,900);
-await o.snap('b-ask');
+await q.getByRole('textbox', { name: 'From', exact: true }).last().fill(aName);
+await q.getByRole('textbox', { name: /You ask for/ }).fill('3'); await q.waitForTimeout(4000);
+const b = q.getByRole('button', { name: /^(Ask|Review|Send)/ }).last(); out.askButton = await b.innerText();
+await b.click(); await q.waitForTimeout(6000);
+out.asked = cut(await txt(q), 'Ask', 500);
+await o.snap('b-asked');
 return out;
