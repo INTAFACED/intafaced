@@ -1,7 +1,1 @@
-t = await open('phone'); const p0 = t.page ?? page;
-const st = await t.ctx.storageState();
-const ctx = await t.browser.newContext({ viewport:{width:390,height:844}, deviceScaleFactor:3, isMobile:true, hasTouch:true, ignoreHTTPSErrors:true, storageState: st });
-const p = await ctx.newPage(); const s = await ctx.newCDPSession(p); await s.send('WebAuthn.enable', {enableUI:false});
-await s.send('WebAuthn.addVirtualAuthenticator', {options:{ protocol:'ctap2', ctap2Version:'ctap2_1', transport:'internal', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, hasPrf:true, automaticPresenceSimulation:true }});
-await p.goto(new URL('/', p0.url()).href); await p.waitForTimeout(8000); globalThis.kp = p; globalThis.kctx = ctx;
-await p.screenshot({path:'/tmp/beta-look/g/kp.png'}); print((await kit.pressable(p)).slice(0,700));
+const p = globalThis.kp; if (!p) { print('no page'); } else { await p.bringToFront(); print(p.url()); print((await p.locator('body').innerText({timeout:20000})).slice(0,600)); print((await kit.pressable(p)).slice(0,600)); }
