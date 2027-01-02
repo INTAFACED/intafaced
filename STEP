@@ -1,9 +1,2 @@
-// What the browser says when the app was changing pages itself, once; then the step goes on.
-const ph = await kit.another('phone');
-await ph.page.goto(kit.PUBLIC + '/home'); await ph.settle();
-const real = ph.page.goto.bind(ph.page);
-let tries = 0;
-ph.page.goto = (...to) => (tries++ === 0 ? Promise.reject(new Error('page.goto: net::ERR_ABORTED at ' + to[0])) : real(...to));
-print('close: ' + (await ph.close('SOL').catch((e) => String(e.message).slice(0, 120))) + ' | tries ' + tries);
-ph.page.goto = real;
-for (const coin of ['ETH', 'SOL']) print('long ' + coin + ': ' + (await ph.long(coin, 300).catch((e) => 'FAILED ' + String(e.message).slice(0, 120))));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":5,"start":"day","room":"/money","mood":"money","phone":false}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAxFyNFbXPfi90+q3/oL83\n9X3YDqmBPvzOhMJ4eEjgMqaMhHU4q4Y52rzYTUSlMKTpK+1EhRCBUjp3ngK+xgPv\n95uGx0vIYxknmEzeldhAlXiH2nK2aF8eYBgMwC8eXHRWQs7iAkoS172GpUlc1Ds3\nO8TuRpyjMSYU4dYsA1YjMZ34HYNc1g4BfUgS32wcSBhhLsDsgWd84yKvb3sS1O20\nTgbfWpGcJa/25v2PLCGcTBJlR9rz2y616wo26eRcHrJnDW+6XS5TtCMQRX32L+Ry\ngJyI3HjHZ11fHwXClE5vuvtRA34ZjXfHXlDwTZQ+SFV09nnEzK5Cx1stw1oGYY0V\nGqJKX+Y6KZLwTZTIDxTDDFORjNNIfl1TtJX43ciEE5A4Jdb/FgWhHBdNvxL6KaFU\nomVqC+ssyWYRM92ZZ7g9UaQY5vY/8nixsajvEcIMlhrZ8KMWtlkFwh5zZQviJYv3\nUdUGjhlP8AfsPIQHgtZ5G2uiEk/27lwLjUjP0iILQRk33nk575f5WKYw4Om7tDhz\n1/XqvJ1E+obbugEBCefZ228/e5RGz4TF34ZexCGjR6RH2K+weeaNL8X9fNdD2o75\nE+KVVxnTuMZstmZxr2er+VPsgDd38VshX8f4aeD1OYoxAglpzdpRbM9i1Lzl3Q/i\nlxv1/cEuMLbGKABK5GzF8g0CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
