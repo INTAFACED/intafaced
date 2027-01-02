@@ -11,10 +11,12 @@ import {
 import { allSavingsPlaces } from '@intafaced/savings-pool';
 import type { Address, Hex } from 'viem';
 import type { App } from './app.js';
+import type { Network } from './network.js';
 
 /**
- * Who pays out on the networks of our own machines what somebody takes out of trading or Spending (`tooling/scripts/local-test-chain.mjs`). It signs with
- * another key on each stack and always sends the transaction itself. Nobody has a key for this address, so on any other network it is nobody.
+ * Who pays out on the networks of our own machines what somebody takes out of Spending, and every other payment of the made-up partner
+ * (`tooling/scripts/local-test-chain.mjs`). It signs with another key on each stack and always sends the transaction itself. Nobody has a key for this
+ * address, so on any other network it is nobody. Trading pays from addresses of its own, and a setting names them (`GET_PAID_TRADING_PAYS_FROM`).
  */
 export const PAYS_OUT: Address = '0x0000000000000000000000000000000000ba1d01';
 
@@ -34,12 +36,13 @@ export function ourPlaces(token: Address): ReadonlySet<string> {
     ].map((at) => at.toLowerCase()),
   );
 }
-const places = new Map<Address, ReadonlySet<string>>();
-const placesOf = (token: Address): ReadonlySet<string> => {
-  const known = places.get(token) ?? ourPlaces(token);
-  places.set(token, known);
+const places = new WeakMap<Network, ReadonlySet<string>>();
+/** All whose dollars are never a buyer's, whatever the transaction says: our contracts here, and where trading pays out from. */
+export function neverBuyers(network: Network): ReadonlySet<string> {
+  const known = places.get(network) ?? new Set([...ourPlaces(network.at.token), ...network.at.trading]);
+  places.set(network, known);
   return known;
-};
+}
 
 /**
  * Whether a transfer is no buyer's: the app brought it there, or it came by another wallet of whoever owns this one. Null: nobody can say yet. It fails where
@@ -49,7 +52,7 @@ export async function isOwnMoney(
   { network, sql, wallets, spends }: Pick<App, 'network' | 'sql' | 'wallets' | 'spends'>,
   { tx, from, to }: { readonly tx: Hex; readonly from: Address; readonly to: Address },
 ): Promise<boolean | null> {
-  if (placesOf(network.at.token).has(from)) return true;
+  if (neverBuyers(network).has(from)) return true;
   const origin = await network.originOf(tx, from);
   if (origin === null) return null;
   // Whoever fetches it with the very wallet that it comes to isn't paid by a buyer.

@@ -211,7 +211,13 @@ export function EndsFoot({ draft }: { draft: Draft }): JSX.Element {
   if (stopOf(v).makes === null && targetOf(v).makes === null) return <>Nothing is sent yet.</>;
   return <>Estimated from your entry. Nothing is sent yet.</>;
 }
-export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'suresell' }> }): JSX.Element | null {
+export function MoneySum({
+  page,
+  helps,
+}: {
+  page: Extract<Page, { k: 'suremoney' | 'suresell' }>;
+  /** What brings the rest where the wallet has too little, for whoever doesn't say it beside this. */ helps?: string | null;
+}): JSX.Element | null {
   const plug = usePlug();
   const holdings = useLive(plug.holdings);
   useProjection(plug, page, [holdings]);
@@ -247,6 +253,7 @@ export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'sur
   return (
     <>
       {trouble ? <p className="a-words warn">{plain(trouble.words)}</p> : null}
+      {helps ? <p className="a-words">{helps}</p> : null}
       <dl className="a-sum">
         <Pair name="Leaves">{sum(v.amount)}</Pair>
         <Pair name="Fee">{feeAhead(v)}</Pair>

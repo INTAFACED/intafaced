@@ -1,8 +1,8 @@
 /**
  * What became of the orders that were just sent, on the phone: a row right over the foot of whatever lies on top, so it covers nothing and the next order can
- * begin at once. A good one leaves by itself. What went wrong stays until somebody has seen it. A press on either opens it in full.
+ * begin at once. A room without a dock can have a button that pays anywhere on its page, so the row stands under that page there. A good one leaves by itself. What went wrong stays until somebody has seen it. A press on either opens it in full.
  */
-import { useEffect, useState, useSyncExternalStore, type JSX } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { AT_ONCE_MOST } from '../../base/at-once.ts';
 import { dollars } from '../../base/dollars.ts';
 import type { Plug } from '../../plug.ts';
@@ -14,27 +14,46 @@ import { useOffer } from '../sent/by-hand.ts';
 import { Judges, seen } from '../sent/judges.tsx';
 import { isSent, PART, scopeOf, sentOf, useSent, type Shown } from '../sent/sent.ts';
 import { useTyping } from './keyboard.ts';
-import { useOpens } from './opens.ts';
+import { afterLift, useOpens } from './opens.ts';
 import { tick } from './touch.ts';
 import './sent.css';
 
 /** So many of them at once. The others are counted, and come as soon as one of these is gone. */
 const MOST = 3;
-type Props = { part: 'judges'; plug: Plug } | { part: 'line'; plug: Plug; at: number };
+/** `offers`: one-click trading may be offered here. Never where somebody pays: a thumb that means the payment would switch it on. */
+type Where = { at: number; offers?: boolean };
+type Props = { part: 'judges'; plug: Plug } | ({ part: 'line'; plug: Plug } & Where);
 
-function Line({ at }: { at: number }): JSX.Element | null {
+/** The row just took `more` from the page above it. A hold that stood there comes up by what it lost, once no finger is on the glass. */
+function keepsHold(row: HTMLElement, more: number): void {
+  const page = row.parentElement?.querySelector<HTMLElement>(':scope > :is(.room, .sh-body)');
+  if (!page) return;
+  const end = page.getBoundingClientRect().bottom,
+    hidden = [...page.querySelectorAll('.hold-it')].map((x) => x.getBoundingClientRect()).find((x) => x.top < end + more && x.bottom > end);
+  if (hidden) afterLift(() => void (page.scrollTop += Math.ceil(hidden.bottom - end) + 8));
+}
+
+function Line({ at, offers = false }: Where): JSX.Element | null {
   const p = usePlug(),
     open = useOpens(),
     types = useTyping(),
     { bad, good } = useSent(p),
     desk = deskOf(p),
     { on, offered, scope, shelf } = useOneClick(true),
-    offer = useOffer(p, !!on || !offered),
+    offer = useOffer(p, !offers || !!on || !offered),
     now = useSyncExternalStore(desk.watch, desk.said),
     going = now && now.scope === scope ? now : null,
     shown = bad.slice(0, types ? 1 : MOST),
     more = bad.length - shown.length,
     note = (words: string) => sentOf(p).add({ id: 'offer', scope: scopeOf(p), heard: Date.now(), words, bad: false });
+  const rows = useRef<HTMLDivElement>(null),
+    high = useRef(0);
+  useLayoutEffect(() => {
+    const now = rows.current?.offsetHeight ?? 0,
+      more = now - high.current;
+    high.current = now;
+    if (more > 0) keepsHold(rows.current!, more);
+  });
   useHeard(
     p,
     [...bad, ...(good ? [good] : [])].flatMap((x) => x.line.told ?? []),
@@ -167,7 +186,7 @@ function Line({ at }: { at: number }): JSX.Element | null {
   ) : null;
   if (!shown.length && !passes) return null;
   return (
-    <div className="p-after">
+    <div className="p-after" ref={rows}>
       {shown.map((one) => row(one, true))}
       {more > 0 ? <small className="p-more">{`+${more} more`}</small> : null}
       {passes}
@@ -175,7 +194,11 @@ function Line({ at }: { at: number }): JSX.Element | null {
   );
 }
 export function PhoneSent(its: Props): JSX.Element {
-  return <Engine.Provider value={its.plug}>{its.part === 'line' ? <Line at={its.at} /> : <Look p={its.plug} />}</Engine.Provider>;
+  return (
+    <Engine.Provider value={its.plug}>
+      {its.part === 'line' ? <Line at={its.at} offers={its.offers} /> : <Look p={its.plug} />}
+    </Engine.Provider>
+  );
 }
 /** A finger that rests on the row still reads. */
 function Look({ p }: { p: Plug }): JSX.Element {

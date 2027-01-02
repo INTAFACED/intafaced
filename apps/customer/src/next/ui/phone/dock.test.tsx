@@ -335,6 +335,46 @@ it('answers "pay myself" with the newest win that still pays', async () => {
   expect(open).toHaveBeenCalledWith({ k: 'suremoney', draft }, 99, undefined, undefined);
 });
 
+// Catches: "send 200 to 0x…" on the phone that says only what is missing, next to a Review that brings it from savings (2 Jan 2027).
+it('says where the rest of a payment comes from, and nothing of it where the wallet has enough', async () => {
+  const to = '0x' + '1'.repeat(40),
+    way = { asset: 'USDC', network: 'Base', chainId: 8453, off: null, needs: [], dangers: [], fee: '0' };
+  Object.assign(own, {
+    more: { rooms: cell(known([])), holds: cell(known([])) },
+    spend: { now: cell(known({ now: '500', parts: [{ pocket: 'savings', amount: '400' }] })), savesOn: () => 8453 },
+    money: {
+      trades: cell(known([])),
+      people: cell(known([])),
+      moves: cell(known([])),
+      gaps: cell(known([])),
+      statements: cell(known([])),
+      places: cell(known([])),
+      mayLeave: cell(known('100')),
+      ways: cell(
+        known([
+          { ...way, id: 'pays', from: 'wallet', to: 'somebody', most: '100' },
+          { ...way, id: 'out', from: 'trading', to: 'wallet', most: '0', dry: null },
+        ]),
+      ),
+      preview: (d: { amount: string }) => ({
+        amount: d.amount,
+        arrives: d.amount,
+        fee: '0',
+        problems: Number(d.amount) > 100 ? [{ field: 'amount', words: 'Available in your wallet now: $100.', weight: 'stops' }] : [],
+      }),
+    },
+  });
+  for (const l of `send 200 to ${to}`) await letter(l);
+  await passes(1000);
+  expect(says()).toContain('Available in your wallet now: $100.');
+  expect(says()).toContain('Your savings have the rest.');
+  await does(() => box.querySelector<HTMLButtonElement>('.found .ans-go')!.click());
+  expect(open).toHaveBeenCalledWith({ k: 'suremoney', draft: { do: 'send', asset: 'USDC', amount: '200', from: 'wallet', to } }, 99);
+  for (const l of `send 50 to ${to}`) await letter(l);
+  await passes(1000);
+  expect(says()).not.toContain('savings');
+});
+
 // Catches: the security page's own title answered with what a trade could lose, or with an account that isn't read yet.
 it.each(['what protects my money', 'What protects my money?'])(
   'opens the security page for "%s", before the account is read',

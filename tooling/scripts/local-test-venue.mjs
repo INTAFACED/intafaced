@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { TEST_CHAIN_ID } from './local-test-chain.mjs';
-import { STACK_PORTS, localStackState, stackUrl } from './local-test-facts.mjs';
+import { STACK_PORTS, TEST_VENUE_DEPOSIT_ADDRESS, localStackState, stackUrl } from './local-test-facts.mjs';
 import { testRealMarket } from './local-test-real-market.mjs';
 import { oneFileOf } from './one-file.mjs';
 import { loadProfile } from './owner-settings.mjs';
@@ -88,7 +88,7 @@ export function startedVenueKind(raw) {
 const FIRST_TEST_VENUE_ORDERS_PER_ACTION = 10;
 const SECOND_TEST_VENUE = { id: 'test-venue-sim-b', displayName: 'Venue simulator B', levelSize: '5' };
 
-export const TEST_VENUE_DEPOSIT_ADDRESS = '0x00000000000000000000000000000000de905170';
+export { TEST_VENUE_DEPOSIT_ADDRESS };
 const TEST_VENUE_DEPOSIT_ASSET = 'USDC';
 const TEST_USD_DECIMALS = 6;
 const TEST_VENUE_DEPOSIT_TERMS = {
