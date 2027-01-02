@@ -1,17 +1,11 @@
-const p = mm.t.page;
-globalThis.lost = []; globalThis.loseNext = true;
-await p.route('**/*', async (r) => {
-  const q = r.request(); const b = q.method() === 'POST' ? q.postData() ?? '' : '';
-  if (!/"signature"\s*:\s*"0x/.test(b)) return r.fallback();
-  const path = new URL(q.url()).pathname;
-  if (!loseNext) { lost.push(['sent', path]); return r.fallback(); }
-  loseNext = false; const a = await r.fetch().catch((e) => e); lost.push(['lost', path, a.status?.()]); return r.abort('connectionreset');
-});
-await hold(p, /Hold to pay/); await kit.wait(1500);
-print('sign', (await mm.yes())?.slice(150, 420)); await kit.wait(2500);
-await mm.t.snap('g36-bill-lost'); print('NOW', (await kit.squash(p.locator('body'))).slice(60, 800));
-await kit.wait(10000);
-print('asks again?', await mm.asks()); print(lost);
-await mm.t.snap('g36-bill-paid'); print('LATER', (await kit.squash(p.locator('body'))).slice(60, 900));
-await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(4500);
-print('ROOM', (await kit.squash(p.locator('body'))).slice(60, 500));
+const p = mm.t.page, f = t.page;
+await p.unroute('**/*');
+await f.goto(kit.PUBLIC + '/home'); await kit.wait(3000);
+await f.getByRole('button', { name: 'Pay', exact: true }).first().click(); await kit.wait(1500);
+await f.getByRole('tab', { name: 'Ask' }).or(f.getByRole('button', { name: 'Ask', exact: true })).or(f.getByText('Ask', { exact: true })).first().click(); await kit.wait(1500);
+print(await f.getByRole('textbox').evaluateAll((x) => x.map((y) => [y.getAttribute('aria-label') ?? y.labels?.[0]?.innerText, y.placeholder])));
+await f.getByPlaceholder('0', { exact: true }).last().fill('10');
+await f.getByPlaceholder(/@handle/).last().fill(meHandle).catch((e) => print(kit.why(e))); await kit.wait(2500);
+print(await f.getByRole('button').allInnerTexts().then((x) => x.slice(-5)));
+await f.getByRole('button', { name: /^(Ask|Request|Send request|Review)/ }).last().click(); await kit.wait(3000);
+await t.snap('g36-ask'); print((await kit.squash(f.locator('body'))).slice(-500));
