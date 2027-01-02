@@ -1,1 +1,2 @@
-await M.waitForTimeout(40000); print(((Date.now()-T0)/1000)|0,'s',await V(500));
+globalThis.bal=async()=>{await F.goto('https://app.local-test.invalid/my/pay'); await UN(F,/You can spend \$/,12); return (await S(F,300,40)).match(/You can spend \$[\d,.]+/)?.[0];};
+await UN(M,/did nothing|Nothing was sent|does nothing|still be open/i,58); print(((Date.now()-T0)/1000)|0,'s',await V(780)); await mm.t.snap('c2-noanswer');
