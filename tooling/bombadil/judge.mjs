@@ -1,5 +1,7 @@
 // What may never be, worked out from what the exchange holds and what left the browser. No screen in here: that is rules.ts.
 // Everything in decimal text, compared as whole numbers of 10^-18. Each answer names its rule, so one broken rule never hides another.
+import { wayOfYes } from './moved.mjs';
+
 export const units = (text) => {
   const m = /^(-?)(\d+)(?:\.(\d{1,18}))?$/.exec(
     String(text ?? '')
@@ -15,8 +17,8 @@ const SETTLES = 10_000;
 /** How many orders one yes sends, into a trade and out of one. */
 function allows({ words, label }) {
   const about = `${words} ${label ?? ''}`;
-  // "Confirm close and cancel all" closes too.
-  if (/cancel/i.test(words) && !/close/i.test(words)) return { in: 0, out: 0 };
+  // Dollars that go somewhere are no order (moved.mjs). "Confirm close and cancel all" closes too.
+  if ((/cancel/i.test(words) && !/close/i.test(words)) || wayOfYes({ words })) return { in: 0, out: 0 };
   // One-click trading: one press is one order, and the way it goes stands in it.
   if (/^One (press|row): /.test(words)) return /: Close/.test(words) ? { in: 0, out: 1 } : { in: 1, out: 0 };
   if (/reverse/i.test(about)) return { in: 1, out: 1 };

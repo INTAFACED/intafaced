@@ -58,7 +58,7 @@ const look = extract((state) => {
     text(sheets.find((e) => /Size · Value/.test(text(e)))),
   );
   const inTrading = small ? number(text(shown('[data-goes="place trading"] .lb b')[0])) : null;
-  const review = shown('dialog.review[open]')[0] ?? sheets.find((e) => e.querySelector('.hold-box')) ?? null;
+  const review = shown('dialog.review[open]')[0] ?? sheets.find((e) => e.querySelector('.hold-box')) ?? shown('.m-form.review')[0] ?? null;
   const body = text(document.body);
   const wide = document.documentElement.scrollWidth - window.innerWidth;
   // Every wait on the page with the moment it began. One that counts its seconds aloud is told, not stuck.
@@ -70,16 +70,6 @@ const look = extract((state) => {
   const waiting = waits.find((words) => !counts && Date.now() - Math.max(waited[words], calmSince) > 20_000) ?? null;
   const free = pair('Available');
   const tallies = { positions: count('Positions'), orders: count('Open orders') };
-
-  // The app reads the wallet every ten seconds, and here dollars come and go faster than that. So what it held at any moment of the last fifteen is no wrong
-  // figure, only an old one: [what it held, until when].
-  const held = JSON.parse(window.sessionStorage.getItem('bombadil purse') ?? '[]').filter(([, until]) => until > Date.now() - 15_000);
-  if (truth?.wallet) {
-    if (held.at(-1)?.[0] === truth.wallet.dollars) held.at(-1)[1] = Date.now();
-    else held.push([truth.wallet.dollars, Date.now()]);
-    window.sessionStorage.setItem('bombadil purse', JSON.stringify(held));
-  }
-  const purse = held.map(([dollars]) => Number(dollars));
 
   // Each fact the desk shows beside the exchange's: true, false, or null where neither can be seen right now.
   const plain = (n) => (n === null ? null : String(Number(n)));
@@ -127,6 +117,29 @@ const look = extract((state) => {
       : null;
   const resting = small ? shown('[data-goes^="order "]').map((e) => e.dataset.goes.slice(6)) : [];
   const trades = seen ?? lines;
+  const lying = Number(truth?.wallet?.dollars ?? 0);
+  const between = (one, least, most, off) => Number(one) >= least - off && Number(one) <= most + off;
+  const whole = !truth?.wallet
+    ? 0
+    : Number(truth.total) + profit + lying + Number(truth.wallet.way) + Number(truth.wallet.eth) * truth.prices.ETH;
+  // The app reads the wallet every ten seconds, and here dollars and prices move faster than that. So what was true at any moment of the last fifteen is an
+  // old figure and no wrong one. Dollars counted twice never were true.
+  const lately = JSON.parse(window.sessionStorage.getItem('bombadil lately') ?? '[]').filter(
+    (then) => then.until > Date.now() - 15_000 && then.who === truth?.who,
+  );
+  if (truth?.wallet) {
+    const paying = Number(truth.wallet.paying);
+    const now = { who: truth.who, wallet: [lying - paying - Number(truth.wallet.entering), lying], whole: [whole - paying, whole] };
+    const last = lately.at(-1);
+    if (last && JSON.stringify([last.wallet, last.whole]) === JSON.stringify([now.wallet, now.whole])) last.until = Date.now();
+    else lately.push({ ...now, until: Date.now() });
+    window.sessionStorage.setItem('bombadil lately', JSON.stringify(lately));
+  }
+  const all =
+    !hidden && everything !== null && truth?.wallet
+      ? lately.some((then) => between(everything, then.whole[0], then.whole[1], 1 + then.whole[1] * 0.0005))
+      : null;
+  const moving = Number(truth?.wallet?.way ?? 0) > 8;
   const agrees = {
     positions: small
       ? truth && !hidden && (lines || inSheet !== null)
@@ -161,17 +174,16 @@ const look = extract((state) => {
         : null,
     // What the account is worth, with what the open trades would make now.
     worth: !hidden && equity !== null && truth?.total ? near(equity, Number(truth.total) + profit, 0.002) : null,
+    // What was sent and isn't in a block yet lies in the wallet by the chain, and may be off it already on the page.
     wallet:
       !hidden && walletDollars !== null && truth?.wallet
-        ? purse.some((dollars) => Math.abs(Number(walletDollars) - dollars) <= 0.011)
+        ? lately.some((then) => between(walletDollars, then.wallet[0], then.wallet[1], 0.011))
         : null,
-    everything:
-      !hidden && everything !== null && truth?.wallet
-        ? purse.some((dollars) =>
-            near(everything, Number(truth.total) + profit + dollars + Number(truth.wallet.eth) * truth.prices.ETH, 0.0005),
-          )
-        : null,
-    spend: !hidden && canSpend !== null && truth?.wallet ? Number(canSpend) <= Math.max(...purse) + 0.011 : null,
+    everything: !moving ? all : null,
+    // Dollars between two places stand in one of them or on their way: counted twice or not at all, the sum is off by them.
+    way: moving ? all : null,
+    spend:
+      !hidden && canSpend !== null && truth?.wallet ? Number(canSpend) <= Math.max(...lately.map((then) => then.wallet[1])) + 0.011 : null,
     exits: truth ? !truth.wrong.some((one) => one.rule === 'noExitWithoutTrade') : null,
     filled: !(body.length < 20 && window.location.pathname !== '/__world/begin'),
     width: wide <= 2,
@@ -236,12 +248,14 @@ export const availableIsReal = within(15, 'free');
 /** What the account is worth, on the desk and on the phone's Home. */
 export const worthIsReal = within(15, 'worth');
 
-/** The dollars in their own wallet are those on the chain. The app reads them every ten seconds. */
-export const walletIsReal = within(16, 'wallet');
+/** The dollars in their own wallet are those on the chain, or were within the last fifteen seconds. */
+export const walletIsReal = within(8, 'wallet');
 /** "Everything you have" is what the exchange and the chain hold together, each dollar once. */
-export const everythingIsReal = within(16, 'everything');
+export const everythingIsReal = within(8, 'everything');
+/** What is on its way between two places of theirs is counted once: never in both, never in neither. It is there after ten seconds, so the limit is short. */
+export const onItsWayOnce = within(8, 'way');
 /** "You can spend" is never more than is there. */
-export const spendIsThere = within(16, 'spend');
+export const spendIsThere = within(8, 'spend');
 /** What can't be read is never shown as nothing. */
 export const unknownIsNoZero = always(() => look.current.falseZero === null);
 
@@ -250,6 +264,10 @@ const judged = (rule) => () => !(look.current.truth?.wrong ?? []).some((one) => 
 export const sentOnlyAfterYes = always(judged('sentOnlyAfterYes'));
 /** Side, market and amount of an order are those of the review a person confirmed. */
 export const reviewedIsSent = always(judged('reviewedIsSent'));
+/** No dollars leave without a yes of their own, and where the review said and as many. Each of them once, whatever became of the answer. */
+export const movesOnlyAfterYes = always(judged('movesOnlyAfterYes'));
+export const reviewedIsMoved = always(judged('reviewedIsMoved'));
+export const leavesOnce = always(judged('leavesOnce'));
 export const exitsPointOut = always(judged('exitsPointOut'));
 export const noExitWithoutTrade = within(15, 'exits');
 export const sentWithStopHasStop = always(judged('sentWithStopHasStop'));

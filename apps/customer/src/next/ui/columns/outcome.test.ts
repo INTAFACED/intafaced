@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { carried } from '../../base/carried.ts';
 import type { Move, Way } from '../../plug/money.ts';
-import { listed, listedLine } from './cents.ts';
+import { listed, listedLine } from './cents-of.ts';
 import { dueWords, feeAhead, feeOf, hasLeft, moveAmounts, outcomeOf, sumIn, whenEnded } from './outcome.ts';
 
 const MARA = { where: 'somebody', address: '0x1234567890abcdef1234567890abcdef12345678', name: 'Mara' } as const;

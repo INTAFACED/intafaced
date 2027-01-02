@@ -44,7 +44,7 @@ import { firstKeys } from './base/first-keys';
 import { framed, letSee } from './base/first-picture';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
-import { outcomeWaits } from './base/recorded';
+import { outcomeWaits } from './base/handed';
 import { FIRST, openSize, pageSize, sizeThen } from './base/size';
 import { still } from './base/known';
 import { drawUnseen, useLive, usePart } from './base/use-live';
@@ -76,8 +76,10 @@ import type { AtDoor, DoorPart, In } from './ui/door';
 type Product = Exclude<NextPage, 'door'>;
 const LOADS = {
   desk: async () => {
-    const [desk] = await Promise.all([import('./ui/desk'), import('./desk-way')]);
-    return desk;
+    const desk = import('./ui/desk');
+    // From Home it opens through a picture of its own. Whoever opens the desk directly doesn't wait for that.
+    if (standing?.is === 'home') await import('./desk-way').catch(() => undefined);
+    return await desk;
   },
   home: () => import('./ui/glass'),
   // Whoever comes from the film arrives on a sheet of the phone, so its files come along.
@@ -126,6 +128,7 @@ const FIGURES_MS = 2_000;
 const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
 const TellHost = lazy(() => import('./ui/alerts/TellHere'));
+const Leaving = lazy(() => import('./ui/rooms/leaves-anywhere'));
 const Manual = lazy(() => import('./manual/Sheet'));
 
 /** Nothing keeps two fingers from enlarging it. Every field is written in 16 pixels or more, so an iPhone doesn't enlarge the page by itself. */
@@ -249,6 +252,7 @@ function Tells({ plug, desk }: { plug: Plug; desk: boolean }) {
   return soon ? (
     <Suspense fallback={null}>
       <TellHost plug={plug} desk={desk} go={openAt} />
+      <Leaving plug={plug} />
     </Suspense>
   ) : null;
 }

@@ -19,7 +19,7 @@ export default {
     'apps/customer/src/next/live/orders/plan.ts',
     'apps/customer/src/next/ui/desk/parts/Margin.tsx',
     'apps/customer/src/next/base/ticket-terms.ts#marginStore',
-    'apps/customer/src/next/base/ticket-terms.ts#usualTerms',
+    'apps/customer/src/next/base/ticket-begins.ts#usualTerms',
   ],
   proof: [
     'apps/customer/src/next/live/orders/margin.test.ts',

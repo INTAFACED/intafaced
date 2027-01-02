@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type ComponentType, type JSX, type Re
 import { clockTime, dayHeading } from '../../../../shared/time.ts';
 import { moment } from '../../../base/moment.ts';
 import type { CardPart, HeldCard, HeldCards, LentCard, MoreCards } from '../../../plug/rooms/card.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { useNumber } from '../../columns/number.ts';
 import { Asks } from './asks.tsx';
 import { Small } from './metal.tsx';

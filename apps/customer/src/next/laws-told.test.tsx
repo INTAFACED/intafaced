@@ -1207,7 +1207,8 @@ async function screens(plug: Plug) {
   // The desk by its own door first, as in the app: some of its parts load each other, and side by side one was now and then drawn before it was there.
   await import('./ui/desk');
   const [
-    { ColIs, HouseIs, useAsset },
+    { ColIs, HouseIs },
+    { useAsset },
     { Stage },
     { PageOf },
     { Times },
@@ -1230,6 +1231,7 @@ async function screens(plug: Plug) {
     { Story },
   ] = await Promise.all([
     import('./ui/columns/kit'),
+    import('./ui/columns/pieces'),
     import('./ui/glass/stage'),
     import('./ui/columns/pages'),
     import('./ui/columns/times'),
@@ -1355,7 +1357,7 @@ async function screens(plug: Plug) {
     import('./ui/desk/waits').then(async (list) => ({ ...list, ...(await import('./ui/desk/waits/cards')) })),
     import('./ui/desk/parts/Snapshot'),
     import('./ui/desk/after/SaidWas'),
-    import('./ui/desk/parts/PriceStudy'),
+    Promise.all([import('./ui/desk/parts/PriceStudy'), import('./ui/desk/parts/PriceCard')]).then(([of, card]) => ({ ...of, ...card })),
     import('./ui/desk/Answer'),
     import('./ui/desk/parts/Shared'),
     import('./ui/desk/FirstTrade'),
@@ -1425,8 +1427,9 @@ async function screens(plug: Plug) {
       (text): [string, () => JSX.Element] => [`answer ${text}`, () => <answer.Answer text={text} clear={nothing} />],
     ),
   ];
-  const [{ WouldIs, Would }, forms, pro, last, { ReadSum }, take2, { EndsFoot, DraftSum, MoneySum, WhatSum }] = await Promise.all([
-    import('./ui/glass/would'),
+  const [{ WouldIs }, { Would }, forms, pro, last, { ReadSum }, take2, { EndsFoot, DraftSum, MoneySum, WhatSum }] = await Promise.all([
+    import('./ui/glass/would-is'),
+    import('./ui/glass/would-here'),
     import('./ui/phone/forms'),
     import('./ui/phone/pro'),
     import('./ui/desk/parts/LastVisit'),
@@ -1438,7 +1441,7 @@ async function screens(plug: Plug) {
   const [glassWould, phoneWould] = [new Would(), new Would()];
   const [{ Laddered }, { MarketPeek }, { Door }, { default: Desktop }, review, moved, strip, { DepthCost }] = await Promise.all([
     import('./ui/desk/Laddered'),
-    import('./ui/desk/parts/MarketPeek'),
+    import('./ui/desk/parts/PeekCard'),
     import('./ui/glass/door'),
     import('./ui/desk'),
     import('./ui/desk/Review'),

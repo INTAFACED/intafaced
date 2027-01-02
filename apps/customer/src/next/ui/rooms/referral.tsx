@@ -1,6 +1,6 @@
 /** One question, once: whether we may be named as the one who brought them to the exchange. A no is kept, and nobody asks again. */
 import { useMemo, useState, type ComponentType, type JSX, type ReactNode } from 'react';
-import { cash, pct } from '../columns/kit.tsx';
+import { cash, pct } from '../columns/figure.ts';
 import { mul, sub } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';

@@ -1,12 +1,12 @@
 /** Which note belongs to which trade. A trade is named by its market and the moment it opened, which is the same while it is open and after it closed. */
 import type { MarketId, Time } from '../plug';
 import type { Noted, Opened, TradeNote } from '../plug/notes';
+import { tradeKey } from './trade-key';
 
 export const SETUP_MAX = 40;
 export const NOTE_MAX = 2000;
 const PLAN = 'next:';
 
-export const tradeKey = ({ market, openedAt }: Opened): string => `${market}:${openedAt}`;
 /** Before there is a trade: it goes with the first one in that market that opens from now on. Our service saves it with its own time in place of `now`. */
 export const planKey = (market: MarketId, now: Time): string => PLAN + tradeKey({ market, openedAt: now });
 export const isPlan = (one: Pick<TradeNote, 'trade'>): boolean => one.trade.startsWith(PLAN);

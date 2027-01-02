@@ -1,21 +1,16 @@
 import { flushSync } from 'react-dom';
 import { beside } from '../../base/windows';
-// A replay brings the desk directly, without the page change in Front.
-import '../../desk-way';
 import { ticketChoice, visibleTickets, type TicketChoice } from './ticket-target';
 import { MovingStop } from './parts/StopKeys';
 import type { RowHold } from './parts/RowExit';
-// The line at the last trade is where you can try a different future and see what it would cost you.
-import { deskOf } from './one-click-send';
 import { recordOf, sharedAtStart, useCame } from './parts/shared-link';
 import { useMeant } from './asked';
 import { useSuggestion } from '../../base/command/use-suggestion.ts';
-import { Accounts, AccountGlance } from './parts/public-accounts';
-import { ActivityNotice } from './parts/ActivityNotice';
 import { useNoticeAccount } from '../columns/left';
 import { isSent, sentOf } from '../sent/sent.ts';
 import { Late as OneClickHere } from './one-click';
 import { keepsHere } from './parts/Keep';
+import { savedHere } from './parts/Ledger';
 import { TARGETS } from './parts/Targets';
 import { waitsHere } from './waits';
 import { timedHere } from '../columns/spread';
@@ -25,9 +20,7 @@ import { bringWayOut } from '../../base/way-out';
 import { toldOf } from './told';
 import { heldOf, TicketLink, useLink } from './Link';
 import { useAcceptedMargins } from './margins';
-import { later } from '../columns/later.tsx';
-import { ShutWallet, useShut } from '../columns/shut.tsx';
-import { Simulated } from '../columns/simulated.tsx';
+import { extra, later } from '../columns/later.tsx';
 import {
   createElement,
   memo,
@@ -51,18 +44,12 @@ import {
   mostTraded,
   price as priced,
   base,
-  Buffered,
   called,
-  cash,
-  gets,
-  Cash,
   clock,
   DeskEvents,
   DeskEntrance,
   Engine,
   Icon,
-  inTrading,
-  Pair,
   Shell,
   State,
   Tool,
@@ -86,20 +73,21 @@ import {
 import { useWatchSession, type WatchSession } from './parts/watch-session';
 import { searchChart, chartInFocus } from './chart-focus';
 import { DeskKeys } from './DeskKeys';
-import { useKeyOf } from './key-of';
 import { Bench, Bolder, Desk } from './boxes/Boxes';
 import { Inside as BoxMenus } from './boxes/BoxMenu';
 import { Menus as ChartMenus } from './chart/Chart';
 import { ChartPreview } from './ChartPreview';
 import { Rooms } from './boxes/Rooms';
 import { DeskBar } from './boxes/DeskBar';
+import { Held } from './boxes/lists';
+import { bringsHand } from './boxes/hand';
 import type { KeysAsk } from './boxes/order-ask';
-import { GuestDoor, useVisits } from './parts/TakeOver';
 import { Flow } from './parts/Book';
 import { Watch } from './parts/Markets';
 import { Card, Window } from './card';
 import { AGAIN, useLook, useDeskReader } from './look-up';
 import { Pulse } from './after';
+import { closedHere } from './after/Line';
 import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
 import { LeftToday } from './LeftToday';
@@ -115,13 +103,11 @@ import './desk.css';
 import './search.css';
 import './after/after.css';
 import './look/finish.css';
-import { wholeMissingSays, wholeOf } from '../../base/aside';
-import { accountWord, lookOnlyWords } from '../../base/borrowed';
+import { lookOnlyWords } from '../../base/borrowed';
 import { dollars } from '../../base/dollars';
 import type { ProductProps, Room } from '../../base/house';
 import { useFrozen } from '../../base/frozen';
 import { chosenName } from '../../base/named';
-import { Mark } from '../you/bits.tsx';
 import { usePress } from '../../base/press';
 import { useShutBehind } from '../../base/shut';
 import { pageSize, sharpOf } from '../../base/size';
@@ -144,6 +130,7 @@ function modalLater<P extends object>(load: () => Promise<ComponentType<P>>) {
     (p) => p.shut,
   );
 }
+const AccountModal = modalLater<object>(() => import('./parts/AccountBox').then((m) => m.AccountBox));
 const ReviewModal = later<ComponentProps<typeof import('./Review').Review>>(
   () => import('./Review').then((m) => m.Review),
   (p) => p.close,
@@ -297,9 +284,14 @@ const WAY_OUT = [
   CommandsModal.prefetch,
   ChartMenus.prefetch,
   keepsHere,
+  AccountModal.prefetch,
+  Held.prefetch,
+  bringsHand,
   ...TARGETS,
   timedHere,
   waitsHere,
+  savedHere,
+  closedHere,
   SentAtFoot.prefetch,
 ];
 const ShareModal = modalLater<ComponentProps<typeof import('./parts/Shared').Share>>(() => import('./parts/Shared').then((m) => m.Share));
@@ -311,128 +303,6 @@ const RealTradesModal = modalLater<ComponentProps<typeof import('./parts/RealTra
 );
 const ListsModal = modalLater<ComponentProps<typeof import('./parts/Lists').Lists>>(() => import('./parts/Lists').then((m) => m.Lists));
 const useSize = () => useSyncExternalStore(pageSize.watch, pageSize.read);
-function AccountBox() {
-  const p = usePlug(),
-    s = useFeed(p.account),
-    a = val(s),
-    lies = a && inTrading(a),
-    { go, popup, connected, out } = useShell(),
-    name = val(useFeed(p.who))?.name,
-    visits = useVisits(),
-    keyOf = useKeyOf(),
-    shut = useShut(p);
-  const { look, busy, message } = useLook(),
-    [address, type] = useState('');
-  return (
-    <Card title={p.borrowed ? accountWord(p.borrowed.address) : 'Trading account'}>
-      {visits ? (
-        <GuestDoor says="No account open. Prices, charts and books here are live." />
-      ) : (
-        <>
-          {shut && <ShutWallet next={shut} press="" />}
-          {(a || !shut) && (
-            <Buffered of={s}>
-              {a && (
-                <>
-                  <h2>{lies!.all === null ? '…' : cash(lies!.all)}</h2>
-                  <Simulated plug={p} as="small" />
-                  {lies!.parts.map(({ name, of, cents }) => (
-                    <Pair key={name} name={name}>
-                      <Cash of={of} says={cents} />
-                    </Pair>
-                  ))}
-                  <Pair name="Available">{gets(wholeOf(a).free)}</Pair>
-                  <Pair name="Margin used">{cash(wholeOf(a).marginUsed)}</Pair>
-                  <Pair name="Unrealized PnL">{cash(a.openProfit, true)}</Pair>
-                  {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{gets(a.withdrawable)}</Pair>}
-                  {wholeMissingSays(a, cash) && <p className="warn">{wholeMissingSays(a, cash)}</p>}
-                </>
-              )}
-            </Buffered>
-          )}
-        </>
-      )}
-      {p.mode === 'watching' && p.glance && <AccountGlance feed={p.glance} />}
-      {p.mode !== 'watching' && connected && !visits && (
-        <>
-          <button className="primary" onClick={() => go('money')}>
-            Money and activity
-          </button>
-          <div className="moneyLines">
-            <button className="spread" title={'Withdraw' + keyOf('Withdraw')} onClick={() => go('money', undefined, 'withdraw')}>
-              Withdraw
-              <Icon name="arrow" size={13} />
-            </button>
-            <button className="spread" title={'Send' + keyOf('Send')} onClick={() => go('money', undefined, 'send')}>
-              Send
-              <Icon name="arrow" size={13} />
-            </button>
-          </div>
-        </>
-      )}
-      <button onClick={() => popup('risk')}>What can hurt me?</button>
-      {p.real && !p.borrowed && (
-        <button className="spread" onClick={() => popup('real')}>
-          What my real trades made and lost
-          <Icon name="arrow" size={13} />
-        </button>
-      )}
-      {p.look && !p.borrowed && (
-        <div className="facts publicAccounts">
-          <b>Public positions · View only</b>
-          <form
-            className="field"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (address.trim()) void look(address.trim());
-            }}
-          >
-            <input
-              placeholder="Public address"
-              aria-label="Public address"
-              autoComplete="off"
-              spellCheck={false}
-              value={address}
-              onChange={(e) => type(e.target.value)}
-            />
-            <button disabled={!address.trim() || busy}>View</button>
-          </form>
-          {p.toWatch ? (
-            <Accounts feed={p.toWatch} examples={p.examples ?? []} busy={busy} look={look} />
-          ) : (
-            p.examples?.map((e) => (
-              <button className="spread" key={e.name} disabled={busy} onClick={() => void look(e.address)}>
-                {e.name}
-                <Icon name="arrow" size={13} />
-              </button>
-            ))
-          )}
-          {busy && <span role="status">Loading account…</span>}
-          {message && (
-            <p role="alert" className="warn">
-              {message}
-            </p>
-          )}
-          {p.mode === 'watching' && (
-            <button className="minor" onClick={() => void look(null)}>
-              Leave view
-            </button>
-          )}
-        </div>
-      )}
-      {out && (
-        <div className="facts">
-          <div className="spread">
-            {chosenName(name) ?? 'Your account'}
-            <button className="signOut" onClick={out}>
-              Sign out
-            </button>
-          </div>
-        </div>
-      )}
-    </Card>
-  );
-}
 const NOWHERE = { is: 'loading' } as const,
   NOBODY: Live<Looking | null> = { read: () => NOWHERE, watch: () => () => {} };
 function Mode() {
@@ -478,6 +348,7 @@ function NewHere({ inbox }: { inbox: NonNullable<Plug['daily']>['inbox'] }) {
     words = `${box.unread} new${urgent ? ', one can’t wait' : ''}`;
   return <i id="desk-new" className={urgent ? 'newHere urgent' : 'newHere'} role="img" aria-label={words} title={words} />;
 }
+const Mark = extra<ComponentProps<typeof import('../you/bits.tsx').Mark>>(() => import('../you/bits.tsx').then((it) => it.Mark));
 /** While it is frozen the desk says so at their name too, as every other room does. */
 function FrozenHere() {
   const { go } = useShell();
@@ -1379,10 +1250,8 @@ function WorkspaceApp({
       stop();
     };
   }, [reads]);
-  // What a reload would lose: a window that stands open, a half-written order, words that nobody has read yet.
-  const holdsOn = useEffectEvent(
-    () => !!modal || !!(notice.words && !notice.good) || !!deskOf(p).said() || p.replayAt !== undefined || p.mode === 'watching',
-  );
+  // What a reload would lose: a window that stands open, a half-written order, words that nobody has read yet (what was sent: `SentLine.tsx`).
+  const holdsOn = useEffectEvent(() => !!modal || !!(notice.words && !notice.good) || p.replayAt !== undefined || p.mode === 'watching');
   useEffect(() => staysFor(() => holdsOn()), []);
   // Also while the desk rests behind Home, where an effect of the other kind would have ended.
   useInsertionEffect(() => staysFor(() => drafts.any()), [drafts]);
@@ -1430,7 +1299,7 @@ function WorkspaceApp({
             {modal === 'real' && p.real && <RealTradesModal shut={shutModal} props={{ real: p.real }} />}
             {modal === 'lists' && p.daily && <ListsModal shut={shutModal} props={{ daily: p.daily }} />}
             {(modal === 'keys' || modal === 'keyGuide') && <ShortcutsModal shut={shutModal} props={{ guide: modal === 'keyGuide' }} />}
-            {modal === 'account' && <AccountBox />}
+            {modal === 'account' && <AccountModal shut={shutModal} props={NO_PROPS} />}
             {modal === 'oneClick' && <OneClickModal shut={shutModal} props={NO_PROPS} />}
             {modal === 'slippage' && p.slippage && <SlippageModal shut={shutModal} props={NO_PROPS} />}
             {modal === 'watch' && (
@@ -1446,7 +1315,7 @@ function WorkspaceApp({
             {modal &&
               typeof modal === 'object' &&
               (p.mode === 'watching' ? (
-                <AccountBox />
+                <AccountModal shut={shutModal} props={NO_PROPS} />
               ) : 'share' in modal ? (
                 <ShareModal shut={shutModal} props={{ row: modal.share }} />
               ) : 'trade' in modal ? (
@@ -1509,12 +1378,27 @@ function WorkspaceApp({
     </Shell.Provider>
   );
 }
+// It draws nothing, so its files come behind the first picture. What rang meanwhile is said when they are here, and without a line they are asked for again.
+const ActivityNotice = later(async () => (await import('./parts/ActivityNotice')).ActivityNotice);
+const ASKED_AGAIN_MS = 20_000;
+function Activity() {
+  const [since] = useState(Date.now),
+    { is: Notice, failed } = ActivityNotice.useWay(true);
+  useEffect(() => {
+    if (!failed) return;
+    const asks = setInterval(ActivityNotice.near, ASKED_AGAIN_MS);
+    return () => clearInterval(asks);
+  }, [failed]);
+  // The way back to Home comes now too. A replay brings the desk directly, without the page change in Front.
+  useEffect(() => void import('../../desk-way').catch(() => undefined), []);
+  return Notice && <Notice since={since} />;
+}
 /** Each part of it hears by itself of what it shows. As one piece it isn't drawn again with everything around it, such as at each way here and back. */
 const WORK = (
   <>
     <DraftKeeper />
     <Pulse />
-    <ActivityNotice />
+    <Activity />
     <Top />
     <MovingStop>
       <TicketLink>
