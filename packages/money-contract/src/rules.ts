@@ -171,11 +171,14 @@ export interface Counted {
   readonly at: number;
   readonly last: number;
   readonly units: bigint;
-  /** It has no end of its own: only the network ends it, and nobody knows when. It counts as if it went now, for as long as that is so. */
+  /** It has no end of its own: only the network ends it, and nobody knows when. It can go on any day until then. */
   readonly hangs?: boolean;
 }
-/** Until when it counts: a day after the last moment at which it can have gone. There is no midnight: around one, twice the limit could leave in a minute. */
-const overAt = ({ last }: Counted): number => last + DAY_MS;
+/**
+ * Until when it counts: a day after the last moment at which it can have gone. There is no midnight: around one, twice the limit could leave in a minute.
+ * Of one without an end nobody can name the day, so it counts beside everything that is agreed to for later too.
+ */
+const overAt = ({ last, hangs }: Counted): number => (hangs ? Infinity : last + DAY_MS);
 /** Also what is agreed to and only begins later. The first to be over comes first. */
 const notOver = (all: readonly Counted[], now: number): Counted[] =>
   all.filter((one) => overAt(one) > now && one.units > 0n).sort((a, b) => a.last - b.last);
@@ -307,8 +310,6 @@ export interface Asking {
   /** When it can go. Left out: now, or never. */
   readonly goes?: Omit<Counted, 'units'>;
 }
-/** Nobody can name the day on which it is over, so none is named. */
-const withoutEnd = (counted: readonly Counted[]): Counted[] => counted.map((one) => (one.hangs ? { ...one, last: Infinity } : one));
 const oversOf = (counted: readonly Counted[]): number[] =>
   counted
     .map(overAt)
@@ -316,7 +317,7 @@ const oversOf = (counted: readonly Counted[]): number[] =>
     .sort((a, b) => a - b);
 /** From when on so much more fits, if nothing else leaves until then. Null: nobody can say, or never, because it is more than a whole day. */
 function fitsFrom(limit: bigint, asking: Asking): string | null {
-  const [counted, { units, now }] = [withoutEnd(asking.counted), asking];
+  const { counted, units, now } = asking;
   if (units > limit) return null;
   const from = [now, ...oversOf(counted)].find((at) => usedAround(counted, at) + units <= limit);
   return from === undefined ? null : new Date(from).toISOString();
@@ -332,9 +333,8 @@ export function takeElsewhere(asking: Asking): DayAnswer {
   return { ok, limited: true, left: toAmount(after > 0n ? after : 0n), again: ok ? null : fitsFrom(limit, asking) };
 }
 /** What fits now, and how much more later. Whoever used more than their limit, because they lowered it since, waits until enough of it is a day old. */
-export function leftIn(limit: bigint | null, all: readonly Counted[], now: number): DayLeft {
+export function leftIn(limit: bigint | null, counted: readonly Counted[], now: number): DayLeft {
   if (limit === null) return { limited: false, left: null, frees: [] };
-  const counted = withoutEnd(all);
   const fits = (at: number): bigint => {
     const used = usedAround(counted, at);
     return used < limit ? limit - used : 0n;
