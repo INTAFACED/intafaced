@@ -58,3 +58,34 @@ it.each([
   expect(over.text).toContain('Savings is off.');
   expect([over.form, over.button]).toEqual([null, undefined]);
 });
+
+// Catches: a press that asks nothing and then says "This request is for another wallet", because MetaMask is open.
+it.each([
+  ['laptop', OnLaptop],
+  ['phone', SavingsPhone],
+] as const)('says before the press that savings use the wallet we made, and opens it, on the %s', async (_name, Room) => {
+  const me = { read: () => 'me', watch: () => () => undefined },
+    [on, openOurs] = [vi.fn(async () => null), vi.fn(async () => undefined)];
+  const shown = (now: SavingsNow, name: string | null) => {
+    const brought = { read: () => name, watch: () => () => undefined },
+      engine: Partial<SavingsPart> = { owner: me, wallet: me, brought, openOurs, now: still({ is: 'known', value: now, at: 1 }), on },
+      host = document.createElement('div');
+    document.body.append(host);
+    act(() => createRoot(host).render(<Room {...({ engine, door: () => undefined } as ScreenProps<SavingsPart>)} />));
+    const named = (words: string) => [...host.querySelectorAll('button')].find((one) => one.textContent === words);
+    return { text: host.textContent, form: host.querySelector('form')!, named };
+  };
+  const words = 'Savings only use your INTAFACED wallet, and MetaMask is open.',
+    theirs = shown(overviews.off, 'MetaMask');
+  expect(theirs.text).toContain(words);
+  expect(theirs.named('Turn on savings')).toBeUndefined();
+  await act(async () => theirs.form.requestSubmit());
+  expect(on).not.toHaveBeenCalled();
+  await act(async () => theirs.named('Open your INTAFACED wallet')!.click());
+  expect(openOurs).toHaveBeenCalledOnce();
+  // Off is never held up by which wallet is open.
+  expect(shown(overviews.on, 'MetaMask').named('Turn off and withdraw all')?.disabled).toBe(false);
+  const own = shown(overviews.off, null);
+  expect(own.text).not.toContain(words);
+  expect(own.named('Turn on savings')).toBeDefined();
+});

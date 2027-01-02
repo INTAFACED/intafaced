@@ -148,6 +148,9 @@ export default {
   '{name} pays this one. Open that wallet to stop it. Nothing changed.':
     '{name} paga este. Abre esa billetera para detenerlo. No cambió nada.',
   'Pay only uses your INTAFACED wallet, and {name} is open.': 'Pagar solo usa tu billetera de INTAFACED, y está abierta {name}.',
+  'Savings only use your INTAFACED wallet, and {name} is open.': 'Ahorros solo usa tu billetera de INTAFACED, y está abierta {name}.',
+  'Savings only use your INTAFACED wallet, and {name} is open. Nothing was signed.':
+    'Ahorros solo usa tu billetera de INTAFACED, y está abierta {name}. No se firmó nada.',
   'Your limit for {n} hours holds back {cash} for now.': 'Tu límite de {n} horas retiene {cash} por ahora.',
   'Your limit for {n} hours holds back {cash}.': 'Tu límite de {n} horas retiene {cash}.',
   'Your limit for {n} hours holds back {cash} until {clock}.': 'Tu límite de {n} horas retiene {cash} hasta las {clock}.',

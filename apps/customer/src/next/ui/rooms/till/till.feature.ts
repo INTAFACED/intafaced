@@ -38,6 +38,7 @@ export default {
     'apps/customer/src/next/ui/rooms/till/counter.tsx#Counter',
     'apps/customer/src/next/ui/rooms/till/sale.tsx#Buyer',
     'apps/customer/src/next/ui/rooms/till/sale.tsx#Seller',
+    'apps/customer/src/next/ui/rooms/till/asks.tsx#Asks',
     'apps/customer/src/next/ui/rooms/till/tap.tsx#HeldOut',
     'apps/mobile/tap/talk/src/main/kotlin/app/intafaced/tap/TillTag.kt',
     'apps/mobile/tap/talk/src/main/kotlin/app/intafaced/tap/Bill.kt',

@@ -31,6 +31,11 @@ export const SENTENCES = {
     'Not now': 'Ahora no',
     'What your buyer sees': 'Lo que ve tu cliente',
     'Simulated money. Not a real payment.': 'Dinero simulado. No es un pago real.',
+    'Waiting for {name}. Confirm there.': 'Esperando a {name}. Confirmá ahí.',
+    '{name} still shows an older question. Reject that one, then confirm this.':
+      '{name} todavía muestra una solicitud anterior. Rechazala y después confirmá esta.',
+    '{name} still shows a question you went back from. A yes to it now does nothing.':
+      '{name} todavía muestra una solicitud de la que te saliste. Si la aprobás ahora, no pasa nada.',
   },
   /** The code, and what becomes of the sale, for whoever sells. */
   sale: {

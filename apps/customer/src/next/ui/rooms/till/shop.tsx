@@ -11,6 +11,7 @@ import { InDollars } from '../shop/money.tsx';
 import { isShopPage, ShopRoom } from '../shop/shop.tsx';
 import { WORK } from '../shop/staff.tsx';
 import { Leaves } from '../leaves.tsx';
+import { Asks } from './asks.tsx';
 import { TakenBack } from './sale.tsx';
 import { Today, useEarlier, useToday } from './today.tsx';
 
@@ -66,6 +67,7 @@ function Opened({ shop, ...props }: Room & { shop: NonNullable<TillPart['shop']>
         first={
           <>
             <TakenBack sales={sales} />
+            <Asks plug={props.plug} />
             <NoSale engine={engine} to={to} />
           </>
         }
