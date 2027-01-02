@@ -1,10 +1,3 @@
-const pick = (s) => s.split('\n').filter(l => /there in all|can spend|safe|short|left the exchange|arrives|still in trading|in your wallet|wait|\$[34],[36]\d\d/i.test(l)).join(' | ');
-await t.go('/'); await page.waitForTimeout(6000); await t.snap('bal-home');
-let out = ['HOME ' + pick(await page.evaluate(() => document.body.innerText))];
-await page.keyboard.press('Control+k'); await page.keyboard.type('pay', { delay: 20 }); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(5000); await t.snap('bal-pay');
-out.push('PAY ' + pick(await page.evaluate(() => document.body.innerText)));
-ph = await home('phone'); const pg = ph.page; await pg.reload(); await pg.waitForTimeout(8000);
-await ph.snap('bal-ph-home'); out.push('PH HOME ' + pick(await pg.evaluate(() => document.body.innerText)));
-await pg.getByRole('button', { name: 'Money', exact: true }).last().click(); await pg.waitForTimeout(6000); await ph.snap('bal-ph-money'); out.push('PH MONEY ' + pick(await pg.evaluate(() => document.body.innerText)));
-await pg.getByRole('button', { name: 'Pay', exact: true }).first().click(); await pg.waitForTimeout(4000); await ph.snap('bal-ph-pay'); out.push('PH PAY ' + pick(await pg.evaluate(() => document.body.innerText)));
-return out.join('\n');
+await t.go('/money'); await page.waitForTimeout(6000); await t.snap('bal-money');
+const m = await page.evaluate(() => document.body.innerText);
+return m.split('\n').filter(l => /tomorrow|there in all/i.test(l)).join(' | ') + ' @ ' + await page.evaluate(() => new Date().toISOString() + ' ' + Intl.DateTimeFormat().resolvedOptions().timeZone);
