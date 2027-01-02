@@ -16112,7 +16112,7 @@ ui/glass/stage-money.tsx → 3 | 0
 ui/glass/stage-own.tsx → 21 | 10
 ui/glass/stage-sure.tsx → 5 | 29
 ui/glass/stage-taken.tsx → 1 | 6
-ui/glass/stage-told.ts → 79 | 114
+ui/glass/stage-told.ts → 78 | 114
 ui/glass/stage.tsx → 1 | 4
 ui/glass/sums.tsx → 6 | 5
 ui/glass/tiles.tsx → 12 | 9

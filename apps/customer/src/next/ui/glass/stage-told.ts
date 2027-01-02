@@ -254,6 +254,7 @@ const noTrades = (plug: Plug): Asked | null => notRead('trades', plug.positions)
 type Unread = ReturnType<typeof unreadHere>;
 /** Under a sum that a place could be missing from. Undefined: all of it was read, and the usual words stand there. */
 const notAll = (unread: Unread): string | undefined => (unread.length ? `${leftOut(unread)} This may not be all of it.` : undefined);
+const low = (words: string): string => words[0]!.toLowerCase() + words.slice(1);
 /** Nothing of it was found, and a place where it could lie wasn't read: that is no "none". */
 const unsureOf = (a: Asset): string => `Your ${nameOf(a)} balance is unknown right now`;
 const mineOf = (plug: Plug, a: Asset) => {
@@ -271,6 +272,8 @@ const mineOf = (plug: Plug, a: Asset) => {
     ps,
     /** Where more of it could lie and nobody could look: with any of these, `all` is a part and an empty one says nothing. */ unread:
       unreadHere(plug, a.symbol),
+    /** What of it lies in their wallets that aren't open. */ there: coinThere(elsewhereNow(plug), a.symbol),
+    /** Where more of it could lie, over all their wallets. */ unreadAnywhere: unreadHere(plug, a.symbol, missingOf(plug)),
     /** What their own wallet says of it, where nothing is listed. With this nobody says "none" either. */ inOwn: all.length
       ? null
       : walletSays(inOwn, a.symbol, !!a.own),
@@ -279,7 +282,13 @@ const mineOf = (plug: Plug, a: Asset) => {
 };
 /** What stands where nothing of it is listed. "None" only once every place was read. */
 const noneOf = (x: ReturnType<typeof mineOf>, a: Asset): string =>
-  x.unread.length || (x.inOwn && !x.lies) ? unsureOf(a) : x.lies ? `Your ${nameOf(a)} lies in your own wallet` : `You own no ${nameOf(a)}`;
+  x.there[0]
+    ? `Your ${nameOf(a)} lies ${low(x.there[0].name)}`
+    : x.unreadAnywhere.length || (x.inOwn && !x.lies)
+      ? unsureOf(a)
+      : x.lies
+        ? `Your ${nameOf(a)} lies in your own wallet`
+        : `You own no ${nameOf(a)}`;
 /** "Your 0.5 BTC", or that this is only what could be read of it. */
 const yours = (x: ReturnType<typeof mineOf>, a: Asset, amount: Dec = x.amount): string =>
   x.unread.length ? `${many(amount, 5)} ${a.symbol} that could be read` : `Your ${many(amount, 5)} ${a.symbol}`;
@@ -352,11 +361,11 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     const no = noCoins(plug) ?? noTrades(plug) ?? notSure('trades', plug.positions);
     if (no) return no;
     const open = mineOf(plug, a),
-      there = coinThere(elsewhereNow(plug), a.symbol),
+      { there } = open,
       // theirs wherever it lies: what may be sold of it is asked of the open wallet elsewhere
       x = {
         ...open,
-        unread: unreadHere(plug, a.symbol, missingOf(plug)),
+        unread: open.unreadAnywhere,
         own: open.own || there.length > 0,
         amount: add(open.amount, ...there.map((one) => one.amount)),
         value: open.value === null ? null : add(open.value, ...there.map((one) => one.cents)),
@@ -456,21 +465,25 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     if (no) return no;
     const usdc = (known(plug.holdings.read()) ?? []).filter((h) => h.asset === 'USDC'),
       cents = countedIn(usdc),
-      unread = unreadHere(plug, 'USDC').filter((g) => !g.aside),
-      sum = usd(tot(cents.map((h) => h.amount)), false);
+      there = coinThere(elsewhereNow(plug), 'USDC'),
+      unread = unreadHere(plug, 'USDC', missingOf(plug)).filter((g) => !g.aside),
+      sum = usd(tot([...cents, ...there].map((h) => h.amount)), false);
     return say(
       !unread.length
         ? `You have ${sum} in dollars`
-        : cents.length
+        : cents.length || there.length
           ? `${SOME}: ${sum} in dollars`
           : 'How much you have in dollars isn’t known now',
-      usdc.flatMap((h) => [
-        says(
-          `${h.onItsWay ? 'On its way' : WHERE[h.where]}${h.aside ? NOT_COUNTED : ''}`,
-          usd((h.borrowed && liesThere(h)) || h.amount, false),
-        ),
-        ...(h.borrowed ? [says('Borrowed', usd(neg(h.borrowed.cents), false))] : []),
-      ]),
+      [
+        ...usdc.flatMap((h) => [
+          says(
+            `${h.onItsWay ? 'On its way' : WHERE[h.where]}${h.aside ? NOT_COUNTED : ''}`,
+            usd((h.borrowed && liesThere(h)) || h.amount, false),
+          ),
+          ...(h.borrowed ? [says('Borrowed', usd(neg(h.borrowed.cents), false))] : []),
+        ]),
+        ...there.map((one) => says(one.name, usd(one.amount, false))),
+      ],
       ['Open Money', { k: 'money' }],
       notAll(unread),
     );
@@ -605,7 +618,7 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
             ? `No ${a.symbol} trade of yours is booked. Your balance of it is unknown right now`
             : x.own
               ? `You own ${many(x.amount, 5)} ${a.symbol}, and no trade of it is booked`
-              : `No ${a.symbol} trade of yours is booked${x.inOwn || coinThere(elsewhereNow(plug), a.symbol).length ? '' : ', and you own none'}`,
+              : `No ${a.symbol} trade of yours is booked${x.inOwn || x.there.length || x.unreadAnywhere.length ? '' : ', and you own none'}`,
         bought.length ? bought : own,
         coin(a),
         notAll(x.unread) ?? x.inOwn ?? undefined,
@@ -1664,7 +1677,9 @@ function bought(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         x.own ? `When your ${a.symbol} was bought isn’t known here` : none,
         [],
         coin(a),
-        notAll(x.unread) ?? x.inOwn ?? 'It came from outside, so its price then isn’t known.',
+        notAll(x.unread) ??
+          x.inOwn ??
+          (x.own || !x.there.length ? 'It came from outside, so its price then isn’t known.' : 'Open that wallet to see it.'),
       );
 }
 /** Somebody he sent money to. */
@@ -1873,7 +1888,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     );
   }
   const x = mineOf(plug, a!),
-    there = coinThere(elsewhereNow(plug), a!.symbol),
+    { there } = x,
     owned = known(plug.owned?.read())?.find((c) => c.asset === a!.symbol),
     at: Dec | null = zero ? '0' : mark ? (target ?? mul(mark, add('1', move), 'half-up')) : null,
     traded = x.ps.length > 0,
@@ -2046,7 +2061,7 @@ function comes(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   const x = facts(plug, a),
     u = known(plug.daily?.facts?.(a.id).read())?.usual.find((y) => y.days === 1),
     own = mineOf(plug, a),
-    there = coinThere(elsewhereNow(plug), a.symbol);
+    { there } = own;
   return say(
     `Nobody knows what ${nameOf(a)} will do`,
     [

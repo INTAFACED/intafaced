@@ -24,6 +24,12 @@ export default {
   'Move {cash}': 'Mover {cash}',
   'Open your INTAFACED wallet': 'Abrir tu billetera de INTAFACED',
   'In your INTAFACED wallet': 'En tu billetera de INTAFACED',
+  'Open that wallet to see it.': 'Abre esa billetera para verlo.',
+  'Your {coin} lies in your INTAFACED wallet': 'Tu {coin} está en tu billetera de INTAFACED',
+  'Your {coin} lies in the trading account of your INTAFACED wallet': 'Tu {coin} está en la cuenta de trading de tu billetera de INTAFACED',
+  'You have no {coin} to sell in the open wallet': 'No tienes {coin} para vender en la billetera abierta',
+  'In your INTAFACED wallet: {many}. Open that wallet to sell it.':
+    'En tu billetera de INTAFACED: {many}. Abre esa billetera para venderlo.',
   'In your INTAFACED wallet: {many}': 'En tu billetera de INTAFACED: {many}',
   'In the trading account of your INTAFACED wallet': 'En la cuenta de trading de tu billetera de INTAFACED',
   'In the trading account of your INTAFACED wallet: {many}': 'En la cuenta de trading de tu billetera de INTAFACED: {many}',

@@ -188,6 +188,18 @@ it('tells what lies in their other wallets, and never calls it all while one of 
   expect(asks([partial<Holding>({ asset: 'BTC', where: 'wallet', amount: '0.5', value: '25000', day: null })]).title).toBe(
     'You own 0.75 BTC, worth $37,500.00',
   );
+  // the same of every other answer about what they hold
+  expect(title(coins([]), 'when did i buy my btc')).toBe('Your Bitcoin lies in your INTAFACED wallet');
+  const dollars = { asset: 'USDC', where: 'trading', amount: '10000', value: '10000', cents: '10000' } as const;
+  const rich = {
+    ...at([], '0'),
+    holdings: live([partial<Holding>({ asset: 'USDC', where: 'wallet', amount: '100', value: '100' })]),
+    money: partial<Money>({
+      ...at([], '0').money,
+      elsewhere: live([{ address: '0x9', ours: true, wallet: '0', trading: '10000', coins: [dollars] }]),
+    }),
+  };
+  expect(title(rich, 'how many dollars do i have')).toBe('You have $10,100.00 in dollars');
   const answer = (plug: Plug) => asked(plug, 'how much money do i have', false)!;
   expect(answer(at([], '0')).title).toBe('You have $20.00');
   expect(answer(at([], '0')).lines).toContainEqual(expect.objectContaining({ words: 'Trading of your INTAFACED wallet', text: '$12.00' }));
