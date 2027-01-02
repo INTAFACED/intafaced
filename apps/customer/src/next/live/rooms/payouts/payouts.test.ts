@@ -1,5 +1,5 @@
 import type { DeskRoom, RoomPayout as Served } from '@intafaced/payout-desk-contract/room';
-import { partial } from '@intafaced/service-kit/testing';
+import { partial } from '../../../ui/desk/hundred-person.testkit.ts';
 import { expect, it, vi } from 'vitest';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import type { RoomPayout } from '../../../plug/rooms/payouts';

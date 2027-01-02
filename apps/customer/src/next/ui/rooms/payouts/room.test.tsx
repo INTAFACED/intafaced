@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { partial } from '@intafaced/service-kit/testing';
+import { partial } from '../../desk/hundred-person.testkit.ts';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
