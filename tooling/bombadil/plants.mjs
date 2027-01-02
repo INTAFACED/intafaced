@@ -144,7 +144,7 @@ export const PLANTS = {
     money: true,
   },
   'dollars on their way that stand in both places': { ...page('onItsWayOnce', ONWAY(1)), money: true, phone: true, blocks: 30 },
-  'dollars on their way that stand nowhere': { ...page('onItsWayOnce', ONWAY(-1)), money: true, blocks: 30 },
+  'dollars on their way that stand nowhere': { ...page('onItsWayOnce', ONWAY(-1)), money: true, phone: true, blocks: 30 },
   'the name of the one who left': LEFT('name', WORDS),
   'an alert of the one who left': LEFT('alert', WORDS),
   'a code sent to the one who left': { rule: 'nothingOfAnother', page: SENT, two: true },

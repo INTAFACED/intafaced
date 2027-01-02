@@ -155,8 +155,12 @@ const look = extract((state) => {
       : place('wallet');
   // The phone's Money room has one line for the wallet, with the coin in it that pays the network.
   const walletWhole = small && window.location.pathname === '/money' ? place('wallet') : null;
-  const everything = figure(small && window.location.pathname === '/home' ? 'strong.total, .total' : '.m-all strong, .hero-sum strong');
-  const canSpend = figure('.m-spend strong, .ph-spend strong');
+  // Where nothing can be spent now, the phone's Money room heads the same place with "Everything you have".
+  const isAll = small && /^Everything you have/.test(text(shown('.ph-spend h1')[0]));
+  const everything = figure(
+    small && window.location.pathname === '/home' ? 'strong.total, .total' : isAll ? '.ph-spend strong' : '.m-all strong, .hero-sum strong',
+  );
+  const canSpend = isAll ? null : figure('.m-spend strong, .ph-spend strong');
   const equity =
     shown('section.wallet strong data')[0]?.value ??
     inTrading ??

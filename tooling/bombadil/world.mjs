@@ -215,6 +215,8 @@ export async function world({
     runs: now.runs + 1,
     ready: false,
     marks: [],
+    /** The orders that wait when a game begins, as they were sent. */
+    begun: [],
     /** Dollars that this world itself put into their wallet or took out of it, and when. */
     gave: [],
     /** The questions that were told to come back later, by how often, and the longest they were told to wait. */
@@ -363,6 +365,7 @@ export async function world({
     }
     for (const [coin, dollars] of Object.entries(depth))
       await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: String(dollars) });
+    const begun = [];
     for (const wait of waits) {
       const { coin, side, amount, by, stop, targets = [] } = wait;
       const entry = key(`${coin}:waits`);
@@ -371,8 +374,11 @@ export async function world({
         ...(stop ? [exit(wait, entry, 'stop_loss', amount, stop)] : []),
         ...targets.map((target) => exit(wait, entry, 'take_profit', ...target)),
       ].map((o) => ({ ...o, parentClientOrderKey: entry }));
-      await direct(exits.length ? { kind: 'place_orders', orders: [first, ...exits], actionKey: entry } : first, one);
+      const intent = exits.length ? { kind: 'place_orders', orders: [first, ...exits], actionKey: entry } : first;
+      await direct(intent, one);
+      begun.push({ intent, went: 'accepted', who: persons.indexOf(one) });
     }
+    return begun;
   }
   /**
    * Their yes to one-click trading, in the browser before the desk first asks for it. The desk keeps it under a name of its own for each account, so it is put
@@ -593,11 +599,13 @@ export async function world({
       money ? wallet() : null,
       money ? onTheWay() : undefined,
     ]);
+    // The orders a game begins with can fill against a trade of theirs too.
+    const entries = [...run.sent, ...run.begun];
     await reads(
-      run.sent.filter((one) => !one.way && mine(one)),
+      entries.filter((one) => !one.way && mine(one)),
       positions,
     );
-    const against = run.sent
+    const against = entries
       .filter((one) => one.against)
       .map((one) => ({ id: named(venueId, main(one).clientOrderKey), stop: one.intent.orders.find(protects) }));
     /** Of such an order the exchange sets the stop under its parent, and our own service one for each part that filled, by the same price. */
@@ -1042,8 +1050,9 @@ export async function world({
       over();
       throw new Error(`${EMPTY}: ${equity}`);
     }
-    for (const one of persons) await day(one, STARTS[start]);
-    now = { ...fresh(), runs: now.runs, ready: true };
+    const begun = [];
+    for (const one of persons) begun.push(...(await day(one, STARTS[start])));
+    now = { ...fresh(), runs: now.runs, ready: true, begun };
     return {
       cookies: [...jar.values()],
       page: `<!doctype html><title>begin</title><script>
