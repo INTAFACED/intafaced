@@ -1,2 +1,3 @@
 const F = await import(process.cwd() + '/apps/mobile/tap/played/fifty.mjs');
-const r = await F.payment(W, 0); W.done.push(r); print('PAID ' + JSON.stringify(r)); print((await W.counter.text()).slice(0, 900));
+print('FILE ' + (await F.receiptFile(W)));
+try { print('ELSEWHERE ' + (await F.refundElsewhere(W))); } finally { await W.till.snap(kit.here.out + '/refund-till.png'); print((await W.counter.text()).slice(0, 900)); }
