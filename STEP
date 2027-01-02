@@ -1,6 +1,7 @@
-const w = async(p, n=1200)=>(await p.locator('body').innerText()).replace(/0x[0-9a-fA-F…]{6,}/g,'0x…').replace(/\n+/g,' | ').slice(0,n);
-const btn = async(p)=>JSON.stringify((await p.getByRole('button').allInnerTexts()).filter(Boolean).map(x=>x.replace(/\n/g,' ')).slice(0,30));
-const s = globalThis.S; print('have shop', !!s); const sp = s.page;
-await sp.waitForTimeout(240000); await globalThis.S_till();
-print('TILL', await w(sp));
-await sp.getByRole('button', { name: /^\d\d:\d\d Sale/ }).first().click(); await sp.waitForTimeout(5000); print('LINE', await w(sp), await btn(sp)); await s.snap('d06-line');
+const w = async(p, n=900)=>(await p.locator('body').innerText()).replace(/0x[0-9a-fA-F…]{6,}/g,'0x…').replace(/\n+/g,' | ').slice(0,n);
+const s = globalThis.S; const sp = s.page;
+const h = sp.getByRole('button', { name: 'Hold to refund $7.35' }); await h.scrollIntoViewIfNeeded(); const x = await h.boundingBox(); await sp.mouse.move(x.x+x.width/2, x.y+x.height/2); await sp.mouse.down(); await sp.waitForTimeout(3000); await sp.mouse.up();
+await sp.waitForTimeout(12000); print('SHOP', await w(sp)); await s.snap('d07-refunding');
+await sp.waitForTimeout(45000); print('SHOP LATER', await w(sp)); await s.snap('d08-refunded');
+await page.reload(); await page.waitForTimeout(9000); print('BUYER', await w(page)); await t.snap('d09-buyer');
+await page.goto(new URL('/money/activity', page.url()).href); await page.waitForTimeout(7000); print('BUYER ACTIVITY', await w(page, 1500)); await t.snap('d10-activity');
