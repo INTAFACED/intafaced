@@ -203,6 +203,7 @@ export function createPayouts(deps: Deps): PayoutsPart {
       done = await alone(person, () => work(person, isMine));
     again();
     deps.moved();
+    if (userId.read() !== user) return OTHER;
     return done ? done.done : no('next.elsewhere', 'Your wallet has an open request in another tab. Finish it first.');
   }
 
@@ -235,10 +236,12 @@ export function createPayouts(deps: Deps): PayoutsPart {
     change: ({ id, version }, list) => payout(() => call(ROOM_PAYOUT_LIST, { id }, { version, list })),
     approve: (seen, payAgainFor) => asWallet((person, isMine) => approve(seen, payAgainFor, person, isMine)),
     async takeBack(id) {
+      const user = userId.read();
       const done = await payout(() => call(ROOM_PAYOUT_WITHDRAW, { id }));
       if ('refused' in done || !done.is.held.some((one) => one.toStop)) return done;
       // It is cancelled, whatever becomes of this. Where its dollars stay kept, the page says so and offers it again.
       const free = await asWallet((person, isMine) => release(done.is, person, isMine));
+      if (userId.read() !== user) return OTHER;
       return 'refused' in free ? done : free;
     },
     release: (seen) => asWallet((person, isMine) => release(seen, person, isMine)),

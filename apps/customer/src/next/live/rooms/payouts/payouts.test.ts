@@ -259,6 +259,18 @@ it('a cancel stands whatever the wallet says, and its dollars can be released ag
 
 // Catches: an answer for the person before, shown to whoever is signed in by now.
 it('what comes back after somebody else signed in is shown to nobody', async () => {
+  // While the wallet gives the dollars of a cancelled one free.
+  for (const act of ['takeBack', 'release'] as const) {
+    const back = desk({
+      [`${AT}/withdraw`]: () => ok(cancelled()),
+      [`${AT}/stop`]: () => (back.becomes('somebody else'), ok(cancelled({ held: [] }))),
+    });
+    const answer = act === 'takeBack' ? back.engine.takeBack(ID) : back.engine.release(cancelled());
+    expect(await answer, act).toMatchObject({ refused: 'next.other_account' });
+  }
+  const signing = desk({ [`${AT}/withdraw`]: () => ok(cancelled()) });
+  signing.sign.mockImplementation(async () => (signing.becomes('somebody else'), { status: 'signed', signature: '0x11' }));
+  expect(await signing.engine.takeBack(ID)).toMatchObject({ refused: 'next.other_account' });
   const one = desk({
     [AT]: () => (one.becomes('somebody else'), ok(asked())),
     '/v1/room/join/abc': () => (one.becomes('a third'), ok({})),
