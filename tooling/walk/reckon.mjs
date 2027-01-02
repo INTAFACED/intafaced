@@ -68,3 +68,16 @@ export function stands(before, agreed) {
   }
   return now;
 }
+/**
+ * Whether the screen shows this very stop, and if not, what it shows instead. `said` is what the trade's own place tells ("BTC long: all 0.01 BTC, at
+ * 58,000"), and the stop is the exchange's first record of it (`stopOf` in day/after.mjs). A price that stands anywhere else never gets here.
+ */
+export function tellsStop(coin, [, side, , remaining, trigger, state], said) {
+  const [, size, at] =
+    new RegExp(`^${coin} ${side === 'sell' ? 'long' : 'short'}: all ([\\d,.]*\\d) ${coin}, at ([\\d,.]*\\d)$`).exec(said) ?? [];
+  const is = (shown, should) => shown !== undefined && units(shown) === units(should);
+  return (
+    (state === 'waiting' && is(size, remaining) && is(at, trigger)) ||
+    `“${said}”, and the exchange holds ${side} ${remaining} at ${trigger}, ${state}`
+  );
+}
