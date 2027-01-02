@@ -1,6 +1,7 @@
 const ph = await home('phone'); const q = ph.page;
 const needs = async () => { const s = await q.locator('body').innerText(); const m = s.match(/Needs you\s*\n([\s\S]{0,260}?)\n(?:Open positions|In the last|Where to begin|Upcoming)/); return m ? m[1].replace(/\n/g,' | ') : '(no "Needs you" card)'; };
-await q.getByRole('button', { name: 'Close', exact: true }).first().click(); await q.waitForTimeout(2000);
+await ph.snap('17b-home-after-sheet');
+print('now:', await needs());
 await q.getByRole('button', { name: 'Later' }).first().click(); await q.waitForTimeout(8000);
 print('after Later at 9%:', await needs());
 await kit.price('CRV', 0.87267); await q.waitForTimeout(10000); print('hover 10.9%:', await needs());
@@ -10,4 +11,4 @@ await q.getByRole('button', { name: 'Later' }).first().click(); await q.waitForT
 print('after Later at 4%:', await needs());
 await kit.price('CRV', 0.8095); await q.waitForTimeout(10000); print('hover 4.1%:', await needs()); await ph.snap('19-quiet-after');
 print('phone notices', JSON.stringify(await kit.phone()));
-print(JSON.stringify(await kit.venueBook(ph.user)).slice(0,600));
+print('orders', (await q.locator('body').innerText()).match(/Upcoming[\s\S]{0,100}/)?.[0]?.replace(/\n/g,' | ') ?? 'no Upcoming block');
