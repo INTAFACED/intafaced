@@ -11,7 +11,7 @@ use crate::posting::rules::{
     self, AccountRef, Direction, PostRequest, Wide, assert_balanced, assert_idempotency_key,
     assert_valid_post, post_fingerprint, replay_meta_differs,
 };
-use crate::reversal::reversed_by;
+use crate::reversal::taken_back_by;
 
 pub const POST_SIGNATURE_MAX_AGE_SECONDS: i64 = 5 * 60;
 
@@ -206,8 +206,8 @@ pub fn account_id(c: &mut impl GenericClient, a: &AccountRef) -> Result<Option<S
 
 /// A booking that was taken back does not stand, so sending it again is refused and never answered with it.
 fn refuse_when_reversed(c: &mut impl GenericClient, tx: &Posted) -> Result<(), PostError> {
-    match reversed_by(c, &tx.id)? {
-        Some((by, _)) => Err(ledger(
+    match taken_back_by(c, &tx.id)? {
+        Some(by) => Err(ledger(
             errors::POSTING_REVERSED,
             format!(
                 "{} was booked as {} and taken back by reversal {by}; it is not in the books, and nothing was booked now",

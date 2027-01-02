@@ -17,7 +17,7 @@ use svc_ledger::desk::{self, Actor};
 use svc_ledger::errors::{FROZEN, Failure, INVALID_ENTRY, POSTING_REVERSED};
 use svc_ledger::freeze;
 use svc_ledger::posting::{self, rules};
-use svc_ledger::reversal::{self, ALREADY_REVERSED, REVERSAL_FINAL, TX_NOT_FOUND};
+use svc_ledger::reversal::{self, ALREADY_REVERSED, TX_NOT_FOUND};
 use svc_ledger::status::read_freeze;
 
 const SEED_KEY: &str = "test:operator-reverse:seed-1";
@@ -227,17 +227,79 @@ fn a_booking_that_was_reversed_is_refused_when_it_is_sent_again_and_names_the_re
     assert_eq!(k.bal(&fees("USDT")), "0");
 }
 
-// Catches: taking a reversal back, which books the original a second time.
+// Catches: a mistaken reversal that leaves our books short for good, or one taken back that books the amount twice.
 #[test]
-fn a_reversal_is_final_and_is_never_reversed_itself() {
+fn a_mistaken_reversal_is_taken_back_once_and_the_booking_stands_again_under_its_own_key() {
     let Some((_db, k)) = door() else { return };
     let original = seed(&k);
-    let (_, reply) = reverse(&k, "svc-ops", &original, "1");
-    let (status, refused) = reverse(&k, "svc-ops", &s(&reply, "txId"), "1");
-    assert_eq!(status, 409, "{}", refused.compact());
-    assert_eq!(s(&refused, "code"), REVERSAL_FINAL);
-    assert_eq!(reversals(&k), 1);
+    let again = || {
+        posting::book(
+            &k.store,
+            k.door.posting(),
+            &rules::read_post(&seed_post()).unwrap(),
+        )
+    };
+    let (_, mistake) = reverse(&k, "svc-ops", &original, "1");
+    let mistake = s(&mistake, "txId");
     assert_eq!(k.bal(&fees("USDT")), "0");
+
+    let (status, back) = reverse(&k, "svc-ops", &mistake, "1");
+    assert_eq!(status, 200, "{}", back.compact());
+    assert_eq!(s(&back, "reverses"), mistake);
+    for (asset, amount) in [("USDT", "10.5"), ("BTC", "0.000000000000000001")] {
+        assert_eq!(k.bal(&fees(asset)), amount, "{asset}");
+    }
+
+    // Whoever sends the first booking again hears that it stands, and nothing more is booked.
+    assert_eq!(again().unwrap().id, original);
+    assert_eq!(k.bal(&fees("USDT")), "10.5");
+
+    // Neither the booking nor the mistake can be taken back a second time.
+    for (tx, by) in [(&original, &mistake), (&mistake, &s(&back, "txId"))] {
+        let (status, refused) = reverse(&k, "svc-ops", tx, "2");
+        assert_eq!(status, 409, "{}", refused.compact());
+        assert_eq!(s(&refused, "code"), ALREADY_REVERSED);
+        assert_eq!(&s(&refused, "reversedBy"), by);
+    }
+    assert_eq!(reversals(&k), 2);
+    assert_eq!(k.bal(&fees("USDT")), "10.5");
+
+    // The first reversal was right after all: the booking is out again, and sent again it is refused naming the last one.
+    let (status, out) = reverse(&k, "svc-ops", &s(&back, "txId"), "1");
+    assert_eq!(status, 200, "{}", out.compact());
+    assert_eq!(k.bal(&fees("USDT")), "0");
+    match again() {
+        Err(Failure::Ledger { code, message }) => {
+            assert_eq!(code, POSTING_REVERSED);
+            assert!(message.contains(&s(&out, "txId")), "{message}");
+        }
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+#[test]
+fn two_people_taking_the_same_mistake_back_at_once_book_it_once() {
+    let Some((_db, k)) = door() else { return };
+    let original = seed(&k);
+    let (_, mistake) = reverse(&k, "svc-ops", &original, "1");
+    let mistake = s(&mistake, "txId");
+    let answers: Vec<u16> = std::thread::scope(|scope| {
+        let handles: Vec<_> = ["1", "2", "3", "4"]
+            .into_iter()
+            .map(|n| {
+                let (k, mistake) = (&k, &mistake);
+                scope.spawn(move || reverse(k, "svc-ops", mistake, n).0)
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    assert_eq!(
+        answers.iter().filter(|st| **st == 200).count(),
+        1,
+        "{answers:?}"
+    );
+    assert_eq!(reversals(&k), 2);
+    assert_eq!(k.bal(&fees("USDT")), "10.5");
 }
 
 #[test]
