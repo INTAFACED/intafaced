@@ -1,0 +1,8 @@
+const fs = await import('node:fs');
+const D = 'apps/customer/dist/assets/';
+const all = fs.readdirSync(D).filter((f) => f.endsWith('.js'));
+print('index: ' + fs.readFileSync('apps/customer/dist/index.html', 'utf8').match(/\/assets\/index-[^"]+/g));
+print('doc: ' + await page.evaluate(() => [...document.scripts].map((s) => s.src).join(' ')));
+print('sign files: ' + all.filter((f) => /account|sign|secp/i.test(f)).join(' '));
+print('with key maths: ' + all.filter((f) => /privateKeyToAccount|signTypedData/.test(fs.readFileSync(D + f, 'utf8')) ).join(' '));
+print('opens: ' + (await t.short('BTC', 1000, { stop: 90000 })).slice(-110));
