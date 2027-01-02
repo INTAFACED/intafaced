@@ -28,6 +28,7 @@ it('keeps the indicators they have when the list is opened from a range', async 
       root.render(
         <HouseIs.Provider value={partial<House>({ plug: partial<Plug>({}) })}>
           <Tools
+            market="kPEPE-PERP"
             choice={choice}
             set={(next) => {
               choice = { ...choice, ...next };
@@ -51,6 +52,10 @@ it('keeps the indicators they have when the list is opened from a range', async 
   expect(choice.step).toBe('1h');
   await act(async () => vi.dynamicImportSettled());
   await press('VWAP');
+  // The link to the same market and candles elsewhere passes nothing on.
+  expect(box.querySelector('.st-menu a')!.outerHTML).toBe(
+    '<a class="st-wide" href="https://www.tradingview.com/chart/?symbol=HYPERLIQUID%3AKPEPEUSDC.P&amp;interval=60" target="_blank" rel="noopener noreferrer">Open in TradingView</a>',
+  );
   expect(choice.studies.map((u) => `${u.id} ${u.p.join()}`)).toEqual(['ema 200', 'rsi 14', 'vwap 1']);
   await press('RSI 14');
   expect(choice.studies.map((u) => u.id)).toEqual(['ema', 'vwap']);

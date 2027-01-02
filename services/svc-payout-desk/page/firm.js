@@ -1,4 +1,4 @@
-import { arrived, insteadWords, paidWords, perPerson } from './arrived.js';
+import { arrived, insteadWords, lacksSecond, paidWords, perPerson, totalOf } from './arrived.js';
 import { About, Change } from './change.js';
 import { h, short } from './kit.js';
 import { D } from './money.js';
@@ -20,6 +20,7 @@ import {
   no,
   NEVER_SEND,
   NO_VALUE,
+  oncePerPerson,
   Pane,
   plain,
   Press,
@@ -75,6 +76,28 @@ export async function paidLists() {
   for (let i = 0; i < missing.length; i += 10)
     await Promise.all(missing.slice(i, i + 10).map(async ({ id }) => S.paid.set(id, await call('GET', `/v1/payouts/${id}`))));
 }
+/** What is known of drafts with one thing to fix, by their id. `of`: the list and the check it was read from. `total`: null while a line is wrong. */
+const drafts = new Map();
+/**
+ * The list of all payouts says of a draft what the draft says itself. The service counts a missing second person among what has to be fixed and
+ * gives no total then; only the whole payout tells it from a wrong line. `open`: the one that stands on the page, which is the newest.
+ */
+export async function asTheyStand(payouts, open) {
+  const one = payouts.filter((q) => q.state === 'draft' && q.errors === 1),
+    of_ = (q) => `${q.version} ${q.errors}`,
+    keep = (p) => drafts.set(p.id, { of: of_(p), total: lacksSecond(p) ? totalOf(p) : null });
+  if (open) keep(open);
+  const missing = one.filter((q) => drafts.get(q.id)?.of !== of_(q));
+  for (let i = 0; i < missing.length; i += 10)
+    await Promise.all(
+      // Without an answer the row stays as the service gave it, and the next look asks again.
+      missing.slice(i, i + 10).map(({ id }) => call('GET', `/v1/payouts/${id}`).then(keep, () => null)),
+    );
+  return payouts.map((q) => {
+    const is = one.includes(q) ? drafts.get(q.id) : null;
+    return is?.of === of_(q) && is.total !== null ? { ...q, errors: 0, total: is.total } : q;
+  });
+}
 /** What each address got the last time before this payout. */
 export function lastTimes(p) {
   const map = new Map();
@@ -99,6 +122,7 @@ function sameKind(p) {
 /** Who did not get it the last time, and whether somebody has seen to it since. */
 function cameBack(v) {
   const them = v.lines.filter(isBack),
+    who = oncePerPerson(them),
     by = insteadOfIt(v);
   if (!them.length) return null;
   return h(
@@ -108,13 +132,7 @@ function cameBack(v) {
       'div.kv.tells',
       null,
       h('span', null, 'Came back then'),
-      h(
-        'b',
-        null,
-        them.length === 1
-          ? `${them[0].name ?? short(them[0].address)}, ${plain(them[0].amount)}`
-          : `${them.length} people, ${plain(arrived(v).returned)}`,
-      ),
+      h('b', null, `${who.length === 1 ? (who[0].name ?? short(who[0].address)) : `${who.length} people`}, ${plain(arrived(v).returned)}`),
     ),
     Small(
       by?.state === 'paid' && !arrived(by).back
@@ -139,7 +157,7 @@ function Since(p, since) {
         const [x, y] = [a, b].map((q) => (q.by < 0n ? -q.by : q.by));
         return x < y ? 1 : x > y ? -1 : 0;
       }),
-    fresh = p.lines.filter((l) => l.newAddress),
+    fresh = oncePerPerson(p.lines.filter((l) => l.newAddress)),
     who = (l) => l.name ?? short(l.address),
     names = (ls) => `${ls.slice(0, 4).map(who).join(', ')}${ls.length > 4 ? ` and ${ls.length - 4} more` : ''}`;
   return Pane(
@@ -150,7 +168,9 @@ function Since(p, since) {
       'div.body',
       null,
       cameBack(since.of),
-      since.gone.length ? h('div.kv.tells', null, h('span', null, 'Not in this list'), h('b', null, names(since.gone))) : null,
+      since.gone.length
+        ? h('div.kv.tells', null, h('span', null, 'Not in this list'), h('b', null, names(oncePerPerson(since.gone))))
+        : null,
       fresh.length ? h('div.kv.tells', null, h('span', null, 'Never paid before'), h('b', null, names(fresh))) : null,
       rows.length
         ? h(
@@ -226,7 +246,7 @@ export function Side(on) {
                   h(
                     'small',
                     null,
-                    is.back ? null : some(q.people, 'person', 'people'),
+                    is.back ? null : some(q.people, 'payment'),
                     h('i.day', null, `${is.back ? '' : ', '}${dayOf(q.createdAt)}`),
                   ),
                 ),
