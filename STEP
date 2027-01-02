@@ -1,4 +1,2 @@
 t = await open('phone'); page = t.page;
-await page.goto(kit.PUBLIC+'/home'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(2000);
-print((await kit.pressable(page)).slice(0,900));
+print((await kit.pressable(page)).slice(900,2600));
