@@ -389,6 +389,7 @@ export default {
   'No response yet. Check back in a moment.': 'Aún sin respuesta. Vuelve a mirar en un momento.',
   'Copy it manually': 'Cópialo a mano',
   '{for} · {sum} refunded': '{for} · {sum} reembolsados',
+  '{sum} came from {wallet} by transfer. Is it for “{title}”?': 'Llegaron {sum} de {wallet} por transferencia. ¿Son para “{title}”?',
   '{for} · sent without a purchase': '{for} · enviado sin una compra',
   '{every} per member{firstFree}': '{every} por miembro{firstFree}',
   'One-time payment{firstFree}': 'Pago único{firstFree}',

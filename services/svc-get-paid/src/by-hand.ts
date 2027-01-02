@@ -8,9 +8,8 @@ import type { Loose } from '@intafaced/get-paid-contract';
 import type { Address, Hex } from 'viem';
 import type { App } from './app.js';
 import { transact, type Db } from './db.js';
-import { idFrom, newCode } from './ids.js';
+import { idFrom, newCode, nonceOf } from './ids.js';
 import { toAmount } from './money.js';
-import { nonceOf } from './months.js';
 import type { Head } from './network.js';
 import { notFound } from './offers.js';
 import type { Who } from './people.js';
@@ -56,7 +55,7 @@ export class ByHand {
     const paid = await sql<{ wallet: Address }[]>`
       SELECT DISTINCT to_wallet AS wallet FROM offers WHERE kind <> 'member' AND created_at > now() - ${DAYS} * interval '1 day'`;
     const wallets = paid.map((w) => w.wallet);
-    const found = [];
+    const found: Awaited<ReturnType<App['network']['arrived']>> = [];
     for (let i = 0; i < wallets.length; i += MOST_WALLETS)
       found.push(...(await network.arrived(wallets.slice(i, i + MOST_WALLETS), { fromBlock: from, toBlock: to })));
     const times = new Map<Hex, bigint>();
@@ -87,6 +86,7 @@ export async function looseFor(app: App, offer: OfferRow): Promise<Loose[]> {
   if (offer.kind === 'member') return [];
   const rows = await app.sql<LooseRow[]>`
     SELECT l.* FROM loose l WHERE l.to_wallet = ${offer.to_wallet} AND l.at >= ${Math.floor(offer.created_at.getTime() / 1000)}
+      AND (${offer.kind !== 'sale' || offer.due_at === null} OR l.at <= ${Math.floor((offer.due_at ?? offer.created_at).getTime() / 1000) + 86_400})
       AND ${isLoose(app.sql, offer.owner)}
     ORDER BY (l.units = ${offer.units}) DESC, l.at DESC, l.log LIMIT ${MOST_SHOWN}`;
   return rows.map((l) => ({
@@ -131,6 +131,8 @@ export async function takeByHand(
       SELECT l.* FROM loose l WHERE l.tx = ${sent} AND l.log = ${log} AND l.to_wallet = ${offer.to_wallet}
         AND l.at >= ${Math.floor(offer.created_at.getTime() / 1000)} AND ${isLoose(tx, who.id)}`;
     if (!one) throw notFound();
+    if (as === 'paid' && BigInt(one.units) < BigInt(offer.units))
+      throw over('That is less than this costs. Refund it, or ask for the rest by a new link.');
     if (as === 'paid' && isOnlyOnce(offer)) {
       const taken = await takenBy(tx, offer);
       if (taken === 'paid') throw over('This has been paid already. Refund what came besides.');

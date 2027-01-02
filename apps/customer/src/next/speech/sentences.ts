@@ -233,8 +233,15 @@ export const SENTENCES = {
     'Last 6 characters': 'Últimos 6 caracteres',
     'This is a large sum. Ask the seller to read you the last 6 characters of their address, in person or by phone.':
       'Es una suma grande. Pedile a quien vende que te lea los últimos 6 caracteres de su dirección, en persona o por teléfono.',
-    'Pay on this page. Dollars that you send to this address yourself don’t count for this sale.':
-      'Pagá en esta página. Los dólares que mandes por tu cuenta a esta dirección no cuentan para esta venta.',
+    'Pay on this page. If you sent dollars to this address yourself, show the seller: they can match it. Don’t pay twice.':
+      'Pagá en esta página. Si ya mandaste dólares a esta dirección por tu cuenta, mostráselo a quien vende: lo puede asociar. No pagues dos veces.',
+    'Sent without the link': 'Enviado sin el enlace',
+    'This came to your wallet by transfer. Check with your buyer before you count it.':
+      'Esto llegó a tu billetera por transferencia. Confirmalo con quien compra antes de contarlo.',
+    'It paid for this': 'Pagó esto',
+    'Refund it': 'Devolverlo',
+    'It goes back to the wallet it came from. If that was an exchange, it’s lost there: ask your buyer first.':
+      'Vuelve a la billetera desde la que llegó. Si era de un exchange, ahí se pierde: preguntale antes a quien compra.',
     'This link has lost the seller’s address. Open the whole link, or ask the seller to read you its last 6 characters.':
       'A este enlace le falta la dirección de quien vende. Abrí el enlace completo, o pedile que te lea los últimos 6 caracteres.',
     'Pays your wallet that ends in {six}.': 'Se paga a tu billetera que termina en {six}.',
