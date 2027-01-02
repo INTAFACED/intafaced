@@ -60,6 +60,7 @@ import { Bench } from './ui/desk/boxes/Boxes.tsx';
 import { TicketOptions } from './ui/desk/Settings.tsx';
 import { Keys as OwnKeys } from './ui/desk/Workspace.tsx';
 import { FirstSteps } from './ui/desk/FirstTrade.tsx';
+import { extrasHere } from './ui/desk/parts/Ticket.tsx';
 import { Edit, EditMargin, PastReceipt, Risk } from './ui/desk/Review.tsx';
 import { Share, SharedTrade as TheirTrade } from './ui/desk/parts/Shared.tsx';
 import { TradeReceipt } from './ui/desk/after/SaidWas.tsx';
@@ -4231,8 +4232,8 @@ const controls = (): string[] =>
       `${x.localName} ${x.getAttribute('role') ?? ''} ${x.className} ${/input|select|textarea/.test(x.localName) ? `${wordsOf(x)} ${x.closest('label')?.textContent} ${x.getAttribute('aria-label')} ${x.textContent} ${x.parentElement!.className}` : plainly(wordsOf(x))}`,
   );
 const held = new Map<string, Set<string>>();
-// Pro's files come when it is switched on, sooner or later: with them here every run looks at the same page.
-beforeAll(() => ProForm.prefetch());
+// Pro's files come when it is switched on, and the curve beside the desk's order sooner or later: with them here every run looks at the same page.
+beforeAll(() => Promise.all([ProForm.prefetch(), extrasHere()]));
 it.each(SCREENS)(
   '%s: what came late or was another before leads where it says, and no button is dead',
   async (_name, page, draw, before) => {
