@@ -1,5 +1,2 @@
-const s = globalThis.seller, p = s.page;
-await p.evaluate(()=>{ navigator.clipboard.writeText = async (x)=>{ window.__copied = x; }; });
-await p.getByRole('button',{name:'Copy link'}).click(); await p.waitForTimeout(500);
-globalThis.link = await p.evaluate(()=>window.__copied);
-return String(globalThis.link).replace(/#.*/,'#…').replace(/\/pay\/.*/, '/pay/…');
+await t.go('/home'); await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await page.waitForTimeout(2000); await t.snap('pay-0');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(80,900)+'\n inputs '+await page.locator('input:visible,textarea:visible').evaluateAll(a=>a.map(i=>i.placeholder));
