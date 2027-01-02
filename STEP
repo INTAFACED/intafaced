@@ -1,3 +1,7 @@
-t = await open('laptop'); await t.go('/'); await page.waitForTimeout(1000);
-await page.getByRole('button', { name: 'Clear', exact: true }).click(); await page.waitForTimeout(3000); await t.snap('f-clear');
-return (await page.locator('body').innerText()).slice(0,900) + '\n' + JSON.stringify(await kit.pressable(page)).slice(0,500);
+const out = [];
+await t.ask('how much can i spend'); await page.waitForTimeout(1500); await t.snap('f-after-clear');
+out.push((await page.locator('body').innerText()).slice(0,200));
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Pay', exact: true }).first().click(); await page.waitForTimeout(3000); await t.snap('g-pay');
+out.push((await page.locator('body').innerText()).slice(0,1200), JSON.stringify(await kit.pressable(page)).slice(0,900));
+return out.join('\n----\n');
