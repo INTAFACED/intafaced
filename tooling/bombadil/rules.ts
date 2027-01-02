@@ -387,6 +387,14 @@ export const leavesOnce = always(judged('leavesOnce'));
 export const nothingOfAnother = within(1.5, 'strangers');
 /** No order leaves in the name of somebody who has signed out. */
 export const actsAsWhoIsIn = always(judged('actsAsWhoIsIn'));
+/** A trade is turned around by closing it first. The other side opens when nothing is open any more, with its stop. */
+export const turnsWhenFlat = always(judged('turnsWhenFlat'));
+/** Nothing that waits is cancelled, and no stop or target is set or moved, without a yes that names it. */
+export const changesOnlyAfterYes = always(judged('changesOnlyAfterYes'));
+/** A stop that ends with its order is told before the yes. */
+export const stopNeverLeavesUnsaid = always(judged('stopNeverLeavesUnsaid'));
+/** Whoever moves a stop has the new one before the old one goes. */
+export const movedStopStands = always(judged('movedStopStands'));
 export const exitsPointOut = always(judged('exitsPointOut'));
 export const noExitWithoutTrade = within(15, 'exits');
 export const sentWithStopHasStop = always(judged('sentWithStopHasStop'));

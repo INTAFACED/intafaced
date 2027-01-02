@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { inSteps, judge, main, protects } from './judge.mjs';
+import { inSteps, judge, main, protects, turnsAround, units } from './judge.mjs';
 import { hearsMoves, judgeMoves, late, micro, underway, unseen } from './moved.mjs';
 
 const OF_ONE_LINE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade']);
@@ -198,7 +198,7 @@ export async function world({
     cutUntil: 0,
     /** The orders that filled bit by bit already. Each does so once, or the last part would never be ten seconds ago. */
     parted: new Set(),
-    /** What becomes of each order that waits with its stop, in turn: one fills bit by bit, the next is cancelled too late. */
+    /** What becomes of each order that waits with its stop, in turn: one fills bit by bit, the next is cancelled too late, the third after a part of it filled. */
     turns: new Map(),
     /** How often somebody set out to cancel one: a page without its row gets no third time. */
     tries: {},
@@ -629,7 +629,10 @@ export async function world({
       prices: now.prices,
       guarded: turn(orders),
       /** Nobody sent an order yet that waits with its stop, or not one for each turn: the robot writes one first. */
-      seeks: !money && !people && (plant ? !!plant.loses && Date.now() > now.still : now.turns.size < 2 && Date.now() - now.began < 30_000),
+      seeks:
+        !money &&
+        !people &&
+        (plant ? !!(plant.loses || plant.turn) && Date.now() > now.still : now.turns.size < 3 && Date.now() - now.began < 40_000),
       gone: now.gone.filter((symbol) => !positions.some((p) => p.symbol === symbol)),
     };
     const judged = {
@@ -723,16 +726,47 @@ export async function world({
       amount: String(amount),
     });
   };
+  /** Whether one that has ended was an order that opens, and no stop. */
+  const wasEntry = async (id) => {
+    const { value } = await exchange('/order-by-client-id', { account: me().account, venueClientOrderId: id }).catch(() => ({}));
+    return value?.reduceOnly === false;
+  };
+  /**
+   * What goes with the orders that a cancel names. `guards`: the stop of an entry that it names and the stop not. `bares`: where a stop that works is
+   * among them, the markets whose trade is covered less afterwards than it was.
+   */
+  function takesWith(all, these, positions) {
+    const stays = all.filter((o) => !these.includes(o));
+    const works = (o) => protects(o) && !o.waitsForEntry;
+    const covers = (orders, symbol) => orders.filter((o) => works(o) && o.symbol === symbol).reduce((n, o) => n + units(o.remaining), 0n);
+    const isOf = (o) => (x) => x.trigger?.role === 'stop_loss' && x.waitsForEntry && x.parentClientOrderId === o.venueClientOrderId;
+    return {
+      guards: these.some((o) => !o.reduceOnly && stays.some(isOf(o))),
+      ...(these.some(works) && {
+        bares: positions
+          .filter(({ symbol, size }) => {
+            const [had, whole] = [covers(all, symbol), units(size)];
+            return covers(stays, symbol) < (had < whole ? had : whole);
+          })
+          .map((p) => p.symbol),
+      }),
+    };
+  }
   const entries = (orders) => orders.filter((o) => !o.reduceOnly && !o.trigger && /-PERP$/.test(o.symbol));
+  /** The turn that a planted fault about a lost stop needs. */
+  const LOSES = { 'too late': 'late', rest: 'rest' };
   /** An order that waits with its stop, and what comes next for it. Null: none waits, or it had its turn. */
   function turn(orders) {
     const { turns, parted, tries } = now;
     for (const entry of entries(orders)) {
       const id = entry.venueClientOrderId;
       if (!orders.some((o) => o.parentClientOrderId === id && o.trigger?.role === 'stop_loss')) continue;
-      if (!turns.has(id)) turns.set(id, plant?.loses ? (plant.loses === 'too late' ? 'late' : 'parts') : turns.size % 2 ? 'late' : 'parts');
+      if (!turns.has(id))
+        turns.set(id, plant?.loses ? (LOSES[plant.loses] ?? 'parts') : (plant?.turn ?? ['parts', 'late', 'rest'][turns.size % 3]));
       const ref = entry.venueOrderId;
-      if (turns.get(id) === 'late' ? !(tries[ref] >= 2) : !parted.has(id)) return { does: turns.get(id), ref };
+      const does = turns.get(id);
+      if (does !== 'late' && !parted.has(id)) return { does: 'parts', ref };
+      if (does !== 'parts' && !(tries[ref] >= 2)) return { does, ref };
     }
     return null;
   }
@@ -753,6 +787,21 @@ export async function world({
       return void run.looked.push({ at: Date.now() - run.began, says: `took ${which.length} of ${stops.length} stops away in ${symbol}` });
     }
     run.looked.push({ at: Date.now() - run.began, says: `no stop to take away in ${symbol}` });
+  }
+  /** For as long as the app may still set one itself, every stop of what had filled of a cancelled order goes again. */
+  async function neverCovers(entry) {
+    const { symbol } = entry;
+    const run = now;
+    run.still = Date.now() + 24_000;
+    for (const end = Date.now() + 20_000; Date.now() < end && run === now; await kit.wait(400)) {
+      const stops = (await ofAccount('/open-orders')).filter(
+        (o) => o.symbol === symbol && protects(o) && !o.waitsForEntry && nr(o) > nr(entry),
+      );
+      if (stops.length)
+        await direct({ kind: 'cancel_orders', orders: stops.map((o) => ({ symbol, venueClientOrderId: o.venueClientOrderId })) }).catch(
+          () => {},
+        );
+    }
   }
   /** From here on the browser hears nothing: no answer, and every open stream ends. */
   const streams = new Set();
@@ -793,7 +842,8 @@ export async function world({
       const coin = first.symbol.split('-')[0];
       const away = first.side === 'buy' ? 1 : -1;
       let did = false;
-      for (const part of [1, 2]) {
+      // One that is cancelled after its first part gets no second one.
+      for (const part of run.turns.get(first.venueClientOrderId) === 'rest' ? [1] : [1, 2]) {
         const it = (await ofAccount('/open-orders')).find((o) => o.venueClientOrderId === first.venueClientOrderId);
         const half = it && inSteps((Number(it.remaining) / 2).toFixed(8), await stepOf(it.symbol));
         if (run !== now || !(Number(half) * Number(first.price) > 15)) break;
@@ -870,6 +920,8 @@ export async function world({
     } else if (kind === 'cancel too late') {
       now.tooLate = 1;
       if (ref) now.tries[ref] = (now.tries[ref] ?? 0) + 1;
+    } else if (kind === 'cancels the rest') {
+      now.tries[ref] = (now.tries[ref] ?? 0) + 1;
     } else if (kind === 'slow chain') {
       // No block for a while: what was sent is on its way for so long.
       await node('evm_setIntervalMining', [3600]);
@@ -911,11 +963,38 @@ export async function world({
     inNameOf: async (one) => {
       now.sent.push({ ...one, at: Date.now(), name: `${one.name}-again`, by: persons.find((other) => other.id !== one.by)?.id });
     },
+    /** As if the browser had sent a close that could also open the other way. */
+    opensToo: async (one) => {
+      if (one.intent?.kind === 'place_order' && one.intent.reduceOnly) one.intent = { ...one.intent, reduceOnly: false };
+    },
     strip: async () => {
       await kit.wait(300);
       const stops = (await ofAccount('/open-orders')).filter((o) => o.trigger?.role === 'stop_loss');
       if (stops.length)
         await direct({ kind: 'cancel_orders', orders: stops.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId })) });
+    },
+  };
+
+  /** What a planted fault does right before an order leaves, past the browser or in its name. */
+  const FIRST = {
+    /** The old side of a reversal is still open when the other one leaves. */
+    reopens: async (intent) => {
+      const o = intent && main({ intent });
+      const yes = now.yes.at(-1);
+      if (!o || o.reduceOnly || !yes || !turnsAround(yes)) return;
+      const coin = o.symbol.split('-')[0];
+      await direct(market(o.symbol, o.side === 'buy' ? 'sell' : 'buy', o.amount, now.prices[coin], false, `world:${Date.now()}:reopens`));
+    },
+    /** The old stop goes before the new one stands. */
+    bares: async (intent, who) => {
+      const id = intent?.kind === 'protect' && intent.venueClientOrderId;
+      const all = id ? await ofAccount('/open-orders') : [];
+      const old = all.filter((o) => o.venueClientOrderId === id && protects(o));
+      if (!old.length) return;
+      const cancels = { kind: 'cancel_orders', orders: old.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId })) };
+      const notes = takesWith(all, old, await ofAccount('/positions'));
+      await direct(cancels);
+      now.sent.push({ at: Date.now(), name: `bares:${Date.now()}`, intent: cancels, went: 'accepted', who, stops: true, ...notes });
     },
   };
 
@@ -995,6 +1074,8 @@ export async function world({
       let entry = null;
       const move = moves(at.pathname, said);
       if (move || (at.pathname === '/api/v1/venue/submit' && said?.actionKey)) {
+        if (plant?.first && !move && !mine.sent.some((one) => one.name === said.actionKey))
+          await FIRST[plant.first](intents.get(said.actionKey)?.intent ?? null, who).catch((e) => console.log(`world: ${kit.why(e)}`));
         entry = {
           at: Date.now(),
           ...(move ?? { name: said.actionKey, ...(intents.get(said.actionKey) ?? { intent: said.intent ?? null }) }),
@@ -1008,9 +1089,13 @@ export async function world({
             (entry.intent.orders ?? [entry.intent]).map((o) => o.venueClientOrderId ?? named(venueId, o.clientOrderKey ?? '')),
           );
           const these = all.filter((o) => ids.has(o.venueClientOrderId) || ids.has(o.venueOrderId));
-          // One that isn't there any more may have been a stop.
-          entry.stops = these.length < ids.size || these.some((o) => o.reduceOnly);
+          const known = new Set(these.flatMap((o) => [o.venueClientOrderId, o.venueOrderId]));
+          // One that isn't there any more may have been a stop, unless the exchange says that it was an entry.
+          const ended = await Promise.all([...ids].filter((id) => !known.has(id)).map(wasEntry));
+          entry.stops = ended.includes(false) || these.some((o) => o.reduceOnly);
+          Object.assign(entry, takesWith(all, these, await ofAccount('/positions')));
           const waited = entries(these);
+          entry.parted = waited.find((o) => mine.turns.get(o.venueClientOrderId) === 'rest' && o.remaining !== o.amount);
           if (mine.tooLate && waited.length) {
             mine.tooLate--;
             for (const o of waited) await fills(o, o.remaining);
@@ -1018,6 +1103,12 @@ export async function world({
             entry.late = waited[0];
             mine.weather.push({ at: Date.now() - mine.began, kind: 'an order filled before its cancel came' });
           }
+        }
+        // What was open in that market when an order left that may open something.
+        const o = move ? null : main(entry);
+        if (o && !o.reduceOnly) {
+          const p = (await ofAccount('/positions')).find((one) => one.symbol === o.symbol);
+          entry.had = p ? { side: p.side, size: p.size } : null;
         }
         mine.sent.push(entry);
         if (mine.never) {
@@ -1046,6 +1137,9 @@ export async function world({
             ? 'refused'
             : `HTTP ${from.statusCode}`;
         if (plant?.loses === 'too late' && entry.late) await loseStops(entry.late);
+        // Beside the answer: the app sets a stop of its own only once it has it.
+        if (plant?.loses === 'rest' && entry.parted && entry.went === 'accepted')
+          neverCovers(entry.parted).catch((e) => console.log(`world: ${kit.why(e)}`));
         if (plant?.after && entry.went === 'accepted') await AFTER[plant.after](entry).catch((e) => console.log(`world: ${kit.why(e)}`));
         if (mine.lose) {
           mine.lose--;

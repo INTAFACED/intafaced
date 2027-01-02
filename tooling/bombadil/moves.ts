@@ -524,6 +524,19 @@ const cancelsLate = ownStep('cancel an order that fills first', async (document,
   row()?.querySelector('button[aria-label^="Cancel "]')?.click();
 });
 
+/** They cancel what is left of an order of which a part has filled. */
+const cancelsRest = ownStep('cancel the rest of an order', async (document, window) => {
+  const ref = window.__truth?.guarded?.ref;
+  const row = () => [...document.querySelectorAll('table.openOrders tr[data-order-ref]')].find((tr) => tr.dataset.orderRef === ref);
+  if (ref && !row()) {
+    [...document.querySelectorAll('[role=tab]')].find((e) => /^Open orders/.test(e.textContent))?.click();
+    await new Promise((ok) => window.setTimeout(ok, 150));
+  }
+  if (!ref) return;
+  await window.fetch('/__world/weather', { method: 'POST', body: JSON.stringify({ kind: 'cancels the rest', coin: 'BTC', by: 1, ref }) });
+  row()?.querySelector('button[aria-label^="Cancel "]')?.click();
+});
+
 const SIZE = '(100|250|1000|5000|9999|0\\.5%|2k|0|-5|0\\.00001|1e5|=1000/3|12,5|100000|[0-9]{1,5}(\\.[0-9]{1,6})?)';
 const PRICE = '(57000|59000|60500|63000|2900|3050|3300|140|149|151|170|0|[1-9][0-9]{1,4}(\\.[0-9]{1,3})?)';
 const writes = () => steps.current.form && !steps.current.review;
@@ -598,7 +611,7 @@ const events = offers(() =>
 const parts = offers(() =>
   !steps.current.guarded || steps.current.review || mood('money', 'two people')
     ? []
-    : [steps.current.guarded === 'late' ? cancelsLate() : halfFills('BTC', 1)],
+    : [{ late: cancelsLate, rest: cancelsRest }[steps.current.guarded]?.() ?? halfFills('BTC', 1)],
 );
 /** An order that waits with its stop, so far away that no small jump fills it whole at once. */
 const guardedDrafts = offers(() =>

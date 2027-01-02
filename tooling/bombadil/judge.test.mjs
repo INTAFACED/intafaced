@@ -27,7 +27,7 @@ test('the same order asked about again under its own name is no second one', () 
   assert.deepEqual(told({ yes: [buys], sent: [sent(order()), sent(order(), 9000)] }), []);
 });
 test('a reversal is one yes for the way out and the way in, and a cancel is a yes for neither', () => {
-  const turns = press('Confirm reverse position', 'Review · Reverse position Turn your BTC long of 0.01 into a short');
+  const turns = press('Confirm reverse position', 'Review · Reverse position Turn your BTC long of 0.01 into a short. No stop loss');
   const both = [sent(order({ side: 'sell', reduceOnly: true }), 1500, 'close:a'), sent(order({ side: 'sell' }), 1700, 'open:a')];
   assert.deepEqual(told({ yes: [turns], sent: both }), []);
   assert.deepEqual(told({ yes: [turns], sent: [...both, sent(order({ side: 'sell' }), 1800, 'open:b')] }), ['sentOnlyAfterYes']);
@@ -55,7 +55,10 @@ test('another amount than the review said is told', () => {
   assert.deepEqual(told({ yes: [buys], sent: [sent(order({ amount: '0.0100' }))] }), []);
 });
 test('one hold on the phone turns a trade around, out of it and into the other way', () => {
-  const turns = { ...press('Hold to turn BTC around', 'Turn BTC around Review order BTC long 0.01 → short 0.01'), how: 'hold' };
+  const turns = {
+    ...press('Hold to turn BTC around', 'Turn BTC around Review order BTC long 0.01 → short 0.01 No stop loss'),
+    how: 'hold',
+  };
   const both = [sent(order({ side: 'sell', reduceOnly: true }), 1500, 'close:a'), sent(order({ side: 'sell' }), 1700, 'open:a')];
   assert.deepEqual(told({ yes: [turns], sent: both }), []);
   assert.deepEqual(told({ yes: [turns], sent: [...both, sent(order({ side: 'sell' }), 1800, 'open:b')] }), ['sentOnlyAfterYes']);
@@ -83,7 +86,7 @@ test('a hold on the phone is a yes to what its review says', () => {
 test('with one-click on, one press is a yes to one order of that side and coin, and to nothing else', () => {
   const sells = (amount, more = {}) => sent(order({ symbol: 'SOL-PERP', side: 'sell', amount, ...more }));
   const row = { how: 'once', words: 'One row: Sell 6.31 SOL', review: 'Sell SOL', label: null, at: 1000 };
-  const key = { ...row, words: 'One press: Sell 6.31 SOL', review: 'Sell 6.31 SOL' };
+  const key = { ...row, words: 'One press: Sell 6.31 SOL', review: 'Sell 6.31 SOL · no stop loss' };
   for (const once of [row, key]) {
     assert.deepEqual(told({ yes: [once], sent: [sells('6.31')] }), []);
     assert.deepEqual(told({ yes: [once], sent: [sells('6.31'), { ...sells('6.31'), name: 'order:b' }] }), ['sentOnlyAfterYes']);
@@ -143,7 +146,9 @@ test('a trade sent with a stop has one, unless its person took it away', () => {
     kind: 'place_orders',
     orders: [order(), order({ side: 'sell', reduceOnly: true, parentClientOrderKey: 'a', trigger: { role: 'stop_loss', price: '58000' } })],
   };
-  const filled = { yes: [{ ...buys, review: `${buys.review} Stop loss 58,000` }], sent: [sent(withStop)], positions: [long] };
+  // Their yes to each cancel further down.
+  const cancelling = press('Confirm cancel all orders', 'Review · Cancel all orders', 4000);
+  const filled = { yes: [{ ...buys, review: `${buys.review} Stop loss 58,000` }, cancelling], sent: [sent(withStop)], positions: [long] };
   assert.deepEqual(told(filled), ['sentWithStopHasStop']);
   assert.deepEqual(told({ ...filled, orders: [exit()] }), []);
   assert.deepEqual(told({ ...filled, sent: [...filled.sent, sent({ kind: 'cancel_orders' }, 5000, 'cancel:a')] }), []);
@@ -202,7 +207,12 @@ test('with no time to settle it says at once that a stop is missing, and by itse
 });
 test('half a stop, one that still waits for an order that is gone, and a later order the same way excuse no bare trade', () => {
   const yes = [press('Confirm buy BTC futures', 'Review · Buy BTC futures Buy 0.01 BTC Stop loss 57,600')];
-  const all = { yes, sent: [sent(guarded(order(), '57600'))], positions: [{ market: 'BTC-PERP', side: 'long', size: '0.01' }] };
+  const changing = press('Confirm change all', 'Review · Cancel 2 orders in BTC and ETH, move the ETH stop loss', 2500);
+  const all = {
+    yes: [...yes, changing],
+    sent: [sent(guarded(order(), '57600'))],
+    positions: [{ market: 'BTC-PERP', side: 'long', size: '0.01' }],
+  };
   const stop = (more = {}) => ({
     id: 's',
     market: 'BTC-PERP',
@@ -324,4 +334,82 @@ test('a cancel that named the order alone excuses no trade without a stop', () =
   assert.deepEqual(told(all(false)), ['sentWithStopHasStop']);
   assert.deepEqual(told({ ...all(false), orders: [exit()] }), []);
   assert.deepEqual(told(all(true)), []);
+});
+const turning = press(
+  'Confirm reverse position',
+  'Review · Reverse position Reverse 0.01 BTC · long → short Stop loss 62,000 · Est. loss $20',
+);
+/** A reversal as it leaves. `had`: what was open when the other side left. */
+const reversal = (had = null, more = {}) => {
+  const opens = guarded(order({ side: 'sell' }), '62000');
+  opens.orders[1].side = 'buy';
+  const closes = { ...sent(order({ side: 'sell', reduceOnly: true }), 1500, 'close:a'), ...more.closes };
+  return { yes: [turning], sent: [closes, { ...sent(more.opens ?? opens, 3000, 'open:a'), had }] };
+};
+test('the other side of a reversal opens when the old one is closed, with the stop of its review', () => {
+  assert.deepEqual(told(reversal()), []);
+  assert.deepEqual(told(reversal({ side: 'long', size: '0.01' })), ['turnsWhenFlat'], 'the old side is still open');
+  assert.deepEqual(told(reversal({ side: 'short', size: '0.01' })), [], 'what goes the same way is not the old side');
+  assert.deepEqual(told(reversal(null, { closes: { at: 4000 } })), ['turnsWhenFlat'], 'the close came after it');
+  const bare = reversal(null, { opens: order({ side: 'sell' }) });
+  assert.deepEqual(told(bare), ['turnsWhenFlat'], 'its stop is missing');
+  const says = { ...turning, review: 'Review · Reverse position Turn your BTC long of 0.01 into a short. The new short has no stop loss.' };
+  assert.deepEqual(told({ ...bare, yes: [says] }), [], 'and where the old one had none, the review says so');
+});
+const sets = (triggerPrice, at = 1500, name = 'protect:a') => sent({ kind: 'stop_loss', symbol: 'BTC-PERP', triggerPrice }, at, name);
+const moves = press('Confirm move BTC stop to 59,000', 'Review · Move BTC stop to 59,000 Mark trigger 58,000 → 59,000');
+test('a stop is set or moved, and an order cancelled, only after a yes that names it', () => {
+  assert.deepEqual(told({ yes: [moves], sent: [sets('59000')] }), []);
+  assert.deepEqual(told({ yes: [], sent: [sets('59000')] }), ['changesOnlyAfterYes']);
+  assert.deepEqual(told({ yes: [moves], sent: [sets('59500')] }), ['changesOnlyAfterYes'], 'a yes to another price');
+  assert.deepEqual(told({ yes: [buys], sent: [sets('59000')] }), ['changesOnlyAfterYes'], 'an order just before it is no yes to it');
+  assert.deepEqual(told({ yes: [moves], sent: [sets('59000', 60_000)] }), ['changesOnlyAfterYes'], 'nor one of a minute ago');
+  assert.deepEqual(told({ yes: [moves], sent: [sets('59000'), sets('59000', 60_000)] }), [], 'the same one asked about again');
+  const cancels = sent({ kind: 'cancel_orders', orders: [{ symbol: 'ETH-PERP', venueClientOrderId: 'x' }] });
+  assert.deepEqual(told({ yes: [moves], sent: [cancels] }), ['changesOnlyAfterYes'], 'a yes for another market');
+  const all = press('Confirm cancel all orders', 'Review · Cancel all orders Cancel 4 orders');
+  assert.deepEqual(told({ yes: [all], sent: [cancels] }), []);
+});
+test('a cancel that takes the stop of its order with it says so', () => {
+  const cancels = (guards) => ({ ...sent({ kind: 'cancel_orders', orders: [{ symbol: 'BTC-PERP', venueClientOrderId: 'x' }] }), guards });
+  const says = (more) => press('Confirm cancel order', `Review · Cancel order Cancel your order: buy 0.01 BTC at 59,000. ${more}`);
+  const silent = ['stopNeverLeavesUnsaid'];
+  assert.deepEqual(told({ yes: [says('Its waiting stop loss at 57,600 also ends.')], sent: [cancels(true)] }), []);
+  assert.deepEqual(told({ yes: [says('3 waiting exits attached to cancelled entries also end.')], sent: [cancels(true)] }), []);
+  assert.deepEqual(told({ yes: [says('')], sent: [cancels(true)] }), silent);
+  assert.deepEqual(told({ yes: [says('')], sent: [cancels(false)] }), [], 'it had none');
+  assert.deepEqual(told({ yes: [says('x'.repeat(900))], sent: [cancels(true)] }), [], 'of a review that was cut off nobody knows');
+});
+test('whoever moves a stop has the new one first, and whoever takes it off wants it gone', () => {
+  const cancels = (bares) => ({ ...sent({ kind: 'cancel_orders', orders: [{ symbol: 'BTC-PERP', venueClientOrderId: 'x' }] }), bares });
+  assert.deepEqual(told({ yes: [moves], sent: [cancels([])] }), []);
+  assert.deepEqual(told({ yes: [moves], sent: [cancels(['BTC-PERP'])] }), ['movedStopStands']);
+  const removes = press('Confirm remove BTC stop', 'Review · Remove BTC stop Your position then has no stop loss.');
+  assert.deepEqual(told({ yes: [removes], sent: [cancels(['BTC-PERP'])] }), []);
+});
+test('beside the one-click key stand the worst price of a market order, and its stop or that it has none', () => {
+  const key = (beside) => ({
+    how: 'once',
+    words: 'One press: Buy 0.01 BTC',
+    review: `Buy 0.01 BTC · Buy 0.01 BTC at market · ${beside}`,
+    label: null,
+    at: 1000,
+  });
+  const goes = (had) => [{ ...sent(order({ price: '60300' })), ...(had !== undefined && { had }) }];
+  const other = ['reviewedIsSent'];
+  assert.deepEqual(told({ yes: [key('worst 60,300 · no stop loss')], sent: goes(null) }), []);
+  assert.deepEqual(told({ yes: [key('worst 60,200 · no stop loss')], sent: goes(null) }), other);
+  assert.deepEqual(told({ yes: [key('worst 60,300')], sent: goes(null) }), other, 'nothing said about its stop');
+  assert.deepEqual(told({ yes: [key('worst 60,300 · SL 58,000')], sent: goes(null) }), other, 'a stop that didn’t go along');
+  assert.deepEqual(
+    told({ yes: [key('worst 60,300 · SL 58,000')], sent: goes({ side: 'long', size: '0.01' }) }),
+    [],
+    'the one of the trade it adds to',
+  );
+});
+test('a close that could also open the other way has no yes', () => {
+  const closes = press('Confirm close position', 'Review · Close position Close 0.01 BTC long');
+  const one = (reduceOnly) => sent(order({ side: 'sell', reduceOnly }));
+  assert.deepEqual(told({ yes: [closes], sent: [one(true)] }), []);
+  assert.deepEqual(told({ yes: [closes], sent: [one(false)] }), ['sentOnlyAfterYes']);
 });
