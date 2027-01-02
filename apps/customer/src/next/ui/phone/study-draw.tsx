@@ -31,7 +31,7 @@ const Glyph = ({ d, wide }: { d: string; wide?: number }): JSX.Element => (
     <path d={d} />
   </svg>
 );
-const DONE = 'M5 12.500l4.500 4.500L19 7.500',
+const DONE = 'M5 12.5l4.5 4.5L19 7.5',
   GONE = 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13';
 
 export function DrawRow({ pen, done, tell }: { pen: Pen; done(): void; tell(since: number): void }): JSX.Element {
