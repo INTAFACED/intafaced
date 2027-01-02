@@ -1,1 +1,5 @@
-return await rows(page, t, ['Pases de tienda','Cobrar','Tarjeta','Tu IA','Ahorros','Préstamos','Lo que puede salir','Dinero protegido','Informes de impuestos','Pagar'], 'es-q');
+const pp = ph.page;
+await pp.goto(new URL('/uc/account', pp.url()).href); await pp.waitForTimeout(8000);
+await ph.snap('esm-00-account');
+const t0 = await pp.locator('body').innerText();
+return { es: /Idioma|Cerrar sesión/.test(t0), odd: t0.match(/[^\n]*hace usado[^\n]*/g) ?? t0.match(/[^\n]*usad[oa][^\n]*/g), head: t0.slice(0,300) };
