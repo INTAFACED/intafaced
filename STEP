@@ -1,11 +1,11 @@
-await page.getByRole('button',{name:'Move $50.00 to wallet'}).click(); await page.waitForTimeout(6000);
-await t.snap('08-move-review');
-const hold = page.getByRole('button',{name:/^(Hold to|Confirm)/}).last();
-const name = (await hold.count()) ? await hold.innerText() : null;
-if (name) { await hold.click({delay:2500}); await page.waitForTimeout(25000); }
-await t.snap('09-moved');
-await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
-await t.go('/money'); await page.waitForTimeout(8000);
-await t.snap('10-money-after');
+await page.waitForTimeout(45000);
+await t.go('/money'); await page.waitForTimeout(6000);
 const s = await page.locator('body').innerText();
-return { name, press:(await kit.pressable(page)).slice(-500), wallet: s.match(/Your wallet\n\$[\d,.]+/)?.[0], trading: s.match(/Trading\nOnly you can take it out[^\n]*\n(?:\D*\n)?\$[\d,.]+/)?.[0] };
+await page.getByRole('button',{name:/What your wins can pay for/}).first().click(); await page.waitForTimeout(6000);
+await t.snap('11-after');
+const press = (await kit.pressable(page)).slice(-400);
+t = await open('phone'); const p = t.page;
+await p.goto(new URL('/money', p.url()).href); await p.waitForTimeout(12000);
+await p.getByText('Pay yourself').first().click(); await p.waitForTimeout(6000);
+await t.snap('12-phone-payday');
+return { wallet: s.match(/Your wallet\n\$[\d,.]+/)?.[0], press, phone:(await p.locator('body').innerText()).slice(0,700), pp:(await kit.pressable(p)).slice(-400) };
