@@ -1,1 +1,1 @@
-for(const [n,p] of [['X',X],['H',H]]){ await GO(p,'/my/pay',/./,3); await p.waitForTimeout(3000); print(n,p.viewportSize()?.width,(await S(p,700)),'\n B',(await BT(p)).slice(0,700),'\n I',await IN(p)); }
+await H.getByRole('button',{name:/^Request money/}).first().click(); await H.waitForTimeout(2500); print('H',(await S(H,900,60)),'\n B',(await BT(H)).slice(-500),'\n I',await IN(H)); print('addr', /0x[a-f0-9]{40}/i.exec(await H.evaluate(()=>document.body.innerHTML))?.[0]?.slice(0,8));
