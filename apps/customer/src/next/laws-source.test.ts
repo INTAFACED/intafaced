@@ -2081,6 +2081,7 @@ live/money/moved.ts
   =each → price
   =eligible → to ×2
   =elsewhere → elsewhere
+  =fromAnother → others
   =i → amount
   =ideaOf → net | fee
   =interest → interest
@@ -2655,6 +2656,7 @@ live/money/together.ts
   .everything → everything
   .value → value
   =began → began ×2
+  =elsewhere → others
   =isAlone → value
   =isCopy → value
   =isWhole → everything
@@ -6253,7 +6255,7 @@ ui/columns/coin.tsx
   Take profit# → target
   Yours() slice#1 → max·0
   a=# ## Buy Sell → trigger | price
-  a=<Row → trigger | stop.trigger | stop | many·8 | x
+  a=<Row → amount | trigger | stop.trigger | stop | many·8 | x
   a=No take profit → coinIs ×2 | trigger | stop.trigger | stop
   a=On its wayIn ## → amount
   a=Take profit## Take profit fired No take profit Take profit n → target.trigger | target | many·8 | x
@@ -6262,6 +6264,7 @@ ui/columns/coin.tsx
   b=# a day# → neg#0:carry
   b=# ended, # won# → closed
   b=24h volume → volume
+  b=<Row → cents
   b=Best and worst → best
   b=Fees · Funding → add#0:paid.fees | add#1:paid.funding
   b=Highest ever, # ## → top.price
@@ -6280,6 +6283,7 @@ ui/columns/coin.tsx
   c=On its wayIn ## → change24h
   c=Unrealized PnL → pct·1 | share
   className=<span → change24h | share | carry.amount | carry | target | makes | sold | closed | best | worst | result | neg#0:carry
+  key=On its wayIn ## → onItsWay
   name=# ## Buy Sell → size
   name=<Row → says
   name=A usual day. #: #×# The last 24h A usual day → toFixed·1
@@ -9464,7 +9468,7 @@ ui/first/book.tsx
   =different → there | here
   =ideas → change | mark
   =line → traderChangeBeforeFunding
-  =list → left | elsewhere ×2
+  =list → left | others | elsewhere ×2
   =made → made ×2
   =mark → mark | abs#0:n
   =move → toFixed·10 | move
@@ -9481,6 +9485,7 @@ ui/first/book.tsx
   =there → value
   =total → everything
   =urgent → room ×2
+  About in vaults and staking stays on Hyperliquid. → others
   About → elsewhere
   Closing half would leave you → many·32 | sub#0:size | sub#1:size
   Finding() cash#0 → abs#0:parts.coins | abs#0:result
@@ -9488,6 +9493,7 @@ ui/first/book.tsx
   Finding() → leverage ×2
   Liquidation is about → pct·1 | room
   Only # of → covered
+  Other accounts (# → others
   P&amp;L at that price → profit
   ReadLine() cash#0 → then
   When it was read: → there
@@ -10224,6 +10230,9 @@ ui/glass/asked.tsx
   =x → rest
   Lines() gets#0 → amount
   You made and lost # ## nothing less than a centYou are # # # .lines → each | made | rest
+  Yours() cash#0 → cents
+  Yours() many#0 → amount
+  Yours() map#0 → many·5
   asked() → exact
   max(2px,#%) → abs#0:part ×2
   shortly() → told
@@ -10336,6 +10345,7 @@ ui/glass/found.tsx
   Long Short → leverage
   Median daily move → pct·1 | usual
   Month → month
+  Not known → cents
   Price now → price
   Size → many·6 | size
   Take profit at # → at
@@ -10349,7 +10359,7 @@ ui/glass/found.tsx
   className=<span → trade.result
   found() → add#0:id
   name=# ###:# You own → many·5 | amount
-  name=<Pair → at ×2 | other ×2 | other.price | reach ×2 | reach.price | limit.price | limit
+  name=<Pair → many·5 | amount | at ×2 | other ×2 | other.price | reach ×2 | reach.price | limit.price | limit
   name=Take profit at ## → at
   of=<Makes → makes ×2
   of=<Sign → sign
@@ -11263,12 +11273,14 @@ ui/glass/stage-own.tsx
   =brings → open
   =h → max·6 | abs#0:v
   =hi → high | mul·half-up | mul#0:worth | mul#1:high
-  =lies → amount
+  =lies → amount | onItsWay
   =lo → low | mul·half-up | mul#0:worth | mul#1:low
+  =lying → onItsWay
   =most → max·1e-9 | max·1 | abs#0:result
   =now → week | month
   =part → size
   =reach → abs#0:lo | abs#0:hi
+  =says → add#0:here | add#1:cents
   =sellable → money.sale
   =share → bought.gain
   =sold → sold
@@ -11303,6 +11315,7 @@ ui/glass/stage-own.tsx
   className=<strong → closed
   fired, # → many·8 | left
   first at # → trigger
+  key=<button → onItsWay
   margin=<OwnMargin → margin
   more=<Line → says
   more=Account · Your × → size | value
@@ -11311,6 +11324,7 @@ ui/glass/stage-own.tsx
   name=Account · Your × → leverage
   next at # → target.trigger | target
   of=<Together → sub#0:closed | add#1:result
+  since you bought in 24h → amount
   title=# #, #: ## Long Short → many·4 | size | result
   to=<Away → price
   to=<Left → carry
@@ -11457,11 +11471,12 @@ ui/glass/stage-told.ts
   #×, worth → leverage
   , # together → v
   , worth # → value
-  .amount → cents
+  .amount → add#0:amount | add#1:amount | cents
   .c → carry
   .fee → fee
   .lines → plug | a | week | month
   .most → nearest#0:most
+  .value → add#0:value | add#1:cents
   =all → value ×5 | result ×2 | to ×2 | add#0:change | add#0:trade | add#1:coins | add#1:change
   =at → mul·half-up | mul#0:mark | add#1:move
   =away → daily.away
@@ -11509,7 +11524,6 @@ ui/glass/stage-told.ts
   =of → profit ×2 | from | to
   =open → profit ×2
   =other → plain#0:words | fee
-  =others → money.elsewhere
   =out → value | from | to
   =over → max#0:from | max#1:from | to
   =own → sub#0:coins | sub#1:bought
@@ -11559,7 +11573,7 @@ ui/glass/stage-told.ts
   comes() many#0 → amount
   comes() pct#0 → top.below
   comes() says#1 → many·5 | pct·0
-  comes() usd#0 → value
+  comes() usd#0 → value | cents
   couldLose() gain#1 → neg#0:most | noBetter#0:change
   couldLose() map#0 → neg#0:most
   days() usd#0 → cents | abs#0:v
@@ -11573,11 +11587,11 @@ ui/glass/stage-told.ts
   funding() usd#0 → v
   holds # → size
   howIs() priced#1 → top.price
-  iHave() many#0 → amount ×2
+  iHave() many#0 → amount ×3
   iHave() price#0 → plug
   iHave() price#1 → a
   iHave() say#0 → many·5
-  iHave() says#1 → many·5
+  iHave() says#1 → many·5 ×2
   iHave() usd#0 → value ×3 | amount ×3 | borrowed | neg#0:borrowed.cents | neg#0:borrowed | total | last
   in at # → entry
   lastIn() gain#1 → result
@@ -11617,8 +11631,10 @@ ui/glass/stage-told.ts
   whatWould() filter#0 → value
   whatWould() gain#0 → leverage
   whatWould() gain#1 → byIdeas | makes | change
+  whatWould() many#0 → amount
   whatWould() out#2 → worst ×2 | add#0:worst | add#1:change
   whatWould() says#0 → leverage
+  whatWould() says#1 → many·5
   whatWould() usd#0 → abs#0:change | abs#0:all
   whyOne() pct#0 → v
   whyOne() say#0 → pct·2
@@ -16096,7 +16112,7 @@ ui/glass/stage-money.tsx → 3 | 0
 ui/glass/stage-own.tsx → 21 | 10
 ui/glass/stage-sure.tsx → 5 | 29
 ui/glass/stage-taken.tsx → 1 | 6
-ui/glass/stage-told.ts → 78 | 114
+ui/glass/stage-told.ts → 79 | 114
 ui/glass/stage.tsx → 1 | 4
 ui/glass/sums.tsx → 6 | 5
 ui/glass/tiles.tsx → 12 | 9
