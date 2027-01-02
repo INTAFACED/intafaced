@@ -35,7 +35,6 @@ export default {
     'The accountant’s file misses nothing.',
     'What fell due in a freeze never pays itself.',
     'A payment is known before it’s signed, so it can’t be made twice.',
-    'Only a transfer from outside is offered as a buyer’s.',
   ],
   rooms: ['my/get-paid'],
   reads: ['account', 'transfer'],
