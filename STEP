@@ -1,7 +1,10 @@
-await page.getByRole('button',{name:'Add a box'}).click();
-await page.waitForTimeout(1500);
-await t.snap('03-plus');
-print(String(await kit.pressable(page)).slice(0,1500));
-print(await page.locator('.addGrid').innerText());
-print(await page.locator('.addGrid button').count());
-print(await page.locator('.addPlaces').innerText().catch(e=>'none'));
+const look = () => page.evaluate(()=>[...document.querySelectorAll('.addPlaces > i')].map(e=>{const r=e.getBoundingClientRect(); const pop=document.querySelector('.addGrid').closest('[popover]').getBoundingClientRect(); const top=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2); return {n:e.textContent,x:Math.round(r.x),y:Math.round(r.y),w:r.width,under: r.y+r.height/2<pop.bottom && r.x<pop.right && r.x>pop.left, top: top?.tagName+'.'+top?.className?.baseVal===undefined?top?.className:'' }}));
+print(await look());
+print(await page.evaluate(()=>{const p=document.querySelector('.addGrid').closest('[popover]').getBoundingClientRect(); return [p.x,p.y,p.width,p.height].map(Math.round)}));
+for (const name of ['Depth','Technicals','Funding','Scanner','Exposure','Alerts','Large trades']) {
+  await page.locator('.addGrid button').filter({has: page.locator('b', {hasText: new RegExp('^'+name+'$')})}).hover();
+  await page.waitForTimeout(500);
+  print(name, await page.locator('.addWhere [role=status]').innerText(), await page.locator('.addPlaces .landing').innerText().then(s=>s.replace(/\n/g,' ')), (await look()).map(i=>i.n+'@'+i.x+','+i.y+(i.under?'(under window)':'')).join(' '));
+  if (name==='Depth') await t.snap('04-hover-depth');
+  if (name==='Technicals') await t.snap('05-hover-technicals');
+}
