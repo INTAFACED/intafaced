@@ -47,6 +47,8 @@ function onBase(file: string | null, more: Omit<RealMoneyLockOptions, 'tally'> =
   Object.assign(w.app, { gate: moneyGate({ sql: w.app.sql, log: log as never }, 8_453, lock) });
   return why;
 }
+/** Nothing of an earlier test takes up the founders' day. */
+const aNewDay = () => w.app.sql`TRUNCATE real_money_taken`;
 const sale = (seller: Human, amount: string) => w.offer(seller, { kind: 'sale', title: 'A chair', amount });
 const wallet = async (account: PrivateKeyAccount) => {
   const transport = http(w.chain.url);
@@ -91,6 +93,7 @@ it('each planted mistake gives out nothing to sign and nothing to send', async (
 // Catches: a release that still holds the two founders back on the day, and one that lets more go than they signed.
 it('with both signatures $10 and $500 arrive once each, no cent more goes that day, and a refund goes back', async () => {
   const [seller, buyer] = [await w.person('joiner'), await w.stranger(2_000)];
+  await aNewDay();
   const why = onBase(await signedBy(releaseFor(seller), one, other));
   const pays = async (amount: string): Promise<string> => {
     const { code } = await sale(seller, amount);
@@ -125,4 +128,101 @@ it('with both signatures $10 and $500 arrive once each, no cent more goes that d
   await sends(seller.wallet, (await w.ok(seller, call.BACK_SEND, { params: { id } })).send);
   await until('the refund', sold, { good: (s) => s.came[0]?.back === '10' });
   expect([await w.balance(seller), await w.balance(buyer)]).toEqual([usd(500), usd(1_500)]);
+});
+
+const opens = (buyer: Stranger, code: string, id: string = randomUUID()) => ({
+  params: { code },
+  body: { id, wallet: buyer.wallet.address, name: '@sam' },
+});
+/** A sale that is paid for good. */
+const paid = async (seller: Human, amount: string) => {
+  const buyer = await w.stranger(1_000);
+  const { code } = await sale(seller, amount);
+  const id = await w.buy(buyer, code);
+  await sends(buyer.wallet, (await w.ok(buyer, call.OPEN_BUY_SEND, { params: { id } })).send);
+  await until('it to arrive', () => w.read(buyer, id), { good: (p) => p.payments[0]?.state === 'arrived' });
+  await w.finish();
+  const sold = () => w.ok(seller, call.SALE_READ, { params: { code } });
+  const [came] = (await until('it to be final', sold, { good: (s) => s.came[0]?.final === true })).came;
+  if (!came) throw new Error('nothing came');
+  return came;
+};
+
+// Catches: a refund that was begun in time and is handed out again, or taken back signed, once the founders' release no longer holds.
+it('a refund begun in time gives nothing to sign, and its signature isn’t taken, once the release is gone', async () => {
+  const seller = await w.person('refunder');
+  await aNewDay();
+  const file = await signedBy(releaseFor(seller), one, other);
+  onBase(file);
+  const came = await paid(seller, '10');
+  const id = randomUUID();
+  const back = { params: { id: came.id }, body: { id, amount: '10', left: '10' } };
+  const { toSign } = await w.ok(seller, call.BACKS_CREATE, back);
+  const signed = { params: { id }, body: await w.signed(seller.wallet, toSign) };
+  const planted: [string, string | null, Omit<RealMoneyLockOptions, 'tally'>?][] = [
+    ['release_ended', file, { clock: () => new Date(Date.now() + 2 * 86_400_000) }],
+    ['release_missing', null],
+    ['signature_missing', await signedBy(releaseFor(seller), one)],
+    ['other_build', file, { builtFrom: () => 'b'.repeat(40) }],
+  ];
+  for (const [reason, now, more] of planted) {
+    const why = onBase(now, more);
+    expect([reason, await w.no(seller, call.BACKS_CREATE, back)]).toEqual([reason, '403 get_paid.real_money_shut']);
+    expect([reason, await w.no(seller, call.BACK_SIGN, signed)]).toEqual([reason, '403 get_paid.real_money_shut']);
+    expect(why).toEqual([reason, reason]);
+  }
+  onBase(file);
+  await w.ok(seller, call.BACK_SIGN, signed);
+});
+
+// Catches: buyers who sign what we hand out and send it past us, more than the day allows; a payment that goes after the end; a day that stays full for nothing.
+it('the day counts what is handed out to sign, nothing can be paid after the end, and what was never paid gives its room back', async () => {
+  const seller = await w.person('counted');
+  await aNewDay();
+  const endsAt = new Date((Number((await w.chain.read.getBlock()).timestamp) + 300) * 1000);
+  const why = onBase(await signedBy(releaseFor(seller, { endsAt }), one, other), { clock: () => new Date(endsAt.getTime() - 300_000) });
+  const [first, second] = [await w.stranger(500), await w.stranger(500)];
+  const { toSign } = await w.ok(first, call.OPEN_BUYS_CREATE, opens(first, (await sale(seller, '500')).code));
+  expect(BigInt(String(toSign[0]?.typedData.message['validBefore']))).toBe(BigInt(endsAt.getTime() / 1000));
+  const big = opens(second, (await sale(seller, '500')).code);
+  expect(await w.no(second, call.OPEN_BUYS_CREATE, big)).toBe('403 get_paid.real_money_shut');
+  expect(why).toEqual(['day_total_reached']);
+
+  // The first one was never paid. Once the network can't take it any more, by a block that stays, its room is free again. What was paid keeps its own.
+  const small = await w.stranger(10);
+  const id = await w.buy(small, (await sale(seller, '10')).code);
+  await sends(small.wallet, (await w.ok(small, call.OPEN_BUY_SEND, { params: { id } })).send);
+  await until('it to arrive', () => w.read(small, id), { good: (p) => p.payments[0]?.state === 'arrived' });
+  const counted = async () =>
+    (await w.app.sql<{ usd: string }[]>`SELECT trim_scale(usd)::text AS usd FROM real_money_taken`).map((r) => r.usd).sort();
+  expect(await counted()).toEqual(['10', '500']);
+  await w.wait(400n);
+  await w.finish();
+  await until('the room to be free', counted, { good: (all) => all.join() === '10' });
+});
+
+// Catches: the founders' count that waits for a connection which other refunds hold, each for the next, until nobody is answered any more.
+it('eight sellers who refund in the same moment are all answered, and the service goes on', async () => {
+  const sellers = await Promise.all(Array.from({ length: 8 }, (_, i) => w.person(`busy${i}`)));
+  await aNewDay();
+  const accounts = sellers.map((s) => s.wallet.address.toLowerCase());
+  const [first] = sellers;
+  if (!first) throw new Error('nobody sells');
+  onBase(await signedBy(releaseFor(first, { accounts }), one, other));
+  const all: { seller: Human; came: string }[] = [];
+  for (const seller of sellers) all.push({ seller, came: (await paid(seller, '20')).id });
+  for (const { seller } of all) await wallet(seller.wallet);
+  // As on Base, where nobody gives out coins for the fee, one seller after the other.
+  const { practice } = w.app;
+  Object.assign(w.app, { practice: null });
+  try {
+    const late = new Promise<'nobody answered'>((done) => setTimeout(() => done('nobody answered'), 15_000).unref());
+    const asks = all.map(({ seller, came }) =>
+      w.ask(seller, call.BACKS_CREATE, { params: { id: came }, body: { id: randomUUID(), amount: '1', left: '20' } }).then((r) => r.status),
+    );
+    expect(await Promise.race([Promise.all(asks), late])).toEqual(Array(8).fill(200));
+    expect((await fetch(`${w.url}/ready`)).status).toBe(200);
+  } finally {
+    Object.assign(w.app, { practice });
+  }
 });

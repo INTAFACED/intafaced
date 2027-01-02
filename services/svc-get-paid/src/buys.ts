@@ -15,6 +15,7 @@ import { madeBefore } from './offers.js';
 import { inTheirAccount, notFrozen, ownersOf, walletOf, type Buyer, type Who } from './people.js';
 import { heldBack, saidNo, unseen } from './promises.js';
 import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
+import { atMost, paysOf } from './real-money.js';
 import {
   caseOf,
   canStopHere,
@@ -195,6 +196,7 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
   if (!(await known(app.sql))) {
     await keepUp(app);
     const { time } = seenNow(app);
+    const ends = await app.gate.ends();
     await withMoney(app, wallet, async (tx, enough) => {
       if (await known(tx)) return;
       const [offer] = await tx<OfferRow[]>`SELECT * FROM offers WHERE code = ${asked.code}`;
@@ -234,7 +236,7 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
       } else {
         const due = offer.due_at === null ? null : BigInt(Math.floor(offer.due_at.getTime() / 1000));
         const { waits: long, more } = addressWaits(null);
-        const until = time + (waits ? long + more : ownSend ? THEIR_TIME : HOUR);
+        const until = atMost(time + (waits ? long + more : ownSend ? THEIR_TIME : HOUR), ends);
         await insert(tx, [
           {
             ...common(offer, { id: member.id, wallet }, 1),
@@ -325,7 +327,7 @@ export async function words(app: App, buyer: Buyer, id: string): Promise<{ purch
   }
   const rows = member(now) && !isTooLate(now, nowOf(app) ?? 0n) ? toSignOf(now) : [];
   if (rows.length > 0) notMoved(now);
-  for (const p of rows) await app.gate.check({ id: p.id, seller: now.offer.to_wallet, units: BigInt(p.units) });
+  for (const p of rows) await app.gate.take(paysOf(p));
   // Somebody who has stopped, or been put out, gets nothing more to sign for this one.
   return { purchase: await purchaseOf(app, now), toSign: rows.map((p) => ({ id: p.id, typedData: app.network.payData(termsOf(p)) })) };
 }
@@ -393,7 +395,7 @@ async function signOnce(app: App, buyer: Buyer, { id, signatures, payNow = false
         (p.signature.toLowerCase() === s.signature.toLowerCase() || !rows.some((r) => r.id === s.id)),
     );
   if (rows.length === 0 || (signatures.length > 0 && signatures.every(has))) return purchaseOf(app, before);
-  for (const p of rows) await app.gate.check({ id: p.id, seller: before.offer.to_wallet, units: BigInt(p.units) });
+  for (const p of rows) await app.gate.take(paysOf(p));
   await keepUp(app);
   const { time } = seenNow(app);
   if (!member(before)) throw over('This one is over. Nothing was signed away.');

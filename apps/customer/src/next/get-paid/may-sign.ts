@@ -5,6 +5,7 @@
 import {
   ADDRESS_WAITS_SECONDS,
   FIRST_MINUTES,
+  TEST_NETWORKS,
   type Came,
   type Every,
   type Purchase,
@@ -41,8 +42,9 @@ export interface Read {
   readonly waits?: boolean;
 }
 /** A build for real money may ask for the real dollars, by their own contract on their own network. Every other build and every other contract is refused. */
-const isReal = ({ chainId, token }: Read['network']): boolean =>
-  import.meta.env['VITE_MONEY'] === 'real' && chainId === REAL_DOLLARS.chainId && token.toLowerCase() === REAL_DOLLARS.token;
+const mayPayOn = ({ chainId, token }: Read['network']): boolean =>
+  chainId in TEST_NETWORKS ||
+  (import.meta.env['VITE_MONEY'] === 'real' && chainId === REAL_DOLLARS.chainId && token.toLowerCase() === REAL_DOLLARS.token);
 /** The day of its first payment, as it stands on their screen: a lower price is signed for that very day. */
 export const beginsAt = ({ payments }: Pick<Purchase, 'payments'>): number | undefined => {
   const first = payments.find((p) => p.n === 1);
@@ -113,7 +115,7 @@ export async function wrongToBuy(toSign: readonly ToSign[], purchase: Pick<Purch
       from: read.wallet,
       chainId: read.network.chainId,
       token: read.network.token,
-      real: isReal(read.network),
+      real: REAL_DOLLARS,
       to: read.to,
       when: days.map((d) => ({ from: read.every === null ? null : d.from, until: d.until })),
     }) ?? wrongDays(days, read)
@@ -128,7 +130,12 @@ const PAYS = /^0xcf092995((?:[0-9a-f]{64}){11})$/;
 export async function wrongToSend(send: ToSend, { wallet, to, amount, network }: Omit<Read, 'every' | 'freeDays'>): Promise<string | null> {
   const words = PAYS.exec(send.data.toLowerCase())?.[1]?.match(/.{64}/g) ?? [],
     address = (of: string): string => of.slice(2).toLowerCase().padStart(64, '0');
-  if (send.chainId !== network.chainId || send.to.toLowerCase() !== network.token.toLowerCase() || words.length !== 11)
+  if (
+    !mayPayOn(network) ||
+    send.chainId !== network.chainId ||
+    send.to.toLowerCase() !== network.token.toLowerCase() ||
+    words.length !== 11
+  )
     return 'What has to be sent isn’t this payment. Nothing was sent.';
   if (words[0] !== address(wallet)) return 'Another wallet signed this payment. Open that one.';
   return words[1] === address(to) && BigInt(`0x${words[2]}`) === units(amount) && `0x${words[5]}` === (await numberOf(send.payment))
@@ -149,7 +156,7 @@ export async function wrongToGiveBack(
     from: read.wallet,
     chainId: read.network.chainId,
     token: read.network.token,
-    real: isReal(read.network),
+    real: REAL_DOLLARS,
     to: payment.wallet,
     when: [{ from: null, until }],
   });
@@ -173,5 +180,7 @@ export async function wrongToStop(
       domain.chainId === read.network.chainId &&
       same(domain.verifyingContract, read.network.token),
   );
-  return fits && (await theirNumbers(toSign)) ? null : 'The signing request isn’t a cancellation. Nothing was signed.';
+  return mayPayOn(read.network) && fits && (await theirNumbers(toSign))
+    ? null
+    : 'The signing request isn’t a cancellation. Nothing was signed.';
 }

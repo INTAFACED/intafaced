@@ -13,6 +13,7 @@ import { notMoved, SHUT, whole } from './buys.js';
 import { notStopped, type Buyer } from './people.js';
 import { unseen } from './promises.js';
 import { keepUp, seenNow } from './purse.js';
+import { paysOf } from './real-money.js';
 import { FEE_GAS } from './network.js';
 import { isOnlyOnce, isSold, isToSend, termsOf, wholes, type PaymentRow } from './rows.js';
 import { purchaseOf } from './views.js';
@@ -56,8 +57,7 @@ export async function lastLook(
     throw unseen();
   });
   if (!passes) throw new Refusal('get_paid.wallet_cannot', says.cannot);
-  // The founders name the sellers, also for what goes back.
-  await gate.take({ id: pay.id, seller: pay.kind === 'back' ? terms.from : terms.to, units: terms.units });
+  await gate.take(paysOf(pay));
   await sql`UPDATE payments SET sent_at = now() WHERE id = ${pay.id} AND outcome IS NULL`;
   return { payment: pay.id, chainId: network.at.chainId, to: network.at.token, data };
 }

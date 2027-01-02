@@ -19,7 +19,7 @@ import { Network } from './network.js';
 import { Directory, People, whoReader } from './people.js';
 import { Practice } from './practice.js';
 import { Promises } from './promises.js';
-import { moneyGate } from './real-money.js';
+import { keepsToItsNetwork, moneyGate } from './real-money.js';
 import { registerRoutes } from './routes.js';
 import { ShopDoor } from './shop-door.js';
 import { Trading } from './trading.js';
@@ -72,6 +72,10 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     practice = new Practice(network, giver, env.GET_PAID_TOWN_URL ?? null);
   }
   const sql = overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX));
+  await keepsToItsNetwork(sql, settings.network).catch(async (err: unknown) => {
+    await sql.end({ timeout: 5 });
+    throw err;
+  });
   const { moneyUrl: url, secret, recordUrl } = settings;
   const parts = {
     sql,

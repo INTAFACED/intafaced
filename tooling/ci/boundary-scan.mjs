@@ -488,10 +488,29 @@ export function checkRealDollars(text) {
     .filter((line) => line !== '');
   return lines.join('\n') === DOLLARS.join('\n') ? [] : ['holds something else than where USDC on Base is'];
 }
-export const checkLoadsDollars = (text, rel) =>
-  !MAY_LOAD_DOLLARS.includes(rel) && rel !== REAL_DOLLARS && /\breal-dollars\b(?!\.test)/.test(joined(withoutComments(text)))
-    ? ['loads the real dollars']
-    : [];
+/** Written out again the address is as good as the file, so it stands nowhere else. */
+const MAY_NAME_DOLLARS = [
+  REAL_DOLLARS,
+  // What leaves a made wallet, behind the same lock (svc-protocol), and its test.
+  'services/svc-protocol/src/embedded-wallet/real-sends.ts',
+  'services/svc-protocol/src/embedded-wallet/real-networks.pg.test.ts',
+  // The tests of the two that may load it.
+  'services/svc-get-paid/test/env.test.ts',
+  'apps/customer/src/next/get-paid/real-dollars.test.ts',
+  'tooling/ci/boundary-scan.mjs',
+  'tooling/ci/boundary-scan.test.mjs',
+];
+/** Loaded by others, written out again, or handed on by one of the two that may have it. */
+export function checkLoadsDollars(text, rel) {
+  const out = [];
+  const code = joined(withoutComments(text));
+  const mayLoad = MAY_LOAD_DOLLARS.includes(rel) || rel === REAL_DOLLARS;
+  if (!mayLoad && /\breal-dollars\b(?!\.test)/.test(code)) out.push('loads the real dollars');
+  if (!MAY_NAME_DOLLARS.includes(rel) && /833589fcd6edb6e08f4c7c32d4f71b54bda02913/i.test(code)) out.push('names the real dollars');
+  if (rel !== REAL_DOLLARS && /\.ts$/.test(rel) && /\bexport\s+(?:const|let|default|\{|\*)[^;]*?\bREAL_DOLLARS\b/.test(code) && mayLoad)
+    out.push('hands the real dollars on');
+  return out;
+}
 
 function* namedFiles(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

@@ -1,6 +1,7 @@
 import { expect, it, vi, afterEach } from 'vitest';
 import type { ToSign } from '@intafaced/get-paid-contract';
-import { wrongToGiveBack } from './may-sign';
+import { wrongWith } from '../live/pay/may-sign';
+import { wrongToGiveBack, wrongToSend } from './may-sign';
 
 afterEach(() => vi.unstubAllEnvs());
 const [US, THEM] = [`0x${'1'.repeat(40)}`, `0x${'2'.repeat(40)}`];
@@ -45,4 +46,37 @@ it('lets a wallet sign for real dollars only in a build for real money, and for 
     [42_161, USDC],
   ] as const)
     expect([chainId, token, await says('real', chainId, token)]).toEqual([chainId, token, no]);
+});
+
+// Catches: the check that all payments share, told by one careless caller that any network or contract is real.
+it('nobody opens another network or contract by calling it real, and a test build opens none at all', async () => {
+  const until = Math.floor(Date.now() / 1000) + 600;
+  const of = { amount: '10', times: 1, from: US ?? '', to: THEM ?? '', when: [{ from: null, until: until * 1000 }] };
+  const shared = async (money: string, chainId: number, token: string, real: { chainId: number; token: string } | null) => {
+    vi.stubEnv('VITE_MONEY', money);
+    const all = await asks(chainId, token);
+    all[0]!.typedData.message['validBefore'] = String(until);
+    return wrongWith(all, { ...of, chainId, token, real });
+  };
+  const usdc = { chainId: 8_453, token: USDC };
+  expect(await shared('real', 8_453, USDC, usdc)).toBeNull();
+  expect(await shared('test', 8_453, USDC, usdc)).not.toBeNull();
+  expect(await shared('real', 8_453, USDC, null)).not.toBeNull();
+  expect(await shared('real', 1, USDC, usdc)).not.toBeNull();
+  expect(await shared('real', 8_453, THEM ?? '', usdc)).not.toBeNull();
+});
+
+// Catches: a test build whose wallet sends on the real network what somebody signed elsewhere.
+it('lets a wallet send real dollars only in a build for real money', async () => {
+  const [one] = await asks(8_453, USDC);
+  const word = (x: string) => x.replace('0x', '').padStart(64, '0');
+  const until = `0x${(Math.floor(Date.now() / 1000) + 600).toString(16)}`;
+  const nonce = one?.typedData.message['nonce'] ?? '';
+  const words = [US ?? '', THEM ?? '', `0x${(10_000_000).toString(16)}`, '0x0', until, nonce, '0xe0', '0x41', '0x1', '0x1', '0x1'];
+  const send = { payment: 'p1', chainId: 8_453, to: USDC, data: `0xcf092995${words.map(word).join('')}` };
+  const read = { wallet: US ?? '', to: THEM ?? '', amount: '10', network: { chainId: 8_453, token: USDC } };
+  vi.stubEnv('VITE_MONEY', 'real');
+  expect(await wrongToSend(send, read)).toBeNull();
+  vi.stubEnv('VITE_MONEY', 'test');
+  expect(await wrongToSend(send, read)).not.toBeNull();
 });

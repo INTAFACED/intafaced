@@ -1,6 +1,9 @@
 /**
  * Real dollars wait behind one lock (packages/real-money-lock): two founders sign which build may let them move, for which sellers, how much at once and in
  * a day. It is asked before anybody is given anything to sign. Without their release it says no to every network whose money is worth something.
+ *
+ * Whoever has the words and signs them can send them past us. So the day counts what is handed out to be signed, not what we see go, and nothing that is
+ * handed out can be paid after the release has ended. What was never paid gives its room back once the network can't take it any more.
  */
 import { Refusal } from '@intafaced/feature-kit';
 import { TEST_NETWORKS } from '@intafaced/get-paid-contract';
@@ -10,43 +13,98 @@ import type { Address } from 'viem';
 import type { App } from './app.js';
 import type { Db, Sql } from './db.js';
 import { toAmount } from './money.js';
+import type { Head, Network } from './network.js';
 import { oneAtATime } from './purse.js';
+import { termsOf, type PaymentRow } from './rows.js';
 
 /** One payment that somebody is about to sign or send. `id` is its own, the same on every try. */
 export interface Pays {
   readonly id: string;
   readonly seller: Address;
   readonly units: bigint;
+  /** From this second on the network takes it no more. */
+  readonly before: bigint;
 }
 export interface MoneyGate {
-  /** Before anything is given out to be signed: says no early, and counts nothing. */
-  readonly check: (pays: Pays) => Promise<void>;
-  /** Right before the wallet sends it: counted first, or refused. */
+  /** The second at which the founders' release ends, or null where no money is real. */
+  readonly ends: () => Promise<bigint | null>;
+  /** Says no early, and counts nothing. Never the last word: whatever is handed out is taken. */
+  readonly check: (pays: Omit<Pays, 'before'>) => Promise<void>;
+  /** Before its words are handed out to be signed, and again before they are taken back signed or sent: counted once, or refused. */
   readonly take: (pays: Pays) => Promise<void>;
+  /** What was handed out and can never be paid any more, by a block that nothing can take back, leaves its room to others. */
+  readonly free: (network: Pick<Network, 'isUnused'>, final: Head['final']) => Promise<void>;
 }
+/** What the founders are asked about a payment: they name the seller, also for what goes back. */
+export const paysOf = (p: PaymentRow): Pays => {
+  const { from, to, units, validBefore } = termsOf(p);
+  return { id: p.id, seller: p.kind === 'back' ? from : to, units, before: validBefore };
+};
 const shut = () =>
   new Refusal('get_paid.real_money_shut', 'Payments with real money aren’t open here. Nothing was signed and nothing was sent.');
+
+/** No later than the founders' release ends. */
+export const atMost = (until: bigint, ends: bigint | null): bigint => (ends !== null && ends < until ? ends : until);
 
 export function moneyGate(
   { sql, log }: Pick<App, 'sql' | 'log'>,
   chainId: number,
   lock: Omit<RealMoneyLockOptions, 'tally'> = {},
 ): MoneyGate {
-  if (TEST_NETWORKS[chainId] !== undefined) return { check: async () => undefined, take: async () => undefined };
-  const ask =
-    (how: 'check' | 'take') =>
-    async ({ id, seller, units }: Pays): Promise<void> => {
-      try {
-        const open = await RealMoneyLock.open({ ...lock, tally: new OurTally(sql) });
-        // Whoever pays is anybody at all. The founders name the sellers.
-        await open[how]({ purpose: 'send', key: `${chainId}:${id}`, account: seller, usd: parseAmount(toAmount(units)) });
-      } catch (err) {
-        if (!(err instanceof RealMoneyRefusedError)) throw err;
-        log.warn({ reason: err.reason }, 'real money was refused');
-        throw shut();
-      }
-    };
-  return { check: ask('check'), take: ask('take') };
+  if (TEST_NETWORKS[chainId] !== undefined)
+    return { ends: async () => null, check: async () => undefined, take: async () => undefined, free: async () => undefined };
+  const tally = new OurTally(sql);
+  const keyOf = (id: string) => `${chainId}:${id}`;
+  const opened = async <T>(work: (lock: RealMoneyLock, ends: bigint) => Promise<T>): Promise<T> => {
+    try {
+      const open = await RealMoneyLock.open({ ...lock, tally });
+      return await work(open, BigInt((await open.release()).endsAt.getTime()) / 1000n);
+    } catch (err) {
+      if (!(err instanceof RealMoneyRefusedError)) throw err;
+      log.warn({ reason: err.reason }, 'real money was refused');
+      throw shut();
+    }
+  };
+  // Whoever pays is anybody at all. The founders name the sellers.
+  const move = ({ id, seller, units }: Omit<Pays, 'before'>) =>
+    ({ purpose: 'send', key: keyOf(id), account: seller, usd: parseAmount(toAmount(units)) }) as const;
+  return {
+    ends: () => opened(async (_, ends) => ends),
+    check: (pays) => opened((open) => open.check(move(pays))),
+    take: (pays) =>
+      opened(async (open, ends) => {
+        if (pays.before > ends) throw new RealMoneyRefusedError('release_ended');
+        await open.take(move(pays));
+      }),
+    free: async (network, final) => {
+      // A wallet card is paid by another contract, whose numbers aren't the token's.
+      const gone = await sql<PaymentRow[]>`
+        SELECT p.* FROM payments p JOIN real_money_taken t ON t.purpose = 'send' AND t.key = ${`${chainId}:`}::text || p.id::text
+        WHERE p.seen IS NULL AND NOT p.wallet_card AND p.valid_before <= ${final.time} ORDER BY p.valid_before LIMIT 100`;
+      for (const p of gone) if (await network.isUnused(termsOf(p), final.hash)) await tally.giveBack({ purpose: 'send', key: keyOf(p.id) });
+    },
+  };
+}
+
+/**
+ * One database belongs to one network for good where money is real on either side. Otherwise what was paid in play money could go back in real dollars: no
+ * payment says by itself which network it was on.
+ */
+export async function keepsToItsNetwork(sql: Sql, { chainId, token }: { chainId: number; token: string }): Promise<void> {
+  const isReal = (id: number) => TEST_NETWORKS[id] === undefined;
+  await sql.begin(async (tx) => {
+    await oneAtATime(tx, 'the network');
+    const [was] = await tx<{ chain_id: number; token: string }[]>`SELECT chain_id, token FROM network`;
+    if (was && was.chain_id === chainId && was.token === token.toLowerCase()) return;
+    const [used] = await tx`SELECT 1 FROM people UNION ALL SELECT 1 FROM offers UNION ALL SELECT 1 FROM payments LIMIT 1`;
+    if (was ? isReal(chainId) || isReal(was.chain_id) : isReal(chainId) && used !== undefined)
+      throw new Error(
+        `get_paid.other_network: this database belongs to network ${was?.chain_id ?? 'of test dollars'}. Start ${chainId} on an empty one.`,
+      );
+    await tx`
+      INSERT INTO network (chain_id, token) VALUES (${chainId}, ${token.toLowerCase()})
+      ON CONFLICT (one) DO UPDATE SET chain_id = excluded.chain_id, token = excluded.token`;
+  });
 }
 
 type Entry = Parameters<Tally['take']>[0];

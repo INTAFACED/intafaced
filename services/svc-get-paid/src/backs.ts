@@ -12,6 +12,7 @@ import { paidWallet, refundsFrom } from './paid-into.js';
 import { isOverdue, notFrozen, type Who } from './people.js';
 import { early, saidNo, unseen } from './promises.js';
 import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
+import { atMost, paysOf } from './real-money.js';
 import { cameUnits, isGone, isIn, isToSend, termsOf, type PaymentRow } from './rows.js';
 import { stir } from './shop-door.js';
 import { backOf, sellerSends } from './views.js';
@@ -61,6 +62,9 @@ export async function createBack(
   if (!(await known(app.sql))) {
     // Said before they sign: a refund that their wallet can't send would only keep the money for nothing.
     if (ownSend) await paysFee(app, from);
+    // Before the transaction: the founders' count has a connection of its own, and many at once would wait for each other for good.
+    await app.gate.check({ id: ownId(who.id, asked.id), seller: from, units });
+    const ends = await app.gate.ends();
     await withMoney(app, from, async (tx, enough) => {
       const [pay] = await tx<PaymentRow[]>`SELECT * FROM payments WHERE id::text = ${asked.payment} AND owner = ${who.id} AND kind = 'pay'`;
       if (!pay) throw notFound();
@@ -82,19 +86,19 @@ export async function createBack(
         throw new Refusal('get_paid.back_cents', 'A sale goes back in whole cents. Nothing was sent.');
       await enough(units);
       const id = ownId(who.id, asked.id);
-      if (ownSend) await app.gate.check({ id, seller: from, units });
       const [last] = await tx<{ n: number }[]>`
         SELECT coalesce(max(n), 0)::int AS n FROM payments WHERE member_id = ${pay.member_id} AND kind = 'back'`;
       await tx`
         INSERT INTO payments (id, given, kind, member_id, offer_id, owner, back_of, n, from_wallet, to_wallet, units, valid_after, valid_before, own_send, nonce, request_hash, left_units)
         VALUES (${id}, ${asked.id}, 'back', ${pay.member_id}, ${pay.offer_id}, ${who.id}, ${pay.id}, ${(last?.n ?? 0) + 1}, ${from},
-          ${pay.back_to ?? pay.from_wallet}, ${units.toString()}, 0, ${seenNow(app).time + (ownSend ? READY : DAY)}, ${ownSend}, ${nonceOf(id)}, ${hash}, ${left.toString()})`;
+          ${pay.back_to ?? pay.from_wallet}, ${units.toString()}, 0, ${atMost(seenNow(app).time + (ownSend ? READY : DAY), ends)}, ${ownSend}, ${nonceOf(id)}, ${hash}, ${left.toString()})`;
       await stir(tx, pay.offer_id);
     });
   }
   const { back, pay } = await mine(app.sql, who, asked.id);
   const open = back.signature === null && back.dead_at === null && back.outcome === null && back.seen === null;
   // That a transfer was a sale only its seller says, so what goes back of it counts like any other payment out of this wallet.
+  if (open) await app.gate.take(paysOf(back));
   if (open && back.from_wallet === me.wallet && pay.hand_tx === null) await app.promises?.goesBack(back, pay);
   return { back: await backOf(app, back, pay), toSign: open ? [{ id: back.id, typedData: app.network.payData(termsOf(back)) }] : [] };
 }
@@ -104,6 +108,7 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
   if (back.signature === null) {
     if (back.outcome !== null || back.dead_at !== null || back.valid_before <= seenNow(app).time)
       throw over('This took too long. Start again.');
+    await app.gate.take(paysOf(back));
     await notFrozen(app, [who.id]);
     // Only the wallet that the app gave them is paid from elsewhere here too. What leaves one of their own, its owner alone has promised.
     const [me] = await app.sql<{ wallet: string | null }[]>`SELECT wallet FROM people WHERE user_id = ${who.id}`;

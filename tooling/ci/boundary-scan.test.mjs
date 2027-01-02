@@ -522,6 +522,19 @@ test('the real dollars of the payment link lie in one file, and only the two tha
     ["const at = ['get-paid-contract', 'dist', 'real-dollars.js'];", 'tooling/scripts/a.mjs'],
   ])
     eq(checkLoadsDollars(text, rel).length, 1, `${rel}: ${text}`);
+  const at = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
+  eq(checkLoadsDollars(`const USDC = '${at}';`, 'services/svc-protocol/src/embedded-wallet/real-sends.ts'), [], 'behind the same lock');
+  eq(checkLoadsDollars(`// On Base: ${at}`, 'services/svc-personal-pay/src/env.ts'), [], 'a comment pays nobody');
+  for (const [text, rel] of [
+    [`const USDC = '${at}';`, 'services/svc-personal-pay/src/env.ts'],
+    [`const USDC = '${at.toLowerCase()}';`, 'apps/customer/src/next/live/pay/index.ts'],
+    [`const USDC = '${at.slice(0, 20)}' + '${at.slice(20)}';`, 'services/svc-get-paid/src/server.ts'],
+    [`USDC: ${at}`, 'docker-compose.apps.yml'],
+    [`${loads}\nexport const DOLLARS = REAL_DOLLARS;`, 'services/svc-get-paid/src/env.ts'],
+    [`${loads}\nexport { REAL_DOLLARS };`, 'apps/customer/src/next/get-paid/may-sign.ts'],
+    [`${loads}\nexport const at = { ...REAL_DOLLARS };`, 'services/svc-get-paid/src/env.ts'],
+  ])
+    eq(checkLoadsDollars(text, rel).length, 1, `${rel}: ${text}`);
 });
 
 test('the real exchange: the scan finds a planted address wherever it stands', () => {
