@@ -625,6 +625,7 @@ test('a payment of more than the wallet holds never says that less than nothing,
         people: live([]),
         gaps: live([]),
         moves: live([]),
+        review: async () => ({ refused: 'TEST', words: 'Available in your wallet now: $100.' }),
         activity: () =>
           Object.assign(live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out: '0', fees: '0' }) })), {
             older: async () => false,
@@ -660,7 +661,7 @@ test('a payment of more than the wallet holds never says that less than nothing,
       ),
     );
     const words = box.textContent;
-    const button = [...box.querySelectorAll('button')].find((one) => one.textContent === press);
+    const button = [...box.querySelectorAll('button')].find((one) => one.textContent.startsWith(press ?? '–'));
     if (press) await act(async () => button!.click());
     act(() => root.unmount());
     box.remove();
@@ -679,13 +680,21 @@ test('a payment of more than the wallet holds never says that less than nothing,
     expect(held).toContain('Your savings have the rest.');
     expect(bring).toHaveBeenLastCalledWith(amount);
   }
+  // Catches: Search leading to a review on the laptop that offers nothing but a dead "Hold to send" (2 Jan 2027, #23632).
+  const draft: MoneyDraft = { do: 'send', asset: 'USDC', amount: '150', from: 'wallet', to };
+  for (const review of [<Review key="mac" draft={draft} />, <PhoneSureMoney key="phone" draft={draft} at={1} />]) {
+    bring.mockClear();
+    expect(await shows(review, 'Take it out of savings first')).toContain('Your savings have the rest.');
+    expect(bring).toHaveBeenCalledExactlyOnceWith('150');
+  }
+  bring.mockClear();
   // what the wallet can pay alone keeps both figures, down to the last cent
   expect(await mac('60')).toContain('Dollars in your wallet$100.00 $40.00');
   expect(await mac('100')).toContain('Dollars in your wallet$100.00 $0.00');
   const enough = await phone('60', 'Review');
   expect(enough).toContain('Dollars in your wallet$100.00 → $40.00');
   expect(enough).not.toContain('savings');
-  expect(bring).toHaveBeenCalledTimes(3);
+  expect(bring).not.toHaveBeenCalled();
 });
 
 // Catches: preparing a hidden room downloading statements for everyone who only looks at a chart.
