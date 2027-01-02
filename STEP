@@ -1,10 +1,7 @@
-await page.getByRole('button', { name: /^Review/ }).first().click(); await page.waitForTimeout(700); print(await t.snap('d-review'));
-print((await page.locator('dialog[open]').first().innerText().catch(() => 'no dialog')).replace(/\n+/g, ' ; ').slice(0, 600));
-await page.getByRole('button', { name: /^Confirm/ }).last().click(); await page.waitForTimeout(700); await page.keyboard.press('Escape'); await page.waitForTimeout(300); print('open', await bar());
-await page.locator('.pastBar select').nth(1).selectOption({ index: 2 }); await page.keyboard.press('Escape'); await page.locator('canvas[aria-label^="BTC chart"]').first().focus().catch(() => {});
-await page.getByRole('button', { name: /^Play/ }).first().click(); await page.waitForTimeout(1500); print('playing', await bar(), await t.snap('e-play')); await page.waitForTimeout(600);
-await page.getByRole('button', { name: /^Pause/ }).first().click().catch(() => print('no pause')); print('paused', await bar());
-await page.getByRole('button', { name: /Back to now/ }).click(); await page.waitForTimeout(1000); print('back', await bar(), await page.title(), await t.snap('f-back'));
-await page.setViewportSize({ width: 5120, height: 1310 }); await page.waitForTimeout(1500);
-const c2 = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox();
-await page.mouse.click(c2.x + c2.width * 0.5, c2.y + c2.height * 0.3, { button: 'right' }); await page.waitForTimeout(400); await page.getByRole('menuitem', { name: 'Replay from this candle' }).click(); await page.waitForTimeout(3000); print('wide', await bar(), await t.snap('g-wide'));
+print('later', await t.snap('h-wide-later')); 
+const res = await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => /before/.test(r.name)).slice(-24).map((r) => [decodeURIComponent(r.name.replace(/.*symbol=/, '')).slice(0, 70), Math.round(r.startTime), Math.round(r.duration), r.responseStatus].join(' ')).join('\n')); print(res);
+await page.getByRole('button', { name: /Back to now/ }).click(); await page.waitForTimeout(600);
+const seen = [], t0 = Date.now(), st = new Map(); page.on('request', (r) => { if (/before/.test(r.url())) st.set(r, Date.now() - t0); });
+page.on('response', async (r) => { if (!st.has(r.request())) return; const b = await r.text().catch(() => '?'); seen.push([decodeURIComponent(r.url().replace(/.*?symbol=/, '')).slice(0, 80), st.get(r.request()), Date.now() - t0, r.status(), b.length, b.length < 400 ? b.slice(0, 200) : ''].join(' | ')); });
+const c3 = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox();
+await page.mouse.click(c3.x + c3.width * 0.4, c3.y + c3.height * 0.3, { button: 'right' }); await page.waitForTimeout(300); await page.getByRole('menuitem', { name: 'Replay from this candle' }).click(); await page.waitForTimeout(6000); print(await bar(), await t.snap('i-wide2')); print(seen.join('\n'));
