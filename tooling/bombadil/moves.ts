@@ -5,7 +5,8 @@ import { isAction } from '@antithesishq/bombadil/actions';
 import { back, clicks, forward, hovers, inputs, reload, scroll, waitOnce } from '@antithesishq/bombadil/browser/defaults/actions';
 
 /** Pressing these ends the run for a reason that is no fault, or makes the robot blind: behind dots no figure can be compared. */
-const ENDS = /hide my amounts|\b(sign|log) ?out\b|\b(close|delete|freeze|lock)\b.*\baccount\b|language|sign in with|start over/i;
+const ENDS =
+  /hide my amounts|\b(sign|log) ?out\b|\b(close|delete|freeze|lock)\b.*\baccount\b|language|español|bahasa|sign in with|start over/i;
 const called = (f) => [f.accessibleName, f.textContent].filter(Boolean).join(' ');
 
 /** The buttons of a trade that can be pressed now, each with what it is. */
@@ -154,6 +155,8 @@ const draft = ownStep('write an order', async (document, window, side, type, dol
     if (!one) throw new Error(`no button ${name}`);
     one.click();
   };
+  // A coin that is only bought and sold has no long, no short and no stop.
+  if (!button('Buy / Long') && button('Buy')) return;
   press(side === 'long' ? 'Buy / Long' : 'Sell / Short');
   await frame();
   press(type);
