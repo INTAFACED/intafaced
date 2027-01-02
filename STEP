@@ -1,5 +1,9 @@
-t = await home('phone');
+t = await open('phone');
 const p = t.page;
+if (!(await p.getByRole('button',{name:'Long',exact:true}).count())) {
+  await p.getByRole('button',{name:'Markets',exact:true}).click();
+  await p.getByRole('button',{name:/^Bitcoin BTC/}).first().click();
+}
 await p.getByRole('button',{name:'Long',exact:true}).click();
 await p.waitForTimeout(1500);
 await t.snap('07-phone-long');
