@@ -1,8 +1,11 @@
 const o = await kit.another('laptop', 'payer');
-await o.page.getByRole('button', { name: /Others can find me by it/ }).or(o.page.getByRole('switch')).first().click(); await o.page.waitForTimeout(2500);
-const name = /(trader_[0-9a-f]+)\s*\n?\s*the name others see/.exec(await o.page.evaluate(() => document.body.innerText))?.[1];
-const out = ['name ' + name];
-await page.getByRole('textbox', { name: 'Who pays with it' }).fill(''); 
+await o.page.getByRole('button', { name: 'Account', exact: true }).click(); await o.page.waitForTimeout(2000);
+const t1 = await o.page.evaluate(() => document.body.innerText);
+const name = /(trader_[0-9a-f]+)\s*\n?\s*the name others see/.exec(t1)?.[1];
+const row = o.page.getByText('Others can find me by it', { exact: false }).first();
+await row.click(); await o.page.waitForTimeout(2500);
+await o.snap('payer-findable');
+const out = ['name ' + name, (await o.page.evaluate(() => document.body.innerText)).split('Others can find me by it')[1]?.slice(0, 80)];
 await page.getByRole('textbox', { name: 'Who pays with it' }).fill('@' + name);
 await page.waitForTimeout(500);
 await page.getByRole('button', { name: 'Continue' }).click(); await page.waitForTimeout(3500);
