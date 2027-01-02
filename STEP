@@ -1,5 +1,11 @@
 const out={};
 const o=globalThis.old;
-await o.go('/home'); await o.go('/money'); await o.draws(10); await o.snap('l-older-money2');
-const s=await o.page.locator('body').innerText(); out.spending=s.includes('Spending'); out.a=s.slice(s.indexOf('Everything you have'),s.indexOf('Everything you have')+300);
+await o.ask('what can leave'); await o.page.keyboard.press('Enter'); await o.draws(6);
+await o.page.getByRole('button',{name:'Stop now'}).click(); await o.draws(8);
+let s=await o.page.locator('body').innerText(); out.stopped=s.includes('you stopped new payments');
+await o.go('/home'); await o.go('/money'); await o.draws(8);
+await o.page.getByRole('tab',{name:'Move'}).click().catch(e=>out.e=e.message.slice(0,100)); await o.draws(3);
+out.radios=await o.page.getByRole('radio').allInnerTexts();
+out.tabs=await o.page.getByRole('tab').allInnerTexts();
+s=await o.page.locator('body').innerText(); out.move=s.slice(s.indexOf('\nMove\n'),s.indexOf('\nMove\n')+500);
 return out;
