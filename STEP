@@ -1,19 +1,12 @@
-globalThis.guest = await kit.another('phone', 'guest');
-const g = guest.page; page.setDefaultTimeout(8000); g.setDefaultTimeout(8000);
-await page.goto(`${kit.PUBLIC}/my/shop`); await t.settle();
-const not = page.getByRole('button', { name: 'Not now' }); if (await kit.vis(not)) await not.click();
-await page.getByRole('textbox', { name: 'Shop name' }).fill('Kopi Satu');
-await page.getByRole('textbox', { name: 'Town' }).fill('Ubud');
-await page.getByRole('button', { name: 'Open the shop' }).click();
-globalThis.sells = async (w = { amount: 'Amount in rupiah', show: 'Show code', copy: 'Copy code' }) => {
-  await page.getByRole('textbox', { name: w.amount }).fill('45.000');
-  await page.getByRole('button', { name: w.show }).click();
-  await page.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.copied = x; }; });
-  await page.getByRole('button', { name: w.copy }).click(); await kit.wait(300);
-  await g.goto(`${kit.PUBLIC}/my/pay/shop`); await guest.settle();
-  await g.locator('.py-paste input').fill(await page.evaluate(() => window.copied)); await kit.wait(2500);
-};
-await page.getByRole('button', { name: 'Bahasa Indonesia' }).first().click(); await kit.wait(1000);
-await g.evaluate(() => localStorage.setItem('if.speech', 'es'));
-await sells({ amount: /Jumlah/, show: /Tampilkan QRIS/, copy: 'Salin kode' });
-print((await kit.squash(g.locator('body'))).slice(0, 420));
+const g = guest.page, say = async (p, from) => { const s = await kit.squash(p.locator('body')); return s.slice(Math.max(0, s.indexOf(from)), s.indexOf(from) + 330); };
+await g.locator('button.hold').last().click({ delay: 2500 });
+const open = page.getByRole('button', { name: 'Refund', exact: true }); await open.waitFor({ timeout: 30000 }); await open.click();
+await page.locator('.till-giveback input').first().fill('15.000'); await page.locator('.till-giveback button.hold').click({ delay: 2000 });
+await page.locator('.till-giveback').waitFor({ state: 'detached', timeout: 10000 }); await open.click();
+await page.locator('.till-giveback input').first().fill('30.000'); await page.locator('.till-giveback button.hold').click({ delay: 2000 });
+const seen = new Set();
+for (const end = Date.now() + 45000; Date.now() < end; await kit.wait(300)) {
+  const now = (await say(page, 'Rp 45.000 diterima')) + '\n   ' + (await say(g, 'Pagado')); if (seen.has(now)) continue; seen.add(now); print(now);
+  if (/sedang dikirim/.test(now) && /en camino/.test(now) && !globalThis.shot) { globalThis.shot = 1; await t.snap('id-1-shop-on-its-way'); await guest.snap('es-2-guest-on-its-way'); }
+  if (/devolvió \$2[.,]4\d/.test(now) && /30\.000 di-refund ·/.test(now)) break;
+}
