@@ -20,6 +20,7 @@ import {
 } from '@intafaced/contracts/identity-auth-procedures';
 import { IDENTITY_AFFILIATES_MAKE_SHARE } from '@intafaced/contracts/identity-affiliates-procedures';
 import { COMPROMISE_NOTE_MAX } from '@intafaced/contracts/identity-compromise';
+import { IDENTITY_FACTOR_STATUS } from '@intafaced/contracts/identity-factor-status-procedures';
 import { IDENTITY_HANDLE_CHANGE, IDENTITY_HANDLE_SET_DISCOVERABLE } from '@intafaced/contracts/identity-handle-procedures';
 import { IDENTITY_MFA_RESET_CANCEL } from '@intafaced/contracts/identity-mfa-reset-procedures';
 import { IDENTITY_DEVELOPER_KEYS_CREATE } from '@intafaced/contracts/identity-developer-keys-records';
@@ -38,6 +39,7 @@ import {
 } from '@intafaced/contracts/identity-self-freeze-manage-procedures';
 import { IDENTITY_SECURITY_LOCK_REQUEST_UNLOCK } from '@intafaced/contracts/identity-security-lock-procedures';
 import { IDENTITY_SET_IDLE_SIGNOUT } from '@intafaced/contracts/identity-set-idle-signout-procedures';
+import { IDENTITY_SIGNIN_METHODS } from '@intafaced/contracts/identity-signin-methods-procedures';
 import { IDENTITY_SET_PASSKEY_SECOND_STEP } from '@intafaced/contracts/identity-set-passkey-second-step-procedures';
 import {
   IDENTITY_TOTP_MANAGE_DISABLE,
@@ -222,6 +224,13 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       });
     return step;
   }
+  const fresh = async <T>(asking: Promise<ApiResult<T>>): Promise<T | null> => {
+    const got = await asking.catch(() => null);
+    return got?.ok ? got.data : null;
+  };
+  /** Where our mail goes, in full. */
+  const address = async (): Promise<string | null> =>
+    (now('methods') ?? (await fresh(api().call(IDENTITY_SIGNIN_METHODS, {}))))?.emailCode.address ?? null;
   /**
    * What stops everything is proved with the password or a passkey: whoever has no second step must be able to stop it too. Whoever has neither of them
    * proves it with a code we mail them.
@@ -235,12 +244,14 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
         | { flowId: string; code: string },
     ) => Promise<Answer>,
   ): Promise<Answer> {
+    // Read here when the page hasn't yet: a password is never asked of somebody who has none. If it can't be read, the password is the likelier way.
+    const ways = now('factors') ?? (await fresh(api().call(IDENTITY_FACTOR_STATUS, undefined)));
     const good: Proof[] = [
-      ...((now('factors')?.passkeys.count ?? 0) > 0 ? (['passkey'] as const) : []),
-      ...(now('factors')?.password === false ? [] : (['password'] as const)),
+      ...((ways?.passkeys.count ?? 0) > 0 ? (['passkey'] as const) : []),
+      ...(ways?.password === false ? [] : (['password'] as const)),
     ];
     if (!good.length) {
-      const identifier = now('methods')?.emailCode.address;
+      const identifier = await address();
       if (!identifier) return refused('no_mail', 'This needs your email address, which can’t be read right now. Try again in a minute.');
       let flowId = '';
       const send = async (): Promise<Answer | null> => {
@@ -253,6 +264,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       if (no) return no;
       const asked = asks(words, ['mailed code'], (proof) => run({ flowId, code: (proof.code ?? '').trim() }), {
         sentTo: hiddenMail(identifier),
+        until: Date.now() + MAIL_MS,
       });
       if (asked.result === 'asks') open.get(asked.ask.id)!.send = send;
       return asked;
@@ -696,7 +708,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     },
     'renew password': async ({ next }) => {
       const wrong = passwordIssue(next, next),
-        email = now('methods')?.emailCode.address;
+        email = wrong ? null : await address();
       if (wrong) return refused('password', PASSWORD[wrong], { field: 'password' });
       if (!email) return refused('no_mail', 'This needs your email address, which can’t be read right now. Try again in a minute.');
       const send = async (): Promise<Answer | null> => {
@@ -726,7 +738,9 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
           );
         return told(
           answer,
-          'Password changed. Every device was signed out, including this one. Sign in with it, then unfreeze your account.',
+          standing()?.is === 'frozen'
+            ? 'Password changed. Every device was signed out, including this one. Sign in with it, then unfreeze your account.'
+            : 'Password saved. Every device was signed out, including this one. Sign in with it.',
           'code',
         );
       };

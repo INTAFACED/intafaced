@@ -34,9 +34,13 @@ export function AccountForm({ act: asked, phone, back, go }: FormProps): JSX.Ele
   const plug = usePlug(),
     p = plug.person,
     st = useKnown(p?.standing),
-    // After "somebody got in" the ordinary way to a new password doesn't open the account again, so it isn't offered.
-    act: Act = asked.do === 'change password' && st?.is === 'frozen' && st.brokenInto ? { do: 'renew password' } : asked,
     safe = useKnown(p?.security),
+    // After "somebody got in" the ordinary way to a new password doesn't open the account again, so it isn't offered. Nor to somebody who has none to type.
+    act: Act =
+      asked.do === 'change password' &&
+      ((st?.is === 'frozen' && st.brokenInto) || (safe && !safe.ways.some(({ kind }) => kind === 'password')))
+        ? { do: 'renew password' }
+        : asked,
     devices = useKnown(p?.devices),
     me = useKnown(p?.me),
     keys = useKnown(act.do === 'end key' || act.do === 'end all keys' ? p?.keys : undefined),

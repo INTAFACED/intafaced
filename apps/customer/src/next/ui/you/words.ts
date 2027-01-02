@@ -176,12 +176,21 @@ export function deedOf(
         lead: 'Verify your email to place new orders.',
         asks: true,
       });
-    case 'renew password':
-      return one('Change password', 'Send code', (v) => ({ do: 'renew password', next: v['password'] ?? '' }), {
-        lead: 'Confirm the change with the code we email you. Your old password won’t restore access.',
-        fields: [{ id: 'password', label: 'New password', kind: 'password new', hint: '12 characters or more' }],
-        leaves: 'sign in',
-      });
+    case 'renew password': {
+      const none = !!s && !s.ways.some(({ kind }) => kind === 'password');
+      return one(
+        none ? 'Choose a password' : 'Change password',
+        'Send code',
+        (v) => ({ do: 'renew password', next: v['password'] ?? '' }),
+        {
+          lead: none
+            ? 'Confirm it with the code we email you. It signs out every device.'
+            : 'Confirm the change with the code we email you. Your old password won’t restore access.',
+          fields: [{ id: 'password', label: 'New password', kind: 'password new', hint: '12 characters or more' }],
+          leaves: 'sign in',
+        },
+      );
+    }
     case 'add passkey':
       return one('Add a passkey', 'Make my passkey', (v) => ({ do: 'add passkey', label: v['label'] ?? '' }), {
         lead: 'Your fingerprint, face or device passcode. It never leaves the device and can’t be guessed or phished.',

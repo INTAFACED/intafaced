@@ -2805,6 +2805,8 @@ export default {
     'Esto necesita tu correo, que ahora no se puede leer. Inténtalo en un minuto.',
   'Password changed. Every device was signed out, including this one. Sign in with it, then unfreeze your account.':
     'Contraseña cambiada. Se cerró la sesión en todos los dispositivos, también en este. Inicia sesión con ella y descongela tu cuenta.',
+  'Password saved. Every device was signed out, including this one. Sign in with it.':
+    'Contraseña guardada. Se cerró la sesión en todos los dispositivos, también en este. Inicia sesión con ella.',
   'Your email address can’t be read right now. Try again in a minute.': 'Ahora no se puede leer tu correo. Inténtalo en un minuto.',
   'Your email address is already confirmed.': 'Tu correo ya está confirmado.',
   'Confirm your email': 'Confirma tu correo',

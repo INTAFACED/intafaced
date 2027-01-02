@@ -168,6 +168,30 @@ describe('a change to the account', () => {
     expect(sent).toHaveLength(1);
   });
 
+  // Catches: somebody who signs in by a mailed code and is asked for a password they never had, because the page hadn't read their ways in yet.
+  it('freezes with a mailed code where there is no password, also before the ways in are read', async () => {
+    const service = (known: Partial<Facts>, reachable = true) =>
+      orders(known, (path) => {
+        if (path === 'auth.loginCodeRequest') return { ok: true, data: { flowId: 'flow-1', method: 'email' } };
+        if (!reachable) return { ok: false, reason: 'offline' };
+        return {
+          ok: true,
+          data: path === 'factorStatus' ? { ...facts().factors, password: false } : path === 'signinMethods' ? facts().methods : {},
+        };
+      });
+    for (const known of [{}, { ...facts(), factors: { ...facts().factors, password: false } }] as Partial<Facts>[]) {
+      const { sent, do: run, prove } = service(known);
+      const ask = asked(await run({ do: 'freeze', why: 'my own reasons' }));
+      expect(ask).toMatchObject({ good: ['mailed code'], sentTo: 'so•••@example.com' });
+      // as long as the code itself counts
+      expect(ask.until - Date.now()).toBeGreaterThan(25 * 60_000);
+      expect(await prove(ask, { with: 'mailed code', code: '123456' })).toMatchObject({ result: 'done' });
+      expect(sent.at(-1)!.input).toEqual({ reason: 'personal', flowId: 'flow-1', code: '123456' });
+    }
+    // What can't be read never keeps somebody with a password from freezing.
+    expect(asked(await service({}, false).do({ do: 'freeze', why: 'my own reasons' })).good).toEqual(['password']);
+  });
+
   // Catches: an account closed or kept by whoever holds the open page, or with a proof that was given for the other of the two.
   it('closes the account and keeps it only with a proof for exactly that', async () => {
     const base = { expiresAt: '2026-12-24T12:00:00Z', scope: 's', purpose: 'p', amount: null, target: null },
