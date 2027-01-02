@@ -28,7 +28,7 @@ import {
 import { thereSays } from '../../../get-paid/there.ts';
 import { TestMoney } from '../test-money.tsx';
 import { asksSix, isLarge, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
-import { BackByHand, CameLoose } from '../loose.tsx';
+import { BackByHand, CameLoose, InAnotherCoin, useCameElse } from '../loose.tsx';
 import { PaysTo, Six } from '../pays-to.tsx';
 import { ReceiptFile } from '../receipt-file.tsx';
 import { Letter, ReceiptNo, afterSays, useOne, useAsked } from '../family.tsx';
@@ -346,7 +346,8 @@ export function Seller({ sales, code, to, asked }: SaleProps & { to(where: strin
     morning = useLive(sales.morning),
     { say, money, no } = useSpeech(),
     now = useNow(),
-    { busy, bad, run } = useOne();
+    { busy, bad, run } = useOne(),
+    elseCame = useCameElse('value' in status ? status.value.offer : undefined);
   // What was read last stays on the page when a read fails, and says that it is old. What may have changed since isn't said as if it were so now.
   if (!('value' in status)) return <Checking loading={status.is === 'loading'} />;
   const { offer, came, undone, refusedUntil } = status.value,
@@ -430,6 +431,7 @@ export function Seller({ sales, code, to, asked }: SaleProps & { to(where: strin
       ) : null}
       {unread && (line || gone) ? <Unread at={status.at} /> : null}
       <CameLoose of={status.value} take={sales.byHand} />
+      <InAnotherCoin all={elseCame} />
       {others.map((c) => (
         <div key={c.id}>
           {c.final ? (

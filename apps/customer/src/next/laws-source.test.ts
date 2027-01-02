@@ -15011,6 +15011,7 @@ ui/rooms/limits/parts.tsx
   ward=<Another → value
   ward=<Used → value
 ui/rooms/loose.tsx
+  .amount → amount | worth
   =says → done
   CameLoose() cash#0 → amount
   CameLoose() map#0 → from ×2
@@ -15818,6 +15819,7 @@ ui/rooms/till/sale.tsx
   =came → amount
   =cents → plain#0:amount
   =confirmation → amount
+  =elseCame → value
   =fits → left
   =gone → value
   =isAbove → shared ×2 | shared.left | amount
@@ -17350,7 +17352,7 @@ ui/rooms/group/page.tsx → 2 | 16
 ui/rooms/group/parts.tsx → 1 | 4
 ui/rooms/leaves-anywhere.tsx → 2 | 0
 ui/rooms/limits/parts.tsx → 3 | 4
-ui/rooms/loose.tsx → 0 | 1
+ui/rooms/loose.tsx → 0 | 2
 ui/rooms/passes/barcode.tsx → 0 | 1
 ui/rooms/passes/parts.tsx → 1 | 11
 ui/rooms/passes/till.tsx → 0 | 1
