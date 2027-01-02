@@ -1,7 +1,9 @@
 /**
- * What somebody types into Search in Spanish, in the English words that Search already answers. Only whole questions and the names of rooms. An order
- * ("compra 100 de btc") is never turned into another one here: what an order means is read in one place, and that place reads English.
+ * What somebody types into Search in Spanish, in the English words that Search already answers: whole questions, the names of rooms, and orders
+ * (`order.ts`). What an order means is read in one place, and that place reads English.
  */
+import { orderInEnglish } from './order.ts';
+
 const COIN = '([a-z][a-z0-9]{1,9})';
 /** What somebody asks the meaning of, as Search explains it. */
 const WORDS: Readonly<Record<string, string>> = {
@@ -110,12 +112,12 @@ const plain = (text: string): string =>
     .trim()
     .replace(/[.,;:]+$/, '');
 export function inEnglish(typed: string): string | null {
-  if (typed.length > 80) return null;
+  if (typed.length > 160) return null;
   const text = plain(typed);
   lines ??= LINES.map(([line, says]) => [new RegExp(`^(?:${line})$`), says]);
   for (const [line, says] of lines) {
     const [hit, ...by] = line.exec(text) ?? [];
     if (hit) return typeof says === 'string' ? says : says(...by);
   }
-  return null;
+  return orderInEnglish(text);
 }

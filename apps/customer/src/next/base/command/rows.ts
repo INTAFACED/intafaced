@@ -72,8 +72,8 @@ import {
   typedOf,
 } from './match.ts';
 import { examplesOf, isPersonalWord, type Mine, type Word } from './mine.ts';
-import { asksWhichDollars, badNumberIn, numbersIn, unclearDollars } from './numbers.ts';
-import { alsoCalled, heard } from './heard.ts';
+import { asksWhichDollars, badNumberIn, numbersIn, pricesMeant, unclearDollars } from './numbers.ts';
+import { alsoCalled, heard, inTheirWords } from './heard.ts';
 import { asksHow, asksToDo, inOurWords } from './our-words.ts';
 import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves, questionOf } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
@@ -319,6 +319,12 @@ export const val = <T>(k: Known<T> | undefined): T | null => (k && 'value' in k 
 const watched = lastPress();
 export const list = <T>(l: Live<readonly T[]> | undefined): readonly T[] => (l ? val(l.read()) : null) ?? NONE;
 export const marketsOf = (plug: Plug): Shelf => shelf(list(plug.markets));
+/** What was typed, in the words and the prices that are read from here on: "stop 45.000" beside Bitcoin at 47,000 is 45000. */
+export function meantBy(plug: Plug, typed: string, here: MarketId | null = null): string {
+  const { calls, said } = marketsOf(plug),
+    mark = (id: MarketId | undefined): string | null => (id === undefined ? null : (val(plug.quotes.read())?.[id]?.mark ?? null));
+  return pricesMeant(heard(typed), (word) => mark((calls.get(word) ?? said.get(word))?.[0]?.id), here === null ? null : mark(here));
+}
 /** From every room, so no room has to name it. */
 const AROUND: Place = {
   id: 'around',
@@ -892,7 +898,7 @@ function lineRow(s: Seen, typed: string, names: Shelf): Row | null {
   const stop = said.problems.find((p) => p.weight === 'stops')?.words ?? null;
   // "sign out", "get me my file": the first word means nothing in a trade, and no market and no number is named.
   if (stop && from === 'typed' && !m && !word && said.parts[0]?.means === null && !/\d/.test(line)) return null;
-  const w = d ? describe(d, names.by, (x) => label(x, names.by)) : { title: text.trim(), note: '' };
+  const w = d ? describe(d, names.by, (x) => label(x, names.by)) : { title: inTheirWords(text.trim()), note: '' };
   // Only the reader knows which percentage sized the trade. A second one can be the stop or the target.
   const basis =
     d?.do === 'open' && m?.kind === 'perp' && !stop
@@ -1166,7 +1172,7 @@ function namedFirst(s: Seen, place: Place, title: string, rest: readonly Group[]
   ];
 }
 export function find(s: Seen, typed: string): readonly Group[] {
-  const words = heard(typed);
+  const words = meantBy(s.plug, typed, s.host.here());
   const found = findAll(s, words),
     id = manualTitled(words),
     page = id === null ? undefined : s.places().find((p) => p.id === id);
@@ -1411,7 +1417,7 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     if (next.trim().toLowerCase() !== typed)
       hits.push({
         part: 'more',
-        row: row(s, `more:${next}`, next.trim(), typedNow?.id === 'limit' ? (typedRow(s, names, next)?.note ?? '') : '', {
+        row: row(s, `more:${next}`, inTheirWords(next.trim()), typedNow?.id === 'limit' ? (typedRow(s, names, next)?.note ?? '') : '', {
           is: 'more',
           line: next,
         }),
@@ -1442,7 +1448,7 @@ function searchAll(s: Seen, words: string): readonly Group[] {
       if (next.trim().toLowerCase() !== typed)
         hits.push({
           part: 'more',
-          row: row(s, `more:${next}`, next.trim(), named(next, names), { is: 'more', line: next }),
+          row: row(s, `more:${next}`, inTheirWords(next.trim()), named(next, names), { is: 'more', line: next }),
           tier: -2,
           weight: 0,
         });
@@ -2123,7 +2129,7 @@ export function byId(s: Seen, names: Shelf, id: string): Row | null {
 }
 /** The same row as it is now, for a text that didn't change. Null: it is gone. */
 export function again(s: Seen, r: Row, typed: string): Row | null {
-  const raw = inOurWords(heard(typed)),
+  const raw = inOurWords(meantBy(s.plug, typed, s.host.here())),
     text = reads(s, raw);
   if (r.id === 'question') return accountQuestion(s, marketsOf(s.plug), raw);
   if (r.id === 'line') {

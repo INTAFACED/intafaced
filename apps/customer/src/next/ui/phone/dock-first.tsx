@@ -1,7 +1,7 @@
 /** What the dock shows before its search has understood anything: what one could say, and the frame of an answer. It comes with the first files. */
 import { someRead } from '../../base/known.ts';
 import { useMemo, type JSX, type ReactNode } from 'react';
-import { asOffered } from '../../base/command/heard.ts';
+import { asOffered, inTheirWords } from '../../base/command/heard.ts';
 import { withSuggested } from '../../base/command/suggested.ts';
 import { idea } from '../first/entry.ts';
 import type { Plug } from '../../plug.ts';
@@ -47,7 +47,7 @@ export function Ideas({ plug, say, go }: { plug: Plug; say(t: string): void; go(
         <button key={t} type="button" className="fr idea" onPointerDown={(e) => e.preventDefault()} onClick={() => say(asOffered(t))}>
           <Sign of="go" />
           <span className="fn">
-            <b>{t}</b>
+            <b>{inTheirWords(t)}</b>
             <small>{w}</small>
           </span>
         </button>
