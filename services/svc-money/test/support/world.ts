@@ -38,6 +38,7 @@ import { encodeFunctionData, erc20Abi, type Address } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { readSettings } from '../../src/env.js';
 import { build, type Running } from '../../src/server.js';
+import { PretendCards } from './cards.js';
 import { PretendSavings } from './savings.js';
 
 const HERE = fileURLToPath(new URL('../..', import.meta.url));
@@ -97,6 +98,7 @@ export class Service implements MoneyWorld {
     readonly network: World,
     readonly usdc: Usdc,
     readonly savings: PretendSavings,
+    readonly cards: PretendCards,
     readonly provider: Provider,
     readonly database: string,
     private readonly server: LocalPostgres,
@@ -109,6 +111,7 @@ export class Service implements MoneyWorld {
     const network = new World({ chainId: 84532, speed: 'brisk', seed: shaky ?? 1, start: Math.floor(Date.now() / 1000) - behind });
     const usdc = new Usdc(network, USD);
     const savings = new PretendSavings(network, usdc);
+    const cards = new PretendCards(network, usdc);
     await network.blocks(40);
     const provider = new Provider(network, mix ?? (shaky === undefined ? CALM : { ...anyMix(shaky), seed: shaky }));
     // It has to be there at the start. What goes wrong goes wrong later.
@@ -139,7 +142,7 @@ export class Service implements MoneyWorld {
       ...front.settings,
       ...env,
     };
-    const service = new Service(network, usdc, savings, provider, database, server, own, front, whoFroze);
+    const service = new Service(network, usdc, savings, cards, provider, database, server, own, front, whoFroze);
     service.running = await service.serve(port);
     for (let left = copies - 1; left > 0; left--) {
       const its = await freePort();
