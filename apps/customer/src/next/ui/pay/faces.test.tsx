@@ -711,12 +711,12 @@ test.each([
   expect(await sees(r({}))).toEqual([]);
   const both = await sees(r({ otherWallet: { was: '9f3a', is: '77b1' }, sentAlready }));
   expect(both).toEqual([
-    'Different wallet: …77b1. You last paid @test_ana at …9f3a. Check with them by phone or in person first.',
+    'Different wallet: …\u206077b1. You last paid @test_ana at …\u20609f3a. Check with them by phone or in person first.',
     'You already sent them $20.00 on 2 Jan, 14:03.',
   ]);
   const [here] = await sees(r({ otherWallet: { was: '9f3a', is: '77b1', here: true } }));
   expect(here).toBe(
-    'Different wallet: …77b1. From this device you last paid @test_ana at …9f3a. Check with them by phone or in person first.',
+    'Different wallet: …\u206077b1. From this device you last paid @test_ana at …\u20609f3a. Check with them by phone or in person first.',
   );
   const [{ said: spanish }, { said: indonesian }] = await Promise.all([
     import('../../speech/app/spanish/said.ts'),
@@ -725,13 +725,13 @@ test.each([
   for (const [say, wallet, sent, device] of [
     [
       spanish,
-      'Otra billetera: …77b1. La última vez le pagaste a @test_ana en …9f3a.',
+      'Otra billetera: …\u206077b1. La última vez le pagaste a @test_ana en …\u20609f3a.',
       'Ya le enviaste $20.00 el 2 ene, 14:03.',
       'dispositivo',
     ],
     [
       indonesian,
-      'Dompetnya berbeda: …77b1. Terakhir kali Anda membayar @test_ana ke …9f3a.',
+      'Dompetnya berbeda: …\u206077b1. Terakhir kali Anda membayar @test_ana ke …\u20609f3a.',
       'Anda sudah mengirim $20.00 kepadanya pada 2 Jan, 14:03.',
       'perangkat',
     ],

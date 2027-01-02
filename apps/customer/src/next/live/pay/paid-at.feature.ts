@@ -1,16 +1,16 @@
 import type { Feature } from '../../feature';
 
 export default {
-  name: 'Known about a friend before paying',
-  called: ['different wallet', 'another wallet', 'already sent', 'paid twice', 'friend’s address', 'last paid at'],
-  for: 'The review of a payment to a friend says when the wallet changed, and when they already got what they ask for.',
+  name: 'Changed recipient address',
+  called: ['different wallet', 'changed recipient', 'not the address of last time'],
+  for: 'The review says when a recipient’s address changed since last time, and when a request has had its dollars already.',
   never: [
     'What this device saw arrive is never taken back by a later answer of the service.',
-    'The wallet that is compared is the one that is signed.',
-    'A request is never marked as paid by a transfer.',
-    'A first payment says nothing.',
+    'What is compared is the address that is signed.',
+    'No transfer settles a request by itself.',
+    'The very first one says nothing.',
   ],
-  note: 'After a sign-out or elsewhere the wallet’s own transfers say it, if they can be read.',
+  note: 'After a sign-out or elsewhere the network’s list says it, if it can be read.',
   reads: ['account'],
   changes: [],
   does: ['pay:pay', 'pay:repeat', 'pay:answer'],

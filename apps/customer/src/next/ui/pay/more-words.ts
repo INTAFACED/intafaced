@@ -102,6 +102,8 @@ export function runsSay(x: PayItem, id: string, speech: Speech = ENGLISH): strin
 export function tellsOf(r: PayReviewed, speech: Speech = ENGLISH): readonly string[] {
   const { say, money, date } = speech,
     { otherWallet: other, sentAlready: sent } = r,
+    // The dots stay with the end they stand for, where a line breaks.
+    end = (of: string): string => `\u2060${of}`,
     name = withOf({ who: r.to, ...(r.once ? { once: r.once } : {}) }, speech);
   return [
     ...(other
@@ -111,14 +113,14 @@ export function tellsOf(r: PayReviewed, speech: Speech = ENGLISH): readonly stri
                 'Different wallet: …{is}. From this device you last paid {name} at …{was}. Check with them by phone or in person first.',
                 {
                   name,
-                  is: other.is,
-                  was: other.was,
+                  is: end(other.is),
+                  was: end(other.was),
                 },
               )
             : say('Different wallet: …{is}. You last paid {name} at …{was}. Check with them by phone or in person first.', {
                 name,
-                is: other.is,
-                was: other.was,
+                is: end(other.is),
+                was: end(other.was),
               }),
         ]
       : []),
