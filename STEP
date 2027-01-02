@@ -1,3 +1,2 @@
-const s = globalThis.s; const p = s.page;
-const txt = async (n=900) => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop().slice(0,n);
-await p.getByRole('button', { name: 'Close the day' }).click(); await p.waitForTimeout(6000); await s.draws(20); await s.snap('l-closed'); return await txt(1500);
+const txt = async (n=1500) => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop().slice(0,n);
+await t.ask('shop passes'); await t.draws(15); await page.keyboard.press('Enter'); await page.waitForTimeout(5000); await t.draws(30); await t.snap('l-passes'); return JSON.stringify({a: await txt(), press: (await kit.pressable(page)).toString().slice(300,1800)});
