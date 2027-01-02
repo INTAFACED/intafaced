@@ -1,6 +1,11 @@
-await hold(page, page.getByRole('button',{name:/Hold to pay \$50/})); await kit.wait(15000);
-await t.snap('s24-owner-yes');
-print('OWNER', (await page.locator('body').innerText()).slice(200,1200));
-await f.snap('s25-friend-yes');
-print('FRIEND', (await f.page.locator('body').innerText()).slice(-400));
-print('SHOP', (await s.page.locator('body').innerText()).slice(-300));
+await page.getByRole('button',{name:/Kitchen/}).click(); await kit.wait(2000);
+await t.snap('s26-card-open');
+print('CARD', (await page.locator('body').innerText()).slice(450,1300));
+await hold(s.page, s.page.getByRole('button',{name:/Hold to refund \$50/})); await kit.wait(15000);
+print('SHOP', (await s.page.locator('body').innerText()).slice(-350));
+await t.go('/money'); await kit.wait(2000);
+const m = await page.locator('body').innerText();
+print('OWNER', m.match(/Everything you have\n[^\n]*/)?.[0], m.match(/Dollars\n\$9[^\n]*/)?.[0]);
+await f.go('/money'); await kit.wait(2000);
+const fm = await f.page.locator('body').innerText();
+print('FRIEND', fm.match(/Everything you have\n[^\n]*/)?.[0]);
