@@ -1,11 +1,2 @@
-const { createRequire } = await import('node:module'); const path = await import('node:path'); const fs = await import('node:fs');
-const { STACK_PORTS } = await import('file://' + path.resolve('tooling/scripts/local-test-facts.mjs'));
-const { pgAdmin } = JSON.parse(fs.readFileSync(path.join(kit.here.state, 'secrets.json'), 'utf8'));
-const postgres = createRequire(path.resolve('packages/db/package.json'))('postgres');
-const sql = (postgres.default ?? postgres)({ host: '127.0.0.1', port: STACK_PORTS.postgres, database: 'intafaced_local_test', username: 'local_test_admin', password: pgAdmin, max: 1 });
-print(JSON.stringify(await sql`SELECT ref,minor::text,cents::text,made_ms::text,asked_day,gave_ms::text,back_ms::text,sure_ms::text,refused_ms::text,retry_ms::text,came FROM bank.shop_refunds`));
-print(JSON.stringify(await sql`SELECT * FROM bank.dollars_back`), Date.now());
-print(JSON.stringify(await sql`SELECT id,reason,units::text,seen,outcome,came_tx,problem FROM personal_pay.spend_refunds`));
-const partner = await kit.straight(); print(JSON.stringify((await partner.orders()).filter((o) => o.rupiah === '60003')));
-print(fs.readdirSync(path.join(kit.here.state, 'logs')).join(' '));
-for (const f of ['partner-from-guest.log', 'svc-bank.log', 'svc-personal-pay.log']) try { print('==', f, fs.readFileSync(path.join(kit.here.state, 'logs', f), 'utf8').split('\n').filter((l) => /refund|error|warn|panic/i.test(l)).slice(-6).join('\n').slice(0, 1800)); } catch (e) { print(f, String(e)); }
+const path = await import('node:path'); const fs = await import('node:fs');
+for (const f of ['bank.log', 'edge.log']) print('==', f, fs.readFileSync(path.join(kit.here.state, 'logs', f), 'utf8').split('\n').slice(-400).filter((l) => /refund|tillRefund|error|panic| 5\d\d/i.test(l)).slice(-8).join('\n').slice(0, 2500));
