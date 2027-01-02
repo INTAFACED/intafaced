@@ -1,0 +1,23 @@
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.goto('https://app.local-test.invalid/pay'); await page.waitForTimeout(3000);
+const box = () => page.evaluate(() => {
+  const r = (q) => { const e = document.querySelector(q); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom), e.scrollHeight - e.clientHeight]; };
+  return JSON.stringify({ pane: r('.py-shop-pane'), button: r('.py-shop'), options: r('.py-side > :last-child'), column: r('.py-side'), rows: [...document.querySelectorAll('.py-ways > *')].map((e) => e.innerText.replace(/\n+/g, ' | ')) });
+});
+print('before', await box());
+await t.snap('1-before');
+await page.getByRole('button', { name: /^Pay an invoice/ }).first().click();
+await page.getByRole('textbox', { name: 'Original invoice' }).fill('Pay to: Test Cottage\nSort code: 00-00-00\nAccount number: 00000001\nTotal: £24.00\nReference: OLD-1');
+await page.getByRole('button', { name: 'Check account with bank' }).click();
+await page.getByText('Check the transfer').waitFor({ timeout: 15000 });
+const wallet = page.getByRole('radio', { name: /^Your wallet/ });
+if (await wallet.count()) await wallet.click();
+const hold = page.getByRole('button', { name: /^Hold to/ }).last();
+await hold.waitFor({ timeout: 10000 });
+await t.snap('2-review');
+await hold.click({ delay: 1500 });
+await page.getByText(/Set aside for them/).first().waitFor({ timeout: 30000 }).catch(async () => print('no waiting line', (await page.locator('main').innerText()).slice(0, 900)));
+const row = page.locator('.py-ways').getByText(/OLD-1/);
+await row.waitFor({ timeout: 10000 }).catch(() => print('no row'));
+print('waiting', await box());
+await t.snap('3-waiting');
