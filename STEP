@@ -1,6 +1,4 @@
 globalThis.say = print;
-globalThis.away = async () => { await p.getByRole('tab',{name:'Money',exact:true}).first().click(); await kit.wait(2000); say('now at', p.url()); };
-globalThis.rep = async () => { await p.locator('.bo-back input').first().fill('50'); await kit.wait(1000); out.length = 0; await p.getByRole('button',{name:/^Repay \$/}).click(); await kit.wait(4500); say('ASK', ((await mm.asks())||'none').slice(150,175)); };
-await owed('start'); await borrow(); await away(); await yesAll('LATE',20); await kit.wait(6000); say('calls', sent()); await owed('borrow, left, late yes');
-await borrow(); await yesAll('yes',20); await kit.wait(5000); await owed('borrow, yes');
-await rep(); await away(); await yesAll('LATE',20); await kit.wait(6000); say('calls', sent()); await owed('repay, left, late yes');
+await rep(); await yesAll('yes',20); await kit.wait(5000); await owed('repay, yes');
+// the same room, another way out: the phone-like "back" of the browser
+await borrow(); await p.goBack(); await kit.wait(2000); say('now at', p.url()); await yesAll('LATE',20); await kit.wait(6000); await owed('borrow, browser back, late yes');
