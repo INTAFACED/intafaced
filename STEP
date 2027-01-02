@@ -1,2 +1,6 @@
-print?.('p');
-return 'returned: ' + page.url();
+print(Object.keys(kit).join(' '));
+print(Object.keys(t).join(' '));
+await t.go('/money');
+print((await page.locator('body').innerText()).slice(0,3000));
+print(await page.evaluate(()=>[...document.querySelectorAll('input')].map(i=>(i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder)).join(' | ')));
+print(kit.pressable ? await kit.pressable(page) : '');
