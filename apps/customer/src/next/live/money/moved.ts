@@ -1007,7 +1007,7 @@ export function movedOf(all: Lists): Moved[] {
       what: 'transfer',
       // the bank calls it sent once it has the transaction it went in
       state: line || (one.status === 'sent' && one.deliveryTx) ? 'done' : 'on its way',
-      words: `${one.assetId} moved to ${whose ?? NAMED.wallet}`,
+      words: whose ? `${one.assetId} moved to ${whose}` : `${one.assetId} moved to your wallet`,
       more: 'From Spending',
       asset: one.assetId,
       amount: str(sub(amount, paid)),
