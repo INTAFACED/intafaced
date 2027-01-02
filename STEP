@@ -1,7 +1,16 @@
-const say = async (n, f) => { try { print(n, JSON.stringify(await f())?.slice(0, 300)); } catch (e) { print(n, 'FAILED', String(e).slice(0, 300)); } };
-await say('btc', () => t.long('BTC', 600, { stop: 45500 }));
-await say('eth', () => t.long('ETH', 500, { stop: false }));
-await say('sol', () => t.short('SOL', 400, { stop: false }));
-await say('dot', () => t.long('DOT', 200, { limit: 0.47, stop: false }));
-print(JSON.stringify(kit.bookLine(await kit.venueBook(user))));
-await t.snap('after-setup');
+
+const SIZE="laptop", LIST=["what is this", "where is my money", "apple stock", "add money", "sell everything", "talk to support", "bitcoin kaufen", "ich will 100 euro in bitcoin stecken", "passwort ändern", "comprar bitcoin", "vender todo", "cuanto cuesta", "amazon long 500 dollars", "cancel the waiting DOT order", "funding", "limit buy sol 55 for 300", "pnl today", "4h chart eth", "where do i get liquidated", "close the losing one", "hide the order book", "btc long 500 stop 2%", "dreh meinen btc trade um", "schließ alles", "verkauf mein solana", "zehn prozent vom konto in sol long", "corto en tesla 200 dolares", "como va mi operacion de eth", "send anna 20", "what did i spend on food", "iban", "wem hab ich zuletzt geld geschickt", "bloquear tarjeta"];
+const at = SIZE==='phone' ? await home('phone') : t; const pg = at.page ?? page;
+for (const w of LIST) {
+  try {
+    await at.ask(w);
+    const r = await pg.evaluate(() => {
+      const vis = e => e.offsetParent !== null || e.getClientRects().length;
+      const box = [...document.querySelectorAll('.found, .inkbody')].filter(vis).pop();
+      if (!box) return { none: true };
+      const rows = [...box.querySelectorAll('[role=option], button, .k-row')].filter(vis).filter((e,i,a)=>!a.some(o=>o!==e&&o.contains(e)));
+      return { text: box.innerText.replace(/\s+/g,' ').slice(0,420), rows: rows.slice(0,6).map(e => (e.getAttribute('aria-selected')==='true'?'>':'')+(e.getAttribute('aria-disabled')==='true'||e.disabled?'x ':'')+e.innerText.replace(/\s+/g,' ').slice(0,130)) };
+    });
+    print('@@'+JSON.stringify({ size: SIZE, w, ...r }));
+  } catch (e) { print('@@'+JSON.stringify({ size: SIZE, w, error: String(e).slice(0,200) })); }
+}
