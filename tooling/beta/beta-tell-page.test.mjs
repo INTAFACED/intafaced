@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import { createRequire } from 'node:module';
 import test from 'node:test';
+
+import { chromium } from '@playwright/test';
 
 const { Window } = createRequire(new URL('../../apps/customer/package.json', import.meta.url))('happy-dom');
 const PAGE = fs.readFileSync(new URL('./beta-tell-page.js', import.meta.url), 'utf8');
@@ -60,6 +63,7 @@ async function page(t, letters = [], { jotted, deaf = false } = {}) {
       return { getVideoTracks: () => [track] };
     };
   Object.assign(window, {
+    requestAnimationFrame: (f) => (f(now), 1),
     MediaRecorder,
     MediaStream: class {
       constructor(given) {
@@ -502,4 +506,125 @@ test('a computer that slept ends the recording, and the next one goes into the s
       ['video-2', 3],
     ],
   );
+});
+
+/** What a recording shows, frame by frame in a real browser: how many dots of the key's colour and of the rest. And how long its sound is. */
+const watched = (bytes) =>
+  (async () => {
+    const data = Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0)),
+      video = document.createElement('video'),
+      canvas = document.createElement('canvas'),
+      pen = canvas.getContext('2d', { willReadFrequently: true }),
+      frames = [];
+    const sound = await new AudioContext().decodeAudioData(data.slice().buffer);
+    video.muted = true;
+    video.src = URL.createObjectURL(new Blob([data], { type: 'video/webm' }));
+    const see = () => {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      pen.drawImage(video, 0, 0);
+      const { data: dots } = pen.getImageData(0, 0, canvas.width, canvas.height);
+      let key = 0,
+        rest = 0;
+      for (let i = 0; i < dots.length; i += 4) {
+        if (dots[i] > 150 && dots[i + 1] < 110 && dots[i + 2] > 150) key++;
+        if (dots[i] < 110 && dots[i + 1] > 150 && dots[i + 2] < 110) rest++;
+      }
+      frames.push({ key, rest });
+      video.requestVideoFrameCallback(see);
+    };
+    video.requestVideoFrameCallback(see);
+    await new Promise((done, no) => {
+      video.onended = done;
+      video.onerror = () => no(new Error('the recording can’t be played'));
+      void video.play();
+    });
+    return { frames, sound: sound.duration };
+  })();
+
+// Catches: a frame from the first to the last, or another tab, without the words in that place, and words that stay there afterwards.
+test('a key or code on screen says that it is hidden while a recording runs, and the rest and the voice arrive', async (t) => {
+  let all;
+  const pieces = [],
+    arrived = new Promise((done) => (all = done)),
+    server = http.createServer(async (req, res) => {
+      const url = new URL(req.url, 'http://here');
+      if (url.pathname === '/tell.js') return res.setHeader('content-type', 'text/javascript').end(PAGE);
+      if (!url.pathname.startsWith('/__beta/tell')) {
+        res.setHeader('content-type', 'text/html; charset=utf-8');
+        return res.end(`<!doctype html><title>app</title><style>body{margin:0;background:#000;font:700 60px monospace}
+code,li,#typed{color:#f0f}svg{width:200px;height:200px;fill:#f0f}#typed{background:#000;border:0;font:inherit}
+#rest{width:200px;height:100px;background:#0f0;animation:go 1s linear infinite alternate}@keyframes go{to{translate:300px}}</style>
+<button data-tell>Feedback</button><div id="rest"></div><main></main><script src="/tell.js" defer></script>`);
+      }
+      const body = [];
+      for await (const some of req) body.push(some);
+      if (url.pathname.endsWith('/part') && url.searchParams.get('name').startsWith('video-'))
+        pieces[Number(url.searchParams.get('n'))] = Buffer.concat(body);
+      // It says that they ended it once every piece is there.
+      if (url.pathname.endsWith('/left')) all();
+      res.setHeader('content-type', 'application/json').end(JSON.stringify({ me: 'ann', letters: [] }));
+    });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => (server.closeAllConnections(), server.close()));
+  const browser = await chromium.launch({
+    channel: 'chrome',
+    args: ['--auto-accept-this-tab-capture', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
+  });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport: { width: 1000, height: 800 } }),
+    at = `http://127.0.0.1:${server.address().port}/`,
+    other = await context.newPage(),
+    page_ = await context.newPage();
+  const show = (on) => {
+    document.querySelector('main').innerHTML = on
+      ? '<code>ABANDON ABILITY</code><ol class="y-codes"><li>1111-2222</li></ol><div class="y-setup"><svg viewBox="0 0 1 1"><path d="M0 0h1v1H0z"/></svg></div><input id="typed" autocomplete="one-time-code" value="••">'
+      : '';
+  };
+  const looks = (page) =>
+    page.evaluate(() => {
+      const code = document.querySelector('code');
+      return [getComputedStyle(code).visibility, getComputedStyle(code, '::before').content];
+    });
+  for (const page of [other, page_]) {
+    await page.goto(at);
+    await page.evaluate(show, true);
+  }
+  await page_.locator('[data-tell]').click();
+  await page_.locator('[data-do=film]').click();
+  await page_.locator('.film').waitFor();
+  const covered = ['hidden', '"Hidden while recording"'];
+  assert.deepEqual(await looks(page_), covered);
+  assert.deepEqual(await looks(other), covered, 'a tab that was open before');
+  const late = await context.newPage();
+  await late.goto(at);
+  await late.evaluate(show, true);
+  assert.deepEqual(await looks(late), covered, 'a tab that is opened meanwhile');
+  await page_.bringToFront();
+  // It goes, comes back, and is there at the end, each for about a second of the recording.
+  const second = (n) => page_.locator('.film .long').getByText(`0:0${n}`).waitFor();
+  for (const [n, on] of [false, true].entries()) {
+    await second(n + 1);
+    await page_.evaluate(show, on);
+  }
+  await second(3);
+  await page_.locator('[data-do=cut]').click();
+  await page_.locator('.clip').waitFor();
+  for (const page of [page_, other, late])
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('code')).visibility === 'visible');
+  await arrived;
+
+  const { frames, sound } = await page_.evaluate(watched, Buffer.concat(pieces).toString('base64'));
+  assert.ok(frames.length > 10, `${frames.length} frames`);
+  // The field of digits keeps its own dots, which say nothing. Everything else of that colour is a key.
+  assert.deepEqual(
+    frames.filter(({ key }) => key > 3_000),
+    [],
+  );
+  assert.ok(
+    // The bubble is still on the first one and covers most of it.
+    frames.slice(1).every(({ rest }) => rest > 10_000),
+    JSON.stringify(frames),
+  );
+  assert.ok(sound > 2, `${sound} seconds of sound`);
 });

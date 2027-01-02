@@ -202,7 +202,8 @@ export default {
   '{gets} USDC frozen in {from}': '{gets} USDC bloqueados en {from}',
   '{gets} USDC available in {from}': '{gets} USDC disponibles en {from}',
   '{exact} arrives in {to}': '{exact} llegan a {to}',
-  For: 'Para',
+  // Beside "To", which is "Para": what a bank transfer calls it.
+  For: 'Concepto',
   '{many} {asset} frozen in {from}': '{many} {asset} bloqueados en {from}',
   '{many} {asset} available in {from}': '{many} {asset} disponibles en {from}',
   '{exact} arrives': '{exact} llegan',
