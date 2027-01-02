@@ -1,8 +1,19 @@
-await me.page.mouse.click(pos.x + pos.width / 2, pos.y + pos.height / 2);
-await me.page.waitForTimeout(1500);
-const open = (await me.page.getByRole('button').allInnerTexts()).filter((x) => /confirm|allow|done|back/i.test(x));
-const l = await me.page.evaluate(() => { const x = log.slice(); log.length = 0; return [document.activeElement?.innerText?.slice(0,20), x]; });
-await me.page.keyboard.press('Escape');
-await me.page.waitForTimeout(600);
-await me.page.evaluate(() => { log.length = 0; });
-return JSON.stringify([open, l]);
+await me.page.waitForTimeout(3000);
+await me.page.evaluate(() => {
+  const find = () => [...document.querySelectorAll('button')].filter((b) => /^Review/.test(b.innerText)).at(-1);
+  globalThis.swaps = []; let was = find();
+  new MutationObserver(() => { const b = find(); if (b !== was) { swaps.push([Math.round(performance.now()), was?.innerText ?? null, b?.innerText ?? null]); was = b; } }).observe(document.body, { subtree: true, childList: true });
+});
+await me.page.waitForTimeout(40000);
+const quiet = await me.page.evaluate(() => swaps.splice(0));
+let ok = 0; const bad = [];
+for (let i = 0; i < 25; i++) {
+  await me.page.evaluate(() => { log.length = 0; });
+  await me.page.mouse.click(pos.x + pos.width / 2, pos.y + pos.height / 2, { delay: 100 });
+  await me.page.waitForTimeout(900);
+  const open = (await me.page.getByRole('button').allInnerTexts()).some((x) => /^confirm/i.test(x));
+  if (open) ok++; else bad.push([i, await me.page.evaluate(() => [log, swaps])]);
+  await me.page.keyboard.press('Escape');
+  await me.page.waitForTimeout(700);
+}
+return JSON.stringify({ quiet, ok, bad });
