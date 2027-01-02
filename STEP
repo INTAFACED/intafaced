@@ -1,4 +1,3 @@
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^Everything you can do/}).click(); await page.waitForTimeout(1000); await page.getByRole('button',{name:/^What can leave/}).first().click(); await page.waitForTimeout(4000); await t.snap('limits-4');
-const b=await page.locator('body').innerText(); const i=b.indexOf('can still go');
-return b.slice(i-40,i+250)+'\n'+new Date().toISOString();
+await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(4000);
+await page.getByText('Paid Warung Test').first().click(); await page.waitForTimeout(3000); await t.snap('shop-receipt-open');
+return 'ok';
