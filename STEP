@@ -1,10 +1,4 @@
 const out={};
-await page.setViewportSize({width:390,height:844});
-await page.goto(new URL('/uc/account', page.url()).href); await t.draws(15); await new Promise(r=>setTimeout(r,3000));
-await page.getByRole('button',{name:/^Freeze everything/}).click({timeout:10000}); await t.draws(10);
-await globalThis.hold(page,/Hold to freeze/); await new Promise(r=>setTimeout(r,6000)); await t.draws(10);
-out.url=new URL(page.url()).pathname;
-await page.getByRole('button',{name:'Sign in',exact:true}).last().click({timeout:10000}).catch(e=>out.e=e.message.slice(0,200)); await t.draws(12);
-await page.getByRole('textbox',{name:'Email, phone or handle'}).fill('trader_521f10f02fbb'); await page.getByRole('button',{name:'Passkey'}).click(); await t.draws(15); await new Promise(r=>setTimeout(r,5000)); await t.draws(8);
-let s=await page.locator('body').innerText(); out.s=s.slice(0,200);
+await t.snap('p-freeze-sheet');
+const b=page.getByRole('button',{name:/Hold to freeze/}).first(); out.n=await page.getByRole('button',{name:/Hold to freeze/}).count(); out.bb=await b.boundingBox(); out.vp=page.viewportSize();
 return out;
