@@ -1,12 +1,4 @@
-// Every read of Get paid waits until 20 seconds after the press: the wallet has sent, and the screen has not heard from the service.
-let until = 0, held = 0; const posts = [];
-const note = (r) => { if (/\/backs\/[^/]+\/send/.test(r.url()) && !until) until = Date.now() + 22000; if (r.request().method() === 'POST' && /get-paid/.test(r.url())) posts.push(Date.now() + ' ' + r.status() + ' ' + new URL(r.url()).pathname.replace(/[0-9a-f-]{30,}/g,'…')); };
-page.on('response', note);
-await page.getByRole('button',{name:'Refund', exact:true}).click(); await page.waitForTimeout(1000);
-await page.getByRole('textbox',{name:'Refund amount'}).fill('2.50'); await page.waitForTimeout(1500);
-await page.route('**/*', async (route) => { const r = route.request(); if (r.method()==='GET' && /\/api\/get-paid\/v1\/|\/api\/v1\/together/.test(r.url()) && Date.now() < until) { held++; await new Promise(ok => setTimeout(ok, Math.max(0, until - Date.now()))); } return route.fallback(); });
-await hold(page, /^Hold to refund/);
-const t0 = Date.now(), seen = [];
-for (let i=0;i<24;i++){ const s = await page.locator('body').innerText(); seen.push(Math.round((Date.now()-t0)/1000)+'s: '+s.split('\n').filter(l=>/refund|sent|send|way|going back|keep it|leav|kept/i.test(l)).join(' / ')); if(i===4) await t.snap('37-refund-unseen'); await page.waitForTimeout(1000); }
-print(seen.join('\n')); print('held', held, posts.map(p=>p.slice(14)));
-await t.snap('38-refund-seen'); page.off('response', note); await page.unroute('**/*');
+await page.getByRole('button',{name:'← Get paid'}).click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Take a payment/}).click(); await page.waitForTimeout(4000); await t.snap('40-till');
+print((await page.locator('body').innerText()).slice(-700));
+print((await kit.pressable(page)).slice(-900));
