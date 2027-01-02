@@ -1,7 +1,10 @@
 const s = Date.now();
-await me.page.getByRole('button', { name: 'Create an account' }).click({ timeout: 8000 });
-await me.page.waitForTimeout(1000);
+await me.page.getByLabel('Nationality').selectOption({ label: 'Brazil' }, { timeout: 5000 });
+await me.page.getByLabel('Country of residence').selectOption({ label: 'Brazil' }, { timeout: 5000 });
+await me.page.mouse.click(276, 605);
+await me.page.mouse.click(150, 661);
+await me.page.keyboard.type(me.who.password);
 
 await me.page.waitForTimeout(700);
-await me.snap('11');
+await me.snap('12');
 return Date.now() - s;
