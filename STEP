@@ -1,1 +1,9 @@
-return page.url();
+await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{});
+await t.ask('borrow'); await page.waitForTimeout(1500);
+print((await page.locator('body').innerText()).slice(0,900));
+await t.snap('ask-borrow');
+await page.getByRole('option').first().click().catch(async()=>{ await page.keyboard.press('Enter'); });
+await page.waitForTimeout(4000);
+print(page.url());
+print((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('borrow-empty');
