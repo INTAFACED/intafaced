@@ -11,7 +11,8 @@ jobs:
     steps:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
-      - run: npm install -g pnpm@10 && curl -L https://foundry.paradigm.xyz | bash && ~/.foundry/bin/foundryup && echo "$HOME/.foundry/bin" >> "$GITHUB_PATH"
+      - env: { FOUNDRY_DIR: /home/runner/.foundry }
+        run: npm install -g pnpm@10 && curl -L https://foundry.paradigm.xyz | bash && ls -R /home/runner/.foundry && /home/runner/.foundry/bin/foundryup && echo /home/runner/.foundry/bin >> "$GITHUB_PATH"
       - run: git clone --depth 1 https://github.com/INTAFACED/intafaced
       - working-directory: intafaced
         run: pnpm install
