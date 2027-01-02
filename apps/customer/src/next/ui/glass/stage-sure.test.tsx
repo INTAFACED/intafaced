@@ -324,6 +324,7 @@ test.each([
       <Review draft={draft} />
     </LinesAt.Provider>,
     {
+      fills: cell([partial<Trade>({})]) as never,
       who: cell({ as: 'person', name: null, blocked: null }),
       markets: cell([partial<Market>({ id: market, base: 'ETH', kind: 'perp', priceStep: () => '0.1' })]),
       book: () => cell(null) as never,
