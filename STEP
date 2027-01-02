@@ -1,9 +1,2 @@
-// What the browser says when the app was changing pages itself, once; then the step goes on.
-const ph = await kit.another('phone');
-await ph.page.goto(kit.PUBLIC + '/home'); await ph.settle();
-const real = ph.page.goto.bind(ph.page);
-let tries = 0;
-ph.page.goto = (...to) => (tries++ === 0 ? Promise.reject(new Error('page.goto: net::ERR_ABORTED at ' + to[0])) : real(...to));
-print('close: ' + (await ph.close('SOL').catch((e) => String(e.message).slice(0, 120))) + ' | tries ' + tries);
-ph.page.goto = real;
-for (const coin of ['ETH', 'SOL']) print('long ' + coin + ': ' + (await ph.long(coin, 300).catch((e) => 'FAILED ' + String(e.message).slice(0, 120))));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["long shown as short","a trade that is not listed, on the phone","a stop that is gone after the fill"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAqrslgKFEHSMKVL4mNR4Z\nzJRwe9+69sOw5Tk057oHVZw7LKW13VjlHNEUT/AzVDmBBC8+tAxG0aglpRujYLbo\neSXQDgov3JF0kj1ftHsRk5gtI0mxgtdYOU/5fNdAvuWJEL2XmSl3QObsUeXntGyB\n9Hr2DezU60dllNMex5vhANzsOnpqoLqaJvLQ/IW16joV3oWRSrMLASkJnHpbHVrz\n4ZbsB567LVIuByO8+k5MCYlG7QRH1wcenYAa9OeoWMlynCUmtggP4EGQ7XqOYQWT\nDkrWTyZu0clbD/y084o/lGQHaaiin/nwwAyBFsritbcDaVn/ABU6fSM7Muy8ZTYc\n9TYggPN15nEcyerWsuyqfsUo3GAu+3VFSeal6ZOMNQdIyQX2j5QCoZuKrUlspqNC\n76jh2xarrnMOE2z19TJ7x4sKkAljS0adjKPhAjniS0scPnUtUneRrzK8q95Ze9KU\nFa0mV4ufBphsUNOWz7c/gahMkMdekHXmx1UuDj/i32TtWzn+6YMAn95geIodeHEx\nhKqpVMHsPXNte/W47+l3uLb8i2606H5K8fT839jpXxYhmDDKs79UtxWTs9HE9B8j\nTCqqL9CZkXGuYqIN3frLEgGDXw/oK7/Gd7qLPzwUsby+rEc94viCPG+YKQ31Rha1\nnStajrlKAeBtyeyjLcFYUZkCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
