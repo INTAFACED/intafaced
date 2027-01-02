@@ -1,11 +1,9 @@
-await page.getByRole('button', { name: 'Automate anyway' }).click(); await page.waitForTimeout(3000);
-const ack = page.getByRole('button', { name: /^I understand/ });
-for (let k=0;k<4 && await ack.count();k++) { await ack.first().click(); await page.waitForTimeout(600); }
-const inputs = page.locator('input:visible:not([placeholder="Which trade needs attention?"])');
-const n = await inputs.count();
-const vals = ['500','200','50','100'];
-for (let i=0;i<Math.min(n,4);i++) await inputs.nth(i).fill(vals[i]);
-await page.waitForTimeout(2500);
-await t.snap('lab-5');
+await page.getByRole('button', { name: 'I understand it lost money' }).click(); await page.waitForTimeout(1500);
+const go = page.getByRole('button', { name: 'Let it trade', exact: true });
+if (!(await go.isEnabled())) { await t.snap('lab-6'); return 'disabled'; }
+await go.click(); await page.waitForTimeout(15000);
+const more = page.getByRole('button', { name: 'Go on' });
+for (let k=0;k<5 && await more.count();k++) { await more.click(); await page.waitForTimeout(9000); }
+await t.snap('lab-6');
 const tx = await page.locator('body').innerText();
-return { n, tx: tx.slice(tx.indexOf('How much'), tx.indexOf('How much')+1400), btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,30) };
+return { tx: tx.slice(0,1800), btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,30) };
