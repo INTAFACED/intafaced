@@ -339,7 +339,7 @@ export default {
   'Share receipt': 'Compartir recibo',
   'View group': 'Ver grupo',
   'View payment': 'Ver pago',
-  'Continue in Pay': 'Continuar en Pay',
+  'Continue in Pay': 'Continuar en Pagar',
   'Paid. Your assistant won’t see the receipt unless you share it.': 'Pagado. Tu asistente no verá el recibo a menos que lo compartas.',
   'Payment approved. You can share the receipt after settlement.': 'Pago aprobado. Puedes compartir el recibo cuando se liquide.',
   'Confirm there to send payment.': 'Confirma allí para enviar el pago.',
