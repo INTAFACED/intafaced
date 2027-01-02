@@ -1,1 +1,1 @@
-await figs('1-meta');
+await figs('1-meta'); await q.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await q.waitForTimeout(6000); const b = await txt(q); print('DESK ' + (b.match(/.{0,160}(fee|[Aa]gree).{0,200}/g) ?? []).slice(0, 5).join(' ## ')); await mm.t.snap('desk');
