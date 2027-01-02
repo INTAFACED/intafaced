@@ -1,10 +1,14 @@
 const W = globalThis.W, m = W.mac, ph = W.ph;
+const hold = async (p) => { const h = p.getByRole('button', { name: /^Hold to/ }).last(); await h.waitFor({ timeout: 20000 }); await kit.wait(500); const b = await h.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await kit.wait(1600); await p.mouse.up(); };
+const loading = (p) => p.evaluate(() => [...document.querySelectorAll('*')].filter((e) => !e.childElementCount && e.textContent.trim() === 'Loading chart' && e.checkVisibility()).length + ' of them; idle ' + typeof requestIdleCallback + ' sched ' + typeof globalThis.scheduler);
 await Promise.all([ (async () => { try {
-  await m.keyboard.press('Escape'); await kit.wait(800); if (await m.getByRole('dialog').count()) await m.getByRole('button', { name: 'Close', exact: true }).first().click().catch(() => {});
-  await kit.wait(800); print('MAC url', m.url(), 'dialogs', await m.getByRole('dialog').count()); await m.snap('10-home'); print('MAC', await kit.pressable(m));
-  print('MAC rows', await m.evaluate(() => [...document.querySelectorAll('button')].filter((e) => /BTC/.test(e.innerText) && e.checkVisibility()).map((e) => (e.ariaLabel ?? '') + ' # ' + e.innerText.replace(/\s+/g, ' ').slice(0, 80))));
- } catch (e) { print('MAC ERROR', kit.why(e)); } })(),
+  await t.page.keyboard.press('Escape'); await t.page.goto(kit.PUBLIC + '/home'); for (const s of [3, 6]) { await kit.wait(s * 1000); print('CHROMIUM loading after', s, await loading(t.page)); }
+ } catch (e) { print('CHROMIUM ERROR', kit.why(e)); } })(),
  (async () => { try {
-  await ph.getByRole('button', { name: 'Close this page' }).last().tap(); await kit.wait(1200); await ph.snap('09-home'); print('PHONE', (await kit.pressable(ph)).slice(0, 700));
-  await ph.getByRole('button', { name: /^BTC ?1×/ }).first().tap(); await kit.wait(2000); await ph.snap('10-position'); print('PHONE', await kit.pressable(ph));
- } catch (e) { await ph.snap('10-error'); print('PHONE ERROR', kit.why(e), await kit.pressable(ph)); } })() ]);
+  print('MAC loading', await loading(m)); await m.goto('/home'); for (const s of [3, 6, 8]) { await kit.wait(s * 1000); print('MAC loading after', s, await loading(m)); } await m.snap('10b-home');
+  await m.getByRole('button', { name: /^BTC Long/ }).first().click(); await kit.wait(1500); await m.snap('11-position'); print('MAC', await kit.pressable(m)); print(m.log.splice(0).join('\n'));
+ } catch (e) { await m.snap('11-error'); print('MAC ERROR', kit.why(e), await kit.pressable(m)); } })(),
+ (async () => { try {
+  await ph.getByRole('button', { name: 'Close half', exact: true }).last().tap(); await kit.wait(1500); await ph.snap('11-half'); print('PHONE', await kit.pressable(ph));
+  await hold(ph); await kit.wait(7000); await ph.snap('12-half-done'); print('PHONE', await kit.pressable(ph)); print('PHONE', (await ph.getByRole('dialog').last().innerText().catch(() => 'no sheet')).replace(/\s*\n\s*/g, ' | ').slice(0, 500)); print(ph.log.splice(0).join('\n'));
+ } catch (e) { await ph.snap('11-error'); print('PHONE ERROR', kit.why(e), await kit.pressable(ph)); } })() ]);
