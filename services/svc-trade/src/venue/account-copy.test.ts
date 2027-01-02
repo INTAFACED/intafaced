@@ -48,8 +48,10 @@ function desk() {
     accountCopy: answer,
     undoCopy: async () => (stand('1', false), answer()),
     copyAccount: async () => (stand('3', true), answer()),
+    readForCopy: answer,
   });
   const closed = vi.fn(async (_copy: CopyClosed) => undefined);
+  const came = vi.fn(async (_who: { userId: string; owner: string }) => undefined);
   /** A router as the service makes it when it starts. */
   const start = () => {
     const door = partial<AccountCopyDoor>({
@@ -57,15 +59,31 @@ function desk() {
       account: async (owner: string) => ({ venueId: 'practice', owner, subAccount: null }),
     });
     const principal = partial<NonNullable<Context['principal']>>({ userId: PERSON, scopes: ['trade:read', 'trade:write'], tier: 'basic' });
-    return accountCopyRouter(door, new CopiesSeen(closed)).createCaller({
+    return accountCopyRouter(door, new CopiesSeen(closed), came).createCaller({
       principal,
       service: null,
       region: 'XX',
       requestId: 'r',
     } as Context);
   };
-  return { start, stand, closed };
+  return { start, stand, closed, came };
 }
+
+// Catches: "Your stop loss is gone" on the phone of somebody who took another copy, or gave theirs back, after "You can go".
+it('ends what was kept for "You can go" when another account takes its place, and not when it is only looked at', async () => {
+  const { start, stand, came } = desk();
+  stand('2', true);
+  const here = start();
+  await here.get({ owner: OWNER });
+  expect(came).not.toHaveBeenCalled();
+  // An untraded copy is replaced by the reading alone.
+  await here.read({ owner: OWNER, address: `0x${'b'.repeat(40)}` });
+  expect(came).toHaveBeenCalledTimes(1);
+  await here.take({ owner: OWNER, reading: 'r', over: null });
+  await here.clear({ owner: OWNER, stands: '3', evenTraded: true });
+  expect(came).toHaveBeenCalledTimes(3);
+  expect(came).toHaveBeenLastCalledWith(expect.objectContaining({ userId: PERSON, owner: OWNER }));
+});
 
 // Catches: twenty-nine notices of a copy that stay in the inbox after Clear, also when our service started again while the copy stood, or when the
 // message couldn't be sent at that moment.

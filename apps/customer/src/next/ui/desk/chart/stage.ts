@@ -40,6 +40,7 @@ import type { Wait, WaitLook } from '../../../plug/waits.ts';
 import { typedWait } from '../waits/typed.ts';
 import { type Mark, asks, exitAt, marksOf, tagName } from './marks.ts';
 import type { None, Session } from './city-sessions.ts';
+import type { Kept, Traded } from './volumes.ts';
 import { counts, type Counts } from './counted.ts';
 import type { FineCandles, Profile } from './profile.ts';
 import { type Word, drawWord, makeRoom } from './shape-ink.ts';
@@ -266,7 +267,7 @@ export class Stage implements Drawn {
   /** Null until something on the chart is counted. */
   private fine: FineCandles | null = null;
   private anchors: Anchors | null = null;
-  private profiles = new Map<string, { key: string; is: Profile | null }>();
+  private profiles = new Map<string, Kept>();
   private profileLate = 0;
 
   private quote: Quote | undefined;
@@ -1326,7 +1327,8 @@ export class Stage implements Drawn {
       this.mineBefore(c, from);
       this.said = [...this.cities];
       const stands = this.setup.profile === 'screen' ? this.profiled.read() : null;
-      if (stands) this.priced(c, stands);
+      // Over the candles, as the words of the drawings.
+      if (stands) this.said.push(...(counts()?.namesOf(c, stands, this.X - this.profileWide - 6, this.yAt, (v) => this.words(v)) ?? []));
       for (const d of this.visible) if (d.id !== this.pencil?.now.id) this.shape(c, d, false, this.said);
       for (const w of this.said) makeRoom(c, w, 0.8);
     });
@@ -1339,120 +1341,43 @@ export class Stage implements Drawn {
   /** How much was traded at each price, behind the candles. */
   private traded(c: CanvasRenderingContext2D, from: number, to: number): void {
     const how = this.setup.profile,
-      list = this.feed.list,
-      { iv } = this.setup,
+      { list } = this.feed,
       drawn = new Set(this.visible.flatMap((d) => (d.shape === 'profile' ? [d.id] : []))),
       can = how || drawn.size ? this.counted() : null;
     if (!how && !drawn.size) this.fine?.end();
     const first = list[Math.max(0, Math.ceil(this.placeOfX(0)))] ?? list[from],
       last = list[to];
-    let newest: Profile | null = null,
-      why: None | null = null;
-    const until = this.ghost ? this.ghost.until + 1 : Number.POSITIVE_INFINITY,
-      shown: Session[] = [],
-      names: Word[] = [],
-      stands: { from: number; to: number; at: number }[] = [],
-      stand = (p: Profile, from: number, to: number): void => {
-        for (const at of Object.values(can!.pricesOf(p))) stands.push({ from, to, at });
-      };
-    this.clip(c, 0, this.bottom + 8, () => {
-      // An old trade that plays stands before every candle there is, until its own have come.
-      if (!first || !last) return;
-      if (!can) {
-        if (how === 'sessions') why = 'coming';
-        return;
-      }
-      const start = first.t,
-        end = closes(last.t, iv);
-      if (how === 'screen') {
-        drawn.add('screen');
-        newest = this.profile('screen', start, end);
-        if (newest) {
-          const wide = this.profileWide;
-          can.drawProfile(c, newest, { y: this.yAt, x: this.X, wide: -wide, line: [this.X - wide, this.X], color: ink.pale });
-          stand(newest, this.X - wide, this.X);
-        }
-      } else if (how === 'days') {
-        const begins = Math.floor(start / DAY) * DAY;
-        for (let day = begins; day < end; day += DAY) {
-          const x = this.edge(day),
-            wide = this.edge(day + DAY) - x;
-          // Too narrow for anybody to read a price off it.
-          if (wide < 30) break;
-          const id = 'day ' + day,
-            its = this.profile(id, day, day + DAY, begins);
-          drawn.add(id);
-          if (!its) continue;
-          newest = its;
-          can.drawProfile(c, its, { y: this.yAt, x, wide: wide * 0.7, line: [x, x + wide], color: ink.pale });
-          stand(its, x, x + wide);
-        }
-      } else if (how === 'sessions') {
-        const own = { list, step: iv },
-          // Too narrow for anybody to read a price off it. Then no finer candles are asked for either, and years of days aren't gone through.
-          on = ((can.LONGEST / lasts(iv)) * this.bar < 30 ? [] : can.sessionsIn(start, Math.min(end, until))).filter(
-            (one) => this.edge(one.to) - this.edge(one.from) >= 30,
-          ),
-          reach = on[0]?.from ?? end,
-          source = on.length ? this.fine!.within(can.FITS, reach, this.plug.replayAt ?? Date.now(), own) : { ...own, more: false },
-          reached = source.list[0]?.t ?? Number.POSITIVE_INFINITY;
-        why = 'narrow';
-        for (const one of on) {
-          const x = this.edge(one.from),
-            wide = this.edge(one.to) - x;
-          // One whose first candles are missing would say a busiest price that is none.
-          if (one.from < reached) {
-            why = source.more ? 'coming' : 'short';
-            continue;
-          }
-          const id = 'session ' + one.id,
-            its = this.profile(id, one.from, one.to, reach, source);
-          drawn.add(id);
-          if (!its) continue;
-          newest = its;
-          shown.push(one);
-          const color = ink[one.of.ink];
-          can.drawProfile(c, its, { y: this.yAt, x, wide: wide * 0.7, line: [x, x + wide], color });
-          stand(its, x, x + wide);
-          c.font = face(560);
-          // At its head, or at its foot where the names of the chart stand.
-          const head = this.yAt(its.low + its.size * its.rows.length) - 9;
-          names.push({
-            text: one.of.name,
-            x: Math.max(x, PAD) + 1,
-            y: head < 72 ? this.yAt(its.low) + 9 : head,
-            wide: c.measureText(one.of.name).width,
-            ink: color,
-          });
-        }
-      }
-    });
-    this.sessions = shown;
-    this.tradedAt = stands;
-    this.cities = names;
-    this.noSession.set(shown.length ? null : why);
+    let is: Traded | null = null;
+    // An old trade that plays stands before every candle there is, until its own have come.
+    if (can && how && first && last)
+      this.clip(c, 0, this.bottom + 8, () => {
+        is = can.drawTraded(c, {
+          how,
+          first,
+          last,
+          list,
+          iv: this.setup.iv,
+          until: this.ghost ? this.ghost.until + 1 : Number.POSITIVE_INFINITY,
+          now: this.plug.replayAt ?? Date.now(),
+          bar: this.bar,
+          X: this.X,
+          pad: PAD,
+          wide: this.profileWide,
+          fine: this.fine!,
+          y: this.yAt,
+          edge: this.edge,
+          profile: (...of) => this.profile(...of),
+        });
+      });
+    const now = is as Traded | null,
+      why = !can && how === 'sessions' && first && last ? 'coming' : (now?.why ?? null);
+    for (const id of now?.ids ?? []) drawn.add(id);
+    this.sessions = now?.shown ?? [];
+    this.tradedAt = now?.stands ?? [];
+    this.cities = now?.names ?? [];
+    this.noSession.set(this.sessions.length ? null : why);
     for (const id of this.profiles.keys()) if (!drawn.has(id)) this.profiles.delete(id);
-    this.profiled.set(newest);
-  }
-  /** Its three prices, as far as they don't stand on each other. Over the candles, as the words of the drawings. */
-  private priced(c: CanvasRenderingContext2D, p: Profile): void {
-    const can = counts();
-    if (!can) return;
-    const at = can.pricesOf(p),
-      taken: number[] = [];
-    c.font = face(450);
-    for (const [name, v] of [
-      ['POC', at.poc],
-      ['VAH', at.high],
-      ['VAL', at.low],
-    ] as const) {
-      const y = this.yAt(v);
-      if (taken.some((o) => Math.abs(o - y) < 13)) continue;
-      taken.push(y);
-      const text = `${name} ${this.words(v)}`,
-        wide = c.measureText(text).width;
-      this.said.push({ text, x: this.X - this.profileWide - 6 - wide, y, wide, ink: ink.pale });
-    }
+    this.profiled.set(now?.newest ?? null);
   }
   private get profileWide(): number {
     return Math.min(300, this.X * 0.26);
@@ -1467,21 +1392,11 @@ export class Stage implements Drawn {
   ): Profile | null {
     const can = this.counted();
     if (!can) return null;
-    const until = this.ghost ? Math.min(to, this.ghost.until + 1) : to,
-      { list, step } = source ?? this.fine!.of(reach, this.plug.replayAt ?? Date.now(), { list: this.feed.list, step: this.setup.iv }),
-      size = Number(this.market.priceStep(this.exact(list.at(-1)?.c || 1))),
-      a = can.firstFrom(list, from),
-      b = can.firstFrom(list, until);
-    // What was traded in it, so that a day that is over isn't added up again with every trade of today.
-    let all = 0;
-    for (let i = a; i < b; i++) all += list[i]!.v;
-    const tip = list[b - 1],
-      key = [from, until, step, size, a > 0, b - a, all, tip?.h, tip?.l].join(),
-      was = this.profiles.get(id);
-    if (was?.key === key) return was.is;
-    const is = can.profileOf(list, from, until, size, step);
-    this.profiles.set(id, { key, is });
-    return is;
+    const candles = source ?? this.fine!.of(reach, this.plug.replayAt ?? Date.now(), { list: this.feed.list, step: this.setup.iv }),
+      size = Number(this.market.priceStep(this.exact(candles.list.at(-1)?.c || 1))),
+      now = can.keptOf(this.profiles.get(id), candles, from, this.ghost ? Math.min(to, this.ghost.until + 1) : to, size);
+    this.profiles.set(id, now);
+    return now.is;
   }
   /** The profile of the day at a place, where each day has its own. Else the one that stands. */
   profileAt(place: number): Profile | null {

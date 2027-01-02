@@ -3,21 +3,18 @@
  * (`counts.ts`).
  */
 import type { Anchors, lineAt, valuesAt } from './anchors.ts';
-import type { FITS, LONGEST, sessionsIn } from './city-sessions.ts';
-import type { drawProfile, FineCandles, firstFrom, pricesOf, profileOf } from './profile.ts';
+import type { FineCandles, pricesOf } from './profile.ts';
+import type { drawTraded, keptOf, namesOf } from './volumes.ts';
 
 export interface Counts {
   readonly Anchors: typeof Anchors;
   readonly lineAt: typeof lineAt;
   readonly valuesAt: typeof valuesAt;
-  readonly FITS: typeof FITS;
-  readonly LONGEST: typeof LONGEST;
-  readonly sessionsIn: typeof sessionsIn;
   readonly FineCandles: typeof FineCandles;
-  readonly firstFrom: typeof firstFrom;
-  readonly profileOf: typeof profileOf;
-  readonly drawProfile: typeof drawProfile;
   readonly pricesOf: typeof pricesOf;
+  readonly drawTraded: typeof drawTraded;
+  readonly namesOf: typeof namesOf;
+  readonly keptOf: typeof keptOf;
 }
 let all: Counts | null = null;
 /** Null: it isn't here yet. What does it comes with the first chart that has one. */

@@ -63,6 +63,7 @@ describe.skipIf(!chainUp && !devChainRequired()).each([
   let keeper: Address;
   let usd: Address;
   let safe: Address;
+  let old: Hex;
 
   const tester = () => createTestClient({ mode: 'anvil', transport: custom(clients.publicClient) });
   const deploy = async (of: { abi: typeof abi; bytecode: Hex }, with_: readonly unknown[]): Promise<Address> => {
@@ -142,6 +143,7 @@ describe.skipIf(!chainUp && !devChainRequired()).each([
     expect(SAME_STORAGE.has(keccak256(first))).toBe(true);
     expect(await read('slowWait')).toBe(60n);
 
+    old = (await clients.publicClient.getCode({ address: keeper }))!;
     const at = { address: keeper, madeWith: keccak256(first), args };
     expect(await renewKeeper(clients.publicClient, { abi, bytecode }, at)).toBe(true);
     expect(deployedCodeMatches(now, await clients.publicClient.getCode({ address: keeper }))).toBe(true);
@@ -190,6 +192,16 @@ describe.skipIf(!chainUp && !devChainRequired()).each([
     expect([await held(app.address), await held(safe)]).toEqual([7_950n, 2_050n]);
     expect((await everything()).owner).toBe(owner.address);
   }, 60_000);
+
+  // Catches: a chain that stopped and went on from a copy made before the change. Its accounts stayed closed, because the record already named the new code.
+  it('get the newest code again when the chain went back behind the change', async () => {
+    const was = await everything();
+    await tester().setCode({ address: keeper, bytecode: old });
+    expect(deployedCodeMatches(now, await clients.publicClient.getCode({ address: keeper }))).toBe(false);
+    expect(await renewKeeper(clients.publicClient, { abi, bytecode }, { address: keeper, madeWith: keccak256(bytecode), args })).toBe(true);
+    expect(deployedCodeMatches(now, await clients.publicClient.getCode({ address: keeper }))).toBe(true);
+    expect(await everything()).toEqual(was);
+  });
 
   it('a contract that nobody named stays as it is', async () => {
     const was = await clients.publicClient.getCode({ address: keeper });

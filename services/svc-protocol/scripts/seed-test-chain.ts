@@ -28,6 +28,7 @@ import {
   type Hex,
 } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
+import { deployedCodeMatches, loadArtifact } from '../src/chain/artifacts.js';
 import { renewKeeper } from '../src/chain/keeper-in-place.js';
 import { ensureNewestDollars } from '../src/chain/test-dollars.js';
 
@@ -460,8 +461,8 @@ async function ensureAccountKeeper({ publicClient, walletClient }: Clients, out:
   const { abi, bytecode } = artifact('AccountKeeper');
   const code = keccak256(bytecode);
   if (record.accountKeeper && record.accountKeeperCode === code) {
-    const there = await publicClient.getCode({ address: record.accountKeeper });
-    if (there && there !== '0x') return null;
+    // The chain is asked, not the record: one that went back to an earlier copy runs the code from before.
+    if (deployedCodeMatches(loadArtifact('AccountKeeper'), await publicClient.getCode({ address: record.accountKeeper }))) return null;
   }
   // Safe's own code at its own addresses, as the public networks have it.
   const safe = JSON.parse(readFileSync(new URL('../contracts/keeper/safe-1.4.1.json', import.meta.url), 'utf8')) as Record<

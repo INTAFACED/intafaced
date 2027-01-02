@@ -829,6 +829,11 @@ await build;
   assert.equal(apiCacheControl('/api/trade/trpc/orders.list', 'public, max-age=120'), 'no-store', "one person's answer is never kept");
   const blocked = { 'csp-report': { 'blocked-uri': 'inline', 'document-uri': 'http://127.0.0.1:3210/home?token=x#y' } };
   assert.equal(cspReportRows(JSON.stringify(blocked))[0].page, 'http://127.0.0.1:3210/home', "the log keeps no page's question");
+  const link = 'http://127.0.0.1:3210/my/till/pay/hY7kQ2mNpR4sTv8w';
+  const onLink = { 'csp-report': { 'blocked-uri': `${link}?a=b`, 'document-uri': link, 'source-file': link, 'line-number': 3 } };
+  const kept = cspReportRows(JSON.stringify(onLink))[0];
+  assert.deepEqual([kept.blocked, kept.page, kept.source], Array(3).fill('http://127.0.0.1:3210/my/till/pay/…'), 'nor the code of a link');
+  assert.equal(cspReportRows(JSON.stringify(blocked))[0].blocked, 'inline');
 
   const rec = { pid: 1, build: 'b1', settings: settingsMark({ LEDGER_POSTING_ENABLED: 'true' }) };
   assert.equal(restartReason(rec, 'b1', settingsMark({ LEDGER_POSTING_ENABLED: 'true' })), null);

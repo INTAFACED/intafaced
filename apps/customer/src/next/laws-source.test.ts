@@ -2101,6 +2101,7 @@ live/money/months-spending.ts
   .moved → moved
   .out → sub#0:out | sub#1:wentOut | sub#1:gone | out
   =all → from | add#1:start | add#1:end
+  =apart → sub#0:apart | sub#1:seen | add#0:apart | add#1:apart
   =came → add#0:came
   =cameIn → add#0:cameIn | add#1:seen
   =endOf → to
@@ -2183,6 +2184,7 @@ live/money/moved.ts
   =i → amount
   =ideaOf → net | fee
   =interest → interest
+  =into → wallet
   =isLinks → other ×3
   =isSavings → savings
   =kept → sub#0:amount | sub#1:amount
@@ -2200,7 +2202,7 @@ live/money/moved.ts
   =spent → to
   =swap → size ×2
   =toWallet → to
-  =whose → theirs ×2 | to | from
+  =whose → theirs ×3 | to | from
   To # → to ×2
   at # → price
   fee .amount → amount
@@ -8293,7 +8295,7 @@ ui/desk/chart/stage.ts
   () aimed#2 → before ×2
   () arc#2 → min·1.7
   () bodies#2 → min#0:to
-  () clip#3 → others | add#0:id ×2
+  () clip#3 → others
   () cross#4 → price
   () exact#0 → value | v | best | to
   () exp#0 → max#1:min·140 | min#1:dy
@@ -8309,8 +8311,6 @@ ui/desk/chart/stage.ts
   () of#1 → here
   () press#1 → value
   () priceStep#0 → toFixed·12
-  () priced#0 → c
-  () priced#1 → stands
   () pull#0 → drag.mark | mark
   () pull#1 → from
   () read#0 → max·0
@@ -8326,7 +8326,7 @@ ui/desk/chart/stage.ts
   () toPixel#0 → price ×2
   () value#0 → min#1:y
   () zoom#1 → min#0:x | min#1:X
-  () → fonts.ready | others ×6 | anchor ×8 | picked ×9 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | min·300 | was | add#0:what | left ×3 | fall | max·0 ×2 | min#0:X | min#1:x | min#1:y | moved | free ×2 | drag.moved | drag.to | to | plug.waits ×2
+  () → fonts.ready | others ×6 | anchor ×8 | picked ×9 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | add#0:id | min·300 | was | add#0:what | left ×3 | fall | max·0 ×2 | min#0:X | min#1:x | min#1:y | moved | free ×2 | drag.moved | drag.to | to | plug.waits ×2
   .as → quote.mark
   .at → min#0:bottom | max#0:top | max#1:y | max·6 | v | p
   .cash → v
@@ -8349,8 +8349,8 @@ ui/desk/chart/stage.ts
   .to → value
   .v → value
   .whole → feed.whole
-  .x → max#0:x | max#1:PAD | left ×2
-  .y → low | price
+  .x → left ×2
+  .y → price
   =a → max·0 ×2 | max#1:from
   =as → drag.to | quote.mark | mark
   =at → stands | min#1:x | max·0
@@ -8376,12 +8376,10 @@ ui/desk/chart/stage.ts
   =first → max·0 ×2
   =from → max·0 ×2 | price ×2 | max#0:PAD | to | value
   =gutter → max·131 | max#1:min·172
-  =head → low | size
   =here → left
   =hi → max#0:hi ×5 | max#1:p ×2 | max·0 | quote.high24h
   =hot → drag.mark
   =i → round#0:place
-  =its → from | to
   =jump → abs#0:far
   =k → max·0
   =key → feed.whole ×2
@@ -8395,10 +8393,10 @@ ui/desk/chart/stage.ts
   =most → max·2 | max·4 | max#0:most | max#1:size
   =n → max·0
   =name → market.sizeStep
-  =now → stands ×2 | quote.mark | drag.to | pencil.from | v
+  =now → stands ×2 | min#0:to | quote.mark | drag.to | pencil.from | v
   =of → from
   =off → abs#0:value
-  =on → picked | min#0:end | min#1:until | to | from
+  =on → picked
   =other → to
   =own → needs
   =ox → left
@@ -8408,7 +8406,6 @@ ui/desk/chart/stage.ts
   =place → max·0 ×2 | min#1:i
   =price → price
   =put → max#0:most | max#1:finer.at
-  =reach → from
   =right → anchor ×2
   =room → min·34
   =s → used
@@ -8424,14 +8421,12 @@ ui/desk/chart/stage.ts
   =throwing → max#1:min·4 | min#1:speed
   =to → min#0:X | min#1:ahead | max#0:top | min#0:bottom | min#1:y
   =top → min#0:yo | min#1:yc
-  =until → min#0:to
+  =tradedAt → stands
   =v → max·1e-9 | max#0:value
   =val → value
   =value → drag.to | value
   =w → max·1
   =want → max#1:finest
-  =wide → to
-  =x → from
   =x0 → max#0:PAD
   =y → drag.to ×2 | value | price ×2
   =zero → entry
@@ -8441,8 +8436,6 @@ ui/desk/chart/stage.ts
   New stop New take profit .value → drag.to
   New stop New take profit .y → drag.to
   Stop · if hit .value → pickedStop
-  VAH → high
-  VAL → low
   reachOf() → far
 ui/desk/chart/steps.ts
   .h → max#0:h | max#1:open | max#2:close
@@ -8467,6 +8460,19 @@ ui/desk/chart/tools.ts
   =within → min#0:one | min#1:two | max#0:one | max#1:two
 ui/desk/chart/use-drawn.ts
   =drawings → value
+ui/desk/chart/volumes.ts
+  .x → max#0:x | max#1:pad
+  .y → low
+  =end → last
+  =head → low | size
+  =its → from | to
+  =on → min#0:end | min#1:until | to | from
+  =put → stands
+  =reach → from
+  =wide → to
+  =x → from
+  VAH → high
+  VAL → low
 ui/desk/close-words.ts
   close # → size
 ui/desk/core.tsx
@@ -16027,6 +16033,7 @@ ui/you/kept/allow.tsx
 ui/you/kept/ends.ts
   =atLeast → round·floor | round#0:has
   =atMost → round·ceil | round#0:fee
+  =from → max#1:now
   =limitOf → aDay | canTake
   =linkOf → dollarsADay
 ui/you/kept/ends.tsx
@@ -16041,13 +16048,17 @@ ui/you/kept/friend.tsx
 ui/you/kept/hand-over.tsx
   . Your new phone must show the same one. You confirm it in → waits
   =asked → to
+  One() soonerWords#1 → waits
   The account moves to main key → to
   …Open “Protected money” on your new phone and take it over th → address
 ui/you/kept/helping.tsx
+  =waits → waits
   From # it can take over the acc → next.from
   Their account → account
+  They can confirm it from #. → from
   You can claim the account from → from
   onChange=What you call them → target.value | target
+  …agreed to it. → agreed ×2 | agreed.address
   …you help, and you are the heir you are the heir you help you → address
 ui/you/kept/index.tsx
   .need → need
@@ -16072,6 +16083,7 @@ ui/you/kept/money.tsx
   # left today → left | canTake
   # of → need
   ## , and your allowance Your allowance Accounts on your list → left
+  , or # if a friend agrees → waits.agreed | waits
   . You can confirm it from #. Not you? Stop it. → from
   .Everyday wallet → everyday
   .Withdraw → holds
@@ -16082,7 +16094,9 @@ ui/you/kept/money.tsx
   =held → made
   =here → here
   =higher → aDay
+  =sooner → waits
   =tooMuch → left
+  =waits → waits
   A stolen everyday wallet could take # today → canTake
   Amount, # left today → left
   It would move to # → key
@@ -16096,11 +16110,16 @@ ui/you/kept/money.tsx
   onChange=Which coin → target.value | target
   waits=<NotCovered → waits
   …Some of this account’s data couldn’t be read. A coin or a pe → inside
+  …agreed to it, so it can be confirmed sooner. → agreed
 ui/you/kept/order.tsx
+  , or # if one of your friends a → agreed
   =after → after | waits
   =send → result | waits
+  =sooner → waits
+  =waits → waits
   Account → at
   Available Effective → waits
+  They can confirm it from ## → waits
   Up to → fee.amount | fee ×2
   sends your main key up to # → gift.amount
 ui/you/kept/protect.tsx
@@ -16167,6 +16186,7 @@ ui/you/kept/rescue.tsx
   of → needed ×2
   onChange=Address of your protected account → target.value | target
   they have, withdrawals are blocked for #, and that key can’t stop → waits
+  what the thief requested, it waits only #. → waits.agreed | waits
   …, for every key → waits
   …blocked → waits
   …can be withdrawn today, and each day after, until your frien → byMainKey.today
@@ -16175,25 +16195,27 @@ ui/you/kept/rescue.tsx
   …yours → inside
 ui/you/kept/said.ts
   # is your everyday wallet → everyday
-  . To one address: # → many·18 | perPayee
+  . To one address: # → many·18 ×2 | perPayee ×2
   .amount → amount
   .to → to ×3
   =named → address
   =whole → address ×2
-  Daily limit: # → many·18 ×3 | aDay ×3
+  Daily limit: # → many·18 ×4 | aDay ×4
   Everyday wallet: # → wallet
   Move the account to your new main key # → key
-  New main key: # → to ×2
-  The whole account goes to # → to ×2
-  Withdraw # → many·18 ×2 | amount ×2
+  New main key: # → to ×3
+  The whole account goes to # → to ×3
+  Withdraw # → many·18 ×3 | amount ×3
   Withdrawal: # → many·18 | amount
   a day without asking you, # → many·18 | total
+  askedWords() many#0 → aDay
+  askedWords() → many·18
   can withdraw up to # → many·18 | aDay
   deedWords() many#0 → aDay
   deedWords() → many·18
   orderWords() many#0 → aDay
   orderWords() → many·18
-  to # → to ×3
+  to # → to ×4
   your everyday wallet # → to
 ui/you/kept/send-in.tsx
   =isSafe → inside
@@ -17140,11 +17162,11 @@ ui/you/kept/helping.tsx → 0 | 2
 ui/you/kept/index.tsx → 3 | 1
 ui/you/kept/main-key.tsx → 2 | 1
 ui/you/kept/money.tsx → 5 | 8
-ui/you/kept/order.tsx → 2 | 0
+ui/you/kept/order.tsx → 3 | 0
 ui/you/kept/protect.tsx → 0 | 2
 ui/you/kept/reach.tsx → 2 | 2
 ui/you/kept/rescue.tsx → 8 | 5
-ui/you/kept/said.ts → 0 | 3
+ui/you/kept/said.ts → 0 | 5
 ui/you/kept/send-in.tsx → 0 | 1
 ui/you/kept/unwarned.tsx → 0 | 2
 ui/you/kept/which.tsx → 4 | 0

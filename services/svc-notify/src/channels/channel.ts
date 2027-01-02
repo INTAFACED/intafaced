@@ -108,6 +108,7 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
   'protocol.protected_account.own.payment_asked': 'always',
   'protocol.protected_account.own.leave_asked': 'always',
   'protocol.protected_account.own.change_asked': 'always',
+  'protocol.protected_account.own.friend_agreed': 'always',
   'protocol.protected_account.own.daily_changed': 'always',
   'protocol.protected_account.own.allowance_given': 'always',
   'protocol.protected_account.own.all_stopped': 'always',
