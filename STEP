@@ -1,0 +1,2 @@
+page.setDefaultTimeout(20000); await page.setViewportSize({ width: 1710, height: 980 });
+print(await t.ask('copy an account')); await page.waitForTimeout(2000); print((await page.locator('[role=dialog], [role=listbox]').last().innerText().catch(() => '')).slice(0, 700)); print(await t.snap('1-copy'));
