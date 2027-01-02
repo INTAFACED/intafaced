@@ -1,7 +1,1 @@
-await page.getByRole('button', { name: 'Go back' }).click().catch(()=>{});
-t = await home('phone');
-await t.snap('p1-home');
-await t.ask('remove my btc stop loss');
-await page.waitForTimeout(2000);
-await t.snap('p2-ask');
-return 'ok';
+return (await page.locator('body').innerText()).slice(0,900) + '\n' + JSON.stringify(await kit.pressable(page)).slice(0,800);
