@@ -1,1 +1,3 @@
-await page.setViewportSize({width:5120,height:1310});await t.go('/money');await t.snap('w-money');await t.go('/home');await t.snap('w-home');
+print(await t.long('SOL',300,{stop:false}));
+const got={};page.on('response',async r=>{if(!/\/api\//.test(r.url()))return;const u=new URL(r.url());const asks=u.pathname.endsWith('/together')?u.searchParams.getAll('ask'):[u.pathname];const j=await r.json().catch(()=>null);if(!j)return;asks.forEach((a,i)=>{const n=a.split('?')[0];if(/fills|positions|balances$/.test(n)&&!got[n])got[n]=JSON.stringify(u.pathname.endsWith('/together')?j.answers[i]:j).slice(0,1100)})});
+await page.goto(kit.PUBLIC+'/money/activity');await kit.wait(3500);for(const k in got)print(k,got[k]);
