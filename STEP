@@ -1,0 +1,18 @@
+print(JSON.stringify(page.viewportSize()));
+await page.goto(`${kit.PUBLIC}/trade/futures?symbol=SOL-PERP`);
+const form = page.getByRole('form', { name: 'Order for SOL-PERP', exact: true });
+await form.waitFor({ timeout: 30000 });
+await kit.settlePage(page);
+// fills the ticket and opens review
+globalThis.entry = async (p, usd, stop) => {
+  const f = p.getByRole('form', { name: 'Order for SOL-PERP', exact: true });
+  await f.getByRole('textbox', { name: 'Size' }).fill(String(usd));
+  await f.getByRole('button', { name: /^Review/ }).click();
+  const yes = p.locator('dialog.review .confirmFoot').getByRole('button', { name: /^Confirm/ });
+  await yes.waitFor({ timeout: 15000 });
+  await p.waitForFunction(() => { const b = [...document.querySelectorAll('dialog.review .confirmFoot button')].find((x) => /^Confirm/.test(x.textContent)); return b && !b.disabled; }, null, { timeout: 15000 });
+  await p.keyboard.press('Enter');
+};
+const first = await t.long('SOL', 500);
+print(first);
+await t.snap('01-after-first');
