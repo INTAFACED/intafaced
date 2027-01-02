@@ -1,7 +1,6 @@
-await page.getByRole('button', { name: /^Back/ }).first().click().catch(()=>{});
-await page.getByRole('tab', { name: 'Home' }).click().catch(()=>{});
-await t.ask('pay an invoice');
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.getByRole('button', { name: 'Pay', exact: true }).first().click();
 await page.waitForTimeout(2500);
+await t.snap('pay-room');
 const b = await page.locator('body').innerText();
-await t.snap('ask-invoice');
-return { tail: b.slice(0,900), press: (await kit.pressable(page)).slice(0,1500) };
+return { tail: b.slice(-1500), press: (await kit.pressable(page)).slice(-1500), url: page.url().replace(/^https?:\/\/[^/]+/, '') };
