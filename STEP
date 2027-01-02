@@ -1,0 +1,5 @@
+const t2 = await home('phone'); const p = t2.page; globalThis.L = [];
+p.on('response', async (r) => { const u = new URL(r.url()); if (/spend|money|frozen|freeze|open|wallet|balance/i.test(u.pathname) || r.status() >= 400) { const b = await r.text().catch(() => ''); print(r.status() + ' ' + u.pathname.slice(-70) + ' ' + b.slice(0, 220)); } });
+const T = async () => (await p.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 700);
+await t2.go('/money'); await p.waitForTimeout(6000); print('MONEY ' + await T());
+await p.goto(new URL('/my/till', p.url()).href); await p.waitForTimeout(9000); print('TILL ' + await T());
