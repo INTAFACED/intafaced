@@ -1,7 +1,5 @@
 const say = async (n, f) => { try { print(n, JSON.stringify(await f())?.slice(0, 300)); } catch (e) { print(n, 'FAILED', String(e).slice(0, 300)); } };
-await say('btc', () => t.long('BTC', 600, { stop: 2 }));
-await say('eth', () => t.long('ETH', 500, { stop: false }));
-await say('sol', () => t.short('SOL', 400, { stop: false }));
-await say('dot', () => t.long('DOT', 200, { limit: 1, stop: false }));
+await say('btc', () => t.long('BTC', 600, { stop: 45500 }));
+await say('dot', () => t.long('DOT', 200, { limit: 0.47, stop: false }));
 print(JSON.stringify(kit.bookLine(await kit.venueBook(user))));
 await t.snap('after-setup');
