@@ -161,6 +161,7 @@ export default {
   'This is paid from your INTAFACED wallet.': 'Esto se paga desde tu billetera de INTAFACED.',
   'Open that one, then pay.': 'Abre esa y luego paga.',
   'You went back before it was signed.': 'Volviste atrás antes de firmarlo.',
+  'You went back before it was sent. Nothing left your wallet.': 'Volviste atrás antes de enviarlo. No salió nada de tu billetera.',
   'Payment to {name} wasn’t made': 'El pago a {name} no se hizo',
   'Payment to {name} came back': 'El pago a {name} volvió',
   '{name} wasn’t paid': '{name} no cobró',

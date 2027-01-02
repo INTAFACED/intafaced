@@ -74,6 +74,12 @@ it('never says two opposite things about what is inside, and says when an arriva
   expect(stateSays(stopping('must_sign'))).not.toMatch(/withdrawn/);
   expect(stateSays(stopping('lent_out'))).toMatch(/withdrawn as soon as it’s available/);
   expect(stateSays(stopping('on_its_way'))).toMatch(/withdrawn automatically/);
+  // Catches: "No more deposits" while the signature that ends their approval is still missing.
+  for (const why of ['must_sign', 'lent_out', 'on_its_way'] as const)
+    expect([true, false].map((canSignStop) => /No more deposits/.test(stateSays({ ...stopping(why), canSignStop })!))).toEqual([
+      false,
+      true,
+    ]);
   const [done] = overviews.on.moves;
   expect(moveNow({ ...done!, state: 'arrived', final: false })).toMatch(/could still undo it/);
   expect(moveNow(done!)).not.toMatch(/undo/);

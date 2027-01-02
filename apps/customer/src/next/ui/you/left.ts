@@ -75,7 +75,7 @@ export interface LeftFrom {
   /** The one we made with them is in it. */ readonly wallets?: Known<Pick<Wallets, 'made'>> | undefined;
   /** What their wallet allowed at the exchange to trade without asking them each time. */
   readonly traders?: Known<readonly Pick<Trader, 'id' | 'ends'>[]> | undefined;
-  readonly savings?: Known<Pick<SavingsNow, 'state' | 'savings'>> | undefined;
+  readonly savings?: Known<Pick<SavingsNow, 'state' | 'savings'> & Partial<Pick<SavingsNow, 'canSignStop'>>> | undefined;
   /** What they borrowed on their coins, where they did. */
   readonly loan?: Known<Dec> | undefined;
 }
@@ -576,7 +576,7 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
       name: `${sum(savedCents(worth))} in savings`,
       more:
         saved!.state === 'stopping'
-          ? 'Savings are off. No new deposits. Your balance returns to your wallet as soon as the pool can pay.'
+          ? `Savings are off.${saved!.canSignStop ? '' : ' No new deposits.'} Your balance returns to your wallet as soon as the pool can pay.`
           : `It stays yours and keeps earning. No automatic deposits or withdrawals.${saved!.state === 'on' || saved!.state === 'starting' ? ' Switch savings off to return it to your wallet.' : ''}`,
       at: SAVINGS,
     });

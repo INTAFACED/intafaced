@@ -489,7 +489,7 @@ it('Cancel takes the press back, and what MetaMask can still send by itself is s
     ['b', true],
     ['another', false],
   ] as const) {
-    const { host, close } = shows(waiting, { inWallet: live({ back, name: 'MetaMask' }) }, {});
+    const { host, close } = shows(waiting, { inWallet: live([{ back, name: 'MetaMask' }]) }, {});
     expect(host.textContent?.includes(words)).toBe(says);
     close();
   }

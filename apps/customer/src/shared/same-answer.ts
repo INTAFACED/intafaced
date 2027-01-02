@@ -7,11 +7,14 @@ function shareFrom(prev: unknown, next: unknown, stampAt: string | null): unknow
   if (Object.is(prev, next)) return prev;
   if (Array.isArray(prev) && Array.isArray(next)) return shareList(prev, next);
   if (!plain(prev) || !plain(next)) return next;
-  const keys = Object.keys(next);
-  let same = keys.length === Object.keys(prev).length;
+  // `for in` makes no list of the names, and a plain object inherits none.
+  let same = true;
+  let count = 0;
   let out: Record<string, unknown> | null = null;
-  for (const k of keys) {
-    const [was, now] = [prev[k], next[k]];
+  for (const k in next) {
+    count += 1;
+    const was = prev[k];
+    const now = next[k];
     if (k === stampAt || was === now) {
       if (was === undefined && !Object.hasOwn(prev, k)) same = false;
       continue;
@@ -19,6 +22,16 @@ function shareFrom(prev: unknown, next: unknown, stampAt: string | null): unknow
     const is = typeof now === 'object' && now !== null ? shareFrom(was, now, null) : now;
     if (is !== was) same = false;
     if (is !== now) (out ??= { ...next })[k] = is;
+  }
+  if (same) {
+    for (const _ in prev) {
+      count -= 1;
+      if (count < 0) {
+        same = false;
+        break;
+      }
+    }
+    if (count !== 0) same = false;
   }
   return same ? prev : (out ?? next);
 }
@@ -42,6 +55,21 @@ function shareList(prev: readonly unknown[], next: readonly unknown[]): readonly
     const now = next[at];
     let was = prev[at - down];
     if (was === now) continue;
+    // Fast path for in-place row updates (e.g. liveMarks replacing a few entries in a 400-market list):
+    // if the next row already matches by reference (or this is the last element of equal-length lists),
+    // there is no insertion/removal shift here, so skip the redundant `alike` traversal before `shareFrom`.
+    if (
+      down === 0 &&
+      next.length === prev.length &&
+      typeof now === 'object' &&
+      now !== null &&
+      (at + 1 === next.length || prev[at + 1] === next[at + 1])
+    ) {
+      const is = shareFrom(was, now, null);
+      if (is !== was) same = false;
+      if (is !== now) (out ??= [...next])[at] = is;
+      continue;
+    }
     let is = now;
     if (alike(was, now)) is = was;
     else {

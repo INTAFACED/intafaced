@@ -190,7 +190,8 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
     },
     asOf: { block: head.newest.number.toString(), at: toInstant(head.newest.time) },
     state,
-    canSignStop: plan !== undefined && plan.off_at !== null && plan.stop_signature === null && plan.number >= picture.lowest,
+    canSignStop:
+      plan !== undefined && plan.off_at !== null && plan.stop_signature === null && plan.number >= picture.lowest && !hasEnded(picture),
     ...(spoken ?? UNSAID),
     savings: holdingOf(app, picture),
     rate:

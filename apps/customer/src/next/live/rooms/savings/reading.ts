@@ -60,6 +60,19 @@ const cameHere = (() => {
     },
   };
 })();
+/** When they last signed, here, that nothing goes in any more, by person. What was read before it still says that it isn't signed. */
+const endedHere = (() => {
+  let all: ReadonlyMap<string, number> = new Map();
+  const tells = new Set<() => void>();
+  return {
+    read: () => all,
+    watch: (tell: () => void) => (tells.add(tell), () => void tells.delete(tell)),
+    set(user: string): void {
+      all = new Map(all).set(user, Date.now());
+      for (const tell of tells) tell();
+    },
+  };
+})();
 /**
  * The same savings once this move is out of them, where they were read before its block. For what they have, never for what can be paid with. They stay as of
  * the block they were read at: what else moved since, nobody has said.
@@ -124,9 +137,13 @@ export function asksSavings(deps: SavingsDeps) {
       if (user === null) return { missing: 'unread', why: 'Sign in to see your savings.', over: true };
       const one = get(reading(user));
       if (one.data && !one.failure) heardOfSavings(user, one.data);
+      const ended = get(endedHere).get(user) ?? null;
       if (one.data)
         return {
-          value: (get(cameHere).get(user) ?? []).reduce(since, one.data),
+          value: (get(cameHere).get(user) ?? []).reduce(
+            since,
+            one.data.canSignStop && ended !== null && ended >= heardAt(user, one) ? { ...one.data, canSignStop: false } : one.data,
+          ),
           at: heardAt(user, one),
           ...(one.failure ? { late: true } : {}),
         };
@@ -223,5 +240,5 @@ export function asksSavings(deps: SavingsDeps) {
       ? no('next.savings_slow', 'The withdrawal from Savings is still on its way. Nothing was paid. Try again in a moment.')
       : no('next.savings_short', 'Withdrawal failed. No payment was made. Check available savings and try again.');
   }
-  return { call, sure, ask, reading, said, again, heardAt, canCome, comingOut, notHere, spare, cameSince, bring };
+  return { call, sure, ask, reading, said, again, ended: endedHere.set, heardAt, canCome, comingOut, notHere, spare, cameSince, bring };
 }

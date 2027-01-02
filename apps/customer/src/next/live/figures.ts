@@ -89,20 +89,37 @@ export function joined(near: readonly Level[], far: readonly Level[], step: Dec,
   return [...close.slice(0, -1), last, ...behind.filter((one) => (side === 'bids' ? dec(one.price)! < at : dec(one.price)! > at))];
 }
 
+const dayRangeCache = new WeakMap<
+  readonly VenueCandle[],
+  { everyMs: number; from: Time; nextEdge: Time; result: { high: Dec; low: Dec } | null }
+>();
+
 /** The highest and lowest price of the last 24 hours. Null while the candles don't reach back that far. */
 export function dayRange(rows: readonly VenueCandle[], everyMs: number, now: Time): { high: Dec; low: Dec } | null {
   const from = now - DAY_MS;
+  const cached = dayRangeCache.get(rows);
+  if (cached && cached.everyMs === everyMs && from >= cached.from && from < cached.nextEdge) return cached.result;
   const first = rows[0];
-  if (!first || Date.parse(first.openAt) > from) return null;
+  if (!first) return null;
+  const firstOpen = Date.parse(first.openAt);
+  if (firstOpen > from) {
+    dayRangeCache.set(rows, { everyMs, from, nextEdge: firstOpen, result: null });
+    return null;
+  }
   let [high, low]: [bigint | null, bigint | null] = [null, null];
+  let nextEdge = Infinity;
   for (const one of rows) {
-    if (Date.parse(one.openAt) + everyMs <= from) continue;
+    const closeAt = Date.parse(one.openAt) + everyMs;
+    if (closeAt <= from) continue;
+    if (closeAt < nextEdge) nextEdge = closeAt;
     const [top, bottom] = [dec(one.highPrice), dec(one.lowPrice)];
     if (top === null || bottom === null) return null;
     if (high === null || top > high) high = top;
     if (low === null || bottom < low) low = bottom;
   }
-  return high === null || low === null ? null : { high: str(high), low: str(low) };
+  const result = high === null || low === null ? null : { high: str(high), low: str(low) };
+  dayRangeCache.set(rows, { everyMs, from, nextEdge, result });
+  return result;
 }
 
 type Ends = WhatIf['positions'][number]['ends'];
