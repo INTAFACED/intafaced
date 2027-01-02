@@ -1,5 +1,5 @@
 import type { ReconciliationEvaluation } from '@intafaced/contracts/ledger-reconciliation';
-import { parseAmount } from '@intafaced/ledger-client';
+import { parseAmount } from '@intafaced/ledger-client/money';
 import type { OPS_ALERT_NOTICE_OUTCOMES } from '@intafaced/contracts/ops-reconciliation-alerts';
 
 export type NoticeOutcome = (typeof OPS_ALERT_NOTICE_OUTCOMES)[number];

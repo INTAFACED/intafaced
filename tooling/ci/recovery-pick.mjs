@@ -12,7 +12,7 @@ const next = (dir, names) => all(`apps/customer/src/next/${dir}`, names);
 /** A file, or the beginning of several. */
 export const PATHS = [
   // The walk itself, what its rows stand on, and how it is started.
-  ...all('tooling/walk/', 'interrupted.mjs day.mjs kit.mjs reckon.mjs machine.mjs steps.mjs invited.mjs day/after.mjs'),
+  ...all('tooling/walk/', 'interrupted.mjs day.mjs kit.mjs reckon.mjs settled.mjs machine.mjs steps.mjs invited.mjs day/after.mjs'),
   'tooling/ci/recovery-pick.mjs',
   '.github/workflows/real-app-journeys.yml',
   // A payment to a person, and how it is settled when its answer is lost.

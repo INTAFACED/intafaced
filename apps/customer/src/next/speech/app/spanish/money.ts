@@ -1813,6 +1813,7 @@ export default {
   'pending request, {name}': 'solicitud pendiente, {name}',
   read: 'leído',
   received: 'recibido',
+  reversed: 'revertido',
   running: 'en marcha',
   sending: 'enviando',
   signed: 'firmado',

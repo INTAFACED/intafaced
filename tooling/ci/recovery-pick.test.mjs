@@ -16,6 +16,7 @@ test('a change to the walk, a payment, an assistant or the stop walks the interr
   for (const file of [
     'tooling/walk/interrupted.mjs',
     'tooling/walk/day/after.mjs',
+    'tooling/walk/settled.mjs',
     'services/svc-personal-pay/src/outcomes.ts',
     'services/svc-personal-pay/drizzle/20261231120000_personal_pay_promises.sql',
     'apps/customer/src/next/live/moves/sending/by-us.ts',

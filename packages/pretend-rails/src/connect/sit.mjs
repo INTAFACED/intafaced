@@ -13,6 +13,7 @@ import { sampleCodes } from '../shops.mjs';
 import { connection } from './core.mjs';
 import { door } from './door.mjs';
 import { Unknown } from './line.mjs';
+import { TERMS } from '../terms.mjs';
 
 export const name = 'a partner connection';
 export const KINDS = ['token', 'plain', 'from-guest', 'snap'];
@@ -100,6 +101,7 @@ export async function open(folder, kind = 'token', way) {
   return {
     about: about ? `It ${about}.` : `Its format: ${kind}.`,
     ask: overWire({ url: `${at.url}/bank`, key }),
+    agreed: Object.values(TERMS),
     offers: { tills: kind === 'snap', float: kind !== 'from-guest', guests: kind === 'from-guest' },
     partner,
     hands: {

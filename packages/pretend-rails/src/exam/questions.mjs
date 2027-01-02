@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { verifyTypedData } from 'viem';
 import { addressWords } from '../one-address.mjs';
+import { TERMS } from '../terms.mjs';
 import { NoAnswer } from './wire.mjs';
 
 const MINUTE = 60_000;
@@ -61,7 +62,7 @@ async function readFile(ask) {
 const seconds = (ms) => `${Math.ceil(ms / SECOND)} s`;
 
 /** One sitting: the connection, and what the partner really moved under each of our numbers. `before`: the lines that were in its file already. */
-export function sitting({ ask: asks, hands }, before = new Set()) {
+export function sitting({ ask: asks, hands, agreed = [] }, before = new Set()) {
   const moved = new Map();
   /** What each payment gives its shop, whatever it costs us. */
   const rupiahOf = new Map();
@@ -173,6 +174,7 @@ export function sitting({ ask: asks, hands }, before = new Set()) {
   return {
     ask,
     hands,
+    agreed,
     before,
     moved,
     rupiahOf,
@@ -680,6 +682,14 @@ export const QUESTIONS = [
       const count = [...s.moved.values()].filter((minor) => minor !== 0n).length;
       must(count > 0, 'nothing was paid in this exam, so its file shows nothing');
       return `${count} payments and refunds of this exam, one line for each, to the last rupiah.`;
+    },
+  },
+  {
+    asks: 'Whose loss it is when its word isn’t there after 24 hours',
+    needs: [],
+    sit(s) {
+      must(s.agreed.includes(TERMS.aDay), `it hasn’t said yes to this: “${TERMS.aDay}”`);
+      return Promise.resolve('Its own. It has read that and said yes.');
     },
   },
 ];

@@ -194,7 +194,11 @@ test('on the phone the next order can begin at once, and what went wrong is stil
     await allow(page.getByRole('dialog', { name: new RegExp(`^${verb} ${b}$`, 'i') }), hold, asked, browserWallet);
     await hold.click({ delay: 1200 });
     await expect(hold, 'the review has left').toHaveCount(0, wait);
-    if (first) await button(page, 'Close this page').last().tap();
+    if (!first) return;
+    // The review goes before the receipt is there, and until then the last page to close is another one.
+    const receipt = page.locator('[role="dialog"][data-page="done"]');
+    await button(receipt, 'Close this page').tap(wait);
+    await expect(receipt, 'the first receipt is closed').toHaveCount(0, wait);
   };
   await order('600', { first: true });
   await testVenueMinuteHasRoom(TEN_ORDERS);

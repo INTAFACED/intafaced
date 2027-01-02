@@ -37,7 +37,7 @@ const price =
   async (payee, minor) => ({
     ...{ payee, minor, currency: 'IDR', debit: '243', fee: '0' },
     preview: {
-      ...{ atMs: '1', perDollar: '18522', dayLeft: '5000', nowLeft: '1000', ours: '0', wallet: `0x${'33'.repeat(20)}`, straight: true },
+      ...{ atMs: '1', perDollar: '18522', dayLeft: '5000', nowLeft: '1000', ours: '0', straight: true },
       ...more,
     },
   });
