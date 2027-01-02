@@ -171,6 +171,7 @@ export async function hunt({
       path: look.path,
       strangers: look.strangers,
       positions: look.positions,
+      folded: look.folded,
       orders: look.orders,
       free: look.free,
       money: { trading: look.equity, wallet: look.walletDollars, everything: look.everything, canSpend: look.canSpend },
@@ -229,7 +230,11 @@ export async function hunt({
       .join(', ')}`,
     `Began at ${facts.starts.join(', ')}. ${reached([facts])}`,
     `Behind the truth for so many seconds at most: ${JSON.stringify(facts.longest)}`,
-    ...(facts.anew ? [`Began with new people, as trading was no longer allowed: ${facts.anew} of ${facts.games} games`] : []),
+    ...(facts.anew
+      ? [
+          `Began with new people, as those before could no longer trade or had taken their dollars out: ${facts.anew} of ${facts.games} games`,
+        ]
+      : []),
     ...(Object.keys(facts.held).length ? [`Told to ask again later: ${JSON.stringify(facts.held)}`] : []),
     ...(facts.untested.length ? [`NOT TESTED, so nothing is known about them: ${facts.untested.join(', ')}`] : []),
     ...faults.map((f) =>

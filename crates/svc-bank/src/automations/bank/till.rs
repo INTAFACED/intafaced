@@ -290,6 +290,15 @@ pub(super) fn listed<'n>(
         .map(|row| sale(row, &refunds, now(row.get(0))))
         .collect();
     let (drawer, cash) = super::cash::at_till(d, at)?;
+    let in_cash = match &cash {
+        Json::Array(all) => all.as_slice(),
+        _ => &[],
+    };
+    let ids: Vec<String> = in_cash
+        .iter()
+        .filter_map(|one| super::field(one, "id").ok().map(str::to_owned))
+        .chain(shown)
+        .collect();
     Ok(Json::obj([
         ("checked", Json::Bool(checked)),
         ("nowMs", Json::str(d.now().0.to_string())),
@@ -303,6 +312,8 @@ pub(super) fn listed<'n>(
         ("drawer", drawer),
         ("cash", cash),
         ("asks", super::asks::at_till(d, at)?),
+        ("gives", super::gives::listed(d, at, &ids)?),
+        ("limits", super::gives::limits(d, at)?),
     ]))
 }
 
@@ -316,10 +327,10 @@ struct Last {
 fn last_of_each(d: &Deps<'_>, user: &str) -> Result<Vec<Last>, Refusal> {
     with(d.store(), |c| {
         c.query(
-            "SELECT DISTINCT ON (t.id) t.id::text,t.arrived_ms IS NOT NULL,bank.never_paid(o.stage),p.straight AND o.arrived_ms IS NOT NULL
+            "SELECT DISTINCT ON (t.id) t.id::text,t.arrived_ms IS NOT NULL,bank.never_paid(o.stage) OR p.came_ms IS NOT NULL,o.arrived_ms IS NOT NULL AND (p.straight OR p.came_ms IS NOT NULL OR NOT o.wallet)
              FROM (SELECT id,code,arrived_ms FROM bank.till_sales WHERE user_id=$1 AND code IS NOT NULL AND closed_ms IS NULL ORDER BY made_ms DESC,id LIMIT 100) t
              JOIN bank.shop_payments p ON p.code=t.code JOIN bank.bank_orders o ON o.plan=p.plan
-             WHERE o.stage<>'cancelled' ORDER BY t.id,bank.never_paid(o.stage),o.due_ms DESC,o.id",
+             WHERE o.stage<>'cancelled' ORDER BY t.id,bank.never_paid(o.stage) OR p.came_ms IS NOT NULL,o.due_ms DESC,o.id",
             &[&user],
         )
         .map(|rows| {
@@ -332,7 +343,7 @@ fn last_of_each(d: &Deps<'_>, user: &str) -> Result<Vec<Last>, Refusal> {
                         paying: !is_in && !never,
                         unpaid: match (is_in, never) {
                             (false, true) => Some("missed"),
-                            // Any other way the shop keeps what it got, whatever became of the payer's dollars.
+                            // Otherwise the shop keeps what it got, whatever became of the payer's dollars.
                             (true, true) if reversed => Some("reversed"),
                             _ => None,
                         },

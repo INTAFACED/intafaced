@@ -287,7 +287,6 @@ const part_bank_pay_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_procedures.BANK_PAY_TILL_DRAWER,
   m_bank_pay_procedures.BANK_PAY_TILL_CASH,
   m_bank_pay_procedures.BANK_PAY_TILL_COUNT,
-  m_bank_pay_procedures.BANK_PAY_TILL_ROLE,
   m_bank_pay_procedures.BANK_PAY_TILL_SALES,
   m_bank_pay_procedures.BANK_PAY_TILL_DAYS,
   m_bank_pay_procedures.BANK_PAY_TILL_CLOSE,
@@ -298,6 +297,8 @@ const part_bank_pay_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_procedures.BANK_PAY_TILL_VOID,
   m_bank_pay_procedures.BANK_PAY_TILL_SHOP,
   m_bank_pay_procedures.BANK_PAY_TILL_HIRE,
+  m_bank_pay_procedures.BANK_PAY_TILL_ROLE,
+  m_bank_pay_procedures.BANK_PAY_TILL_LIMITS,
   m_bank_pay_procedures.BANK_PAY_TILL_FIRE,
   m_bank_pay_procedures.BANK_PAY_TILL_ENTER,
   m_bank_pay_procedures.BANK_PAY_TILL_LEAVE,
@@ -463,6 +464,8 @@ const part_identity_action_approval_records: readonly ProcedureRecord[] = [
 ];
 
 const part_identity_affiliates_procedures: readonly ProcedureRecord[] = [
+  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_SHARE,
+  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MAKE_SHARE,
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_REVOKE_SHARE,
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_SHARE_TAG_HIT,
 ];
@@ -937,7 +940,10 @@ const part_notify_telegram_procedures: readonly ProcedureRecord[] = [
   m_notify_telegram_procedures.NOTIFY_TELEGRAM_SET_PROFIT_TARGET,
 ];
 
-const part_notify_ways_procedures: readonly ProcedureRecord[] = [m_notify_ways_procedures.NOTIFY_WAY_GONE];
+const part_notify_ways_procedures: readonly ProcedureRecord[] = [
+  m_notify_ways_procedures.NOTIFY_WAY_GONE,
+  m_notify_ways_procedures.NOTIFY_HEARD,
+];
 
 const part_ops_alerts_procedures: readonly ProcedureRecord[] = [
   m_ops_alerts_procedures.OPS_ALERTS_LIST,

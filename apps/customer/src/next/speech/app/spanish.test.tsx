@@ -4,11 +4,15 @@ import { act, useState, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cover, openVeil } from '../../base/veil.ts';
+import { leaveTitle } from '../../base/leave-words.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
 import { elsewhereSays } from '../../base/elsewhere.ts';
 import { NAMES } from '../../live/markets/words.ts';
+import { roomWords } from '../../live/orders/words.ts';
 import type { FollowDrawnRow } from '../../plug/follow.ts';
+import type { DraftImpact } from '../../plug.ts';
 import { allDrawnWords } from '../../ui/follow/words.ts';
+import { WHY } from '../../ui/desk/boxes/why.ts';
 import { TELLS as PAYOUTS } from '../../ui/rooms/payouts/words.ts';
 import { REFUSED, SENTENCES } from '../sentences.ts';
 import { childrenSaid, propsSaid, saidBy } from './says.ts';
@@ -178,7 +182,7 @@ it('writes a refund on Home with the word and the amount of the till', () => {
     'Refund of {refund} not sent yet',
   ]);
   const ofTill = Object.values(SENTENCES).flatMap((group) => Object.values(group)),
-    ofApp = ['Refund of {refund} not sent yet', '{name} asks for a refund', 'A cashier asks for a refund', '{amount} going back'];
+    ofApp = ['Refund of {refund} not sent yet', '{name} asks for a refund', 'A refund waits for an answer', '{amount} going back'];
   for (const words of [...ofTill, ...ofApp.map((one) => ALL[one] ?? 'devolución')]) expect(words).not.toMatch(/devoluci/i);
 });
 // Catches: a screen nobody has translated yet, half in Spanish, with a word of the sentence taken for the name of a coin.
@@ -228,6 +232,28 @@ it('only a figure is counted in minutes or hours', () => {
 it('bold words before minutes leave the sentence whole', () => {
   const bold = { b: 'Shorter waiting periods:' };
   expect(childrenSaid([bold, ' minutes here, days with real money.'], said)).toEqual([bold, ' aquí minutos, con dinero real días.']);
+});
+// Catches: "Compra repartida de HYPE quedan · 8.29", where the word stood before the dot instead of before the amount (#23566).
+it('what is left of an order spread over time keeps its word beside its amount, whatever stands before it', () => {
+  for (const [en, es] of [
+    ['Buy HYPE spread', 'Compra repartida de HYPE'],
+    ['Sell HYPE spread · Paused', 'Venta repartida de HYPE · En pausa'],
+    ['Buy HYPE spread · Market paused', 'Compra repartida de HYPE · Mercado en pausa'],
+    ['Last read · Buy HYPE spread', 'Última lectura · Compra repartida de HYPE'],
+  ] as const)
+    expect(said(`${en} · 8.29 left · 4.79 of 13.08 filled`)).toMatch(
+      new RegExp(`^${es} · quedan 8\\.29 · 4\\.79 de 13\\.08 ejecutad[oa]s$`),
+    );
+});
+// Catches: a button that cancels orders in English on a Spanish page (#23565).
+it('every way to walk away is said on its button', () => {
+  for (const stops of [0, 1, 2])
+    for (const orders of [0, 1, 3]) {
+      const title = leaveTitle({ stops: Array(stops).fill({ market: 'TEST', stop: '1' }), orders: Array(orders).fill('TEST') }),
+        button = said(`Hold to ${title[0]!.toLowerCase()}${title.slice(1)}`);
+      expect(button).toMatch(/^Mantén pulsado para (?:poner|cancelar|comprobar) /);
+      expect(figures(button)).toBe(figures(title));
+    }
 });
 // Catches: money that "reaches your wallet on Base" said as if Base were a day.
 it('a network is never said as a day', () => {
@@ -831,3 +857,143 @@ it.each([
   ['Is it us, or you?', '¿Somos nosotros o eres tú?'],
   ['Close the account', 'Cerrar la cuenta'],
 ])('%s has its Spanish', (en, es) => expect(said.whole(en)).toBe(es));
+
+// Catches: the warning beside an order half in English, and "Leaves $20.00 too little" said as "$20.00 goes out".
+it('says whole what an order does to the other trades and the bills, with the button behind it', () => {
+  const trade = (reason: string, more: object = {}) => ({
+      ...{ market: 'BTC-PERP', side: 'long', reasons: [reason], liqAfter: null, roomAfter: null },
+      ...more,
+    }),
+    bill = (more: object = {}) => ({
+      ...{
+        id: 'casa',
+        name: 'Casa',
+        amount: '100',
+        cumulativeNeeded: '100',
+        shortfallAfter: '20',
+        availableAfter: '80',
+        after: 'breached',
+      },
+      ...more,
+    }),
+    hits = [
+      trade('liquidated_now'),
+      trade('stop_invalidated', { liqAfter: '46000' }),
+      trade('stop_invalidated'),
+      trade('near_liquidation', { liqAfter: '46000', roomAfter: '0.032' }),
+      trade('near_liquidation', { roomAfter: '0.032' }),
+      trade('liquidated_in_crash'),
+      trade('near_liquidation'),
+    ],
+    lacks = [bill(), bill({ shortfallAfter: '0', availableAfter: null }), bill({ cumulativeNeeded: '150' })];
+  const told = (trades: readonly object[], bills: readonly object[], more: object = {}): string => {
+    const impact: object = {
+      ...{ status: 'danger', unknownReasons: [], tradesInDanger: trades, billsInDanger: bills, bills },
+      ...{ smallestCut: { is: 'cut', maxSafeSize: '0.01' }, ...more },
+    };
+    const line = impactLine(impact as DraftImpact, { base: 'BTC', price: '48000' })!;
+    // As `DangerWords` draws it: what is red is an element, and the button that makes the order smaller stands behind.
+    const words = [...line.parts.map(({ text, red }) => (red ? { text } : text)), ...(line.cutLabel ? [{ text: line.cutLabel }] : [])],
+      spoken = childrenSaid(words, said);
+    return spoken.map((it) => (typeof it === 'object' && it ? said((it as { text: string }).text) : String(it ?? ''))).join('');
+  };
+  expect(told([], [bill()])).toBe('Deja $20.00 de menos para Casa.Reducir a $480.00');
+  expect(told([trade('near_liquidation')], [])).toBe('Pone en peligro tu BTC long.Reducir a $480.00');
+  expect(told([hits[3]!, hits[0]!], [])).toBe(
+    'Mueve la liquidación de tu long de BTC a 46,000, a 3.2% de distancia, y pone en peligro 1 operación más.Reducir a $480.00',
+  );
+  const english = /\b(?:your|too|little|leaves|puts|moves|and|what|else|now|this|more|left|in|away|Sale)\b/;
+  for (const trades of [[], ...hits.flatMap((one) => [[one], [one, one], [one, one, one]])])
+    for (const bills of [[], ...lacks.flatMap((one) => [[one], [one, bill()], [one, bill(), bill()]])])
+      for (const more of [{}, { reserve: '5' }, { outsideCash: '10' }, { smallestCut: { is: 'skip_order' } }])
+        if (trades.length || bills.length) {
+          expect(told(trades, bills, more)).not.toMatch(english);
+        }
+});
+
+// Catches: what somebody meets between opening and paying a friend, in English on a Spanish page.
+it.each([
+  // "left S" and "pending" are no words of this sentence.
+  ['$100.00 left Spending', '$100.00 salió de Spending'],
+  ['$100.00 left Spending. No fee.', '$100.00 salió de Spending. Sin comisión.'],
+  ['Receipt …f2fa50', 'Recibo …f2fa50'],
+  ['Close BTC: no answer from the exchange yet', 'Cerrar BTC: el exchange aún no responde'],
+  [
+    "Bought 0.02 BTC. The stop loss at 47,000 and the take profit at 50,000 aren't confirmed yet: we are asking the exchange. Don't send it again.",
+    'Compraste 0.02 BTC. El stop loss en 47,000 y el take profit en 50,000 aún no están confirmados: estamos preguntando al exchange. No envíes la orden otra vez.',
+  ],
+  [
+    "An order filled before it was cancelled: your BTC long of 0.02 is open. Whether it has a stop loss can't be read right now.",
+    'Una orden se ejecutó antes de cancelarse: tienes abierto un long de BTC de 0.02. Ahora no se puede leer si tiene stop loss.',
+  ],
+  [
+    'Cancel 2 waiting orders: buy 0.02 BTC at 48,000 and sell 1 ETH at 3,000.',
+    'Cancelar 2 órdenes en espera: comprar 0.02 BTC a 48,000 y vender 1 ETH a 3,000.',
+  ],
+  ['Set a stop loss on 3 open trades, for all of it.', 'Poner un stop loss en 3 operaciones abiertas, para cada una entera.'],
+  ['Done. Check whether you can go.', 'Listo. Comprueba si puedes irte.'],
+  // The step before the first order on a new device, once every place for one is taken.
+  [
+    `Allow this browser to trade for you, only this once. It can never withdraw.${roomWords('Safari on an iPad', null)}`,
+    'Permite que este navegador opere por ti, solo esta vez. Nunca puede retirar. Todos los lugares para dispositivos están ocupados. Después de esto habrá que permitir de nuevo Safari en un iPad.',
+  ],
+  // The second of two sums in one line keeps its comma in front.
+  [', $6,301.59 went out', ', salieron $6,301.59'],
+  // And a fee behind a sum has one of its own.
+  ['$5.00 should arrive, after the $1.00 fee', 'Deberían llegar $5.00, después de la comisión de $1.00'],
+  ['$5.00 left Spending, no fee', '$5.00 salió de Spending, sin comisión'],
+  [
+    'Among the most extreme here. 2.60% behind bitcoin since 16:00. It moved −2.31% itself.',
+    'Entre los más extremos de aquí. 2.60% por detrás de bitcoin desde las 16:00. Se movió −2.31%.',
+  ],
+  ['Change in 24 hours. This scan asks above −50%', 'Cambio en 24 horas. Este escáner pide por encima de −50%'],
+  [
+    'You have nothing of Bitcoin yet. Buy some to own it, or trade its price in both directions.',
+    'Todavía no tienes Bitcoin. Compra un poco para tenerlo, u opera su precio en ambas direcciones.',
+  ],
+  ['Payment to @ana wasn’t made', 'El pago a @ana no se hizo'],
+  ['$100.00 is on its way to your wallet and takes longer than usual.', '$100.00 van en camino a tu billetera y tardan más de lo normal.'],
+  [
+    'Money in Trading can’t pay a shop or a friend directly.',
+    'El dinero en Trading no puede pagar directamente a una tienda ni a un amigo.',
+  ],
+  ['Entry −$0.05', 'Entrada −$0.05'],
+  ['↑ Entry +$12.00', '↑ Entrada +$12.00'],
+  ['Trigger 0.05 ETH', 'Activación 0.05 ETH'],
+  ['Stop trails 2%', 'Stop sigue a 2%'],
+  [
+    'From 1,000 USDC on a second person has to approve. Name one in your settings.',
+    'A partir de 1,000 USDC tiene que aprobar una segunda persona. Elígela en tus ajustes.',
+  ],
+  // A screen writes "≈" out, and the list has the sign.
+  [
+    'ETH is 8.1% from its liquidation. Without its stop loss that is about −$16.10 by its price, at worst about −$19.75, 0.3% of equity.',
+    'ETH está a 8.1% de su liquidación. Sin su stop loss eso es aprox. −$16.10 según su precio, en el peor caso aprox. −$19.75, 0.3% de patrimonio.',
+  ],
+  ['ETH has no stop loss. 10% lower: ≈−$16.10, 0.3% of equity.', 'ETH no tiene stop loss. 10% más abajo: ≈−$16.10, 0.3% de patrimonio.'],
+  [
+    'ETH 1.2% lower: about −$4.17 from now if it fills at the stop loss.',
+    'ETH 1.2% más abajo: aprox. −$4.17 desde ahora si se ejecuta en el stop loss.',
+  ],
+])('on the way from opening to paying a friend, %s has its Spanish', (en, es) => expect(said.whole(en)).toBe(es));
+// Catches: a box that is offered with its one line in English on a Spanish desk (#23499).
+it.each(Object.values(WHY))('the list of boxes says "%s" in Spanish', (words) => {
+  expect(ALL[words as keyof typeof ALL]).toBeTruthy();
+});
+it('the foot of that list is Spanish too', () => {
+  const foot = (
+    <small>
+      <kbd>Enter</kbd> Add{' '}
+      <>
+        {' '}
+        <kbd>1–6</kbd> Place
+      </>{' '}
+      or drag
+    </small>
+  );
+  const box = document.createElement('div'),
+    root = createRoot(box);
+  act(() => root.render(foot));
+  expect(box.textContent).toBe('Enter Añadir  1–6 Colocar o arrastrar');
+  act(() => root.unmount());
+});

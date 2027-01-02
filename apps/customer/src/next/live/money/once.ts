@@ -164,6 +164,18 @@ const isBy = (where: Where, step: Scaled, amount: Scaled): boolean => {
   return compare(times(off, FIFTY), amount) <= 0;
 };
 
+/**
+ * Whether a wallet that has more now can have got it from this move, though it isn't just as much: somebody else can have paid them meanwhile, or both came
+ * between two reads. The wallet's own list says it, once it is whole up to the block of that read. Null: it isn't yet. Nobody can read it: then yes.
+ */
+function canBe({ arrival }: Way, step: Step, amount: Scaled): boolean | null {
+  if (!arrival || !step.up || step.rest === amount || step.block === undefined) return true;
+  const { came, whole } = arrival;
+  if (came?.id === step.id) return came.block <= step.block;
+  if (!(step.id in whole) || whole[step.id] === null) return true;
+  return (whole[step.id] ?? -1) >= step.block ? false : null;
+}
+
 /** Its list was read at this block, and says whether it has moved. */
 function heardAt(one: Known, block: number): void {
   if (one.way.there) {
@@ -320,17 +332,23 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
     }
     steps = steps.filter((one) => now - one.at < KEEP_MS);
   }
+  /** The changes of a place that can be this move, the one by just its amount first. */
+  const changes = (one: Known, where: Where, up: boolean, amount: Scaled): Step[] =>
+    steps
+      .filter(
+        (each) =>
+          each.where === where &&
+          each.asset === one.way.asset &&
+          each.up === up &&
+          each.at >= one.first - LIST_MS &&
+          each.rest > ZERO &&
+          isBy(where, each.rest, amount) &&
+          canBe(one.way, each, amount) !== false,
+      )
+      .sort((a, b) => Number(b.rest === amount) - Number(a.rest === amount));
   /** Whether a place changed by this move. What explains one move explains no other. */
   function moved(one: Known, where: Where, up: boolean, amount: Scaled): boolean {
-    const step = steps.find(
-      (each) =>
-        each.where === where &&
-        each.asset === one.way.asset &&
-        each.up === up &&
-        each.at >= one.first - LIST_MS &&
-        each.rest > ZERO &&
-        isBy(where, each.rest, amount),
-    );
+    const step = changes(one, where, up, amount)[0];
     if (!step) return false;
     step.rest = compare(step.rest, amount) > 0 ? sub(step.rest, amount) : ZERO;
     one.sought.add(`${where} ${up}`);
@@ -515,6 +533,17 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       one.left ||= !over && moved(one, from, false, dec(takes) ?? ZERO);
       const late = !one.left && answers && one.toldAt !== null && now - one.toldAt >= againMs(from);
       one.left ||= late;
+      // The wallet has more, and its own list can't say yet whether that is this one or somebody else's.
+      const other = one.left && !one.landed ? changes(one, to, true, dec(amount) ?? ZERO)[0] : undefined;
+      if (other && canBe(one.way, other, dec(amount) ?? ZERO) === null) {
+        one.unsureAt ??= now;
+        if (now - one.unsureAt < ASKS_MS) {
+          apart = asks = true;
+          froms.push(null);
+          flying.push(one.way.id);
+          return false;
+        }
+      }
       // the exchange can also put it back, before its list says that it didn't go
       const back = () => from === 'trading' && moved(one, from, true, dec(takes) ?? ZERO);
       one.landed ||= one.left && (moved(one, to, true, dec(amount) ?? ZERO) || back());

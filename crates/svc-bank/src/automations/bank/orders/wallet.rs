@@ -1,13 +1,14 @@
 //! A shop or a bill (`bill.rs`) paid straight from somebody's own wallet. The dollars wait in our contract, the partner is asked only while they do, and its signed word sends them
-//! to it or back. What svc-personal-pay says of them is the truth about the dollars, and what the partner says is the truth about the payment. Nothing
+//! to it or back. Once it arrived the partner is still asked whether it was taken back, and then what is left of it goes to the wallet again. What svc-personal-pay says of them is the truth about the dollars, and what the partner says is the truth about the payment. Nothing
 //! here holds or moves money, and every step can be taken again. A partner that takes the guest's dollars directly has its steps in `straight.rs`.
 //!
 //! `waiting`: offered, and nothing has left or it is on its way. `submitting`: the dollars wait, the partner is asked. `on_way`: whoever is paid has the money and
 //! the partner's word is on its way to the network. `arrived`: the partner has its dollars too. `cancelling`: it isn't paid and the dollars come back.
 //! `returned`: they are back. `cancelled`: they never left.
+use super::straight::{TAKES_BACK_MS, when};
 use super::{
     Bank, Deps, Json, Order, RETRY_MS, Refusal, SHOP_MS, SHOP_RETRY_MS, Verdict, field, invalid,
-    load, may_pay, pg, unavailable, with,
+    load, may_pay, pg, rests_for, unavailable, with,
 };
 use crate::automations::bank::{guests, positive, rail, shop, spends::Said, text};
 use crate::{door::Ctx, spaces::space::in_tx};
@@ -21,7 +22,11 @@ const WATCHES: Duration = Duration::from_secs(9);
 const SIGNS_S: u32 = 90;
 /// So many numbers are looked at in one go. The next round goes on where this one ended.
 const AT_ONCE: u32 = 20;
-/// A bank can send money back after it had arrived. For so long it is asked about that, once an hour.
+/// What isn't over. What has arrived comes after all of it.
+const GOING: &str = "o.stage NOT IN ('arrived','cancelled','returned','stopped','kept')";
+/// So many of them a round goes on with.
+const ROUND: i64 = 32;
+/// A bank can send a bill back after it had arrived. For so long it is asked about that, once an hour. About a shop it is asked for `TAKES_BACK_MS`.
 const BOUNCES_MS: i64 = 30 * super::DAY;
 const HOUR_MS: i64 = 3_600_000;
 /// How soon it is looked again whether dollars that went back are there for good.
@@ -293,14 +298,23 @@ pub(super) fn advance(
 /// Everything that is still under way, whoever left.
 pub(super) fn run(bank: &Bank, d: &Deps<'_>) -> Result<(), Refusal> {
     let rows = with(d.store(), |c| {
-        c.query(
-            &format!(
-                "{} WHERE o.wallet AND o.stage NOT IN ('cancelled','returned','stopped','kept') AND o.retry_ms<=$1 ORDER BY o.retry_ms,o.id LIMIT 32",
-                super::select()
-            ),
-            &[&d.now().0],
-        )
-        .map_err(|e| pg(&e))
+        let mut due = |which: &str, room: i64| {
+            c.query(
+                &format!(
+                    "{} WHERE o.wallet AND {which} AND o.retry_ms<=$1 ORDER BY o.retry_ms,o.id LIMIT $2",
+                    super::select()
+                ),
+                &[&d.now().0, &room],
+            )
+            .map_err(|e| pg(&e))
+        };
+        // First what somebody waits for. However much that is, some of those that arrived are asked about too: one of them may have come back.
+        let mut rows = due(GOING, ROUND)?;
+        let room = ROUND
+            .saturating_sub(i64::try_from(rows.len()).unwrap_or(ROUND))
+            .max(super::ARRIVED_AT_LEAST);
+        rows.extend(due("o.stage='arrived'", room)?);
+        Ok(rows)
     })?;
     // One that can't go on holds up no other.
     let mut all = Ok(());
@@ -332,11 +346,15 @@ impl Order {
         if self.straight {
             return self.straight_is_over(now, watched);
         }
-        if self.stage == "arrived" && self.code.is_none() {
-            // Nobody waits for a bank that may still send it back. When nobody looks, `bounced` ends it.
+        if self.stage == "arrived" && !self.owes_all() {
+            // Nobody waits for a bank or a shop that may still send it back. When nobody looks, `bounced` ends it.
             return watched;
         }
-        !self.open() && (self.stage != "arrived" || !self.elsewhere || self.back > 0)
+        !self.open() && self.stage != "arrived"
+    }
+    /// They paid the shop another way too, were told that this one comes back then, and don't have it yet.
+    const fn owes_all(&self) -> bool {
+        self.elsewhere && self.back == 0
     }
     /// What the bank had before this one went there for the first time, as `rail.rs` notes it for a shop.
     pub(super) fn note_head(&self, d: &Deps<'_>, answer: &Json) -> Result<(), Refusal> {
@@ -356,25 +374,33 @@ impl Order {
             bank.give_back(&self.id);
         }
     }
-    /// The bank sent the money back after it had arrived: the dollars go back to the wallet, once.
+    /// The money came back after it had arrived: the bank sent it back, or the partner took the sale back. What is left of its dollars goes to the wallet, once.
     fn bounced(&mut self, bank: &Bank, d: &Deps<'_>) -> Result<Next, Refusal> {
         let (answer, _) = self.look_up(d, bank)?;
+        let now = d.now().0;
         if field(&answer, "state")? != "returned" || !self.is_this(&answer, "returned")? {
-            // Only an answer after its 30 days ends it. While the bank is silent, it may have sent it back.
-            let now = d.now().0;
-            let bounces = self.arrived.unwrap_or(now).saturating_add(BOUNCES_MS);
-            if now > bounces {
+            let (lasts, pause) = if self.code.is_some() {
+                (TAKES_BACK_MS, rests_for(self.arrived, now))
+            } else {
+                (BOUNCES_MS, HOUR_MS)
+            };
+            // Only an answer after that time ends it. While the bank is silent, it may have sent it back.
+            if now > self.arrived.unwrap_or(now).saturating_add(lasts) {
                 self.save_at(d, "arrived", i64::MAX)?;
                 return Ok(Next::Rests);
             }
-            self.save_at(d, "arrived", now.saturating_add(HOUR_MS))?;
+            self.save_at(d, "arrived", now.saturating_add(pause))?;
             return Ok(Next::Later);
         }
-        let number = another(&self.id, 1);
-        if !bank.dollars_back(d, &self.id, &number, self.debit, false)? {
+        let left = self.left_to_return(d, when(&answer, "returned").unwrap_or(now))?;
+        // Whoever had paid another way has all of it back already.
+        let left = if self.elsewhere { 0 } else { left };
+        if left > 0 && !bank.dollars_back(d, &self.id, &another(&self.id, 1), left, false)? {
             self.rests(d, SETTLES_MS)?;
             return Ok(Next::Later);
         }
+        // Paid twice or not, the shop has no rupiah of it any more that somebody here could ask for.
+        rail::alarm(d, "paid_twice", &self.plan, None)?;
         self.save(d, "returned")?;
         Ok(Next::Again)
     }
@@ -382,19 +408,23 @@ impl Order {
         if self.straight {
             return self.straight_step(bank, d, waits);
         }
-        if self.stage == "arrived" && self.code.is_none() {
+        if self.stage == "arrived" && !self.owes_all() {
             return self.bounced(bank, d);
         }
         if self.stage == "arrived" {
-            // They paid the shop another way too, and were told that this one comes back then.
             let number = another(&self.id, 1);
             if !bank.dollars_back(d, &self.id, &number, self.debit, true)? {
                 self.rests(d, SETTLES_MS)?;
                 return Ok(Next::Later);
             }
             rail::paid_twice(d, &self.plan)?;
-            self.save_at(d, "arrived", i64::MAX)?;
-            return Ok(Next::Again);
+            let now = d.now().0;
+            self.save_at(
+                d,
+                "arrived",
+                now.saturating_add(rests_for(self.arrived, now)),
+            )?;
+            return Ok(Next::Rests);
         }
         let (offered, state) = match self.seen(d, None)? {
             Some((_, state)) if waits && state == "sending" => {
@@ -426,10 +456,10 @@ impl Order {
                     rail::settled_late(d, &self.plan)?;
                 }
                 // Somebody who has paid another way is looked at once more.
-                let again = match (&self.code, self.elsewhere) {
-                    (None, _) => d.now().0.saturating_add(HOUR_MS),
-                    (Some(_), true) => 0,
-                    (Some(_), false) => i64::MAX,
+                let again = if self.owes_all() {
+                    0
+                } else {
+                    d.now().0.saturating_add(HOUR_MS)
                 };
                 self.save_at(d, "arrived", again)?;
                 Ok(Next::Again)

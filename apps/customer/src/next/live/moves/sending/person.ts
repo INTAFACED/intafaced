@@ -22,8 +22,16 @@ export function moveIdOf(owner: string, id: string): string {
 }
 
 const NOBODY = /^0x0{40}$/;
-/** Whom it goes to, or why that is nobody it can go to. */
-export function readTo(text: string, owner: string | null): { readonly address: string } | { readonly words: string } {
+/** What our service says of such an address too, `services/svc-personal-pay/src/payments.ts`. */
+const NO_WALLET_THERE = 'This isn’t the address of a wallet. Nothing was sent.';
+/** Whether nobody has a key for an address: one of our own contracts, or a coin's. */
+export type Nobodys = (address: string) => boolean;
+/** Whom it goes to, or why that is nobody it can go to. `nobodys` left out: that list isn’t here yet, and what it knows is refused later. */
+export function readTo(
+  text: string,
+  owner: string | null,
+  nobodys?: Nobodys | null,
+): { readonly address: string } | { readonly words: string } {
   const to = readDestination(text);
   if (to.kind === 'empty') return { words: 'Paste the recipient’s address.' };
   if (to.kind === 'name') return { words: 'Names can’t be looked up here. Paste the address.' };
@@ -32,7 +40,8 @@ export function readTo(text: string, owner: string | null): { readonly address: 
   if (!isAddress(to.address)) return { words: 'This address has a typo. Copy it again.' };
   const address = to.address.toLowerCase();
   if (NOBODY.test(address)) return { words: 'Nobody owns this address. Anything sent there is lost.' };
-  return address === owner?.toLowerCase() ? { words: 'This is your own wallet.' } : { address };
+  if (address === owner?.toLowerCase()) return { words: 'This is your own wallet.' };
+  return nobodys?.(address) ? { words: NO_WALLET_THERE } : { address };
 }
 
 export interface About {

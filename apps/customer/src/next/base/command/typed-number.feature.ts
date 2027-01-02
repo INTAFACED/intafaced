@@ -9,15 +9,16 @@ export default {
     'While the question stands, the field holds no amount.',
     'A price is the reading near the market.',
   ],
-  note: 'Every field reads through `fieldReads`. Pay, shop and till in Spanish read 1.000 as a thousand and say it in words.',
+  note: 'Every field reads through `fieldReads`; a new one takes `useAmount`. Pay, shop and till in Spanish read 1.000 as a thousand and say it in words.',
   reads: ['price'],
   changes: ['ticket'],
   on: { desktop: 'apps/customer/src/next/ui/desk/look/Field.tsx', phone: 'apps/customer/src/next/ui/phone/forms.tsx#Amount' },
   code: [
     'apps/customer/src/next/base/command/field-number.ts#fieldReads',
     'apps/customer/src/next/ui/columns/which-number.tsx#WhichNumber',
+    'apps/customer/src/next/ui/columns/which-number.tsx#useAmount',
   ],
   decides: ['fieldReads'],
   marks: ['WhichNumber', 'unsureIn'],
-  proof: ['apps/customer/src/next/ui/one-or-a-thousand.test.tsx'],
+  proof: ['apps/customer/src/next/ui/one-or-a-thousand.test.tsx', 'apps/customer/src/next/ui/amount-fields.test.tsx'],
 } satisfies Feature;

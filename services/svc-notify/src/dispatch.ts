@@ -12,6 +12,7 @@ import {
   type OutOfAppChannel,
   type RefusalCode,
 } from './channels/channel.js';
+import { outside } from './channels/outside.js';
 import { normaliseLocale, renderNotification, renderQuiet } from './channels/render.js';
 import { deviceOf, type ChannelTarget, type DeliveryRecord, type DeliveryStore, type TargetStore } from './channel-store.js';
 import { devicesThatHear, type LiveSignIns } from './device-hearing.js';
@@ -542,9 +543,10 @@ function outbound(
   notification: Notification,
   { channel, address, locale }: Pick<ChannelTarget, 'channel' | 'address' | 'locale'>,
 ): OutboundMessage {
-  const { title, body } = renderNotification(notification, locale, channel);
+  const told = outside(notification);
+  const { title, body } = renderNotification(told, locale, channel);
   const push = channel === 'push';
-  const quiet = push ? renderQuiet(notification, locale) : null;
+  const quiet = push ? renderQuiet(told, locale) : null;
   const device = push ? `:${createHash('sha256').update(deviceOf(address)).digest('hex').slice(0, 16)}` : '';
   return {
     notificationId: notification.id,

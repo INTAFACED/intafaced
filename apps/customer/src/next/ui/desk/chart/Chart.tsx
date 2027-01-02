@@ -50,7 +50,7 @@ import './chart.css';
 import './replay.css';
 import { counts } from './counted';
 import { shapeInk } from './shape-ink';
-import { NONE, type Drawing, type Shape, isAnchor } from './drawings';
+import { NONE, type Drawing, type Shape, isAnchor, toolFor } from './drawings';
 import { Draw, DrawMenu, toolKey, useDrawAsked } from './Draw';
 import { Typed } from './Typed';
 import { begins } from '../chart-focus';
@@ -66,7 +66,7 @@ import { Stage, type Look, type Setup, type Style } from './stage';
 import { FAVOURITES, fitting, madeOf, type Interval } from './steps';
 import { KINDS } from '../boxes/kinds';
 import type { Kind } from './scale';
-import { DEPENDS_ON_START, figure, nameOf, ownOf, studyReads, studyOf, type Used } from './studies';
+import { DEPENDS_ON_START, figure, nameOf, studyReads, studyOf, type Used } from './studies';
 import { extra, later } from '../../columns/later';
 import type { AskedAlert } from './AskAlert';
 import { useBox } from './Lines';
@@ -759,7 +759,7 @@ function Legends({
     const s = studyOf(u.id);
     if (!s) return null;
     const values = u.hidden ? [] : stage.values(u, r.place),
-      alert = ownOf(u.id) || DEPENDS_ON_START.has(u.id) ? undefined : asks;
+      alert = DEPENDS_ON_START.has(u.id) ? undefined : asks;
     return (
       <>
         <Drop
@@ -970,7 +970,7 @@ function Normal({ stage, m }: { stage: Stage; m: Market }) {
 
 function Note({ stage, d, done }: { stage: Stage; d: Drawing; done: () => void }) {
   const [text, type] = useState(d.words ?? ''),
-    spot = d.at[0]!,
+    spot = d.at[toolFor(d).spots - 1] ?? d.at[0]!,
     over = useRef(false);
   const end = (save: boolean) => {
     if (over.current) return;

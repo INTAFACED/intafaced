@@ -260,14 +260,14 @@ it('says what lies in an account in cents, as its button does, and names none th
   runs.now([
     ran({ id: id(1), worth: '500.162708' }),
     ran({ id: id(2), state: 'over', ended: NOW, worth: '499.628866' }),
-    // What stays behind once the whole cents came back.
+    // Less than a cent, which nothing offers to bring.
     ran({ id: id(3), name: 'Emptied', state: 'over', ended: NOW, worth: '0.008866' }),
   ]);
   const page = open();
   await page.draw();
   expect(page.says()).toContain('Automated trading active. $500.16 in its account.');
-  expect(page.says()).toContain('Strategy stopped. $499.62 in its account.');
-  expect(page.names()).toContain('Withdraw its $499.62');
+  expect(page.says()).toContain('Strategy stopped. $499.63 in its account.');
+  expect(page.names()).toContain('Withdraw its $499.63');
   expect(page.says()).not.toContain('Emptied');
   await act(async () => runs.now([ran({ id: id(1), state: 'waiting', worth: '199.999999', began: null })]));
   expect(page.says()).toContain('$199.99 in its account');

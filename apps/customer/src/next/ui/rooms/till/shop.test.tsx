@@ -399,7 +399,7 @@ it('tells the cashier of every refund where its dollars are, and lets nobody ask
     [
       { ...paid, refunds: gone('checking') },
       [],
-      '$30.25 is in the guest’s wallet. For a few more minutes the network could still undo it.',
+      '$30.25 went back to the card or wallet that paid. For a few more minutes the network could still undo it.',
       true,
     ],
     [{ ...paid, refunded: '3025', refunds: gone('done') }, [], '$30.25 given back', true],
@@ -574,6 +574,9 @@ it('leaves nothing of the shop in English', async () => {
       ['cashiers', day],
       ['cashiers', manager],
       ['cashiers', { ...manager, staff: [] }],
+      ['cashiers', { ...day, staff: [{ id: id(21), name: 'Ayu', manages: true }], limits: null }],
+      ['cashiers', { ...day, staff: [{ id: id(21), name: 'Ayu', manages: true }], limits: { one: '2000', day: '5000', used: '450' } }],
+      [id(5), { ...manager, sales: [{ ...sales[3]!, upTo: '200' }] }],
       [id(3), { ...manager, asks: [ask, { ...ask, sale: id(5), no: true }] }],
       [id(5), { ...manager, asks: [{ ...ask, sale: id(5), no: true }] }],
       ['', manager],

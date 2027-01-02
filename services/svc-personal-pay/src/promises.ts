@@ -282,12 +282,13 @@ export class Promises {
   private async tellBack(): Promise<void> {
     const { sql, door, log } = this.parts;
     const all = await sql<
-      (SpendRow & { txs: string[]; sure: boolean; back_told: string | null; parts: { tx: string; units: string }[] })[]
+      (SpendRow & { txs: string[]; sure: boolean; is_back: boolean; back_told: string | null; parts: { tx: string; units: string }[] })[]
     >`
       SELECT * FROM (
         SELECT s.*, b.txs, b.sure,
           (SELECT coalesce(json_agg(json_build_object('tx', r.seen_tx, 'units', r.units::text)), '[]'::json) FROM spend_refunds r
             WHERE r.spend = s.id AND r.came_tx IS NOT NULL AND r.seen_tx = ANY(b.txs)) AS parts,
+          COALESCE(s.outcome, s.seen) = 'returned' AS is_back,
           array_to_string(b.txs, ' ') || CASE WHEN b.sure THEN ' sure' ELSE '' END AS telling
         FROM spends s CROSS JOIN LATERAL (
           SELECT array_agg(tx ORDER BY tx) AS txs, bool_and(sure) AS sure FROM (
@@ -299,6 +300,9 @@ export class Promises {
     this.toldTo = all.at(-1)?.id ?? this.toldTo;
     for (const s of all)
       try {
+        // After parts of it came back, the last one brings what was left.
+        const left = s.parts.reduce((rest, { units }) => rest - BigInt(units), BigInt(s.units));
+        const parts = s.is_back && s.seen_tx !== null && s.parts.length > 0 ? [...s.parts, { tx: s.seen_tx, units: left }] : s.parts;
         const { sure } = await door.cameBack({
           userId: s.owner,
           wallet: s.from_wallet ?? '',
@@ -306,7 +310,7 @@ export class Promises {
           transactions: s.txs,
           ...(isStraight(s) && {
             straight: true,
-            parts: s.parts.map(({ tx, units }) => ({ transaction: tx, amount: toAmount(BigInt(units)) })),
+            parts: parts.map(({ tx, units }) => ({ transaction: tx, amount: toAmount(BigInt(units)) })),
           }),
         });
         // It may not have seen yet that this is for good. Then it is told again.

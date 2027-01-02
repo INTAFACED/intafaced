@@ -154,7 +154,7 @@ export function format({ origin, clock, rate, keys, terms }) {
         const body = { originalPartnerReferenceNo, originalReferenceNo, partnerRefundNo: one.ref, refundAmount: idr(one.minor) };
         const { status } = await call('refund', { ...body, merchantId: one.of.merchant, reason: 'refund' }, numberOf('3', one));
         // 202: taken, and not done yet. 409: it has this number. What becomes of either stands in its list.
-        if ([202, 409].includes(status)) throw new Unknown('it has this refund, and says no more');
+        if ([202, 409].includes(status)) throw Object.assign(new Unknown('it has this refund, and says no more'), { hasIt: true });
         return status === 200 ? 'done' : 'refused';
       },
       /** No call asks for a refund, so it is looked up in the list. */

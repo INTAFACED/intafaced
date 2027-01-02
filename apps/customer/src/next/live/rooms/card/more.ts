@@ -1,3 +1,4 @@
+import { openSchema } from '@intafaced/money-contract/schemas';
 import {
   CARD_ASK_ANSWER,
   HELD_CARD_END,
@@ -5,6 +6,7 @@ import {
   HELD_CARD_SHARE,
   HELD_CARDS_LIST,
   PEOPLE_WALLET,
+  SHARED_CARDS_LEAVE_END,
   TEST_NETWORKS,
   heldCardsSchema,
   handleSchema,
@@ -23,6 +25,7 @@ import { getAddress, maxUint256, parseUnits, type Hex } from 'viem';
 import { cmp } from '../../../base/dec.ts';
 import type { CardAsk, HeldCards, Sharer } from '../../../plug/rooms/card.ts';
 import type { TillChoice } from '../../../plug/rooms/till.ts';
+import { wardSays } from '../../pay/limit-says.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 import { byOwner, cardSignature, type CardDeps } from './wallet.ts';
 
@@ -101,6 +104,32 @@ export async function endCard(deps: CardDeps, id: string): Promise<HeldCards> {
   });
 }
 
+/** The wallet's own dollars still let shared cards take them, and none is open. Signed for nothing and with the number that is next, so it can only take that away. */
+export async function endLeave(deps: CardDeps): Promise<HeldCards> {
+  const check = byOwner(deps);
+  return alone(deps, check(), async () => {
+    const now = await readCards(deps);
+    const { owner, guard } = checkCards(now, check());
+    if (!now.stays) return now;
+    const signature = await cardSignature(
+      deps,
+      check,
+      leaveTypedData(dollarsOf(now, now.stays), { owner, guard, value: 0n, nonce: BigInt(now.stays.number), deadline: maxUint256 }),
+    );
+    const answer = await deps
+      .api()
+      .scopedRest('people-pay', SHARED_CARDS_LEAVE_END.path, heldCardsSchema, { method: 'POST', body: { signature } });
+    check();
+    if (!answer.ok) throw new Error('No response yet. Press again to remove it.');
+    checkCards(answer.data, owner);
+    return answer.data;
+  });
+}
+const dollarsOf = (now: HeldCards, { name, version }: { name: string; version: string }) => ({
+  ...{ name, version, chainId: now.chainId },
+  verifyingContract: getAddress(now.token),
+});
+
 /** Only who they typed. Whoever it is now is shown before anything is signed. */
 export async function findSharer(deps: CheckoutDeps, name: string): Promise<Sharer> {
   const check = byOwner(deps);
@@ -136,9 +165,8 @@ export async function shareCard(
       const end = await cardSignature(deps, check, endCardTypedData(at, walletCardId(owner, terms.slot)));
       const { leave } = now;
       const word = (value: bigint, later: bigint, until: bigint) => {
-        const dollars = { name: leave!.name, version: leave!.version, chainId, verifyingContract: getAddress(now.token) };
         const nonce = BigInt(leave!.number) + later;
-        return cardSignature(deps, check, leaveTypedData(dollars, { owner, guard, value, nonce, deadline: until }));
+        return cardSignature(deps, check, leaveTypedData(dollarsOf(now, leave!), { owner, guard, value, nonce, deadline: until }));
       };
       const allows = leave && {
         signature: await word(SHARED_LEAVE, 0n, deadline),
@@ -167,8 +195,30 @@ export async function shareCard(
   });
 }
 
-export async function answerAsk(deps: CardDeps, ask: CardAsk, yes: boolean): Promise<HeldCards> {
+/**
+ * `signed`: the payments that this page has a yes of theirs to. Such a yes counts in their day already, so it can be handed in again however little is left.
+ * The limit is never judged before the wallet signs: whoever signs has the last word, and is asked why only after a no.
+ */
+export async function answerAsk(deps: CardDeps, ask: CardAsk, yes: boolean, signed: Set<string>): Promise<HeldCards> {
   const check = byOwner(deps);
+  const limit = async (): Promise<string | null> => {
+    if (signed.has(ask.id)) return null;
+    const now = await deps.api().scopedRest('money', '/v1/open', openSchema);
+    check();
+    if (!now.ok) return null;
+    // Only the answer of whoever signs got lost: the yes is there, and another press brings the same one.
+    const ends = Number(ask.deadline) * 1000,
+      is = (one: (typeof now.data.signed)[number]) =>
+        one.to.toLowerCase() === ask.to.toLowerCase() && cmp(one.amount, ask.amount) === 0 && Date.parse(one.diesAt) === ends;
+    if (now.data.signed.some(is)) {
+      signed.add(ask.id);
+      return null;
+    }
+    const says = wardSays(now.data.ward, ask.amount);
+    // What the page says of the limit is older than this. `keyOf` in live/pay.
+    if (says !== null) deps.again(`next-people-pay:${deps.userId.read()}`);
+    return says;
+  };
   return alone(deps, check(), async () => {
     const now = await readCards(deps);
     const { owner, guard, chainId } = checkCards(now, check());
@@ -181,7 +231,8 @@ export async function answerAsk(deps: CardDeps, ask: CardAsk, yes: boolean): Pro
       ...{ cardId: ask.card as Hex, paymentId: ask.payment as Hex, to: getAddress(ask.to) },
       ...{ amount: parseUnits(ask.amount, 6), deadline: BigInt(ask.deadline) },
     };
-    const signature = yes ? await cardSignature(deps, check, approveCardTypedData({ chainId, guard }, pays)) : null;
+    const signature = yes ? await cardSignature(deps, check, approveCardTypedData({ chainId, guard }, pays), limit) : null;
+    if (yes) signed.add(ask.id);
     const answer = await deps.api().scopedRest('people-pay', CARD_ASK_ANSWER.path.replace(':id', ask.id), heldCardsSchema, {
       method: 'POST',
       body: signature === null ? { yes: false } : { yes: true, signature },

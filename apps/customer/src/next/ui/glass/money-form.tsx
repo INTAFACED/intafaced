@@ -776,6 +776,9 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
   const d = draftOf(plug, t),
     v = d ? money.preview(d) : null,
     bad = v?.problems.find((p) => p.weight === 'stops') ?? v?.problems[0],
+    /** What is wrong with whom it goes to, while no amount is typed. Afterwards the preview says it. */
+    refuses = useKnown(money.refusesTo),
+    notTo = !d && t.who ? refuses?.(t.who.address) : null,
     ok = !!d && bad?.weight !== 'stops' && (!t.out || !!way),
     first = useFirst(t.out ? null : d, !ok && !step),
     brings = first?.move ?? null,
@@ -944,6 +947,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
           )}
         </p>
       ) : null}
+      {notTo ? <Trouble>{notTo}</Trouble> : null}
       {t.who ? (
         <Called key={t.who.address} address={t.who.address} className="m-line" wrong={(words) => <Trouble>{words}</Trouble>} />
       ) : null}
@@ -1188,7 +1192,9 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
     asks = useAsked(money, draft, r),
     must = useMust(draft, r),
     asked = !!must.asks,
-    ready = awake && must.all;
+    ready = awake && must.all,
+    first = useFirst(draft, !!no && !step && state === 'read', look.again),
+    brings = first?.move ?? null;
   const who = draft.do === 'send' ? personAt(known(money.people.read()), draft.to) : null,
     m = useMarket(v?.risk?.market),
     ask = useRef<HTMLInputElement>(null),
@@ -1248,6 +1254,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
       ) : (
         <p className="m-lead">{waits ? heard(waits, 'One moment…') : reviewSays(r!, plain(r!.words), speech)}</p>
       )}
+      {first && !first.move ? <Trouble>{first.words}</Trouble> : null}
       {retry && !bad && !(step && !r) ? (
         <button type="button" className="press m-again" onClick={() => void retry.start()}>
           {heard(retry.words)}
@@ -1339,6 +1346,10 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
         {step && !r ? (
           <Bright press={() => {}} step={{ ...step, words: heard(step.words) }}>
             {null}
+          </Bright>
+        ) : first && (brings || first.step) ? (
+          <Bright press={() => brings && open('go', brings, true)} step={brings ? undefined : first.step}>
+            {first.move ? `Move ${exact(first.amount)} from trading first` : null}
           </Bright>
         ) : (
           <Hold

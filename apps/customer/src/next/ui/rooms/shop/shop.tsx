@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Co
 import { takenIn } from '@intafaced/money-contract/ways';
 import { clockTime, dayIn } from '../../../../shared/time.ts';
 import { add, sub } from '../../../base/dec.ts';
-import { MAY_BE_UNDONE, REFUSED, THERE_IN_LIST } from '../../../get-paid/words.ts';
+import { BACK_THERE_IN_LIST, MAY_BE_UNDONE, REFUSED, THERE_IN_LIST } from '../../../get-paid/words.ts';
 import type { RefundAsk, Shop, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { SpeechSwitch } from '../../../speech/switch.tsx';
 import { useKnown, useSomeRead } from '../../columns/kit.tsx';
@@ -13,7 +13,7 @@ import type { ScreenProps } from '../screen.ts';
 import { Chips, onceEach } from '../till/again.tsx';
 import { HeldOut } from '../till/tap.tsx';
 import { Code } from '../till/ticket.tsx';
-import { GiveBack, WentBack } from './back.tsx';
+import { GiveBack, leftOf, WentBack } from './back.tsx';
 import { Asked, AskOwner } from './ask.tsx';
 import { useShopTill } from './arrivals.ts';
 import { useBefore } from './before.ts';
@@ -224,7 +224,15 @@ function Mine({
           ) : at === GUESTS && settles && !usd ? (
             <GuestsPage engine={engine} back={() => to('')} />
           ) : at === STAFF && settles ? (
-            <Cashiers engine={engine} hands={hands} staff={day.staff} manages={!!day.me} again={asked.again} back={() => to('')} />
+            <Cashiers
+              engine={engine}
+              hands={hands}
+              staff={day.staff}
+              limits={day.limits}
+              manages={!!day.me}
+              again={asked.again}
+              back={() => to('')}
+            />
           ) : (
             <Form
               sell={sound.sell}
@@ -495,6 +503,8 @@ function Form({ sell, shop, sales, me, manages, to, leave, cash, waiting }: Till
   );
 }
 
+/** As much as that, or more. */
+const isMore = (most: string, minor: string): boolean => BigInt(most) >= BigInt(minor);
 function Sale({
   sale,
   sales,
@@ -515,9 +525,9 @@ function Sale({
   shop: Shop | null;
   sure: boolean;
   to(where: string): void;
-  /** Null: a cashier or a manager, who gives nothing back. */
+  /** Null: a cashier or a manager. What a manager can give back stands in the sale. */
   engine: ShopPart | null;
-  /** What others ask for is theirs to decline. */ manages: boolean;
+  /** What others ask for is theirs to answer. */ manages: boolean;
   /** The newest that is asked for this sale. */
   ask: RefundAsk | undefined;
   again(): Promise<unknown>;
@@ -580,9 +590,22 @@ function Sale({
       engine && ask && !ask.no ? (
         <Asked key={ask.id} engine={engine} sale={sale} ask={ask} again={again} signs={signs && (() => signs(`/${ask.minor}`))} />
       ) : manages && ask && !ask.no && !ask.mine && !ask.agreed ? (
-        <Asked key={ask.id} engine={kept} sale={sale} ask={ask} again={again} signs="no" />
+        <Asked
+          key={ask.id}
+          engine={kept}
+          sale={sale}
+          ask={ask}
+          again={again}
+          signs={sale.upTo && isMore(sale.upTo, ask.minor) ? null : 'no'}
+        />
       ) : null,
-    asks = engine || asked ? null : <AskOwner engine={kept} sale={sale} ask={ask} again={again} />;
+    asks =
+      engine || asked ? null : (
+        <>
+          {sale.upTo ? <GiveBack engine={kept} sale={sale} again={again} /> : null}
+          {sale.upTo && isMore(sale.upTo, leftOf(sale)) ? null : <AskOwner engine={kept} sale={sale} ask={ask} again={again} />}
+        </>
+      );
   if (sale.cash)
     return (
       <>
@@ -735,8 +758,7 @@ function stateOf(sale: ShopSale, { say, show, usd }: ShopMoney): string {
   if (cash?.why) return say('cash, not in the book');
   if (cash?.waits) return say('cash, kept on this phone');
   if (sale.backAgreed) return say('{amount} going back', { amount: show(sale.backAgreed) });
-  if (going !== '0')
-    return usd ? say('{amount} in the guest’s wallet', { amount: show(going) }) : say('{amount} going back', { amount: show(going) });
+  if (going !== '0') return usd ? say(BACK_THERE_IN_LIST, { amount: show(going) }) : say('{amount} going back', { amount: show(going) });
   if (refunded !== '0')
     return cash ? say('{amount} given back in cash', { amount: show(refunded) }) : say('{amount} given back', { amount: show(refunded) });
   if (cash) return say('cash');

@@ -19,6 +19,21 @@ const LOOK_EVERY_MS = 10_000;
 
 export const chainKeptPath = (state = localStackState()) => path.join(state, 'test-chain-kept.json');
 
+/** When the newest copy was made, without reading all of it. Null: there is none. */
+export function chainKeptAt(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const head = Buffer.alloc(64);
+    const at = /^{"savedAt":(\d+),/.exec(head.toString('latin1', 0, fs.readSync(fd, head, 0, head.length, 0)));
+    return at ? Number(at[1]) : null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
 /** `ask` calls the chain. Written beside the last one and then put in its place, so a crash meanwhile leaves the last one whole. */
 export async function keepChain({ ask, file, now = Date.now }) {
   // The height first: a block that comes while the chain writes itself out is then one more than was promised, never one that is missing.

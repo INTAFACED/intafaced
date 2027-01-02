@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:net';
@@ -24,6 +24,15 @@ async function running(feature: string): Promise<{ dir: string; pids: number[] }
 }
 const stillThere = async (pids: number[]): Promise<number[]> =>
   (await postgresProcesses()).map((p) => p.pid).filter((pid) => pids.includes(pid));
+/** The number of a server's shared memory, and of all there is on this computer. */
+const memoryOf = async (dir: string): Promise<string> =>
+  (await readFile(join(dir, 'data', 'postmaster.pid'), 'utf8')).split('\n')[6]!.trim().split(/\s+/)[1]!;
+const memoryNow = (): string[] =>
+  process.platform === 'win32'
+    ? []
+    : execFileSync('ipcs', ['-m'], { encoding: 'utf8' })
+        .split('\n')
+        .map((line) => line.split(/\s+/)[1] ?? '');
 
 // Catches: a port that the system or this process gives to somebody else before its server listens there.
 it('a free port is not one that is taken, is given once, and is none that the system hands out by itself', async () => {
@@ -227,7 +236,23 @@ it.concurrent('what a killed run has left is gone when the next one has started'
   expect(await stillThere(old.pids)).toEqual([]);
   expect(existsSync(old.dir)).toBe(false);
   await next.stop();
+
+  // A server that was killed with its run. Its shared memory stayed for ever, and after 32 of them no database starts on a Mac.
+  const killed = await running(feature);
+  const memory = process.platform === 'win32' ? [] : [await memoryOf(killed.dir)];
+  expect(memoryNow()).toEqual(expect.arrayContaining(memory));
+  await writeFile(join(killed.dir, 'owner.pid'), String(child.pid));
+  for (const pid of killed.pids) process.kill(pid, 'SIGKILL');
+  await until(
+    'the server to be gone',
+    () => stillThere(killed.pids),
+    (left) => left.length === 0,
+  );
+  const after = await startPostgres(feature);
+  expect(memoryNow().filter((id) => memory.includes(id))).toEqual([]);
+  expect(existsSync(killed.dir)).toBe(false);
   await last.stop();
+  await after.stop();
 });
 
 /**

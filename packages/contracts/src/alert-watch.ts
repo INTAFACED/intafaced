@@ -40,6 +40,18 @@ export const watchSideSchema = z.discriminatedUnion('is', [
       line: z.number().int().min(0).max(5),
     })
     .strict(),
+  /** A formula somebody wrote, in the words of `own-line.ts`: a number, or a condition, which is 1 while it holds and 0 while it doesn't. */
+  z
+    .object({
+      is: z.literal('own'),
+      text: z.string().min(1).max(400),
+      /** What they call it. Without one it goes by its text. */
+      name: z
+        .string()
+        .regex(/^[^\p{C}]{1,40}$/u)
+        .optional(),
+    })
+    .strict(),
   /** Two spots of a line that somebody drew. It goes on past both. `log`: it was straight on a chart with a logarithmic scale. */
   z.object({ is: z.literal('line'), from: spot, to: spot, log: z.literal(true).optional() }).strict(),
   z.object({ is: z.literal('fact'), fact: z.enum(MARKET_FACTS) }).strict(),

@@ -16,12 +16,13 @@ registerWaysGone(app, {
   sql: (async () => [{ gone: true }]) as never,
   targets: { verified: async () => [], endSignIns: async () => undefined },
   liveSignIns: async () => new Set(),
+  chats: () => false,
   auth: { legacySecret: STACK },
   readSecret: ROOM,
 });
 afterAll(() => app.close());
 
-const asks = async (service: 'svc-money' | 'svc-trade', word: string, signed = payload) => {
+const asks = async (service: 'svc-money' | 'svc-bank' | 'svc-trade', word: string, signed = payload) => {
   const headers = { 'content-type': 'application/json', ...serviceAuthHeadersForBody(service, word, signed) };
   const said = await app.inject({ method: 'POST', url: NOTIFY_WAY_GONE.path, headers, payload });
   return [said.statusCode, said.json()] as const;
@@ -35,6 +36,10 @@ it.each([
   expect(await asks('svc-money', word)).toEqual([200, { userId, gone: true }]);
   expect((await asks('svc-trade', word))[0]).toBe(403);
   expect((await asks('svc-money', word, '{}'))[0]).toBe(401);
+});
+// Catches: the bank turned away, so that no larger bill to somebody new ever leaves.
+it('answers the bank too, by the word of the whole stack', async () => {
+  expect(await asks('svc-bank', STACK)).toEqual([200, { userId, gone: true }]);
 });
 it('refuses another word', async () => {
   expect((await asks('svc-money', 'TEST-a-word-that-nobody-here-knows-long-enough'))[0]).toBe(401);

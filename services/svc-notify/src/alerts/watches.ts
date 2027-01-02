@@ -3,6 +3,7 @@ import {
   atClose,
   atTouch,
   candlesFor,
+  comesTrue,
   conditionWords,
   levelWords,
   MOST_CANDLES,
@@ -250,7 +251,8 @@ export function watchMessage(
   const { watch } = alert;
   const onClose = watch.on === 'close';
   const how = watch.what.is === 'price' ? 'price' : watch.what.is === 'fact' ? 'fact' : onClose ? 'closed' : 'touched';
-  const body = how === 'price' && onClose ? 'price_closed' : how;
+  // A condition that holds has no number that would say anything.
+  const body = comesTrue(watch) ? `true_${how}` : how === 'price' && onClose ? 'price_closed' : how;
   return {
     titleKey: 'notify.alert.watch.crossed.title',
     bodyKey: `notify.alert.watch.crossed.${body}${late ? '.late' : ''}${alert.message ? '.note' : ''}.body`,

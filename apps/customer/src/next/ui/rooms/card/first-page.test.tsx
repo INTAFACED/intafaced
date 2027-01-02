@@ -49,7 +49,7 @@ const engine = partial<CardPart>({
   tillReady: async () => false,
   finish: async () => null,
   walletCard: partial<NonNullable<CardPart['walletCard']>>({ first: true }),
-  moreCards: partial<NonNullable<CardPart['moreCards']>>({ read: async () => held }),
+  moreCards: partial<NonNullable<CardPart['moreCards']>>({ read: async () => held, signed: () => false }),
 });
 
 // Catches: a payment that waits for their yes, or a card somebody gave them, that only stands behind "Wallet card" for whoever has a Spending card too.

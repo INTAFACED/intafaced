@@ -351,6 +351,15 @@
   font-weight: 500;
   color: var(--w2);
 }
+/* How much managers give back: its heading and what is used stand close, and the two amounts apart. */
+.rm .till .till-limits {
+  display: grid;
+  gap: 4px;
+  text-align: start;
+  & form {
+    margin-top: 12px;
+  }
+}
 /* Each new guest: the bill at the start, what it costs at the end. */
 .rm .till .till-new {
   display: grid;

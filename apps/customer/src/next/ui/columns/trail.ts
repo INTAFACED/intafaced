@@ -38,6 +38,7 @@ export interface Act {
     | 'letter'
     | 'dollars'
     | 'my data'
+    | 'invite'
     | 'protect'
     | 'key lost'
     | 'key taken'
@@ -289,6 +290,7 @@ const ACTS: Readonly<Record<string, Act>> = {
   authenticator: { do: 'add authenticator' },
   keys: { do: 'keys' },
   telling: { do: 'telling' },
+  invite: { do: 'invite' },
   support: { do: 'letters' },
   close: { do: 'close account' },
   compromised: { do: 'someone got in' },

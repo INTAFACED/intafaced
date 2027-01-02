@@ -262,7 +262,8 @@ export const BANK_OPS_SHOP_RAIL = defineProcedure({
 /**
  * `settledBy` and `settledWhy`: who of the staff said that it is sorted out, and why. `againBy` and `againWhy`: who said that an earlier one like it
  * wasn't, which raised this one; their names are null while identity doesn't answer. `says` names the payment by its shop, its amounts and its time, and
- * `payment` is its number. `todo`: null once it is over. `ends`: `settle` while somebody has to say so, `open` where they can take it back, `none` where it ends by itself.
+ * `payment` is its number. `todo`: null once it is over. `ends`: `settle` while somebody has to say so, `open` where they can take it back, `none` where it ends by itself,
+ * `answer` where the partner says nothing about a refund and somebody has to look in its statement.
  */
 const shopAlarm = z.object({
   id: z.string(),
@@ -278,7 +279,7 @@ const shopAlarm = z.object({
   againBy: z.string().nullable(),
   againByName: z.string().nullable(),
   againWhy: z.string().nullable(),
-  ends: z.enum(['settle', 'open', 'none']),
+  ends: z.enum(['settle', 'open', 'answer', 'none']),
 });
 /** Everything about paying shops that somebody has to look at. What still holds comes first. */
 export const BANK_OPS_SHOP_ALARMS = defineProcedure({
@@ -292,6 +293,9 @@ export const BANK_OPS_SHOP_ALARMS = defineProcedure({
 /**
  * Somebody of the staff has sorted out what no machine sees the end of, or takes that back (`settled: false`), and then it rings again. It moves no
  * money and changes nothing in the comparison of the books. Gives the alarm as it stands now.
+ *
+ * `gave`: only for an alarm that `ends` with `answer`. Whether the shop's refund stands in the partner's own statement. It counts once, like the
+ * partner's own answer, and can't be taken back: if it does, the customer gets those dollars, unless they have them already.
  */
 export const BANK_OPS_SETTLE_SHOP_ALARM = defineProcedure({
   ...base,
@@ -299,15 +303,17 @@ export const BANK_OPS_SETTLE_SHOP_ALARM = defineProcedure({
   kind: 'mutation',
   path: 'ops.settleShopAlarm',
   access: { caller: 'scope', scope: 'admin:write' },
-  refusals: { 'bank.shop_alarm_not_found': 'NOT_FOUND', 'bank.shop_alarm_ends_itself': 'CONFLICT' },
+  refusals: { 'bank.shop_alarm_not_found': 'NOT_FOUND', 'bank.shop_alarm_ends_itself': 'CONFLICT', 'bank.shop_refund_unclear': 'CONFLICT' },
   input: z.object({
     id: z.string().regex(/^\d{1,18}$/),
     settled: z.boolean(),
+    gave: z.boolean().optional(),
     reason: z.string().trim().min(12).max(500),
   }),
   output: shopAlarm,
   samples: [
     { verdict: 'accept', input: { id: '7', settled: true, reason: 'The partner has its dollars.' } },
+    { verdict: 'accept', input: { id: '7', settled: true, gave: false, reason: 'Not in its statement of 2 January.' } },
     { verdict: 'refuse', input: { id: '7', settled: true, reason: 'paid' } },
   ],
 });
@@ -338,7 +344,7 @@ const dollarString = z.string().regex(/^-?\d+\.\d\d$/);
 /**
  * What every payment at a shop, refund and first bill was made of. What went back is below zero. Our dollars lie at the bank that holds Spending, our
  * rupiah at the partner that pays shops. `asked`: the guest had paid another way, so the shop still has to give it back. `bookedAt` null beside a part
- * of ours: the ledger hasn't said yet that it has it.
+ * of ours: the ledger hasn't said yet that it has it. `returned_guest`: what the shop gave for a new guest goes back, because the whole payment did.
  */
 export const BANK_OPS_SHOP_MONEY = defineProcedure({
   ...base,
@@ -350,14 +356,14 @@ export const BANK_OPS_SHOP_MONEY = defineProcedure({
     z.object({
       id: z.string(),
       payment: z.string(),
-      what: z.enum(['sale', 'refund', 'returned', 'elsewhere', 'new_guest']),
+      what: z.enum(['sale', 'refund', 'returned', 'elsewhere', 'new_guest', 'returned_guest']),
       at: z.string(),
       guest: dollarString,
       shop: z.string().regex(/^-?\d+$/),
       partner: dollarString,
       asked: dollarString,
       ours: dollarString,
-      oursRupiah: rupiahString,
+      oursRupiah: z.string().regex(/^-?\d{1,15}$/),
       bookedAt: z.string().nullable(),
     }),
   ),
