@@ -1,0 +1,7 @@
+const fs = await import('node:fs'); const { promisify } = await import('node:util'); const { execFile } = await import('node:child_process');
+print('cwd', process.cwd(), 'state set', Boolean(process.env.LOCAL_STACK_STATE), 'slot', process.env.LOCAL_STACK_SLOT ?? '-');
+for (const s of ['trade', 'identity', 'bank', 'protocol']) print(s, fs.existsSync(`services/svc-${s}/dist/index.js`));
+print('venue', fs.existsSync('packages/venue-practice/dist/index.js'));
+const r = await promisify(execFile)(process.execPath, ['tooling/scripts/local-test-stack.mjs', 'status'], { timeout: 50_000 }).catch((e) => ({ stdout: e.stdout + '\nERR ' + String(e.stderr).slice(0, 500) }));
+print(r.stdout.slice(0, 3000));
+print('here keys', Object.keys(kit.here));
