@@ -1,1 +1,3 @@
-console.log('hello', page.url());
+process.stdout.write('viaStdout\n');
+await t.snap('probe');
+return 'returned';
