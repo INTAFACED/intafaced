@@ -1,17 +1,11 @@
-const fs = await import('node:fs'), path = await import('node:path');
 const { mm } = S, p = mm.t.page;
-await mm.t.ctx.grantPermissions(['notifications']);
-await p.addInitScript(() => {
-  const b = (n) => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-  const j = { endpoint: 'https://fcm.googleapis.com/fcm/send/walk-' + b(12), keys: { p256dh: 'B' + b(64).slice(0, 86), auth: b(16) } };
-  let on = null; const sub = { endpoint: j.endpoint, toJSON: () => j, options: {}, unsubscribe: async () => true };
-  PushManager.prototype.getSubscription = async () => on; PushManager.prototype.subscribe = async () => (on = sub);
-});
-await mm.t.go('/home'); await kit.wait(800);
-await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1200);
-await p.getByRole('button', { name: /^Notifications/ }).first().click(); await kit.wait(1500);
-await p.getByRole('button', { name: /Alerts on this device/ }).first().click(); await kit.wait(4000);
-print(JSON.stringify(kit.phone()).slice(0, 500));
-const code = JSON.stringify(kit.phone()).match(/\b\d{6}\b/)?.[0];
-const box = p.getByLabel('6-digit verification code'); if (code && await box.isVisible().catch(() => false)) { await box.fill(code); await p.getByRole('button', { name: 'Confirm this device' }).click(); await kit.wait(2500); }
-await mm.t.snap('32-telling'); print((await p.locator('body').innerText()).replace(/\n+/g, ' · ').slice(1000, 3000));
+const box = p.getByLabel('6-digit verification code'); await box.waitFor({ timeout: 15000 }).catch(() => print('no box'));
+if (await box.isVisible()) { await box.fill(JSON.stringify(kit.phone()).match(/code: (\d{6})/)[1]); await p.getByRole('button', { name: 'Confirm this device' }).click(); await kit.wait(2500); }
+await mm.t.snap('32-telling'); print((await p.locator('body').innerText()).replace(/\n+/g, ' · ').match(/· Notifications · It shows.{0,900}/)?.[0] ?? (await p.locator('body').innerText()).slice(-900));
+const before = kit.phone().length;
+await mm.t.go('/my/get-paid/into'); await kit.wait(1200);
+await p.getByRole('button', { name: /instead/ }).click(); await kit.wait(500);
+await p.getByRole('button', { name: /^Use 0x/ }).click(); await kit.wait(1500); if (await mm.asks()) await mm.yes();
+const t0 = Date.now(); while (kit.phone().length === before && Date.now() - t0 < 20000) await kit.wait(250);
+print('phone after', Date.now() - t0, 'ms', JSON.stringify(kit.phone().slice(before), null, 1));
+await mm.t.go(kit.phone().at(-1)?.href ?? '/home'); await kit.wait(1500); await mm.t.snap('33-from-phone'); print(p.url(), (await p.locator('body').innerText()).replace(/\n+/g, ' · ').slice(60, 600));
