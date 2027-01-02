@@ -1,0 +1,5 @@
+const o = await kit.another('laptop','other');
+print(Object.keys(o).join(','));
+await o.short('SOL',500,{stop:false});
+await o.short('BTC',500,{stop:false});
+print('user keys '+Object.keys(user??{}).join(',')+' ; o.user '+Object.keys(o.user??{}).join(','));
