@@ -4,14 +4,17 @@ globalThis.yesAll = async (tag, n = 300) => { for (let i = 0; i < 5; i++) { cons
 globalThis.wal = async (name) => { const p = mm.t.page; await p.goto(kit.PUBLIC + '/home'); await kit.wait(3000); await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1200); await p.getByRole('button', { name: /^Your wallet/ }).first().click(); await kit.wait(1800); await p.getByRole('dialog').last().getByRole('button', { name }).click(); await kit.wait(3500); };
 globalThis.text = async (pg, n = 900) => say((await kit.squash(pg.locator('body'))).slice(0, n));
 const p = mm.t.page;
+say('no', !!(await mm.no()));
 await wal(/MetaMask/); await yesAll('back', 90);
-await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(4000); await fill('5.05 milk');
-await p.evaluate(() => { window.same = 1; });
+// 3: the page goes while it asks
+await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(4000); await fill('4.04 eggs');
 await hold(p, /Hold to pay/); await kit.wait(3000); say('ASKS', !!(await mm.asks()));
-await p.getByRole('button', { name: 'Edit' }).last().click(); await kit.wait(1200);
-await p.getByRole('button', { name: /^Review/ }).last().click(); await kit.wait(3000);
-say('LINE', await p.locator('.wallet-asks').allInnerTexts()); await mm.t.snap('7-left-line');
-await p.getByRole('button', { name: 'Edit' }).last().click(); await kit.wait(1200);
-await walHere(/INTAFACED wallet/); say('same page after wallet', await p.evaluate(() => window.same)); 
-await mm.t.go('/my/pay').catch((e) => say(kit.why(e))); await kit.wait(3000); say('same page after go', await p.evaluate(() => window.same));
-await fill('5.05 milk'); say('LINE', await p.locator('.wallet-asks').allInnerTexts());
+await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(6000); await text(p, 500); await mm.t.snap('8-cut-listed');
+say('LATE YES', !!(await mm.yes())); await kit.wait(3000);
+await wal(/INTAFACED wallet/); await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(4000); await text(p, 400);
+await fill('4.04 eggs'); await hold(p, /Hold to pay/); await kit.wait(20000); await text(p, 600); await mm.t.snap('9-cut-gone');
+// 2: cut while it asks
+await wal(/MetaMask/); await yesAll('back', 90);
+await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(4000); await fill('3.03 tea');
+await hold(p, /Hold to pay/); await kit.wait(3000); say('ASKS', !!(await mm.asks()));
+await cut(); await kit.wait(4000); await text(p, 800); await mm.t.snap('10-cut-while-asking'); say('still asks', !!(await mm.asks()));
