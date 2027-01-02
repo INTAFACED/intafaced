@@ -1,3 +1,3 @@
-await t.go('/money'); await t.snap('a-money');
-print((await page.locator('body').innerText()).slice(0,1500));
+await t.ask('test an idea'); await t.draws(5); await t.snap('b-ask');
+print((await page.locator('body').innerText()).slice(0,800));
 print(await kit.pressable(page));
