@@ -1,6 +1,3 @@
 const p = old.page;
-for (const u of ['/money/payday', '/pay/payday', '/money']) {
-  await p.goto(`${kit.PUBLIC}${u}`); await kit.wait(4000);
-  const s = await p.evaluate(() => document.body.innerText);
-  print(u, p.url(), /Have an invoice|Bill name|Payday/.test(s), s.replace(/\n/g, ' | ').slice(0, 700));
-}
+const s = await p.evaluate(() => document.body.innerText);
+print(s.replace(/\n+/g, ' | ').slice(700, 5000));
