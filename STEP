@@ -1,7 +1,8 @@
 const { g } = globalThis; const p = g.page; const T = Date.now(); const r = p.locator('dialog.review');
 await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await kit.wait(300);
+await p.locator('[role="tab"]:visible').filter({ hasText: 'Positions' }).first().click(); await kit.wait(600);
 await p.getByRole('button', { name: 'Walk away', exact: true }).first().click(); await kit.wait(3500);
-const win = p.getByRole('dialog').last(); print('WALK', (await kit.squash(win)).slice(0, 2500)); await g.snap('25-walk');
-const yes = r.getByRole('button', { name: /^(Confirm|Set|Cancel|Hold)/ }).last(); print('button', (await kit.vis(yes)) ? await yes.innerText() : 'none');
+print('WALK', (await kit.squash(p.getByRole('dialog').last())).slice(0, 2500)); await g.snap('25-walk');
+const yes = r.locator('.confirmFoot').getByRole('button').last(); print('button', (await kit.vis(yes)) ? await yes.innerText() : 'none');
 if (await kit.vis(yes)) { const a = await book(); await yes.click(); for (let k = 0; k < 40 && (await book()) === a; k++) await kit.wait(200); await kit.wait(4500); print('exchange', await book()); print('says', (await kit.squash(p.getByRole('dialog').last())).slice(0, 1500)); await g.snap('26-walked'); }
 print('ms', Date.now() - T);
