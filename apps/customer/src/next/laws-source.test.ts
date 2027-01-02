@@ -17198,7 +17198,7 @@ ui/glass/deal-chart.tsx → 1 | 3
 ui/glass/door.tsx → 1 | 1
 ui/glass/found.tsx → 25 | 5
 ui/glass/hero-ink.ts → 2 | 0
-ui/glass/hero.tsx → 14 | 6
+ui/glass/hero.tsx → 15 | 6
 ui/glass/home-detail.tsx → 0 | 1
 ui/glass/home.feature.ts → 0 | 1
 ui/glass/home.tsx → 8 | 18
@@ -17280,7 +17280,7 @@ ui/phone/roll.tsx → 0 | 1
 ui/phone/room-activity.tsx → 2 | 6
 ui/phone/room-markets.tsx → 0 | 2
 ui/phone/room-money.tsx → 20 | 26
-ui/phone/scrub.tsx → 34 | 8
+ui/phone/scrub.tsx → 35 | 8
 ui/phone/sent.tsx → 1 | 0
 ui/phone/sheet.tsx → 2 | 0
 ui/phone/study-stage.ts → 0 | 2
