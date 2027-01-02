@@ -302,7 +302,8 @@ impl Bank {
                 )
                 .map(|_| ())
                 .map_err(|e| pg(&e))
-            });
+            })
+            .and_then(|()| super::rail::dollars_there(d, paid, number));
         }
         if wallet {
             self.dollars_back(d, paid, number, cents, false)

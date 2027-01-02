@@ -19,7 +19,8 @@ use std::time::{Duration, Instant as Clock};
 const WATCHES: Duration = Duration::from_secs(9);
 /// What they don't sign in this time never goes.
 const SIGNS_S: u32 = 90;
-const MOST_TRIES: u32 = 20;
+/// So many numbers are looked at in one go. The next round goes on where this one ended.
+const AT_ONCE: u32 = 20;
 /// A bank can send money back after it had arrived. For so long it is asked about that, once an hour.
 const BOUNCES_MS: i64 = 30 * super::DAY;
 const HOUR_MS: i64 = 3_600_000;
@@ -33,7 +34,7 @@ pub(super) enum Next {
     Rests,
 }
 
-pub(super) fn dollars(cents: i64) -> String {
+pub(in super::super) fn dollars(cents: i64) -> String {
     format!("{}.{:02}", cents / 100, cents % 100)
 }
 pub(super) fn inner<'a>(said: &'a Json, name: &str) -> Result<&'a Json, Refusal> {
@@ -331,7 +332,9 @@ impl Order {
         }
         if self.stage == "arrived" && self.code.is_none() {
             // Nobody waits for a bank that may still send it back.
-            return watched || now > self.arrived.unwrap_or(now).saturating_add(BOUNCES_MS);
+            // Once its dollars are on their way back, it isn't over before they are there.
+            let bounces = self.arrived.unwrap_or(now).saturating_add(BOUNCES_MS);
+            return watched || now > bounces && !self.comes_back;
         }
         !self.open() && (self.stage != "arrived" || !self.elsewhere || self.back > 0)
     }
@@ -568,7 +571,8 @@ impl Order {
 
 impl Bank {
     /// Back to the wallet it was paid from, out of the partner's and our part together. Ok: they are there. Otherwise it is asked again later, under the same
-    /// number. `elsewhere`: the shop gave no rupiah back for it.
+    /// number, for as long as it takes: whoever gave the rupiah back was told that the dollars come. After an hour somebody here hears of it.
+    /// `elsewhere`: the shop gave no rupiah back for it.
     pub(in super::super) fn dollars_back(
         &self,
         d: &Deps<'_>,
@@ -577,9 +581,33 @@ impl Bank {
         cents: i64,
         elsewhere: bool,
     ) -> Result<(), Refusal> {
-        for n in 0..MOST_TRIES {
-            if self.back_under(d, (paid, number), &another(number, n), cents, elsewhere)? {
-                return Ok(());
+        let (from, since) = with(d.store(), |c| {
+            c.query_one(
+                "INSERT INTO bank.dollars_back(number,paid,since_ms) VALUES($1::text::uuid,$2::text::uuid,$3)
+                 ON CONFLICT(number) DO UPDATE SET number=EXCLUDED.number RETURNING missed,since_ms",
+                &[&number, &paid, &d.now().0],
+            )
+            .map(|r| (u32::try_from(r.get::<_, i32>(0)).unwrap_or(0), r.get::<_, i64>(1)))
+            .map_err(|e| pg(&e))
+        })?;
+        for n in from..from.saturating_add(AT_ONCE) {
+            match self.back_under(d, (paid, number), &another(number, n), cents, elsewhere) {
+                Ok(true) => return rail::dollars_there(d, paid, number),
+                // That one never arrives any more, whatever happens. Nothing else may take us past it.
+                Ok(false) => with(d.store(), |c| {
+                    c.execute(
+                        "UPDATE bank.dollars_back SET missed=GREATEST(missed,$2) WHERE number=$1::text::uuid",
+                        &[&number, &i32::try_from(n.saturating_add(1)).unwrap_or(i32::MAX)],
+                    )
+                    .map(|_| ())
+                    .map_err(|e| pg(&e))
+                })?,
+                Err(waits) => {
+                    if d.now().0 > since.saturating_add(HOUR_MS) {
+                        rail::dollars_late(d, paid, number, cents)?;
+                    }
+                    return Err(waits);
+                }
             }
         }
         Err(unavailable())
