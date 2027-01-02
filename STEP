@@ -1,21 +1,2 @@
-const out = {};
-t = await home('phone');
-const pg = t.page;
-const st = () => pg.evaluate(() => ({ veil: !!document.querySelector('.found-veil.on'), shut: document.querySelectorAll('[data-shut]').length, val: document.querySelector('[role=combobox]')?.value, url: location.pathname+location.search, sheet: [...document.querySelectorAll('button')].some(b=>b.checkVisibility() && /Already hold dollars|Move it from/.test(b.textContent)) }));
-const box = pg.getByRole('combobox',{name:'Search or say what to do'});
-await box.click(); await pg.waitForTimeout(800); out.opened = await st();
-await pg.keyboard.press('Escape'); await pg.waitForTimeout(600); out.escEmpty = await st();
-await box.click(); await pg.waitForTimeout(500); await pg.keyboard.type('sol'); await pg.waitForTimeout(800); out.typed = await st();
-await pg.keyboard.press('Escape'); await pg.waitForTimeout(600); out.esc1 = await st();
-await pg.keyboard.press('Escape'); await pg.waitForTimeout(600); out.esc2 = await st();
-await pg.mouse.click(170,100); await pg.waitForTimeout(900); out.veilPress = await st();
-await pg.getByRole('button',{name:'Add',exact:true}).first().click(); await pg.waitForTimeout(1500); out.add = await st();
-await t.snap('p-add');
-await pg.mouse.click(40,12); await pg.waitForTimeout(1200); out.addBehind = await st();
-const s = await pg.context().newCDPSession(pg); await s.send('Network.clearBrowserCache');
-const t0 = Date.now(); await pg.goto(new URL('/home', pg.url()).href);
-const seen=[]; let last;
-while (Date.now()-t0 < 12000) { const v = await pg.evaluate(() => { const l=[...document.querySelectorAll('body *')].find(e=>e.childElementCount===0 && /^Everything you have$/.test(e.textContent.trim())); return l ? l.parentElement.innerText.replace(/\n+/g,' ').match(/\$[\d,]+\.?\s?\d*/)?.[0] : null; }).catch(()=>null); if (v!==last) { seen.push([Date.now()-t0, v]); last=v; } await pg.waitForTimeout(100); }
-out.seen = seen.slice(0,8);
-await t.snap('p-home-cold');
-return JSON.stringify(out);
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["dollars that leave twice"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAu974gZXpNHs51+NVtOR4\nc62WUuiz0x6YaBrB10ewr6wAfo1H+J9mAMlSk/wRbzU2BGalN6j2WvIm++N2SCWB\nncJxaJvNPhgCshrXycnVLeoIG2P9rukT1/amj9Ca6vzrsQsEhoT+er+XN/empomZ\nJxy/gnNwy6bsG4uWdcP4Qzt730TxXPgRd5JHBqEB4qNHyXk6sqUHjONGNiHGA7z+\nM77HpxMoFZU/yvmz/E8FqGat/PxsWJBo0y1bfu+qo90MWCFlbyIEYrXJiUUiAz0Y\nbzYVt+PLyTEvSSu/0/ge9qTVV37bWN+uwIotkuQzthEBr927hB2ZRZ9jeHZgORiJ\nAu39hX3AvL7T8jEyAVPpN5z9Gg485ptIqoQgWQVH8ykDmupZs22NCSzoXIoFwhlt\n9KgvCpxZHD4ro7ulxVr4Ny9BV72V71AEULZfvQKxWHlg9zMhkOlM/j3hHXRVd5tR\nfQs/em+MhxE1R5z2jJNCIXThV4iRqpcDwH8MSxDxJ5z/03Izbtt4JS0qMmWVS3cL\nyiFT6a49TrCjbYPhgJg8qJPw1zQLvMD/usdcy6520/lH1a5uZbwDO2Zi2kwM6nCd\n+/8KyvtAz75IcGKhTj9N76IK4I/Wf6ramLoyS6IEz5/zFZbZjMsLU0xXlnk0n4y+\nJGeUbz1gsfYucP4exOs/5l0CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
