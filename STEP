@@ -1,4 +1,5 @@
-await t.go('/activity'); await page.waitForTimeout(3000);
-print(page.url()); print((await page.locator('main, body').first().innerText()).slice(0, 2500));
+await page.getByRole('tab', { name: 'Activity' }).click(); await page.waitForTimeout(3000);
+print(page.url()); print((await page.locator('body').innerText()).split('\n').slice(0, 90).join(' / '));
 await t.snap('activity');
-await ph.go('/activity').catch((e) => print(String(e).slice(0, 200))); await ph.page.waitForTimeout(2000); await ph.snap('p-activity');
+await ph.page.getByRole('tab', { name: /Activity/ }).or(ph.page.getByRole('button', { name: /Activity/ })).first().click({ timeout: 5000 }).catch((e) => print(String(e).slice(0, 200))); await ph.page.waitForTimeout(2500); await ph.snap('p-activity');
+print(ph.page.url(), (await ph.page.locator('body').innerText()).split('\n').slice(0, 60).join(' / '));
