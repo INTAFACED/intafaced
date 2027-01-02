@@ -1,8 +1,13 @@
-const p = globalThis.vis;
-for (let i=0;i<3;i++){ const s = p.getByRole('button', { name: 'Skip' }).filter({ visible: true }); if (await s.count()) { await s.first().click({timeout:5000}).catch(()=>{}); await p.waitForTimeout(1500);} }
-const ctl = async () => p.locator('button:visible, [role=tab]:visible, input:visible, a:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean));
-const before = (await ctl()).slice(0,16);
-const si = p.getByText('Sign in', { exact: true }).filter({ visible: true });
-if (await si.count()) await si.first().click({timeout:8000}).catch(()=>{});
-await p.waitForTimeout(3000);
-return { before, after: (await ctl()).slice(-10), l: (await p.locator('body').innerText()).split('\n').filter(l=>/wallet|new|account|email|later/i.test(l)).slice(0,14) };
+await globalThis.vis?.context().close().catch(()=>{});
+const r = await kit.another('laptop', 'chk');
+globalThis.chk = r;
+const p = r.page;
+await p.goto(new URL(page.url()).origin + '/'); await p.waitForTimeout(6000);
+const skip = p.getByRole('button', { name: 'Skip' }); if (await skip.count()) await skip.first().click().catch(()=>{});
+await r.ask('long ETH $500'); await p.waitForTimeout(2000);
+await p.getByRole('option', { name: /long ETH \$500 stop/ }).click(); await p.waitForTimeout(4000);
+const rv = p.getByRole('button', { name: /^Review/ }); if (await rv.count()) { await rv.last().click(); await p.waitForTimeout(4000); }
+await r.snap('chart-review');
+const txt = await p.locator('body').innerText();
+const chart = await p.locator('text=/Stop loss −\\$/').allInnerTexts().catch(()=>[]);
+return { chart, l: txt.split('\n').filter(l=>/loss of about|Stop loss|worst/i.test(l)).slice(-8) };
