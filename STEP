@@ -1,2 +1,10 @@
-await t.snap('d-04-now');
-return await page.evaluate(() => [...document.querySelectorAll('button,[role=tab],[role=radio],label')].filter(e=>/Limit|Market|Stop Entry|Reduce/.test(e.textContent) && e.textContent.length<30).map(e=>e.tagName+' '+e.getAttribute('role')+' |'+e.textContent+'| vis='+!!e.offsetParent));
+await page.waitForTimeout(5000);
+await page.mouse.click(1183,123); await page.waitForTimeout(800);
+const ro = page.getByLabel('Reduce only'); if (!(await ro.isChecked())) await ro.check();
+await page.waitForTimeout(800);
+const c1 = await page.locator('input[type=checkbox]:visible').evaluateAll(els=>els.map(e=>[e.closest('label')?.innerText, e.checked, e.disabled]));
+await page.getByLabel(/Post only/).check({timeout:5000}).catch(()=>{});
+await page.waitForTimeout(1500);
+const c2 = await page.locator('input[type=checkbox]:visible').evaluateAll(els=>els.map(e=>[e.closest('label')?.innerText, e.checked, e.disabled]));
+await t.snap('d-05-ticket');
+return { c1, c2, press: (await kit.pressable(page)).match(/[^"]*Review[^"]*/g) };
