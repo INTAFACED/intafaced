@@ -1,8 +1,6 @@
 const s = globalThis.seller, p = s.page;
-await p.getByRole('button',{name:'Back to the till'}).click(); await p.waitForTimeout(2000);
-await p.locator('main').last().locator('input:visible').first().pressSequentially('45000'); await p.waitForTimeout(1200);
-await p.getByRole('button',{name:'Show code for Rp 45,000'}).click(); await p.waitForTimeout(4000); await s.snap('qr-code');
-await p.evaluate(()=>{ navigator.clipboard.writeText = async (x)=>{ window.__copied = x; }; });
-const txt=(await p.locator('body').innerText()).slice(100,700);
-const btns=(await p.locator('button:visible,a:visible').allInnerTexts()).join(' | ').slice(200,900);
-return txt+'\n'+btns+'\n'+(await p.locator('a[href*="/pay"], [data-code], svg title').evaluateAll(a=>a.map(x=>x.getAttribute('href')||x.getAttribute('data-code')||x.textContent))).join(' ');
+await p.getByRole('button',{name:'Copy code'}).click(); await p.waitForTimeout(500);
+globalThis.qr = await p.evaluate(()=>window.__copied);
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await page.waitForTimeout(2500); await t.snap('pay-room');
+return String(globalThis.qr).slice(0,60)+' len '+String(globalThis.qr).length+'\n'+(await page.locator('body').innerText()).slice(100,700)+'\n'+await page.locator('input:visible,textarea:visible').evaluateAll(a=>a.map(i=>i.placeholder+'/'+(i.labels?.[0]?.innerText||i.getAttribute('aria-label'))));
