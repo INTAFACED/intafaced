@@ -17379,7 +17379,6 @@ ui/rooms/pay/phone.tsx → 2 | 3
 ui/rooms/pay/prepared.ts → 5 | 3
 ui/rooms/pay/received-invoice.ts → 1 | 3
 ui/rooms/pay/shop-joins.tsx → 3 | 1
-ui/rooms/pay/shop-pay.feature.ts → 0 | 1
 ui/rooms/pay/shop-pay.tsx → 0 | 21
 ui/rooms/pay/shops-paid.ts → 1 | 0
 ui/rooms/pay/state.ts → 8 | 13
