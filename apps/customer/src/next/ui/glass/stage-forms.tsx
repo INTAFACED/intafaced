@@ -1012,7 +1012,15 @@ function Exchange({
       <div className="f-when">
         <Lens<When> label="When" of={WHEN} on={kind} set={start} />
         {kind === 'at' ? (
-          <Small label="Limit price" dollars value={at} near={quote?.mark} set={wait} go={go} placeholder={m ? priced(m, quote?.mark) : ''} />
+          <Small
+            label="Limit price"
+            dollars
+            value={at}
+            near={quote?.mark}
+            set={wait}
+            go={go}
+            placeholder={m ? priced(m, quote?.mark) : ''}
+          />
         ) : (
           <small>{quote ? `${priced(m, quote.mark)} for one, or press on the chart` : ''}</small>
         )}

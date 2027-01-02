@@ -650,7 +650,9 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
         {t.trail && !selected ? <p className="f-say">{trailBehind(t.trail, side, (x) => priced(m, x))}. The exchange moves it.</p> : null}
         {!selected && !t.spread ? (
           <>
-            {t.targets.fields.length > 0 ? <TargetList targets={t.targets} near={q?.mark} parts={v?.targets} here={() => turn('target')} /> : null}
+            {t.targets.fields.length > 0 ? (
+              <TargetList targets={t.targets} near={q?.mark} parts={v?.targets} here={() => turn('target')} />
+            ) : null}
             <MoreTargets targets={t.targets} at={targetAt} />
           </>
         ) : null}

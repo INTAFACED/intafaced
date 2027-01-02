@@ -457,7 +457,14 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           countIn={t.trailUnit}
         />
       ) : (
-        <Field label={`${guardCap} price`} step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} counts={{ near: q?.mark }} {...watches(m)} />
+        <Field
+          label={`${guardCap} price`}
+          step={step(t.stopValue)}
+          value={t.stopValue}
+          change={t.stopTo}
+          counts={{ near: q?.mark }}
+          {...watches(m)}
+        />
       ),
     });
   t.targets.fields.forEach((_, i) => {
@@ -477,7 +484,16 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
       name: 'Take profit',
       up: side === 'long',
       set: t.targetTo,
-      field: <Field label="Take profit price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} counts={{ near: q?.mark }} {...watches(m)} />,
+      field: (
+        <Field
+          label="Take profit price"
+          step={step(t.targetValue)}
+          value={t.targetValue}
+          change={t.targetTo}
+          counts={{ near: q?.mark }}
+          {...watches(m)}
+        />
+      ),
     });
   // Without a stop their own usual one is offered, where there is none on the position either: that one goes along in the review.
   const { limit, instruction } = useDeskEvents(seat ?? ''),

@@ -2537,7 +2537,13 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
             <TargetRow key={i} i={i} targets={targets} near={r.mark} step={(at) => m?.priceStep(valid(at) ? at : r.mark) ?? '1'} />
           ))
         ) : (
-          <Field step={m?.priceStep(valid(target) ? target : r.mark)} label="Take profit" value={target} change={setTarget} counts={{ near: r.mark }} />
+          <Field
+            step={m?.priceStep(valid(target) ? target : r.mark)}
+            label="Take profit"
+            value={target}
+            change={setTarget}
+            counts={{ near: r.mark }}
+          />
         )}
         {targets.offered && !targets.full && (targets.fields.length > 0 || valid(target)) && (
           <div className="toggles">
@@ -2699,7 +2705,13 @@ function EditOrder({ r }: { r: Order }) {
       {trail && r.role !== 'entry' ? (
         <TrailField m={m} side={side} trail={trail} at={follows.at} away={follows.away} countIn={follows.countIn} />
       ) : (
-        <Field label="Price" step={m?.priceStep(valid(value) ? value : (r.trigger ?? r.price ?? '1'))} value={value} change={edit} counts={{ near: r.trigger ?? r.price }} />
+        <Field
+          label="Price"
+          step={m?.priceStep(valid(value) ? value : (r.trigger ?? r.price ?? '1'))}
+          value={value}
+          change={edit}
+          counts={{ near: r.trigger ?? r.price }}
+        />
       )}
       {r.kind === 'limit' && <Field step={m?.sizeStep} label="Size" value={size} change={set} counts={{ most: r.size }} />}
       <button
