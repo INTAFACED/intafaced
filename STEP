@@ -1,10 +1,2 @@
-t = await open('laptop');
-await page.goto(`${kit.PUBLIC}/uc/account?kept=protect`);
-await page.waitForTimeout(8000);
-await t.snap('request');
-const stop = await page.getByRole('button', { name: 'Stop it' }).count();
-await page.goto(`${kit.PUBLIC}/uc/account`);
-await page.waitForTimeout(7000);
-await t.snap('messages');
-const body = await page.locator('body').innerText();
-return { stop, msg: body.match(/Change to a protected account requested[\s\S]{0,250}/)?.[0], utc: /\bUTC\b/.test(body.match(/What happened[\s\S]{0,900}/)?.[0] || '') };
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"start":"one-click on","mood":"fair","phone":true,"from":0}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA8HA2R29Q2V9xDgN7iPR6\nD/7v5JyQim6/3ASIJo+t8gqAcZcI4jQJPF6Rh3IDsRUSjh4rqgwugOgPRZB0VUsb\ny/9FWU+jw+Csw/YN5DX/ZAiO5HoCT/V2y6IKaXS2axLbn3ZWKFBFHDfiJbUIxCu5\nzokA1DXmZO3iR+KtsuC7c1TsMqqBTRK4MfKX0mAuTXlCmiSilnIbwOtA1OPwGG3G\nNaQYxPQKtM/sqg6Va+9v7MZe9D2nTaCH6HrxgzEn3wH138nKf3W/Ia7Gn9YAstq1\ne7WyapAkR6KV4VyyPVC0sdAs2dY7HfljSgAiTaY6JUD8nsEfkJp5re33CIDDJTNd\n7ozYpCzEct7UmOv52eaqMeoKIW0saTVB/76RkcUyrBT0bBWFfKp7bxx+kMQq0jF8\nLLCHPmNdg/AyilNuFOToiLV6xk6czZoPcZ1ika4Dkm9BZwpKpkDl+LvwtVcygHri\nmjHe4bFZwDL0ge21DajJzSDqdiAzEwSoGDpY4WUUmpD9w9kNqafy0nfEnEUXT8Ab\nPbmZ53OI6Q5gStAzXdKV6zWtYllfO6+3Eq6hBpvStMV/qjx3A+4YJUrCAQvYboJQ\ndi9Dct/cZGAPKam9FAphVeDFnahoNHDpMZ0PFfjGFHVJsf+DHfw+ye7aJabWg340\ngZkCxSr9Ev7lu/U6QlaciGUCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
