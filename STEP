@@ -1,0 +1,8 @@
+await page.setViewportSize({ width: 1710, height: 1107 });
+const p0 = {};
+for (const m of ['BTC', 'ETH', 'SOL']) p0[m] = await page.evaluate(async () => null).then(() => null);
+print(String(await t.long('BTC', 1500, { stop: false })).slice(0, 90));
+print(String(await t.long('ETH', 900, { stop: false })).slice(0, 90));
+print(String(await t.short('SOL', 700, { stop: false })).slice(0, 90));
+print(kit.bookLine(await kit.venueBook(user)));
+await t.snap('p1-three-open');
