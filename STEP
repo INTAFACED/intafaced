@@ -1,1 +1,1 @@
-await UN(G,/Pay with your INTAFACED/,50); print(now(),'G can pay',(await BT(G)).slice(0,160)); 
+const v=await mm.t.ctx.newPage(); await v.goto(IV2); await UN(v,/Use a new wallet|New wallet 0x/,15); await v.waitForTimeout(500); const n=v.getByRole('button',{name:/^Use a new wallet/}).first(); if(await n.count()) await n.click(); await UN(v,/New wallet 0x/,20); print('wallet',(await BT(v)).match(/New wallet \S+/)?.[0]); await v.close(); print('3rd',await round()); await kit.clock(new Date(Date.now()+14*60000).toISOString()); await O.waitForTimeout(8000); print('ok');
