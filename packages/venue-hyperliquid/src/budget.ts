@@ -73,6 +73,11 @@ const LEARNED = {
 } as const;
 const AHEAD = 0.25;
 type Learned = keyof typeof LEARNED;
+/**
+ * Our own jobs keep their floor. Pages only leave them as much of it as they needed, or asked for in vain, in their busiest minute of the last ten:
+ * the rest would lie idle every minute. `least` is one read, so that the next job can begin.
+ */
+const JOBS = { forMs: 600_000, least: 20 } as const;
 /** How soon a list that waits for others looks again. */
 const LIST_GAP_MS = 50;
 /** How soon any other read of a page does: an order looks every 50 ms. */
@@ -118,6 +123,7 @@ export class WeightBudget {
   private readonly queue = new Map<string, Place & { readonly weight: number; readonly askedMs: number }>();
   /** When an order last found no room, if none has got any since. */
   private orderWaitedMs: number | null = null;
+  private jobs: { readonly weight: number; readonly atMs: number };
   private readonly busiest = new Map<Learned, { readonly weight: number; readonly atMs: number }>();
   /** Lists that are being read: what each may still add once its length is known. */
   private readonly lists = new Set<{ readonly lane: VenueLane; readonly mayAdd: number }>();
@@ -127,6 +133,7 @@ export class WeightBudget {
     private readonly clock: () => Date,
     private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
   ) {
+    this.jobs = { weight: budget.backgroundFloor, atMs: clock().getTime() };
     const { limit, background, backgroundFloor, orderFloor, exitFloor = 0, watch = 0, perAccount, waitMs } = budget;
     if (!(
       limit > 0 &&
@@ -187,6 +194,7 @@ export class WeightBudget {
       for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
         if (!wanted()) return { ok: false, refusal: { reason: 'nobody_waits', retryInMs: 0 } };
         const refusal = this.check(lane, who, weight, place);
+        if (lane === 'background') this.jobNeeds(this.used({ lane }) + weight);
         if (carriesAnOrder(lane)) this.orderWaitedMs = refusal?.reason === 'box_limit' ? this.clock().getTime() : null;
         else if (lane === 'person' && place !== undefined) this.queued(place, weight, refusal);
         if (refusal === null) {
@@ -290,6 +298,11 @@ export class WeightBudget {
     return this.check(lane, user === null ? null : user.toLowerCase(), weight) === null;
   }
 
+  private jobNeeds(weight: number): void {
+    const nowMs = this.clock().getTime();
+    if (weight >= this.jobs.weight || nowMs - this.jobs.atMs >= JOBS.forMs) this.jobs = { weight, atMs: nowMs };
+  }
+
   private needed(of: Learned): number {
     if (of === 'shown') return this.sumOf('shown');
     return of === 'page' ? this.used({ lane: 'person' }) - this.sumOf('later') : this.used({ lane: of });
@@ -330,7 +343,9 @@ export class WeightBudget {
           : lane === 'person'
             ? this.stillFor('order', orderFloor) + this.stillFor('exit', exitFloor)
             : keptFor('order', orderFloor) + keptFor('exit', exitFloor);
-    return limit - keptFor('background', backgroundFloor) - orders - keptFor('watch', watch);
+    const lately = this.clock().getTime() - this.jobs.atMs < JOBS.forMs ? this.jobs.weight : 0;
+    const jobs = lane === 'person' ? Math.min(backgroundFloor, Math.max(JOBS.least, lately)) : backgroundFloor;
+    return limit - keptFor('background', jobs) - orders - keptFor('watch', watch);
   }
 
   /** It is answered. The exchange counted it somewhere between the question and now, so its minute ends no sooner than a minute from now. */
