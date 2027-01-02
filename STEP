@@ -1,5 +1,4 @@
-await t.go('/money'); 
-await t.ask('limit'); await page.waitForTimeout(800); await page.getByRole('option',{name:/What can leave/}).click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'$100', exact:true}).click(); await page.waitForTimeout(1000);
-await t.snap('a-limit-confirm');
-print(JSON.stringify(await kit.pressable(page)));
+const b = page.getByRole('button',{name:'$100 a day'}); await b.click(); await page.waitForTimeout(800);
+const bb = await b.boundingBox().catch(()=>null); if (bb) { await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up(); }
+await page.waitForTimeout(3000); await t.snap('a-limit-set'); print((await page.locator('body').innerText()).slice(0,600));
+await t.go('/money'); await page.waitForTimeout(3000); await t.snap('a-money-limit2'); print((await page.locator('body').innerText()).slice(0,500));
