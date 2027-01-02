@@ -1,8 +1,3 @@
-await t.go('/money');
-await t.snap('01-money');
-console.log((await page.locator('body').innerText()).slice(0, 2500));
+console.log((await page.locator('body').innerText()).slice(0, 2000));
 const older = await kit.another('laptop', 'older', { older: true });
-await older.t.go('/money');
-console.log('--- OLDER MONEY');
-console.log((await older.page.locator('body').innerText()).slice(0, 2500));
-await older.t.snap('02-older-money');
+console.log(Object.keys(older));
