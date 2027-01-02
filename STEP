@@ -1,10 +1,2 @@
-await page.getByRole('tab', { name: 'All', exact: true }).or(page.getByRole('button', { name: 'All', exact: true })).first().click().catch(()=>{});
-const words = ['Strategy','STRC','UMC','Perplexity','PERP','Cognition','Crusoe','Revolut','Samsung','yen','euro','CXMT','MiniMax'];
-for (const w of words) {
-  await page.getByRole('combobox', { name: /Search/ }).first().click(); await page.waitForTimeout(300);
-  await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type(w, { delay: 30 }); await page.waitForTimeout(1500);
-  const opts = await page.evaluate(() => [...document.querySelectorAll('[role=option]')].filter(e => !e.closest('.m-body') && e.offsetParent).slice(0,6).map(r => { const img = r.querySelector('img'); return r.innerText.replace(/\n+/g,' | ').slice(0,90) + ' {' + (img ? (img.getAttribute('src').replace('/coins/','') + (img.complete && img.naturalWidth ? '' : ' NOT LOADED')) : 'no img') + '}'; }));
-  print('## ' + w + '\n' + opts.join('\n'));
-  if (['Perplexity','UMC','PERP','STRC','yen'].includes(w)) await t.snap('search-' + w.toLowerCase() + '-laptop');
-  await page.keyboard.press('Escape'); await page.waitForTimeout(200); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-}
+await page.getByRole('combobox', { name: /Search/ }).first().click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type('MiniMax', { delay: 30 }); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+await t.snap('minimax-page'); print(page.url()); print((await page.locator('body').innerText()).slice(0,900)); print(await kit.pressable(page));
