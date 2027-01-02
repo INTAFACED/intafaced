@@ -420,6 +420,8 @@ export async function world({
         entry: p.entryPrice,
         mark: p.markPrice,
         pnl: p.unrealisedPnl,
+        mode: p.marginMode,
+        liq: p.liquidationPrice?.value ?? null,
       })),
       orders: orders.map((o) => ({
         ref: o.venueOrderId,
@@ -433,6 +435,8 @@ export async function world({
         reduceOnly: o.reduceOnly,
         waits: o.waitsForEntry === true,
         parent: o.parentClientOrderId ?? null,
+        whole: o.amount,
+        trails: !!o.trigger?.trail,
       })),
       free: dollars?.free ?? null,
       total: dollars?.total ?? null,
