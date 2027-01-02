@@ -1,0 +1,5 @@
+page.on('request', (r) => { if (/follow|drawn/.test(r.url())) print('asked', r.method(), r.url()); });
+page.on('response', async (r) => { if (/drawn/.test(r.url())) print('got', r.status(), r.fromServiceWorker(), (await r.text().catch((e) => String(e))).slice(0, 400)); });
+await page.goto('/home');
+await page.getByRole('button', { name: 'Follow a trader' }).filter({ visible: true }).first().click();
+await page.waitForTimeout(6000);
