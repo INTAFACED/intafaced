@@ -1,8 +1,9 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.keyboard.press('Escape');
 const d = page.getByRole('button', {name:'Dismiss'}); if (await kit.vis(d.first())) await d.first().click().catch(()=>{});
-await page.getByRole('button', {name: /^Walk away/}).first().click(); await page.waitForTimeout(2000);
-const box = page.getByLabel(/Cancel buy/).first();
-print({enabled: await box.isEnabled(), checked: await box.isChecked()});
-if (await box.isEnabled()) { await box.click(); await page.waitForTimeout(2000); }
-print(await t.snap('n8-unticked'));
-print(await kit.pressable(page));
+print(await t.long('SOL', 100, { limit: 146, stop: false }));
+const c = page.getByRole('button', {name:'Done'}); if (await kit.vis(c.first())) await c.first().click().catch(()=>{});
+await page.getByRole('button', {name: /^Walk away/}).first().click(); await page.waitForTimeout(2500);
+const box = page.getByLabel(/Cancel buy 4\.08/).first();
+await box.click(); await page.waitForTimeout(3000);
+print(await t.snap('n9-two'));
+print((await kit.squash(page.locator('body'))).match(/Before you walk away.{0,500}/g)?.at(-1));
