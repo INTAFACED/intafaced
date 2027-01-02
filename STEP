@@ -1,5 +1,4 @@
 const d = page.locator('[role=dialog]:visible, dialog[open]').last();
-await page.getByRole('button',{name:/^Done/}).click(); await page.waitForTimeout(800);
 const ro = page.getByRole('checkbox',{name:'Reduce only'}); if (await ro.isChecked()) await ro.uncheck();
 await page.getByRole('button',{name:/^ETH 1,/}).first().click(); await page.waitForTimeout(2000);
 await page.getByRole('button',{name:'Buy / Long',exact:true}).click();
@@ -7,7 +6,6 @@ const size = () => page.locator('input:not([type=checkbox]):visible').first();
 await size().fill('');
 const unit = page.getByRole('combobox',{name:/^(Size|Close|Loss|Risk)/});
 await unit.click(); await page.getByRole('option',{name:'Loss',exact:true}).click();
-const sl = page.getByRole('checkbox',{name:'Stop loss'}); if (!(await sl.isChecked())) await sl.check();
 await page.getByRole('textbox',{name:'Stop loss price'}).fill('1500');
 await page.locator('input:not([type=checkbox]):visible').first().fill('100'); await page.waitForTimeout(1200);
 await t.snap('m-risk-desk');
