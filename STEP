@@ -1,12 +1,4 @@
-await me.page.waitForTimeout(500);
-const s = Date.now();
-await me.page.mouse.move(1156, 796);
-await me.page.mouse.down();
+await me.page.mouse.click(1330, 100);
 await me.page.waitForTimeout(1500);
-await me.page.mouse.up();
-await me.page.waitForTimeout(700);
-await me.snap('08');
-const a = Date.now() - s;
-await me.page.waitForTimeout(3000);
-await me.snap('09');
-return [a, Date.now() - s];
+await me.snap('10');
+return String(await Promise.race([paid, new Promise((r) => setTimeout(() => r('pending'), 3000))])).slice(0, 200);
