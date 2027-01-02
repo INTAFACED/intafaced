@@ -37,7 +37,7 @@
   "devDependencies": {
     "@testcontainers/postgresql": "11.14.0",
     "@types/node": "^22.20.8",
-    "rimraf": "^6.1.5",
+    "rimraf": "^6.1.7",
     "vitest": "^4.1.12"
   }
 }

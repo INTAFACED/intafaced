@@ -62,7 +62,7 @@
   "devDependencies": {
     "@types/node": "^22.20.8",
     "fast-check": "^4.11.1",
-    "rimraf": "^6.1.5",
+    "rimraf": "^6.1.7",
     "vitest": "^4.1.12"
   }
 }

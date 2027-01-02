@@ -26,8 +26,8 @@
   "devDependencies": {
     "@types/node": "^22.20.8",
     "postgres": "^4.4.0",
-    "rimraf": "^6.1.5",
-    "tsx": "^4.23.15",
+    "rimraf": "^6.1.7",
+    "tsx": "^4.23.18",
     "vitest": "^4.1.12"
   }
 }

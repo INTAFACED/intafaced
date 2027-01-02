@@ -31,8 +31,8 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
-    "rimraf": "^6.1.5",
-    "tsx": "^4.23.16",
+    "rimraf": "^6.1.7",
+    "tsx": "^4.23.18",
     "vitest": "^4.1.12"
   }
 }

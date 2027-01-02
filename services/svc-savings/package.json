@@ -30,8 +30,8 @@
     "@intafaced/feature-test-kit": "workspace:*",
     "@intafaced/personal-pay-vault": "workspace:*",
     "@types/node": "^22.20.8",
-    "rimraf": "^6.1.5",
-    "tsx": "^4.23.15",
+    "rimraf": "^6.1.7",
+    "tsx": "^4.23.18",
     "typescript": "^7.0.2",
     "vitest": "^4.1.12"
   }
