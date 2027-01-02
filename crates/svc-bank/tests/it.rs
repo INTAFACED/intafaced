@@ -105,6 +105,7 @@ mod till_db;
 #[path = "till_dollars_db.rs"]
 mod till_dollars_db;
 mod till_gives_db;
+mod till_gives_limits_db;
 mod till_manager_db;
 #[path = "transfers_guards_db.rs"]
 mod transfers_guards_db;
