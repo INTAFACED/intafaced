@@ -107,7 +107,7 @@ it('says that nothing can be sent once they stopped payments, and where they let
   expect(send).not.toContain('564');
   // A card still pays from Spending, so "nothing goes out" would be wrong over its figure.
   expect(await says('open', <Can />, true)).toMatch(
-    /^You can spend now\$417\.51\$981\.51 is there in all\. You stopped payments from your wallet, so only Spending pays\./,
+    /^You can spend now\$417\.51Total \$981\.51\. You stopped payments from your wallet, so only Spending pays\./,
   );
 });
 // Catches: "You can spend $981.51" for the second before the page knows that the account is frozen.
@@ -123,7 +123,7 @@ it('names no sum before it knows whether the account is frozen, and names it whe
 // Catches: "You can spend $981.51" to somebody in a queue whose limit then lets no more than $100 go, all in one figure and its small print.
 it('leads with what can go now while it is open, and names under it what there is and until when the limit keeps it', async () => {
   const open = await says('open', <Can />);
-  expect(open).toMatch(/^You can spend now\$100\.00\$981\.51 is there in all\. Your limit for 24 hours holds back \$881\.51 until /);
+  expect(open).toMatch(/^You can spend now\$100\.00Total \$981\.51\. \$881\.51 on hold until [^(]* \(24-hour limit\)\./);
   expect(open).toContain('$417.51 in Spending · $564.00 in your wallet.');
   expect(await says('open', <CanSend />)).toContain('$100.00');
   expect(await says('open', <Leaves />)).toBe('Can move between your own places: 7008.69. Can move now: 564. true');
