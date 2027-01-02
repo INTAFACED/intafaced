@@ -1,8 +1,6 @@
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-await t.ask('tax report'); await page.waitForTimeout(1500);
-const got = page.waitForEvent('download', { timeout: 20000 }).catch(()=>null);
-await page.keyboard.press('Enter');
-const d = await got; await page.waitForTimeout(2000); await t.snap('a11-tax');
-if (!d) return (await page.locator('body').innerText()).slice(-900);
-const s = await d.createReadStream(); let text=''; for await (const c of s) text += c;
-return { name: d.suggestedFilename(), text };
+await t.ask('download my data'); await page.waitForTimeout(1500);
+const q = (await page.getByRole('dialog').last().innerText()).slice(0,300);
+await page.keyboard.press('Enter'); await page.waitForTimeout(6000); await t.snap('a12-mydata');
+const d = (await page.getByRole('dialog').last().innerText().catch(()=>'(nodialog)')).slice(0,900);
+return [q, d, (await page.locator('button:visible').allInnerTexts()).filter(x=>/download|save|account|trades/i.test(x)).join(' | ')];
