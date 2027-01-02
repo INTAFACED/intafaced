@@ -224,7 +224,7 @@ export async function world({
   }
 
   /** Every dollar that left one of the person's places by itself, as the exchange and the chain tell it, oldest first, and what of it has come. */
-  async function gone() {
+  async function departed() {
     const [chain, departures, deposits] = await Promise.all([transfers(owner), ofAccount('/departures'), ofAccount('/deposits')]);
     const me = owner.toLowerCase();
     const first = chain.find((x) => x.to === me)?.tx;
@@ -239,7 +239,7 @@ export async function world({
     };
   }
   async function since() {
-    const [now, { base }] = [await gone(), book];
+    const [now, { base }] = [await departed(), book];
     const fees = now.fees.slice(base.out).reduce((n, x) => n + x, 0n);
     return {
       left: [...now.left.slice(base.left), ...now.out.slice(base.out)],
@@ -257,7 +257,7 @@ export async function world({
       if (!out && !into) break;
       if (Date.now() > end) throw new Error(`dollars of the last run never came: ${out} out, ${into} in`);
     }
-    const now = await gone();
+    const now = await departed();
     book.base = { left: now.left.length, out: now.out.length, arrived: now.arrived, credited: now.credited };
     await node('anvil_setBalance', [owner, '0x38d7ea4c68000']);
     if ((await onChain(owner)) < 600_000_000n) await dollars('arrive', 500);
