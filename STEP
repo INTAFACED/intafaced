@@ -1,18 +1,4 @@
-const fs = await import('node:fs');
-print(await t.short('BTC', 1000, { stop: 90000 }).catch((e) => 'short: ' + String(e.message).slice(0, 400)));
-print(JSON.stringify({ dist: fs.existsSync('apps/customer/dist/assets'), n: fs.readdirSync('apps/customer/dist/assets').length }));
-await page.goto(page.url());
-await page.waitForTimeout(15000);
-const late = [];
-page.on('response', (r) => { if (r.url().includes('/assets/')) late.push(r.status() + ' ' + r.url().split('/assets/')[1]); });
-page.on('pageerror', (e) => late.push('PAGEERROR ' + String(e).slice(0, 200)));
-page.on('requestfailed', (r) => { if (r.url().includes('/assets/')) late.push('FAILED ' + r.url().split('/assets/')[1]); });
-fs.renameSync('apps/customer/dist/assets', 'apps/customer/dist/assets-gone');
-fs.mkdirSync('apps/customer/dist/assets');
-const tries = [['half', () => t.close('BTC', { half: true })], ['limit order', () => t.short('BTC', 500, { limit: 200000, stop: false })], ['close', () => t.close('BTC')]];
-for (const [name, go] of tries) {
-  const at = late.length;
-  const said = await go().catch((e) => 'NO: ' + String(e.message).slice(0, 400));
-  print(name + ' -> ' + said + ' | asked late: ' + (late.slice(at).join(', ') || 'nothing'));
-  await t.snap(name.replace(/ /g, '-'));
-}
+const fs = await import('node:fs'), cp = await import('node:child_process');
+const dirs = cp.execSync(`find / -type d -name assets -path '*customer*' -not -path '/proc/*' -not -path '*/node_modules/*' 2>/dev/null | head; echo; echo $LOCAL_STACK_STATE; ls $LOCAL_STACK_STATE | head -40; cat $LOCAL_STACK_STATE/customer-dist.json 2>/dev/null`).toString();
+print(dirs);
+print(fs.readdirSync('apps/customer/dist').join(' '));
