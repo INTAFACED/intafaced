@@ -1,9 +1,9 @@
-await o.page.waitForTimeout(20000);
-await o.page.getByRole('button',{name:'View Activity'}).click({force:true,timeout:6000});
-await o.page.waitForTimeout(8000);
-await o.snap('invoice-activity-narrow');
-const a = (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900);
-await o.page.getByText(/Test Cottage/).first().click({force:true,timeout:6000}).catch(()=>{});
+await o.go('/money'); await o.page.waitForTimeout(4000);
+await o.snap('invoice-money-narrow');
+const names = await kit.pressable(o.page);
+const a = (await o.page.locator('body').innerText()).replace(/\n+/g,' | ');
+const i = a.indexOf('Transfers');
+await o.page.getByRole('button',{name:/Test Cottage/}).first().click({force:true,timeout:6000}).catch(()=>{});
 await o.page.waitForTimeout(5000);
-await o.snap('invoice-detail-narrow');
-return [a, (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-800)];
+await o.snap('invoice-move-narrow');
+return [a.slice(i, i+500), names.match(/[^"]{0,5}button \\?"[^"]*Cottage[^"]*\\?"/g), (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600)];
