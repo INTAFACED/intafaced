@@ -81,7 +81,7 @@ export async function standIn({
     return ((BigInt(minor) + (part > least ? part : least)) * 1_000_000n + rate - 1n) / rate;
   };
   /** To where it came from, and only once: its number among what this address sends is written down before it goes, and its transaction after. */
-  const sendsBack = async (one, its, to = its.from) => {
+  const sendsBack = async (one, its, to = its.from, units = its.units) => {
     if (its.back) return its.back;
     if (its.nth === undefined) {
       its.nth = one.sent;
@@ -89,7 +89,7 @@ export async function standIn({
       keep(one);
     }
     its.going ??= chain
-      .sends({ ref: one.ref, from: one.to, to, units: its.units, nth: its.nth, since: one.born })
+      .sends({ ref: one.ref, from: one.to, to, units, nth: its.nth, since: one.born })
       .then((tx) => {
         its.back = tx;
         keep(one);
@@ -296,8 +296,7 @@ export async function standIn({
       const one = await now(orders.get(ref));
       const units = [...one.refunds.values()].reduce((left, its) => left - its.units, one.main.units);
       if (units <= 0n) throw new Error('The shop gave all of it back already');
-      one.main.back ??= chain.sends({ from: one.to, to: one.from, units });
-      one.back = await one.main.back;
+      one.back = await sendsBack(one, one.main, one.from, units);
       one.state = 'RETURNED';
       keep(one);
     },
