@@ -1,7 +1,0 @@
-const p = t.page; await t.go('/my/get-paid'); await kit.wait(1000); await p.getByRole('textbox', { name: 'Product and price' }).or(p.getByPlaceholder(/Trading group|One hour/)).first().fill('Logo design 20 once'); await kit.wait(600); await p.getByRole('button', { name: /one-time/ }).first().click(); await kit.wait(800); await p.getByRole('button', { name: 'Create link' }).click(); await kit.wait(2500);
-const pay = (await p.content()).match(/app\.local-test\.invalid\/pay\/[A-Za-z0-9_-]+#to=0x[0-9a-fA-F]{40}/)?.[0];
-const b = await kit.openTester({ shotName: (x) => `es-${x}.webp` });
-await b.page.goto('https://' + pay); await kit.wait(1000); print('kept', await b.page.evaluate(() => [localStorage.getItem('if.speech'), navigator.languages.join()].join(' / ')));
-await b.page.evaluate(() => localStorage.setItem('if.speech', 'es')); await b.page.reload(); await kit.wait(1500); print('OPEN', (await b.page.locator('body').innerText()).replace(/\n+/g, ' · ').slice(0, 500));
-await t.page.bringToFront(); await t.page.goto('https://app.local-test.invalid/my/get-paid/into'); await kit.wait(1500); await p.getByRole('button', { name: 'Pause all my links' }).click(); await kit.wait(1500);
-await b.page.bringToFront(); await b.page.reload(); await kit.wait(1500); await b.snap('paused'); print('PAUSED', (await b.page.locator('body').innerText()).replace(/\n+/g, ' · ').slice(0, 600));
