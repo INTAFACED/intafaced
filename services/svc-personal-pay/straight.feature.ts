@@ -1,12 +1,12 @@
 export default {
   name: 'Straight to the partner',
   called: ['dollars straight to the partner', 'address for one payment', 'one-time address', 'dollars on their way back'],
-  for: 'Dollars go from somebody’s own wallet to a partner that pays the shop, with no contract of ours.',
+  for: 'Dollars go from a wallet straight to the partner that pays the shop.',
   never: [
-    'The wallet signs one transfer of the exact amount, to an address that the partner signed for that payment alone.',
+    'One signed transfer, the exact amount, to an address the partner signed for that payment alone.',
     'Only the partner’s word is “Paid”. Only the network says dollars are back.',
-    'The partner’s fee has its name in the review and the receipt, and the lines add up to what leaves the wallet.',
-    'A refund comes from the partner, once. Where it gives none, the till says so beforehand.',
+    'Review and receipt name the partner’s fee and add up.',
+    'A refund comes from the partner once, or the till says beforehand that none does.',
   ],
   note: 'On the beta: Warung Delapan, Toko Sembilan, and a shop called Warung Langsung.',
   reads: ['spendable'],
