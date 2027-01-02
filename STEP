@@ -1,9 +1,8 @@
-await page.getByRole('button', { name: /^Take \$1\.11/ }).click(); await kit.wait(20000);
-await t.snap('link-collected');
-print((await kit.squash(page.locator('body'))).slice(-500));
-await page.goto(globalThis.__link); await t.settle(); await kit.wait(7000);
-await t.snap('link-reopened');
-print((await kit.squash(page.locator('body'))).match(/.{0,200}(collected|Collected|yours|already).{0,200}/)?.[0]);
-const o = globalThis.__b; await o.page.getByRole('button', { name: 'Close this page' }).click().catch(()=>{});
-await o.go('/money'); await kit.wait(7000); await o.snap('link-b-after');
-print((await kit.squash(o.page.locator('body'))).match(/.{0,120}1\.11.{0,120}/g)?.slice(0,3).join(' || '));
+await kit.clock(new Date(Date.now() + (7*24+1)*3600_000).toISOString());
+await kit.wait(20000);
+await t.go('/money'); await page.reload(); await t.settle(); await kit.wait(20000);
+await t.snap('week-later');
+print((await kit.squash(page.locator('body'))).match(/.{0,80}2\.02.{0,80}/g)?.slice(0,5).join(' || '));
+const o = globalThis.__b; await o.page.reload(); await o.settle(); await kit.wait(15000); await o.snap('week-later');
+print((await kit.squash(o.page.locator('body'))).match(/.{0,80}(2\.02|3\.03).{0,80}/g)?.slice(0,6).join(' || '));
+print((await kit.squash(o.page.locator('body'))).slice(0,300));
