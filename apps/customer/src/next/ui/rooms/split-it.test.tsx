@@ -44,7 +44,8 @@ it('opens the form with the sum and the shop, and is not there where nobody can 
       );
       return host.querySelector('button');
     };
-  await act(async () => draw({})?.click());
+  const press = draw({});
+  await act(async () => press?.click());
   expect(open.mock.calls[0]?.slice(2, 4)).toEqual(['', { k: 'pay', way: 'split', amount: '48.2', note: 'Warung Sari' }]);
   expect(draw(undefined)).toBeNull();
   expect(draw({}, '0.01')).toBeNull();

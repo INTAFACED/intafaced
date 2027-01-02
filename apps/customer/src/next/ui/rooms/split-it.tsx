@@ -1,10 +1,10 @@
 /** Somebody paid for more people than themselves. Where they read what they paid, one press opens "Split a bill" with the sum and the shop in it. */
-import type { JSX } from 'react';
+import { useContext, type JSX } from 'react';
 import { cmp } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Move } from '../../plug/money.ts';
 import { useSpeech } from '../../speech/speech.ts';
-import { useOpen, usePlug } from '../columns/kit.tsx';
+import { ColIs, HouseIs } from '../columns/kit.tsx';
 
 /** A cent for each of two. */
 const LEAST = '0.02';
@@ -17,15 +17,16 @@ export const splitOf = (
     : null;
 /** It opens a form and sends nothing: who is in it, each share and the yes are asked there. */
 export function SplitIt({ of, className }: { of: { amount: Dec; name: string } | null; className: string }): JSX.Element | null {
-  const { pay } = usePlug(),
-    open = useOpen(),
+  const house = useContext(HouseIs),
+    { lane, at } = useContext(ColIs),
     { say } = useSpeech();
-  if (!pay || !of || cmp(of.amount, LEAST) < 0) return null;
+  // A sale's page can also stand alone, with no form beside it.
+  if (!house?.plug.pay || !of || cmp(of.amount, LEAST) < 0) return null;
   return (
     <button
       type="button"
       className={className}
-      onClick={() => open('', { k: 'pay', way: 'split', amount: of.amount, ...(of.name ? { note: of.name } : {}) })}
+      onClick={() => house.open(lane, at, '', { k: 'pay', way: 'split', amount: of.amount, ...(of.name ? { note: of.name } : {}) })}
     >
       {say('Split it')}
     </button>
