@@ -1010,8 +1010,10 @@ export const moneyNotice = defineEvent(
     /**
      * `got`: somebody paid them. `came_back`: something they paid came back. Both only once nobody can take it back. `higher_limit`: a higher one was asked
      * for and holds from `holdsFrom`. `payments_on`: the payments they had stopped go again. `card_asks`: a payment with a card they shared waits for their yes.
+     * `paid_into_asked`: what they sell is to be paid into another wallet, which counts from `holdsFrom`. `paid_into_counts`: it counts now. `links_paused`: none
+     * of their links takes a payment until they say so.
      */
-    kind: z.enum(['got', 'came_back', 'higher_limit', 'payments_on', 'card_asks']),
+    kind: z.enum(['got', 'came_back', 'higher_limit', 'payments_on', 'card_asks', 'paid_into_asked', 'paid_into_counts', 'links_paused']),
     /** What came, how much may then leave in 24 hours, or what they are asked for. Null: there is none to say, and it is never written as 0. */
     amount: amountSchema.nullable(),
     holdsFrom: z.string().datetime({ offset: true }).nullable(),

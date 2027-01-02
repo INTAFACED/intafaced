@@ -5079,7 +5079,7 @@ live/rooms/get-paid/index.ts
   .backComing → add#0:backComing | add#1:toSend.amount
   .done → done ×9
   .id → sold
-  .network → value ×6 | done
+  .network → value ×7 | done
   .read → done
   .says → done.says | done
   .to → leader.wallet ×2 | leader ×2 | to
@@ -5092,6 +5092,7 @@ live/rooms/get-paid/index.ts
   =giveBack → done
   =going → add#0:back ×2
   =handOver → done
+  =into → value
   =kept → amount
   =leader → trading.leader | value.trading | value
   =leavesByItself → from ×2
@@ -14002,10 +14003,15 @@ ui/rooms/get-paid/offer.tsx
   wallet=<PaysTo → wallet
   …Invoice # for ### per member# One-time payment → amount
 ui/rooms/get-paid/paid-into.tsx
+  =isNow → wallet
   =isOther → wallet
   =links → moved
   =open → wallet ×3
-  Paid into → wallet ×2
+  From → wallet
+  Open # to use it now → wallet
+  Paid into # from → wallet
+  Paid into → wallet
+  …From → wallet
 ui/rooms/get-paid/receipt.tsx
   =canTrade → wallet
   =leaving → leaving
@@ -15623,7 +15629,7 @@ live/rooms/card/stop.ts → 1 | 2
 live/rooms/card/try.ts → 0 | 2
 live/rooms/fees/index.ts → 3 | 2
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
-live/rooms/get-paid/index.ts → 22 | 17
+live/rooms/get-paid/index.ts → 23 | 18
 live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/group/index.ts → 12 | 17
 live/rooms/group/page.ts → 0 | 6

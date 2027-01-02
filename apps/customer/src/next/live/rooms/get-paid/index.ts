@@ -37,9 +37,13 @@ import {
   TRADING_HIDE,
   TRADING_SHOW,
   tradingData,
+  agreeData,
+  LINKS_PAUSE,
   paidIntoData,
+  PAID_INTO_AGREE,
   PAID_INTO_OURS,
   PAID_INTO_SET,
+  PAID_INTO_STOP,
   type Back,
   type Came,
   type Member,
@@ -523,7 +527,36 @@ export function createGetPaid(
     );
   const payIntoOurs: GetPaidPart['payIntoOurs'] = () =>
     act('Saving', async () => {
-      const done = await sure(PAID_INTO_OURS, {});
+      // One id for this press, so that one whose answer got lost asks once.
+      const done = await sure(PAID_INTO_OURS, {}, { id: crypto.randomUUID() });
+      look();
+      return done;
+    });
+  const agreeInto: GetPaidPart['agreeInto'] = ({ id, wallet: to }) =>
+    act('Preparing', (user) =>
+      withWallet(async (wallet) => {
+        const now = morning.read(),
+          into = 'value' in now ? now.value.paidInto : null;
+        if (!('value' in now) || !into?.seller) return no('next.unread', AWAY);
+        if (into.wallet?.toLowerCase() !== wallet.toLowerCase())
+          return no('next.differs', 'Open the wallet you’re paid into now. Nothing was signed.');
+        const typedData = agreeData({ ask: id, from: wallet, wallet: to, seller: into.seller, network: now.value.network }),
+          signatures = await signAll([{ id, typedData }], user, wallet);
+        if ('refused' in signatures) return signatures;
+        const done = await sure(PAID_INTO_AGREE, {}, { id, signature: signatures[0]?.signature });
+        look();
+        return done;
+      }),
+    );
+  const stopInto: GetPaidPart['stopInto'] = ({ id }) =>
+    act('Stopping', async () => {
+      const done = await sure(PAID_INTO_STOP, {}, { id });
+      look();
+      return done;
+    });
+  const pauseLinks: GetPaidPart['pauseLinks'] = (paused) =>
+    act('Saving', async () => {
+      const done = await sure(LINKS_PAUSE, {}, { paused });
       look();
       return done;
     });
@@ -741,6 +774,9 @@ export function createGetPaid(
     otherWallet: deps.choose,
     payInto,
     payIntoOurs,
+    agreeInto,
+    stopInto,
+    pauseLinks,
     byHand,
     giveBack,
     sendBack,

@@ -390,6 +390,9 @@ const EVERY_ROOM = [
       // Whether payments are stopped for everybody.
       LEDGER_URL: here(stack.ledger),
       PROTOCOL_URL: here(stack.protocol),
+      // Where svc-notify hears that a seller's money is to go to another wallet. Without it none counts after its day.
+      NATS_URL: `nats://127.0.0.1:${stack.nats}`,
+      NATS_STREAM_PREFIX: 'LOCAL_TEST',
     },
     // Whether a dollar is promised already by another part of the app. Without it the service doesn't start.
     asks: { GET_PAID_MONEY_URL: 'money', GET_PAID_RECORD_URL: 'record', GET_PAID_PERSONAL_PAY_URL: 'people-pay' },
