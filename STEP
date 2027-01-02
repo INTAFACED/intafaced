@@ -1,0 +1,11 @@
+// What the 24-hour limit keeps, in Money on both sizes and in both languages.
+await t.out(700);
+const phone = await open('phone');
+for (const [tag, one] of [['laptop', t], ['phone', phone]])
+  for (const lang of ['en', 'es']) {
+    await one.page.goto(kit.PUBLIC + '/uc');
+    await one.page.evaluate((l) => localStorage.setItem('if.speech', l), lang);
+    await one.page.goto(kit.PUBLIC + '/money?x=' + lang); await one.settle(); await kit.wait(6000);
+    await one.snap('money-limit-' + lang);
+    print(`${tag} ${lang}: ` + (await kit.squash(one.page.locator('body'))).match(/(You can spend|Puedes gastar).{0,300}/)?.[0]);
+  }
