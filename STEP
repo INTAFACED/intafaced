@@ -1,11 +1,3 @@
-const o = globalThis.__o, p = o.page; const S = async () => (await p.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
+const o = await kit.another('phone', 'olderphone', { older: true }); const p = o.page; await o.go('/money'); await p.waitForTimeout(5000); const S = async () => (await p.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
 const tap = (n) => p.getByRole('button', { name: n }).filter({ visible: true }).last();
-await tap('$500').click(); await p.waitForTimeout(1500);
-const names = (await p.getByRole('button').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).filter((x) => /review|move|hold|take/i.test(x)); print('NOW', names.join(' | '));
-await tap(/review|check/i).click({ timeout: 5000 }).catch((e) => print('no review', String(e).slice(0, 120))); await p.waitForTimeout(2500);
-print('THEN', (await p.getByRole('button').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).filter((x) => /hold|move|confirm/i.test(x)).join(' | '));
-const b = tap(/hold/i); await b.scrollIntoViewIfNeeded(); const x = await b.boundingBox(); await p.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up();
-const t0 = Date.now(); let last = '';
-const look = async (round) => { const s = await S(); const all = s.match(/Everything you have (\$[\d,.]+|[^$]{0,20})/)?.[1]; const place = [s.match(/Your wallet [^$]*(\$[\d,.]+)/)?.[1], s.match(/Spending Money you pay with[^$]*(\$[\d,.]+)/)?.[1]].join('/'); const month = s.match(/Month by month.{0,330}/)?.[0]; const out = month?.match(/Went out ([^ ]+)/)?.[1]; const end = month?.match(/You have now (\$[\d,.]+)/)?.[1]; const way = /on its way|On its way/.test(s); const line = `${round} all ${all ?? '-'} wallet/spending ${place} month out ${out ?? '-'} now ${end ?? '-'}${way ? ' on its way' : ''}`; if (line !== last) { print(((Date.now() - t0) / 1000).toFixed(1), line); last = line; } };
-for (let r = 1; r <= 4; r++) { await p.reload({ waitUntil: 'domcontentloaded' }); const until = Date.now() + (r === 4 ? 22000 : 5500); while (Date.now() < until) { await look(`load ${r}`); await p.waitForTimeout(150); } }
-await o.snap('after');
+print((await S()).slice(0,700)); await p.getByRole('button', { name: /Spending/ }).filter({ visible: true }).first().click(); await p.waitForTimeout(2000); print('SPENDING', (await S()).slice(0,500)); print((await p.getByRole('button').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).join(' | ').slice(0,600)); globalThis.__p = o;
