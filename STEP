@@ -1,6 +1,3 @@
-hold = async (p, re) => { const b = p.getByRole('button', { name: re }).first(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await p.mouse.move(box.x + box.width/2, box.y + box.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); };
-await hold(buyer.page, /^Hold to pay \$20/); await buyer.page.waitForTimeout(25000);
-await buyer.snap('buyer-paid');
-const txt = await page.evaluate(() => document.body.innerText);
-await t.snap('seller-after-sale');
-return 'buyer ' + (await buyer.page.evaluate(() => document.body.innerText)).split('Desk')[1]?.slice(0, 200) + '\nseller ' + txt.split('Payments since yesterday')[1]?.slice(0, 300) + '\n' + JSON.stringify(await kit.pressable(page)).slice(-500);
+await page.getByRole('button', { name: /^T @trader_.*Ride \+\$20/ }).first().click(); await page.waitForTimeout(4000);
+await t.snap('seller-payment');
+return (await page.evaluate(() => document.body.innerText)).split('Desk')[1]?.slice(0, 500) + '\n' + JSON.stringify(await kit.pressable(page)).slice(-500);
