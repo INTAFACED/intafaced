@@ -1,5 +1,13 @@
-const partner = await kit.straight(); const p = globalThis.mm.t.page;
-await p.getByRole('button', { name: /^Your wallet/ }).first().click(); await kit.wait(1500);
-const line = p.getByRole('button', { name: /MetaMask/ }).first(); await line.waitFor(); await line.click(); await kit.wait(2500);
-for (let i = 0; i < 4; i++) { const said = await mm.yes(); print('MetaMask:', said); if (!said) break; await kit.wait(1500); }
-await kit.wait(2500); await mm.t.snap('connected'); print((await kit.squash(p.locator('[role=dialog]').first())).slice(0, 600));
+const partner = await kit.straight(); const p = globalThis.mm.t.page; const m = globalThis.mm;
+const [addr] = await p.evaluate(() => window.ethereum.request({ method: 'eth_accounts' }));
+const a = addr.toLowerCase(); globalThis.mma = a;
+if ((await partner.has(a)) === 0n) await partner.sends(user, a, '50000000');
+const known = (await partner.orders()).length;
+await p.goto(`${kit.PUBLIC}/my/pay/shop`); await kit.wait(2500);
+await p.locator('.py-tries .py-hit').filter({ hasText: 'Warung Dua' }).first().click();
+await p.locator('input[inputmode]:visible').first().fill('61001'); await kit.wait(4000);
+await mm.t.snap('before'); print((await kit.squash(p.locator('.py-till'))).slice(0, 600));
+const hold = p.getByRole('button', { name: /^Hold/ }).first(); await hold.click({ delay: 1800 }); await kit.wait(3000);
+for (let i = 0; i < 6; i++) { const said = await m.yes(); print('MetaMask:', said); await p.bringToFront(); if (!said && i > 2) break; await kit.wait(2000); }
+await kit.wait(15000); await mm.t.snap('paid'); print((await kit.squash(p.locator('.py-till'))).slice(0, 500));
+print(JSON.stringify((await partner.orders()).slice(known).map(({ state, units, from }) => ({ state, units, fromMM: from === a }))), 'left in MetaMask:', String(await partner.has(a)));
