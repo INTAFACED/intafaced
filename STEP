@@ -1,74 +1,25 @@
-const { createHash, generateKeyPairSync, sign } = await import('node:crypto');
-const { readFileSync } = await import('node:fs');
-const body = async (p) => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
-const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-/** Waits for words on the page and says how long it took; null where they never came. */
-const until = async (p, re, ms, what) => {
-  const since = Date.now();
-  let tick = performance.now();
-  for (;;) {
-    const now = await body(p);
-    const m = re.exec(now);
-    if (m) { print(what, `after ${Math.round((performance.now() - tick) / 1000)} s:`, m[0]); return m[0]; }
-    if (performance.now() - tick > ms) { print(what, 'NEVER CAME. The page says:', now.slice(0, 1500)); return null; }
-    await pause(1000);
-  }
-};
-async function propose() {
-  await page.goto(kit.PUBLIC + '/my/ai');
-  const button = page.getByRole('button', { name: 'Connect your assistant', exact: true });
-  await button.waitFor({ timeout: 30000 });
-  const [file] = await Promise.all([page.waitForEvent('download'), button.click()]);
-  const text = readFileSync(await file.path(), 'utf8');
-  const line = text.split('\n').find((l) => l.startsWith('const settings = '));
-  const { invite, secret } = JSON.parse(line.slice('const settings = '.length).replace(/;\s*$/, ''));
-  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
-  const pairing = publicKey.export({ format: 'jwk' }).x;
-  let last = 0;
-  const ask = async (call) => {
-    const said = JSON.stringify(call), at = (last = Math.max(Date.now(), last + 1));
-    const signature = sign(null, Buffer.from(`assistant-job/v1\n${pairing}\n${at}\n${said}`), privateKey).toString('base64url');
-    return page.evaluate(async (b) => {
-      const r = await fetch('/api/identity/trpc/assistant.ask', { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json' }, body: b });
-      const j = await r.json().catch(() => null);
-      return { status: r.status, ok: j?.result?.data?.ok ?? null, reason: j?.result?.data?.reason ?? j?.error?.message ?? null };
-    }, JSON.stringify({ pairing, at, body: said, signature }));
-  };
-  print('hello', await ask({ tool: 'hello', invite, secret }));
-  await page.getByRole('button', { name: /^They match/ }).click({ timeout: 30000 });
-  await pause(3000);
-  print('idea', await ask({ tool: 'test', market: 'BTC', interval: '1h', days: 90, rule: 'ema_cross', fast: 20, slow: 50, money: '200', order: '50', stopPercent: '2' }));
-}
-const FOUND = /(On the first 63 days)|The result appears here\./;
-const hears = (p) => p.on('response', async (r) => {
-  if (r.request().method() !== 'POST' || !/\/v1\/ideas$/.test(new URL(r.url()).pathname)) return;
-  const sent = r.request().postDataJSON(), got = await r.json().catch(() => null);
-  print('asked the Lab for', sent?.from, 'to', sent?.to, '| stored', got?.test?.from?.slice(0, 10), 'to', got?.heldBack?.to?.slice(0, 10), got?.heldBack?.state ?? JSON.stringify(got)?.slice(0, 300));
-});
-async function begin() {
-  const press = page.getByRole('button', { name: 'Test the first 63 days', exact: true });
-  await press.waitFor({ timeout: 60000 });
-  await press.click();
-  return until(page, /On the first 63 days/, 240000, 'the result');
-}
-hears(page);
-await propose();
-// What the Lab did to a test that began in the first minutes of a day: its last day left out.
-let cut = false;
-await page.route(/\/v1\/ideas$/, async (route) => {
-  if (route.request().method() !== 'POST') return route.fallback();
-  const b = route.request().postDataJSON();
-  cut = true;
-  await route.continue({ postData: JSON.stringify({ ...b, to: new Date(Date.parse(b.to) - 86400000).toISOString().slice(0, 10) }) });
-});
-await begin();
-print('one day left out:', cut);
-await t.snap('1-result');
-await page.reload();
-await until(page, /You started this test before\.[^.]*\.?|On the first 63 days/, 60000, 'right after the reload');
-await until(page, /On the first 63 days|the Lab has no result/, 90000, 'in the end');
-await t.snap('2-after-reload');
-const phone = await home('phone');
-await phone.page.goto(kit.PUBLIC + '/my/ai');
-await until(phone.page, /On the first 63 days|the Lab has no result/, 100000, 'on the phone');
-await phone.snap('3-phone');
+// Two people, one browser: how the first leaves and the second comes in on the same page.
+const A = { who: t.who, user };
+print('A who', JSON.stringify(Object.keys(t.who ?? {})), !!t.who);
+await t.go('/home');
+const txt = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,400);
+const ls = async () => JSON.stringify(await page.evaluate(()=>Object.keys(localStorage).sort()));
+const cookies = async () => (await t.ctx.cookies()).map(c=>c.name+' '+c.path+' '+(c.expires>0?'kept':'session')).join(', ');
+print('cookies', await cookies());
+const who = page.getByRole('button',{name:/Your account/}).first();
+await who.click(); await kit.wait(500);
+await page.evaluate(()=>{window.__samePage=1});
+const out = page.getByRole('button',{name:'Sign out',exact:true}).first();
+print('sign out shown', await kit.vis(out), new URL(page.url()).pathname);
+if (!(await kit.vis(out))) { print((await page.evaluate(()=>[...document.querySelectorAll('button')].filter(e=>e.checkVisibility()).map(e=>(e.ariaLabel||e.innerText).replace(/\s+/g,' ').slice(0,40)))).join(' | ')); }
+await out.click().catch(e=>print('no',e.message.slice(0,100)));
+await kit.wait(2500);
+print('after out', page.url(), 'same page', await page.evaluate(()=>window.__samePage), await txt());
+print('buttons', (await page.evaluate(()=>[...document.querySelectorAll('button,input')].filter(e=>e.checkVisibility()).map(e=>e.tagName+':'+(e.ariaLabel||e.innerText||e.name||e.placeholder||e.labels?.[0]?.innerText||'').replace(/\s+/g,' ').slice(0,40)))).join(' | '));
+print('cookies', await cookies()); print('ls', await ls());
+print(await t.snap('out'));
+const B = kit.freshTester();
+const reqs=[]; page.on('request',r=>{const u=new URL(r.url()); if(/auth\./.test(u.pathname)) reqs.push(r.method()+' '+u.pathname)});
+await kit.signUp(t, B).catch(e=>print('signup '+e.message.slice(0,300)));
+await kit.wait(6000);
+print('B in', page.url(), await txt(), reqs.join(' ')); print('ls', await ls());
