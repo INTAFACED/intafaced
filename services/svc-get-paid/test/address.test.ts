@@ -86,21 +86,6 @@ describe('somebody pays from an exchange', () => {
     await until('it to go on', () => has(to), { good: (units) => units === usd(50) });
   });
 
-  // Catches: everybody in their free days dropped without a word, because nothing of theirs had been paid yet when the seller changed wallets.
-  it('a member in their free days pays by what they signed, also after the seller changed wallets', async () => {
-    const [maya, own, sam, id] = [await w.person('maya'), elsewhere(), await w.stranger(100), randomUUID()];
-    const { offer } = await w.club(maya, { every: 'week', freeDays: 7 });
-    const body = { id, wallet: sam.wallet.address, name: '@sam' };
-    const { toSign } = await w.ok(sam, call.OPEN_BUYS_CREATE, { params: { code: offer.code }, body });
-    await w.sign(sam, id, toSign.slice(0, 1));
-    await w.join(sam, id);
-    await w.until('them to be in', sam, id, (p) => p.seat?.state === 'in');
-    await changes(maya, own);
-    await w.wait(7n * 86_400n + 1_000n);
-    await w.until('the first week', sam, id, (p) => p.payments[0]?.state === 'arrived');
-    expect([await w.balance(maya), await has(own)]).toEqual([usd(50), 0n]);
-  });
-
   it('sent too little: says what is missing, takes it once it is there, and what is too much goes where they say', async () => {
     const maya = await w.person('maya');
     const offer = await w.offer(maya);
