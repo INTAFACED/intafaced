@@ -1,4 +1,4 @@
-await page.getByText('Reduce only', { exact: true }).first().click();
-await page.getByText('Spread over time').click(); await page.waitForTimeout(800);
-await page.getByText('USDC', { exact: true }).last().click(); await page.waitForTimeout(800); await t.snap('m-unit');
-return JSON.stringify(await kit.pressable(page)).match(/Sell \/ Short.{0,900}/)?.[0];
+t = await open('phone'); const p = t.page;
+await t.go('/'); await t.ask('move my btc stop to 45000'); await p.waitForTimeout(1500); await p.keyboard.press('Enter'); await p.waitForTimeout(3500); await t.snap('n-move');
+const a = (await p.locator('body').innerText()).match(/(Move stop|Set stop|Not moved|Change)[\s\S]{0,500}/)?.[0];
+return a + '\n' + JSON.stringify(await kit.pressable(p)).slice(-700);
