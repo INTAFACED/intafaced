@@ -456,6 +456,22 @@ test('without a list of positions the window for its exits opens, with the same 
 });
 
 // Catches: the two keys missing from the desk's own list, and a new key taking over one that somebody chose for something else.
+// Catches: three trades that run well and three reviews to bring every stop to its entry.
+test('Shift+E and the head of Positions bring every stop to its entry in one review, and the button stands only where two can go', async () => {
+  const bitcoin: Position = { ...long, market: 'BTC-PERP' },
+    both = { do: 'protect all', stops: [long, bitcoin].map(({ market }) => ({ market, stop: 'entry' })) },
+    button = () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Stops to entry');
+  await show([long, { ...bitcoin, mark: '1990' }]);
+  expect(button()).toBeUndefined();
+  await show([long, bitcoin]);
+  await act(async () => button()!.click());
+  expect(reviewed).toEqual([both]);
+  expect(sent).toEqual([]);
+  await show([]);
+  await press('E', { shiftKey: true });
+  expect(tell).toHaveBeenLastCalledWith('No open positions.', true);
+});
+
 test('the list of keys names them, and a key somebody chose before stays theirs', async () => {
   await show([long]);
   await act(async () =>

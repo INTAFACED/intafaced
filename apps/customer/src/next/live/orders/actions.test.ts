@@ -775,6 +775,32 @@ describe('a stop on every open trade', () => {
     expect(await refusedIn(tab, stops('47500', '3300'))).toMatchObject({ refused: 'next.stop_nearer' });
   });
 
+  // Catches: a stop sent to an entry it would fire at, and a trail or a nearer stop that one press for all of them takes away.
+  it('moves every stop to its own entry with fees, and leaves each trade where that can’t be', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await two(tab, '47500', '3150');
+    const all: Draft = {
+      do: 'protect all',
+      stops: [
+        { market: BTC, stop: 'entry' },
+        { market: ETH, stop: 'entry' },
+      ],
+    };
+    // Neither is past its entry yet.
+    expect(await refusedIn(tab, all)).toMatchObject({ refused: 'next.past_entry' });
+    x.priceTo(BTC, '52000');
+    const one = await reviewed(tab, all);
+    const alone = await reviewed(tab, { do: 'protect', market: BTC, stop: 'entry', target: 'keep' });
+    expect(one.preview.guards).toMatchObject([{ market: BTC, was: '47500', stop: alone.preview.exits!.stop }]);
+    expect(one.words).toContain('ETH stays as it is:');
+    expect(await running(tab.send(one))).toMatchObject({ parts: [{ market: BTC, state: 'done' }] });
+    expect([at(x, BTC), at(x, ETH)]).toEqual([[[alone.preview.exits!.stop, '0.4']], [['3150', '2']]]);
+    // One that is past its entry already stays nearer.
+    await press(tab, { do: 'protect', market: BTC, stop: '51500', target: 'keep' });
+    expect(await refusedIn(tab, all)).toMatchObject({ refused: 'next.stop_nearer' });
+  });
+
   // Catches: a nearer stop that was set from somewhere else after the review, moved away by the press.
   it('sends nothing where the stop was brought nearer after the review', async () => {
     const x = exchange();

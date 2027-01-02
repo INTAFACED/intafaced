@@ -1,3 +1,5 @@
+import { ALL_TO_ENTRY, asksAllToEntry } from '../../base/command/our-words.ts';
+
 /**
  * "Put a 5% stop on all my trades", "5 percent stop loss on every open position", "stop on btc 5%": the same wish in another order of words. It goes on as
  * "stop on everything 5%" or "btc stop 5%", and whoever reads the words again is told so. Only where the whole line says that and nothing else: one word
@@ -24,6 +26,14 @@ const ONE = [
 ];
 const ONE_THEN = line(ASK, STOP, String.raw`\s+`, ON, String.raw`\s+(?:my\s+|the\s+)?([a-z][a-z0-9:]*)\s+`, AT, FAR, AWAY);
 
+/** "Move the stop on btc and eth to entry": each of them to its own. */
+const SOME_TO_ENTRY = line(
+  String.raw`(?:please\s+)?(?:(?:move|put|set|bring|get|pull|take)\s+)?(?:(?:my|the|both)\s+)*`,
+  STOP,
+  String.raw`\s+(?:on|of|for)\s+(?:my\s+|the\s+)?([a-z][a-z0-9:]*(?:(?:\s*,\s*(?:and\s+)?|\s+(?:and|&)\s+)(?:my\s+)?[a-z][a-z0-9:]*)+)\s+to\s+(?:entry|be|break[\s-]?even)`,
+);
+const BETWEEN = /\s*,\s*(?:and\s+)?|\s+(?:and|&)\s+/i;
+
 /** "2,5" is two and a half. */
 const point = (far: string): string => far.replace(',', '.');
 const every = (far: string, side: string | undefined): string => {
@@ -34,6 +44,11 @@ const every = (far: string, side: string | undefined): string => {
 /** `coin`: a word that names a market. `open`: how many trades there are, because "both" is two. The line itself where it says anything else. */
 export function onEvery(typed: string, coin: (word: string) => boolean, open: number): string {
   const text = typed.trim();
+  if (asksAllToEntry(text)) return ALL_TO_ENTRY;
+  const some = SOME_TO_ENTRY.exec(text)?.[1]
+    ?.split(BETWEEN)
+    .map((word) => word.replace(/^my\s+/i, '').toLowerCase());
+  if (some?.every(coin)) return `${some.join(' and ')} stop to entry`;
   // Said the short way already, or no stop in it at all: nothing to do, and that is nearly always so.
   if (!/\b(?:stop|sl)/i.test(text) || /^stop on (?:everything|all (?:longs|shorts)) \d+(?:\.\d+)?%$/i.test(text)) return typed;
   if (open !== 2 && /\bboth\b/i.test(text)) return typed;

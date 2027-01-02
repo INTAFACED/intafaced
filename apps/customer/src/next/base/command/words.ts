@@ -135,10 +135,11 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
     case 'protect all': {
       const each = d.stops.map(({ market, stop }) => {
         const x = by.get(market);
+        if (stop === 'entry') return x?.base ?? market;
         return `${x?.base ?? market} ${x ? price(stop, x.priceStep(stop)) : comma(stop)}`;
       });
       return {
-        title: `Stop on ${d.stops.length} open trades`,
+        title: `Stop ${d.stops.every((one) => one.stop === 'entry') ? 'to entry ' : ''}on ${d.stops.length} open trades`,
         note: [...each.slice(0, 3), ...(each.length > 3 ? [`${each.length - 3} more`] : [])].join(' · '),
       };
     }

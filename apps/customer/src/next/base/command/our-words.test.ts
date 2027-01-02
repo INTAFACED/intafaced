@@ -49,6 +49,18 @@ it.each([
   'me voy a dormir',
   'buenas noches',
 ])('hears in "%s" whether the trades can be left alone', (typed) => expect(inOurWords(typed)).toBe('can i walk away'));
+
+it.each([
+  'all stops to breakeven',
+  'Move all stops to break-even',
+  'everything to entry',
+  'alle stops auf einstand',
+  'pon todos los stops a la entrada',
+])('hears in "%s" every stop to its entry', (typed) => expect(inOurWords(typed)).toBe('stop to entry on everything'));
+it.each(['stop to entry', 'move all to spending', 'all stops', 'send all to bea', 'eth stop to entry', 'close everything at entry'])(
+  'leaves "%s" to what it says',
+  (typed) => expect(inOurWords(typed)).toBe(typed),
+);
 it.each([
   'what can leave',
   'can i leave my btc trade open',
