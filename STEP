@@ -1,1 +1,1 @@
-print(q.url()); const b = await txt(q); print(b.slice(0, 1500));
+await q.bringToFront(); print((await q.getByRole('button').allInnerTexts()).map((x) => x.replace(/\n/g, ' ')).slice(-60).join(' / ')); const b = await txt(q); const i = b.search(/We can’t take more|0\.1% when/); print(b.slice(Math.max(0, i - 600), i + 400)); await mm.t.snap('desk');
