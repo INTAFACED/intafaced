@@ -1,15 +1,13 @@
-print(await t.long('BTC', 1000));
-print(await t.long('ETH', 800));
-print(await t.close('BTC'));
-print(await t.out(500));
+print(await kit.clock('2027-02-02T03:00:00Z'));
 const bad = {}; 
 page.on('response', r => { if (r.status() >= 400) { const k = r.status()+' '+new URL(r.url()).pathname; bad[k]=(bad[k]??0)+1; } });
 await page.goto(new URL('/money', page.url()).href);
-const t0 = Date.now(); let last='';
-while (Date.now()-t0 < 60000) {
-  const now = await page.getByRole('region',{name:'Month by month'}).innerText().catch(()=> 'none');
-  if (now !== last) { print(((Date.now()-t0)/1000).toFixed(1)+'s '+now.replace(/\s+/g,' ').slice(0,300)); last = now; }
+const t0 = Date.now(); let last='', n=0;
+while (performance.now() && Date.now()-t0 < 50000) {
+  const now = (await page.getByRole('region',{name:'Month by month'}).innerText().catch(()=> 'none')).replace(/\s+/g,' ');
+  const k = now.replace(/[\d.,]+/g,'#');
+  if (k !== last) { print(((Date.now()-t0)/1000).toFixed(1)+'s '+page.url()+' '+now.slice(0,500)); last = k; }
   await new Promise(r=>setTimeout(r,500));
 }
 print(JSON.stringify(bad));
-await t.snap('money');
+await t.snap('money-feb');
