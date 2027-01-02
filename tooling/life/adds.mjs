@@ -26,6 +26,20 @@ const money = (m) => cents(m.amount);
 const byBank = (m) => m.key?.startsWith('incoming:') === true;
 const firmCents = (n) => BigInt(n) * 10_000n;
 
+/** An approved hold uses the day before anything is paid. Only its uncollected part still counts beside the purchases. */
+function cardHolds(events) {
+  const held = new Map();
+  for (const e of events) {
+    if (e.is === 'ask' && e.result?.approved) held.set(e.id, firmCents(e.minor));
+    if ((e.is === 'cleared' || e.is === 'released') && held.has(e.ask)) {
+      const rest = held.get(e.ask) - firmCents(e.minor);
+      if (rest <= 0n || (e.is === 'cleared' && e.last)) held.delete(e.ask);
+      else held.set(e.ask, rest);
+    }
+  }
+  return all([...held.values()], (n) => n);
+}
+
 /**
  * `out` is what each keeper answered, `life` what is known of the person: which addresses are whose, which cards are theirs, what they began with.
  * `on its way`: it left one keeper and isn't at the next. It can be nothing but what one of them wrote down and the other hasn't yet.
@@ -36,6 +50,7 @@ export function adds(out, life) {
   const pool = life.savings ?? [];
   const net = [...new Map([...out.mine, ...out.routed].map((x) => [`${x.tx}:${x.log}`, x])).values()];
   const book = out.book.filter((m) => m.from_user === id || m.to_user === id);
+  const cards = out.firm.filter((e) => life.cards.includes(e.card));
   const won =
     all(out.fills, (f) => cents(f.realisedPnl ?? '0') - cents(f.venueFee ?? '0') - cents(f.builderFee ?? '0')) +
     all(out.funding, (f) => cents(f.amount));
@@ -53,8 +68,7 @@ export function adds(out, life) {
     'Spending, set aside': cents(out.standing.beside),
     savings: out.savings ?? 0n,
     'paid from the wallet': some(net, (x) => x.from === me && x.to !== route && !pool.includes(x.to)),
-    'paid by card': all(out.firm, (e) => {
-      if (!life.cards.includes(e.card)) return 0n;
+    'paid by card': all(cards, (e) => {
       return e.is === 'cleared' ? firmCents(e.minor) : ['refund', 'won'].includes(e.is) ? -firmCents(e.minor) : 0n;
     }),
     'paid by the bank': some(
@@ -86,6 +100,7 @@ export function adds(out, life) {
     parts,
     came_in,
     spending: parts['Spending, free'] + parts['Spending, set aside'],
+    spendingToday: parts['paid by card'] + cardHolds(cards) + parts['paid by the bank'],
     book,
     left,
   };
@@ -106,9 +121,9 @@ export const unexplained = (rows, { book, parts }, id) => {
 /**
  * What the money service doesn't know as the network does, in words, empty when it does: every payment that left the wallet has one receipt with its amount,
  * no receipt names one that never left, and what counts against the day is what was agreed to, each payment once. What only goes `home`, to their own savings
- * or Spending, may have a receipt and never counts.
+ * or Spending, may have a receipt and never counts. The day is shared with what the card firm and bank say went or is held.
  */
-export const unpromised = (receipts, ward, left) => {
+export const unpromised = (receipts, ward, left, spendingToday) => {
   const wrong = [];
   const at = (id) => id.split(':').slice(1).join(':').toLowerCase();
   const facts = receipts.filter((r) => r.fact);
@@ -123,10 +138,11 @@ export const unpromised = (receipts, ward, left) => {
     if (!left.some((x) => at(r.fact.id) === `${x.tx}:${x.log}`))
       wrong.push(`a receipt over ${r.fact.amount} names a transfer that never left the wallet`);
   const goesHome = (r) => r.room === 'savings' || (r.fact && left.some((x) => x.home && at(r.fact.id) === `${x.tx}:${x.log}`));
-  const agreed = all(
+  const wallet = all(
     receipts.filter((r) => r.state !== 'released' && !r.isRefund && !goesHome(r)),
     (r) => cents(r.fact?.amount ?? r.amount),
   );
+  const agreed = wallet + spendingToday;
   if (cents(ward.used) !== agreed) wrong.push(`${ward.used} counts against the day, and ${said(agreed)} was agreed to`);
   return wrong;
 };

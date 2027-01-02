@@ -138,20 +138,54 @@ test('every payment that left the wallet has one receipt, and counts once agains
   const its = { amount: '25', state: 'final', isRefund: false, fact: { id: `84532:${left[1].tx}:0`, amount: '25' } };
   const waits = { amount: '5', state: 'later', isRefund: false, fact: null };
   const over = { amount: '9', state: 'released', isRefund: false, fact: null };
-  assert.deepEqual(unpromised([its, waits, over], { used: '30' }, left), []);
-  assert.match(unpromised([], { used: '0' }, left)[0], /has no receipt$/);
-  assert.match(unpromised([its, its], { used: '50' }, left)[0], /has 2 receipts$/);
-  assert.match(unpromised([{ ...its, fact: { ...its.fact, amount: '24' } }], { used: '24' }, left)[0], /its receipt says 24$/);
-  assert.match(unpromised([its], { used: '25' }, [])[0], /never left the wallet$/);
-  assert.match(unpromised([its], { used: '50' }, left)[0], /^50 counts against the day, and 25.00 was agreed to$/);
+  assert.deepEqual(unpromised([its, waits, over], { used: '30' }, left, 0n), []);
+  assert.match(unpromised([], { used: '0' }, left, 0n)[0], /has no receipt$/);
+  assert.match(unpromised([its, its], { used: '50' }, left, 0n)[0], /has 2 receipts$/);
+  assert.match(unpromised([{ ...its, fact: { ...its.fact, amount: '24' } }], { used: '24' }, left, 0n)[0], /its receipt says 24$/);
+  assert.match(unpromised([its], { used: '25' }, [], 0n)[0], /never left the wallet$/);
+  assert.match(unpromised([its], { used: '50' }, left, 0n)[0], /^50 counts against the day, and 25.00 was agreed to$/);
 });
 test('what goes to their own savings may have a receipt, and doesn’t count against the day', () => {
   const left = [{ tx: '0xa', log: 1, amount: cents('1400'), home: true }];
   const into = { room: 'savings', amount: '1400', state: 'final', isRefund: false, fact: { id: '84532:0xa:1', amount: '1400' } };
-  assert.deepEqual(unpromised([into], { used: '0' }, left), []);
-  assert.match(unpromised([into], { used: '1400' }, left)[0], /^1400 counts against the day, and 0.00 was agreed to$/);
-  assert.match(unpromised([into, into], { used: '0' }, left)[0], /has 2 receipts$/);
+  assert.deepEqual(unpromised([into], { used: '0' }, left, 0n), []);
+  assert.match(unpromised([into], { used: '1400' }, left, 0n)[0], /^1400 counts against the day, and 0.00 was agreed to$/);
+  assert.match(unpromised([into, into], { used: '0' }, left, 0n)[0], /has 2 receipts$/);
 });
+test('the day counts wallet payments, net card purchases and bank transfers together, to the cent', () => {
+  const out = saved();
+  out.mine.push(net(me, friend, '15'));
+  out.firm.push({ is: 'cleared', card: 'c1', minor: '1275' }, { is: 'refund', card: 'c1', minor: '200' });
+  out.landlord = [];
+  const check = (used) => {
+    const sum = adds(out, saving);
+    const receipts = sum.left.map(({ tx, log, amount }) => ({ state: 'final', fact: { id: `84532:${tx}:${log}`, amount: said(amount) } }));
+    return unpromised(receipts, { used }, sum.left, sum.spendingToday);
+  };
+  assert.deepEqual(check('65.75'), []);
+  assert.deepEqual(check('65.76'), ['65.76 counts against the day, and 65.75 was agreed to']);
+  out.landlord.push({ state: 'arrived', debit: '9975', fee: '25' }, { state: 'returned', debit: '5000', fee: '0' });
+  assert.deepEqual(check('165.75'), []);
+  assert.deepEqual(check('165.74'), ['165.74 counts against the day, and 165.75 was agreed to']);
+});
+
+test('a card approval counts until released or replaced by the purchase, and a refusal never counts', () => {
+  const out = { ...good(), mine: [], routed: [], landlord: [], firm: [] };
+  const check = (used) => {
+    const sum = adds(out, life);
+    assert.deepEqual(unpromised([], { used }, sum.left, sum.spendingToday), []);
+  };
+  out.firm.push(
+    { is: 'ask', id: 'shop', card: 'c1', minor: '2350', result: { approved: true } },
+    { is: 'ask', id: 'refused', card: 'c1', minor: '100', result: { approved: false } },
+  );
+  check('23.50');
+  out.firm.push({ is: 'released', ask: 'shop', card: 'c1', minor: '350' });
+  check('20');
+  out.firm.push({ is: 'cleared', ask: 'shop', card: 'c1', minor: '1500', last: true });
+  check('15');
+});
+
 test('an amount is exact or refused', () => {
   assert.equal(cents('48.575925'), 48_575_925n);
   assert.equal(cents('1.000000000000000000'), 1_000_000n);

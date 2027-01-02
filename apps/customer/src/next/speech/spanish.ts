@@ -11,6 +11,7 @@ const ALL = Object.assign({}, ...Object.values(SENTENCES)) as Readonly<Record<st
     ...Object.keys(HEARD),
     'Only {amount} of this sale can still go back.',
     'You can give back up to {amount} of this sale now. Ask the owner for more.',
+    'Waiting for {name}. Confirm there.',
   ]
     .filter((english) => english.includes('{'))
     .map((english) => ({

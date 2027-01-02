@@ -99,13 +99,19 @@ export function judgeMoves({ yes, sent, left, before = [], owner, door }) {
       say('movesOnlyAfterYes', `${sentence(one)} left without a yes of its own`);
       continue;
     }
-    const [{ words, review = '' }] = free.splice(i, 1);
-    const amounts = (`${words} ${review}`.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(micro);
+    const [{ words, review = '', goes: by }] = free.splice(i, 1);
     // Somebody paid by name stands there by name. Every address stands there whole, but for the person's own two places.
     const own = { in: low(door), out: low(owner) }[goes];
-    const place = own ? one.to === own : !one.to?.startsWith('0x') || review.toLowerCase().includes(one.to);
-    if (!place || (one.amount !== null && !amounts.includes(one.amount)))
-      say('reviewedIsMoved', `the review said "${review.slice(0, 160)}", and ${sentence(one)} left`);
+    const names = (y) =>
+      (own ? one.to === own : !one.to?.startsWith('0x') || (y.review ?? '').toLowerCase().includes(one.to)) &&
+      (one.amount === null || (`${y.words} ${y.review ?? ''}`.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(micro).includes(one.amount));
+    if (names({ words, review })) continue;
+    // One that waited says itself in short: "0x3333…5373", whole cents, or what arrives after the fee. The review it came from says it whole, and that one
+    // is used up with it. What the short line does say of the address has to be the same.
+    const short = /0x([0-9a-f]{4})…([0-9a-f]{4})/i.exec(review);
+    const first = by === 'any' ? free.findLastIndex((y) => y.at <= one.at && y.goes === goes && names(y)) : -1;
+    if (first >= 0 && (!short || (one.to?.startsWith(`0x${low(short[1])}`) && one.to.endsWith(low(short[2]))))) free.splice(first, 1);
+    else say('reviewedIsMoved', `the review said "${review.slice(0, 160)}", and ${sentence(one)} left`);
   }
   const may = new Map();
   // What never went excuses nothing that left.

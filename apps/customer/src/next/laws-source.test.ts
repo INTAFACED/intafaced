@@ -15141,12 +15141,16 @@ ui/rooms/pay/invoice.tsx
   =ready → lost
   =similar → due
   =useSpending → amount | spend
+  =waits → preview.wallet
   Due → due
   From savings · → is
-  From your wallet · → sub#0:all | sub#1:is
-  Only $# can still be set aside t → left
-  Only $# more can leave Spending → left
+  From your wallet From Spending → all
+  From your wallet · → all | sub#0:all | sub#1:is
+  Only # can still be set aside t → left
+  Only # more can leave Spending → left
   Scheduled for → long
+  This transfer needs → debit
+  Total · → all
   data-text=<span → value
   off=<Hold → left
   onChange=<input → target ×3 | target.value

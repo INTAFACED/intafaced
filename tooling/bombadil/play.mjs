@@ -226,7 +226,7 @@ async function game({
     .filter((one) => one.metadata);
   const result = told(seen, w.log());
   // Who was signed out stays it, so the next game begins with a sign-in of its own.
-  if (result.broken.staysSignedIn) globalThis.__ready = null;
+  if (result.broken.staysSignedIn || (!two && w.log().weather.some((one) => one.kind === 'sign-in ends'))) globalThis.__ready = null;
   // What else turned red beside a planted fault is kept too: it may be a fault of its own.
   if (plant && !again && (!result.broken[PLANTS[plant].rule] || Object.keys(result.broken).length > 1))
     writeFileSync(
