@@ -66,7 +66,7 @@ import { Stage, type Look, type Setup, type Style } from './stage';
 import { FAVOURITES, fitting, madeOf, type Interval } from './steps';
 import { KINDS } from '../boxes/kinds';
 import type { Kind } from './scale';
-import { DEPENDS_ON_START, figure, nameOf, ownOf, studyReads, studyOf, type Used } from './studies';
+import { DEPENDS_ON_START, figure, nameOf, studyReads, studyOf, type Used } from './studies';
 import { extra, later } from '../../columns/later';
 import type { AskedAlert } from './AskAlert';
 import { useBox } from './Lines';
@@ -759,7 +759,7 @@ function Legends({
     const s = studyOf(u.id);
     if (!s) return null;
     const values = u.hidden ? [] : stage.values(u, r.place),
-      alert = ownOf(u.id) || DEPENDS_ON_START.has(u.id) ? undefined : asks;
+      alert = DEPENDS_ON_START.has(u.id) ? undefined : asks;
     return (
       <>
         <Drop

@@ -3,7 +3,7 @@
  * is worth now and how often it would have rung, worked out as the service works it out.
  */
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
-import { studyOf } from '@intafaced/conditions';
+import { isCondition, studyOf } from '@intafaced/conditions';
 import { goesSays } from '../../base/alerts.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
 import { still } from '../../base/known.ts';
@@ -32,6 +32,8 @@ import {
   whenOf,
   worth,
   would,
+  written,
+  wrongIn,
   type Draft,
   type WatchSide,
 } from './draft.ts';
@@ -216,6 +218,7 @@ export function Condition({ plug, market, first, on, edits, done, waits, close }
     say(null);
   };
   const fact = d.what.is === 'fact',
+    yes = isCondition(d.what),
     feed = useMemo(() => (fact ? NO_CANDLES : plug.candles(market.id, d.frame)), [plug, market.id, d.frame, fact]),
     candles = told(useLive<readonly Candle[]>(feed)) ?? NONE,
     quote = told(useLive(useMemo(() => plug.quote(market.id), [plug, market.id]))),
@@ -290,44 +293,63 @@ export function Condition({ plug, market, first, on, edits, done, waits, close }
         </Select>
         <Study side={d.what} change={(what) => put({ what })} />
       </div>
-      <Either
-        label="Which way"
-        value={d.way}
-        of={[
-          ['above', 'Goes above'],
-          ['below', 'Goes below'],
-          ['through', 'Crosses'],
-        ]}
-        change={(way) => put({ way })}
-      />
-      <div className="cond-row">
-        {against(d).length > 1 ? (
-          <Select label="What it is held against" value={keyOf(d.than)} change={(key) => put(compareWith(d, key))}>
-            {against(d).map(([key, name]) => (
-              <option key={key} value={key}>
-                {name}
-              </option>
-            ))}
-          </Select>
-        ) : null}
-        {d.than.is === 'level' ? (
-          <label className="cond-level">
-            <input
-              aria-label="The number"
-              data-start
-              {...(isPrice || isDollars ? level.field : { value: d.value, onChange: (e) => put({ value: e.target.value }) })}
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder={is ?? ''}
-              aria-invalid={(!!d.value.trim() && !watch && !level.asks) || undefined}
-            />
-            {unitOf(d.what)}
-          </label>
-        ) : (
-          <Study side={d.than} change={(than) => put({ than })} />
-        )}
-      </div>
-      {d.than.is === 'level' ? level.which : null}
+      {d.what.is === 'own' ? (
+        <input
+          className="cond-note cond-formula"
+          aria-label="Formula"
+          data-start
+          placeholder="rsi(close, 14) < 30 and close > ema(close, 200)"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          maxLength={400}
+          aria-invalid={wrongIn(d.what) !== null || undefined}
+          value={d.what.text}
+          onChange={(e) => put(written(d, e.target.value))}
+        />
+      ) : null}
+      {yes ? null : (
+        <Either
+          label="Which way"
+          value={d.way}
+          of={[
+            ['above', 'Goes above'],
+            ['below', 'Goes below'],
+            ['through', 'Crosses'],
+          ]}
+          change={(way) => put({ way })}
+        />
+      )}
+      {yes ? null : (
+        <div className="cond-row">
+          {against(d).length > 1 ? (
+            <Select label="What it is held against" value={keyOf(d.than)} change={(key) => put(compareWith(d, key))}>
+              {against(d).map(([key, name]) => (
+                <option key={key} value={key}>
+                  {name}
+                </option>
+              ))}
+            </Select>
+          ) : null}
+          {d.than.is === 'level' ? (
+            <label className="cond-level">
+              <input
+                aria-label="The number"
+                data-start
+                {...(isPrice || isDollars ? level.field : { value: d.value, onChange: (e) => put({ value: e.target.value }) })}
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder={is ?? ''}
+                aria-invalid={(!!d.value.trim() && !watch && !level.asks) || undefined}
+              />
+              {unitOf(d.what)}
+            </label>
+          ) : (
+            <Study side={d.than} change={(than) => put({ than })} />
+          )}
+        </div>
+      )}
+      {!yes && d.than.is === 'level' ? level.which : null}
       {fact ? null : (
         <>
           {reached ? null : (
@@ -388,7 +410,12 @@ export function Condition({ plug, market, first, on, edits, done, waits, close }
           </b>
         ) : (
           <b>
-            {d.than.is === 'level' && !d.value.trim() ? 'Enter a number' : 'That can’t be followed. Choose another number or timeframe.'}
+            {d.what.is === 'own' && !d.what.text.trim()
+              ? 'Write a formula'
+              : (wrongIn(d.what) ??
+                (d.than.is === 'level' && !d.value.trim()
+                  ? 'Enter a number'
+                  : 'That can’t be followed. Choose another number or timeframe.'))}
           </b>
         )}
         <span>

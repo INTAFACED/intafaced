@@ -6181,6 +6181,7 @@ ui/alerts/Condition.tsx
   aria-invalid=The number → value
   onChange=<input → target.value | target
   onChange=<select → target.value | target
+  onChange=Formula → target.value | target
   onChange=The order → target.value | target
   side=<Study → than
   value=What it is held against → than
@@ -16834,7 +16835,7 @@ live/you/traders.ts → 9 | 6
 live/you/wallets.feature.ts → 0 | 1
 live/you/wallets.ts → 7 | 23
 ui/account-scope.ts → 5 | 0
-ui/alerts/Condition.tsx → 10 | 2
+ui/alerts/Condition.tsx → 12 | 2
 ui/alerts/TellHere.tsx → 11 | 6
 ui/alerts/draft.ts → 27 | 0
 ui/alerts/offer.ts → 2 | 1

@@ -5,7 +5,7 @@ export default {
   called: ['custom indicator', 'own indicator', 'formula', 'pine'],
   for: 'Draws a formula somebody wrote, such as ema(close, 20) - ema(close, 50), on their chart like any other indicator, kept by name.',
   never: ['Nothing typed, saved or sent ever runs as code.', 'It says the same number as “Test an idea” for the same formula.'],
-  note: 'Kept as an indicator set of that one line. A single number per candle, no script. Alerts and scans don’t know it yet.',
+  note: 'Kept as an indicator set of that one line. A single number per candle, no script. Scans don’t know it yet.',
   changes: ['setup'],
   reads: ['setup'],
   on: { desktop: 'apps/customer/src/next/ui/desk/chart/OwnLine.tsx', phone: 'apps/customer/src/next/ui/phone/study.tsx#StudyMenu' },

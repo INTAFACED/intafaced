@@ -2,6 +2,7 @@
 import type { MarketFact, Watch, WatchSide } from '@intafaced/contracts/alert-watch';
 import { formatScaledDecimal } from '@intafaced/contracts/compact-decimals';
 import { ANCHORED_VWAP } from './anchored.js';
+import { ownFormula } from './own-line.js';
 import { studyOf } from './studies.js';
 
 const FACTS: Readonly<Record<MarketFact, string>> = { funding: 'funding', interest: 'open interest', move: 'move in 24 hours' };
@@ -55,7 +56,16 @@ function anchoredName([from = 0, far = 1]: readonly number[], line: number): str
   const at = new Date(from);
   return `VWAP${line ? ` ${line === 1 ? '+' : '−'}${far}σ` : ''} from ${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]} ${at.toISOString().slice(11, 16)} UTC`;
 }
-/** "RSI 14", "BB 20 2 Upper", "price", "your line". */
+/** A condition somebody wrote, which holds or doesn't. */
+export function isCondition(side: WatchSide): boolean {
+  const one = side.is === 'own' ? ownFormula(side.text) : null;
+  return !!one && 'yes' in one && one.yes;
+}
+/** What an alert on such a condition waits for. It has no number to name. */
+export const comesTrue = ({ what, way, than }: Watch): boolean =>
+  way === 'above' && than.is === 'level' && than.value === '1' && isCondition(what);
+const short = (text: string): string => (text.length > 60 ? `${text.slice(0, 59).trimEnd()}…` : text);
+/** "RSI 14", "BB 20 2 Upper", "price", "your line", and a formula by its name or its text. */
 export function sideName(side: WatchSide): string {
   switch (side.is) {
     case 'price':
@@ -64,6 +74,8 @@ export function sideName(side: WatchSide): string {
       return 'your line';
     case 'level':
       return levelWords(side, side.value);
+    case 'own':
+      return side.name ?? short(side.text);
     case 'fact':
       return FACTS[side.fact];
     case 'study': {
@@ -78,11 +90,14 @@ export function sideName(side: WatchSide): string {
 }
 /** What this side is worth, rounded as somebody reads it: a share for funding, dollars for open interest. A level somebody typed: `levelWords`. */
 export function valueWords(side: WatchSide, value: number): string {
+  if (isCondition(side)) return value === 1 ? 'true' : 'not true';
   if (side.is !== 'fact') return plain(value);
   return side.fact === 'interest' ? dollars(value) : percent(value);
 }
 /** "RSI 14 below 30", "price through your line", "funding above 0.01% an hour". */
-export function conditionWords({ what, way, than }: Watch): string {
+export function conditionWords(watch: Watch): string {
+  const { what, way, than } = watch;
+  if (comesTrue(watch)) return `${sideName(what)} is true`;
   const level = than.is === 'level' ? levelWords(what, than.value) : sideName(than);
   const an = what.is === 'fact' && what.fact === 'funding' ? ' an hour' : '';
   return `${sideName(what)} ${way} ${level}${an}`;
