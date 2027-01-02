@@ -1,7 +1,2 @@
-const { hunt } = await import(process.cwd() + '/tooling/bombadil/hunt.mjs');
-const { PHONE, MONEY } = await import(process.cwd() + '/tooling/bombadil/play.mjs');
-const into = process.env.RUNNER_TEMP + '/hunt-x';
-const began = Date.now();
-const f = await hunt({ kit, into, within: 7.5, minutes: 3, mood: 'fair', plant: 'dollars that leave twice', ...MONEY,  });
-for (const one of f.faults) print(one.rule, 'games', one.games, 'of', f.games, 'again', one.again, 'tries', one.tries.length + ': ' + one.tries.join(' | '), 'why', one.why, '\n' + one.steps.join('\n'));
-print(f.faults.length, 'faults', Math.round((Date.now() - began) / 1000), 's');
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":3,"start":"day","mood":"fair","phone":false}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA2Ff7nxptAwj5YWu6aJ6D\neUlb0LB3IHpEiwr5M36o1V4zc/9GWM5uXMSGseOb/sNSZJ8aq/RqdsoG5vgXwM4H\nlS04KAAoQ2WiTgnPNrRz/SbdiCsVUrKz/HMne4nOptAkvNTSE7HcY3zNqZhBlBBz\nLSPLW/9qYp562wAvsjHsjgihoL/40iUctHJBunZiJ1V03M96p/VXTAGUMwjoW7zH\nxlHA5QjiQrlKUQypDm4qKHhGkdkwfA8mHyBMjxzL0U+9EK1FzjhETfVuUy8I3lr+\nF6l21HBikonQoDnDfI7A4FfV6GqdGpez+v4vJiNfykBAahpYHMpfATEZbt9YfYfN\nZDU1rH6Sck13xO14HA53D40W45WeVGqj3A6cUjPF0IkV5At1KQet364OfCyEDybE\nDH1NXfjKwtCa4kfGZmlVJFXk1NxkqHQftunYZWN9h3YLT7fhcnfECBqlb6phvkeD\n8xNUv3CjBjhCrPkMa/ZwKvQqx8kGUT4rbZ3c5Sm9KgCeMkcoeWVtJWO8bIkqNFXK\n8jz2SrPC8QL/Ja3WqZV5zN78ckGNduVjI5LsAGyeGbDP9rle24ncU+L1Z9Ox7kPI\nFA4hC18tReP+iJ24sn9KSyu969f+8M6lhY6+L9mQSHp6YncIoCZIWtpmzghCEcO5\n0Typ++blOm9AczBBRaXh6R8CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
