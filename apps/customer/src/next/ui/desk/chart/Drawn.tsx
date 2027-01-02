@@ -155,7 +155,7 @@ function stands(d: Drawing, stage: Stage): string {
 }
 /** Everything drawn on this market, the newest first. */
 export function DrawnList({ stage, drawings, close }: { stage: Stage; drawings: readonly Drawing[]; close: () => void }) {
-  const n = drawings.length,
+  const count = drawings.length,
     hidden = drawings.every((d) => d.hidden),
     locked = drawings.every((d) => d.locked);
   return (
@@ -177,7 +177,7 @@ export function DrawnList({ stage, drawings, close }: { stage: Stage; drawings: 
             stage.focus();
           }}
         >
-          Remove all {n}
+          Remove all {count}
         </button>
       </div>
       {[...drawings].reverse().map((d) => {

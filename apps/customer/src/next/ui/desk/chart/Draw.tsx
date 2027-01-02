@@ -69,6 +69,8 @@ export function Draw({
                       <button
                         type="button"
                         aria-pressed={tool === s.shape}
+                        // The key is told beside the name and not as a part of it.
+                        aria-keyshortcuts={s.key && `Alt+${s.key}`}
                         className={tool === s.shape ? 'on' : ''}
                         onClick={() => {
                           take(s);
@@ -78,7 +80,7 @@ export function Draw({
                       >
                         <Glyph d={s.icon} size={14} />
                         {s.name}
-                        {s.key && <small>{keys('alt ' + s.key)}</small>}
+                        {s.key && <small aria-hidden>{keys('alt ' + s.key)}</small>}
                       </button>
                       <button
                         type="button"
@@ -133,7 +135,8 @@ export function Draw({
           type="button"
           className={'icon' + (tool === s.shape ? ' active' : '')}
           aria-pressed={tool === s.shape}
-          aria-label={said(s)}
+          aria-label={s.name + ' tool'}
+          aria-keyshortcuts={s.key && `Alt+${s.key}`}
           title={said(s)}
           onClick={() => {
             take(s);

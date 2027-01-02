@@ -279,6 +279,8 @@ export class Stage implements Drawn {
     from: Dec;
     to: Dec;
     y: number;
+    /** Where the chart itself stood then. What opens or shuts above it moves the chart, and never the price in the hand. */
+    over?: number;
     moved: boolean;
     move: Held['move'] | undefined;
     /** The prices on the screen when the hand began, and now. They stand still in between, unless the hand goes past an edge. */
@@ -2682,7 +2684,7 @@ export class Stage implements Drawn {
     }
     const mark = this.markAt(p.x, p.y);
     if (mark) {
-      this.drag = { mark, from: mark.value, to: mark.value, y: p.y, moved: false, move: this.mine.held?.move };
+      this.drag = { mark, from: mark.value, to: mark.value, y: p.y, over: boxOf(this.host).top, moved: false, move: this.mine.held?.move };
       this.hold = { ...plain, what: 'mark' };
       this.lay('live');
       return;
@@ -2754,7 +2756,7 @@ export class Stage implements Drawn {
     if (h.what === 'mark' && this.drag) {
       if (!this.drag.mark.drag) return;
       this.drag.moved = true;
-      const to = this.tug(p.y);
+      const to = this.tug(p.y + boxOf(this.host).top - (this.drag.over ?? 0));
       if (to !== this.drag.to) {
         this.drag.to = to;
         this.pull(this.drag.mark, to);
