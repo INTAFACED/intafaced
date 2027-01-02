@@ -1,9 +1,4 @@
-const grab = async (pg) => { const m = await pg.locator('body').innerText(); const i = m.search(/You can spend|is there in all/); return m.slice(Math.max(0,i), i+300).replace(/\n+/g,' | '); };
-const out = { laptopMoneyNow: await grab(page), at: new Date().toISOString() };
-const ph = await home('phone');
-const t2 = ph;
-await new Promise(r=>setTimeout(r,500));
-await t2.go('/money'); await new Promise(r=>setTimeout(r,6000)); await t2.snap('p-money');
-await t2.ask('how much can I spend'); await new Promise(r=>setTimeout(r,2500)); await t2.snap('p-spend2');
-out.laptopAfter = await grab(page);
-return out;
+const ph = await home('phone'); await new Promise(r=>setTimeout(r,800));
+await ph.go('/money'); await new Promise(r=>setTimeout(r,4000));
+const pg = ph.page ?? null;
+return { keys: Object.keys(ph), hasPage: !!pg };
