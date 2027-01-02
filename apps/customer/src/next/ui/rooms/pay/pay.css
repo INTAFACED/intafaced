@@ -589,6 +589,10 @@
   & .py-side > :last-child {
     flex: none;
   }
+  /* Beside a receipt the options have less height than they need. */
+  & .py-left > :last-child:not(.py-main) {
+    overflow: hidden auto;
+  }
 }
 .py-main .py-try > button {
   width: calc(100% + 20px);
