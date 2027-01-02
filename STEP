@@ -1,6 +1,7 @@
-page.setDefaultTimeout(20000); await page.keyboard.press('Escape');
-await page.getByRole('button', { name: 'Walk away', exact: true }).first().click(); await page.waitForTimeout(9000);
-print(await page.locator('.leaving').innerText().catch(() => 'none')); print(await t.snap('7-go'));
-await page.keyboard.press('Escape');
-await t.long('HYPE', 400, { leverage: 2, limit: 50, stop: false }).catch((e) => print('order', String(e).slice(0, 80)));
-await page.waitForTimeout(2000); print(await t.ask('close all and cancel all')); await page.keyboard.press('Enter'); await page.waitForTimeout(6000); print(await t.snap('8-flat'));
+page.setDefaultTimeout(20000); await page.keyboard.press('Escape'); await page.waitForTimeout(500); await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Close', exact: true }).last().click().catch(() => {});
+await page.waitForTimeout(6000); print(kit.bookLine(await kit.venueBook(user)));
+await page.getByRole('button', { name: 'Walk away', exact: true }).first().click(); await page.waitForTimeout(6000);
+print('REVIEW', (await page.locator('[role=dialog], dialog').last().innerText().catch(() => 'none')).slice(0, 400));
+await page.keyboard.press('Enter');
+for (let i = 0; i < 9; i++) { await page.waitForTimeout(1500); print(i, (await page.locator('.receipt').allInnerTexts()).map((x) => x.replace(/\n+/g, ' / ').slice(0, 200)).join(' ## ')); if (i === 3) print(await t.snap('9-receipt')); }
