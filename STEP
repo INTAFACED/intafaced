@@ -1,7 +1,5 @@
-await t.go('/money'); await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).slice(0,2500).replace(/\n/g,' · '));
-await t.snap('act');
 const p = await open('phone');
+await p.page.getByRole('button',{name:'Close this page'}).click(); await p.page.waitForTimeout(1000);
 await p.page.getByRole('tab',{name:'Activity'}).click(); await p.page.waitForTimeout(3000);
-print((await p.page.locator('body').innerText()).slice(0,1200).replace(/\n/g,' · '));
+print((await p.page.locator('body').innerText()).slice(0,1500).replace(/\n/g,' · '));
 await p.snap('act');
