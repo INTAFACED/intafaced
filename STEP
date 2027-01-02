@@ -1,11 +1,9 @@
 const s = Date.now();
-await me.page.mouse.click(700, 461);
-await me.page.waitForTimeout(300);
-await me.page.keyboard.type('Portu');
-await me.page.keyboard.press('Enter');
-await me.page.mouse.click(815, 509);
-await me.page.mouse.click(660, 557);
-await me.page.keyboard.type(me.who.password);
+await me.page.getByRole('button', { name: 'Create account', exact: true }).click({ timeout: 8000 });
+globalThis.paid = kit.getFunded(me).catch((e) => String(e));
 await me.page.waitForTimeout(700);
-await me.snap('09');
-return Date.now() - s;
+await me.snap('10');
+const a = Date.now() - s;
+await me.page.waitForTimeout(3000);
+await me.snap('11');
+return [a, Date.now() - s];
