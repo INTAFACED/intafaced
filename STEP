@@ -1,0 +1,8 @@
+for (const size of ['laptop', 'phone']) {
+  const t = await open(size);
+  await t.go('/');
+  for (const [name, words] of [['name', 'Safe Superintelligence'], ['safe', 'am I safe?']]) {
+    print(size, words, '=>', await t.ask(words));
+    await t.snap(`${size}-${name}`);
+  }
+}
