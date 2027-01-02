@@ -1,6 +1,20 @@
+const hold = async (p, name) => { const b = p.getByRole('button', { name }).first(); await b.hover(); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(6000); };
+const coin = async (o, name, sym) => { const p = o.page; await o.go('/money'); await p.waitForTimeout(3000);
+  await p.getByRole('button', { name: new RegExp('^' + name) }).first().click(); await p.waitForTimeout(3000);
+  await p.getByRole('button', { name: '$500', exact: true }).click(); await p.waitForTimeout(1000);
+  await p.getByRole('button', { name: /^Review/ }).click(); await p.waitForTimeout(2500); await hold(p, new RegExp('Hold to buy ' + sym));
+  await o.go('/money'); await p.waitForTimeout(3000);
+  await p.getByRole('button', { name: new RegExp('^' + name) }).last().click(); await p.waitForTimeout(2500);
+  await p.getByRole('button', { name: /Set stop loss/ }).first().click(); await p.waitForTimeout(3000);
+  const allow = p.getByRole('button', { name: /^Allow stops/ }); if (await allow.count()) { await allow.click(); await p.waitForTimeout(6000); }
+  await p.getByRole('button', { name: /^Review/ }).click(); await p.waitForTimeout(2500); await hold(p, /^Hold to set stop/);
+  return (await p.locator('body').innerText()).split('Stop loss placed').pop().slice(0,260); };
 const o = globalThis.php, p = o.page;
-await p.evaluate(() => { window.__m = []; const t0 = performance.now(); new MutationObserver((ms) => { for (const m of ms) { const el = m.target.nodeType === 1 ? m.target : m.target.parentElement; const btn = el?.closest?.('button.hold-it'); if (btn) window.__m.push(Math.round(performance.now()-t0) + ' ' + m.type + ' ' + btn.className + ' ' + (btn.getAttribute('aria-disabled')??'') + ' "' + btn.querySelector('span')?.textContent + '"'); else if ([...(m.removedNodes||[])].some(n=>n.querySelector?.('.hold-it'))) window.__m.push('removed'); } }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); });
-const b = p.getByRole('button', { name: /^Hold to remove stop loss/ }).last();
-const bx = await b.boundingBox();
-await p.mouse.move(bx.x + 60, bx.y + 20); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up(); await p.waitForTimeout(3000);
-return (await p.evaluate(() => window.__m.slice(0,25).join('\n'))).slice(0,1500);
+const x = p.getByRole('button', { name: /^Close|^×/ }).last(); if (await x.count()) await x.click().catch(()=>{});
+await p.keyboard.press('Escape'); await p.waitForTimeout(1500);
+await o.ask('cancel my sol stop loss'); await p.waitForTimeout(2500);
+await p.getByRole('button', { name: /^Review/ }).last().click(); await p.waitForTimeout(4000);
+await hold(p, /^Hold to remove stop loss/); await p.waitForTimeout(6000); await o.snap('cancel-done2');
+const d = (await p.locator('[role=dialog]').allInnerTexts()).join(' / ').slice(0,400);
+const body = await p.locator('body').innerText();
+return d + '\n--- ' + (body.match(/Upcoming[\s\S]{0,120}/)?.[0] ?? '(no upcoming)');
