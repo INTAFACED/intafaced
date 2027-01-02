@@ -20,6 +20,7 @@ export default {
     'stuck payment',
     'payment status',
     'friend paid',
+    'can still pay',
   ],
   for: 'Pays by name, asks for money, splits bills, repeats payments or makes a link.',
   never: [

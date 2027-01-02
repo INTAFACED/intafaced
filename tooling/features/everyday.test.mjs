@@ -186,6 +186,13 @@ test('the most somebody can pay today leads to the sum of their limit and its te
     /money-contract\/src\/rules\.ts#leftIn \(line \d+\)/,
     /proof: .*live\/pay\/pay\.test\.ts\n/,
   );
+  // Without a friend in it, "much" and "still" alone led to what an order can still trade.
+  leads(
+    ['how much can I still pay today', 'how much am I still allowed to pay today'],
+    'Pay a person',
+    /money-contract\/src\/rules\.ts#leftIn \(line \d+\)/,
+  );
+  leads(['how much can still trade', 'what can still trade'], 'TWAP orders from another app');
   // The limit has a page of its own, so it stays in sight beside the payment.
   assert.ok(names('what is my daily limit for paying a friend').includes('What can leave'));
   leads(
