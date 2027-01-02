@@ -1,0 +1,9 @@
+globalThis.T ??= await home('phone'); t = T; const p = t.page, phone = 'phone' === 'phone';
+const zz = (ms) => new Promise((r) => setTimeout(r, ms));
+const press = async (l) => { await l.waitFor({ timeout: 9000 }); phone ? await l.tap() : await l.click(); };
+const b = (name) => p.getByRole('button', { name, exact: true }).filter({ visible: true }).last();
+globalThis.t0 ??= Date.now();
+// Every visible text that stands in the app's own list of what it had to leave in English
+const look = async (name) => { await zz(900); await t.snap(name); const s = await p.evaluate(() => { const miss = new Set([...(globalThis.stillEnglish ?? [])]); const seen = []; for (const e of document.querySelectorAll('body *')) { if (!e.offsetParent || e.closest('[translate=no]')) continue; const own = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('').replace(/\s+/g, ' ').trim(); if (own && /[a-z]{2}/.test(own) && (miss.has(own) || /\b(the|your|you|and|from|with|this|away|pay|stays?|closes?|trade|trades|wallet|open|coming)\b/i.test(own))) seen.push(own); } return [...new Set(seen)]; }); print(name, Math.round((Date.now() - t0) / 1000) + 's', 'STILL:', JSON.stringify(s)); };
+const text = async () => { const d = p.getByRole('dialog').filter({ visible: true }).last(); return ((await d.count()) ? await d.innerText() : await p.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | '); };
+await p.evaluate(() => localStorage.setItem('if.speech', 'es')); await p.goto('https://app.local-test.invalid/home'); await b(/^Comprar Bitcoin/).waitFor({ timeout: 15000 }); t0 = Date.now(); await look('r1-inicio');
