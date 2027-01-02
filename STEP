@@ -1,9 +1,14 @@
-const shop = async (pg, amt, name=/Hawker Two/) => { await pg.goto(new URL('/my/pay/shop', pg.url()).href); await pg.waitForTimeout(8000);
-  await pg.getByRole('button', {name:'Done'}).click({timeout:10000}).catch(()=>{}); await pg.waitForTimeout(1000);
-  await pg.getByRole('button', {name:'Show all 11'}).click({timeout:3000}).catch(()=>{}); await pg.waitForTimeout(1500);
-  await pg.getByRole('button', {name}).filter({hasNotText:'$'}).first().click(); await pg.waitForTimeout(3000);
-  if (amt) { await pg.locator('input:visible[aria-label^="Amount in"]').or(pg.getByRole('textbox', {name:/^Amount in/})).first().fill(amt); await pg.waitForTimeout(8000); }
+const shop = async (pg, amt, name=/Warung Dua/) => { await pg.goto(new URL('/my/pay/shop', pg.url()).href); await pg.waitForTimeout(8000);
+  await pg.getByRole('button', {name:'Done'}).click({timeout:5000}).catch(()=>{}); await pg.waitForTimeout(2000);
+  await pg.getByRole('button', {name}).first().click(); await pg.waitForTimeout(3000);
+  if (amt) { await pg.locator('input:visible').last().fill(amt); await pg.waitForTimeout(8000); }
   const y = await pg.locator('body').innerText(); return y.slice(y.indexOf('Simulated money'), y.indexOf('Payment options')).replace(/\n+/g,' · '); };
-await page.goto(new URL('/my/pay/shop', page.url()).href); await page.waitForTimeout(8000);
-await page.getByRole('button', {name:'Done'}).click(); await page.waitForTimeout(3000);
-print((await page.locator('button:visible').evaluateAll(x=>x.map(e=>e.innerText.replace(/\n/g,' ').slice(0,30)))).filter(Boolean).join(' | '));
+print('LOAN OFF:', await shop(page, '700'));
+await t.snap('loan-off');
+await page.goto(new URL('/my/borrow', page.url()).href); await page.waitForTimeout(7000);
+await page.locator('input:visible').last().fill('500'); await page.waitForTimeout(1000);
+await page.getByRole('button', {name:'Turn on'}).click(); await page.waitForTimeout(4000);
+await t.snap('loan-on');
+const z = await page.locator('body').innerText(); print(z.slice(z.indexOf('Borrow against your coins'), z.indexOf('Borrow against your coins')+900).replace(/\n+/g,' · '));
+print('LOAN ON:', await shop(page, '700'));
+await t.snap('loan-offer');
