@@ -1,8 +1,17 @@
-const f = globalThis.f;
-await f.go('/home'); await kit.wait(1500);
-await f.page.getByRole('button',{name:'Your account'}).click(); await kit.wait(1500);
-await f.page.getByRole('button',{name:/Others can find me by it/}).click(); await kit.wait(1500);
-globalThis.fname = (await f.page.locator('body').innerText()).match(/trader_[0-9a-f]+/)[0];
-globalThis.p = await home('phone');
-const cp = process.getBuiltinModule('child_process');
-print(cp.execSync("ps -eo pid,args | grep -i 'svc-ledger' | grep -v grep | cut -c1-160").toString());
+const cp = process.getBuiltinModule('child_process'); cp.execSync('kill -STOP 3181');
+const paused = async (x) => (await x.page.locator('body').innerText()).match(/[^\n]*paused for[^\n]*/g);
+try {
+  const q = globalThis.p.page;
+  await Promise.all([t.go('/money'), q.reload()]); await kit.wait(9000);
+  for (const [x, pg] of [[t, t.page], [globalThis.p, q]]) {
+    try {
+      if (pg === q) { await q.getByRole('tab',{name:'Money',exact:true}).or(q.getByRole('button',{name:'Money',exact:true})).first().click({timeout:4000}).catch(()=>{}); await kit.wait(2000); }
+      await pg.getByRole('button',{name:'Pay',exact:true}).first().click({timeout:6000}); await kit.wait(2500);
+      await x.snap('1-empty'); print(x.size, 'empty', JSON.stringify(await paused(x)));
+      print(JSON.stringify(await pg.evaluate(()=>[...document.querySelectorAll('input')].filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder))));
+      const pressed = pg.getByRole('textbox',{name:'They get'});
+      if (await pressed.count()) { await pg.getByRole('textbox',{name:'To'}).last().fill(globalThis.fname); await pressed.fill('10'); await kit.wait(4000); await x.snap('2-filled-typing'); print(x.size, 'filled', JSON.stringify(await paused(x)));
+        await pg.evaluate(()=>document.activeElement?.blur()); await kit.wait(1500); await x.snap('3-filled'); print(x.size, 'at rest', JSON.stringify(await paused(x))); }
+    } catch (e) { print(x.size, e.message.slice(0,300)); await x.snap('err'); }
+  }
+} finally { cp.execSync('kill -CONT 3181'); }
