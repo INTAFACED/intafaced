@@ -38,7 +38,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
         'The trader made 16.1%, or $161.88 on your money.',
         'Buying and holding Bitcoin would have left you $1,287.19.',
         'Largest cost to you: the exchange’s fee, $36.12.',
-        'Largest loss avoided: their losses on positions opened before you started, $15.10.',
+        'Largest loss avoided: their losses on positions opened before you started, $15.11.',
         'Of 12 other start dates, 12 would have made a profit for certain.',
         'Max drawdown 12.4%.',
       ],

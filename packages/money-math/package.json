@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./cents": {
+      "types": "./dist/cents.d.ts",
+      "default": "./dist/cents.js"
     }
   },
   "scripts": {
