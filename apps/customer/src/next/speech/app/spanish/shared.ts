@@ -287,7 +287,7 @@ export default {
   Short: 'Short',
   Long: 'Long',
   Leverage: 'Apalancamiento',
-  'Daily limit, main key, recovery': 'Límite diario, clave principal, recuperación',
+  'Daily limit, main key, recovery': 'Límite diario, clave y recuperación',
   'Set up': 'Configurar',
   'Warnings only while the app is open': 'Avisos solo mientras la app está abierta',
   '{ideas} idea is running.': '{ideas} idea en marcha.',
@@ -1374,7 +1374,7 @@ export default {
   'No {coin} left in trading.': 'Ya no queda {coin} en trading.',
   'No other coin to buy here right now.': 'Ahora no hay otra moneda para comprar aquí.',
   'No coin to buy here right now.': 'Ahora no hay ninguna moneda para comprar aquí.',
-  'In your watchlist': 'En seguimiento',
+  'In your watchlist': 'Siguiendo',
   'Add to watchlist': 'Añadir a la lista de seguimiento',
   'Add a bill and its amount counts as safe money until it’s paid.':
     'Añade una factura y su importe cuenta como dinero a salvo hasta que se pague.',

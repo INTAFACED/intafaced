@@ -1044,7 +1044,7 @@ export default {
   'From entry, after fees': 'Desde la entrada, tras comisiones',
   'Try exit · net': 'Probar salida · neto',
   'Estimated result at {result}': 'Resultado estimado a {result}',
-  'Costs covered': 'Costes cubiertos',
+  'Costs covered': 'Costos cubiertos',
   '*Unknown': '*Se desconoce',
   'Price moves exclude fees, funding and earlier closes.':
     'Los movimientos del precio no incluyen comisiones, funding ni cierres anteriores.',

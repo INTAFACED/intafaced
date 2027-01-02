@@ -676,7 +676,7 @@ export default {
     'El exchange puede liquidar una posición si el margen baja del requisito de mantenimiento.',
   'The liquidation price is an estimate. Other cross-margin positions can change it.':
     'El precio de liquidación es una estimación. Otras posiciones con margen cruzado pueden cambiarlo.',
-  'Trading costs': 'Costes de trading',
+  'Trading costs': 'Costos de trading',
   'Review shows the estimated fee. Fills show actual fees.':
     'La revisión muestra la comisión estimada. Las ejecuciones muestran las comisiones reales.',
   'You may also pay or receive funding on perpetuals.': 'En perpetuos también puedes pagar o recibir funding.',
