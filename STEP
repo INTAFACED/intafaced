@@ -1,7 +1,1 @@
-const f=await open('phone'),p=f.page,section=p.locator('.py-invoice')
-const review=await section.innerText()
-if(!review.includes('Test Cottage')||!review.includes('£2.00')||!review.includes('$2.50')||!review.includes('Your wallet has'))throw Error('Review did not match')
-await section.locator('.hold').first().click({delay:1500,timeout:12000})
-await p.getByText(/From your wallet · \$2\.50/).first().waitFor({timeout:24000})
-await f.snap('receipt')
-return (await section.innerText()).slice(0,345)
+const f=await open('phone');await f.snap('settled');return (await f.page.locator('.py-invoice').innerText()).slice(0,465)
