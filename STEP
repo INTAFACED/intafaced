@@ -1,7 +1,8 @@
-globalThis.L = await kit.openTester({ size: 'laptop', shotName: (x) => `l-${x}.webp` });
-L.who = kit.freshTester();
-globalThis.P = await kit.openTester({ size: 'phone', shotName: (x) => `p-${x}.webp` });
-P.who = kit.freshTester();
-await Promise.all([L, P].map(async (m) => { await m.page.goto('/'); await m.page.waitForTimeout(2500); await m.snap('01'); }));
-const words = async (m) => (await m.page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0, 25).join(' | ');
-return [L.page.url(), await words(L), P.page.url(), await words(P)].join('\n');
+const out = [];
+for (const m of [L, P]) {
+  await m.page.getByRole('button', { name: 'Skip', exact: true }).first().click({ timeout: 8000 }).catch((e) => out.push('skip ' + String(e).slice(0, 80)));
+  await m.page.waitForTimeout(800);
+  out.push((await m.page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0, 30).join(' | '));
+  await m.snap('02');
+}
+return out.join('\n');
