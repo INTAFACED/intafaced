@@ -1,0 +1,95 @@
+// Plays a list of presses again, for shorten.mjs, which writes one small file for each list: one rule of rules.ts, and `again` with the presses.
+// Bombadil's own shrinker leaves out what can't be pressed at that very moment and ends with the last press. So a page that is a little behind made a long
+// list go astray, and a fault that only counts after ten seconds was lost with every press taken away. Here each press gets a moment to become possible,
+// and after the last one the page stays open for as long as something is still undecided.
+import { extract, registerCustomAction, actions as offers, type ActionTemplate, type Fingerprint } from '@antithesishq/bombadil/browser';
+import type { Tree } from '@antithesishq/bombadil/actions';
+import { clicks } from '@antithesishq/bombadil/browser/defaults/actions';
+import { settle, steps } from './moves.ts';
+
+type Press = { Click?: At; DoubleClick?: At; Hover?: At; MouseDrag?: { from: Point; to: Point; steps: number; delayMillis: number } };
+type Point = { x: number; y: number };
+type At = { fingerprint: Fingerprint; point: Point };
+
+/** What is wrong at this moment and not yet for long enough to count. */
+const page = extract((state) => ({
+  now: Date.now(),
+  soon: state.window.__truth?.soon ?? [],
+  // rules.ts writes both down at each look.
+  behind: Object.entries(JSON.parse(state.window.sessionStorage.getItem('bombadil') ?? '{}'))
+    .filter(([, one]) => (one as { at: number | null }).at !== null)
+    .map(([name]) => name),
+  waits: Object.keys(state.window.__waited ?? {}).length,
+  ready: !!state.window.__truth,
+}));
+const over = registerCustomAction('it is over', async (_document, window) => {
+  await window.fetch('/__world/over', { method: 'POST', body: '{}' });
+});
+
+const leaves = <T>(tree: Tree<T>): T[] => ('value' in tree ? [tree.value] : tree.branches.flatMap(([, one]) => leaves(one)));
+const called = (f: Fingerprint) => f.accessibleName ?? f.textContent ?? '';
+/** A trace leaves out what is empty. */
+const exact = (f: Fingerprint) =>
+  JSON.stringify(
+    Object.entries(f)
+      .filter(([, value]) => value !== null && value !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
+/** The same button with another number on it, or with other words behind "Review" and "Confirm". */
+const like = (f: Fingerprint) =>
+  JSON.stringify([
+    f.tag,
+    f.role,
+    f.id,
+    f.placeholder,
+    f.structuralPath,
+    called(f)
+      .replace(/^(Review|Confirm)\b.*/, '$1')
+      .replace(/\d[\d.,]*/g, '#'),
+  ]);
+
+/** `rule` is the one that was broken, `as` its name in `agrees` of rules.ts, if it has one, and `quiet` for how long nothing may come before it is over. */
+export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule: string; as?: string | null; quiet: number }) {
+  let [at, seen, since, began] = [0, 0, 0, 0];
+  const possible = (one: ActionTemplate): ActionTemplate | null => {
+    if (typeof one === 'string') return one;
+    const { Click, DoubleClick, Hover, MouseDrag } = one as Press;
+    if (MouseDrag) {
+      const hold = steps.current.found.find((found) => found.is === 'hold')?.at.point;
+      return hold ? { MouseDrag: { ...MouseDrag, from: hold, to: hold } } : null;
+    }
+    const wanted = (Click ?? DoubleClick ?? Hover)?.fingerprint;
+    if (!wanted) return one;
+    const there: At[] = [
+      ...steps.current.found.map((found) => found.at),
+      ...leaves(clicks.generate()).flatMap((found) => (found as Press).Click ?? []),
+    ];
+    const found = there.find((e) => exact(e.fingerprint) === exact(wanted)) ?? there.find((e) => like(e.fingerprint) === like(wanted));
+    return found ? ({ [Object.keys(one)[0]!]: found } as ActionTemplate) : null;
+  };
+  /** A button that a whole order hangs on may take longer to come. */
+  const patience = (one: ActionTemplate) => {
+    const { Click, DoubleClick, MouseDrag } = one as Press;
+    return MouseDrag || /^(Review|Confirm)\b/.test(called((Click ?? DoubleClick)?.fingerprint ?? ({} as Fingerprint))) ? 1500 : 300;
+  };
+  return offers(() => {
+    const { now, soon, behind, waits, ready } = page.current;
+    // The same look may be asked for twice.
+    if (now !== seen) {
+      [seen, since] = [now, since || now];
+      began ||= now;
+    }
+    if (!ready && now - began < 15_000) return [settle()];
+    for (; at < list.length; at++) {
+      const next = possible(list[at]!);
+      if (next) {
+        [at, since] = [at + 1, 0];
+        return [next];
+      }
+      if (now - since < patience(list[at]!)) return ['Wait'];
+      since = now;
+    }
+    const undecided = soon.includes(rule) || (as !== null && behind.includes(as)) || (rule === 'waitingEnds' && waits > 0);
+    return [now - since < (undecided ? 40_000 : quiet) ? settle() : over()];
+  });
+}

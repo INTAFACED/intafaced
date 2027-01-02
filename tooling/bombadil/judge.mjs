@@ -35,7 +35,8 @@ function wayOf({ words, review }) {
   return way ? (/buy|long/.test(way) ? 'buy' : 'sell') : null;
 }
 
-export function judge({ at, positions, orders, yes, sent, elsewhere = 0, marks = [] }) {
+/** `settles`: for how long something may be wrong before it counts. With 0 it says what is wrong at this moment already. */
+export function judge({ at, positions, orders, yes, sent, elsewhere = 0, marks = [], settles = SETTLES }) {
   const wrong = [];
   const say = (rule, what) => wrong.push({ rule, what });
   const meant = new Map();
@@ -117,7 +118,7 @@ export function judge({ at, positions, orders, yes, sent, elsewhere = 0, marks =
     const since = sent.some(
       (one) => one.at > last?.at && /cancel|order|exit|protect|change/i.test(one.intent?.kind ?? one.name) && here(one.intent),
     );
-    if (withStop && !has && !since && !went && elsewhere < last.at && at - last.at > SETTLES)
+    if (withStop && !has && !since && !went && elsewhere < last.at && at - last.at > settles)
       say('sentWithStopHasStop', `${trade.side} ${trade.size} ${trade.market} was sent with a stop, and none stands`);
   }
   return wrong;

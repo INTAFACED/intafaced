@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { PLANTS } from './plants.mjs';
+import { asked } from './shorten.mjs';
 import { beside, told } from './tested.mjs';
 import { world } from './world.mjs';
 
@@ -43,6 +44,7 @@ export const PHONE = { room: '/home', size: [390, 844] };
 /** The rooms where money lives, in place of the desk. */
 export const MONEY = { room: '/money', mood: 'money' };
 
+/** `again` plays one list of presses and looks at one rule only: `{ list, rule, as, quiet }` (again.ts). It ends when the rule breaks or nothing more comes. */
 export async function play({
   kit,
   minutes = 3,
@@ -52,8 +54,7 @@ export async function play({
   start = 'day',
   plant = null,
   dir = path.join(process.env.RUNNER_TEMP, 'bombadil'),
-  trace = null,
-  shrink = null,
+  again = null,
 }) {
   mkdirSync(dir, { recursive: true });
   const bin = await got(dir);
@@ -77,7 +78,15 @@ export async function play({
     globalThis.__ready = { owner: t.user, jar, kept, book: {} };
     await t.ctx.close();
   }
-  const w = await world({ kit, ...globalThis.__ready, mood, start, plant: plant ? PLANTS[plant] : null });
+  let child = null;
+  const w = await world({
+    kit,
+    ...globalThis.__ready,
+    mood,
+    start,
+    plant: plant ? PLANTS[plant] : null,
+    over: () => child?.kill('SIGINT'),
+  });
   const chrome = path.join(dir, `chrome-${w.at.split(':')[1]}.sh`);
   const real = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test').chromium.executablePath();
   writeFileSync(
@@ -87,27 +96,19 @@ export async function play({
   chmodSync(chrome, 0o755);
   const out = path.join(dir, `run-${Date.now()}`);
   const common = ['--headless', '--no-sandbox', '--width', String(size[0]), '--height', String(size[1]), '--output-path', out];
-  const [origin, spec] = [`${kit.PUBLIC}/__world/begin?room=${encodeURIComponent(room)}`, path.join(here, 'rules.ts')];
-  const args = shrink
-    ? [
-        'browser',
-        'shrink',
-        ...common,
-        '--trace',
-        trace,
-        '--property',
-        shrink,
-        '--calibration-runs',
-        '1',
-        '--confirmation-runs-max',
-        '2',
-        '--time-limit',
-        `${Math.round(minutes * 60)}s`,
-        origin,
-        spec,
-      ]
-    : ['browser', 'test', ...common, '--time-limit', `${Math.round(minutes * 60)}s`, origin, spec];
-  const child = spawn(bin, args, { env: { ...process.env, CHROME: chrome, RUST_LOG: process.env.RUST_LOG ?? 'info' }, cwd: here });
+  const origin = `${kit.PUBLIC}/__world/begin?room=${encodeURIComponent(room)}`;
+  let spec = path.join(here, 'rules.ts');
+  if (again) {
+    const { list, rule, ...how } = again;
+    writeFileSync(
+      `${out}.ts`,
+      `export { ${rule} } from ${JSON.stringify(spec)};\nimport { again } from ${JSON.stringify(path.join(here, 'again.ts'))};\nexport const actions = again(${JSON.stringify(list.map(asked))}, ${JSON.stringify({ rule, ...how })});\n`,
+    );
+    spec = `${out}.ts`;
+  }
+  const limit = ['--time-limit', `${Math.round(minutes * 60)}s`, ...(again ? ['--exit-on-violation'] : [])];
+  const args = ['browser', 'test', ...common, ...limit, origin, spec];
+  child = spawn(bin, args, { env: { ...process.env, CHROME: chrome, RUST_LOG: process.env.RUST_LOG ?? 'info' }, cwd: here });
   let said = '';
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (said += d));
   const code = await new Promise((end) => child.on('close', end));
@@ -124,6 +125,7 @@ export async function play({
   const result = told(seen, w.log());
   // Who was signed out stays it, so the next game begins with a sign-in of its own.
   if (result.broken.staysSignedIn) globalThis.__ready = null;
-  if (plant && !result.broken[PLANTS[plant].rule]) writeFileSync(`${out}.missed.json`, JSON.stringify(beside(seen, PLANTS[plant].rule)));
+  if (plant && !again && !result.broken[PLANTS[plant].rule])
+    writeFileSync(`${out}.missed.json`, JSON.stringify(beside(seen, PLANTS[plant].rule)));
   return { code, out, bin, log: w.log(), said, ...result };
 }

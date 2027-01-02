@@ -121,3 +121,11 @@ test('amounts are compared exactly, however they are written', () => {
   assert.notEqual(units('0.1'), units('0.10000000000000001'));
   assert.equal(units('h'), null);
 });
+test('with no time to settle it says at once that a stop is missing, and by itself only after ten seconds', () => {
+  const stop = { kind: 'place_order', symbol: 'BTC-PERP', parentClientOrderKey: 'a', trigger: { role: 'stop_loss', price: '50000' } };
+  const both = { ...sent(null), intent: { kind: 'place_orders', orders: [order(), stop] } };
+  const now = { at: 3000, yes: [buys], sent: [both], positions: [{ market: 'BTC-PERP', side: 'long', size: '0.01' }] };
+  assert.deepEqual(told(now), []);
+  assert.deepEqual(told({ ...now, settles: 0 }), ['sentWithStopHasStop']);
+  assert.deepEqual(told({ ...now, at: 30_000 }), ['sentWithStopHasStop']);
+});

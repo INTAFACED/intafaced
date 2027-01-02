@@ -9,7 +9,7 @@ const ENDS = /hide my amounts|\b(sign|log) ?out\b|\b(close|delete|freeze|lock)\b
 const called = (f) => [f.accessibleName, f.textContent].filter(Boolean).join(' ');
 
 /** The buttons of a trade that can be pressed now, each with what it is. */
-const steps = extract((state) => {
+export const steps = extract((state) => {
   const { document, window } = state;
   const clear = (e) => {
     const r = e.getBoundingClientRect();
@@ -251,7 +251,7 @@ const agree = ownStep('answer the review', async (document, window) => {
   four.dispatchEvent(new window.Event('input', { bubbles: true }));
 });
 /** The app gets a moment: `Wait` of Bombadil itself is a single picture. */
-const settle = ownStep('wait a moment', async (_document, window) => new Promise((ok) => window.setTimeout(ok, 500)));
+export const settle = ownStep('wait a moment', async (_document, window) => new Promise((ok) => window.setTimeout(ok, 500)));
 /** Each kind of weather under its own name, because Bombadil tells steps of ours apart by their name alone. */
 const sky = (kind) =>
   ownStep(kind, async (_document, window, coin, by) => {

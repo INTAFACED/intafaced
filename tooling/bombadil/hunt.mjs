@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { play } from './play.mjs';
-import { belongs, RULES, story } from './tested.mjs';
+import { beganAt, pressed, shorten } from './shorten.mjs';
+import { belongs, RULES, shortStory, story } from './tested.mjs';
 
 const statesOf = (run) =>
   readFileSync(`${run.out}.jsonl`, 'utf8')
@@ -30,6 +31,36 @@ const thrown = (states, at) => {
 const lookOf = (states, at) =>
   states.find((s) => s.index === at)?.metadata.snapshots.find((one) => one.value && typeof one.value === 'object' && 'truth' in one.value)
     ?.value;
+/** Whether what a rule judges is wrong in this state, even if not yet for long enough to count. */
+const wrongIn = (rule) => (state) => {
+  const look = state.metadata.snapshots.find((one) => one.value && typeof one.value === 'object' && 'truth' in one.value)?.value;
+  const { as } = RULES[rule] ?? {};
+  return !!(look?.truth?.soon?.includes(rule) || (as && look?.wrongFor[as] > 0) || (rule === 'waitingEnds' && look?.waits > 0));
+};
+/** Plays a fault again with fewer and fewer presses. `run` is the shortest game that still showed it, `list` its presses, `seconds` how long it then took. */
+async function shortest({ kit, rule, states, at, minutes, how }) {
+  const ends = Date.now() + minutes * 60_000;
+  const left = () => (ends - Date.now()) / 60_000;
+  const wrong = wrongIn(rule);
+  // An order is judged within a moment. An error can be the answer to something that was asked some seconds ago.
+  const quiet = RULES[rule]?.private === false ? 8000 : 3000;
+  let [best, failed, tries] = [null, null, 0];
+  const tried = async (list) => {
+    tries++;
+    const one = { list, rule, as: RULES[rule]?.as ?? null, quiet };
+    const run = await play({ kit, ...how, minutes: Math.min(2, left()), again: one }).catch((e) => void (failed = kit.why(e)));
+    if (!run?.broken[rule]) return null;
+    const now = statesOf(run);
+    const end = run.broken[rule].at;
+    const from = beganAt(now, end, wrong);
+    const made = pressed(now, from);
+    const time = (index) => now.find((s) => s.index === index).metadata.timestamp;
+    if (!best || made.length < best.list.length) best = { run, list: made, seconds: (time(end) - time(from)) / 1e6 };
+    return made;
+  };
+  await shorten(pressed(states, beganAt(states, at, wrong)), tried, () => left() > 0.4);
+  return { ...best, tries, failed: best ? null : (failed ?? (tries ? 'it did not come again' : 'no time')) };
+}
 const sum = (all) => {
   const total = {};
   for (const counts of all) for (const [name, n] of Object.entries(counts)) total[name] = (total[name] ?? 0) + n;
@@ -64,12 +95,9 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     const says = (run.wrong[rule]?.[0] ?? error?.split('\n')[0] ?? '').slice(0, 300);
     const time = Math.min(5, left() / (met.size - faults.length) - 0.3);
     print(RULES[rule]?.private === false ? `shrinking ${rule}` : 'shrinking what is near money');
-    const short =
-      time < 0.7
-        ? { failed: 'no time' }
-        : await play({ kit, minutes: time, ...how, trace: run.out, shrink: rule }).catch((e) => ({ failed: kit.why(e) }));
-    const small = short.failed || !short.broken[rule] ? null : statesOf(short);
-    const end = small ? short.broken[rule].at : at;
+    const short = await shortest({ kit, rule, states, at, minutes: time, how });
+    const small = short.run ? statesOf(short.run) : null;
+    const end = small ? short.run.broken[rule].at : at;
     // The last look before it too: after a crash the page stands empty.
     const pictures = [];
     for (const [state, name] of [
@@ -78,7 +106,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     ]) {
       try {
         const shots = path.join(into, '.shots');
-        execFileSync(run.bin, ['trace', small ? short.out : run.out, '--state', String(state), '--screenshots', shots, '--json'], {
+        execFileSync(run.bin, ['trace', small ? short.run.out : run.out, '--state', String(state), '--screenshots', shots, '--json'], {
           stdio: 'ignore',
           maxBuffer: 1 << 28,
         });
@@ -87,13 +115,13 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
         pictures.push(name);
       } catch {}
     }
-    const steps = story(small ?? states, end);
+    const steps = small ? shortStory(short.list, short.seconds) : story(states, end);
     const look = (small ?? states)
       .find((s) => s.index === end)
       ?.metadata.snapshots.find((one) => one.value && typeof one.value === 'object' && 'truth' in one.value)?.value;
     // What was pressed and what left, up to that moment: the judge can be wrong too, and here it shows.
     const upTo = (all) => all.filter((one) => one.at <= (look.truth?.at ?? Infinity)).slice(-6);
-    const { log } = small ? short : run;
+    const { log } = small ? short.run : run;
     const seen = look && {
       yes: upTo(log.yes),
       sent: upTo(log.sent),
@@ -115,6 +143,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
       games: inGames,
       again: !!small,
       steps: small ? steps : steps.slice(-25),
+      tries: short.tries,
       why: short.failed ?? null,
       pictures,
       seen,

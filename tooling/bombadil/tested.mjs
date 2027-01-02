@@ -5,34 +5,39 @@ const of = (state, key) =>
 const some = (list) => (list?.length ?? 0) > 0;
 
 /**
- * Each rule in words. `in`: the only places that show it, of `desk`, `phone` and `money`. What is wrong about money or an order is `private`: this repository is public, and until it is repaired it could show a way to lose
+ * Each rule in words. `as`: what it is called in `agrees` of rules.ts, where being wrong for a moment is no fault yet. `in`: the only places that show it, of `desk`, `phone` and `money`. What is wrong about money or an order is `private`: this repository is public, and until it is repaired it could show a way to lose
  * money. What anybody sees on the screen is not.
  */
 export const RULES = {
-  positionsAreReal: { is: 'The open trades on the desk are not those at the exchange', private: true },
-  talliesAreReal: { is: 'The number beside Positions is not how many trades are open', private: true, in: ['desk'] },
-  ordersAreReal: { is: 'The waiting orders on the desk are not those at the exchange', private: true },
-  stopsAreReal: { is: 'A stop on the desk is not the one at the exchange', private: true },
-  availableIsReal: { is: 'Available is not what the exchange lets them use', private: true, in: ['desk'] },
-  worthIsReal: { is: 'What the account is worth is not what the exchange says', private: true },
-  walletIsReal: { is: 'The dollars in their own wallet are not those on the chain', private: true, in: ['money'] },
-  everythingIsReal: { is: 'Everything they have is not what the exchange and the chain hold', private: true, in: ['money'] },
-  onItsWayOnce: { is: 'Dollars on their way are counted twice, or not at all', private: true, in: ['money'] },
+  positionsAreReal: { is: 'The open trades on the desk are not those at the exchange', private: true, as: 'positions' },
+  talliesAreReal: { is: 'The number beside Positions is not how many trades are open', private: true, as: 'tallies', in: ['desk'] },
+  ordersAreReal: { is: 'The waiting orders on the desk are not those at the exchange', private: true, as: 'orders' },
+  stopsAreReal: { is: 'A stop on the desk is not the one at the exchange', private: true, as: 'stops' },
+  availableIsReal: { is: 'Available is not what the exchange lets them use', private: true, as: 'free', in: ['desk'] },
+  worthIsReal: { is: 'What the account is worth is not what the exchange says', private: true, as: 'worth' },
+  walletIsReal: { is: 'The dollars in their own wallet are not those on the chain', private: true, as: 'wallet', in: ['money'] },
+  everythingIsReal: {
+    is: 'Everything they have is not what the exchange and the chain hold',
+    private: true,
+    as: 'everything',
+    in: ['money'],
+  },
+  onItsWayOnce: { is: 'Dollars on their way are counted twice, or not at all', private: true, as: 'way', in: ['money'] },
   movesOnlyAfterYes: { is: 'Dollars left without a yes of their own', private: true, in: ['money'] },
   reviewedIsMoved: { is: 'Dollars left that are not those in the review', private: true, in: ['money'] },
   leavesOnce: { is: 'The same dollars left twice', private: true, in: ['money'] },
-  spendIsThere: { is: 'You can spend says more than is there', private: true, in: ['money'] },
+  spendIsThere: { is: 'You can spend says more than is there', private: true, as: 'spend', in: ['money'] },
   unknownIsNoZero: { is: 'Money that could not be read stands there as nothing', private: true, in: ['money'] },
   sentOnlyAfterYes: { is: 'An order left without a press of its own', private: true },
   reviewedIsSent: { is: 'An order left that is not the one in the review', private: true },
   exitsPointOut: { is: 'An exit would make a trade larger', private: true },
-  noExitWithoutTrade: { is: 'An exit waits although its trade is gone', private: true },
+  noExitWithoutTrade: { is: 'An exit waits although its trade is gone', private: true, as: 'exits' },
   sentWithStopHasStop: { is: 'A trade sent with a stop has none', private: true },
   ourStepsWork: { is: 'A step of Bombadil itself finds its button gone', private: false },
   nothingReadsNonsense: { is: 'The screen shows NaN, undefined or null', private: false },
   nothingCrashes: { is: 'The screen says that something went wrong', private: false },
-  neverEmpty: { is: 'The page stays empty', private: false },
-  noSideways: { is: 'The page is wider than its window', private: false },
+  neverEmpty: { is: 'The page stays empty', private: false, as: 'filled' },
+  noSideways: { is: 'The page is wider than its window', private: false, as: 'width' },
   staysSignedIn: { is: 'Somebody is signed out without asking', private: false },
   waitingEnds: { is: 'A wait has no end', private: false },
   noUncaughtExceptions: { is: 'The app broke with an error nobody caught', private: false },
@@ -141,5 +146,8 @@ export function step(action) {
   if (kind === 'PressKey') return `Key ${{ 13: 'Enter', 27: 'Escape', 191: '/' }[it.code] ?? String.fromCharCode(it.code)}`;
   return kind;
 }
+/** A list that was played again, as somebody does it by hand, and for how long they then have to look. */
+export const shortStory = (actions, seconds) =>
+  [...actions.map(step), ...(seconds >= 2 ? [`wait ${Math.round(seconds)} seconds`] : [])].map((words, i) => `${i + 1}. ${words}`);
 export const story = (states, upTo = Infinity) =>
   states.filter((s) => s.index <= upTo).map((s) => `${s.index}. ${step(s.metadata.action)}`);

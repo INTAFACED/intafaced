@@ -34,6 +34,7 @@ const parsed = (text) => {
  * it trades with among it), `owner` is their wallet. `mood` says what a run may meet: 'fair', 'storm', 'two devices', 'all', or 'money' for the
  * rooms where money lives. There their own wallet signs by itself, as on the beta, so they really move dollars. `book` outlives a run and a world:
  * what earlier ones sent and had gone by then. `plant` makes one thing wrong on purpose (plants.mjs).
+ * `over` hears that a list which is played again has come to its end (again.ts).
  */
 export async function world({
   kit,
@@ -45,6 +46,7 @@ export async function world({
   start = 'day',
   plant = null,
   keys = path.join(process.env.RUNNER_TEMP, 'door'),
+  over = () => {},
 }) {
   const [host, port] = kit.here.door.split(':');
   // The chain is asked as the life test asks it. That file runs on a walk's machine alone, so it comes only when it is needed.
@@ -331,12 +333,12 @@ export async function world({
       wallet: own && { ...own, ...way },
       prices: now.prices,
     };
+    const judged = { ...seen, yes: now.yes, sent: now.sent.filter((one) => !one.way), elsewhere: now.elsewhere, marks: now.marks };
     return {
       ...seen,
-      wrong: [
-        ...judge({ ...seen, yes: now.yes, sent: now.sent.filter((one) => !one.way), elsewhere: now.elsewhere, marks: now.marks }),
-        ...(went ? judgeMoves({ ...went, yes: now.yes, before: moved, owner, door: DOOR }) : []),
-      ],
+      // The rules that are broken if it stays as it is. Nothing counts before its time: it only says when a fault began (shorten.mjs).
+      soon: [...new Set(judge({ ...judged, settles: 0 }).map((one) => one.rule))],
+      wrong: [...judge(judged), ...(went ? judgeMoves({ ...went, yes: now.yes, before: moved, owner, door: DOOR }) : [])],
       left: went?.left.length ?? 0,
       sends: now.sent.length,
       yeses: now.yes.length,
@@ -444,6 +446,7 @@ export async function world({
     const said = parsed((await body(req)).toString());
     if (at.pathname === '/__world/yes') now.yes.push({ ...said, at: Date.now() });
     else if (at.pathname === '/__world/weather') await weather(said);
+    else if (at.pathname === '/__world/over') over();
     return json({ ok: true });
   };
 
