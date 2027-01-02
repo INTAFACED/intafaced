@@ -1,10 +1,13 @@
-print(await page.locator('body').innerText().then(t=>t.slice(0,300)));
-const b = page.getByRole('button',{name:/Set 1 stop loss/});
-if (await b.count()===0) { await page.getByRole('button',{name:'Walk away',exact:true}).first().click(); await b.waitFor({timeout:20000}); }
-await b.click();
-await page.waitForTimeout(2500);
-await t.picture?.('desk-receipt-early');
-await page.waitForTimeout(9000);
-print(await page.locator('.receipt').innerText().catch(()=>'no receipt'));
-await page.screenshot({path:'desk-receipt.png'}).catch(e=>print(String(e)));
-print(Object.keys(t).join(' '));
+await page.screenshot({path:'desk-receipt.png'}).catch(()=>{});
+await t.snap?.('desk-receipt').catch(e=>print(String(e)));
+await page.keyboard.press('Enter');
+await t.long('SOL', 500, {stop:false});
+await t.long('ETH', 400, {limit: 2700, stop:false}).catch(e=>print('eth '+e.message));
+await t.long('BTC', 400, {limit: 50000, stop:false}).catch(e=>print('btc '+e.message));
+print(await t.book());
+const p = await home('phone');
+print(Object.keys(p).join(' '));
+await p.page.waitForTimeout(3000);
+await p.snap('phone-home');
+print((await p.page.locator('body').innerText()).slice(0,1800));
+print(await p.page.getByRole('button',{name:/walk away/i}).count());
