@@ -1,8 +1,18 @@
 const cp=globalThis.c.page, cm=cp.locator('main.rm'), out=[];
-const txt=async()=>(await cm.innerText()).replace(/\n+/g,' | ').slice(0,420);
-const btns=async()=>(await cm.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,40)).slice(0,12);
-await cm.getByRole('button',{name:'Bayar tunai',exact:true}).click(); await cp.waitForTimeout(1500);
-out.push(await txt(), await btns());
-await globalThis.c.snap('L-cash-1');
-if(await cm.getByRole('textbox').count()){ await cm.getByRole('textbox').first().fill('200.000'); await cm.locator('button.press').click(); await cp.waitForTimeout(3000); out.push(await txt(), await btns()); }
+const txt=async(n=420)=>(await cm.innerText()).replace(/\n+/g,' | ').slice(0,n);
+const btns=async()=>(await cm.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,40)).slice(0,10);
+await cm.getByRole('button',{name:'Rp 100.000',exact:true}).click(); await cp.waitForTimeout(800);
+out.push(await txt(200));
+await globalThis.c.snap('L-cash-change');
+await cm.getByRole('button',{name:'Catat pembayaran tunai'}).click(); await cp.waitForTimeout(3000);
+await globalThis.c.snap('L-cash-done');
+out.push(await txt(250), await btns());
+await cp.evaluate(()=>{ window.__s=[]; navigator.share = async (d)=>{window.__s.push(d)}; navigator.clipboard.writeText = async (s)=>{window.__s.push(s)}; });
+const sh=cm.getByRole('button',{name:'Bagikan struk'});
+if(await sh.count()){ await sh.click(); await cp.waitForTimeout(800); out.push('SHARED', await cp.evaluate(()=>window.__s)); }
+await cm.getByRole('button',{name:'Transaksi baru'}).click(); await cp.waitForTimeout(1500);
+await cm.getByRole('textbox').first().fill('90.000'); await cm.getByRole('textbox').nth(1).fill('Meja 7'); await cp.waitForTimeout(600);
+await cm.getByRole('button',{name:'Pisah bayar'}).click(); await cp.waitForTimeout(2000);
+await globalThis.c.snap('L-split');
+out.push(await txt(350), await btns(), await cm.locator('input:visible').count());
 return out;
