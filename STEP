@@ -1,15 +1,10 @@
 const p = mm.t.page, f = t.page;
-const near = async (n = 900) => (await kit.squash(p.locator('main').last().or(p.locator('body')).first())).slice(0, n);
-await hold(p, /Hold to pay/); await kit.wait(1500);
-print('no', (await mm.no())?.slice(0, 700)); await kit.wait(4000);
-await mm.t.snap('g36-shop-no'); print('AFTER NO', await near());
-const again = p.getByRole('button', { name: /Hold to pay/ });
-print('hold is there', await again.count(), (await p.getByRole('button').allInnerTexts()).slice(4, 9));
-if (await again.count()) {
-  await hold(p, /Hold to pay/); await kit.wait(1500);
-  print('yes', (await mm.yes())?.slice(0, 700)); await kit.wait(2500);
-  await mm.t.snap('g36-shop-going'); print('GOING', await near());
-  await kit.wait(12000);
-  await mm.t.snap('g36-shop-paid'); print('PAID', await near(1100));
-  await t.snap('g36-shop-side'); print('SHOP', (await kit.squash(f.locator('body'))).slice(0, 700));
-}
+globalThis.usdc = async () => p.evaluate(async (a) => { const c = '0x' + '0'.repeat(0); return ethereum.request({ method: 'eth_chainId' }); }, addr);
+await f.getByRole('button', { name: 'Give money back' }).click(); await kit.wait(2000);
+await t.snap('g36-shop-back'); print('BACK', (await kit.squash(f.locator('body'))).slice(0, 900));
+print(await f.getByRole('button').allInnerTexts().then((x) => x.slice(4, 16)));
+print(await f.getByRole('textbox').evaluateAll((x) => x.map((y) => [y.getAttribute('aria-label') ?? y.labels?.[0]?.innerText, y.placeholder, y.value])));
+await p.getByRole('button', { name: 'Let others find me' }).click().catch((e) => print(kit.why(e))); await kit.wait(1500);
+globalThis.meHandle = (await kit.squash(p.locator('body'))).match(/find @(trader_\w+)/)?.[1] ?? 'trader_b975295ac620';
+const q = await kit.another('laptop', 'seller').catch((e) => (print(kit.why(e)), null));
+globalThis.seller = q; print(q && Object.keys(q));
