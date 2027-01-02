@@ -1,3 +1,2 @@
-const g = guest.page;
-await g.goto(`${kit.PUBLIC}/my/pay`); await guest.settle(); await kit.wait(1500);
-print((await kit.squash(g.locator('body'))).slice(0, 120));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["dollars in the wallet that are not there"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAlI+ii33qFe1Sv3b2Li96\no9qnM7X/UtBCHdby3QOZbELJpHgihA4GL9wYHsXiVXKa1tnF+ps5mt2j7b13bjPn\n0UFHwjQdO6HxQy8kuvVyJnNiK2TBE1VP3WZapMJO+pSuED4SaezodSM6iHVg0/tF\nFMEQ2S/tT6RY5SYLKhF8kDtLuL8Uf/+mi7NDYdqxanpEc7RkbfSNAcZuPYf4H+/G\nPgC8FL+GaLVKbmN60yDDxt37UmshwitbCaLl5B/+YSc4AdTbRYxukQF1uAtQizPJ\nnfDQ/Z9PsJbT6Kwgz7FsJXz9t138r3CkUsJLp+rGtWqOVe3wnOWD4GXbMcfRn150\nVEuLpU1WWWTeJ8YewScT/XsatUKceyNyQMMDuIjxLVyxwEScHShFgJJx5r4RKlW7\nkjg98W/UAMehqy39VaQWzveEdjWJbwu6Hw7akj+L5ZKJhQEH0ynBZz/6YpykPC7r\nJ2Di+RZDKZliEnYDOOi64Y2YhITMvcyX9UlePpFJvrsXOqABkJX2ThDqPBCZ0ZYk\nwAn7Hm592XJ3Kg1mdr2hDtVBx6+ZOcF5P8Qks/JAJdf2bhTb5jEf/DIrJTjElak3\nuU+MjdR61/opnw6+JEImeF74xq3n47TGALhanUhnMeFb7VIvs+l5sFqHiusD0buD\nn7i/5GesNKn3vEb8resqo7ECAwEAAQ==\n-----END PUBLIC KEY-----\n" });
