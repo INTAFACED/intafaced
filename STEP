@@ -1,6 +1,7 @@
 const out={};
-let s=await page.locator('body').innerText(); const i=s.indexOf('Your account is frozen'); out.s=s.slice(i,i+600);
-out.clock=String(await kit.clock('2027-01-16T03:00:00Z')); await new Promise(r=>setTimeout(r,30000));
-await page.goto(new URL('/uc/account', page.url()).href); for(let k=0;k<12;k++){await t.draws(5); await new Promise(r=>setTimeout(r,800));}
-out.tabs=(await page.getByRole('button').allInnerTexts()).slice(0,12); await t.snap('p-frozen-due');
+await page.getByRole('button',{name:'Unfreeze account'}).first().click(); for(let k=0;k<6;k++){await t.draws(5); await new Promise(r=>setTimeout(r,600));}
+out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>/unfreeze|passkey|confirm/i.test(x)).slice(-6);
+await page.getByRole('button',{name:/^Unfreeze account$/}).last().click({timeout:10000}).catch(e=>out.e=e.message.slice(0,200)); for(let k=0;k<6;k++){await t.draws(5); await new Promise(r=>setTimeout(r,600));}
+const c=page.getByRole('button',{name:'Confirm with my passkey'}); out.c=await c.count(); if(out.c){await c.click(); for(let k=0;k<12;k++){await t.draws(5); await new Promise(r=>setTimeout(r,800));}}
+let s=await page.locator('body').innerText(); out.frozen=s.includes('Your account is frozen'); const i=s.indexOf('Your decision'); out.d=i>=0?s.slice(i,i+200):'none'; await t.snap('p-unfrozen-decision');
 return out;
