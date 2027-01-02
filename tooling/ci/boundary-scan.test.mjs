@@ -526,6 +526,11 @@ test('the real dollars of the payment link lie in one file, and only the two tha
   eq(checkLoadsDollars(`const USDC = '${at}';`, 'services/svc-protocol/src/embedded-wallet/real-sends.ts'), [], 'behind the same lock');
   eq(checkLoadsDollars(`// On Base: ${at}`, 'services/svc-personal-pay/src/env.ts'), [], 'a comment pays nobody');
   for (const [text, rel] of [
+    ["await import('@intafaced/get-paid-contract/' + ['real', 'dollars'].join('-'));", 'services/svc-money/src/env.ts'],
+    ["const what = 'dollars'; await import(`@intafaced/get-paid-contract/real-${what}`);", 'services/svc-money/src/env.ts'],
+    ["const all = '@intafaced/get-paid-contract'; await import(`${all}/real-${what}`);", 'services/svc-money/src/env.ts'],
+    ["const all = '@intafaced/get-paid-contract'; await import(all + end);", 'services/svc-money/src/env.ts'],
+    ["import.meta.glob('../../../../../packages/get-paid-contract/src/real-*.ts')", 'apps/customer/src/next/live/a.ts'],
     [`const USDC = '${at}';`, 'services/svc-personal-pay/src/env.ts'],
     [`const USDC = '${at.toLowerCase()}';`, 'apps/customer/src/next/live/pay/index.ts'],
     [`const USDC = '${at.slice(0, 20)}' + '${at.slice(20)}';`, 'services/svc-get-paid/src/server.ts'],

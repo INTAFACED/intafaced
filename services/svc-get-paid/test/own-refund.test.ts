@@ -242,7 +242,12 @@ it('on every real network the lock refuses a refund before there is anything to 
   const { id } = await signed(seller, pay.id, '5', '20');
   try {
     for (const chainId of [1, 10, 137, 8_453, 42_161]) {
-      Object.assign(w.app, { gate: moneyGate(w.app, chainId, { env: { APP_ENV: 'prod' }, builtFrom: () => 'a'.repeat(40) }) });
+      Object.assign(w.app, {
+        gate: moneyGate({ ...w.app, time: () => w.app.head?.time ?? null }, chainId, {
+          env: { APP_ENV: 'prod' },
+          builtFrom: () => 'a'.repeat(40),
+        }),
+      });
       const { status, json } = await w.ask(seller, call.BACKS_CREATE, begins(seller, pay.id, '5', '15').asked);
       expect([chainId, status]).toEqual([chainId, 403]);
       expect(JSON.stringify(json)).toContain('get_paid.real_money_shut');

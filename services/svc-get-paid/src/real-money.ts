@@ -4,8 +4,11 @@
  *
  * Whoever has the words and signs them can send them past us. So the day counts what is handed out to be signed, not what we see go, and nothing that is
  * handed out can be paid after the release has ended. What was never paid gives its room back once the network can't take it any more.
+ *
+ * The day is any 24 hours by the network's own time, and a payment stands in it until 24 hours after it could last be paid. So no clock of ours that jumps,
+ * and nobody who waits until the last second, fits two days' money into one.
  */
-import { Refusal } from '@intafaced/feature-kit';
+import { messageOf, Refusal } from '@intafaced/feature-kit';
 import { TEST_NETWORKS } from '@intafaced/get-paid-contract';
 import { add, compare, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/money-math';
 import { RealMoneyLock, RealMoneyRefusedError, TALLY_WINDOW_MS, type RealMoneyLockOptions, type Tally } from '@intafaced/real-money-lock';
@@ -16,6 +19,11 @@ import { toAmount } from './money.js';
 import type { Head, Network } from './network.js';
 import { oneAtATime } from './purse.js';
 import { termsOf, type PaymentRow } from './rows.js';
+
+/** How far our clock and the network's may be apart, in seconds. Beyond that nobody knows which one is wrong, and nothing goes. */
+const CLOCKS_APART = 300n;
+/** So many payments whose room may be free are asked about in one go, and a node that fails this often is left alone until the next. */
+const [FREED, FAILS] = [50, 3];
 
 /** One payment that somebody is about to sign or send. `id` is its own, the same on every try. */
 export interface Pays {
@@ -34,7 +42,10 @@ export interface MoneyGate {
   readonly check: (pays: Omit<Pays, 'before'>) => Promise<void>;
   /** Before its words are handed out to be signed, and again before they are taken back signed or sent: counted once, or refused. */
   readonly take: (pays: Pays) => Promise<void>;
-  /** What was handed out and can never be paid any more, by a block that nothing can take back, leaves its room to others. */
+  /**
+   * What was handed out and can never be paid any more, by a block that nothing can take back, leaves its room to others. Where the node can't say so, the
+   * room stays taken and the log says it.
+   */
   readonly free: (network: Pick<Network, 'isUnused'>, final: Head['final']) => Promise<void>;
   /** What came or went without having been counted takes its room too, such as a transfer that a seller says was for a sale. */
   readonly count: (now: bigint) => Promise<void>;
@@ -51,7 +62,8 @@ const shut = () =>
 export const atMost = (until: bigint, ends: bigint | null): bigint => (ends !== null && ends < until ? ends : until);
 
 export function moneyGate(
-  { sql, log }: Pick<App, 'sql' | 'log'>,
+  /** `time`: the network's own, or null while we can't see it. */
+  { sql, log, time }: Pick<App, 'sql' | 'log'> & { readonly time: () => bigint | null },
   chainId: number,
   lock: Omit<RealMoneyLockOptions, 'tally'> = {},
 ): MoneyGate {
@@ -65,10 +77,14 @@ export function moneyGate(
     };
   const tally = new OurTally(sql);
   const keyOf = (id: string) => `${chainId}:${id}`;
-  const opened = async <T>(work: (lock: RealMoneyLock, ends: bigint) => Promise<T>): Promise<T> => {
+  const opened = async <T>(work: (lock: RealMoneyLock, ends: bigint) => Promise<T>, before?: bigint): Promise<T> => {
     try {
-      const open = await RealMoneyLock.open({ ...lock, tally });
-      return await work(open, BigInt((await open.release()).endsAt.getTime()) / 1000n);
+      const now = time();
+      const open = await RealMoneyLock.open({ ...lock, tally: new OurTally(sql, { now: now ?? 0n, before }) });
+      const ends = BigInt((await open.release()).endsAt.getTime()) / 1000n;
+      const ours = BigInt(Math.floor((lock.clock?.() ?? new Date()).getTime() / 1000));
+      if (now === null || ours - now > CLOCKS_APART || now - ours > CLOCKS_APART) throw new RealMoneyRefusedError('clock_unsure');
+      return await work(open, ends);
     } catch (err) {
       if (!(err instanceof RealMoneyRefusedError)) throw err;
       log.warn({ reason: err.reason }, 'real money was refused');
@@ -93,13 +109,23 @@ export function moneyGate(
         isHere(pays.chainId);
         if (pays.before > ends) throw new RealMoneyRefusedError('release_ended');
         await open.take(move(pays));
-      }),
+      }, pays.before),
     free: async (network, final) => {
       // A wallet card is paid by another contract, whose numbers aren't the token's.
       const gone = await sql<PaymentRow[]>`
         SELECT p.* FROM payments p JOIN real_money_taken t ON t.purpose = 'send' AND t.key = ${`${chainId}:`}::text || p.id::text
-        WHERE p.seen IS NULL AND NOT p.wallet_card AND p.valid_before <= ${final.time} ORDER BY p.valid_before LIMIT 100`;
-      for (const p of gone) if (await network.isUnused(termsOf(p), final.hash)) await tally.giveBack({ purpose: 'send', key: keyOf(p.id) });
+        WHERE p.seen IS NULL AND NOT p.wallet_card AND p.valid_before <= ${final.time} ORDER BY random() LIMIT ${FREED}`;
+      let fails = 0;
+      for (const p of gone)
+        try {
+          if (await network.isUnused(termsOf(p), final.hash)) await tally.giveBack({ purpose: 'send', key: keyOf(p.id) });
+        } catch (err) {
+          log.error(
+            { err: messageOf(err), payment: p.id },
+            'the node can’t say whether this was paid, so its room in the founders’ day stays taken',
+          );
+          if (++fails === FAILS) return;
+        }
     },
     count: (now) => tally.came(chainId, now),
   };
@@ -132,14 +158,18 @@ export async function keepsToItsNetwork(sql: Sql, { chainId, token }: { chainId:
 type Entry = Parameters<Tally['take']>[0];
 /** In our database, so that a restart forgets nothing and two of our services never both take the last room. */
 class OurTally implements Tally {
-  constructor(private readonly sql: Sql) {}
+  constructor(
+    private readonly sql: Sql,
+    /** By the network: what time it is, and from when on it takes this payment no more. The lock's own clock counts nothing here. */
+    private readonly at: { readonly now: bigint; readonly before?: bigint | undefined } = { now: 0n },
+  ) {}
   take(entry: Entry, atMost: Amount): Promise<boolean> {
     return this.inTurn(async (tx) => {
       if (await this.known(tx, entry)) return false;
       await this.hasRoom(tx, entry, atMost);
       await tx`
         INSERT INTO real_money_taken (purpose, key, account, usd, at_ms)
-        VALUES (${entry.purpose}, ${entry.key}, ${entry.account}, ${formatAmount(entry.usd)}, ${entry.atMs})`;
+        VALUES (${entry.purpose}, ${entry.key}, ${entry.account}, ${formatAmount(entry.usd)}, ${(this.at.before ?? this.at.now) * 1000n})`;
       return true;
     });
   }
@@ -174,9 +204,9 @@ class OurTally implements Tally {
     if (row.account !== account || compare(parseAmount(row.usd), usd) !== 0) throw new RealMoneyRefusedError('key_reused');
     return true;
   }
-  private async hasRoom(tx: Db, { purpose, usd, atMs }: Entry, atMost: Amount): Promise<void> {
+  private async hasRoom(tx: Db, { purpose, usd }: Entry, atMost: Amount): Promise<void> {
     const rows = await tx<{ usd: string }[]>`
-      SELECT usd::text FROM real_money_taken WHERE purpose = ${purpose} AND at_ms > ${atMs - TALLY_WINDOW_MS}`;
+      SELECT usd::text FROM real_money_taken WHERE purpose = ${purpose} AND at_ms > ${this.at.now * 1000n - BigInt(TALLY_WINDOW_MS)}`;
     const before = rows.reduce((sum, row) => add(sum, parseAmount(row.usd)), ZERO);
     if (compare(add(before, usd), atMost) > 0) throw new RealMoneyRefusedError('day_total_reached');
   }

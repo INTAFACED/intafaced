@@ -7,7 +7,7 @@ import { spendDoor } from '@intafaced/personal-pay-contract/spend-door';
 import { moneyDoor } from '@intafaced/money-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { App } from './app.js';
-import { sees } from './app.js';
+import { sees, nowOf } from './app.js';
 import { Discord } from './chat/discord.js';
 import { Telegram } from './chat/telegram.js';
 import type { ChatAdapter } from './chat/types.js';
@@ -91,7 +91,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
             settings: env,
             log: server.log,
           }),
-    gate: moneyGate({ sql, log: server.log }, settings.network.chainId),
+    gate: moneyGate({ sql, log: server.log, time: () => nowOf(app) }, settings.network.chainId),
     trading: recordUrl === null ? null : new Trading({ sql, log: server.log, settings: env }, recordUrl),
     network,
     directory: new Directory(settings),

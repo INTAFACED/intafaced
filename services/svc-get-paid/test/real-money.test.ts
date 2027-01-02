@@ -44,9 +44,12 @@ const releaseFor = (seller: Human, more: Partial<Parameters<typeof releaseText>[
 /** From here on the service takes its dollars for real ones. Returns why each was refused, as its log says it. */
 function onBase(file: string | null, more: Omit<RealMoneyLockOptions, 'tally'> = {}): string[] {
   const why: string[] = [];
-  const log = { warn: ({ reason }: { reason?: string }) => void why.push(reason ?? '') };
-  const lock = { env: ENV, builtFrom: () => COMMIT, readRelease: () => file, ...more };
-  Object.assign(w.app, { gate: moneyGate({ sql: w.app.sql, log: log as never }, 8_453, lock) });
+  const log = { warn: ({ reason }: { reason?: string }) => void why.push(reason ?? ''), error: () => undefined };
+  const time = () => w.app.head?.time ?? null;
+  // This network's time runs ahead of ours, so the machine's clock goes with it here.
+  const clock = () => new Date(Number(time() ?? 0n) * 1000);
+  const lock = { env: ENV, builtFrom: () => COMMIT, readRelease: () => file, clock, ...more };
+  Object.assign(w.app, { gate: moneyGate({ sql: w.app.sql, log: log as never, time }, 8_453, lock) });
   return why;
 }
 /** Nothing of an earlier test takes up the founders' day. What really came would be counted again, so it is put two days back once it is final. */
@@ -190,7 +193,7 @@ it('the day counts what is handed out to sign, nothing can be paid after the end
   const seller = await w.person('counted');
   await aNewDay();
   const endsAt = new Date((Number((await w.chain.read.getBlock()).timestamp) + 300) * 1000);
-  const why = onBase(await signedBy(releaseFor(seller, { endsAt }), one, other), { clock: () => new Date(endsAt.getTime() - 300_000) });
+  const why = onBase(await signedBy(releaseFor(seller, { endsAt }), one, other));
   const [first, second] = [await w.stranger(500), await w.stranger(500)];
   const { toSign } = await w.ok(first, call.OPEN_BUYS_CREATE, opens(first, (await sale(seller, '500')).code));
   expect(BigInt(String(toSign[0]?.typedData.message['validBefore']))).toBe(BigInt(endsAt.getTime() / 1000));
@@ -269,4 +272,67 @@ it('eight sellers who refund in the same moment are all answered, and the servic
   } finally {
     Object.assign(w.app, { practice });
   }
+});
+
+// Catches: one link that nobody paid, and a node that says nothing about a final block, which together leave the service without sight for everybody.
+it('a node that can’t say whether something was paid keeps its room taken, and the service goes on', async () => {
+  const [seller, buyer] = [await w.person('blind'), await w.stranger(20)];
+  await aNewDay();
+  onBase(await signedBy(releaseFor(seller), one, other));
+  const { network } = w.app;
+  const { isUnused } = network;
+  const counted = () => w.app.sql`SELECT 1 FROM real_money_taken`;
+  let asked = 0;
+  await w.ok(buyer, call.OPEN_BUYS_CREATE, opens(buyer, (await sale(seller, '20')).code));
+  Object.assign(network, {
+    isUnused: async () => {
+      asked++;
+      throw new Error('missing trie node');
+    },
+  });
+  try {
+    await w.wait(700n);
+    await w.finish();
+    await until('the node to be asked', () => asked, { good: (n) => n > 0 });
+    await w.rounds(3);
+    expect((await fetch(`${w.url}/ready`)).status).toBe(200);
+    expect(await counted()).toHaveLength(1);
+  } finally {
+    Object.assign(network, { isUnused });
+  }
+  await until('the room to be free', counted, { good: (rows) => rows.length === 0 });
+});
+
+// Catches: two days' money within one, by a payment that arrives in its last second or by a clock of ours that jumps ahead.
+it('a day goes by the network’s own time, and ends 24 hours after a payment could last arrive', async () => {
+  const [seller, buyer, next] = [await w.person('dayend'), await w.stranger(500), await w.stranger(500)];
+  await aNewDay();
+  const file = await signedBy(releaseFor(seller), one, other);
+  const why = onBase(file);
+  // A link of its own: a sale at a till ends by our clock, and here the network's runs a day ahead of it.
+  const link = async (amount: string) => (await w.offer(seller, { kind: 'once', title: 'A table', amount })).code;
+  const now = () => w.app.head?.time ?? 0n;
+  const id = randomUUID();
+  const { toSign } = await w.ok(buyer, call.OPEN_BUYS_CREATE, opens(buyer, await link('500'), id));
+  const before = BigInt(String(toSign[0]?.typedData.message['validBefore']));
+  await w.ok(buyer, call.OPEN_BUY_SIGN, { params: { id }, body: await w.signed(buyer.wallet, toSign) });
+  const { send } = await w.ok(buyer, call.OPEN_BUY_SEND, { params: { id } });
+  await w.wait(before - 60n - now());
+  await sends(buyer.wallet, send);
+  await until('it to arrive', () => w.read(buyer, id), { good: (p) => p.payments[0]?.state === 'arrived' });
+  await w.finish();
+
+  const asks = async () => w.no(next, call.OPEN_BUYS_CREATE, opens(next, await link('500')));
+  const shut = '403 get_paid.real_money_shut';
+  await w.wait(before + 86_400n - 120n - now());
+  expect(await asks()).toBe(shut);
+  onBase(file, { clock: () => new Date((Number(now()) + 86_400) * 1000) });
+  expect(await asks()).toBe(shut);
+  expect(why).toEqual(['day_total_reached']);
+  const jumped = onBase(file, { clock: () => new Date((Number(now()) + 86_400) * 1000) });
+  expect(await asks()).toBe(shut);
+  expect(jumped).toEqual(['clock_unsure']);
+  onBase(file);
+  await w.wait(before + 86_400n + 1n - now());
+  expect((await w.ok(next, call.OPEN_BUYS_CREATE, opens(next, await link('500')))).toSign).toHaveLength(1);
 });

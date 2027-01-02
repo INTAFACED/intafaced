@@ -500,12 +500,22 @@ const MAY_NAME_DOLLARS = [
   'tooling/ci/boundary-scan.mjs',
   'tooling/ci/boundary-scan.test.mjs',
 ];
+const GUARD = ['tooling/ci/boundary-scan.mjs', 'tooling/ci/boundary-scan.test.mjs'];
+/** Without its plain imports, whose paths stand there to be read. */
+const valuesOnly = (code) => code.replace(/^\s*(?:import|export)\b[^;]*?\bfrom\s*['"][^'"]*['"];?/gm, '');
 /** Loaded by others, written out again, or handed on by one of the two that may have it. */
 export function checkLoadsDollars(text, rel) {
   const out = [];
   const code = joined(withoutComments(text));
   const mayLoad = MAY_LOAD_DOLLARS.includes(rel) || rel === REAL_DOLLARS;
   if (!mayLoad && /\breal-dollars\b(?!\.test)/.test(code)) out.push('loads the real dollars');
+  // A path that only the running program knows, or a whole folder by a pattern.
+  const loadsUnseen = [...code.matchAll(/\b(?:import|require|import\.meta\.glob)\s*(?:<[^>]*>)?\(\s*([^)]*)/g)].some(([, path]) =>
+    /get-paid-contract/.test(path)
+      ? /[`$*+[]/.test(path)
+      : !/^(['"`])[^'"`$*]*\1/.test(path) && /get-paid-contract['"`/]/.test(valuesOnly(code)),
+  );
+  if (loadsUnseen && !GUARD.includes(rel)) out.push('loads something of the contract by a path that nobody can read here');
   if (!MAY_NAME_DOLLARS.includes(rel) && /833589fcd6edb6e08f4c7c32d4f71b54bda02913/i.test(code)) out.push('names the real dollars');
   if (rel !== REAL_DOLLARS && /\.ts$/.test(rel) && /\bexport\s+(?:const|let|default|\{|\*)[^;]*?\bREAL_DOLLARS\b/.test(code) && mayLoad)
     out.push('hands the real dollars on');

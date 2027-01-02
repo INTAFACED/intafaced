@@ -80,6 +80,7 @@ export class Watch {
     this.going = false;
     await this.round;
     await this.hearing;
+    await this.counting;
   }
   private async run(): Promise<void> {
     const { app } = this;
@@ -110,8 +111,7 @@ export class Watch {
     const previous = this.previousTime;
     const head = previous !== null && read.time > previous ? { ...read, time: previous } : read;
     await this.lookAtPayments(read, previous === null ? null : head.time);
-    await app.gate.count(read.time);
-    await app.gate.free(app.network, read.final);
+    this.counting ??= this.countReal(read).finally(() => (this.counting = null));
     this.previousTime = read.time;
     if (previous === null) return;
     app.head = head;
@@ -121,6 +121,17 @@ export class Watch {
     await this.send(head);
   }
 
+  private counting: Promise<void> | null = null;
+  /** What the founders' day holds. Beside the rounds: a node that doesn't answer keeps room taken, and never keeps the others from seeing the network. */
+  private async countReal({ time, final }: Head): Promise<void> {
+    const { gate, network, log } = this.app;
+    try {
+      await gate.count(time);
+      await gate.free(network, final);
+    } catch (err) {
+      log.error({ err: messageOf(err) }, 'the founders’ day could not be counted');
+    }
+  }
   private hearing: Promise<void> | null = null;
   /**
    * The owner of a shared card says no over there, and the till would say that somebody is paying until the time is over. Beside the rounds and never in their

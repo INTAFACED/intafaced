@@ -12,6 +12,7 @@ export const REAL_MONEY_REFUSALS = {
   other_build: 'the release is for another commit',
   other_network: 'the release is for another network',
   release_ended: 'the release has ended',
+  clock_unsure: "the network's time is not known, or the clock of this machine is far from it",
   not_allowed: 'the release does not allow this kind of move',
   account_not_allowed: 'the release does not name this account',
   amount_unknown: 'the size in US dollars is not known, so no limit can hold',
