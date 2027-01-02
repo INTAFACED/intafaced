@@ -1,3 +1,4 @@
-print('KIT', Object.keys(kit).join(' '));
-globalThis.acct = await op.evaluate(() => { const s = JSON.stringify({ ...localStorage }); return null; }); const seen = []; op.on('request', (r) => { const m = decodeURIComponent(r.url() + (r.postData() ?? '')).match(/"account":"(0x[0-9a-fA-F]{40})"/); if (m) globalThis.acct = m[1]; });
-await op.goto(U + '/uc/account?kept=protect'); await till(op, /Daily limit/, 20000); await op.waitForTimeout(2500); print('acct', String(acct).slice(0,8));
+globalThis.flat = async (p, n = -1500) => (await p.locator('body').innerText()).replace(/\n+/g, ' / ').replace(/0x\w{6,}/g, '0x…').slice(n);
+const kept = await O.keep(); globalThis.L = await kit.openTester({ size: 'laptop', credentials: kept.credentials, shotName: (x) => 'lap-' + x + '.webp' }); L.who = O.who; print('in', await kit.comeIn(L, O.who));
+const p = L.page; await p.goto(U + '/uc/account?kept=protect'); print('there', await till(p, /Daily limit/, 25000)); print('LAPTOP', await flat(p, -900));
+const h = page; await h.goto(U + '/uc/account?kept=helped:' + acct).catch(() => 0); await h.waitForTimeout(3000); print('HEIR', h.url().replace(/0x\w+/g, '0x…'), await flat(h, -900));
