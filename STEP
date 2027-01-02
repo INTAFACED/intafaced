@@ -1,11 +1,11 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-// a second trade without a stop: take its line out of the review, and it must not say yes
-print(await t.short('ETH', 600, { stop: false }));
-await page.getByRole('button', { name: 'Walk away', exact: true }).filter({ visible: true }).first().click();
-const d = page.getByRole('dialog').filter({ visible: true }); await page.waitForTimeout(3500);
-print('review', await kit.squash(d));
-const boxes = d.getByRole('checkbox'); print('ticks', await boxes.count());
-if (await boxes.count()) { await boxes.first().uncheck(); await page.waitForTimeout(2500); print('unticked', await kit.squash(d)); print(await t.snap('walk-unticked')); }
-await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-await page.keyboard.press('Control+k'); await page.keyboard.type('can i walk away'); await page.waitForTimeout(3500);
-print(await t.snap('search-walk')); print('search', (await kit.squash(page.getByRole('dialog').filter({ visible: true }))).slice(0, 900));
+page.setDefaultTimeout(8000);
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+print(await t.long('SOL', 300, { limit: 50, stop: false }));
+await page.goto('https://app.local-test.invalid/home'); await kit.settlePage(page);
+const wa = page.getByRole('button', { name: 'Walk away', exact: true }).filter({ visible: true }).first();
+await wa.click(); await page.waitForTimeout(3000);
+print(await t.snap('home-walk'));
+const d = page.getByRole('dialog').filter({ visible: true }); const root = (await d.count()) ? d.last() : page.locator('body');
+print('home review', (await kit.squash(root)).slice(0, 700));
+const boxes = page.getByRole('checkbox').filter({ visible: true }); print('ticks', await boxes.count());
+if (await boxes.count() > 1) { await boxes.first().click(); await page.waitForTimeout(2500); print('without the stop', (await kit.squash(root)).slice(0, 700)); print(await t.snap('home-unticked')); }
