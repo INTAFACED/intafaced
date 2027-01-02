@@ -1,3 +1,2 @@
-await page.getByRole('button',{name:/Confirm change margin/}).click(); await page.waitForTimeout(3000); await t.snap('madded');
-const book = await page.locator('body').innerText();
-return book.split('Positions').slice(1).join('').slice(0,600) + '\n---\n' + book.slice(-600) + '\nVENUE ' + JSON.stringify(await kit.venueMoney(t.user ?? undefined).catch(e=>e.message), (k,v)=>typeof v==='bigint'?String(v):v).slice(0,600);
+t = await home('phone'); await page.waitForTimeout(2000); await t.snap('phome');
+return (await page.locator('body').innerText()).slice(0,1500) + '\nPRESS ' + String(await kit.pressable(page)).slice(0,1500);
