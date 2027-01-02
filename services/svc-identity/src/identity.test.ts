@@ -391,6 +391,7 @@ if (!available) {
         'support:lookup',
         'market:ops',
         'campaigns:ops',
+        'ledger:ops',
         'agents:execute',
       ]) {
         await expect(
