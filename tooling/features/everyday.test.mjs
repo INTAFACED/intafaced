@@ -132,8 +132,9 @@ test('whether a friend was paid leads to what waits, asks and sends again, and g
     /live\/pay\/index\.ts#deliver \(line \d+\)/,
     /live\/pay\/index\.ts#resend \(line \d+\)/,
     /live\/pay\/index\.ts#itemOfWaiting \(line \d+\)/,
-    /proof: .*live\/pay\/pay\.test\.ts\n/,
+    /proof: .*(live\/pay\/pay|svc-personal-pay\/test\/[\w-]+)\.test\.ts\n/,
   );
+  assert.match(first(LOST[0]), /proof: .*live\/pay\/pay\.test\.ts\n/);
   leads(['pay a friend', 'payment status'], 'Pay a person');
   leads(
     ['how do I get back in after I forgot my password', 'I pressed the recovery link, did it work', 'I am locked out of my account'],
