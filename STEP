@@ -1,4 +1,5 @@
 t = await home('phone');
 const pg = t.page;
 await pg.waitForTimeout(3000);
-return await pg.evaluate(() => JSON.stringify([...document.querySelectorAll('button')].filter(b=>/half/i.test(b.textContent+' '+b.getAttribute('aria-label'))).map(b=>({t:b.textContent.trim(), a:b.getAttribute('aria-label'), vis:b.checkVisibility({visibilityProperty:true}), hid: !!b.closest('[aria-hidden=true],[inert],[data-shut]'), r: b.getBoundingClientRect().toJSON()}))));
+await t.snap('p-home-pos');
+return await pg.evaluate(() => { const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Half'); let e=b, chain=[]; while(e){ for (const a of ['aria-hidden','inert','data-shut','hidden']) if (e.hasAttribute(a)) chain.push(a+'@'+(e.className?.toString?.()||e.tagName).slice(0,40)); e=e.parentElement; } return JSON.stringify({chain, w:innerWidth, shut:document.querySelectorAll('[data-shut]').length, url:location.pathname+location.search}); });
