@@ -1,14 +1,6 @@
-const grab = async (pg) => { const a = (await pg.locator('body').innerText()).replace(/\s+/g,' '); const i = a.search(/Orders (that|placed)/); return i<0 ? 'NO ORDERS SENTENCE ' + a.slice(0,300) : a.slice(i, i+200); };
-const out = [];
-t = await home('laptop'); let pg = t.page || page;
-await pg.unroute('**/api/**'); await pg.reload(); await t.draws(30); await new Promise(r=>setTimeout(r,8000));
-await t.ask('daily loss limit $50'); await new Promise(r=>setTimeout(r,3000)); await pg.keyboard.press('Enter'); await new Promise(r=>setTimeout(r,3000)); await t.draws(30);
-await t.snap('l-daylimit-readable'); out.push('laptop readable: ' + await grab(pg));
-await pg.keyboard.press('Escape'); await t.draws(10); await pg.keyboard.press('Escape');
-t = await open('phone'); pg = t.page || page;
-const h = await t.holdBack('protection-agent', { fail: 503 });
-await pg.reload(); await t.draws(30); await new Promise(r=>setTimeout(r,6000));
-await t.ask('daily loss limit $50'); await new Promise(r=>setTimeout(r,3000)); await pg.keyboard.press('Enter'); await new Promise(r=>setTimeout(r,3000)); await t.draws(30);
-await t.snap('p-daylimit-unread'); out.push('phone unread: ' + await grab(pg));
-try { out.push(await h.letGo()); } catch (e) { out.push(e.message.slice(0,200)); }
-return out.join('\n');
+t = await home('laptop'); const pg = t.page || page;
+await pg.unroute('**/api/**'); await pg.keyboard.press('Escape');
+await t.go('/trade/futures').catch(()=>{});
+await pg.getByRole('button', { name: 'Margin mode and leverage' }).first().click(); await t.draws(30);
+await t.snap('l-marginmode');
+return await pg.$$eval('button, [role=radio], [role=tab], input', els => els.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.innerText||e.value||'').trim().replace(/\s+/g,' ').slice(0,40)).filter(x=>/isol|cross|lever|set|confirm|×|margin|done/i.test(x)).join(' | '));
