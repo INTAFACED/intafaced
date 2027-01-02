@@ -37,6 +37,7 @@ export default {
     'apps/customer/src/next/ui/desk/chart/Typed.tsx',
     'apps/customer/src/next/ui/desk/boxes/chart-steps.ts',
     'packages/conditions/src/studies.ts#STUDIES',
+    'packages/conditions/src/running.ts',
     'apps/customer/src/next/ui/desk/chart/own-studies.ts',
     'apps/customer/src/next/ui/desk/chart/drawings.ts',
     'apps/customer/src/next/ui/desk/chart/use-drawn.ts',
@@ -49,6 +50,7 @@ export default {
     'apps/customer/src/next/ui/phone/study-thumb.ts',
   ],
   proof: [
+    'packages/conditions/src/running.test.ts',
     'apps/customer/src/next/ui/desk/chart/typed.test.tsx',
     'apps/customer/src/next/ui/desk/chart/one-time.test.tsx',
     'apps/customer/src/next/ui/desk/boxes/chart-steps.test.ts',
