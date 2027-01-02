@@ -1,0 +1,9 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+print(await t.long('BTC', 3000, { stop: false, leverage: 5 }));
+print(await t.long('ETH', 1000, { limit: 2800, stop: false }));
+print(await t.long('SOL', 800, { limit: 130, stop: false }));
+await t.snap('desk-positions');
+await page.getByRole('button', { name: 'Walk away', exact: true }).first().click();
+await page.waitForTimeout(6000);
+await t.snap('desk-review');
+print(await page.getByRole('dialog').last().innerText());
