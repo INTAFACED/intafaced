@@ -1,7 +1,1 @@
-const o = await kit.another('laptop','older',{ older: true })
-globalThis.o = o
-await o.t.go('/money')
-await o.page.waitForTimeout(6000)
-await o.t.snap('o-money0')
-const x = await o.page.locator('body').innerText()
-return x.slice(0,2600)
+const o = await kit.another('laptop','older2',{ older: true }); globalThis.o=o; return Object.keys(o).join(',') + ' | ' + (o.page? Object.keys(o.page).slice(0,5).join(','):'')
