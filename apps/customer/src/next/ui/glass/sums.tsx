@@ -1,7 +1,7 @@
 /** What a sentence would do, in a few figures: the strip on the Mac and the panel on the phone say the same. */
 import { someRead } from '../../base/known.ts';
 import { Affords } from '../columns/afford.tsx';
-import { isUnread } from '../columns/can.ts';
+import { isUnread } from '../columns/can-pay.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { add, cmp, neg, round, sign, sub } from '../../base/dec.ts';
@@ -13,8 +13,11 @@ import { useAge } from '../../base/prices.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
-import { costs, gets, makes } from '../columns/cents.ts';
-import { cash, many, marketsBy, plain, priced, tone, useDraftMarket, useMarket, usePlug } from '../columns/kit.tsx';
+import { gets, makes } from '../columns/cents.ts';
+import { costs } from '../columns/cents-of.ts';
+import { marketsBy, plain, useMarket, usePlug } from '../columns/kit.tsx';
+import { useDraftMarket } from '../columns/pieces.tsx';
+import { cash, many, priced, tone } from '../columns/figure.ts';
 import { arrives } from '../columns/sure.tsx';
 import { feeAhead } from '../columns/outcome.ts';
 import { baseOf, known, type Page } from '../columns/trail.ts';
@@ -22,7 +25,8 @@ import { forced } from '../../base/if-moved.ts';
 import { useCounted } from '../columns/state.tsx';
 import { projectAll, readNow, type If } from '../sheet/rows.ts';
 import { useOnLayout } from '../columns/kept.ts';
-import { WouldIs, wouldOf } from './would.ts';
+import { wouldOf } from './would.ts';
+import { WouldIs } from './would-is.ts';
 
 /** The words can stay the same while the price changes. Show the figures of this answer on Home until the answer leaves. */
 function useProjection(plug: Plug, page: Page, inputs: readonly unknown[], preview?: Preview): void {
@@ -262,7 +266,8 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     // A coin without a price now isn't in the sum. Before any of it is read there is no sum, and never a nought.
     bare = owns?.filter((h) => h.value === null) ?? [],
     counted = useCounted(),
-    x = counted === 'all' ? projectAll(plug, readNow(plug), move) : null,
+    now = readNow(plug),
+    x = counted === 'all' ? projectAll(plug, now, move) : null,
     unread = x?.change == null || !owns || (bare.length > 0 && bare.length === owns.length),
     wait = counted === 'unread' || x?.change === null ? 'Can’t be read now' : 'Reading…',
     // What ends or fills on the way is said with the sum it belongs to, and not alone.
@@ -295,7 +300,7 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
   const stopEndName = stopSides.length === 1 ? 'Ends at its stop loss' : 'End at their stop losses';
   return (
     <dl className="a-sum">
-      <Pair name="Everything, before fees" t={tone(all)}>
+      <Pair name={now.apart ? 'The open wallet, before fees' : 'Everything, before fees'} t={tone(all)}>
         {sum(all)}
       </Pair>
       <Pair name="Your trades" t={tone(trades)}>

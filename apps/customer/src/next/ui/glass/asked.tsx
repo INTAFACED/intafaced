@@ -3,6 +3,8 @@
  * liquidation". The engine answers with figures that stand on other screens too; here they are drawn, one under the other, and never guessed.
  */
 import { ownedOf } from '../../base/owned-of.ts';
+import { missingOf } from '../../base/elsewhere.ts';
+import { useCoinThere } from '../columns/beside.tsx';
 import { useScheduledOrders } from '../../base/use-scheduled-orders.ts';
 import { someRead } from '../../base/known.ts';
 import { NY_CLOSE, dayIn, spanWords } from '../../base/day.ts';
@@ -46,9 +48,10 @@ import { asksSpend, spendLive } from '../../base/can-spend.ts';
 import { asksWord, manual } from '../../base/manual.ts';
 import { asksSafe as namesSecurity } from '../../base/open-pages.ts';
 import '../../base/manual-mark.css';
-import { unreadHere } from '../columns/can.ts';
+import { unreadHere } from '../columns/can-pay.ts';
 import { SOME } from '../columns/state.tsx';
-import { Face, Moved, Price, cash, many, marketsBy, pct, plain, priced, seenOf, tone, usePlug, useSomeRead } from '../columns/kit.tsx';
+import { Face, Moved, Price, marketsBy, plain, seenOf, usePlug, useSomeRead } from '../columns/kit.tsx';
+import { cash, many, pct, priced, tone } from '../columns/figure.ts';
 import { Picture } from '../safe/picture.tsx';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { gets } from '../columns/cents.ts';
@@ -584,16 +587,29 @@ const inkOf = (l: Told['lines'][number] & { good?: boolean }): string =>
 function Yours({ of }: { of: string }): JSX.Element | null {
   const plug = usePlug(),
     { all, amount, worth } = ownedOf(useSomeRead(plug.holdings), of);
-  useLive<unknown>(plug.money?.gaps ?? NEVER);
-  if (!all.length) return null;
+  const there = useCoinThere(of);
+  useLive<unknown>(missingOf(plug) ?? NEVER);
   return (
-    <p>
-      <span>
-        {unreadHere(plug, of).length ? `${SOME}:` : 'You own'} {many(amount, 5)}
-      </span>
-      <i />
-      <strong>{cash(worth)}</strong>
-    </p>
+    <>
+      {all.length ? (
+        <p>
+          <span>
+            {unreadHere(plug, of, missingOf(plug)).length ? `${SOME}:` : 'You own'} {many(amount, 5)}
+          </span>
+          <i />
+          <strong>{cash(worth)}</strong>
+        </p>
+      ) : null}
+      {there.map((x) => (
+        <p key={x.id}>
+          <span>
+            {x.name}: {many(x.amount, 5)}
+          </span>
+          <i />
+          <strong>{cash(x.cents)}</strong>
+        </p>
+      ))}
+    </>
   );
 }
 export function ToldSum({ x }: { x: Asked }): JSX.Element {

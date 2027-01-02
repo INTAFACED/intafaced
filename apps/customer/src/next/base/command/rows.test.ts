@@ -1362,6 +1362,12 @@ describe('what somebody earned, in other words than "make"', () => {
       expect(says(line, [loading]), line).toBe('Reading your account…');
       expect(says(line, [loading, failed]), line).toBe('Reading your account…');
     }
+    // Catches: "Reading your account…" for as long as the service behind the wallet's list reads the network, which can be hours.
+    const behind = 'Your wallet transfers on Base Sepolia since 04:23 are still loading';
+    for (const line of ['How much did I make in the last 7 days', 'How much did I pay in fees today?']) {
+      expect(says(line, [behind]), line).toBe(`I can’t tell from the current account data. ${behind}.`);
+      expect(says(line, [behind, failed]), line).toBe(`Your past trades can’t be read right now. ${failed}.`);
+    }
     // A fee nobody knows is named too: "I can't tell" alone left the person guessing (#23192).
     const unpaid = asked('How much did I make this week?', () => ({
       sums: { ...sums('120.5'), missingFees: 1 },
@@ -2778,6 +2784,20 @@ it.each([
 ])('“%s” puts the freeze first', (line) => {
   expect(foundFor(line)[0]).toBe('do:freeze');
 });
+// Catches: a freeze confirmed on the desk without a word about the trade whose stop loss may end with it: only the account's own page names each of them.
+it.each([
+  ['freeze my account', 'do:freeze', 'freeze'],
+  ['take a break', 'do:break', 'break'],
+  ['unauthorized account access', 'do:broken', 'compromised'],
+])('“%s” from a screen without the account’s form opens its page at that step', (line, id, part) => {
+  const visit = vi.fn(),
+    box = new Command(takesAway(TWO), { here: () => null, open: () => undefined, visit });
+  box.open();
+  box.type(line);
+  expect(box.read().rows[0]?.id).toBe(id);
+  box.key({ key: 'Enter' });
+  expect(visit).toHaveBeenCalledWith({ room: 'account', part });
+});
 // Catches: "when did I buy ETH" refused as not understood, or read as an order, while "buy ETH" stops being one (#19850).
 it('leaves a purchase that is asked for to its answer, and never makes an order of it', () => {
   const lines = { on: true, now: live(null) } as never,
@@ -2959,7 +2979,7 @@ it('requires a complete route and keeps a refused payment on that route', () => 
     expect(choose(words), words).toMatchObject({ id: 'money', off: null });
     expect(preview).toHaveBeenLastCalledWith({ do: 'move', asset: 'USDC', amount: '100', from: 'trading', to: 'wallet' });
   }
-  // One dollar or a thousand, also where more words stand around it. A coin's own number stays what it says (#20693).
+  // One dollar or a thousand, also where more words stand around it (#20693). Of a coin it is asked where they have a thousand times that much too.
   preview.mockClear();
   for (const words of [
     'withdraw 1.000 to',
@@ -2970,7 +2990,8 @@ it('requires a complete route and keeps a refused payment on that route', () => 
   ])
     expect(choose(words), words).toMatchObject({ title: 'Check the number', off: 'Type 1 or 1000.' });
   expect(preview).not.toHaveBeenCalled();
-  choose('withdraw 1.000 eth');
+  expect(choose('withdraw 1.000 eth')).toMatchObject({ off: 'Type 1 or 1000.' });
+  choose('withdraw 1.00 eth');
   expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({ asset: 'ETH', amount: '1' }));
   expect(choose('move 50usdc to trading.')).toMatchObject({ id: 'money', off: null });
   expect(preview).toHaveBeenLastCalledWith({ do: 'move', asset: 'USDC', amount: '50', from: 'wallet', to: 'trading' });

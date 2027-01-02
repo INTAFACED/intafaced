@@ -4,8 +4,10 @@ import { everywhere } from './locale.ts';
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
 import { canGo } from '../../base/can-go.ts';
 import { cmp } from '../../base/dec.ts';
+import { missingOf } from '../../base/elsewhere.ts';
 import { useFrozen } from '../../base/frozen.ts';
 import { AlonePages } from './alone-pages.tsx';
+import { linesElsewhere, useElsewhere } from './beside.tsx';
 import type { Change, Dec, Live, Range } from '../../plug.ts';
 import type { Also } from '../../plug/also.ts';
 import { usePart } from '../../base/use-live.ts';
@@ -15,43 +17,22 @@ import { handleIn, putAs } from '../pay/elsewhere.ts';
 import { usePay, useTellsRoom } from '../pay/here.ts';
 import { FROZEN } from '../pay/words.ts';
 import { Moves } from './below.tsx';
-import { PASTE, ends, feeCoinWords, isFeeCoin, looksUpNames, staysHome } from './can.ts';
-import { MadeOf } from './home.tsx';
+import { PASTE, ends, feeCoinWords, isFeeCoin, looksUpNames, staysHome } from './can-pay.ts';
+import { MadeOf } from './home-rows.tsx';
 import { PLACE } from './mine.tsx';
 import { sentTo } from './called.tsx';
-import { Why, useMove } from './state.tsx';
+import { Why } from './state.tsx';
+import { useMove } from './state-move.tsx';
 import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
 import { useMadeInADay } from '../glass/reach.ts';
 import { heldAt, heldShort, notSaid, useByName, useLeaves } from './leaves.ts';
 import { BecauseOf } from './because.tsx';
-import { At, Back, Stretch, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
-import {
-  Face,
-  Fact,
-  Field,
-  Go,
-  Head,
-  HouseIs,
-  Left,
-  Part,
-  Rest,
-  Row,
-  Sign,
-  Tabs,
-  Words,
-  cash,
-  hour,
-  many,
-  pct,
-  tone,
-  useCol,
-  useKnown,
-  useOpen,
-  usePlug,
-  when,
-  useSomeRead,
-} from './kit.tsx';
+import { Stretch } from './stretch.tsx';
+import { At, Back, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
+import { Face, HouseIs, Left, Sign, hour, useKnown, useOpen, usePlug, when, useSomeRead } from './kit.tsx';
+import { Fact, Field, Go, Head, Part, Rest, Row, Tabs, Words, useCol } from './pieces.tsx';
+import { cash, many, pct, tone } from './figure.ts';
 import { gets } from './cents.ts';
 import { dueWords, moveAmounts, outcomeOf, sumIn } from './outcome.ts';
 import { moveSays, proofSays, stepSays, useBroughtIn } from '../pay/brought.ts';
@@ -115,7 +96,8 @@ export function Everything(): JSX.Element {
     c = useKnown(plug.change(range, 'everything')),
     places = useKnown(plug.money?.places),
     papers = useKnown(plug.money?.statements),
-    gaps = useKnown(plug.money?.gaps),
+    gaps = useKnown(missingOf(plug)),
+    elsewhere = useElsewhere(plug),
     hasIdeas = known(usePart(plug.also ?? NO_IDEAS, (all: Also) => all.ideas.length > 0)) === true;
   const tall = Math.min(13, Math.max(8, Math.floor(col.rows * 0.24))),
     tabs = (
@@ -176,6 +158,15 @@ export function Everything(): JSX.Element {
           name={PLACE[p.where]}
           more={p.aside ? 'not counted' : p.where === 'wallet' ? '' : heldShort(p)}
           b={p.read === 'unknown' ? 'Not read' : p.aside ? cash(p.value) : <At of={(t) => money(t.place(p.where))}>{cash(p.value)}</At>}
+        />
+      ))}
+      {elsewhere.flatMap(linesElsewhere).map((x) => (
+        <Row
+          key={x.id}
+          id={`other:${x.id}`}
+          face={<Sign of="wallet" />}
+          name={x.name}
+          b={x.amount === null ? 'Not read' : cash(x.amount)}
         />
       ))}
       {gaps

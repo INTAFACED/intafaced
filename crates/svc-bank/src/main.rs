@@ -26,6 +26,7 @@ use svc_bank::partner::day::MoneyHttp;
 use svc_bank::partner::journal::{Postgres, SinceBlock};
 use svc_bank::partner::router::Wiring;
 use svc_bank::partner::{TestPartner, cash_leg, pay_in};
+use svc_bank::partner_account::wire::own_key;
 use svc_bank::ramps;
 use svc_bank::ready;
 use svc_bank::recovery::{self, AdvisoryLock, RecoveryCounts};
@@ -141,17 +142,7 @@ fn jobs<'a>(door: &'a BankDoor, env: &'a BankEnv) -> Vec<(&'static str, Job<'a>)
 
 /// Who we are to one other service.
 fn signs_for(env: &BankEnv, audience: &str) -> Result<CallSigner, String> {
-    let s2s = s2s_from_env(
-        env.str("S2S_AUTH_MODE").unwrap_or("off"),
-        env.str("S2S_KEYRING"),
-        env.str("S2S_SIGNING_KID"),
-        env.str("S2S_SIGNING_KEY"),
-        "svc-bank",
-    )?;
-    let keyed = match (s2s.signer, s2s.mode) {
-        (Some(signer), Some(mode)) => Some((signer, mode)),
-        _ => None,
-    };
+    let keyed = own_key(&env.raw)?;
     let secret = env.str("INTERNAL_SERVICE_SECRET").unwrap_or_default();
     Ok(CallSigner::new("svc-bank", audience, secret, keyed))
 }
@@ -225,17 +216,7 @@ fn partner_wiring(env: &BankEnv) -> Result<Wiring, String> {
 }
 
 fn spaces_wiring(env: &BankEnv) -> Result<spaces::Wiring, String> {
-    let s2s = s2s_from_env(
-        env.str("S2S_AUTH_MODE").unwrap_or("off"),
-        env.str("S2S_KEYRING"),
-        env.str("S2S_SIGNING_KID"),
-        env.str("S2S_SIGNING_KEY"),
-        "svc-bank",
-    )?;
-    let keyed = match (s2s.signer, s2s.mode) {
-        (Some(signer), Some(mode)) => Some((signer, mode)),
-        _ => None,
-    };
+    let keyed = own_key(&env.raw)?;
     let secret = env
         .str("INTERNAL_SERVICE_SECRET")
         .unwrap_or_default()
@@ -280,17 +261,7 @@ fn spaces_wiring(env: &BankEnv) -> Result<spaces::Wiring, String> {
 }
 
 fn transfers_wiring(env: &BankEnv, bus: &Arc<JetStream>) -> Result<transfers::Wiring, String> {
-    let s2s = s2s_from_env(
-        env.str("S2S_AUTH_MODE").unwrap_or("off"),
-        env.str("S2S_KEYRING"),
-        env.str("S2S_SIGNING_KID"),
-        env.str("S2S_SIGNING_KEY"),
-        "svc-bank",
-    )?;
-    let keyed = match (s2s.signer, s2s.mode) {
-        (Some(signer), Some(mode)) => Some((signer, mode)),
-        _ => None,
-    };
+    let keyed = own_key(&env.raw)?;
     let secret = env
         .str("INTERNAL_SERVICE_SECRET")
         .unwrap_or_default()
@@ -327,6 +298,7 @@ fn transfers_wiring(env: &BankEnv, bus: &Arc<JetStream>) -> Result<transfers::Wi
                 "svc-bank",
                 url,
                 &secret,
+                keyed.clone(),
                 Arc::new(UreqFetch::new()),
                 system_seconds,
             )),
@@ -438,25 +410,14 @@ fn money_signer(env: &BankEnv, audience: &str) -> Result<CallSigner, String> {
         Some(word) if word.len() < 32 => {
             Err("BANK_MONEY_SIGNING needs 32 characters or more".into())
         }
-        Some(word) => Ok(CallSigner::new("svc-bank", audience, word, None)),
+        Some(word) => Ok(CallSigner::new(
+            "svc-bank",
+            audience,
+            word,
+            own_key(&env.raw)?,
+        )),
         None => signs_for(env, audience),
     }
-}
-
-fn call_signer(env: &BankEnv, audience: &str) -> Result<CallSigner, String> {
-    let s2s = s2s_from_env(
-        env.str("S2S_AUTH_MODE").unwrap_or("off"),
-        env.str("S2S_KEYRING"),
-        env.str("S2S_SIGNING_KID"),
-        env.str("S2S_SIGNING_KEY"),
-        "svc-bank",
-    )?;
-    let keyed = match (s2s.signer, s2s.mode) {
-        (Some(signer), Some(mode)) => Some((signer, mode)),
-        _ => None,
-    };
-    let secret = env.str("INTERNAL_SERVICE_SECRET").unwrap_or_default();
-    Ok(CallSigner::new("svc-bank", audience, secret, keyed))
 }
 
 fn cards_wiring(env: &BankEnv) -> Result<cards::Wiring, String> {
@@ -475,7 +436,7 @@ fn cards_wiring(env: &BankEnv) -> Result<cards::Wiring, String> {
         rank: match env.str("IDENTITY_URL") {
             Some(url) => Box::new(cards::reads::IdentityRankTier::new(
                 url,
-                call_signer(env, "svc-identity")?,
+                signs_for(env, "svc-identity")?,
                 Box::new(UreqFetch::new()),
             )),
             None => Box::new(cards::NoRankTier),
@@ -498,17 +459,7 @@ fn ramps_book_wiring(env: &BankEnv) -> Result<ramps::book::Wiring, String> {
     let Some(url) = env.str("IDENTITY_URL") else {
         return Ok(ramps::book::Wiring::none());
     };
-    let s2s = s2s_from_env(
-        env.str("S2S_AUTH_MODE").unwrap_or("off"),
-        env.str("S2S_KEYRING"),
-        env.str("S2S_SIGNING_KID"),
-        env.str("S2S_SIGNING_KEY"),
-        "svc-bank",
-    )?;
-    let keyed = match (s2s.signer, s2s.mode) {
-        (Some(signer), Some(mode)) => Some((signer, mode)),
-        _ => None,
-    };
+    let keyed = own_key(&env.raw)?;
     let secret = env.str("INTERNAL_SERVICE_SECRET").unwrap_or_default();
     let identity = || {
         ramps::book::ports::IdentityHttp::new(
@@ -596,7 +547,7 @@ fn pay_and_own_moves_wiring(
         realised: Some(Box::new(
             automations::pay_yourself::realised::TradeRealised::new(
                 env.str("TRADE_URL").unwrap_or_default(),
-                call_signer(env, "svc-trade")?,
+                signs_for(env, "svc-trade")?,
                 Box::new(UreqFetch::new()),
             )
             .with_weekly(timers::weekly_enabled(env)),

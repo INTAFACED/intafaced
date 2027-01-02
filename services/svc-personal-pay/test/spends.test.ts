@@ -35,7 +35,7 @@ beforeAll(async () => {
   w.env.PERSONAL_PAY_MONEY_URL = line.url;
   await w.start();
   await until('our contract to be there', () => w.app.spends, { good: (is) => is });
-  bank = spendDoor({ url: w.url, service: 'svc-bank', secret: money.secret });
+  bank = spendDoor({ s2s: undefined, url: w.url, service: 'svc-bank', secret: money.secret });
 });
 afterAll(async () => {
   await w?.stop();
@@ -93,8 +93,8 @@ it('a shop is paid: held first, then the partner’s word, then each has what is
   await Promise.all([1, 2, 3].map(() => w.ok(ada, call.SPEND_SIGN, one.press)));
   const now = await is(one.id, 'held');
   const payment = hexOf(now.payment ?? '');
-  // The partner is asked only in the first twenty of its thirty minutes.
-  expect(Date.parse(now.spend.until ?? '') - Date.parse(now.askBefore ?? '')).toBe(600_000);
+  // The partner may begin for twenty minutes, and its word counts for a day.
+  expect(Date.parse(now.spend.until ?? '') - Date.parse(now.askBefore ?? '')).toBe((86_400 - 1_200) * 1_000);
   expect([await w.balance(ada), await at(w.app.network.pay)]).toEqual([usd(47.53), usd(2.47)]);
   // Not the partner, and not for this payment.
   await expect(bank.said({ id: one.id, said: 'made', signature: await word(payment, 'made', ada.wallet) })).rejects.toThrow(
@@ -189,7 +189,7 @@ it('only our contract’s own word makes a refund arrive, and one that was hande
 
   // What the network showed too late the first time is looked for again.
   await w.app.sql`DELETE FROM spend_refunds WHERE units = ${usd(1).toString()} AND signature IS NULL AND outcome = 'arrived'`;
-  const there = spendDoor({ url: behind.url, service: 'svc-bank', secret: money.secret });
+  const there = spendDoor({ s2s: undefined, url: behind.url, service: 'svc-bank', secret: money.secret });
   await expect(there.refund({ id: one.id, refund: randomUUID(), amount: '5' })).rejects.toThrow('not_refundable');
   await behind.running.close();
   await until('it to be found', now, { good: (s) => s.refunded === '3' });
@@ -247,8 +247,12 @@ it('the same offer again is the same one, and another one under its id is refuse
   await expect(bank.offer(offer(cid, { amount: '1000.01' }))).rejects.toThrow('amount_wrong');
   await expect(bank.offer(offer(cid, { amount: '0.04' }))).rejects.toThrow('amount_wrong');
   // Nobody but the services that are named, and nobody signed in.
-  await expect(spendDoor({ url: w.url, service: 'svc-trade', secret: money.secret }).offer(offer(cid))).rejects.toThrow('service_only');
-  await expect(spendDoor({ url: w.url, service: 'svc-bank', secret: 'x'.repeat(64) }).offer(offer(cid))).rejects.toThrow('service_only');
+  await expect(spendDoor({ s2s: undefined, url: w.url, service: 'svc-trade', secret: money.secret }).offer(offer(cid))).rejects.toThrow(
+    'service_only',
+  );
+  await expect(spendDoor({ s2s: undefined, url: w.url, service: 'svc-bank', secret: 'x'.repeat(64) }).offer(offer(cid))).rejects.toThrow(
+    'service_only',
+  );
   expect(await w.no(cid, call.SPEND_OFFER, { body: offer(cid) })).toBe('401 personal_pay.service_only');
 });
 
@@ -355,6 +359,30 @@ it('svc-money hears what came back: the receipt says so, and the day has room fo
     ['9', '4'],
     ['9', '9'],
   ]);
+});
+
+// Catches: a day that stays used up for everybody, because payments that svc-money can't answer for are told first, round after round.
+it('what came back is told however many others nobody can answer for', async () => {
+  const [kit, lou] = [await w.person('kit', { dollars: 30 }), await w.person('lou', { dollars: 30 })];
+  const back = async (who: Human) => {
+    await w.ok(who, MONEY_DAY, { by: money.url, body: { day: '10' } });
+    const one = await held(who, { amount: '9' });
+    await bank.said({ id: one.id, said: 'not_made', signature: await word(one.payment, 'not_made') });
+    await is(one.id, 'returned');
+    await w.chain.finish();
+    return one.id;
+  };
+  const told = (who: Human) => until('the day to have room again', () => purse(who), { good: (p) => p.day.left === '10' });
+  const id = await back(kit);
+  await told(kit);
+  const row = (await w.app.sql<{ one: Record<string, unknown> }[]>`SELECT to_jsonb(s) AS one FROM spends s WHERE id = ${id}`)[0]?.one ?? {};
+  const names = Object.keys(row).filter((name) => !['id', 'is_signed', 'spend_id', 'back_told', 'created_at'].includes(name));
+  // svc-money never heard of these.
+  await w.app.sql.unsafe(`INSERT INTO spends (id, spend_id, created_at, ${names.join(', ')})
+    SELECT gen_random_uuid(), '0x' || encode(sha256(convert_to('other ' || n, 'UTF8')), 'hex'), created_at - interval '1 day', ${names.join(', ')}
+    FROM spends, generate_series(1, 150) n WHERE id = '${id}'`);
+  await back(lou);
+  await told(lou);
 });
 
 // Catches: a dollar promised to a shop and sent somewhere else, and one that is sent though svc-money's yes got lost and its owner was told no.

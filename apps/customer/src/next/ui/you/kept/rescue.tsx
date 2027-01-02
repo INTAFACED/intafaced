@@ -7,7 +7,8 @@ import { useEffect, useRef, useState, type CSSProperties, type JSX } from 'react
 import { cmp, round } from '../../../base/dec.ts';
 import type { Dec, Refused } from '../../../plug.ts';
 import type { Account, Asked, MainKey, Offer, ProtectedOrder, ProtectedOutcome, Request } from '../../../plug/protected.ts';
-import { useKnown, usePlug, cash } from '../../columns/kit.tsx';
+import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { dateWords, timeWords } from '../../columns/locale.ts';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
@@ -20,7 +21,7 @@ import { same, short } from './said.ts';
 import { requestFor, Which, type Picked } from './which.tsx';
 
 export type Old = 'lost' | 'taken';
-export const DAYS: Readonly<Record<Old, { title: string; head: string; wait: keyof Offer['waits'] }>> = {
+export const DAYS: Readonly<Record<Old, { title: string; head: string; wait: 'recovery' | 'overrule' }>> = {
   lost: { title: 'I lost my main key', head: 'Your friends recover the account', wait: 'recovery' },
   taken: { title: 'Somebody else has my main key', head: 'Your friends can lock them out', wait: 'overrule' },
 };
@@ -219,6 +220,14 @@ export function Road({
                   'The stolen key can’t withdraw everything at once',
                   `${sum(account.byMainKey.aDay)} a day at most. Larger withdrawals wait ${long(offer.waits.slow)}.`,
                 ],
+                ...(offer.waits.agreed === undefined
+                  ? []
+                  : [
+                      [
+                        'Your friends must agree to nothing',
+                        `Once one of them agrees to what the thief requested, it waits only ${long(offer.waits.agreed)}.`,
+                      ],
+                    ]),
                 ['It can’t stop your friends', `Once ${it.needed} of them have signed, the stolen key can’t block the recovery.`],
                 [
                   'It can’t replace your friends in time',

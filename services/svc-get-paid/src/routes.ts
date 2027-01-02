@@ -98,6 +98,7 @@ export function registerRoutes(
   serve(call.MEMBERS_BRING, ({ req, params, input }) => offers.bring(app, who(req.headers), { id: idOf(params), people: input.people }));
   serve(call.MEMBER_INVITE, ({ req, params }) => offers.inviteAgain(app, who(req.headers), idOf(params)));
   serve(call.BACKS_CREATE, ({ req, params, input }) => backs.createBack(app, who(req.headers), { payment: idOf(params), ...input }));
+  serve(call.BACKS_WAITING, async ({ req }) => ({ waiting: await backs.waitingBacks(app, who(req.headers)) }));
   serve(call.BACK_SIGN, ({ req, params, input }) => backs.signBack(app, who(req.headers), { id: idOf(params), ...input }));
   serve(call.BACK_CANCEL, ({ req, params }) => backs.cancelBack(app, who(req.headers), idOf(params)));
   serve(call.BACK_SEND, ({ req, params }) => backs.sendBack(app, who(req.headers), idOf(params)));

@@ -18,6 +18,7 @@ use crate::{
 };
 use service_kit::money::Amount;
 use service_kit::time::Instant;
+pub(super) use wallet::dollars;
 pub(super) use wallet::take as from_wallet;
 /// A transfer that goes within a day of being asked for. It counts with whatever else leaves Spending that day. The first payment follows
 /// this rule even on a repeating plan. Later occurrences have the bill allowance.

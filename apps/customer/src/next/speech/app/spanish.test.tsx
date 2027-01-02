@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cover, openVeil } from '../../base/veil.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
+import { elsewhereSays } from '../../base/elsewhere.ts';
 import { NAMES } from '../../live/markets/words.ts';
 import { REFUSED, SENTENCES } from '../sentences.ts';
 import { childrenSaid, propsSaid, saidBy } from './says.ts';
@@ -23,7 +24,7 @@ vi.mock('react/jsx-dev-runtime', async (real) => {
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const files = import.meta.glob<{ default: Readonly<Record<string, string>> }>(
-  ['./spanish/*.ts', '!./spanish/{index,all,said,ahead,typed}.ts'],
+  ['./spanish/*.ts', '!./spanish/{index,all,said,ahead,typed,order}.ts'],
   {
     eager: true,
   },
@@ -232,7 +233,7 @@ it('what is filled in never reaches into the sentence or the label beside it', (
 });
 it('what follows a colon may be several sentences, and the permission before the first trade is one of them', () => {
   const asked =
-    'Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: INTAFACED takes 0.025% of each order, 0.015% if it is post only and 0.1% when you sell a coin, on top of the exchange’s own fee. Buying a coin has none. We can’t take more unless you agree again.';
+    'Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: INTAFACED takes up to 0.025% of an order or 0.1% when you sell a coin you own. The exchange’s own fee comes on top. We can’t take more unless you agree again.';
   for (const text of [asked, `${asked} Your wallet asks you about each.`]) {
     const it = said(text);
     expect(it).toMatch(/^Dos cosas que permitir/);
@@ -277,6 +278,49 @@ it('says why the other trades and bills can’t be checked, whatever wasn’t re
   expect(Object.keys(why).map((raw) => said(notice(raw)))).toEqual(
     Object.values(why).map((es) => `Otras operaciones y facturas no se pueden comprobar ahora: ${es}.`),
   );
+});
+
+// Catches: what lies in their other wallets said in English in the middle of a Spanish page.
+it('says in Spanish what of the total lies in a wallet that isn’t open', () => {
+  const address = '0x1234567890abcdef1234567890abcdef12345678';
+  for (const ours of [true, false])
+    for (const [wallet, trading, more] of [
+      ['50', '100', {}],
+      ['50', '0', { onItsWay: '4' }],
+      ['0', '100', {}],
+      [null, null, {}],
+      [null, '100', {}],
+      ['50', null, {}],
+      [null, null, { copy: true as const }],
+    ] as const)
+      for (const one of elsewhereSays({ address, ours, wallet, trading, ...more }, (amount) => `$${amount}.00`).split('. '))
+        expect(said(one), one).not.toMatch(/\b(?:your|of it|counted|wallet|read)\b/i);
+  expect(said('“Came in” has the $50.00 that lay in your INTAFACED wallet when its first month began.')).toBe(
+    '«Entró» incluye los $50.00 que había en tu billetera INTAFACED cuando empezó su primer mes.',
+  );
+  for (const words of [
+    'Your wallet 0x1234…5678 on Base Sepolia couldn’t be read',
+    'The trading account of your INTAFACED wallet couldn’t be read',
+  ])
+    expect(said(words), words).toMatch(/^No se pudo leer/);
+});
+
+// Catches: the most that a network fee can be, said as "Sube a", which is a fee that rises to it.
+it('says the most an amount can be as that', () => {
+  expect(said('Up to 0.000069 ETH')).toBe('Hasta 0.000069 ETH');
+  // As the review writes it, in four pieces.
+  expect(childrenSaid(['Up to ', '0.000069', ' ', 'ETH'], said).join('')).toBe('Hasta 0.000069 ETH');
+});
+// Catches: the warning about friends in English on a Spanish page, because the sentences stand joined there.
+it('says what friends can do whole, however the sentences are joined', () => {
+  const two = 'Any two of them can take over the account unless you stop them within 3 days. With five friends, it takes three.';
+  for (const words of [
+    `${two} Add them under Friends.`,
+    `Key lost: 2 of 4 must sign. Key stolen: 3 of 4, so one can be unavailable. ${two}`,
+    `Key lost: 2 of 3 must sign. Key stolen: all 3. ${two}`,
+    'At least three, five recommended. Key lost: 3 of 5 must sign. Key stolen: 4 of 5, so one can be unavailable.',
+  ])
+    expect(said(words), words).not.toMatch(/\b(the|them|Key|With|friends|must|stolen)\b/);
 });
 it('a part of everything keeps the space before the next word', () => {
   expect(['Close half of everything', 'Close 30% of all positions', 'Closed 0.1 BTC at 48,000.'].map(said)).toEqual([
@@ -372,6 +416,20 @@ it('says what a limit holds back, until when and why, whatever day that is', () 
   );
   expect(said(`Your limit lets $300.00 go now, and $700.00 more from 4 Jan, 00:27.${why}`)).toBe(
     'Tu límite deja salir $300.00 ahora, y $700.00 más desde el 4 ene, 00:27. Un pago firmado cuenta hasta que vence su firma, y 24 horas más.',
+  );
+});
+it('offers the higher limit, and says from when it counts', () => {
+  expect(said('Your limit lets $1,000.00 go now. You can raise it to $5,000. That counts 24 hours after you ask.')).toBe(
+    'Tu límite deja salir $1,000.00 ahora. Puedes subirlo a $5,000. Vale 24 horas después de que lo pidas.',
+  );
+  expect(said('Your $5,000 a day counts from tomorrow 14:05.')).toBe('Tu límite de $5,000 al día vale desde mañana a las 14:05.');
+  expect(said('Raise to $5,000 a day')).toBe('Subir a $5,000 al día');
+  expect(
+    said(
+      'If you ask now, it counts from tomorrow at 14:05. We tell you at once on every device and address you switched on, and one press stops it.',
+    ),
+  ).toBe(
+    'Si lo pides ahora, vale desde mañana a las 14:05. Te avisamos al instante en cada dispositivo y dirección que activaste, y lo detienes con un toque.',
   );
 });
 it('leaves what it has said already, so that nothing is said twice', () => {
@@ -635,4 +693,28 @@ it('what stands there before the app does is said too', async () => {
   frame.remove();
   document.body.innerHTML = '';
   document.documentElement.lang = 'en';
+});
+
+// Catches: an English sentence in a Spanish list, where somebody looks for a payment that they just made.
+it.each([
+  [
+    'Your wallet transfers on Base Sepolia since 04:23 are still loading.',
+    'Todavía se están cargando las transferencias de tu billetera en Base Sepolia desde 04:23.',
+  ],
+  [
+    'Your wallet transfers on Base Sepolia since 04:23 are still loading',
+    'Todavía se están cargando las transferencias de tu billetera en Base Sepolia desde 04:23',
+  ],
+  [
+    'Your wallet transfers on Base Sepolia are still loading.',
+    'Todavía se están cargando las transferencias de tu billetera en Base Sepolia.',
+  ],
+  [
+    'Your wallet transfers on Base Sepolia are still loading',
+    'Todavía se están cargando las transferencias de tu billetera en Base Sepolia',
+  ],
+  ['Transfers can’t be read right now.', 'Ahora no se pueden leer las transferencias.'],
+  ['No transfers yet.', 'Todavía no hay transferencias.'],
+])('the list of transfers says in Spanish what it knows: %s', (en, es) => {
+  expect(said(en)).toBe(es);
 });

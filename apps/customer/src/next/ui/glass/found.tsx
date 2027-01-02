@@ -3,6 +3,8 @@
  * goes there; whatever moves money goes to its review first. This comes in a file of its own, a moment after the page stands.
  */
 import { ownedOf } from '../../base/owned-of.ts';
+import { missingOf } from '../../base/elsewhere.ts';
+import { useCoinThere } from '../columns/beside.tsx';
 import { borrowedNow } from '../../base/borrowed.ts';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode, type RefObject } from 'react';
 import { manual } from '../../base/manual.ts';
@@ -10,7 +12,7 @@ import { createPortal } from 'react-dom';
 import { UNSEEN } from '../../base/command/command.ts';
 import { Nearest } from '../../base/command/nearest.tsx';
 import { leadsThere } from '../../base/command/rows.ts';
-import { asOffered, heard } from '../../base/command/heard.ts';
+import { asOffered, heard, inTheirWords } from '../../base/command/heard.ts';
 import { withSuggested } from '../../base/command/suggested.ts';
 import { ANY_ACCOUNT, STOP_ENTRY } from '../../base/command/typed.ts';
 import type { Row, SoundAlike, State, VoiceHook } from '../../base/command/index.ts';
@@ -21,7 +23,8 @@ import { NOT_YET, someRead } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Draft, MarketId, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
-import { costs, makes } from '../columns/cents.ts';
+import { makes } from '../columns/cents.ts';
+import { costs } from '../columns/cents-of.ts';
 import {
   costOf,
   Face,
@@ -30,22 +33,16 @@ import {
   MovedIn,
   Price,
   Sign,
-  cash,
-  many,
-  pct,
   plain,
-  priced,
-  tone,
-  useAsset,
   useKnown,
-  useDraftMarket,
   useMarket,
   usePlug,
   waitingOrder,
   when,
-  whole,
   useSomeRead,
 } from '../columns/kit.tsx';
+import { useAsset, useDraftMarket } from '../columns/pieces.tsx';
+import { cash, many, pct, priced, tone, whole } from '../columns/figure.ts';
 import { sentTo } from '../columns/called.tsx';
 import {
   baseOf,
@@ -63,8 +60,9 @@ import {
 } from '../columns/trail.ts';
 import { idea } from '../first/entry.ts';
 import { question, usePriceCommand } from '../first/scenario.tsx';
-import { unreadHere } from '../columns/can.ts';
-import { SOME, useOfDays } from '../columns/state.tsx';
+import { unreadHere } from '../columns/can-pay.ts';
+import { SOME } from '../columns/state.tsx';
+import { useOfDays } from '../columns/state-move.tsx';
 import { TRADING_ASK, tellsTrading } from '../columns/asks-trading.tsx';
 import { Drawn, ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from './asked.tsx';
 import { useAskedMove } from './if-asked.ts';
@@ -240,7 +238,7 @@ function starts(plug: Plug): Entry[] {
       key: `say:${say}`,
       group: 'Say it',
       face: <Sign of="line" />,
-      title: say,
+      title: inTheirWords(say),
       say: asOffered(say),
       look: <Plain sign="find" title={`“${say}”`} words={words} />,
       more: [],
@@ -965,7 +963,7 @@ function Answers({
                       field.current?.focus();
                     }}
                   >
-                    {w}
+                    {inTheirWords(w)}
                   </button>
                 ))}
               </div>
@@ -1143,8 +1141,9 @@ function CoinLook({
     f = useKnown(plug.daily?.board)?.rows[id],
     ofDays = useOfDays(),
     p = someRead(useLive(plug.positions)).find((x) => a?.markets.includes(x.market)),
-    has = ownedOf(useSomeRead(plug.holdings), a?.symbol);
-  useLive<unknown>(plug.money?.gaps ?? NOT_YET);
+    has = ownedOf(useSomeRead(plug.holdings), a?.symbol),
+    there = useCoinThere(a?.symbol);
+  useLive<unknown>(missingOf(plug) ?? NOT_YET);
   if (!a) return null;
   const market = (buys ? a.own : p?.market) ?? a.main;
   return (
@@ -1169,11 +1168,18 @@ function CoinLook({
         </Pair>
         <Pair name="Median daily move">{ofDays(f?.usual ? `±${pct(f.usual, 1, false)}` : '–')}</Pair>
       </dl>
-      {has.all.length ? (
+      {has.all.length || there.length ? (
         <dl className="mine">
-          <Pair name={`${unreadHere(plug, a.symbol).length ? `${SOME}:` : 'You own'} ${many(has.amount, 5)}`}>
-            {has.worth === null ? 'Not known' : cash(has.worth)}
-          </Pair>
+          {has.all.length ? (
+            <Pair name={`${unreadHere(plug, a.symbol, missingOf(plug)).length ? `${SOME}:` : 'You own'} ${many(has.amount, 5)}`}>
+              {has.worth === null ? 'Not known' : cash(has.worth)}
+            </Pair>
+          ) : null}
+          {there.map((x) => (
+            <Pair key={x.id} name={`${x.name}: ${many(x.amount, 5)}`}>
+              {cash(x.cents)}
+            </Pair>
+          ))}
         </dl>
       ) : null}
       {p ? (

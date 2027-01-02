@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { add, compare, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/money-math';
 import { RealMoneyRefusedError } from './refused.js';
@@ -14,17 +14,19 @@ export interface TallyEntry {
   readonly account: string;
   readonly usd: Amount;
   readonly atMs: number;
+  /** The signature it goes out with. A second one under the same name is never let through: the first may have gone out. */
+  readonly signed?: string;
 }
 
 /**
  * What went out lately. A service with a database keeps it there; `TallyFile` is for a program without one. It must hold four things:
  * the sum and the new entry are one step, so that two at once can't both take the last room; an entry is on the disk before anything
- * is sent; the same key counts once; and only a definite no of the other side takes an entry back, never a lost answer.
+ * is sent; the same key counts once in 24 hours; and only a definite no of the other side takes an entry back, never a lost answer.
  */
 export interface Tally {
   /**
    * Counts the entry if the total of its purpose over 24 hours stays within `atMost`, or throws and counts nothing. False: an earlier
-   * try counted it already.
+   * try counted it already. One that was counted longer ago no longer fills the day, so it needs room again and counts from now.
    */
   take(entry: TallyEntry, atMost: Amount): Promise<boolean>;
   /** The same question, and nothing is counted. */
@@ -34,8 +36,18 @@ export interface Tally {
   counted(entry: Pick<TallyEntry, 'purpose' | 'key'>): Promise<boolean>;
 }
 
+export type CountedBefore = 'never' | 'counted' | 'longer_ago';
+
+/** What an entry under the same key says about this try. For every tally, wherever it is kept. */
+export function countedBefore(row: Pick<TallyEntry, 'account' | 'usd' | 'atMs' | 'signed'> | null, entry: TallyEntry): CountedBefore {
+  if (row === null) return 'never';
+  if (row.account !== entry.account || row.signed !== entry.signed || compare(row.usd, entry.usd) !== 0)
+    throw new RealMoneyRefusedError('key_reused');
+  return row.atMs > entry.atMs - TALLY_WINDOW_MS ? 'counted' : 'longer_ago';
+}
+
 const SCHEMA = `CREATE TABLE IF NOT EXISTS taken (
-  purpose TEXT NOT NULL, key TEXT NOT NULL, account TEXT NOT NULL, usd TEXT NOT NULL, at_ms INTEGER NOT NULL,
+  purpose TEXT NOT NULL, key TEXT NOT NULL, account TEXT NOT NULL, usd TEXT NOT NULL, at_ms INTEGER NOT NULL, signed TEXT,
   PRIMARY KEY (purpose, key)) STRICT;
 CREATE INDEX IF NOT EXISTS taken_at ON taken (purpose, at_ms);`;
 
@@ -44,8 +56,10 @@ export class TallyFile implements Tally {
 
   constructor(path: string) {
     try {
-      if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-      this.db = new DatabaseSync(path, { timeout: 5_000 });
+      // External: SQLite reads `file:…` as an address, and some of those keep nothing. Written out from the root it is always a file.
+      const at = path === ':memory:' ? path : resolve(path);
+      if (at !== ':memory:') mkdirSync(dirname(at), { recursive: true, mode: 0o700 });
+      this.db = new DatabaseSync(at, { timeout: 5_000 });
       this.db.exec('PRAGMA synchronous = FULL');
       this.db.exec(SCHEMA);
     } catch (error) {
@@ -55,18 +69,22 @@ export class TallyFile implements Tally {
 
   async take(entry: TallyEntry, atMost: Amount): Promise<boolean> {
     return this.inOneStep(() => {
-      if (this.known(entry)) return false;
+      const before = this.before(entry);
+      if (before === 'counted') return false;
       this.hasRoom(entry, atMost);
       this.db
-        .prepare('INSERT INTO taken (purpose, key, account, usd, at_ms) VALUES (?, ?, ?, ?, ?)')
-        .run(entry.purpose, entry.key, entry.account, formatAmount(entry.usd), entry.atMs);
-      return true;
+        .prepare(
+          `INSERT INTO taken (purpose, key, account, usd, at_ms, signed) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT (purpose, key) DO UPDATE SET at_ms = excluded.at_ms`,
+        )
+        .run(entry.purpose, entry.key, entry.account, formatAmount(entry.usd), entry.atMs, entry.signed ?? null);
+      return before === 'never';
     });
   }
 
   async fits(entry: TallyEntry, atMost: Amount): Promise<void> {
     this.inOneStep(() => {
-      if (!this.known(entry)) this.hasRoom(entry, atMost);
+      if (this.before(entry) !== 'counted') this.hasRoom(entry, atMost);
     });
   }
 
@@ -82,12 +100,21 @@ export class TallyFile implements Tally {
     this.db.close();
   }
 
-  private known(entry: TallyEntry): boolean {
-    const row = this.db.prepare('SELECT account, usd FROM taken WHERE purpose = ? AND key = ?').get(entry.purpose, entry.key);
-    if (row === undefined) return false;
-    if (row.account !== entry.account || compare(parseAmount(String(row.usd)), entry.usd) !== 0)
-      throw new RealMoneyRefusedError('key_reused');
-    return true;
+  private before(entry: TallyEntry): CountedBefore {
+    const row = this.db
+      .prepare('SELECT account, usd, at_ms, signed FROM taken WHERE purpose = ? AND key = ?')
+      .get(entry.purpose, entry.key);
+    return countedBefore(
+      row === undefined
+        ? null
+        : {
+            account: String(row.account),
+            usd: parseAmount(String(row.usd)),
+            atMs: Number(row.at_ms),
+            ...(row.signed === null ? {} : { signed: String(row.signed) }),
+          },
+      entry,
+    );
   }
 
   private hasRoom(entry: TallyEntry, atMost: Amount): void {

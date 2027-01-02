@@ -4,7 +4,6 @@ import {
   LINK_VAULT_ABI,
   linkId,
   PAY_ONCE_ABI,
-  PRACTICE_HOUSE,
   payOnceAddress,
   payOnceDeployment,
   payTogetherAddress,
@@ -123,8 +122,6 @@ export class Network {
   readonly together: Address;
   /** For one purchase, and shared. */
   readonly moreCards: Address;
-  /** Our contracts take dollars only by their own calls: a plain transfer to one belongs to nobody and can't be taken out again. Nobody has the key of the last one. */
-  readonly ours: readonly Address[];
   private readonly blocks = new Blocks({
     byNumber: (blockNumber) => this.client.getBlock({ blockNumber }),
     byHash: (blockHash) => this.client.getBlock({ blockHash }),
@@ -139,7 +136,6 @@ export class Network {
     this.card = walletCardAddress(this.pay);
     this.together = lowerHex(payTogetherAddress(this.pay));
     this.moreCards = moreCardsAddress(this.pay);
-    this.ours = [this.vault, this.pay, this.card, this.together, this.moreCards, PRACTICE_HOUSE];
   }
 
   /** Refuses a node of another network, and a token that wouldn't understand what we let people sign. */

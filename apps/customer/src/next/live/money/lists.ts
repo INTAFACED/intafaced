@@ -12,11 +12,27 @@ import type { Time } from '../../plug';
 import * as account from '../account';
 import { answered, api, owner, read, userId, venueSays } from '../services';
 import { later } from '../later';
-import { all, derive, has, kept, live, LOADING, map, perKey, perObject, type Answer, type Get, type Store } from '../store';
+import {
+  all,
+  countsPersonal,
+  derive,
+  has,
+  kept,
+  live,
+  LOADING,
+  map,
+  perKey,
+  perObject,
+  readNow,
+  type Answer,
+  type Get,
+  type Store,
+} from '../store';
 import { mayHaveOthers, paidElsewhere } from './copied';
 import { ordersTraded } from './orders-wallet';
 import { between } from '../pay/whose-payment';
 import {
+  aloneIn,
   betweenIn,
   calledWallet,
   handedTo,
@@ -42,6 +58,7 @@ import type { Arrival, Way } from './once';
 import { dec, str, sub, sumOf, ZERO } from '../../../data/decimal';
 import { createTold } from './told';
 import type { Names } from './names';
+import { neverThere } from './never-there';
 import { asOpen, credits, depositRoute, intoSpending, mine, spendingKept, takenName, theirWallets, wallet } from './reads';
 
 const BEGINNING = new Date(0).toISOString();
@@ -84,6 +101,8 @@ export interface Passage {
   readonly from: Time | null;
   /** The last block that is in the list. The wallet itself is read apart from it, and can be ahead. */
   readonly whole?: number;
+  /** The reader of this network is behind the chain: what moved there after this moment isn't in the list yet. Null: nothing is. Left out: it is up to date. */
+  readonly behindSince?: Time | null;
   /** The coins that are looked for there. Null: all of them. */
   readonly coins: readonly string[] | null;
   readonly rows: readonly Passed[];
@@ -174,7 +193,7 @@ const passageOn = perKey((key) => {
       const coin = nativeCurrency(chainId);
       const now = await explorer.addressTxsUpTo(PAGES, chainId, address, signal);
       if (!now.ok) return now;
-      const { rows, nextCursor, coverage, asOfHeight, asOf } = now.data;
+      const { rows, nextCursor, coverage, asOfHeight, behindSince, asOf } = now.data;
       // a page that is still to come hides everything older than the last row
       const reach = nextCursor ? (rows.at(-1)?.timestamp ?? 0) * 1000 : (coverage?.since ?? 0) * 1000;
       const sure = { has: new Set(tokens), name: dollar };
@@ -186,6 +205,7 @@ const passageOn = perKey((key) => {
             chainId,
             from: asOfHeight === null ? null : reach,
             ...(asOfHeight === null ? {} : { whole: asOfHeight }),
+            ...(behindSince === undefined ? {} : { behindSince: behindSince && behindSince * 1000 }),
             coins: coverage?.tokens ?? null,
             rows: rows.flatMap((row) => passedOf(row, name, coin, sure)),
             costs: rows.flatMap((row) => costOf(row, name, coin, address)),
@@ -251,7 +271,7 @@ export const feeCoinFrom = live(account.whose, (get): Answer<'us' | 'unknown' | 
   return { value: isOurs ? 'us' : null, at };
 });
 /** Asks what moved in the wallet now, and not at its next turn. */
-export const askPassages = (): void => reloadVenueReads(...passageKeys((one) => one.read()).map(({ key }) => `next-passage:${key}`));
+export const askPassages = (): void => reloadVenueReads(...passageKeys(readNow).map(({ key }) => `next-passage:${key}`));
 
 /** Up to which block the wallet's list on this network is whole, for that coin. Null: nobody can read it. Undefined: it is still being read. */
 const wholeOf = (now: Answer<Passage>, asset: string): number | null | undefined => {
@@ -519,6 +539,8 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const whole = allFills(get);
   if (address === null) return has(whole) ? LOADING : whole;
   const gaps: Listed['gaps'][number][] = [];
+  const isWhole = countsPersonal();
+  const isNever = neverThere(get) !== null;
   let [waits, at, late] = [false, Infinity, false];
   const take = <T>(
     read: Answer<T>,
@@ -532,6 +554,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
       return one.value;
     }
     if (one.missing === 'loading') waits = true;
+    else if (isNever && one.unconnected) return null;
     else if (!one.unconnected) gaps.push({ of, words, ...more });
     else if (!gaps.some((gap) => gap.unconnected)) gaps.push({ of, words: NOT_CONNECTED, unconnected: true });
     return null;
@@ -544,9 +567,15 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const sent = take(departed(get), 'trading', `Your transfers to others ${trading}`);
   const beside = take(apart(get), 'trading', `Rewards, and transfers with sub-accounts and vaults ${trading}`);
   const wallets = passages(get);
-  const passed = wallets.flatMap(
-    ({ name, chainId, now }) => take(now, 'wallet', `Your wallet transfers on ${name} couldn’t be read`, { chainId }) ?? [],
-  );
+  const passed = wallets.flatMap(({ name, chainId, now }): Passage[] => {
+    const words = `Your wallet transfers on ${name} couldn’t be read`;
+    const one = take(now, 'wallet', words, { chainId });
+    if (!one || one.behindSince === undefined || (has(now) && !now.late)) return one ? [one] : [];
+    // it was behind when it last answered, and nobody can say how far it is now
+    gaps.push({ of: 'wallet', words, chainId, came: true });
+    const { behindSince: _, ...rest } = one;
+    return [rest];
+  });
   const bank = spendingKept(get) !== null;
   // without it a payment into Spending would read as money sent to a stranger
   const into = bank ? take(intoSpending(get), 'spending', 'The deposit address of Spending couldn’t be read') : null;
@@ -610,15 +639,16 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
       ? { orders: { unread: ordered.value.unread, note: ordered.value.note } }
       : { orders: { unread: 'Fills of your wallet orders couldn’t be read', note: '' } };
   const unread = ideasUnlisted(get);
+  const told = named({ moved, called: names(get), paid: get(between) });
   return {
     value: {
-      moved: named({ moved, called: names(get), paid: get(between) }),
+      moved: isWhole ? told : aloneIn(told),
       fills: traded,
       funding,
       passages: passed,
-      gaps,
+      gaps: isWhole ? gaps : gaps.filter((one) => one.of === 'trading' || one.of === 'wallet'),
       ...ofOrders,
-      ...(unread ? { ideas: unread } : {}),
+      ...(isWhole && unread ? { ideas: unread } : {}),
     },
     at: Number.isFinite(at) ? at : Date.now(),
     ...(late ? { late } : {}),

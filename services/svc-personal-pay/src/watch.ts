@@ -15,7 +15,7 @@ import type { PendingQuery, Row } from 'postgres';
 import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';
 import type { App } from './app.js';
 import { cardChanges } from './card.js';
-import { dueBack, heldCardChanges } from './held-cards.js';
+import { dueBack, endIfFrozen, heldCardChanges, whoShares } from './held-cards.js';
 import type { Db } from './db.js';
 import { FROZEN, isOverdue, pauseNow, paysSomebody, STOPPED, UNASKED, WALLET, WALLET_UNASKED } from './freeze.js';
 import { PAGE, type Head, type Network, type Terms, type Trace } from './network.js';
@@ -171,6 +171,7 @@ export class Watch {
   /** One round. */
   async look(): Promise<void> {
     const { app } = this;
+    await this.askWhoFroze();
     const before = Date.now();
     const head = await app.network.head();
     const asked = Date.now();
@@ -196,9 +197,25 @@ export class Watch {
     await this.send(head);
   }
 
+  private askedWhoFroze = 0;
+  /** Now and then, also while the network can't be seen: from then on their shared cards pay nothing here, and their end goes out as soon as it can. */
+  private async askWhoFroze(): Promise<void> {
+    const { app } = this;
+    if (!app.moreCards || Date.now() - this.askedWhoFroze < app.settings.PERSONAL_PAY_RETRY_SECONDS * 1_000) return;
+    try {
+      await sideBySide(await whoShares(app), (owner) => endIfFrozen(app, owner));
+    } catch (err) {
+      app.log.warn({ err: messageOf(err) }, 'the shared cards of frozen accounts could not be ended');
+    }
+    this.askedWhoFroze = Date.now();
+  }
+
   private async lookAtPayments(head: Head): Promise<void> {
     const { sql, network, log } = this.app;
-    const open = await sql<PaymentRow[]>`SELECT * FROM payments WHERE outcome IS NULL ORDER BY NOT is_signed, created_at LIMIT 5000`;
+    // What can go now comes first. The times of a repeat that only begin later wait for it, however many there are.
+    const open = await sql<PaymentRow[]>`
+      SELECT * FROM payments WHERE outcome IS NULL
+      ORDER BY NOT is_signed, seen IS NULL AND stop_asked_at IS NULL AND valid_after >= ${head.time}, created_at LIMIT 5000`;
     // Also what nobody has signed here: whoever pays has the words, and can send the payment without us.
     await sideBySide(open, async (p) => {
       try {

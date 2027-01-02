@@ -4,8 +4,10 @@
  */
 import type { Known } from '../../plug';
 import * as account from '../account';
-import { owner, venueStatus } from '../services';
-import { has, kept, LOADING, map, type Answer, type Get, type Store } from '../store';
+import { ACCOUNT_COPY_GET } from '@intafaced/contracts/trade-account-copy-procedures';
+import { api, owner, venueStatus } from '../services';
+import { has, kept, lensNow, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
+import { connectedAs, mine } from './reads';
 
 /** Which account our service last said stands here, by the exchange's own name for it. */
 export interface Which {
@@ -43,12 +45,30 @@ function whichStands(get: Get): Answer<Which | null> {
   if (!practice || which === null) return { value: null, at: Date.now() };
   const { address } = get(owner);
   if (address === null) return { value: null, at: Date.now() };
+  if (lensNow() !== null) return ofAnother(get, address);
   const said = get(which);
   if (said.is === 'unknown') return { missing: 'unread', why: `${COPY_UNREAD}.` };
   if (said.is === 'loading') return LOADING;
   // the exchange can know of another account before our service has said what it is
   const stands = get(account.standing(address));
   return stands !== null && stands !== said.value?.account ? LOADING : { value: said.value, at: said.at };
+}
+
+const copyOf = perKey((address) =>
+  mine(`money-copy-of:${address}`, (signal) => api.read().call(ACCOUNT_COPY_GET, { owner: address }, { signal }), 60_000),
+);
+/** The same of a wallet of theirs that isn't the open one, which nobody presses anything on. One that was never connected has no account to ask for. */
+function ofAnother(get: Get, address: string): Answer<Which | null> {
+  const connected = connectedAs(get, address);
+  if (!has(connected)) return connected.missing === 'loading' ? LOADING : { missing: 'unread', why: `${COPY_UNREAD}.` };
+  if (!connected.value) return { value: null, at: connected.at };
+  const said = copyOf(address)(get);
+  if (!has(said)) return said.missing === 'loading' ? LOADING : { missing: 'unread', why: `${COPY_UNREAD}.` };
+  const { stands: account_, copy, paidElsewhere } = said.value;
+  const stands = get(account.standing(address));
+  if (stands !== null && stands !== account_) return LOADING;
+  const readAt = copy ? { readAt: Date.parse(copy.at) } : {};
+  return { value: { account: account_, copy: copy !== null, paidElsewhere: paidElsewhere ?? null, ...readAt }, at: said.at };
 }
 
 /** The wallet isn't connected for trading, so no account of it will ever answer here: what is kept for an account is then none, and nothing to wait for. */

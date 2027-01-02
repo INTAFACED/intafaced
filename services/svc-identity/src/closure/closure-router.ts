@@ -26,6 +26,7 @@ function toTrpc(err: unknown): never {
             err.code === 'identity.close_account_not_active' ||
             err.code === 'identity.close_founder_forbidden' ||
             err.code === 'identity.close_restricted' ||
+            err.code === 'identity.close_under_review' ||
             err.code === 'identity.close_blocked' ||
             err.code === 'identity.close_check_unavailable' ||
             err.code === 'identity.close_nothing_open'

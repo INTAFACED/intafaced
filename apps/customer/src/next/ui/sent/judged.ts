@@ -5,10 +5,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { answerTo } from '../../base/answer-to.ts';
 import { cmp, isDec } from '../../base/dec.ts';
-import { waitingSize } from '../../base/distance.ts';
+import { waitingSize } from '../../base/waiting-size.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { draftExitSide } from '../../base/stop-words.ts';
-import { begun, sameTrail } from '../../base/trail.ts';
+import { begun } from '../../base/trail.ts';
+import { sameTrail } from '../../base/trail-same.ts';
 import type { Dec, Draft, Live, OrderRecord, Outcome, Plug, Position, Quote, Reviewed, Side } from '../../plug.ts';
 import { useKept } from '../columns/kept.ts';
 import { becameOf, madeBy, type Made } from '../columns/made.ts';

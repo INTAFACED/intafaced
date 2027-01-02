@@ -468,6 +468,7 @@ impl BankDoor {
         crate::partner_account::Deps {
             store: &self.store,
             wiring: &self.partner_account,
+            partner: self.partner.partner.as_ref(),
             now: (self.now)(),
         }
     }

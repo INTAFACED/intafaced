@@ -9,7 +9,7 @@ import { dayDate, shownZone } from '../shared.ts';
 import { isTold, urgencyOf } from '../one-line.ts';
 import { forBills, safeUnread } from '../safe-short.ts';
 import { scheduleLists, scheduledOrders } from '../spread-orders.ts';
-import { stillLoading } from '../still-loading.ts';
+import { isBehind, stillLoading } from '../still-loading.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
 import { alsoNow } from '../also.ts';
@@ -18,7 +18,7 @@ import { offeredStop, standsAlone } from '../worst-day.ts';
 import { askNoStopButton, stopAction } from '../stop-words.ts';
 import { asksRealTrades } from './desk-things.ts';
 import type { Shelf } from './markets.ts';
-import { plain } from './match.ts';
+import { plain } from './plain.ts';
 import { inOurWords } from './our-words.ts';
 import { lostThing } from './room-names.ts';
 import { answer } from './typed.ts';
@@ -317,16 +317,18 @@ function read(s: Seen, names: Shelf, q: Question): Row {
     // Which trade is offered its stop, and at what price, comes with the dangers.
     if (q.intent === 'stops') never = first(p.dangers);
     if (q.intent === 'fees' || q.intent === 'funding' || q.intent === 'result') {
-      const activity = p.money?.activity?.(span(q, now));
+      // Funding is on the exchange's list alone, so it has its answer while the wallet's list is behind.
+      const activity = p.money?.activity?.({ ...span(q, now), ...(q.intent === 'funding' ? { what: 'funding' as const } : {}) });
       from = activity;
       const value = current(activity);
       if (value && !value.gaps.length && !value.coming?.length) facts.sums = value.sums;
       // A missing network fee stands among the gaps too, and is said in plainer words.
-      facts.lacks = value?.sums?.missingFees ? 'network fee' : (value?.gaps[0] ?? null);
+      const behind = value?.coming?.find(isBehind);
+      facts.lacks = behind ?? (value?.sums?.missingFees ? 'network fee' : (value?.gaps[0] ?? null));
       // A list that failed stands in `coming` too, and it can stay like that for as long as its service is down.
-      const loads = value?.coming?.some(stillLoading) ?? false;
+      const loads = value?.coming?.some((one) => stillLoading(one) && !isBehind(one)) ?? false;
       reads ||= loads;
-      facts.pastUnread = loads ? null : (value?.coming?.[0] ?? null);
+      facts.pastUnread = loads ? null : (value?.coming?.find((one) => !isBehind(one)) ?? null);
       // What closed is exact by itself. The trades only say whether something is still open, and for that the last answer is good enough.
       if (q.intent === 'result') {
         const open = p.positions.read();

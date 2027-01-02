@@ -5,7 +5,15 @@
 import { Refusal } from '@intafaced/feature-kit';
 import { TEST_NETWORKS } from '@intafaced/get-paid-contract';
 import { add, compare, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/money-math';
-import { RealMoneyLock, RealMoneyRefusedError, TALLY_WINDOW_MS, type RealMoneyLockOptions, type Tally } from '@intafaced/real-money-lock';
+import {
+  countedBefore,
+  type CountedBefore,
+  RealMoneyLock,
+  RealMoneyRefusedError,
+  TALLY_WINDOW_MS,
+  type RealMoneyLockOptions,
+  type Tally,
+} from '@intafaced/real-money-lock';
 import type { Address } from 'viem';
 import type { App } from './app.js';
 import type { Db, Sql } from './db.js';
@@ -55,17 +63,19 @@ class OurTally implements Tally {
   constructor(private readonly sql: Sql) {}
   take(entry: Entry, atMost: Amount): Promise<boolean> {
     return this.inTurn(async (tx) => {
-      if (await this.known(tx, entry)) return false;
+      const before = await this.before(tx, entry);
+      if (before === 'counted') return false;
       await this.hasRoom(tx, entry, atMost);
       await tx`
         INSERT INTO real_money_taken (purpose, key, account, usd, at_ms)
-        VALUES (${entry.purpose}, ${entry.key}, ${entry.account}, ${formatAmount(entry.usd)}, ${entry.atMs})`;
-      return true;
+        VALUES (${entry.purpose}, ${entry.key}, ${entry.account}, ${formatAmount(entry.usd)}, ${entry.atMs})
+        ON CONFLICT (purpose, key) DO UPDATE SET at_ms = excluded.at_ms`;
+      return before === 'never';
     });
   }
   async fits(entry: Entry, atMost: Amount): Promise<void> {
     await this.inTurn(async (tx) => {
-      if (!(await this.known(tx, entry))) await this.hasRoom(tx, entry, atMost);
+      if ((await this.before(tx, entry)) !== 'counted') await this.hasRoom(tx, entry, atMost);
     });
   }
   async giveBack({ purpose, key }: Pick<Entry, 'purpose' | 'key'>): Promise<void> {
@@ -75,12 +85,10 @@ class OurTally implements Tally {
     return this.inTurn(async (tx) => (await tx`SELECT 1 FROM real_money_taken WHERE purpose = ${purpose} AND key = ${key}`).length > 0);
   }
 
-  private async known(tx: Db, { purpose, key, account, usd }: Entry): Promise<boolean> {
-    const [row] = await tx<{ account: string; usd: string }[]>`
-      SELECT account, usd::text FROM real_money_taken WHERE purpose = ${purpose} AND key = ${key}`;
-    if (!row) return false;
-    if (row.account !== account || compare(parseAmount(row.usd), usd) !== 0) throw new RealMoneyRefusedError('key_reused');
-    return true;
+  private async before(tx: Db, entry: Entry): Promise<CountedBefore> {
+    const [row] = await tx<{ account: string; usd: string; at_ms: string }[]>`
+      SELECT account, usd::text, at_ms::text FROM real_money_taken WHERE purpose = ${entry.purpose} AND key = ${entry.key}`;
+    return countedBefore(row ? { account: row.account, usd: parseAmount(row.usd), atMs: Number(row.at_ms) } : null, entry);
   }
   private async hasRoom(tx: Db, { purpose, usd, atMs }: Entry, atMost: Amount): Promise<void> {
     const rows = await tx<{ usd: string }[]>`

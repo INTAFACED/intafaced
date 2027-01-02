@@ -13,10 +13,11 @@ import { oldSince, readAt } from '../../base/old.ts';
 import { isReady, orderMarket, upFirst } from '../../base/wait-lines.ts';
 import { leftFor, nameHeld, nameTold } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
-import { selectionOf, type Selection } from '../../base/closed-summary.ts';
+import { selectionOf, type Selection } from '../../base/period.ts';
 import type { Room, Visit } from '../../base/house.ts';
 import { nowhereOf, type Nowhere } from '../../base/nowhere.ts';
 import { isPrivateRoom } from '../../places.ts';
+import { placeOf } from './market-place.ts';
 import type { Danger, Dec, Draft, Hold, Known, MarketId, Outcome, Plug, Position, Told } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { MoneyDraft, SaleAsk, Where } from '../../plug/money.ts';
@@ -153,6 +154,7 @@ export type Page =
       words: string;
       since?: number;
       heard?: number;
+      /** The account that sent it (`scopeOf`): another one's trades say nothing of it. */ scope?: string;
       /** On the phone: what it says stands in the row at the foot (`phone/sent.tsx`), so it only puts away what it answers. */ quiet?: true;
     };
 
@@ -259,22 +261,6 @@ export const marketOf = (plug: Plug, a: Asset): MarketId => openIn(plug, a) ?? a
 /** Where a long or a short goes: to his own trade in it, and otherwise to its futures market. Null: it has none, so neither is offered. */
 export const futureOf = (plug: Plug, a: Asset): MarketId | null => openIn(plug, a) ?? a.future;
 
-const PLACES: Readonly<Record<string, string>> = {
-  xyz: 'XYZ',
-  flx: 'Felix',
-  vntl: 'Ventuals',
-  hyna: 'HyENA',
-  km: 'Kinetiq',
-  mkts: 'Kinetiq',
-  cash: 'dreamcash',
-  para: 'Paragon',
-  io: 'EntropyIO',
-  abcd: 'ABCDEx',
-};
-export const placeOf = (m: MarketId): string => {
-  const at = m.split(':');
-  return at.length > 1 ? (PLACES[at[0]!] ?? at[0]!) : 'Hyperliquid';
-};
 const twice = new WeakMap<readonly Asset[], ReadonlySet<string>>();
 /** Two things that carry one name, at different prices (one company at Paragon and at EntropyIO): then the place belongs to the name. Null: there is only one. */
 export function whereOf(plug: Plug, a: Asset): string | null {
@@ -310,6 +296,7 @@ const ACTS: Readonly<Record<string, Act>> = {
   dollars: { do: 'dollars' },
   data: { do: 'my data' },
   freeze: { do: 'freeze' },
+  break: { do: 'freeze', id: 'a break' },
   others: { do: 'sign out the others' },
 };
 /** The sentence for an address that leads nowhere. */

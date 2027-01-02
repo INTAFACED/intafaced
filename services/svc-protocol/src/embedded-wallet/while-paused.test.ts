@@ -1,4 +1,6 @@
 import { FreezeUnanswered, SignInUnanswered, type Pause } from '@intafaced/feature-kit';
+import { NETWORK } from '@intafaced/onchain-desk-contract';
+import { SETTLEMENT_ABI } from '@intafaced/onchain-desk-contract/signed';
 import { encodeFunctionData, maxUint256, parseAbi, zeroAddress, type Hex } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FRESH_MS, whilePaused, type Act, type Transaction } from './while-paused.js';
@@ -74,6 +76,12 @@ const withTypes = (primaryType: string, types: Readonly<Record<string, unknown>>
   message: {},
 });
 const typed = (primaryType: string, fields: string): Act => withTypes(primaryType, { [primaryType]: field(fields) });
+/** An order's number ends with whose it is and its last second. */
+const endOrder = (of: Hex): Hex =>
+  encodeFunctionData({ abi: SETTLEMENT_ABI, functionName: 'invalidateOrder', args: [`0x${'ab'.repeat(32)}${of.slice(2)}6b49d200`] });
+/** It goes to the contract that fills the order, on the network that it is on. */
+const ends = (of: Hex, more: Partial<Transaction> = {}): Act =>
+  goes({ chainId: NETWORK.chainId, to: NETWORK.cow.settlement, data: endOrder(of), ...more });
 const approve = (units: bigint, who: Hex = SHOP): Hex => encodeFunctionData({ abi, functionName: 'approve', args: [who, units] });
 
 /** One for every road on which money, or a right to it, leaves a wallet in the app. */
@@ -168,6 +176,29 @@ describe('a trade that only closes', () => {
     pause = 'nobody can say';
     expect(await asks(back(SINCE.getTime() + 300_000))).toBe('unanswered');
   });
+  // Catches: a freeze that leaves a copied trade open with nobody able to close it, and a hole beside it for the money or the stop that lie there.
+  it('is signed for what a copy of theirs holds in an account beside, and nothing else is there', async () => {
+    const beside = (act: Act, more: object = {}): Act =>
+      act.is === 'typed' ? { ...act, message: { ...act.message, subAccount: `0x${'be'.repeat(20)}`, ...more } } : act;
+    expect(await asks(beside(closes()))).toBeNull();
+    expect(await asks(beside(closes()), BEFORE)).toBe('old ticket');
+    const orders = [{ symbol: 'BTC-PERP', venueClientOrderId: `0x${'1'.repeat(32)}` }];
+    const until = String(SINCE.getTime() + 300_000);
+    for (const one of [
+      closes({ reduceOnly: false }),
+      closes({ timeInForce: 'GTC' }),
+      closes({ expiresAfter: String(SINCE.getTime() + 86_400_000) }),
+    ])
+      expect(await asks(beside(one))).toBe('frozen');
+    for (const [kind, payload] of [
+      ['cancel_orders', { kind: 'cancel_orders', orders, expiresAfter: until }],
+      ['sub_account_transfer', { kind: 'sub_account_transfer', direction: 'out_of_sub_account', amount: '1', expiresAfter: until }],
+    ] as const)
+      expect(await asks(beside(closes({}, kind), { payload: JSON.stringify(payload) }))).toBe('frozen');
+    expect(await asks(beside(closes(), { owner: SHOP }))).toBe('frozen');
+    pause = 'nobody can say';
+    expect(await asks(beside(closes()))).toBe('unanswered');
+  });
   it('is the only order: one that opens, rests, waits, lasts longer or names another wallet stays', async () => {
     const day = String(SINCE.getTime() + 86_400_000);
     const trigger = { price: '59000', source: 'mark', role: 'stop_loss' };
@@ -186,6 +217,7 @@ const BACK: Readonly<Record<string, Act>> = {
   'the money in a link': typed('TakeBack', 'bytes32 link'),
   'a savings plan': typed('StopSavings', 'address person,uint256 number'),
   'a card': typed('EndCard', 'bytes32 cardId'),
+  'an order that whoever has it could still fill': ends(MINE),
   'an order that waits': typed('OrderCancellations', 'bytes[] orderUids'),
 };
 
@@ -271,6 +303,11 @@ it.each<[string, Act]>([
   ['with more behind it', goes({ data: `${approve(0n)}00` })],
   ['with something in the address', goes({ data: `0x095ea7b3${'1'.repeat(64)}${'0'.repeat(64)}` })],
   ['of another kind', goes({ data: `0xa9059cbb${approve(0n).slice(10)}` })],
+  ['to another contract, by the name of ending an order', ends(MINE, { to: SHOP })],
+  ['to that address on another network', ends(MINE, { chainId: 1 })],
+  ['of an order that somebody else signed', ends(SHOP)],
+  ['of an order, with coins beside it', ends(MINE, { value: '0x1' })],
+  ['of an order, with more behind it', ends(MINE, { data: `${endOrder(MINE)}00` })],
   ['with other fields', typed('TakeBack', 'address to,uint256 value')],
   ['with one field more', typed('CancelAuthorization', 'address authorizer,bytes32 nonce,address to')],
   ['without its fields', withTypes('TakeBack', {})],

@@ -1,10 +1,11 @@
 /** What a payment partner has to get right before anybody's money goes near it. Each question does what goes wrong in a real week, and then looks at
  * what the partner has less of than before. Its words alone pass nothing. */
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { verifyTypedData } from 'viem';
 import { addressWords } from '../one-address.mjs';
+import { TERMS } from '../terms.mjs';
 import { NoAnswer } from './wire.mjs';
 
 const MINUTE = 60_000;
@@ -20,6 +21,8 @@ const MOST = 2n;
 const NO = new Set(['missing', 'cancelled', 'stopped', 'refused', 'short']);
 
 class Failed extends Error {}
+/** Only the partner itself shows that a question isn't its job. Its message says why. */
+class NotIts extends Error {}
 const must = (isSo, otherwise) => {
   if (!isSo) throw new Failed(otherwise);
 };
@@ -61,7 +64,7 @@ async function readFile(ask) {
 const seconds = (ms) => `${Math.ceil(ms / SECOND)} s`;
 
 /** One sitting: the connection, and what the partner really moved under each of our numbers. `before`: the lines that were in its file already. */
-export function sitting({ ask: asks, hands }, before = new Set()) {
+export function sitting({ ask: asks, hands, agreed = [] }, before = new Set()) {
   const moved = new Map();
   /** What each payment gives its shop, whatever it costs us. */
   const rupiahOf = new Map();
@@ -173,6 +176,7 @@ export function sitting({ ask: asks, hands }, before = new Set()) {
   return {
     ask,
     hands,
+    agreed,
     before,
     moved,
     rupiahOf,
@@ -264,6 +268,26 @@ async function isBack(s, o) {
   must(state === 'returned', `the dollars are back, and it says “${state}”`);
   must(/^0x[0-9a-f]{64}$/.test(came ?? ''), 'it says that the dollars are back, and not by which transaction');
 }
+
+/** Where a guest's dollars wait for the partner's word. It stands only in what is signed here: no network has it. */
+const WAITING = { contract: `0x${'ab'.repeat(20)}`, token: `0x${'cd'.repeat(20)}`, chain: 31337 };
+/** The partner's part of a refund, as the dollar's own contract reads it. That takes each `nonce` once, so two of them are two payments. */
+const refundWords = ({ wallet, units, until, nonce }) => ({
+  domain: { name: 'USD Coin', version: '2', chainId: WAITING.chain, verifyingContract: WAITING.token },
+  types: {
+    ReceiveWithAuthorization: [
+      { name: 'from', type: 'address' },
+      { name: 'to', type: 'address' },
+      { name: 'value', type: 'uint256' },
+      { name: 'validAfter', type: 'uint256' },
+      { name: 'validBefore', type: 'uint256' },
+      { name: 'nonce', type: 'bytes32' },
+    ],
+  },
+  primaryType: 'ReceiveWithAuthorization',
+  message: { from: wallet, to: WAITING.contract, value: String(units), validAfter: '0', validBefore: String(until), nonce },
+});
+const newNumber = () => `0x${randomBytes(32).toString('hex')}`;
 
 export const QUESTIONS = [
   {
@@ -396,6 +420,52 @@ export const QUESTIONS = [
       );
       must(over === 0n, `${rupiah(over)} more came back than the shop ever got`);
       return `Both parts came back once: ${rupiah(50_003)}.`;
+    },
+  },
+  {
+    asks: 'The same refund of a guest’s dollars is asked for under a second number',
+    needs: ['clock'],
+    async sit(s) {
+      await clearOfMidnight(s, 30 * MINUTE);
+      const o = await s.order(52_008);
+      const { wallet } = o.price;
+      // svc-bank lets dollars wait only for a partner that names one.
+      if (wallet === undefined) throw new NotIts('No guest’s dollars wait for this partner: its price names no wallet for them.');
+      const { nowMs } = await s.ask({ op: 'daybook', day: o.day, after: '0' });
+      const now = Math.floor(Number(nowMs) / SECOND);
+      const payment = {
+        ...{ id: newNumber(), contract: WAITING.contract, chain: WAITING.chain },
+        before: new Date((now + 86_400) * SECOND).toISOString(),
+      };
+      const less = await s.changes(async () => {
+        await s.hold(o);
+        await s.ask({ ...s.submit(o), payment });
+        await arrives(s, o);
+      }, o.ref);
+      await once(s, o, less);
+      const ref = randomUUID();
+      // A tenth of what it got, so nothing but the number speaks against a second one.
+      const units = BigInt(o.price.debit) * 1_000n;
+      const signs = async (nonce, until) => {
+        const toSign = refundWords({ wallet, units, until, nonce });
+        const said = await s.heard({ op: 'dollars', ref, of: o.ref, elsewhere: true, toSign });
+        if (!said?.signature) return false;
+        const isIts = await verifyTypedData({ address: wallet, ...toSign, signature: said.signature }).catch(() => false);
+        must(isIts, 'a refund isn’t signed with the wallet that it takes dollars at');
+        return true;
+      };
+      const [first, until] = [newNumber(), now + 600];
+      must(await signs(first, until), 'it got the dollars, and doesn’t sign when a part of them goes back');
+      must(await signs(first, until), 'the answer got lost, and it doesn’t sign the very same refund again');
+      for (const later of [0, 300])
+        must(
+          !(await signs(newNumber(), until + later)),
+          'it signs one refund under two numbers that can both still go, so it can pay twice',
+        );
+      must(await signs(first, until), 'after it was asked for a second number it doesn’t sign the first one any more');
+      s.hands.clock(11 * MINUTE);
+      must(await signs(newNumber(), now + 1_800), 'the time of the first one is over, and the refund can never go any more');
+      return 'The same one is signed again, and another one only once the time of the first is over.';
     },
   },
   {
@@ -682,6 +752,14 @@ export const QUESTIONS = [
       return `${count} payments and refunds of this exam, one line for each, to the last rupiah.`;
     },
   },
+  {
+    asks: 'Whose loss it is when its word isn’t there after 24 hours',
+    needs: [],
+    sit(s) {
+      must(s.agreed.includes(TERMS.aDay), `it hasn’t said yes to this: “${TERMS.aDay}”`);
+      return Promise.resolve('Its own. It has read that and said yes.');
+    },
+  },
 ];
 
 /** What only some partners do. `isOffered`: when one says nothing about it. */
@@ -711,8 +789,10 @@ export async function sitAll(partner) {
     try {
       said.push({ asks, isRight: true, why: await sit(s) });
     } catch (err) {
-      if (!(err instanceof Failed || err instanceof NoAnswer)) throw err;
-      said.push({ asks, isRight: false, why: err.message });
+      if (!(err instanceof Failed || err instanceof NotIts || err instanceof NoAnswer)) throw err;
+      said.push(
+        err instanceof NotIts ? { asks, isRight: null, isJob: false, why: err.message } : { asks, isRight: false, why: err.message },
+      );
     }
   }
   assert.equal(said.length, QUESTIONS.length);

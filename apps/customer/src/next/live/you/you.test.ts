@@ -3,7 +3,8 @@ import type { ApiClient } from '../../../shared/api';
 import type { Notification } from '../../../features/notifications/screen/notify-api';
 import type { Answer as Said } from '../../plug/person';
 import { lockEnds } from '../../base/sign-in-lock';
-import { devices, reach, security, standing, type Facts } from './facts';
+import { devices, reach, security, type Facts } from './facts';
+import { standing } from './standing';
 import { messageOf } from './inbox';
 import { createOrders, type OrdersDeps } from './orders';
 import { safeOf } from '../../ui/you/words';
@@ -833,7 +834,7 @@ describe('a notice about money', () => {
     expect(['money.card_asks', 'money.got', 'money.guard.higher_limit'].map((kind) => [told(kind).about, told(kind).place])).toEqual([
       ['money', 'card'],
       ['money', undefined],
-      ['security', undefined],
+      ['security', 'limits'],
     ]);
   });
   // Catches: a seller who hears that their sales go elsewhere and has to look for where to stop it, or reads a time that isn't theirs.

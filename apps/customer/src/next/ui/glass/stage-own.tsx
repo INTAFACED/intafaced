@@ -1,4 +1,5 @@
 import { ownedOf } from '../../base/owned-of.ts';
+import { useCoinThere } from '../columns/beside.tsx';
 import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** What stands beside the chart before anything is pressed: what you can do, what of it is yours, what waits, what it made you, and what is usual for it. */
@@ -13,7 +14,8 @@ import { stopEntry } from '../../base/distance.ts';
 import { atExit } from '../../base/exits.ts';
 import { makes } from '../columns/cents.ts';
 import { stopAction, stopCap } from '../../base/stop-words.ts';
-import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
+import { coinsWithStops, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
+import { currentStop } from '../../base/held-now.ts';
 import { NOT_YET, someRead } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, MarketId, Owned } from '../../plug.ts';
@@ -21,32 +23,11 @@ import type { Asset, Facts } from '../../plug/markets.ts';
 import { madeInCents } from '../../base/total.ts';
 import { longOf } from '../columns/coin.tsx';
 import { shareText, useShares } from '../columns/home.tsx';
-import {
-  Away,
-  Off,
-  HouseIs,
-  Left,
-  Sign,
-  cash,
-  day,
-  everyTrade,
-  many,
-  pct,
-  plain,
-  priced,
-  tone,
-  useAsset,
-  useCol,
-  useKnown,
-  useMarket,
-  usePlug,
-  useStep,
-  when,
-  whole,
-  rough,
-  useSomeRead,
-} from '../columns/kit.tsx';
-import { isUnread, sells, staysInWallet } from '../columns/can.ts';
+import { Away, HouseIs, Left, Sign, day, everyTrade, plain, useKnown, useMarket, usePlug, when, useSomeRead } from '../columns/kit.tsx';
+import { Off, useAsset, useCol, useStep } from '../columns/pieces.tsx';
+import { cash, many, pct, priced, tone, whole, rough } from '../columns/figure.ts';
+import { sells } from '../columns/can.ts';
+import { isUnread, staysInWallet } from '../columns/can-pay.ts';
 import { useIdeasAt } from '../columns/ideas-at.ts';
 import { LateHere } from '../columns/late-here.tsx';
 import { ReadyHere } from '../columns/ready-here.tsx';
@@ -59,7 +40,8 @@ import { Group, Line, Say, Tell } from './stage-parts.tsx';
 import { useWalletHas } from '../from-wallet/form.ts';
 import { walletSays } from '../from-wallet/words.ts';
 import { CoinWalletOrders } from '../from-wallet/glass.tsx';
-import { SOME, Why, notKnownOf, useCoinUnread, useOnce, useSellUnread } from '../columns/state.tsx';
+import { SOME, Why } from '../columns/state.tsx';
+import { notKnownOf, useCoinUnread, useOnce, useSellUnread } from '../columns/state-move.tsx';
 
 const WHERE = {
   wallet: 'in your wallet',
@@ -255,10 +237,12 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
     m = useMarket(a.main),
     holdings = useKnown(plug.holdings),
     part = useShares().find((x) => x.id === a.symbol),
+    there = useCoinThere(a.symbol),
     unread = useCoinUnread(a.symbol);
   if (!holdings) return null;
-  const { all: mine, worth: says } = ownedOf(holdings, a.symbol);
-  if (!mine.length) return null;
+  const { all: mine, worth: here } = ownedOf(holdings, a.symbol),
+    says = here && add(here, ...there.map((x) => x.cents));
+  if (!mine.length && !there.length) return null;
   const sum = (of: (h: (typeof mine)[number]) => Dec | null | undefined): Dec | null =>
       mine.length > 0 && mine.every((h) => of(h)) ? mine.map((h) => of(h)!).reduce((x, y) => add(x, y)) : null,
     worth = sum((h) => h.value),
@@ -275,7 +259,7 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
     <Group
       name={unread ? SOME : 'You own'}
       more={
-        part?.tenths && worth && part.value && cmp(part.value, worth) === 0 && !mine.some((h) => h.aside)
+        part?.tenths && part.value && cmp(part.value, (there.length ? says : worth) ?? '-1') === 0 && !mine.some((h) => h.aside)
           ? `${shareText(part)} of everything you have`
           : ''
       }
@@ -299,6 +283,11 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
                 bought at {priced(m, h.bought.price)}, <b className={tone(boughtGain(h))}>{cash(boughtGain(h), true)}</b>
               </span>
             ) : null}
+          </button>
+        ))}
+        {there.map((x) => (
+          <button key={x.id} type="button" onClick={() => go({ k: 'worth' })}>
+            <b>{many(x.amount)}</b> {a.symbol} {x.name[0]!.toLowerCase() + x.name.slice(1)}
           </button>
         ))}
       </div>

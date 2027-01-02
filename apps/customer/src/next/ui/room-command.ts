@@ -10,7 +10,7 @@ import { borrowedNow } from '../base/borrowed.ts';
 import { placesNextDoor } from '../base/next-door.ts';
 import { tradingViewSaid } from '../base/tradingview.ts';
 import { FIRST as RECORDED, RECORDED_ALSO, RECORDED_TITLE, recordedOn, recordedOnPhone } from '../base/recorded.ts';
-import { labPlaces } from '../base/lab-of.ts';
+import { labPlaces } from '../base/lab-places.ts';
 import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../base/replay-of.ts';
 import type { MarketId, Plug } from '../plug.ts';
 import { coinOf, idOf, nowherePage, repairs, type Page } from './columns/trail.ts';

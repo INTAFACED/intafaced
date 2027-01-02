@@ -935,17 +935,24 @@ export default {
     'El exchange ya no tiene lugar para él, y ninguno de los otros es un navegador tuyo. Termina primero uno que ya no necesites.',
   'What INTAFACED takes of an order can’t be read right now.': 'Ahora no se puede leer lo que INTAFACED cobra de una orden.',
   '{waits} if it is post only': '{waits} si es solo maker',
-  '{sale} when you sell a coin': '{sale} cuando vendes una moneda',
+  '{sale} when you sell a coin you own': '{sale} cuando vendes una moneda tuya',
   '{share} of each order': '{share} de cada orden',
-  'INTAFACED takes {x}, on top of the exchange’s own fee. Buying a coin has none. We can’t take more unless you agree again.':
-    'INTAFACED cobra {x}, además de la comisión propia del exchange. Comprar una moneda no tiene. No podemos cobrar más a menos que lo aceptes de nuevo.',
-  'INTAFACED takes {join} and {at}, on top of the exchange’s own fee. Buying a coin has none. We can’t take more unless you agree again.':
-    'INTAFACED cobra {join} y {at}, además de la comisión propia del exchange. Comprar una moneda no tiene. No podemos cobrar más a menos que lo aceptes de nuevo.',
+  'up to {share} of an order': 'hasta {share} de una orden',
+  'INTAFACED takes {x}. The exchange’s own fee comes on top. We can’t take more unless you agree again.':
+    'INTAFACED cobra {x}. La comisión propia del exchange se suma aparte. No podemos cobrar más a menos que lo aceptes de nuevo.',
+  'INTAFACED takes {join} or {at}. The exchange’s own fee comes on top. We can’t take more unless you agree again.':
+    'INTAFACED cobra {join} o {at}. La comisión propia del exchange se suma aparte. No podemos cobrar más a menos que lo aceptes de nuevo.',
   'Agree to our fee first, only this once. {feeWords}': 'Acepta primero nuestra comisión, solo esta vez. {feeWords}',
+  'INTAFACED takes {own} of this order, and at most {most}% of any.':
+    'INTAFACED cobra {own} de esta orden, y como máximo {most}% de cualquiera.',
+  'Asked once: this browser may send your orders. It can never withdraw. {feeWords} Your wallet asks you about each. Nothing is sent yet.':
+    'Se pregunta una vez: este navegador puede enviar tus órdenes. Nunca puede retirar. {feeWords} Tu billetera te pregunta por cada una. Todavía no se envía nada.',
+  'Asked once: this browser may send your orders. It can never withdraw. {feeWords} Nothing is sent yet.':
+    'Se pregunta una vez: este navegador puede enviar tus órdenes. Nunca puede retirar. {feeWords} Todavía no se envía nada.',
   'Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: {feeWords} Your wallet asks you about each.':
-    'Dos cosas que permitir, solo esta vez. Primero, este navegador puede operar por ti, y nunca retirar. Luego nuestra comisión: {feeWords} Tu billetera te pregunta por cada una.',
+    'Dos cosas que permitir, solo esta vez. Primero, este navegador puede enviar tus órdenes. Nunca puede retirar. Luego nuestra comisión: {feeWords} Tu billetera te pregunta por cada una.',
   'Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: {feeWords}':
-    'Dos cosas que permitir, solo esta vez. Primero, este navegador puede operar por ti, y nunca retirar. Luego nuestra comisión: {feeWords}',
+    'Dos cosas que permitir, solo esta vez. Primero, este navegador puede enviar tus órdenes. Nunca puede retirar. Luego nuestra comisión: {feeWords}',
   '{shown} is above the price, so this buys at once, at about {shown2}. It doesn’t wait for {shown3}.':
     '{shown} está por encima del precio, así que compra al instante, a unos {shown2}. No espera a {shown3}.',
   '{shown} is above the price, so this sells at once, at about {shown2}. It doesn’t wait for {shown3}.':

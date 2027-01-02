@@ -171,6 +171,15 @@ it('takes away where their money lies, for every place, and leaves a yes only wh
   }
   for (const who of ['sam', null, 'kim', null]) sweep(who);
   expect({ ...localStorage }).toEqual({ [key('orders-at')]: 'true', [key('savings-at')]: 'true' });
+  // for orders each of their wallets has its own, which says more than the yes of before, and none of their addresses stays
+  const at = (wallet: string, who = 'sam') => `${key('orders-at', who)} ${wallet}`;
+  localStorage.setItem(at('0x12ab'), '[]');
+  localStorage.setItem(at('0x34cd', 'kim'), '[]');
+  localStorage.setItem(at('0x56ef', 'kim'), '["Base"]');
+  sweep('sam');
+  expect(localStorage.getItem(at('0x12ab'))).toBe('[]');
+  sweep(null);
+  expect({ ...localStorage }).toEqual({ [key('orders-at', 'kim')]: 'true', [key('savings-at')]: 'true' });
 });
 
 // Catches: typed order lines with their amounts staying behind under a name that stays (#20763), also those an older version kept; to types and to the

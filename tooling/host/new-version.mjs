@@ -3,8 +3,8 @@
 //   node tooling/host/new-version.mjs [--env-file .env] [-f docker-compose.apps.yml] [-f more.yml]
 // The new images already carry the names that docker-compose.apps.yml gives them (docker compose build, or docker tag). First the
 // database steps, then one service at a time, each only once the one before is healthy: whoever is in the middle of something waits
-// for that one service to start, seconds, and never for all of them. One that doesn't come up gets its old image back, and nothing
-// after it moves. `docker compose up` for everything at once keeps everybody waiting until the last one is there.
+// for that one service to start, seconds, and never for all of them. If one doesn't come up, it and every one before it get their old
+// image back, so that one version runs here and never two. `docker compose up` for everything at once keeps everybody waiting until the last one is there.
 import { spawnSync } from 'node:child_process';
 
 const WAIT_MS = 120_000;
@@ -62,19 +62,24 @@ for (const name of jobs) {
   console.error(`no service was changed: ${name} ended with ${exit}`);
   process.exit(1);
 }
+const gone = [];
 for (const name of lasting) {
   const { image: old } = stateOf(name);
   const from = Date.now();
   if (docker(['image', 'inspect', '--format', '{{.Id}}', services[name].image]) === old) continue;
   if (await swap(name)) {
     console.log(`${name} is the new version after ${((Date.now() - from) / 1000).toFixed(1)} s`);
+    gone.unshift([name, old]);
     continue;
   }
   console.error(docker(['logs', '--tail', '40', idOf(name)], { may: true }));
-  docker(['tag', old, services[name].image]);
-  const back = await swap(name);
+  const lost = [];
+  for (const [one, was] of [[name, old], ...gone]) {
+    docker(['tag', was, services[one].image]);
+    if (!(await swap(one))) lost.push(one);
+  }
   console.error(
-    `${name} did not come up as the new version. ${back ? 'It runs as the old one again' : 'The old one does not come up either'}, and nothing after it was changed`,
+    `${name} did not come up as the new version. ${lost.length === 0 ? 'Every service runs as the old one again' : `As the old one these don't come up either: ${lost.join(', ')}`}`,
   );
   process.exit(1);
 }

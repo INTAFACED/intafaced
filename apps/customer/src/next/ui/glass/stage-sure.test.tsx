@@ -35,8 +35,9 @@ import type { Deal, DealOrder } from '../../plug/deal.ts';
 import type { Leaving } from '../../plug/waits.ts';
 import type { Activity, Day, Line, Money, Move } from '../../plug/money.ts';
 import { Story } from './activity-story.tsx';
-import { Brings, MadeOf, soon, type Soon } from '../columns/home.tsx';
-import { HouseIs, usePlug, type House } from '../columns/kit.tsx';
+import { Brings, soon, type Soon } from '../columns/home.tsx';
+import { MadeOf } from '../columns/home-rows.tsx';
+import { HouseIs, usePlug, type House, type Step } from '../columns/kit.tsx';
 import { LateHere } from '../columns/late-here.tsx';
 import { leftFor } from '../columns/left.ts';
 import { received, type Page } from '../columns/trail.ts';
@@ -95,6 +96,7 @@ const show = (draft: Draft, out: Outcome, more?: Partial<Plug>): void =>
   draw(<Receipt draft={draft} out={out} words="TEST" since={SENT} />, more);
 const draw = (page: JSX.Element, more: Partial<Plug> = {}, house: Partial<House> = {}): void => {
   const plug = partial<Plug>({
+    who: cell({ as: 'person', name: null, blocked: null }),
     noticeScope,
     told,
     holds,
@@ -293,6 +295,50 @@ test('the review of a moved order shows its prices, also once the old one is gon
   }
 });
 
+// Catches: the chart's stop line with the loss from the worst entry while the review beside it said a smaller one (#23355).
+test.each([
+  ['dollars', { in: 'quote', amount: '500' }, '−$10.65'],
+  ['what they risk', { in: 'risk', amount: '13.11' }, '−$13.11'],
+] as const)('the stop line on the chart says the loss its review leads with, sized in %s', async (_, size, loss) => {
+  const market = 'ETH-PERP',
+    draft: Draft = { do: 'open', market, side: 'long', size, kind: 'market', stop: '1507.3', target: 'none' },
+    preview = partial<Preview>({
+      effect: 'opens',
+      size: '0.325',
+      price: '1538',
+      worst: '1545.6',
+      ifStop: '-13.11',
+      filled: { ifStop: '-10.65', ifTarget: null },
+      exits: { stop: '1507.3', target: null },
+      before: { equity: '1000', free: '900', marginUsed: '0' },
+      after: { equity: '1000', free: '800', marginUsed: '0' },
+      liquidation: { before: null, after: null },
+      problems: [],
+    });
+  let lines: readonly ChartLine[] = [];
+  draw(
+    <LinesAt.Provider
+      value={(shown) => {
+        lines = shown?.lines ?? [];
+      }}
+    >
+      <Review draft={draft} />
+    </LinesAt.Provider>,
+    {
+      fills: cell([partial<Trade>({})]) as never,
+      who: cell({ as: 'person', name: null, blocked: null }),
+      markets: cell([partial<Market>({ id: market, base: 'ETH', kind: 'perp', priceStep: () => '0.1' })]),
+      book: () => cell(null) as never,
+      quote: () => cell(null) as never,
+      preview: () => preview,
+      review: async () => partial<Reviewed>({ id: 'r', draft, words: 'TEST', until: Date.now() + 30_000, preview }),
+    },
+  );
+  await act(async () => {});
+  expect(box.querySelector('.ends .end strong')!.textContent).toBe(loss);
+  expect(lines.find((l) => l.kind === 'stop')?.word).toBe(`Stop loss ${loss}`);
+});
+
 // The wallet step replaces the hold button after the review arrives. The old Enter may still be down.
 test('a review hands focus to Allow trading and needs a fresh Enter to start it once', async () => {
   let started = 0;
@@ -358,13 +404,40 @@ test('a review leads somebody who is not signed in to the sign-in', async () => 
   expect(left).toEqual(['door']);
 });
 
+// Catches: an Enter on its way to the review that let INTAFACED set stops and ended another browser's permission, before anybody read that it does.
+test('the keyboard never comes by itself to a permission that ends the one of another device', async () => {
+  const start = vi.fn(async () => {});
+  document.body.append(box);
+  vi.useFakeTimers();
+  try {
+    draw(<Review draft={{ do: 'cancel', orders: 'all' }} />, {
+      who: cell({ as: 'person', name: null, blocked: null }),
+      review: async () => ({
+        refused: 'next.stops_not_allowed',
+        words: 'Chrome on Linux has to be allowed again after this.',
+        next: { words: 'Allow stops', ends: true as const, start },
+      }),
+    });
+    await act(async () => void vi.advanceTimersByTime(SEEN));
+    const button = box.querySelector<HTMLButtonElement>('button.press')!;
+    expect(button.textContent).toContain('Allow stops');
+    expect(box.textContent).toContain('Chrome on Linux has to be allowed again');
+    expect(document.activeElement).not.toBe(button);
+    await act(async () => button.click());
+    expect(start).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+    box.remove();
+  }
+});
+
 // Catches: "Allow trading · Enter" under an amount, where Enter did nothing. The amount has the keyboard from the start.
 test('Enter in the amount presses the button that carries its sign, once, and a permission only after its words were seen', async () => {
   let started = 0,
     asked = 0;
-  const step = { words: 'Allow trading', start: async () => void started++ },
+  const step: Step = { words: 'Allow trading', start: async () => void started++ },
     go = (): void => void asked++;
-  const form = (next: typeof step | undefined): JSX.Element => (
+  const form = (next: Step | undefined): JSX.Element => (
     <div className="form">
       <Big label="You pay" value="50" set={() => {}} go={go} />
       <Press press={go} step={next}>
@@ -394,7 +467,15 @@ test('Enter in the amount presses the button that carries its sign, once, and a 
     expect([asked, started]).toEqual([1, 0]);
     enter();
     expect([asked, started]).toEqual([1, 1]);
+    // One that ends another device's permission only gets the keyboard: the next Enter is its own.
+    document.body.append(box);
+    draw(form({ ...step, words: 'Allow stops', ends: true }));
+    await act(async () => void vi.advanceTimersByTime(SEEN));
+    enter();
+    expect([asked, started]).toEqual([1, 1]);
+    expect(document.activeElement?.textContent).toContain('Allow stops');
   } finally {
+    box.remove();
     vi.useRealTimers();
   }
 });

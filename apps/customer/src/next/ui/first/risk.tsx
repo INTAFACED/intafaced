@@ -8,12 +8,15 @@ import type { Mark } from '../columns/chart.tsx';
 import { useEffect, useMemo, useReducer, useRef, useState, type PointerEvent } from 'react';
 import { behindEnd } from '../../base/cover.ts';
 import { abs, add, cmp, div, mul, round, sub, toPixel, toStep } from '../../base/dec.ts';
+import { hereOf } from '../../base/total.ts';
 import { atStop } from '../../base/exits.ts';
 import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import type { Candle, MarketId, Plug, Position, Side } from '../../plug.ts';
 import { useLive } from '../../base/use-live.ts';
-import { Face, cash, many, pct, priced, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
-import { costs, makes } from '../columns/cents.ts';
+import { Face, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
+import { cash, many, pct, priced, tone } from '../columns/figure.ts';
+import { makes } from '../columns/cents.ts';
+import { costs } from '../columns/cents-of.ts';
 import { useLong } from '../columns/fresh.tsx';
 import { idOf } from '../columns/trail.ts';
 import { reached } from '../desk/chart/noise.ts';
@@ -155,7 +158,7 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
     account = useLive(plug.account);
   const day = useKnown(useMemo(() => plug.candles(market, '1d'), [market, plug])),
     hour = useKnown(useMemo(() => plug.candles(market, '1h'), [market, plug]));
-  const start = 'value' in account ? riskDollars(account.value.everything) : null;
+  const start = 'value' in account ? riskDollars(hereOf(account.value)) : null;
   const risk = own ?? start ?? '';
   const good = amount(risk);
   const query = side + ' ' + coin + ' risk $' + risk + ' stop ' + dist + '%';

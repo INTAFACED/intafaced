@@ -7,7 +7,7 @@ export default {
   never: [
     'A refusal, a part fill, a missing stop and a lost answer stay until somebody has seen them.',
     'Covers no price, ticket or trade, dims nothing, takes no key.',
-    'Nobody sees another account’s orders in it.',
+    'It and the receipt show no other account’s orders.',
     'One-click trading is offered once, and never on by itself.',
   ],
   note: 'The first receipt opens whole, like Close all, Protect all and an order that never left.',
@@ -20,6 +20,7 @@ export default {
     'apps/customer/src/next/ui/sent/judged.ts',
     'apps/customer/src/next/ui/sent/judges.tsx',
     'apps/customer/src/next/ui/sent/by-hand.ts#goesSmall',
+    'apps/customer/src/next/ui/account-scope.ts#useElsewhere',
   ],
   marks: ['useJudged', 'goesSmall', 'countHand', 'SentLine', 'PhoneSent'],
   proof: ['apps/customer/src/next/ui/sent/sent.test.tsx', 'apps/customer/src/next/ui/desk/late-news.test.tsx'],

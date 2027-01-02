@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { keyRateLimitSchema } from '@intafaced/contracts/api-rate-limits';
 import { IDENTITY_ME, IDENTITY_USERS_PAYEE_CARD, IDENTITY_USERS_RESOLVE_HANDLE } from '@intafaced/contracts/identity-handles';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
@@ -902,7 +903,7 @@ export function createIdentityRouter(
   const hasSecondFactorOf = (userId: string) =>
     typeof auth.hasSecondFactor === 'function' ? auth.hasSecondFactor(userId) : Promise.resolve(false);
   const assertUnlockedOf = (userId: string) =>
-    typeof auth.assertNotSecurityLocked === 'function' ? auth.assertNotSecurityLocked(userId) : Promise.resolve();
+    typeof auth.assertFactorsMayChange === 'function' ? auth.assertFactorsMayChange(userId) : Promise.resolve();
   const toFactorError = (err: unknown): TRPCError => factorGateTrpcError(err) ?? toTrpcError(err);
   const referral = options.referral;
   const share = options.share;
@@ -1072,9 +1073,17 @@ export function createIdentityRouter(
   ): Promise<void> {
     const target = await auth.getKycRecord(recordId);
     if (!target) throw new AuthError('KYC record not found', 'auth.not_found');
+    await refuseOwnKycOf(target.userId, callerId, input);
+  }
+
+  async function refuseOwnKycOf(
+    subjectId: string,
+    callerId: string,
+    input: { approvalId?: string | null; confirmOperatorId?: string | null },
+  ): Promise<void> {
     const approvalId = input.approvalId?.trim();
     const parties = approvalId ? await options.actionApprovals?.partiesOf?.(approvalId) : null;
-    assertNotOwnKyc(target.userId, [callerId, input.confirmOperatorId, parties?.requesterId, parties?.approverId]);
+    assertNotOwnKyc(subjectId, [callerId, input.confirmOperatorId, parties?.requesterId, parties?.approverId]);
   }
 
   function requireWaitlist(): WaitlistService {
@@ -2018,7 +2027,10 @@ export function createIdentityRouter(
             const reviewerId = requireKycReviewer(ctx.principal.userId);
             await refuseOwnKyc(input.recordId, reviewerId, input);
             await auth.assertKycApprovable?.(input.recordId);
-            const parties = await consumePrivileged(reviewerId, input, 'kyc.approve', { recordId: input.recordId });
+            const parties = await consumePrivileged(reviewerId, input, 'kyc.approve', {
+              recordId: input.recordId,
+              ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
+            });
             return presentKyc(
               await auth.approveKycRecord({
                 recordId: input.recordId,
@@ -2462,7 +2474,7 @@ export function createIdentityRouter(
         .mutation(async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
-            await consumePrivileged(ctx.principal.userId, input, 'kyc.doc.store', { userId: input.userId });
+            await refuseOwnKycOf(input.userId, ctx.principal.userId, input);
             const vault = requireKycDocs();
             let bytes: Buffer;
             try {
@@ -2476,6 +2488,11 @@ export function createIdentityRouter(
             if (bytes.length === 0) {
               throw new TRPCError({ code: 'BAD_REQUEST', message: 'Document bytes empty' });
             }
+            await consumePrivileged(ctx.principal.userId, input, 'kyc.doc.store', {
+              userId: input.userId,
+              contentType: input.contentType,
+              digest: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
+            });
             return presentDocMeta(
               await vault.put({
                 userId: input.userId,
@@ -2551,11 +2568,12 @@ export function createIdentityRouter(
         .mutation(async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
+            const bind = requireBindKyc();
+            await refuseOwnKyc(input.recordId, ctx.principal.userId, input);
             await consumePrivileged(ctx.principal.userId, input, 'kyc.doc.bind', {
               recordId: input.recordId,
               documentId: input.documentId,
             });
-            const bind = requireBindKyc();
             const result = await bind({
               recordId: input.recordId,
               documentId: input.documentId,

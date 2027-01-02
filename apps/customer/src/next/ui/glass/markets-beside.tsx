@@ -1,7 +1,8 @@
 /** Under a short list there is room for its markets side by side: how far each went since a day ago, on one scale. */
 import { memo, useMemo, type JSX, type MouseEvent } from 'react';
 import type { Asset, PathPoint, Paths } from '../../plug/markets.ts';
-import { Moved, hour, pct, tone, useSize } from '../columns/kit.tsx';
+import { Moved, hour, useSize } from '../columns/kit.tsx';
+import { pct, tone } from '../columns/figure.ts';
 
 const LEFT = 22,
   /** The figures of the scale stand before the lines begin. */ BEGIN = LEFT + 54,

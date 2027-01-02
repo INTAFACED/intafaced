@@ -25,7 +25,7 @@ import {
 import type { Overview as SavingsNow } from '@intafaced/savings-contract';
 import { fills, overviews as savingsNow } from '@intafaced/savings-contract/examples';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { meansOf } from '../../ui/pay/words';
+import { meansOf } from '../../ui/pay/more-words';
 import { pageSession } from '../../../features/session/page-session';
 import { createApiClient, type ApiResult } from '../../../shared/api';
 import type { SignResult } from '../../../features/protocol/plain';
@@ -783,8 +783,15 @@ describe('paying somebody', () => {
     const words = (amount: string) => s.pay.look(draft({ amount })).map((x) => x.words);
     expect(words('300')).toEqual([]);
     expect(words('300.01')).toEqual([expect.stringMatching(/^Your limit lets \$300\.00 go now, and \$700\.00 more from .*\d\d:\d\d\.$/)]);
-    // What isn't in the wallet comes first.
-    expect(words('5000.01')).toEqual(['Your wallet has $5,000.00.']);
+    // The limit comes before what isn't in the wallet: bringing more wouldn't help.
+    expect(words('5000.01')).toEqual(words('300.01'));
+    s.list.set({ ...emptyOverview, held: '0', free: '200', day });
+    expect(words('200.01')).toEqual(['Your wallet has $200.00.']);
+    const raise = { to: '5000', next: null };
+    s.list.set({ ...emptyOverview, held: '0', free: '5000', day: { ...day, raise } });
+    expect(words('1500')).toEqual([expect.stringMatching(/\. You can raise it to \$5,000\. That counts 24 hours after you ask\.$/)]);
+    expect(words('5000.01')[0]).not.toMatch(/raise/);
+    expect(known(s.pay.now.read()).today?.raise).toEqual({ to: '5000', waits: null });
     // Catches: "$700.00 more in 72 h" under what was signed for two days, and no word on why it counts longer than the 24 hours of the limit.
     const late = new Date(Date.now() + 72 * 3_600_000).toISOString();
     s.list.set({ ...emptyOverview, held: '0', free: '5000', day: { ...day, limit: '1000', frees: [{ from: late, amount: '700' }] } });

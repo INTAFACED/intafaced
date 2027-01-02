@@ -480,6 +480,7 @@ export const PROTECTED_ACCOUNT_WARNINGS = [
   'payment_asked',
   'leave_asked',
   'change_asked',
+  'friend_agreed',
   'daily_changed',
   'allowance_given',
   'all_stopped',

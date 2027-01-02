@@ -15,6 +15,7 @@ export default {
   code: [
     'apps/customer/src/next/ui/desk/chart/city-sessions.ts',
     'apps/customer/src/next/ui/desk/chart/profile.ts',
+    'apps/customer/src/next/ui/desk/chart/volumes.ts',
     'apps/customer/src/next/ui/desk/chart/Traded.tsx',
   ],
   proof: ['apps/customer/src/next/ui/desk/chart/city-sessions.test.ts', 'apps/customer/src/next/ui/desk/chart/traded-levels.test.tsx'],

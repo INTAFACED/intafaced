@@ -51,12 +51,16 @@ for (let i = W.done.length; i < 50 && Date.now() < end; i++) { const r = await F
   const kept = await step(
     `print('FILE ' + (await (${from('fifty')}).receiptFile(W))); await W.till.snap(kit.here.out + '/receipt-till.png');`,
   );
+  const elsewhere = await step(
+    `print('ELSEWHERE ' + (await (${from('fifty')}).refundElsewhere(W))); await W.till.snap(kit.here.out + '/refund-till.png');`,
+  );
   const refused = await step(`print('SWAPPED ' + (await (${from('fifty')}).swapped(W)));`);
   const sum = JSON.parse(/TALLY (\{.*\})/.exec(said)[1]);
   writeFileSync(path.join(out, 'tally.json'), `${JSON.stringify(sum, null, 2)}\n`);
   const isRight =
     refused.includes('SWAPPED true') &&
     kept.includes('FILE receipt-') &&
+    elsewhere.includes('ELSEWHERE true') &&
     sum.payments === 50 &&
     sum.receipts === 50 &&
     sum.moved === 50 &&

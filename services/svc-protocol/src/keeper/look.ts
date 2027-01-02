@@ -143,6 +143,12 @@ export interface KeeperEvent {
   readonly asked: { readonly id: Hex; readonly call: Hex } | null;
 }
 const askedSchema = z.object({ id: hex, call: hex });
+/** A guardian agreed to what waits under this name. */
+const agreedSchema = z.object({ id: hex, guardian: address });
+interface Agreed {
+  readonly block: bigint;
+  readonly agreed: z.output<typeof agreedSchema>;
+}
 
 /** What limits and caps the events have set so far, to tell a raise from what lowers one. */
 function limitsSoFar() {
@@ -237,10 +243,15 @@ export interface LookDeps {
   /** The first block that can hold something about this account. Null: nobody says, and then older changes may be missing. */
   readonly since: (chainId: number, account: Address) => Promise<bigint | null>;
 }
-interface Kept {
+interface Logs {
+  readonly events: readonly KeeperEvent[];
+  readonly agreed: readonly Agreed[];
+}
+interface Kept extends Logs {
   readonly from: bigint;
   to: bigint;
   events: readonly KeeperEvent[];
+  agreed: readonly Agreed[];
 }
 
 export function protectedAccountLook({ open, since }: LookDeps) {
@@ -248,18 +259,23 @@ export function protectedAccountLook({ open, since }: LookDeps) {
   const kept = new Map<string, Kept>();
   const times = new Map<string, number>();
 
-  async function logs({ client, ...at }: At, fromBlock: bigint, toBlock: bigint) {
+  async function logs({ client, ...at }: At, fromBlock: bigint, toBlock: bigint): Promise<Logs> {
     const range = { fromBlock: numberToHex(fromBlock), toBlock: numberToHex(toBlock) };
     // Every event of the contract names its account first, so the node sends only this one's.
     const topics = [null, pad(at.account, { size: 32 })];
     const found = await client.request({ method: 'eth_getLogs', params: [{ address: at.keeper, topics, ...range }] });
-    return found.flatMap((log): KeeperEvent[] => {
+    const [events, agreed]: [KeeperEvent[], Agreed[]] = [[], []];
+    for (const log of found) {
       const { eventName: name, args } = decodeEventLog({ abi, data: log.data, topics: log.topics });
       const reader = READERS.get(name ?? '');
-      if (!reader || log.blockNumber === null || log.transactionHash === null) return [];
+      if (log.blockNumber === null || log.transactionHash === null) continue;
+      const block = BigInt(log.blockNumber);
+      if (name === 'Agreed') agreed.push({ block, agreed: agreedSchema.parse(args) });
+      if (!reader) continue;
       const asked = name === 'Asked' ? askedSchema.parse(args) : null;
-      return [{ block: BigInt(log.blockNumber), tx: log.transactionHash, told: reader.parse(args), asked }];
-    });
+      events.push({ block, tx: log.transactionHash, told: reader.parse(args), asked });
+    }
+    return { events, agreed };
   }
 
   async function history(at: At, chainId: number, head: bigint) {
@@ -268,7 +284,7 @@ export function protectedAccountLook({ open, since }: LookDeps) {
     if (!mine) {
       const first = await since(chainId, at.account);
       const from = first ?? (head > BLOCKS ? head - BLOCKS : 0n);
-      mine = { from, to: from - 1n, events: [] };
+      mine = { from, to: from - 1n, events: [], agreed: [] };
       if (kept.size >= KEPT_ACCOUNTS) for (const oldest of [...kept.keys()].slice(0, 1)) kept.delete(oldest);
       kept.set(key, mine);
     }
@@ -278,13 +294,14 @@ export function protectedAccountLook({ open, since }: LookDeps) {
       const more = await logs(at, from, to);
       // Two looks at once read the same blocks: only the one that comes first counts them.
       if (mine.to + 1n !== from) continue;
-      mine.events = [...mine.events, ...more];
+      mine.events = [...mine.events, ...more.events];
+      mine.agreed = [...mine.agreed, ...more.agreed];
       mine.to = to;
     }
-    if (mine.to < settled) return { events: mine.events, whole: false };
-    const young = mine.to < head ? await logs(at, mine.to + 1n, head) : [];
-    const all = [...mine.events, ...young];
-    return { events: all, whole: all[0]?.told.what === 'made' };
+    if (mine.to < settled) return { events: mine.events, agreed: mine.agreed, whole: false };
+    const young = mine.to < head ? await logs(at, mine.to + 1n, head) : { events: [], agreed: [] };
+    const all = [...mine.events, ...young.events];
+    return { events: all, agreed: [...mine.agreed, ...young.agreed], whole: all[0]?.told.what === 'made' };
   }
 
   /** `head`: the newest block. One that can still be taken back is asked for each time, because another one with another time can take its place. */
@@ -338,7 +355,7 @@ export function protectedAccountLook({ open, since }: LookDeps) {
       client.readContract({ address: keeper, abi, functionName, args, blockNumber });
     const raw = accountSchema.parse(await read('accountOf', [account]));
     const given = raw.owner === zeroAddress ? [] : allowancesSchema.parse(await read('allowancesOf', [account]));
-    const { events: all, whole } = await history({ client, keeper, account }, chainId, blockNumber);
+    const { events: all, agreed, whole } = await history({ client, keeper, account }, chainId, blockNumber);
 
     const paid = all.filter((one) => one.told.what === 'paid').slice(-MOST_PAID);
     const other = all.filter((one) => one.told.what !== 'paid').slice(-MOST_CHANGES);
@@ -361,11 +378,16 @@ export function protectedAccountLook({ open, since }: LookDeps) {
       await Promise.all(
         stillAsked(all)
           .slice(-MOST_WAITING)
-          .map(async ({ asked }) => {
+          .map(async ({ asked, block }) => {
             if (!asked) return [];
             const from = Number(await read('readyAt', [asked.id]));
             // Done already, it is zero there, and that is long over.
-            return now >= from + OPEN ? [] : [{ id: asked.id, from, until: from + OPEN, call: asked.call, asked: askOf(asked.call) }];
+            if (now >= from + OPEN) return [];
+            // Asked for again later it has the same name, and a word from before that was for the one that is over.
+            const by = agreed.findLast((one) => one.agreed.id === asked.id && one.block >= block)?.agreed.guardian;
+            const since = await timeOf(client, { chainId, block, head: blockNumber });
+            const what = { id: asked.id, from, until: from + OPEN, call: asked.call, asked: askOf(asked.call), since };
+            return [by === undefined ? what : { ...what, agreedBy: by }];
           }),
       )
     ).flat();

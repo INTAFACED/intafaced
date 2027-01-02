@@ -1,10 +1,12 @@
 import { someRead } from '../../base/known.ts';
 import { useClosedList } from '../columns/closed-list.ts';
-import type { Selection } from '../../base/closed-summary.ts';
+import type { Selection } from '../../base/period.ts';
 /** The pages without a coin: everything he has, one place, what comes next, one line of what happened, what was said, and the coins to buy. Each in one narrow column, with one figure or one word that leads. */
 import { dayGainOf, madeBy, madeUntil, gainOf } from '../../base/made.ts';
 import { byForce } from '../../base/activity-amounts.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
+import { missingOf } from '../../base/elsewhere.ts';
+import { linesElsewhere, useElsewhere } from '../columns/beside.tsx';
 import { drawn } from '../../base/cents.ts';
 import { AlonePages } from '../columns/alone-pages.tsx';
 import { stopNoun } from '../../base/stop-words.ts';
@@ -18,8 +20,10 @@ import { pressedEnter } from '../columns/meant.ts';
 import { buysWith } from '../../base/free-in.ts';
 import { BecauseOf } from '../columns/because.tsx';
 import { heldShort, notSaid, useByName, usePlaces, useLeaves } from '../columns/leaves.ts';
-import { booked, gets, listed } from '../columns/cents.ts';
-import { Brings, Made, sharesOf, shareText, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
+import { gets } from '../columns/cents.ts';
+import { booked, listed } from '../columns/cents-of.ts';
+import { Brings, sharesOf, shareText, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
+import { Made } from '../columns/home-rows.tsx';
 import {
   Away,
   Face,
@@ -30,17 +34,12 @@ import {
   Sign,
   WaitsAt,
   biggest,
-  cash,
   day,
   everyTrade,
   hour,
   long,
-  many,
   marketsBy,
-  pct,
   plain,
-  priced,
-  tone,
   useKnown,
   useMarket,
   usePlug,
@@ -48,9 +47,11 @@ import {
   seenOf,
   useSomeRead,
 } from '../columns/kit.tsx';
+import { cash, many, pct, priced, tone } from '../columns/figure.ts';
 import { baseOf, coinOf, known, placePage, type Page } from '../columns/trail.ts';
 import { brought, onlyPaid } from '../columns/trade-line.ts';
-import { Did, SOME, useHad, useUnread, Why as Said } from '../columns/state.tsx';
+import { SOME, useHad, useUnread, Why as Said } from '../columns/state.tsx';
+import { Did } from '../columns/state-move.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { Copy, NAME, SIGN } from './money-form.tsx';
 import { Lens } from './parts.tsx';
@@ -199,7 +200,9 @@ export function Everything(): JSX.Element {
     had = useHad() ?? (unread ? SOME : null),
     c = madeUntil(useLive(plug.change(range, 'everything')), a?.everything),
     points = useKnown(plug.worth(range, 'everything')),
-    { places, gaps, byPlace } = usePlaces();
+    { places, gaps, byPlace } = usePlaces(),
+    elsewhere = useElsewhere(plug),
+    missing = useKnown(missingOf(plug));
   useLive(seenOf(plug).holdings);
   useLook();
   const parts = sharesOf(plug),
@@ -249,7 +252,18 @@ export function Everything(): JSX.Element {
             b={p.read === 'unknown' ? '–' : p.aside ? 'not counted' : (byPlace.get(p.where) ?? '–')}
           />
         ))}
-        {gaps.map((g) => (
+        {elsewhere.flatMap(linesElsewhere).map((x) => (
+          <Line
+            key={x.id}
+            to={{ k: 'worth' }}
+            face={<Sign of="wallet" />}
+            name={x.name}
+            more={x.id.endsWith('-way') ? 'in the total' : 'not open now'}
+            a={x.amount === null ? 'Not read' : cash(x.amount)}
+            b=""
+          />
+        ))}
+        {(missing ?? gaps).map((g) => (
           <Say key={g.id} warn>
             {g.words}
           </Say>

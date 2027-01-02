@@ -14,54 +14,19 @@ import { stopNoun } from '../../base/stop-words.ts';
 import { kindOf } from '../../base/also.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
 import type { Alerts } from '../../plug/markets.ts';
-import type { Gap, Line, Move } from '../../plug/money.ts';
-import { arrived, listedLine, makes } from './cents.ts';
-import { memo, type JSX } from 'react';
+import type { Elsewhere, Gap, Line, Move } from '../../plug/money.ts';
+import { arrived, makes } from './cents.ts';
+import type { JSX } from 'react';
 import { add, apportion, cmp, isZero, mul, neg, toPixel } from '../../base/dec.ts';
+import { missingOf } from '../../base/elsewhere.ts';
 import { countedIn, inCents, placesRead, pricesRead, tenthsText } from '../../base/total.ts';
 import { still, someRead } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { orderMarket, waitLines } from '../../base/wait-lines.ts';
 import type { Danger, Dec, Holding, Known, Live, MarketId, Owned, Plug, Position } from '../../plug.ts';
-import {
-  Away,
-  Face,
-  Left,
-  Part,
-  Price,
-  Row,
-  Sign,
-  Since as Since0,
-  WaitsAt,
-  cash,
-  many,
-  marketsBy,
-  seenOf,
-  tone,
-  usePlug,
-  waitingOrder,
-} from './kit.tsx';
-import { Word, useAt } from './times.tsx';
+import { Face, Sign, marketsBy, seenOf, usePlug, waitingOrder } from './kit.tsx';
+import { cash, many, tone } from './figure.ts';
 import { baseOf, coinOf, idOf, known, placePage, type Page } from './trail.ts';
-
-/** Coins in their own colour, so that the bar and the logos below it say the same. */
-const COLORS: Record<string, string> = {
-  USDC: '#2775ca',
-  BTC: '#f7931a',
-  ETH: '#7b8fe8',
-  SOL: '#9d6bff',
-  LINK: '#335dd2',
-  XRP: '#aab4b8',
-  SUI: '#4da2ff',
-  AVAX: '#e84142',
-  AAVE: '#a08bd8',
-  ADA: '#3468d1',
-  DOGE: '#c2a633',
-  NEAR: '#00c08b',
-  UNI: '#ff4b9b',
-  DOT: '#e6007a',
-  HYPE: '#72e0c4',
-};
 
 export interface Soon {
   id: string;
@@ -413,19 +378,6 @@ export function Brings({ x, className = '' }: { x: Soon; className?: string }): 
 /** What a stop or a target would make stands here in the cents of its own page. */
 export const broughtWords = ({ asset, page }: Soon, v: Dec | null): string =>
   v && asset && asset !== 'USDC' ? `${many(v, 32)} ${asset}` : v ? (page.k === 'exit' ? makes(v) : cash(v, true)) : '';
-export function SoonRow({ x }: { x: Soon }): JSX.Element {
-  return (
-    <Row
-      id={x.id}
-      to={x.page}
-      face={x.face}
-      name={x.name}
-      {...(x.at && x.market ? { a: <WaitsAt market={x.market} at={x.at} /> } : {})}
-      b={<Brings x={x} />}
-      c={x.late ? 'late' : x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}
-    />
-  );
-}
 
 const NONE: Live<null> = still({ is: 'unknown', why: '' });
 
@@ -438,26 +390,36 @@ type AssetShare = {
   /** All parts together, which this is a share of. */ whole: Dec;
   /** Only for drawing. */ v: number;
 };
-const partsOf = new WeakMap<readonly Holding[], { gaps: readonly Gap[] | null; parts: readonly AssetShare[] }>();
+interface Split {
+  gaps: readonly Gap[] | null;
+  others: readonly Elsewhere[] | null;
+  parts: readonly AssetShare[];
+}
+const partsOf = new WeakMap<readonly Holding[], Split>();
 /** In transit still counts here. A missing price must not turn a known part into the whole coin. */
-function split(all: readonly Holding[], gaps: readonly Gap[] | null): readonly AssetShare[] {
+function split(all: readonly Holding[], gaps: readonly Gap[] | null, others: readonly Elsewhere[] | null): readonly AssetShare[] {
   const saved = partsOf.get(all);
-  if (saved && saved.gaps === gaps) return saved.parts;
+  if (saved && saved.gaps === gaps && saved.others === others) return saved.parts;
   const by = new Map<string, { id: string; name: string; value: Dec; cents: Dec }>(),
     missing = new Set<string>(),
-    gapsById = new Set(gaps?.map((x) => x.id));
+    gapsById = new Set(gaps?.map((x) => x.id)),
+    put = (asset: string, name: string | null | undefined, value: Dec, cents: Dec) => {
+      const row = by.get(asset);
+      if (row) {
+        row.value = add(row.value, value);
+        row.cents = add(row.cents, cents);
+      } else by.set(asset, { id: asset, name: asset === 'USDC' ? 'Dollars' : (name ?? asset), value, cents });
+    };
   for (const h of countedIn(all)) {
     if (h.value == null) {
       // Unidentified tokens never counted in the total, even when they have a familiar name.
       if (!isZero(h.amount) && !gapsById.has(`price-${h.where}-${h.asset}-unsure`)) missing.add(h.asset);
       continue;
     }
-    const row = by.get(h.asset);
-    if (row) {
-      row.value = add(row.value, h.value);
-      row.cents = add(row.cents, inCents(h)!);
-    } else by.set(h.asset, { id: h.asset, name: h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset), value: h.value, cents: inCents(h)! });
+    put(h.asset, h.name, h.value, inCents(h)!);
   }
+  // the total has their other wallets in it, and so has what it is made of
+  for (const one of others ?? []) for (const { asset, name, value, cents } of one.coins ?? []) put(asset, name, value, cents);
   const rows = [...by.values()].sort((a, b) => cmp(b.value, a.value) || (a.id < b.id ? -1 : 1)),
     shares = missing.size
       ? null
@@ -481,15 +443,16 @@ function split(all: readonly Holding[], gaps: readonly Gap[] | null): readonly A
           ]
         : [],
     );
-  partsOf.set(all, { gaps, parts });
+  partsOf.set(all, { gaps, others, parts });
   return parts;
 }
 export function sharesOf(plug: Plug): readonly AssetShare[] {
   const held = seenOf(plug).holdings.read();
   if (!('value' in held)) return [];
   const places = plug.money?.places?.read(),
-    gaps = plug.money?.gaps?.read(),
-    parts = split(held.value, known(gaps));
+    gaps = missingOf(plug)?.read(),
+    others = plug.money?.elsewhere?.read(),
+    parts = split(held.value, known(gaps), known(others));
   // During a refresh retain a complete remembered split only when it accounts for the remembered total.
   if (held.is === 'old') {
     const total = known(seenOf(plug).account.read())?.everything;
@@ -497,7 +460,8 @@ export function sharesOf(plug: Plug): readonly AssetShare[] {
   }
   return held.is === 'known' &&
     (!places || (places.is === 'known' && placesRead(places.value))) &&
-    (!gaps || (gaps.is === 'known' && pricesRead(gaps.value)))
+    (!gaps || (gaps.is === 'known' && pricesRead(gaps.value))) &&
+    (!others || (others.is === 'known' && others.value.every((one) => one.copy || (one.coins && !one.onItsWay))))
     ? parts
     : parts.map((x) => ({ ...x, tenths: null }));
 }
@@ -505,7 +469,8 @@ export function sharesOf(plug: Plug): readonly AssetShare[] {
 export function useShares(): readonly AssetShare[] {
   const plug = usePlug();
   usePart(plug.money?.places ?? (NONE as never), placesRead);
-  usePart(plug.money?.gaps ?? (NONE as never), (gaps: readonly Gap[]) => JSON.stringify(gaps.map((g) => [g.id, g.aside])));
+  usePart(missingOf(plug) ?? (NONE as never), (gaps: readonly Gap[]) => JSON.stringify(gaps.map((g) => [g.id, g.aside])));
+  usePart(plug.money?.elsewhere ?? (NONE as never), () => JSON.stringify(sharesOf(plug).map((p) => [p.id, p.cents, p.tenths?.toString()])));
   usePart(seenOf(plug).account, (a) => (seenOf(plug).holdings.read().is === 'old' ? (a.everything ?? null) : null));
   usePart(seenOf(plug).holdings, () => JSON.stringify(sharesOf(plug).map((p) => [p.id, p.name, p.tenths?.toString()])));
   return sharesOf(plug);
@@ -521,85 +486,6 @@ export function shareText(...parts: readonly AssetShare[]): string {
   }
   return tenthsText(n, sum, parts[0]?.whole ?? '0');
 }
-/** `still`: in a form or a review it always says how things are now, wherever the line stands. */
-export function MadeOf({ mine, still }: { mine?: string; still?: true }): JSX.Element {
-  const all = useShares(),
-    most = all[0]?.v ?? 1;
-  return (
-    <>
-      <Part name={still ? 'Allocation' : <Word now="Allocation" then="Past allocation" would="Projected allocation" />} c="share" />
-      {all.map((x) => (
-        <Made1
-          key={x.id}
-          still={!!still}
-          id={x.id}
-          name={x.name}
-          mine={x.id === mine}
-          bar={x.tenths === null ? 0 : (x.v / most) * 100}
-          share={shareText(x)}
-        />
-      ))}
-    </>
-  );
-}
-function Made1({
-  id,
-  name,
-  mine,
-  still,
-  bar,
-  share,
-}: {
-  id: string;
-  name: string;
-  mine: boolean;
-  still: boolean;
-  bar: number;
-  share: string;
-}): JSX.Element {
-  const at = useAt((t) => {
-      const v = t.of(id),
-        m = t.made();
-      return !m || !v ? '' : `${((v / m.most) * 100).toFixed(1)}|${((v / m.sum) * 100).toFixed(1)}%`;
-    }),
-    s = still ? null : at,
-    [b, c] = s === null ? [bar, share] : s ? [Number(s.split('|')[0]), s.split('|')[1]] : [0, ''];
-  return (
-    <div className={`row madeof${mine ? ' mine' : ''}`}>
-      <Face of={id} />
-      <span className="name">{name}</span>
-      <span className="bar">
-        <i style={{ width: b ? `${Math.max(1, b)}%` : 0, background: COLORS[id] ?? '#7a8486' }} />
-      </span>
-      <span className="n c">{c || '–'}</span>
-    </div>
-  );
-}
-export const SinceMoved = memo(function SinceMoved({
-  id,
-  main,
-  name,
-  share,
-  from,
-}: {
-  id: string;
-  main: MarketId;
-  name: string;
-  share: boolean;
-  from: Dec;
-}): JSX.Element {
-  return (
-    <Row
-      id={`since:${id}`}
-      to={{ k: 'coin', id }}
-      face={<Face of={id} share={share} />}
-      name={name}
-      a={<Price id={main} />}
-      b=""
-      c={<Since0 id={main} from={from} />}
-    />
-  );
-});
 type Moved = {
   what: string;
   words: string;
@@ -649,28 +535,4 @@ export function swapped(plug: Plug, x: Moved): string | null {
   if (!s?.came || !x.arrives) return null;
   const { amount, asset } = x.arrives;
   return `${s.bought ? cash(s.usd) : s.coin} → ${s.bought ? `${many(amount, 8)} ${asset}` : s.came}`;
-}
-/** What something brought. An order that only opened has cost its fee and lost nothing: it stays quiet. */
-export function Made({
-  what,
-  words,
-  amount,
-  coin,
-  savings,
-}: {
-  what: Line['what'];
-  words: string;
-  amount: Dec | null;
-  /** `inCoin`: what moved, where it was no dollars. */ coin?: string | null;
-  savings?: true | undefined;
-}): JSX.Element {
-  return coin ? (
-    <span className="old">{coin}</span>
-  ) : amount ? (
-    <span className={what === 'transfer' || /opened|increased|bought|sold/.test(words) ? 'old' : tone(amount)}>
-      {listedLine({ what, ...(savings ? { savings } : {}) }, amount, what !== 'transfer')}
-    </span>
-  ) : (
-    <></>
-  );
 }

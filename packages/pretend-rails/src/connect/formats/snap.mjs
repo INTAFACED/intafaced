@@ -5,7 +5,7 @@
  * (`history`), and how it signs its own calls. The central bank's specification itself couldn't be opened.
  *
  * - `X-EXTERNAL-ID` is good for one day only, and the next day the same number could be paid again. `core.mjs` sends a payment once and then only asks.
- * - 5xx and 504 or no answer: nobody knows. 409: it has this number, so it is asked for.
+ * - 5xx and 504 or no answer: nobody knows. 202 and 409: it has this number, so it is asked for.
  * - It says nothing about dollars. `rate()` is what whoever changes them gives. */
 import { createHash, createHmac, createSign, createVerify } from 'node:crypto';
 import { Unknown, line, unitsOf } from '../line.mjs';
@@ -153,7 +153,8 @@ export function format({ origin, clock, rate, keys, terms }) {
         const [originalPartnerReferenceNo, originalReferenceNo] = JSON.parse(one.of.theirs);
         const body = { originalPartnerReferenceNo, originalReferenceNo, partnerRefundNo: one.ref, refundAmount: idr(one.minor) };
         const { status } = await call('refund', { ...body, merchantId: one.of.merchant, reason: 'refund' }, numberOf('3', one));
-        if (status === 409) throw new Unknown('it has this refund, and says no more');
+        // 202: taken, and not done yet. 409: it has this number. What becomes of either stands in its list.
+        if ([202, 409].includes(status)) throw new Unknown('it has this refund, and says no more');
         return status === 200 ? 'done' : 'refused';
       },
       /** No call asks for a refund, so it is looked up in the list. */

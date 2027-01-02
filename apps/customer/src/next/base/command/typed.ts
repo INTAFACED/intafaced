@@ -15,7 +15,7 @@ import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, round, sig
 import { noBetter } from '../dollars.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
 import { madeBy, madeUntil } from '../made.ts';
-import { accountAmount, madeInCents, placeOf, unreadOf } from '../total.ts';
+import { accountAmount, hasApart, hereOf, madeInCents, placeOf, unreadOf } from '../total.ts';
 import { currentPosition } from '../cover.ts';
 import { liquidationOf } from '../liquidation.ts';
 import { metNoun } from '../stop-words.ts';
@@ -29,7 +29,8 @@ import { doneLine, limitLine, moveLine } from './limits.ts';
 import { DOING } from './lines.ts';
 import { besideTheirs } from './looked-at.ts';
 import { label, type Shelf } from './markets.ts';
-import { BEGUN, NEAR, fits, plain, typedOf } from './match.ts';
+import { BEGUN, NEAR, fits, typedOf } from './match.ts';
+import { plain } from './plain.ts';
 import { myNotes } from './my-notes.ts';
 import { myResults } from './my-results.ts';
 import { trailLine, watchLine } from './newer-lines.ts';
@@ -39,11 +40,12 @@ import { asksSpend, canSpend, spendLive } from '../can-spend.ts';
 import { manual, pageAsked } from '../manual.ts';
 import { addLine, orderLine } from './what-is-there.ts';
 import { realMoney } from './plain-questions.ts';
-import { priceWord, whichDollars } from './numbers.ts';
+import { numbersIn, priceWord, whichDollars } from './numbers.ts';
 import type { Act, Do, Row, Seen } from './rows.ts';
 import { askWord, val, wording } from './rows.ts';
 import { saleOf, type SaleAsk } from './sale.ts';
-import { amountOf, cap, cash } from './words.ts';
+import { amountOf, cash } from './words.ts';
+import { cap } from './cap.ts';
 
 /** The row of an order that the exchange holds until the price breaks through. */
 export const STOP_ENTRY = 'stop-entry';
@@ -493,14 +495,15 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
       places = cmp(abs(exact), '0.01') < 0 ? 6 : 2,
       both = round(exact, places, 'half-up'),
       trades = round(moved, places, 'half-up'),
-      from = now.value.everything == null ? null : nearest(now.value.everything),
+      here = hereOf(now.value),
+      from = here === null ? null : nearest(here),
       to = from && add(from, both);
     return {
       title: usd(both, true),
       note: [
         words,
         `trades ${usd(trades, true)}, coins ${usd(sub(both, trades), true)}`,
-        from && to && `everything you have ${usd(from)} → ${usd(to)}`,
+        from && to && `${hasApart(now.value) ? 'the open wallet' : 'everything you have'} ${usd(from)} → ${usd(to)}`,
         how,
       ]
         .filter(Boolean)
@@ -1078,7 +1081,8 @@ const PLACE: readonly [RegExp, Where, string][] = [
 ];
 function moneyLine(s: Seen, text: string): Row | null {
   const money = s.plug.money,
-    t = text.trim(),
+    // "1.000,50" is a thousand and a half on the desk as well.
+    t = numbersIn(text.trim()),
     a = new RegExp(
       String.raw`^(move|transfer|deposit|withdraw|send|pay|take out)\s+(?:(all|everything|max)\b|(${AMOUNT}(?:\s?[km]\b)?))?\s*(.*)$`,
       'i',
@@ -1126,7 +1130,8 @@ function moneyLine(s: Seen, text: string): Row | null {
       acts: draft && !off ? [{ id: 'review', title: 'Review', do: sendMoney(s, draft) }] : [],
     });
   if (!amount) return made(cap(verb), `${verb} 100`, 'How much?');
-  const which = a[3] && coin === 'USDC' ? whichDollars(a[3]) : null;
+  const asks = a[3] ? whichDollars(a[3]) : null,
+    which = coin === 'USDC' ? asks : null;
   if (which) return made(cap(verb), '', which);
   const shown = amount === 'all' ? `all ${coin}` : `${cash(amount, false, 8)} ${coin}`;
   // "Withdraw 100 to": only the end of the sentence is missing yet.
@@ -1163,6 +1168,9 @@ function moneyLine(s: Seen, text: string): Row | null {
     draft = { do: 'move', asset: coin, amount, from: source, to: target };
     where = `from ${PLACE.find((p) => p[1] === source)![2]} to ${PLACE.find((p) => p[1] === target)![2]}`;
   }
+  // "1.500 eth" is a coin and a half or fifteen hundred. Where they have that many as well it is asked, because what was sent doesn't come back.
+  if (asks && !money.preview({ ...draft, amount: mul(amount as Dec, '1000', 'floor') }).problems.some((x) => x.weight === 'stops'))
+    return made(cap(verb), '', asks);
   const p = money.preview(draft),
     stop = p.problems.find((x) => x.weight === 'stops')?.words ?? null,
     leaves = draft.do === 'send' ? `from ${PLACE.find((p) => p[1] === draft.from)![2]}` : null;

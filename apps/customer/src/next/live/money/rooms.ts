@@ -1,9 +1,10 @@
 /** `plug.money`: everything the money rooms read. What sends money is built apart and handed in, so that nothing here can move any. */
 import { coinName } from '@intafaced/contracts/coin-name';
-import { venuePublicFeesSchema, type VenuePublicFees } from '@intafaced/contracts/trade-venue-door';
+import type { VenuePublicFees } from '@intafaced/contracts/trade-venue-door';
 import { add, dec, str, sub, times, ZERO } from '../../../data/decimal';
 import { begins } from '../../base/begins.ts';
 import { someRead } from '../../base/known';
+import { isBehind } from '../../base/still-loading.ts';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import type { Dec, Live, MarketId, Range, Refused, Time, Trade } from '../../plug';
 import type { Paid } from '../../plug/rest';
@@ -22,7 +23,7 @@ import type {
   Way,
   Year,
 } from '../../plug/money';
-import { dayDate } from '../../../shared/time';
+import { clockTime, dayDate } from '../../../shared/time';
 import * as account from '../account';
 import { later } from '../later';
 import { feesIn } from '../rest/fees';
@@ -34,6 +35,7 @@ import { soonOf } from '../moves/sending/pace';
 import { ownRate } from '../moves/coin-figures';
 import { costOf, keeperOf, stays } from '../moves/sending/ways';
 import { asKnown } from '../market';
+import { publicFees } from '../market';
 import { answered, api, firstStep, owner, read, venueSays, venueStatus } from '../services';
 import { all, derive, has, kept, lazyLive, live, LOADING, map, perKey, perKeyLately, perObject, type Answer, type Get } from '../store';
 import { walked, type Ended, type Unshared, type Untold } from '../trades-of';
@@ -53,16 +55,18 @@ import {
 } from './activity';
 import { COPY_UNREAD, copyStands } from './copied';
 import { unexplained } from './coins';
-import { becauseOf, elsewhere, flying, gaps, holdings, landed, mayLeave, places } from './index';
+import { becauseOf, flying, gaps, holdings, landed, mayLeave, places } from './index';
 import { feeCoinFrom, listed, passing, type Listed } from './lists';
 import { recalled } from './recalled';
 import { isFlying, movesOf, peopleOf } from './moves';
 import type { Moved } from './moved';
 import { call, names } from './named';
-import { cameIn, isDollar, within } from './past';
+import { neverThere } from './never-there';
+import { cameIn, isDollar, type Moment } from './past';
 import { depositRoute, intoSpending, spending, staysHome, wallet, summary as paydaySummary } from './reads';
 import { isHere, settled } from './settled';
-import { answer, beganBy, holdsOn, paidAt, pastFor } from './then';
+import { answer, beganBy, holdsOn, paidInTime, pastFor } from './then';
+import { elsewhere, missing as missingAnywhere, pastOver, seenBy, theirs, toldOnce } from './together';
 import { unlisted, unlistedInWallet } from './unlisted';
 import { waysOf } from './ways';
 
@@ -97,13 +101,33 @@ function missing(get: Get, lists: Listed): string[] {
   const main = get(venueStatus).up?.chainId;
   const closed = lists.gaps.flatMap((one) => (one.unconnected ? [one.words] : []));
   const beside = lists.orders?.note ? [lists.orders.note] : [];
-  const networks = lists.passages.flatMap(({ network, chainId, from, coins }) => [
-    ...(from === null && (chainId === main || holdsOn(get, chainId)) ? [`Your wallet transfers on ${network} aren’t listed`] : []),
+  const networks = lists.passages.flatMap(({ network, chainId, from, coins, behindSince }) => [
+    ...(from === null && behindSince === undefined && (chainId === main || holdsOn(get, chainId))
+      ? [`Your wallet transfers on ${network} aren’t listed`]
+      : []),
     ...(from !== null && from > 0 ? [`Your wallet on ${network} is listed from ${dayDate(from)} on`] : []),
     ...(from !== null && coins ? [`On ${network} only ${coins.join(', ')} is listed`] : []),
   ]);
   return [...closed, ...networks, ...beside];
 }
+/**
+ * The networks whose reader is behind the chain, each with the moment from which the wallet's moves are missing. `came`, as with a transfer that is seconds
+ * old (`JUST_NOW`): it can take hours, and what trading made is the exchange's to say. Only a network fee of those moves isn't in the days until then.
+ */
+const lagging = ({ passages }: Listed): Listed['gaps'] =>
+  passages.flatMap(({ network, chainId, behindSince: at }) => {
+    if (at === undefined) return [];
+    const day = at === null ? '' : dayDate(at);
+    const since = at === null ? '' : ` since ${day === dayDate(Date.now()) ? clockTime(at) : `${day}, ${clockTime(at)}`}`;
+    return [
+      {
+        of: 'wallet' as const,
+        words: `Your wallet transfers on ${network}${since} are still loading`,
+        chainId,
+        came: true as const,
+      },
+    ];
+  });
 /** The first list without which nobody knows what was booked. What was paid in is no part of it. `trades`: only what the trades alone are made of. */
 const unbooked = ({ silent }: Pick<Told, 'silent'>, trades = false): string | null =>
   silent.find((one) => !one.came && (!trades || one.of === 'trading'))?.words ?? null;
@@ -166,7 +190,7 @@ const hasLikely = perObject((moved: readonly Moved[]) => moved.some((one) => one
 const told = derive((get): Answer<Told> => {
   const lists = get(recalled);
   if (!has(lists)) return lists;
-  const price = paidAt(get, lists.value.moved);
+  const price = paidInTime(get, lists.value.moved);
   if (price === 'loading') return LOADING;
   const { fills, funding, moved } = lists.value;
   const { ended, trades, untold, unshared } = counted({ fills, funding });
@@ -179,6 +203,7 @@ const told = derive((get): Answer<Told> => {
   const isCopied = has(copied) && copied.value;
   const { orders, ideas } = lists.value;
   const ours: Listed['gaps'] = [
+    ...lagging(lists.value),
     ...(has(copied) ? [] : [{ of: 'trading' as const, words: COPY_UNREAD }]),
     ...(orders?.unread ? [{ of: 'orders' as const, words: orders.unread }] : []),
     ...(ideas ? [{ of: 'ideas' as const, words: ideas }] : []),
@@ -206,6 +231,83 @@ const told = derive((get): Answer<Told> => {
     },
   };
 });
+
+const heldNow = derive((get): Answer<readonly VenuePosition[]> => neverThere(get)?.held ?? account.heldPositions(get));
+/** Their wallets beside the open one each tell what happened in them. Every line says which one it was in, and has a name that no line of another one has. */
+const toldElsewhere = perObject((now: Told) =>
+  perKey((key): Told => {
+    const [address, name] = [key.slice(0, 42), key.slice(43)];
+    const idOf = (id: string) => `${id}@${address}`;
+    return {
+      ...now,
+      rows: now.rows.map((row): Row => {
+        const { trade: _, ...one } = row;
+        return {
+          ...one,
+          id: idOf(one.id),
+          more: one.more === null ? name : `${one.more} · ${name}`,
+          ...(one.move === undefined ? {} : { move: idOf(one.move) }),
+          ...(one.order === undefined ? {} : { order: idOf(one.order) }),
+          ...(one.parts === undefined ? {} : { parts: one.parts.map(idOf) }),
+        };
+      }),
+      trades: now.trades.map((one) => ({ ...one, id: idOf(one.id) })),
+    };
+  }),
+);
+/** The moves between two of their own wallets stand in both lists, and are one line. */
+const allTold = kept(({ key, ...all }: { key: string } & { [at: number]: Told }): Told => {
+  const names = JSON.parse(key) as readonly (string | null)[];
+  const lists = Object.values<Told>(all);
+  const crossed = toldOnce(lists.map(({ moved }) => moved));
+  const each = lists.map((one, i) => {
+    const again = crossed[i]!;
+    const once = again.size === 0 ? one : { ...one, rows: one.rows.filter(({ id }) => !again.has(id)) };
+    return names[i] == null ? once : toldElsewhere(once)(names[i]!);
+  });
+  const flat = <T>(of: (one: Told) => readonly T[]): readonly T[] => each.flatMap(of);
+  const ends = (one: { readonly trade: Trade }) => one.trade.closedAt;
+  return {
+    rows: flat((one) => one.rows).toSorted((a, b) => b.at - a.at),
+    trades: flat((one) => one.trades).toSorted((a, b) => b.closedAt - a.closedAt),
+    ended: flat((one) => one.ended).toSorted((a, b) => ends(b) - ends(a)),
+    untold: flat((one) => one.untold),
+    unshared: flat((one) => one.unshared),
+    gaps: [...new Set(flat((one) => one.gaps))],
+    coming: [...new Set(flat((one) => one.coming))],
+    silent: flat((one) => one.silent),
+    late: each.some((one) => one.late),
+    likely: each.some((one) => one.likely),
+    fills: Math.max(...each.map((one) => one.fills)),
+    moved: flat((one) => one.moved),
+  };
+});
+/** What happened in all their wallets, which is what the change of everything is made of. The trades that their habits are read from stay the open one's (`told`). */
+const toldAll = derive((get): Answer<Told> => {
+  const all = theirs(get);
+  if (all === null) return get(told);
+  const names: (string | null)[] = [];
+  const read: Told[] = [];
+  let [at, late] = [Infinity, false];
+  for (const one of all) {
+    const now = get(seenBy(one, told));
+    if (!has(now)) return now;
+    names.push(
+      one.open ? null : `${one.address} ${one.ours ? 'INTAFACED wallet' : `Wallet ${one.address.slice(0, 6)}…${one.address.slice(-4)}`}`,
+    );
+    read.push(now.value);
+    [at, late] = [Math.min(at, now.at), late || now.late === true];
+  }
+  return { value: allTold({ key: JSON.stringify(names), ...read }), at, ...(late ? { late } : {}) };
+});
+const heldAll = (get: Get): Answer<readonly VenuePosition[]> => {
+  const all_ = theirs(get);
+  if (all_ === null) return account.heldPositions(get);
+  return all(
+    all_.map((one) => get(seenBy(one, heldNow))),
+    (...rows) => rows.flat(),
+  );
+};
 
 /** External: Hyperliquid lists the newest 10,000 fills of an account and no older one. */
 const MOST_FILLS = 10_000;
@@ -235,7 +337,7 @@ const [WEEK_AGO, feesSince] = [Date.parse(account.since), kept(feesIn)];
 /** Every fee of the last days, of the same lines that Activity and `results` add up. While a list is missing that can hold one, nobody knows them. */
 export const weekFees = part((get): Answer<readonly Paid[]> => {
   if (!isHere(get, WEEK_AGO)) return LOADING;
-  const now = get(told);
+  const now = get(toldAll);
   const out = has(now) ? unbooked(now.value) : null;
   return out === null ? map(now, ({ rows }) => feesSince({ rows, since: WEEK_AGO })) : unread(out);
 });
@@ -260,15 +362,17 @@ const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> }
   // what trades and funding come to needs only the lists of the exchange, and of the orders from their own wallet
   const only = ask.what === 'trades' || ask.what === 'funding' || ask.market !== undefined;
   const found = kept(
-    ({ rows, trades, count, gaps, coming, whole, today, unconnected }: Pick<Told, 'rows' | 'trades' | 'gaps' | 'coming'> & Shown) => {
+    ({ rows, trades, count, gaps, coming: left, whole, today, unconnected }: Pick<Told, 'rows' | 'trades' | 'gaps' | 'coming'> & Shown) => {
       const { sums, ...all } = activityOf(rows, ask, count, gaps, today, trades);
+      // funding is on the exchange's list alone
+      const coming = ask.what === 'funding' ? left.filter((one) => !isBehind(one)) : left;
       // each line is right by itself, and what they come to together is only said once all of them are here
       return { ...all, sums: whole ? sums : null, ...(coming.length > 0 ? { coming } : {}), ...(unconnected ? { unconnected } : {}) };
     },
   );
   const lines = part((get) => {
     const count = get(shown);
-    return map(get(told), (now) => {
+    return map(get(toldAll), (now) => {
       const { rows, gaps, late } = now;
       const just = !only && isJustNow(get, now);
       const coming = just ? [...now.coming, JUST_NOW] : now.coming;
@@ -296,7 +400,8 @@ const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> }
 });
 const activity = ({ from, to, what, market, id, text }: ActivityAsk = {}) => asked(JSON.stringify({ from, to, what, market, id, text }));
 
-const everything = (range: Range) => pastFor(`${range} everything`);
+/** The two ends of a range, as the change of everything has them. */
+const everything = (range: Range) => pastOver(range);
 const LONG = { '1D': 1, '1W': 7, '1M': 30, '3M': 91, '1Y': 365, ALL: Infinity } as const;
 
 const resultsFor = perKey((range) => {
@@ -310,8 +415,8 @@ const resultsFor = perKey((range) => {
       base,
       held,
     }: {
-      first: ReturnType<typeof within>[number];
-      last: ReturnType<typeof within>[number];
+      first: Moment;
+      last: Moment;
       base: ReturnType<typeof resultsBaseOf>;
       held: readonly { symbol: string; unrealisedPnl: string }[];
     }) =>
@@ -324,14 +429,12 @@ const resultsFor = perKey((range) => {
   );
   return part((get) => {
     if (!isHere(get, beganBy(range as Range))) return LOADING;
-    const now = get(told);
+    const now = get(toldAll);
     const out = has(now) ? unbooked(now.value) : null;
     if (out !== null) return unread(out);
-    return all([answer(get(everything(range as Range))), now, account.heldPositions(get)], (past, now, held) => {
-      const moments = within(past, range as Range);
-      const first = moments[0]!;
+    return all([answer(get(everything(range as Range))), now, heldAll(get)], ({ first, last }, now, held) => {
       const base = baseFor({ since: first.t, rows: now.rows, trades: now.trades });
-      return computed({ first, last: moments.at(-1)!, base, held });
+      return computed({ first, last, base, held });
     });
   });
 });
@@ -346,7 +449,7 @@ const daysFor = perKey((key) => {
     daysOf(rows, trades, since, today, by),
   );
   return part((get) => {
-    const [now, past] = [get(told), answer(get(everything(range)))];
+    const [now, past] = [get(toldAll), answer(get(everything(range)))];
     if (!has(now)) return now;
     if (now.value.late || (!has(past) && past.missing === 'loading')) return LOADING;
     const out = unbooked(now.value);
@@ -358,7 +461,7 @@ const daysFor = perKey((key) => {
     for (const at of bookedOf(now.value.rows)) if (at < earliest) earliest = at;
     const first = Math.max(earliest - 1, time - LONG[range] * 86_400_000);
     // the first day is a whole one, like all the others: it says so, and every list of days then has the same sum for it
-    const since = begins(has(past) ? Math.min(first, within(past.value, range)[0]!.t) : first, by);
+    const since = begins(has(past) ? Math.min(first, past.value.first.t) : first, by);
     const { rows, trades } = now.value;
     const why = uncountable(rows.filter((one) => one.at >= since));
     if (why !== null) return { missing: 'unread', why };
@@ -382,7 +485,7 @@ const drawnOf = kept(
   },
 );
 export const drawn = part((get): Answer<Drawn> => {
-  const now = get(told);
+  const now = get(toldAll);
   if (!has(now)) return now;
   if (now.value.late) return LOADING;
   const out = unbooked(now.value);
@@ -420,7 +523,7 @@ const statements: typeof months = {
 
 const yearsKept = kept(({ rows, trades, today }: Pick<Told, 'rows' | 'trades'> & { today: Time }) => yearsOf(rows, trades, today));
 const years = part((get): Answer<readonly Year[]> => {
-  const now = get(told);
+  const now = get(toldAll);
   if (!has(now)) return now;
   const { rows, trades, silent, late, fills } = now.value;
   if (late) return LOADING;
@@ -443,9 +546,13 @@ const moves = part((get): Answer<readonly Move[]> =>
 const crossed = part((get): Answer<readonly Move[]> =>
   map(get(passing), (rows) => movesOf(rows, Date.now()).filter((one) => one.from.where === 'trading' || one.to.where === 'trading')),
 );
-const moveOn = perKey((id): Live<Move | null> =>
-  part((get) => map(answer(get(moves)), (rows) => rows.find((one) => one.id === id) ?? null)),
-);
+const moveOn = perKey((key): Live<Move | null> => {
+  const [id, at] = key.split('@0x') as [string, string | undefined];
+  return part((get) => {
+    const one = at === undefined ? undefined : theirs(get)?.find((each) => each.address === `0x${at}`);
+    return map(answer(get(one ? seenBy(one, moves) : moves)), (rows) => rows.find((each) => each.id === (one ? id : key)) ?? null);
+  });
+});
 const people = part((get): Answer<readonly Somebody[]> => map(get(listed), ({ moved }) => peopleOf(moved, names(get))));
 
 const ways = part((get): Answer<readonly Way[]> => {
@@ -548,13 +655,6 @@ function postOnly(up: Parameters<typeof oursOn>[0], ours: Dec): Pick<Fees, 'post
 }
 const OURS_UNKNOWN = { missing: 'unread', why: 'Our trading fee is unknown right now.' } as const;
 
-const publicFees = read(
-  'next-public-fees',
-  (signal) => api.read().rest('/venue/fees', venuePublicFeesSchema, { signal }),
-  600_000,
-  undefined,
-  10_000,
-);
 /** What somebody would pay who has traded nothing yet: for whoever has no account here to ask about. */
 export function feesForAnybody({ schedule, ours, markets, withdrawal }: VenuePublicFees['value']): Fees | null {
   const up = { builder: ours && { ...ours, address: '' } };
@@ -721,6 +821,7 @@ export const moneyWith = (sending: Sending = closed, taxAs?: Money['taxAs']): Mo
   places,
   mayLeave,
   gaps,
+  missing: missingAnywhere,
   elsewhere,
   ways,
   feeCoinFrom,

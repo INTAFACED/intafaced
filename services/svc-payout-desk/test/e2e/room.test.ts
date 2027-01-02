@@ -311,9 +311,11 @@ it('too little money is said before the signature is kept, and the same payout g
 it('when the answer about the dollars gets lost, pressing again asks the same question, and it is paid once', async () => {
   const { owner, second } = await opened();
   const payout = await asked(owner);
-  town.money.losesAnswers = 1;
+  town.losesTakes = 1;
   const lost = await owner.tries(payout);
   expect([lost.status, lost.body.error?.code]).toEqual([503, 'payout_desk.money_unseen']);
+  // It was asked, and it is this answer that got lost.
+  expect([keysFor(payout.id), town.losesTakes]).toEqual([[`payout:${payout.id}:1:1`], 0]);
   await owner.signs(payout);
   await second.signs(payout);
   const paid = await owner.until(payout.id, 'paid');

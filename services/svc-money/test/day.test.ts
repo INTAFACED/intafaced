@@ -256,7 +256,7 @@ it('nobody reads or moves what is somebody else’s', async () => {
   const what = card(mine.me, '5');
   expect((await hold(what)).ok).toBe(true);
   await expect(s.spending().back({ ...what, userId: theirs.me })).rejects.toThrow('money.key_used');
-  const stranger = dayDoor({ url: s.url, secret: randomBytes(32).toString('hex') });
+  const stranger = dayDoor({ s2s: undefined, url: s.url, secret: randomBytes(32).toString('hex') });
   await expect(stranger.take({ ...card(mine.me, '5'), counts: 'day', happened: false })).rejects.toThrow('money.service_only');
   expect(toUnits((await mine.asks.open()).ward.used)).toBe(toUnits('8'));
 });
@@ -300,6 +300,24 @@ it('counts what a wallet sends to an address by itself, together with everything
   expect(Date.parse(no.again ?? '')).toBeGreaterThan(Date.now() + 23 * 3_600_000);
   await age(me, '25 hours');
   expect(await sends(me, wallet, 1, '1000')).toMatchObject({ no: null, left: '0' });
+});
+
+// Catches: twice the limit on one day, because something that can go on any day was counted only for today.
+it('counts what can go on any day beside what is agreed to for a later one', async () => {
+  const { me, wallet, pay, asks } = rich();
+  const inAMonth = (amount: string): Terms => {
+    const day = (days: number) => new Date(Math.floor(Date.now() / 1_000) * 1_000 + days * 86_400_000).toISOString();
+    return { ...payment(amount), validFrom: day(30), diesAt: day(31) };
+  };
+  expect((await sends(me, wallet, 0, '600')).no).toBeNull();
+  expect(await pay(inAMonth('401'))).toEqual({ ok: false, code: 'money.over_day' });
+  expect((await pay(inAMonth('400'))).ok).toBe(true);
+  // Once it is gone it counts for its own day, and that month is free again.
+  s.transfer(wallet, SHOP, '600');
+  await s.pass(200);
+  await s.look();
+  expect(await used(asks)).toBe('600');
+  expect((await pay(inAMonth('600'))).ok).toBe(true);
 });
 
 it('counts the same transaction once, however often it is asked for, and at the highest that was asked for under its number', async () => {

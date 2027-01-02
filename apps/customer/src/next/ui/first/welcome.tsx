@@ -1,7 +1,8 @@
 /** The first part of Home uses the same market data, layout and controls as a return visit. */
 import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { offeredOf } from '../../base/first-look.ts';
-import { Face, cash, useKnown, usePlug } from '../columns/kit.tsx';
+import { Face, useKnown, usePlug } from '../columns/kit.tsx';
+import { cash } from '../columns/figure.ts';
 import { later, Waits } from '../columns/later.tsx';
 import { ShutWallet, useShut } from '../columns/shut.tsx';
 import { useWhy } from '../columns/state.tsx';
@@ -91,11 +92,9 @@ export function Welcome({
         {named ? <What /> : null}
         <div className="ft-row">
           <h2>{beside === undefined ? 'Import from Hyperliquid' : MOVE}</h2>
-          {beside === undefined ? (
-            <button type="button" className="ft-link" onClick={first.leave}>
-              Skip
-            </button>
-          ) : null}
+          <button type="button" className="ft-link" onClick={first.leave}>
+            {beside === undefined ? 'Skip' : 'Back'}
+          </button>
         </div>
 
         {/* What it says about an address stands where the explanation stood: right above the field, whole on the smallest screen, and nothing moves for it. */}
@@ -165,7 +164,17 @@ export function Welcome({
               ? 'We save the address with your copy. No wallet connection.'
               : 'Address kept for 15 minutes. No wallet required.'}
           </small>
-          <button type="button" className="ft-link" aria-expanded={help} onClick={() => explain(!help)}>
+          <button
+            type="button"
+            className="ft-link"
+            aria-expanded={help}
+            onClick={() => explain(!help)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape' || !help) return;
+              e.stopPropagation();
+              explain(false);
+            }}
+          >
             Find my address
           </button>
         </div>
