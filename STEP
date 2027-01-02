@@ -1,5 +1,6 @@
 const p = globalThis.p, pg = p.page;
-await pg.getByRole('button',{name:'Open market · Bitcoin'}).click();
-await pg.waitForTimeout(2500);
-await p.snap('ph-market');
-return (await kit.pressable(pg)).toString().match(/(button|tab|radio|textbox) "[^"]*"/g).slice(-40).join(', ');
+await pg.getByRole('button',{name:'More',exact:true}).click();
+await pg.waitForTimeout(1500);
+await p.snap('ph-more');
+const o=[(await kit.pressable(pg)).toString().match(/(button|tab|radio|textbox) "[^"]*"/g).slice(-16).join(', ')];
+return o.join('\n');
