@@ -1,9 +1,1 @@
-const sleep = (n) => new Promise((r) => setTimeout(r, n));
-const s = await kit.openTester({ size: 'phone' }), o = s.page, who = kit.freshTester(), fill = (n, v) => kit.field(o, n).fill(v); globalThis.s = s;
-await o.goto(`${kit.PUBLIC}/my/till/guest/2450`); await o.getByRole('button', { name: 'Open an account' }).click(); await o.waitForURL(/register/);
-await fill('Email', who.email); await kit.btn(o, 'Send code').click(); await fill('6-digit code', await s.mailedCode(who.email, 'signup-code'));
-await fill('Full legal name', 'TEST Shop Owner'); await fill('Birth date · DDMMYYYY', '01051990'); for (const l of ['Nationality', 'Country of residence']) await kit.field(o, l).selectOption('DE'); await o.getByRole('radio', { name: 'No', exact: true }).check();
-const pw = o.locator('input[type=password]').first(); if (await pw.count()) await pw.fill(who.password); await kit.btn(o, 'Create account').click(); await o.waitForURL((u) => !/^\/(login|register)/.test(u.pathname)); print('landed', o.url());
-await kit.btn(o, 'Choose a name').click(); const d = o.getByRole('dialog').last(); await d.getByRole('textbox').first().fill('kopi_walk_' + Date.now().toString(36).slice(-4)); await sleep(1500); await d.getByRole('button', { name: 'Take it' }).click(); await d.getByRole('button', { name: 'Good' }).click(); await sleep(800); await s.snap('m1-form');
-await o.getByRole('button', { name: /^Show code for/ }).click(); await sleep(3000); print('shop', o.url().split('/').slice(3).join('/'), (await kit.squash(o.locator('.till'))).slice(0, 300)); await s.snap('m1-code');
-print('buttons', JSON.stringify(await o.locator('.till button').evaluateAll((b) => b.map((x) => x.textContent))));
+const s = globalThis.s; print(s ? s.page.url() + ' | ' + (await kit.squash(s.page.locator('body'))).slice(0, 400) : 'no shop owner here');
