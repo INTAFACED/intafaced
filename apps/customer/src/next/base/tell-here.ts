@@ -12,6 +12,7 @@ import { useLive } from './use-live.ts';
 export type Moment = 'alert' | 'trade' | 'wait' | 'danger' | 'home' | 'protected' | 'leave';
 
 const hears = new Set<(moment: Moment) => void>();
+const shown = new Set<() => void>();
 let places = 0;
 export const tellHere = {
   /** Something happened that no list shows. */
@@ -23,9 +24,15 @@ export const tellHere = {
   /** The question stands where the alert was set, so nobody asks it a second time beside it. What it returns ends that. */
   stands(): () => void {
     places += 1;
+    shown.forEach((hear) => hear());
     return () => void (places -= 1);
   },
   isAsked: (): boolean => places > 0,
+  /** From now on it stands somewhere. */
+  onStands(f: () => void): () => void {
+    shown.add(f);
+    return () => void shown.delete(f);
+  },
 };
 
 /** Their own chat with our bot gets every alert that rings. */
