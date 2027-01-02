@@ -1,20 +1,12 @@
-await page.setViewportSize({width:1710,height:980});
-await t.go('/trade'); await kit.wait(1500);
-await page.getByRole('button',{name:'Open the desk'}).first().click();
-await kit.wait(5000);
-await page.mouse.click(470,300,{button:'right'}); await kit.wait(900);
-await t.snap('01-menu');
-await page.getByText('VWAP from this candle').first().click({timeout:5000});
-await kit.wait(1000);
 const leg=()=>page.evaluate(()=>[...document.querySelectorAll('.legend')].map(x=>x.innerText.replace(/\n/g,' ')).join(' || '));
-print('placed',await leg());
-await page.getByRole('button',{name:'Bands'}).click(); await kit.wait(300);
-await page.getByRole('button',{name:/^Bands/}).click().catch(e=>print('second band press failed')); await kit.wait(700);
-await t.snap('02-bands');
-// drag start: find handle from the drawing (line y near start): try the spot under x=470 by scanning for cursor
+// the grip lies at the candle's typical price, on the line: find it in the picture by its start
+const box=await page.evaluate(()=>{const c=[...document.querySelectorAll('canvas')][0].getBoundingClientRect();return [c.x,c.y,c.width,c.height]});
+const bar=page.getByRole('button',{name:/^Bands/});
+print('bands buttons',await bar.allInnerTexts());
 let hit=null;
-for(let y=140;y<620&&!hit;y+=6){await page.mouse.move(470,y); await kit.wait(25); const c=await page.evaluate(([x,y])=>getComputedStyle(document.elementFromPoint(x,y)).cursor,[470,y]); if(!/default|crosshair|auto/.test(c)) hit=[y,c];}
+for(let y=340;y<400&&!hit;y+=3){await page.mouse.move(469,y); await kit.wait(40); const c=await page.evaluate(([x,y])=>getComputedStyle(document.elementFromPoint(x,y)).cursor,[469,y]); if(!/default|crosshair|auto/.test(c)) hit=[y,c];}
 print('grip',JSON.stringify(hit));
-if(hit){await page.mouse.move(470,hit[0]);await page.mouse.down();await page.mouse.move(560,hit[0]+10,{steps:8});await page.mouse.up();await kit.wait(700);}
+if(hit){await page.mouse.down();await page.mouse.move(560,hit[0]+10,{steps:8});await kit.wait(200);await page.mouse.up();await kit.wait(700);}
+await page.mouse.move(700,750); await kit.wait(400);
 print('dragged',await leg());
-await t.snap('03-dragged');
+await t.snap('04-dragged');
