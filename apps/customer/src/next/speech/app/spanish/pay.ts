@@ -444,6 +444,7 @@ export default {
   'No valid date in this line: “{slice}”': 'No hay una fecha válida en esta línea: “{slice}”',
   'Manage link': 'Gestionar enlace',
   'Created {when}': 'Creado el {when}',
+  'Created {clock}': 'Creado a las {clock}',
   'Accept new members': 'Aceptar nuevos miembros',
   'New price': 'Precio nuevo',
   'A lower price applies to everyone, and members are asked to authorize it. A higher price applies only to new members.':
@@ -536,6 +537,7 @@ export default {
   'Estimated confirmation in {about}.': 'Confirmación estimada en {about}.',
   'Paid, {sum} refunded': 'Pagado, {sum} reembolsados',
   'Not paid. Can be paid until {when}': 'No pagado. Se puede pagar hasta el {when}',
+  'Not paid. Can be paid until {clock}': 'No pagado. Se puede pagar hasta las {clock}',
   'Payment on its way': 'Pago en camino',
   'Received, confirming': 'Recibido, confirmando',
   'Expired, not paid': 'Vencido, sin pagar',
