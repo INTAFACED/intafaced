@@ -192,8 +192,9 @@ function person(s: Seen, o: PersonOrder, title: string, grave = false): Do {
     to: 'late',
     make: () => {
       const b = p.before(o),
+        takes = [...(b.warns ? [b.warns.words] : []), ...b.takes],
         go = work(async () => after(s, await p.do(o)));
-      return b.refused ? told(b.refused, false) : b.takes.length || grave ? sure(title, b.takes.join(' '), go) : go;
+      return b.refused ? told(b.refused, false) : takes.length || grave ? sure(title, takes.join(' '), go) : go;
     },
   };
 }
