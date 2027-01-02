@@ -1,7 +1,6 @@
 const g = globalThis;
-await g.press(page, 'Daftar kasir'); await page.waitForTimeout(1000);
-await page.locator('.till-form input').nth(0).fill('Ayu'); await page.getByRole('textbox', { name: 'PIN' }).fill('246810');
-await g.press(page, 'Tambah kasir'); await page.waitForTimeout(2500); await g.press(page, 'Jadikan Ayu manajer'); await page.waitForTimeout(1500);
-print((await g.text(page)).split('---')[0]); await t.snap('id-ayu'); await g.press(page, 'Semua kasir'); await page.waitForTimeout(800);
-print((await g.text(page)).split('---')[0]); await t.snap('id-limits'); await g.press(page, 'English');
-await page.goto(`${kit.PUBLIC}/my/till`); await page.waitForTimeout(4000); print(await g.text(page), (await page.locator('main').innerText().catch(() => '')).slice(0, 600));
+await page.goto(`${kit.PUBLIC}/my/till`); await page.waitForTimeout(3500);
+await g.press(page, 'Not now'); await page.waitForTimeout(1000);
+print(await g.text(page));
+await g.press(page, 'Cashiers, cash and closing the day'); await page.waitForTimeout(2500);
+print(await g.text(page), await page.locator('.till-box button').allInnerTexts());
