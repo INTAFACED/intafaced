@@ -9,6 +9,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Account, Owned, Dec, Draft, Holding, Known, Market, MarketId, Plug, Position, Problem, Setting } from '../../plug.ts';
 import type { Gap } from '../../plug/money.ts';
 import type { Asset } from '../../plug/markets.ts';
+import { unsureIn, withoutDoubt } from '../../base/command/field-number.ts';
 import { plainly, useNumber } from './number.ts';
 import { known, type Page } from './trail.ts';
 import { pressedEnter, useMeant } from './meant.ts';
@@ -367,6 +368,7 @@ export function Field({
   placeholder,
   go,
   wide,
+  near,
 }: {
   label: string;
   value: string;
@@ -378,8 +380,9 @@ export function Field({
   placeholder?: string;
   go?: () => void;
   wide?: boolean;
+  /** It is a price, and this is the one of now. */ near?: string | null | undefined;
 }): JSX.Element {
-  const n = useNumber(value, set, { words: true });
+  const n = useNumber(value, set, { words: true, counts: near === undefined ? undefined : { near } });
   return (
     <label className={`field${wrong ? ' wrong' : ''}${wide ? ' long' : ''}`}>
       <span>{label}</span>
@@ -498,9 +501,10 @@ export function typedNumber(t: string): Dec | null | undefined {
 }
 /** "0.01 btc" and "$500" say themselves what they count: `in` is null when only a number was typed. An amount in anything else can't be read here, so it isn't one. */
 export function amountSaid(t: string, symbol: string | undefined): { n: Dec | null; in: 'dollars' | 'coins' | null } {
-  const m = /^\s*(\$)?\s*([\d.,]*)\s*(\$|usdc|usd|dollars?|[a-z]+)?\s*$/i.exec(t),
+  const m = /^\s*(\$)?\s*([\d.,]*)\s*(\$|usdc|usd|dollars?|[a-z]+)?\s*$/i.exec(withoutDoubt(t)),
     word = m?.[3]?.toLowerCase(),
-    n = typedNumber(m?.[2] ?? '') ?? null,
+    // While it waits for an answer it is no amount, and what was typed beside it still says what it counts.
+    n = unsureIn(t) ? null : (typedNumber(m?.[2] ?? '') ?? null),
     coins = !!word && word === symbol?.toLowerCase();
   if (word && !coins && !/^(\$|usdc?|dollars?)$/.test(word)) return { n: null, in: null };
   return { n, in: m?.[1] || (word && !coins) ? 'dollars' : coins ? 'coins' : null };

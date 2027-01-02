@@ -16,23 +16,28 @@ export type {
   ToggleInput,
   ToggleResult,
 } from './control-plane-contract';
-import { describeUnconfigured, readConsoleStatus, type Authority } from '@/lib/console-status';
-import { treasuryWriteTransport } from '@/lib/ledger';
+import { describeUnconfigured, readConsoleStatus } from '@/lib/console-status';
+import type { FounderSession } from '@/lib/founder-session';
+import { treasuryReadTransport, treasuryWriteTransport } from '@/lib/ledger';
 import type { RefusalView } from '@/lib/refusal-copy';
 
 const TIMEOUT_MS = 5_000;
 
-function config(authority: Authority): { edgeUrl: string; token: string } | { reason: string } {
+type Reach = { readonly edgeUrl: string; readonly token: string };
+type Transport = Reach | { readonly reason: string };
+type Founder = Pick<FounderSession, 'accessToken'>;
+
+/** Whoever presses a module switch does it as themselves: svc-edge reads the founder and their second factor from this sign-in. */
+function asFounder(founder: Founder): Transport {
   const status = readConsoleStatus();
-  const state = status[authority];
-  if (!state.configured || !status.edgeUrl) return { reason: describeUnconfigured(state) };
-  return { edgeUrl: status.edgeUrl, token: (process.env[state.tokenVar] ?? '').trim() };
+  if (!status.edgeUrl) return { reason: describeUnconfigured(status.module) };
+  return { edgeUrl: status.edgeUrl, token: founder.accessToken };
 }
 
-const isConfigured = (cfg: ReturnType<typeof config>): cfg is { edgeUrl: string; token: string } => 'token' in cfg;
+const isConfigured = (cfg: Transport): cfg is Reach => 'token' in cfg;
 
-export async function readKillSwitches(): Promise<ControlPlaneState> {
-  const cfg = config('module');
+export async function readKillSwitches(founder: Founder): Promise<ControlPlaneState> {
+  const cfg = asFounder(founder);
   if (!isConfigured(cfg)) return unavailable('unconfigured', cfg.reason, 'admin.kill_unconfigured', 503);
   try {
     const res = await fetch(`${cfg.edgeUrl}/admin/kill-switches`, {
@@ -46,9 +51,13 @@ export async function readKillSwitches(): Promise<ControlPlaneState> {
   }
 }
 
-export async function setKillSwitch(input: ToggleInput, approval?: { approvalId: string; operationId: string }): Promise<ToggleResult> {
+export async function setKillSwitch(
+  founder: Founder,
+  input: ToggleInput,
+  approval?: { approvalId: string; operationId: string },
+): Promise<ToggleResult> {
   const intent = Object.freeze({ module: input.module, disabled: input.disabled, reason: input.reason });
-  const cfg = config('module');
+  const cfg = asFounder(founder);
   if (!isConfigured(cfg))
     return {
       ok: false,
@@ -84,7 +93,7 @@ import {
 export type { FreezeState, FreezeResult, FreezeCommandResult } from './ledger-freeze-contract';
 
 export async function readFreeze(): Promise<FreezeResult> {
-  const cfg = config('treasury');
+  const cfg = treasuryReadTransport();
   if (!isConfigured(cfg)) return freezeUnavailable('unconfigured', cfg.reason, 'admin.ledger_unconfigured');
   try {
     const res = await fetch(`${cfg.edgeUrl}/admin/ledger/freeze`, {
@@ -100,7 +109,7 @@ export async function readFreeze(): Promise<FreezeResult> {
 
 export async function setFreeze(frozen: boolean, reason?: string): Promise<FreezeCommandResult> {
   const intent = Object.freeze(frozen ? { frozen: true, ...(reason === undefined ? {} : { reason }) } : { frozen: false });
-  const cfg = config('treasury');
+  const cfg = treasuryReadTransport();
   if (!isConfigured(cfg)) return decodeFreezeCommand({ code: 'admin.ledger_unconfigured', detail: cfg.reason }, 503, intent, false);
   try {
     const res = await fetch(`${cfg.edgeUrl}/admin/ledger/${frozen ? 'freeze' : 'unfreeze'}`, {

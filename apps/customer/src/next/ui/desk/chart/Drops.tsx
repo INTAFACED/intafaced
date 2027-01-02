@@ -272,7 +272,12 @@ export function DrawMenu({
   drawings,
   close,
   turn,
+  stays,
+  keepTool,
 }: {
+  /** After a line the tool stays for the next one. */
+  stays: boolean;
+  keepTool: (is: boolean) => void;
   /** Undo and redo, over everything that was done on this chart. */
   turn: (way: Way) => void;
   tool: Shape | null;
@@ -322,7 +327,13 @@ export function DrawMenu({
           </div>
         </div>
       ))}
-      <p>{MOD_WORDS}: no snapping. Shift: straight or 45°.</p>
+      <label className="spread">
+        Keep the tool in hand
+        <input role="switch" type="checkbox" checked={stays} onChange={(e) => keepTool(e.target.checked)} />
+      </label>
+      <p>
+        {MOD_WORDS}: no snapping. Shift: straight or 45°. Pull a line with {MOD_WORDS} for a second one.
+      </p>
       <hr />
       <div className="two">
         <button type="button" onClick={() => turn('back')}>

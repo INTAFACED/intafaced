@@ -11,5 +11,9 @@ export default {
   does: ['plug:flip'],
   on: { desktop: 'apps/customer/src/next/ui/desk/parts/Ledger.tsx#flip', phone: 'apps/customer/src/next/ui/phone/coin.tsx#flip' },
   code: ['apps/customer/src/next/live/orders/turn.ts'],
-  proof: ['apps/customer/src/next/live/orders/orders.test.ts', 'apps/customer/tests/real-app/next-turn-venue.pw.mjs'],
+  proof: [
+    'apps/customer/src/next/live/orders/orders.test.ts',
+    'apps/customer/src/next/ui/phone/reverse.test.tsx',
+    'apps/customer/tests/real-app/next-turn-venue.pw.mjs',
+  ],
 } satisfies Feature;

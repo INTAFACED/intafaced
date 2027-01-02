@@ -263,10 +263,10 @@ export const en = {
     'Protected account {account}. The old keys no longer work, and earlier requests are cancelled. If friends or an heir took over, its limits, friends, heir and everyday wallet are cleared and have to be set again.',
   'notify.protocol.protected_account.heir_waits.title': 'Heir requested a protected account',
   'notify.protocol.protected_account.heir_waits.body':
-    'Protected account {account}. Its owner hasn’t used it for a long time, and the heir requested it. They can take over from {from}. A payment with the everyday wallet or any use of the main key before then stops this.',
+    'Protected account {account}. Its owner hasn’t used it for a long time, and the heir requested it. They can take over from {from}. Any use of the main key before then stops this. The app shows whether the everyday wallet can too.',
   'notify.protocol.protected_account.silence.title': 'Protected account unused for a long time',
   'notify.protocol.protected_account.silence.body':
-    'Protected account {account}. Its heir can request it from {from}. A payment with the everyday wallet or any use of the main key restarts the wait.',
+    'Protected account {account}. Its heir can request it from {from}. Any use of the main key restarts the wait. The app shows whether the everyday wallet can too.',
   'notify.protocol.protected_account.unfollowed.title': 'Warnings about a protected account are off',
   'notify.protocol.protected_account.unfollowed.body':
     'Protected account {account}. If you didn’t turn them off, someone else is in your INTAFACED account: change your password and turn the warnings on again.',

@@ -581,6 +581,40 @@ if (!available) {
     await expect(completeDueMfaReset(reset, userId)).resolves.toBe(true);
   });
 
+  // Catches: the mailed code of a second step reset guessed without end, or the right one still taken after the last guess.
+  it('closes a second step reset after the last wrong code, also for the right one', async () => {
+    const { userId } = await register();
+    await db.sql`UPDATE users SET email_verified_at = now() WHERE id = ${userId}`;
+    const started = await auth.startTotpEnrolment(userId, FIRST_FACTOR);
+    await auth.confirmTotpEnrolment(userId, FIRST_FACTOR, started.secret, totp(started.secret));
+    const reset = {
+      sql: db.sql,
+      mail: { send: async () => undefined },
+      waitSeconds: 0,
+      codeTtlSeconds: 600,
+      maxAttempts: 3,
+      subjectKey: 'a-subject-key-that-is-long-enough-for-tests',
+      now: () => new Date(),
+      log: { warn() {} },
+    };
+    const { resetId } = await startMfaReset(reset, userId);
+    const [queued] = await db.sql<Array<{ code: string }>>`
+      SELECT code FROM mail_outbox WHERE dedupe_key = ${`mfa-reset-code:${resetId}`}`;
+    const right = queued!.code;
+    const wrong = right === '000000' ? '000001' : '000000';
+    const told = [];
+    for (const code of [wrong, wrong, wrong, right])
+      told.push(
+        await confirmMfaReset(reset, { resetId, code }).then(
+          () => 'taken',
+          (e: unknown) => (e instanceof Error && 'code' in e ? e.code : e),
+        ),
+      );
+    expect(told).toEqual(['auth.code_invalid', 'auth.code_invalid', 'auth.too_many_attempts', 'auth.too_many_attempts']);
+    await expect(completeDueMfaReset(reset, userId)).resolves.toBe(false);
+    expect((await stateOf(userId)).totp).toBe(true);
+  });
+
   // Catches: a new add-factor door that checks only the security lock, letting a factorless self-frozen session enrol a factor and lift its own freeze; the freeze lives in its own table, so no type or other test ties it to these doors.
   it('refuses adding a passkey or authenticator app on a self-frozen account, even one begun before the freeze (#15476)', async () => {
     const { userId } = await register();

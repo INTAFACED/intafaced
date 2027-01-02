@@ -1,5 +1,6 @@
 /** The way to money where the wallet is empty: how much of what lies in Spending or in trading comes here, what that costs and when it is here, all of it said before anything is agreed to. */
 import { canGo } from '../../../base/can-go.ts';
+import { WhichNumber } from '../../columns/which-number.tsx';
 import { noBetter, noLess } from '../../../base/cents.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { known, useLive, useNow } from '../../../base/use-live.ts';
@@ -172,7 +173,7 @@ function Much({
   const whole = lands(source),
     few = FEW.filter((one) => cmp(one, whole) < 0),
     [text, type] = useState<string>(needs && cmp(needs, whole) <= 0 ? needs : few.includes('100') ? '100' : (few[0] ?? whole)),
-    field = useNumber(text, type, { group: true }),
+    field = useNumber(text, type, { group: true, counts: 'dollars' }),
     arrives = isDec(text) && !isZero(text) ? text : null,
     draft =
       arrives === null
@@ -199,6 +200,7 @@ function Much({
             onBlur={field.left}
           />
         </label>
+        <WhichNumber value={text} pick={type} unit="$" />
         <div className="chips" role="group" aria-label="Quick amounts">
           {few.map((one) => (
             <button key={one} type="button" aria-pressed={text === one} onClick={() => type(one)}>

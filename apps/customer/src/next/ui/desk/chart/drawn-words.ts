@@ -1,6 +1,6 @@
 /** What the desk and the phone both say of a drawing and do to it: its signs, its line, where it stands. */
 import type { ForAll } from './draw-asked.ts';
-import { kindOf, toolOf, type Drawing, type Shape } from './drawings.ts';
+import { toolFor, type Drawing } from './drawings.ts';
 import { fullTime } from './scale.ts';
 import type { Stage } from './stage.ts';
 
@@ -19,22 +19,6 @@ const DASHES = [
   ['dash', 'Dashed', 'M3 12h4M10 12h4M17 12h4'],
   ['dot', 'Dotted', 'M4 12h.01M9.300 12h.01M14.700 12h.01M20 12h.01'],
 ] as const;
-/** What is made of lines. The others say a figure, and that has one look. */
-const LINED: readonly Shape[] = [
-  'line',
-  'ray',
-  'extended',
-  'level',
-  'hray',
-  'vertical',
-  'channel',
-  'box',
-  'fib',
-  'extension',
-  'pitchfork',
-  'brush',
-];
-export const lined = (d: Drawing): boolean => LINED.includes(kindOf(d));
 /** The style after this one, and the width after this one. */
 export function restyled(d: Drawing): { name: string; icon: string; wide: 1 | 2 | 3; dash: Partial<Drawing>; width: Partial<Drawing> } {
   const i = Math.max(
@@ -58,9 +42,9 @@ export function forAll(stage: Stage, what: ForAll): void {
 }
 /** Where it stands, in as few figures as tell it from the next one. */
 export function stands(d: Drawing, stage: Stage): string {
-  const kind = kindOf(d),
+  const { timed, spots } = toolFor(d),
     [a, b] = d.at;
   if (!a) return '';
-  if (['vertical', 'dates', 'profile', 'vwap', 'brush'].includes(kind)) return fullTime(a.t, false, Date.now());
-  return toolOf(kind)?.spots === 1 || !b ? stage.words(a.p) : `${stage.words(a.p)} → ${stage.words(b.p)}`;
+  if (timed) return fullTime(a.t, false, Date.now());
+  return spots === 1 || !b ? stage.words(a.p) : `${stage.words(a.p)} → ${stage.words(b.p)}`;
 }

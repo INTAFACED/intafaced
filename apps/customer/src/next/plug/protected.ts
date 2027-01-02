@@ -154,7 +154,14 @@ export interface Account {
   /** So many of them it takes beside the main key to stop such a claim. */
   readonly stand: number;
   /** `opens`: they asked for it, and get it then. Null: nobody asked. */
-  readonly heir: { readonly who: Someone; readonly from: Time; readonly silence: number; readonly opens: Time | null } | null;
+  readonly heir: {
+    readonly who: Someone;
+    readonly from: Time;
+    readonly silence: number;
+    readonly opens: Time | null;
+    /** Until then the everyday wallet shows that they are active, and after it the main key alone. Absent: it isn't known, or there is no such end. */
+    readonly everydayShows?: Time;
+  } | null;
   readonly next: {
     readonly key: string;
     readonly by: 'guardians' | 'main key';
@@ -193,6 +200,8 @@ export interface Offer {
     readonly overrule: number;
     readonly silence: number;
     readonly notice: number;
+    /** So long after the main key was last used the everyday wallet shows that they are active. Absent: always. */
+    readonly key?: number;
   };
   readonly assets: readonly string[];
   /** The one of them that is a dollar there, which the daily limit stands on. Null: nobody has said which is. */

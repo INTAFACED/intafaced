@@ -6,7 +6,7 @@
 import { isPlaceGap } from '../../base/total';
 import type { Dec, Time } from '../../plug';
 import { has, type Answer } from '../store';
-import { haveOf, type Have, type Network, type Seen } from './have';
+import { haveOf, lacksPlace, type Have, type Network, type Seen } from './have';
 
 /** So long a place beside the trading account stands with what it said. Then the others count without it, and it is named. */
 const STANDS_MS = 10 * 60_000;
@@ -65,7 +65,8 @@ function filled(now: Seen, was: Seen): Seen {
 interface Last {
   readonly whose: string;
   readonly seen: Seen;
-  readonly whole: { readonly everything: Dec | null; readonly at: Time };
+  /** `part`: a place that never answered, or was silent for too long, was missing in it already. */
+  readonly whole: { readonly everything: Dec | null; readonly at: Time; readonly part: boolean };
   /** When something was last said to be on its way. Null: nothing was. */
   readonly way: Time | null;
 }
@@ -90,7 +91,7 @@ export function createStands(): (whose: string, now: Answer<Seen>) => Answer<Hav
     // a copy is whole as soon as trading answers, whatever is silent beside it
     const all = now.value.copied ? has(now.value.trading) : seen === said && !passed && (has(between) || way === null);
     if (!last || all) {
-      last = { whose, seen, whole: { everything: have.everything, at: now.at }, way };
+      last = { whose, seen, whole: { everything: have.everything, at: now.at, part: lacksPlace(have) }, way };
       return { ...now, value: have };
     }
     const { whole } = last;
@@ -99,7 +100,12 @@ export function createStands(): (whose: string, now: Answer<Seen>) => Answer<Hav
     const value: Have = {
       ...have,
       gaps: [...have.gaps, ...lost],
-      stands: { since: whole.at, everything: whole.everything, without: lost.map((one) => one.id) },
+      stands: {
+        since: whole.at,
+        everything: whole.everything,
+        without: lost.map((one) => one.id),
+        ...(whole.part ? { part: true } : {}),
+      },
     };
     // what lies in the trading account is of now while the exchange answers, whoever else doesn't
     return seen.trading === now.value.trading ? { ...now, value } : { value, at: whole.at, late: true };

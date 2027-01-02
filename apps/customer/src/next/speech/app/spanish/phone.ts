@@ -46,7 +46,6 @@ export default {
   'Set stop loss': 'Poner stop loss',
   'Take profit · {symbol}': 'Take profit · {symbol}',
   Margin: 'Margen',
-  'Turn around': 'Dar la vuelta',
   'Median daily move': 'Mov. diario',
   'From high': 'Desde el máximo',
   '{cash} a day': '{cash} al día',

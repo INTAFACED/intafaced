@@ -1522,9 +1522,10 @@ export default {
   '{n}×, cross margin': '{n}×, margen cruzado',
   '{n}×, isolated margin': '{n}×, margen aislado',
   'Est. loss if stopped out': 'Pérdida est. si salta el stop',
-  'Est. loss if stopped out · {cash}. Est. balance left {cash2}.': 'Pérdida est. si salta el stop · {cash}. Saldo est. restante {cash2}.',
-  'Est. loss if stopped out · {cash} on this order. Est. balance left {cash2}.':
-    'Pérdida est. si salta el stop · {cash} en esta orden. Saldo est. restante {cash2}.',
+  'Est. loss if stopped out · {cash}. Est. left in all accounts {cash2}.':
+    'Pérdida est. si salta el stop · {cash}. Est. restante en todas las cuentas {cash2}.',
+  'Est. loss if stopped out · {cash} on this order. Est. left in all accounts {cash2}.':
+    'Pérdida est. si salta el stop · {cash} en esta orden. Est. restante en todas las cuentas {cash2}.',
   'estimated, at {price}': 'estimado, a {price}',
   'estimated, at {price}. Loss at worst entry {price2}: {a}': 'estimado, a {price}. Pérdida con la peor entrada {price2}: {a}',
   '. Loss at worst entry {price}: {a}': '. Pérdida con la peor entrada {price}: {a}',

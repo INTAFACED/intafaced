@@ -3,6 +3,7 @@ import type { ChannelRegistry } from './channels/registry.js';
 import {
   ChannelDeliveryError,
   ChannelRefusal,
+  isDanger,
   isNeverMuted,
   isPushAllowedKind,
   OUT_OF_APP_CHANNELS,
@@ -14,7 +15,7 @@ import {
 import { normaliseLocale, renderNotification, renderQuiet } from './channels/render.js';
 import { deviceOf, type ChannelTarget, type DeliveryRecord, type DeliveryStore, type TargetStore } from './channel-store.js';
 import { devicesThatHear, type LiveSignIns } from './device-hearing.js';
-import type { TakenBackRead } from '@intafaced/contracts/identity-live-sign-ins-client';
+import { hearsSince, type TakenBackRead } from '@intafaced/contracts/identity-live-sign-ins-client';
 import type { Notification } from './store.js';
 import { withNotifySpan } from './tracing.js';
 import { EMPTY_MUTE_PREFS, isChannelMuted, type ChannelMutePrefs, type MuteableChannel, type NotifySeverity } from './preferences/mute.js';
@@ -157,7 +158,7 @@ export class NotificationDispatcher {
             }
           }
           if (channel !== 'push' && target) {
-            const stands = await this.stillTheirs(target);
+            const stands = await this.stillTheirs(target, isDanger(notification.kind));
             if (stands === 'unknown') unsure = true;
             else if (!stands) {
               target = undefined;
@@ -397,12 +398,14 @@ export class NotificationDispatcher {
     return hear === 'unknown' ? [] : hear;
   }
 
-  private async stillTheirs(target: ChannelTarget): Promise<boolean | 'unknown'> {
-    const at = await this.options.takenBackAt(target.userId).catch(() => 'unknown' as const);
-    if (at === 'unknown') return at;
-    if (at === null || (target.verifiedAt !== null && target.verifiedAt >= at)) return true;
+  private async stillTheirs(target: ChannelTarget, danger: boolean): Promise<boolean | 'unknown'> {
+    const back = await this.options.takenBackAt(target.userId).catch(() => 'unknown' as const);
+    if (back === 'unknown') return back;
+    const hears = hearsSince(back, target.verifiedAt);
+    if (hears !== 'nothing') return hears === 'all' || danger;
+    const at = back !== null && 'frozen' in back ? back.at : back;
     // Whether its row says so now or next time: it isn't told.
-    await this.targets.doubt(target.userId, at).catch(() => undefined);
+    if (at) await this.targets.doubt(target.userId, at).catch(() => undefined);
     return false;
   }
 
@@ -417,7 +420,7 @@ export class NotificationDispatcher {
     const rest = verified.filter((one) => one.channel !== 'push');
     let late: ReturnType<typeof setTimeout> | undefined;
     // The list is part of the app's start, so a slow answer doesn't hold it up. Nobody is told anything by it.
-    const asked = Promise.all([this.hearing(userId, devices), ...rest.map((one) => this.stillTheirs(one))]);
+    const asked = Promise.all([this.hearing(userId, devices), ...rest.map((one) => this.stillTheirs(one, true))]);
     await Promise.race([asked, new Promise((resolve) => (late = setTimeout(resolve, LIST_WAITS_MS)))]);
     clearTimeout(late);
   }

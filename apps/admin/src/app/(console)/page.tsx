@@ -11,7 +11,7 @@ export default async function KillSwitchesPage() {
   requireModulePage('killswitches');
   const { session } = await requireFounderPage();
   const env = readOperatorEnv();
-  const controlPlane = await readKillSwitches();
+  const controlPlane = await readKillSwitches(session);
   return (
     <>
       <nav aria-label="Whole-platform views">

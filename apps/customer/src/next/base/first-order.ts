@@ -14,9 +14,9 @@ const AMOUNTS = [
 ] as const;
 /** The smallest of them, as the door to it says. */
 export const LEAST = AMOUNTS[0][0];
-/** Only what they can pay. A stranger has no account yet, and sees all of them. */
+/** Only what they can pay. A stranger has no account yet and sees all of them, and so does whoever opened theirs a moment ago, until what it holds is read. */
 export const firstAmounts = (free: Dec | null | undefined, stranger = false): readonly (typeof AMOUNTS)[number][] =>
-  stranger ? AMOUNTS : free ? AMOUNTS.filter(([, x]) => cmp(x, free) <= 0) : [];
+  stranger || !free ? AMOUNTS : AMOUNTS.filter(([, x]) => cmp(x, free) <= 0);
 
 export const firstQuestion = (side: Side): string => (side === 'long' ? 'How much to buy' : 'How much to short');
 

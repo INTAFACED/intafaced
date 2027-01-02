@@ -322,7 +322,7 @@ export const overviewSchema = z.object({
   freeAt: instantSchema.nullish(),
   /**
    * What of the last 24 hours is left before they sign, whatever is in the wallet, for words on a page: signing itself decides. `left`: so much goes
-   * through, or null without a limit. `limit`: the whole of it, whatever is left. `frees`: when more fits again, the first one first, and how much more than before. `off`: they stopped payments, so
+   * through, or null without a limit. `limit`: the whole of it, whatever is left. `everybodys`: it is the one everybody begins with, and they set none. `frees`: when more fits again, the first one first, and how much more than before. `off`: they stopped payments, so
    * nothing goes whatever is left. `raise`: how far they can raise it, a day after they ask, and the one that waits already. Null: nobody can say right now.
    */
   day: z
@@ -330,6 +330,7 @@ export const overviewSchema = z.object({
       limited: z.boolean(),
       left: sumSchema.nullable(),
       limit: sumSchema.optional(),
+      everybodys: z.boolean().optional(),
       frees: z.array(z.object({ from: instantSchema, amount: sumSchema })),
       off: z.boolean().optional(),
       raise: z.object({ to: sumSchema, next: z.object({ day: sumSchema.nullable(), from: instantSchema }).nullable() }).optional(),

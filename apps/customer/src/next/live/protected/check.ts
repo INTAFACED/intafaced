@@ -1,5 +1,7 @@
 /** What the contract would refuse, said before anybody signs, in words about the person's own order. */
 import { isAddress } from '../../../features/protocol/wallet/address';
+import { cmp, isDec } from '../../base/dec';
+import { limited } from '../../base/protected-said';
 import type { Refused } from '../../plug';
 import type { Account, ProtectedOrder, Someone } from '../../plug/protected';
 import { low, same } from './view';
@@ -65,6 +67,8 @@ function heirWrong(heir: Someone | null, silence: number, not: readonly (string 
     : null;
 }
 
+const ONE_LIMIT = no('protected.one_limit', 'Only one coin can have a daily limit. Set the other one to 0 first.');
+
 export function problemOf(order: ProtectedOrder, account: Account | null, { key, wallet, silence }: Hands): Refused | null {
   if (order.do === 'protect' || order.do === 'take') {
     // An heir takes it with the wallet that is open here, and that one owns it from then on.
@@ -76,6 +80,7 @@ export function problemOf(order: ProtectedOrder, account: Account | null, { key,
     if (order.everyday !== null && same(order.everyday, owner))
       return no('protected.same_key', 'The everyday wallet and the main key can’t be the same.');
     if (order.limits.length === 0) return no('protected.no_limit', 'Set a daily limit first.');
+    if (order.limits.length > 1) return ONE_LIMIT;
     const own = [order.everyday, owner];
     return guardiansWrong(order, own) ?? heirWrong(order.heir, order.silence, own, silence);
   }
@@ -88,6 +93,13 @@ export function problemOf(order: ProtectedOrder, account: Account | null, { key,
       const to = readAddress(order.to);
       if ('refused' in to) return to;
       return same(order.to, account.address) ? no('protected.to_itself', 'This is the protected account itself.') : null;
+    }
+    case 'limit': {
+      // What is no amount is refused as that, where the coin's digits are known.
+      if (!isDec(order.aDay) || !isDec(order.perPayee)) return null;
+      const now = account.coins.find((one) => one.asset === order.asset),
+        raises = cmp(order.aDay, now?.aDay ?? '0') > 0 || cmp(order.perPayee, now?.perPayee ?? '0') > 0;
+      return raises && limited(account).some((asset) => asset !== order.asset) ? ONE_LIMIT : null;
     }
     case 'cap': {
       const to = readAddress(order.payee.address);
