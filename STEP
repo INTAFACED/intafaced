@@ -1,4 +1,10 @@
-await page.getByRole('button',{name:/Your account/}).first().isVisible(); await t.go('/home'); await page.waitForTimeout(2500);
-await page.mouse.wheel(0, 900); await page.waitForTimeout(1500);
-const h=await page.evaluate(()=>document.body.innerText); print((h.match(/Open positions[\s\S]{0,300}/)?.[0]||'').replace(/\n+/g,' | ')); print((await kit.pressable(page)).match(/button "SOL Long[^"]*"/)?.[0]);
-await t.snap('stop-home3');
+await kit.depth('SOL', 1000000); await kit.price('SOL', 150); await t.go('/home');
+await t.close('SOL').catch(e=>print('close', e.message.slice(0,100)));
+print('book', kit.bookLine(await kit.venueBook(user)));
+await t.long('SOL', 2000, { stop: 145 }); print('book', kit.bookLine(await kit.venueBook(user)));
+await kit.depth('SOL', 50); await kit.price('SOL', 142); await page.waitForTimeout(12000); print('partial', kit.bookLine(await kit.venueBook(user)));
+await t.go('/home'); await page.waitForTimeout(2000); let h=await page.evaluate(()=>document.body.innerText); print('NEEDS', (h.match(/Needs you[\s\S]{0,140}/)?.[0]||'-').replace(/\n+/g,' | '));
+await kit.depth('SOL', 1); await kit.price('SOL', 130); await page.waitForTimeout(90000); print('after', kit.bookLine(await kit.venueBook(user)));
+await t.go('/home'); await page.waitForTimeout(3000); h=await page.evaluate(()=>document.body.innerText); print('NEEDS', (h.match(/Needs you[\s\S]{0,140}/)?.[0]||'-').replace(/\n+/g,' | ')); await t.snap('stop2-home');
+await page.getByRole('button',{name:/Your account/}).first().click(); await page.waitForTimeout(5000);
+h=await page.evaluate(()=>document.body.innerText); print('ACC', (h.match(/What happened[\s\S]{0,300}/)?.[0]||'').replace(/\n+/g,' | ')); await t.snap('stop2-account');
