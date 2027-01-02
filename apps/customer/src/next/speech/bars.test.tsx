@@ -17,13 +17,14 @@ vi.mock('react/jsx-dev-runtime', async () => {
   return { Fragment: voice.Fragment, jsxDEV: (type: never, props: never, key: never) => voice.jsx(type, props, key) };
 });
 const shop = vi.hoisted(() => async () => {
-  const { SpeechSwitch } = await import('./switch.tsx');
+  const { SpeechSwitch } = await import('./switch.tsx'),
+    { InRupiah } = await import('./in-rupiah.tsx');
   return {
     YourShop: (): JSX.Element => (
-      <div>
+      <InRupiah>
         <SpeechSwitch has="id" />
         <input />
-      </div>
+      </InRupiah>
     ),
   };
 });
@@ -48,7 +49,6 @@ vi.mock('../ui/columns/times.tsx', () => ({
   },
 }));
 afterEach(() => {
-  choose('en');
   localStorage.clear();
   document.body.replaceChildren();
 });
@@ -103,5 +103,6 @@ it.each([
   expect(field.value).toBe('45000');
   expect(draw).not.toHaveBeenCalled();
   await act(async () => root.unmount());
+  choose('en');
   off();
 });
