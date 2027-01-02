@@ -1,0 +1,2 @@
+await t.go('/money'); await t.draws(2); await t.snap('l-money');
+console.log((await page.locator('body').innerText()).slice(0,2500));
