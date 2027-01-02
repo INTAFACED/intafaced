@@ -1,4 +1,1 @@
-await t.go('/money'); await page.waitForTimeout(3000);
-await t.snap('money-after-loan');
-print((await page.locator('button:visible').allInnerTexts()).filter(x=>/Bitcoin|BTC|Sell/.test(x)).join(' || '));
-const x = await page.locator('body').innerText(); const i = x.indexOf('Trading'); print(x.slice(i, i+600));
+print((await page.locator('button:visible').evaluateAll(x=>x.map(e=>e.innerText.replace(/\n/g,' ').slice(0,60)))).filter(x=>/Bitcoin|BTC|Sell|Trading/.test(x)).join(' || '));
