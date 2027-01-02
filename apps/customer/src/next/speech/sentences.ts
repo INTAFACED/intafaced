@@ -307,6 +307,7 @@ export const SENTENCES = {
     'Your wallet pays the network fee, and has no coins for it. Add a little {coin} on {network}. Nothing was sent.':
       'Tu billetera paga la comisión de la red y no tiene con qué. Agregá un poco de {coin} en {network}. No se envió nada.',
     'Rejected in your wallet. Nothing was sent.': 'Rechazado en tu billetera. No se envió nada.',
+    'Nothing was sent.': 'No se envió nada.',
     '{wallet} gave no clear answer. Look there whether it was sent. However often you send it, it’s paid once.':
       '{wallet} no dio una respuesta clara. Fijate ahí si se envió. Aunque lo envíes varias veces, se paga una sola vez.',
     'Free. INTAFACED pays it': 'Gratis. Lo paga INTAFACED',
