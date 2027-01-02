@@ -1,4 +1,12 @@
 globalThis.say = print;
-await p.goto(kit.PUBLIC+'/home'); await kit.wait(3000); await p.getByRole('button',{name:'Your account'}).first().click(); await kit.wait(1500);
-await p.getByRole('button',{name:/Add an authenticator/}).first().click(); await kit.wait(2500); await btns();
-say('fields', await p.getByRole('textbox').count(), (await p.locator('input').evaluateAll(l=>l.filter(i=>i.offsetParent).map(i=>i.type+':'+(i.getAttribute('aria-label')||i.placeholder||i.name)))).join(' | '));
+const { createHmac } = await import('node:crypto');
+const key = (await p.locator('.y-setup code').first().innerText()).replace(/\s/g,'');
+globalThis.otp = () => { const a='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let b=''; for (const c of key.replace(/=/g,'')) b+=a.indexOf(c).toString(2).padStart(5,'0'); const k=Buffer.from(b.match(/.{8}/g).map(x=>parseInt(x,2))); const n=Buffer.alloc(8); n.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000))); const h=createHmac('sha1',k).update(n).digest(); const o=h[19]&15; return String((h.readUInt32BE(o)&0x7fffffff)%1e6).padStart(6,'0'); };
+await p.getByPlaceholder('000000').last().fill(otp()); await p.getByRole('button',{name:'Turn it on'}).click(); await kit.wait(5000); await btns();
+for (const n of [/kept|saved|Done|have them/i]) await p.getByRole('button',{name:n}).last().click({timeout:3000}).catch(()=>{});
+await kit.wait(1500);
+await p.goto(kit.PUBLIC+'/money'); await kit.wait(5000);
+await p.getByRole('button',{name:'Withdraw',exact:true}).first().click(); await kit.wait(1500);
+await p.getByRole('button',{name:'$500',exact:true}).first().click(); await kit.wait(2500);
+await p.getByRole('button',{name:/^(Review|Move|Withdraw)/}).last().click(); await kit.wait(3500); await bal();
+await hold(p, /Hold to/); await kit.wait(6000); say('ASK', ((await mm.asks())||'none').slice(130,300)); await btns(); say(p.url()); await mm.t.snap('code');
