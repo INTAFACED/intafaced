@@ -5,7 +5,7 @@ export default {
   never: [
     'One signed transfer, the exact amount, to an address the partner signed for that payment alone.',
     'Only the partner’s word is “Paid”. Only the network says dollars are back.',
-    'Review and receipt name the partner’s fee and add up.',
+    'The partner’s fee is named, and the lines add up.',
     'A refund comes from the partner once, or the till says beforehand that none does.',
   ],
   note: 'On the beta: Warung Delapan, Toko Sembilan, and a shop called Warung Langsung.',
