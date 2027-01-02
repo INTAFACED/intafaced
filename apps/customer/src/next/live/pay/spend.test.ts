@@ -44,6 +44,8 @@ interface Lie {
   off?: boolean;
   /** They brought the wallet that is open, and haven't connected it yet. */
   brought?: boolean;
+  /** What happens while the shop's first answer is on its way. */
+  meanwhile?: () => void;
   /** The part out of savings that the page showed. */
   read?: string;
   /** The one that the service answers with, and what it wants signed for it. */
@@ -125,6 +127,7 @@ function service(lie: Lie = {}) {
     if (module === 'money') return ok({ ward: { offSince: lie.off ? '2027-01-01T00:00:00Z' : null, left: null, frees: [] } });
     if (path === '/v1/abroad/payments') {
       bodies.push(body as Body);
+      lie.meanwhile?.();
       return ok({ id: ID });
     }
     if (path.endsWith('/words')) {
@@ -144,6 +147,7 @@ function service(lie: Lie = {}) {
   const sign = vi.fn<SpendDeps['sign']>(async () => ({ status: 'signed', signature: `0x${'1'.repeat(130)}` })),
     user = { read: () => 'ada' as string | null, watch: () => () => undefined },
     address = { read: () => ME as string | null, watch: () => () => undefined };
+  let works = false;
   const abroad = abroadPay({
       ...{
         api: () => partial<ApiClient>({ scopedRest: scopedRest as never }),
@@ -154,7 +158,16 @@ function service(lie: Lie = {}) {
         connect,
       },
       brought: { read: () => (lie.brought ? 'MetaMask' : null), watch: () => () => undefined },
-      alone: async (_, work) => ({ done: await work() }),
+      // As the browser does it: a second one meanwhile is turned away.
+      alone: async (_, work) => {
+        if (works) return null;
+        works = true;
+        try {
+          return { done: await work() };
+        } finally {
+          works = false;
+        }
+      },
     }),
     pay = () => abroad.pay(ID, { code: CODE, shop: lie.shown ?? 'Dosa Ek', savings: lie.read }, price);
   return { pay, sign, bodies, signatures, asked, connect };
@@ -288,4 +301,19 @@ it('hands nothing in when they left before the wallet they brought said yes, and
     else await s.pay();
     expect(s.signatures).toHaveLength(brought ? 0 : 1);
   }
+});
+it('asks the wallet they brought for nothing when they left before its question was there', async () => {
+  const s = service({ brought: true, meanwhile: leaveAsked });
+  await expect(s.pay()).rejects.toThrow('You went back before it was signed. Nothing was sent.');
+  expect([s.sign.mock.calls.length, s.connect.mock.calls.length, s.signatures.length]).toEqual([0, 0, 0]);
+});
+it('takes the first press back too when a second one was turned away as busy', async () => {
+  const s = service({ brought: true });
+  s.sign.mockImplementationOnce(async () => {
+    await expect(s.pay()).rejects.toThrow('busy');
+    leaveAsked();
+    return { status: 'signed', signature: `0x${'1'.repeat(130)}` };
+  });
+  await expect(s.pay()).rejects.toThrow('You went back before it was signed.');
+  expect(s.signatures).toEqual([]);
 });

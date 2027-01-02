@@ -905,7 +905,7 @@ export function createPay(deps: PayDeps): Pay {
     holding = new Map<string, Promise<unknown>>(),
     leaving = new Map<string, Promise<unknown>>(),
     /** The holds that ask a wallet they brought. Its question can't be taken back, so going back makes the answer to it worthless. */
-    asked = new Map<string, AbortController>();
+    asked = new Set<{ readonly id: string; readonly left: AbortController }>();
   const during = async <T>(all: Map<string, Promise<unknown>>, id: string, what: Promise<T>): Promise<T> => {
     all.set(id, what);
     try {
@@ -932,7 +932,7 @@ export function createPay(deps: PayDeps): Pay {
     const user = userId.read();
     if (user === null) return;
     const id = d.do === 'answer' ? d.item : idFor(user, d);
-    asked.get(id)?.abort();
+    for (const one of asked) if (one.id === id) one.left.abort();
     if (d.do === 'answer') return;
     if (!shown.delete(id)) return;
     const drops = async (): Promise<void> => {
@@ -1205,10 +1205,11 @@ export function createPay(deps: PayDeps): Pay {
     const goes = async (): Promise<PayOutcome> =>
       locks ? await locks.request(lockOf(r.id), { ifAvailable: true }, () => go(r, s, agreed, left.signal)) : go(r, s, agreed, left.signal);
     const left = new AbortController();
-    if (r.from !== undefined) asked.set(r.id, left);
+    const mine = { id: r.id, left };
+    if (r.from !== undefined) asked.add(mine);
     s.going = alone(underWay(r, s.user, agreed), r, goes).finally(() => {
       s.going = null;
-      if (asked.get(r.id) === left) asked.delete(r.id);
+      asked.delete(mine);
       // By now it is kept with its signature, or it was turned down. Of one that ends because the page does, the next page says it.
       if (pressing.delete(r.id) && userId.read() === s.user && !pageGoes()) keepMade({ id: r.id, ends: r.ends });
     });

@@ -581,7 +581,7 @@ function Sure({ draft, at, simulated }: { draft: PayDraft; at: number; simulated
         </span>
       </div>
       {simulated ? <TestMoney /> : null}
-      {s.no && !s.cut ? (
+      {s.no && (!s.cut || s.unsure) ? (
         <p className="lead warn">{s.no}</p>
       ) : s.before.length ? (
         <Before of={s.before} />

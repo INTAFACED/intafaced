@@ -1,8 +1,30 @@
-/** The one payment out of a room (a shop, a bill, a pass) that a wallet they brought is asked for right now. Whoever leaves that room takes the press back. */
-let now: AbortController | null = null;
-/** Aborted once they have left. `end`: the wallet has answered. */
-export function askedNow(): { readonly left: AbortSignal; readonly end: () => void } {
-  const mine = (now = new AbortController());
-  return { left: mine.signal, end: () => void (now === mine && (now = null)) };
+import type { RoomDeps } from '../rooms/index';
+
+/** One press that pays a shop, a bill or a pass: who pressed, and with which wallet open. Nobody else and no other wallet signs for it. */
+export interface Press {
+  readonly user: string | null;
+  readonly from: string | null;
+  /** The wallet they brought, by its name. Null: the one we made. */
+  readonly name: string | null;
+  /** Aborted once they have left. Left out for the one we made: it asks in this page, and the hold is the yes. */
+  readonly left?: AbortSignal;
 }
-export const leaveAsked = (): void => now?.abort();
+const open = new Set<AbortController>();
+/** Called on the first line of a room's press, before anything is waited for: whoever leaves while the payment is still being prepared has left as well. */
+export async function press<T>(
+  { userId, address, brought }: Pick<RoomDeps, 'userId' | 'address' | 'brought'>,
+  work: (one: Press) => Promise<T>,
+): Promise<T> {
+  const name = brought?.read() ?? null,
+    mine = new AbortController();
+  if (name !== null) open.add(mine);
+  try {
+    return await work({ user: userId.read(), from: address.read(), name, ...(name === null ? {} : { left: mine.signal }) });
+  } finally {
+    open.delete(mine);
+  }
+}
+/** They left the room, so no press of theirs there counts any more, whichever of them still waits. */
+export const leaveAsked = (): void => {
+  for (const one of open) one.abort();
+};

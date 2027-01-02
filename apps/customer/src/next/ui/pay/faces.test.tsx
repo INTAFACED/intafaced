@@ -260,8 +260,13 @@ test.each([
       ends: Date.now() + 1e6,
       until: Date.now() + 60_000,
     }),
-    send = vi.fn<Pay['send']>().mockRejectedValue(new Error('TEST'));
-  await show(plugOf(payOf({ review: async () => review, send })), <Sure draft={draft} at={0} />);
+    send = vi.fn<Pay['send']>().mockRejectedValue(new Error('TEST')),
+    heard = new Set<() => void>();
+  let now = { is: 'known', value: { most: '620.40', off: null, links: true }, at: 1 } as unknown as ReturnType<
+    NonNullable<Pay['now']>['read']
+  >;
+  const wallet: Pay['now'] = { read: () => now, watch: (tell) => (heard.add(tell), () => void heard.delete(tell)) };
+  await show(plugOf(payOf({ now: wallet, review: async () => review, send })), <Sure draft={draft} at={0} />);
   await vi.waitFor(() => expect(button('Hold to pay').disabled).toBe(false));
   await hold('Hold to pay');
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1), { timeout: 4000 });
@@ -269,6 +274,17 @@ test.each([
   expect(box.textContent).toContain('No response yet. It may be on its way');
   expect(box.textContent).not.toMatch(/Being sent|Not sent/);
   expect(opened).toEqual([]);
+  // The wallet is cut off after that: still nobody knows, and "nothing was sent" are the words after which somebody pays twice.
+  const cant = 'MetaMask isn’t connected.';
+  now = {
+    is: 'known',
+    value: { most: null, off: null, links: true, brought: 'MetaMask', shut: true, cant },
+    at: 2,
+  } as unknown as typeof now;
+  await act(async () => heard.forEach((tell) => tell()));
+  expect(box.textContent).toContain(cant);
+  expect(box.textContent).toContain('No response yet. It may be on its way');
+  expect(box.textContent).not.toMatch(/Nothing was sent|Not sent/);
 });
 
 // Catches: "@test_ana sends you $20" to whoever made the link that @test_ana collected (#20681).
