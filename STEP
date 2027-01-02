@@ -1,11 +1,5 @@
-await page.getByRole('textbox',{name:'Borrow against BTC $'}).fill('994');
-await page.waitForTimeout(2000);
-const b=page.getByRole('button',{name:'Hold to borrow'}); const box=await b.boundingBox(); await page.mouse.move(box.x+box.width/2,box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(6000);
-const mm=()=>page.locator('body').innerText();
-print((await mm()).slice(0,1800));
-await t.snap('borrowed');
-const p = await home('phone');
-await p.page.waitForTimeout(2000);
-print((await p.page.locator('body').innerText()).slice(0,600));
-print(await kit.pressable(p.page));
+const p = await home('phone'); const q=p.page;
+await q.getByRole('button',{name:'Your account'}).click(); await q.waitForTimeout(2500);
+print((await q.locator('body').innerText()).slice(0,900));
+print(await kit.pressable(q));
+await p.snap('account');
