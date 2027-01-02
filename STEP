@@ -1,3 +1,13 @@
-const P = ph.page; const say = async (n) => print('== ' + n + ' ' + (await P.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 1500));
-await page.evaluate(() => 0);
-await P.getByRole('button', { name: 'Irme' }).filter({ visible: true }).first().click(); await P.waitForTimeout(3500); await say('irme');
+const lang = async (p, l) => { await p.evaluate((x) => localStorage.setItem('if.speech', x), l); await p.reload(); await p.waitForTimeout(4000); };
+const tx = async (p) => (await p.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ');
+await lang(page, 'en');
+await t.long('BTC', 400, { limit: 46000, stop: false }).catch((e) => print('order: ' + String(e).slice(0, 200)));
+await lang(page, 'es');
+await page.getByRole('button', { name: 'Añadir una caja' }).first().click(); await page.waitForTimeout(1500);
+const dlg = page.getByRole('dialog').filter({ visible: true }).last();
+print('BOXES ' + (await (await dlg.count() ? dlg : page.locator('body')).innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 1600)); await t.snap('es-boxes');
+await page.keyboard.press('Escape');
+const P = ph.page; await P.reload(); await P.waitForTimeout(4000);
+await P.getByRole('button', { name: 'Irme' }).filter({ visible: true }).first().click(); await P.waitForTimeout(3000);
+const s = await tx(P); print('LEAVE ' + s.slice(s.search(/Puedes irte|No puedes|Antes de irte|Para las próximas/) - 60).slice(0, 1200));
+const c = P.getByRole('button', { name: /[Cc]ancelar/ }).filter({ visible: true }); print('CAN ' + JSON.stringify(await c.evaluateAll((l) => l.map((x) => x.innerText))));
