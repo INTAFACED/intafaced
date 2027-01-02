@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { overSafeLine } from '@intafaced/db';
-import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
+import { callerKey } from '@intafaced/contracts/s2s-env';
 import { freezeReader, stopReader, walletOwnersReader } from '@intafaced/feature-kit';
 import type { Chat } from '@intafaced/get-paid-contract';
 import { spendDoor } from '@intafaced/personal-pay-contract/spend-door';
@@ -47,12 +47,6 @@ function chatsOf({ env, keys, practice }: Settings): Map<Chat, ChatAdapter> {
   return chats;
 }
 
-/** How we sign what we ask of another service of ours, where each has a key of its own. */
-function asService(env: Settings['env']) {
-  const { signer, s2sMode: mode } = s2sFromEnv(env, 'svc-get-paid');
-  return signer && mode ? { s2s: { signer, mode } } : {};
-}
-
 export async function build(settings: Settings, stopAt?: (point: StopPoint) => void): Promise<Running> {
   const { env } = settings;
   const server = Fastify({
@@ -78,17 +72,16 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     throw err;
   });
   const { moneyUrl: url, secret, recordUrl } = settings;
+  const s2s = callerKey(env, 'svc-get-paid');
   const parts = {
     sql,
-    spends: env.GET_PAID_PERSONAL_PAY_URL
-      ? spendDoor({ url: env.GET_PAID_PERSONAL_PAY_URL, secret, service: 'svc-get-paid', ...asService(env) })
-      : null,
+    spends: env.GET_PAID_PERSONAL_PAY_URL ? spendDoor({ url: env.GET_PAID_PERSONAL_PAY_URL, secret, service: 'svc-get-paid', s2s }) : null,
     promises:
       url === null
         ? null
         : new Promises({
             sql,
-            door: moneyDoor({ url, secret, service: 'svc-get-paid', ...asService(env) }),
+            door: moneyDoor({ url, secret, service: 'svc-get-paid', s2s }),
             settings: env,
             log: server.log,
           }),
@@ -98,8 +91,8 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     directory: new Directory(settings),
     who: whoReader(settings.trust, env.SERVICE_NAME),
     stop: stopReader({ url: settings.ledgerUrl }),
-    freeze: freezeReader({ url: settings.identityUrl, service: 'svc-get-paid', secret: settings.secret, ...asService(env) }),
-    wallets: walletOwnersReader({ url: settings.protocolUrl, service: 'svc-get-paid', secret: settings.secret, ...asService(env) }),
+    freeze: freezeReader({ url: settings.identityUrl, service: 'svc-get-paid', secret: settings.secret, s2s }),
+    wallets: walletOwnersReader({ url: settings.protocolUrl, service: 'svc-get-paid', secret: settings.secret, s2s }),
     settings: env,
     log: server.log,
     chats: chatsOf(settings),

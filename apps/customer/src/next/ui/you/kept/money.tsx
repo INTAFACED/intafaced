@@ -6,6 +6,7 @@ import {
   FROZEN_HOLDS,
   FROZEN_WORKS,
   frozenReach,
+  limited,
   protectedWords,
   paysDaily,
   restsWords,
@@ -20,9 +21,10 @@ import { useKnown, usePlug } from '../../columns/kit.tsx';
 import { many } from '../../columns/figure.ts';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
-import { atLeast, canAgree, friendsWords, linkHelp, linkTo, long, ONE_MORE, proposed, soonerWords, soonest } from './ends.ts';
+import { atLeast, canAgree, friendsWords, linkHelp, linkTo, long, proposed, soonerWords, soonest, twoAlone } from './ends.ts';
 import { Copy } from './copy.tsx';
 import { helpedNow } from './helping.tsx';
+import { Older } from './older.tsx';
 import { Order } from './order.tsx';
 import { FindKey, MainKey, TakeBack, TakeOver } from './main-key.tsx';
 import { TellOfIt } from './reach.tsx';
@@ -356,6 +358,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
       <Warnings account={account} phone={phone} go={go} />
       <Frozen account={account} />
       <Unwarned account={account} />
+      <Older account={account} offer={offer} />
       <TellOfIt account={account} />
       {unknownKey(account) && !findsInWarning(account) ? <FindKey account={account} /> : null}
       <TakeOver account={account} phone={phone} />
@@ -545,12 +548,17 @@ function Change({
   phone: boolean;
 }): JSX.Element {
   const dollar = account.coins.find((one) => one.asset === offer.dollar)?.asset ?? account.coins[0]?.asset ?? '',
-    [asset, setAsset] = useState(dollar),
+    [picked, setAsset] = useState(dollar),
     [amount, setAmount] = useState<Dec>(''),
     [other, setOther] = useState(''),
     [people, setPeople] = useState(account.guardians),
     [heir, setHeir] = useState<readonly Someone[]>(account.heir ? [account.heir.who] : []),
-    coin = account.coins.find((one) => one.asset === asset),
+    /** Whatever is in there can be withdrawn. A daily limit has one coin: the one that has it, or else the dollar. Two only where an older account has them. */
+    set = limited(account),
+    choose =
+      what === 'Daily limit' ? account.coins.filter((one) => (set.length ? set.includes(one.asset) : one.asset === dollar)) : account.coins,
+    coin = choose.find((one) => one.asset === picked) ?? choose[0],
+    asset = coin?.asset ?? picked,
     of = { account: account.address },
     typed = /^\d{1,18}(\.\d{1,18})?$/.test(amount) && !/^0+(\.0+)?$/.test(amount);
   if (what === 'Deposit')
@@ -581,7 +589,7 @@ function Change({
         {account.guardians.length ? <Tell account={account} who="each of them" /> : null}
         {people.length < 3 ? null : (
           <p className="y-say">
-            {friendsWords(people.length)} {people.length === 3 ? ONE_MORE : ''}
+            {friendsWords(people.length)} {twoAlone(need, offer.waits)}
           </p>
         )}
         <Friends all={people} set={setPeople} />
@@ -625,9 +633,9 @@ function Change({
       : { do: 'limit', ...of, asset, aDay: amount, perPayee: amount };
   return (
     <>
-      {account.coins.length > 1 ? (
+      {choose.length > 1 ? (
         <select className="k-field" value={asset} onChange={(e) => setAsset(e.target.value)} aria-label="Which coin">
-          {account.coins.map((one) => (
+          {choose.map((one) => (
             <option key={one.asset}>{one.asset}</option>
           ))}
         </select>
@@ -665,7 +673,7 @@ function Change({
               : `Your everyday wallet can’t withdraw ${asset}. `}
           </b>
         ) : tooMuch ? (
-          <b>Above today’s limit. </b>
+          <b>{coin?.aDay === '0' ? `${asset} has no daily limit. ` : 'Above today’s limit. '}</b>
         ) : null}
         {pays
           ? shut

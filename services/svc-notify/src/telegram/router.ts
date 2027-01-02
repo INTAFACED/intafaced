@@ -23,6 +23,7 @@ const OFF_DESK = () =>
     store: new MemoryTelegramStore(),
     transport: null,
     reader: { read: async () => ({ state: 'off' }) },
+    takenBackAt: async () => 'unknown',
   });
 
 export function telegramRouter(desk: TelegramDesk = OFF_DESK()) {

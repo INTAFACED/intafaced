@@ -23,7 +23,7 @@ beforeAll(async () => {
   money = await w.withMoney();
   w.env.PERSONAL_PAY_MONEY_URL = money.url;
   await w.start();
-  bank = spendDoor({ url: w.url, service: 'svc-bank', secret: money.secret });
+  bank = spendDoor({ s2s: undefined, url: w.url, service: 'svc-bank', secret: money.secret });
 });
 afterAll(async () => {
   await w?.stop();
@@ -201,9 +201,9 @@ it('kept there in the payer’s name is no payment and nothing that came back, a
   expect(end.spend).toMatchObject({ straight: { dollars: 'kept', backBy: null }, moved: [{ way: 'out' }] });
   await expect(bank.told({ id: one.id, told: 'paid' })).rejects.toThrow('not_waiting');
   // Only that service may say any of this, and only of one that goes straight.
-  await expect(spendDoor({ url: w.url, service: 'svc-pay', secret: money.secret }).told({ id: one.id, told: 'kept' })).rejects.toThrow(
-    'service_only',
-  );
+  await expect(
+    spendDoor({ s2s: undefined, url: w.url, service: 'svc-pay', secret: money.secret }).told({ id: one.id, told: 'kept' }),
+  ).rejects.toThrow('service_only');
   await expect(bank.told({ id: randomUUID(), told: 'paid' })).rejects.toThrow('not_found');
 });
 

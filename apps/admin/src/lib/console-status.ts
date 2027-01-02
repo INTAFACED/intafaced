@@ -2,10 +2,8 @@ import { consoleCopy } from './console-copy';
 
 export type Authority = 'module' | 'treasury';
 
-const TOKEN_VAR: Readonly<Record<Authority, 'ADMIN_OPERATOR_TOKEN' | 'ADMIN_TREASURY_TOKEN'>> = {
-  module: 'ADMIN_OPERATOR_TOKEN',
-  treasury: 'ADMIN_TREASURY_TOKEN',
-};
+/** The module switches are pressed with the founder's own sign-in. Only the ledger's doors still ask for a token of the console. */
+const TREASURY_TOKEN_VAR = 'ADMIN_TREASURY_TOKEN';
 
 const AUTHORITY_REACH_KEY: Readonly<Record<Authority, string>> = {
   module: 'admin.console.transport.reach.module',
@@ -14,7 +12,6 @@ const AUTHORITY_REACH_KEY: Readonly<Record<Authority, string>> = {
 
 export interface AuthorityStatus {
   readonly authority: Authority;
-  readonly tokenVar: 'ADMIN_OPERATOR_TOKEN' | 'ADMIN_TREASURY_TOKEN';
   readonly configured: boolean;
   readonly missing: readonly string[];
 }
@@ -34,11 +31,10 @@ function present(env: NodeJS.ProcessEnv, name: string): boolean {
 }
 
 function authorityStatus(env: NodeJS.ProcessEnv, authority: Authority, edgeUrl: string | null): AuthorityStatus {
-  const tokenVar = TOKEN_VAR[authority];
   const missing: string[] = [];
   if (!edgeUrl) missing.push('EDGE_URL');
-  if (!present(env, tokenVar)) missing.push(tokenVar);
-  return { authority, tokenVar, configured: missing.length === 0, missing };
+  if (authority === 'treasury' && !present(env, TREASURY_TOKEN_VAR)) missing.push(TREASURY_TOKEN_VAR);
+  return { authority, configured: missing.length === 0, missing };
 }
 
 export function readConsoleStatus(env: NodeJS.ProcessEnv = process.env): ConsoleStatus {

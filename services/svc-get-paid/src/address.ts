@@ -5,7 +5,8 @@
  */
 import { lowerHex, Refusal } from '@intafaced/feature-kit';
 import type { Purchase, Signed, ToSign } from '@intafaced/get-paid-contract';
-import { zeroAddress, type Address } from 'viem';
+import { isNobodys } from '@intafaced/personal-pay-vault/nobodys';
+import type { Address } from 'viem';
 import type { App } from './app.js';
 import { fitting, whole } from './buys.js';
 import { transact, type Db } from './db.js';
@@ -94,7 +95,7 @@ export async function createRest(
   if (!byAddress || wallet === null || !isProven(w)) throw notFound();
   const to = lowerHex(asked.to);
   const units = positive(asked.amount);
-  if (to === wallet || to === zeroAddress || to === lowerHex(app.network.at.token))
+  if (to === wallet || isNobodys(to, { token: app.network.at.token }))
     throw new Refusal('get_paid.address_wrong', 'Nobody would get it there. Look at the address again.');
   const id = ownId(buyer.of, asked.id);
   const { time } = seenNow(app);

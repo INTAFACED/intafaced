@@ -210,16 +210,23 @@ const transfer = ownStep('write a transfer', async (document, window, way, amoun
     return true;
   };
   if (!pane() || find('.m-form.review')) return;
-  await press('.m-back');
-  for (let i = 0; i < 15 && pane() && !find('[role=tab]'); i++) await frame();
+  // A page beside the form can have tabs of its own, and a page before it to go back to.
+  const TABS = '.m-stays:not([hidden]) .m-form [role=tab]';
+  for (let i = 0; i < 20 && pane() && !find(TABS); i++) {
+    find('.m-back')?.click();
+    await frame();
+  }
+  if (!find(TABS)) return;
   // Somebody who goes elsewhere in the middle of it leaves it unfinished.
   const need = (is, what) => {
-    if (!is && pane() && find('[role=tab]')) throw new Error(what);
+    if (!is && find(TABS)) throw new Error(what);
     return is;
   };
   if (way === 'pay') {
-    if (!need(await press('[role=tab]', /^(People|Send)$/), 'no tab for people')) return;
-    await press('button', /^To an address$/);
+    if (!need(await press(TABS, /^(People|Send)$/), 'no tab for people')) return;
+    // Paying by name comes first, and its button to an address only when it has been read.
+    const byAddress = '.m-people, .m-whom, .m-line input[placeholder^="0x"]';
+    for (let i = 0; i < 25 && find(TABS) && !find(byAddress); i++) await press('button', /^To an address$/);
     const known = find(`.m-people button[title="${to}" i]`);
     if (known) known.click();
     else if (!find('.m-whom')?.textContent?.toLowerCase().includes(to)) {
@@ -231,7 +238,7 @@ const transfer = ownStep('write a transfer', async (document, window, way, amoun
     }
     await frame();
   } else {
-    if (!need(await press('[role=tab]', /^(Withdraw|Move)$/), 'no tab to move dollars')) return;
+    if (!need(await press(TABS, /^(Withdraw|Move)$/), 'no tab to move dollars')) return;
     const [from, into] = way === 'out' ? ['Trading', 'Your wallet'] : ['Your wallet', 'Trading'];
     // An account without the one place has nothing to choose there.
     await press('[role=radiogroup][aria-label=From] [role=radio]', new RegExp(`^${from}$`));
@@ -346,8 +353,11 @@ const transfers = offers(() =>
       ],
 );
 const answers = offers(() => (steps.current.wants ? [agree()] : []));
+/** Somebody in the middle of a transfer mostly ends it, or a minute passes without a dollar on its way. */
 const rooms = offers(() =>
-  !mood('money') ? [] : steps.current.found.filter((one) => one.is === 'room').map((one) => ({ Click: one.at })),
+  !mood('money') || (steps.current.found.some((one) => one.is === 'transfer') && steps.current.second % 4 > 1)
+    ? []
+    : steps.current.found.filter((one) => one.is === 'room').map((one) => ({ Click: one.at })),
 );
 /** Back to the desk, where trading is. Somebody who looks after their money stays away from it. */
 const toDesk = offers(() =>
@@ -374,9 +384,9 @@ export const actions = weighted([
   [3, inReview],
   [30, press('tick')],
   [80, answers],
-  [50, press('transfer')],
+  [120, press('transfer')],
   [40, press('goes on')],
-  [40, transfers],
+  [60, transfers],
   [30, press('review')],
   [30, press('window')],
   [30, drafts],

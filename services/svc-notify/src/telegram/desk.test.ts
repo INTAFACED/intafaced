@@ -49,6 +49,7 @@ function snapshot(over: Partial<TradeDeskSnapshot> = {}): TradeDeskSnapshot {
 
 function rig(opts: { token?: boolean } = {}) {
   let now = T0;
+  let takenBack: Date | null | 'unknown' = null;
   let desk: TradeDeskSnapshotResult = snapshot();
   const sent: { chatId: string; text: string }[] = [];
   const reads: { userId: string; since: string }[] = [];
@@ -75,6 +76,7 @@ function rig(opts: { token?: boolean } = {}) {
         return desk;
       },
     },
+    takenBackAt: async () => takenBack,
     news: async (_, since) => news.filter((one) => one.at >= since),
     now: () => now,
     bot: '@intafaced_test_bot',
@@ -88,6 +90,9 @@ function rig(opts: { token?: boolean } = {}) {
     news,
     fails,
     reads,
+    takenBack: (at: Date | null | 'unknown') => {
+      takenBack = at;
+    },
     at: (d: Date) => {
       now = d;
     },
@@ -106,6 +111,53 @@ async function linked() {
   r.sent.length = 0;
   return r;
 }
+
+// Catches: somebody who was in the account for a while going on to read its positions and its fills in their own chat, after the person locked them out.
+describe('a chat ends when the person takes their account back', () => {
+  const LATER = new Date(T0.getTime() + 60_000);
+
+  it('answers nothing more and hears nothing more, and says why', async () => {
+    const asks = await linked();
+    asks.takenBack(LATER);
+    await asks.message('/positions');
+    expect(asks.sent.map((m) => m.text)).toEqual([expect.stringContaining('no longer linked')]);
+    expect(asks.reads).toEqual([]);
+    expect(await asks.store.linkByUser(USER)).toBeNull();
+
+    const hears = await linked();
+    await hears.service.sweep();
+    hears.news.push({ key: 'fill-1', text: 'Your order filled', at: LATER });
+    hears.takenBack(LATER);
+    hears.at(LATER);
+    await hears.service.sweep();
+    await hears.service.sweep();
+    expect(hears.sent.map((m) => m.text)).toEqual([expect.stringContaining('no longer linked')]);
+  });
+
+  it('a code made before that links nothing, and one made after it does', async () => {
+    const r = rig();
+    const { code } = await r.service.issueLinkCode(USER);
+    r.takenBack(LATER);
+    r.at(new Date(LATER.getTime() + 1_000));
+    await r.message(`/start ${code}`);
+    expect(await r.store.linkByUser(USER)).toBeNull();
+    const again = await r.service.issueLinkCode(USER);
+    await r.message(`/start ${again.code}`);
+    expect(await r.store.linkByUser(USER)).not.toBeNull();
+  });
+
+  it('while nobody can say, it shows no figures and keeps the news for later', async () => {
+    const r = await linked();
+    r.takenBack('unknown');
+    r.news.push({ key: 'fill-1', text: 'Your order filled', at: T0 });
+    await r.message('/positions');
+    await r.service.sweep();
+    expect(r.sent.map((m) => m.text)).toEqual([expect.stringContaining('could not check')]);
+    r.takenBack(null);
+    await r.service.sweep();
+    expect(r.sent.map((m) => m.text)).toContain('Your order filled');
+  });
+});
 
 describe('linking needs a one-time code from the account settings', () => {
   it('a group or channel chat is never linked and never gets figures, so only the person sees them', async () => {

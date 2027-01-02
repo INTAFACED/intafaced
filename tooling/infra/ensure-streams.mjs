@@ -41,7 +41,7 @@ export async function ensureAll({
 
 export async function ensureLocalStreams({ url, prefix, monitorUrl } = {}) {
   if (!url) throw new Error('NATS_URL is unset');
-  const { EVENT_CATALOG, ensureStream, streamName } = await import(pathToFileURL(path.join(EVENTS, 'dist', 'index.js')).href);
+  const { EVENT_CATALOG, busAddress, ensureStream, streamName } = await import(pathToFileURL(path.join(EVENTS, 'dist', 'index.js')).href);
   const modules = [...new Set(Object.values(EVENT_CATALOG).map((d) => d.service))].sort();
   if (modules.length === 0) throw new Error('the event catalog declares no streams; nothing was made');
   const resolvedPrefix = prefix || undefined;
@@ -64,7 +64,7 @@ export async function ensureLocalStreams({ url, prefix, monitorUrl } = {}) {
   const { connect } = createRequire(path.join(EVENTS, 'package.json'))('nats');
   await ensureAll({
     modules,
-    connect: () => connect({ servers: url }),
+    connect: () => connect(busAddress(url)),
     ensure: (jsm, m) => ensureStream(jsm, m, resolvedPrefix),
   });
   return modules;

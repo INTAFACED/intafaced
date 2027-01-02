@@ -2447,6 +2447,7 @@ live/money/rooms.ts
   =isCopied → value
   =main → up
   =moved → open
+  =ours → value
   =out → value ×5
   =price → value.moved | value
   =ready → value
@@ -4333,6 +4334,7 @@ live/pay/whose-payment.ts
   betweenOf() put#1 → from ×2
   betweenOf() → sent
 live/protected/check.ts
+  =raises → aDay ×2 | perPayee ×2
   =to → to | wallet
 live/protected/index.ts
   .ahead → max·1 | max#1:nonce | ahead
@@ -6033,13 +6035,14 @@ live/waits/words.ts
   waitsFor() shown#0 → price
   waitsFor() → says
 live/wallet-first.ts
-  .words → value
+  .words → value ×2
   =next → value
   =words → value
 live/wallet-shut.ts
   =isShut → value
 live/wallet.ts
   =first → first.wallet
+  =isMaking → value
   =one → wallet ×2
   =said → data.value
   signByFirst() runSignRequest#1 → wallet
@@ -7836,6 +7839,9 @@ ui/desk/boxes/between-tabs.ts
   =raw → value
   keep() → last
   setUp() keys#0 → before
+ui/desk/boxes/chart-steps.ts
+  () → ahead
+  .go → was ×2
 ui/desk/boxes/desks.ts
   .at → plain#0:x
   .before → before
@@ -7962,6 +7968,8 @@ ui/desk/boxes/store.ts
   =b → now.away ×2
   =boxOf → away
   =by → mine.by
+  =chose → was ×2
+  =chosen → was ×2
   =desk → research.from ×2
   =from → research.from
   =hear → others
@@ -8057,11 +8065,12 @@ ui/desk/chart/Cards.tsx
   …or more, liquidated at at its before fees → result
 ui/desk/chart/Chart.tsx
   .left → max·4
+  .stays → current.stays
   .volume → volume
-  =at → target
   =away → away
   =here → here
   =left → max·4 | min#0:x
+  =on → target
   =picked → picked
   =proposed → price
   =quoteStatus → waits
@@ -8097,7 +8106,7 @@ ui/desk/chart/Drawn.tsx
   d=Unlock Lock → open
 ui/desk/chart/Drops.tsx
   =v → target.value | target
-  onChange=<input → target.value | target
+  onChange=<input → target.value | target ×2
   onChange=Your own interval → target.value | target
   onKeyDown=<input → toFixed·3 ×2
 ui/desk/chart/Lines.tsx
@@ -8529,6 +8538,8 @@ ui/desk/core.tsx
   Coins → sub#0:all | sub#1:futures | sub#1:dollars
   number() money#0 → v
   number() → money·
+ui/desk/doing.ts
+  =since → max·0
 ui/desk/drafts.ts
   .any → size
   .frees → add#0:press
@@ -11846,8 +11857,8 @@ ui/glass/stage-sure.tsx
   was=Dollars → dollars.before | dollars
   words=<Lead → plain#0:line
   words=Sell ## → plain#0:words
-  …A fast market can make it more. → plain#0:words
   …Hold to ## → plain#0:allow
+  …In a fast market the loss can be larger. → plain#0:words
   …Your money now after Your trading account now once it fills  → price
 ui/glass/stage-taken.tsx
   .from → entry ×2
@@ -13776,13 +13787,13 @@ ui/phone/sure.tsx
   =typed → x
   =was → before
   =who → to
-  A fast market can make it more. → plain#0:line
   Available → free | freeAfter
   BeforeAfter() cash#0 → a
   For the next 24 hours → plain#0:line | plain#0:stays
   Hold to sell # → many·8 | amount
   Hold to send # → amount
   If SL fills at # → reach.price | reach
+  In a fast market the loss can be larger. → plain#0:line
   Move from trading first → amount
   Move → amount
   Reading the price… → changed
@@ -16154,6 +16165,7 @@ ui/you/kept/money.tsx
   =waits → waits
   A stolen everyday wallet could take # today → canTake
   Amount, # left today → left
+  Change() twoAlone#1 → waits
   It would move to # → key
   New daily limit, now # → aDay
   Use # → theirs
@@ -16166,6 +16178,8 @@ ui/you/kept/money.tsx
   waits=<NotCovered → waits
   …Some of this account’s data couldn’t be read. A coin or a pe → inside
   …agreed to it, so it can be confirmed sooner. → agreed
+ui/you/kept/older.tsx
+  =friends → need | waits
 ui/you/kept/order.tsx
   , or # if one of your friends a → agreed
   =after → after | waits
@@ -16188,6 +16202,7 @@ ui/you/kept/protect.tsx
   =others → here
   =typing → dollarsADay
   A stolen everyday wallet can withdraw → cash·0 | dollarsADay
+  Friends # named, at least 3## of # if you lose your key# → need | waits
   Let withdraw up to a day → cash·0 | dollarsADay
   Let → named
   No name → address
@@ -16199,6 +16214,7 @@ ui/you/kept/protect.tsx
   onChange=<input → target
   onChange=Name for your heir Name for them → target.value | target
   once your main key and everyday wallet haven’t been used for → waits
+  our phone. If you lose it, your friends recover the account. → need | waits
   say=Daily limit → cash·0 ×2 | x ×2
   waits=<Ends → waits ×2
   waits=<NotCovered → waits ×3
@@ -16516,7 +16532,7 @@ live/money/have.ts → 32 | 40
 live/money/ideas-moves.ts → 1 | 0
 live/money/ideas.ts → 13 | 6
 live/money/index.ts → 90 | 16
-live/money/lists.ts → 49 | 15
+live/money/lists.ts → 50 | 15
 live/money/loan-sold.ts → 1 | 0
 live/money/months-kept.ts → 1 | 4
 live/money/months-savings.ts → 4 | 2
@@ -16535,7 +16551,7 @@ live/money/place-memory.ts → 1 | 0
 live/money/protected.ts → 18 | 5
 live/money/reads.ts → 41 | 18
 live/money/recalled.ts → 1 | 0
-live/money/rooms.ts → 68 | 20
+live/money/rooms.ts → 68 | 21
 live/money/savings.ts → 17 | 3
 live/money/settled.ts → 4 | 1
 live/money/spared.ts → 1 | 5

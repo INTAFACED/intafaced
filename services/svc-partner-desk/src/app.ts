@@ -15,7 +15,6 @@ import {
   PARTNER_DESK_SESSION_OPEN,
   PARTNER_DESK_STATEMENT,
   PARTNER_DESK_SUBMIT_ORDER,
-  type ReadyView,
   tidyName,
 } from '@intafaced/partner-desk-contract';
 import { BETA_TESTNET_CHAIN_IDS } from '@intafaced/config';
@@ -102,8 +101,15 @@ const refusalBody = (code: string, message: string, details?: Readonly<Record<st
   error: { code, message, ...(details ? { details } : {}) },
 });
 
-export async function readiness(ctx: Context): Promise<ReadyView> {
-  const checks: ReadyView['checks'] = [];
+interface Check {
+  readonly name: string;
+  readonly ok: boolean;
+  readonly detail: string;
+}
+
+/** What has to be right before an order can go out. What each one found is for our own log, never for an answer. */
+async function checksOf(ctx: Context): Promise<readonly Check[]> {
+  const checks: Check[] = [];
   const check = async (name: string, run: () => Promise<string>, ok: (detail: string) => boolean = () => true) => {
     try {
       const detail = await run();
@@ -157,7 +163,7 @@ export async function readiness(ctx: Context): Promise<ReadyView> {
       () => standard,
     );
   }
-  return { ok: checks.every((c) => c.ok), network: networkOf(ctx), checks };
+  return checks;
 }
 
 const networkOf = (ctx: Context): string =>
@@ -234,9 +240,16 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
   });
 
   app.get('/health', async () => ({ ok: true, service: ctx.env.SERVICE_NAME }));
+  let lastChecked = '';
+  // Anybody can ask this, so it answers yes or no. Whoever runs the service reads the reason in its log, once for each change.
   app.get('/ready', async (_req, reply) => {
-    const ready = await readiness(ctx);
-    return reply.code(ready.ok ? 200 : 503).send(ready);
+    const checks = await checksOf(ctx);
+    const failing = checks.filter((c) => !c.ok).map((c) => c.name);
+    const ok = failing.length === 0;
+    const now = failing.join();
+    if (now !== lastChecked) app.log[ok ? 'info' : 'warn']({ checks }, ok ? 'ready again' : `not ready: ${failing.join(', ')}`);
+    lastChecked = now;
+    return reply.code(ok ? 200 : 503).send({ ok });
   });
   app.get('/v1/config', async () => ({
     network: networkOf(ctx),
