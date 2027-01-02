@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -2157,4 +2158,12 @@ it.each(['phone', 'laptop'])('says the reason it was given in place of the page,
   expect(await draw({ here: still({ is: 'unknown', why: 'It can’t be read right now.' }) }, 'protect')).toContain(
     'It can’t be read right now.',
   );
+});
+// Catches: what stops a thief with the main key, cut off under the picture's own figures at 1440 × 900 (#23439).
+it('lets the sentence of each bad day take as many lines as it needs', () => {
+  const rules = readFileSync('src/next/ui/you/kept/kept.css', 'utf8').replace(/\s+/g, ' '),
+    row = / \.k-end \{([^{]*)& \.name \{([^}&]*)/.exec(rules)!;
+  expect(row[2]).toContain('white-space: normal;');
+  // A row of a fixed height would let those lines run into the next one.
+  expect(row[1]).not.toMatch(/[^-]height:/);
 });
