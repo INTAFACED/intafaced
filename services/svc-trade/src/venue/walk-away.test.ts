@@ -230,11 +230,10 @@ describe('walking away', () => {
 
   // Catches: a coin stop of ours that sells at night, or an idea that trades by itself, taken for the person who came back: then nobody watches any more.
   it('takes only their own press for their return', () => {
-    const person = { ...engineActor(ALICE, 'none'), sid: '33333333-3333-4333-8333-333333333333' };
-    expect(isOwnPress(person)).toBe(true);
-    expect(isOwnPress(engineActor(ALICE, 'none'))).toBe(false);
-    expect(isOwnPress(engineActor(ALICE, 'none'), { inFreeze: async () => true })).toBe(false);
-    for (const caller of [{ protectionEngine: true }, { liveRun: true }, { agentAccount: true }])
+    const person = engineActor(ALICE, 'none');
+    expect(isOwnPress(person, { pressed: true })).toBe(true);
+    expect(isOwnPress(partial<Principal>({ ...person, kid: 'a-key' }), { pressed: true })).toBe(false);
+    for (const caller of [undefined, { inFreeze: async () => true }, { protectionEngine: true }, { liveRun: true }, { agentAccount: true }])
       expect(isOwnPress(person, caller)).toBe(false);
   });
 

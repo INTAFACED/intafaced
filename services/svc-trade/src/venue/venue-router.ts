@@ -182,7 +182,7 @@ export class UserVenueRouter {
     const venueId = row?.prepared.venueId ?? null;
     try {
       const { actionKey, signature, ...caller } = req;
-      const answer = await d.submit(principal, actionKey, signature, { ...caller, preloadedRow: row });
+      const answer = await d.submit(principal, actionKey, signature, { ...caller, pressed: true, preloadedRow: row });
       if (venueId) this.observe(venueId, true, null);
       return { door: d, answer };
     } catch (err) {

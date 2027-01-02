@@ -392,6 +392,8 @@ export interface DoorCaller {
   readonly requestDeadline?: string | null;
   readonly beforeFirstSend?: (prepared: PreparedVenueAction, actionKey?: string) => Promise<void>;
   readonly preloadedRow?: StoredVenueAction | null;
+  /** It came in through the door that the app itself sends to. Our engines, ideas and agents never say so. */
+  readonly pressed?: true;
   /** Whoever sends what our own key signed says so. What opens something and isn't named here is not sent. */
   readonly sentBy?: SentBy;
   /** For a stop that goes on in a frozen account: whether this very action is its sale. Asked at every step, and only where a freeze is in the way. */
@@ -403,17 +405,8 @@ export interface DoorCaller {
 const decisionOf = (caller: DoorCaller | undefined): Decision | null =>
   caller?.sentBy === undefined || caller.sentBy === 'hand' ? null : caller.sentBy;
 
-/**
- * Somebody sits there and pressed: no stop of ours, no idea that trades by itself, no agent and no program's key. Only a press comes with the session they
- * signed in with. What our engines send for them has none (`engineActor`).
- */
-export const isOwnPress = (principal: Principal, caller?: DoorCaller): boolean =>
-  Boolean(principal.sid) &&
-  isInteractive(principal) &&
-  !caller?.protectionEngine &&
-  !caller?.liveRun &&
-  !caller?.agentAccount &&
-  decisionOf(caller) === null;
+/** Somebody sits there and pressed it. A program's key comes the same way, and is nobody who came back. */
+export const isOwnPress = (principal: Principal, caller?: DoorCaller): boolean => caller?.pressed === true && isInteractive(principal);
 
 const LIVE_RUN_KEY_PREFIX = 'algo:';
 
