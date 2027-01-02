@@ -1,5 +1,5 @@
 const L = globalThis.L, p = page; p.setDefaultTimeout(8000); L.lap();
-await p.getByRole('button', { name: /^Take my second practice wallet and go on/ }).click({ timeout: 5000 }); await kit.wait(1500);
+await p.getByRole('button', { name: /^Take my second practice wallet/ }).click({ timeout: 5000 }); await kit.wait(1500);
 if (await p.getByText('To read first').count() || await p.getByRole('button', { name: 'Ask for approval' }).count()) { const tk = p.locator('.now label.tick'); if (await tk.count()) await tk.click(); await p.getByRole('button', { name: 'Ask for approval' }).click(); }
 await p.getByRole('button', { name: 'Open the approval page' }).waitFor(); print('asked after', L.lap());
 L.api = (m, u, b, h = {}) => p.evaluate(async ([m, u, b, h]) => { const key = JSON.parse(sessionStorage.getItem('payout-desk:session')); const r = await fetch(u, { method: m, headers: { authorization: 'Bearer ' + key, ...(b ? { 'content-type': 'application/json' } : {}), ...h }, body: b ? JSON.stringify(b) : undefined }); return { status: r.status, body: await r.json() }; }, [m, u, b, h]);
