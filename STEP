@@ -1,10 +1,5 @@
 const p=t.page;
-await p.getByRole('button',{name:'Close',exact:true}).last().click({timeout:3000}).catch(()=>{});
-// open an alert from the legend of EMA gap as before
-await p.keyboard.press('Escape');
-const bell = await p.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/alert/i.test(b.getAttribute('aria-label')||b.textContent||b.title)).map(b=>[b.getAttribute('aria-label'),b.textContent.slice(0,40),b.title]));
-print(bell);
-await p.locator('button').filter({hasText:'⋯'}).first().click({timeout:3000}).catch(e=>print('no dots'));
-await p.waitForTimeout(500);
-print(await p.evaluate(()=>[...document.querySelectorAll('[role=menu],[role=dialog],.boxMenu')].map(x=>x.innerText.slice(0,500))));
-await t.snap('list-a');
+await p.keyboard.press('Control+k'); await p.waitForTimeout(500);
+await p.keyboard.type('alerts'); await p.waitForTimeout(900);
+await t.snap('search');
+print(await p.evaluate(()=>document.activeElement?.closest('[role=dialog]')?.innerText.slice(0,900)));
