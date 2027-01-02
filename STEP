@@ -1,0 +1,20 @@
+const out = [];
+for (const [coin, stop] of [['BTC', 58000], ['ETH', 2900], ['SOL', 145], ['DOGE', false], ['XRP', false]])
+  out.push(await t.long(coin, 1000, { stop }));
+const look = async (one, page, name) => {
+  const said = await one.ask('how much can I lose');
+  const at = await page.evaluate(() => {
+    const seen = [...document.querySelectorAll('.found')].filter((x) => x.getClientRects().length).at(-1);
+    const button = seen?.querySelector('.main-do');
+    if (!button) return 'no .main-do here';
+    const [f, b, k] = [seen, button, button.querySelector('kbd')].map((x) => x.getBoundingClientRect());
+    return { panel: [f.left, f.right], button: [b.left, b.right], key: [k.left, k.right], inside: b.right <= f.right && b.bottom <= f.bottom };
+  });
+  out.push(name, said, JSON.stringify(at), await one.snap(name));
+};
+await page.goto(new URL('/', page.url()).href);
+await look(t, page, 'laptop-lose');
+const phone = await kit.here.open('phone');
+await phone.go('/');
+await look(phone, phone.page, 'phone-lose');
+print(out.join('\n'));
