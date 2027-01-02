@@ -3,16 +3,12 @@ globalThis.hold = async (pg, name) => { const b = pg.getByRole('button', { name 
 globalThis.yesAll = async (tag, n = 300) => { for (let i = 0; i < 5; i++) { const a = await mm.yes(); if (!a) break; say(tag, i + 1, a.slice(0, n)); await kit.wait(3000); } };
 globalThis.wal = async (name) => { const p = mm.t.page; await p.goto(kit.PUBLIC + '/home'); await kit.wait(3000); await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1200); await p.getByRole('button', { name: /^Your wallet/ }).first().click(); await kit.wait(1800); await p.getByRole('dialog').last().getByRole('button', { name }).click(); await kit.wait(3500); };
 globalThis.text = async (pg, n = 900) => say((await kit.squash(pg.locator('body'))).slice(0, n));
-globalThis.worth = async (l) => { const m = JSON.parse(l.params[1]).message, w = (x) => BigInt(x).toString(16).padStart(64, '0'), s = l.a.slice(2), data = '0xcf092995' + w(m.from) + w(m.to) + w(m.value) + w(m.validAfter) + w(m.validBefore) + m.nonce.slice(2) + w(0xe0) + w(s.length / 2) + s.padEnd(Math.ceil(s.length / 64) * 64, '0'); const r = await rpc('eth_call', [{ from: '0x00000000000000000000000000000000000000ff', to: '0x000000000000000000000000000000000000d011', data }, 'latest']); const now = Number((await rpc('eth_getBlockByNumber', ['latest', false])).timestamp); return [r, 'minutes left', Math.round((Number(m.validBefore) - now) / 60)]; };
-say('the chain itself about that signature, were it in somebody’s hands:', JSON.stringify(await worth(late)));
-// two tabs: held in one, gone back there, paid in the other
-globalThis.q = await mm.t.ctx.newPage(); await q.goto(kit.PUBLIC + '/my/pay'); await kit.wait(6000);
-const f2 = async (pg, a) => { await pg.getByLabel('Pay to').fill('@' + friend + ' ' + a); await kit.wait(2000); await pg.keyboard.press('Enter'); await kit.wait(3000); await pg.getByRole('button', { name: /^Review/ }).last().click(); await kit.wait(3500); };
-await p.bringToFront(); await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(4000); await f2(p, '3.10 tabs');
-await hold(p, /Hold to pay/); await kit.wait(3000); say('tab 1 asks', !!(await mm.asks()));
-await q.bringToFront(); await f2(q, '3.10 tabs'); await text(q, 600); await q.screenshot({ path: kit.here.out + '/tab2.webp', type: 'webp' });
-await p.bringToFront(); await p.getByRole('button', { name: 'Edit' }).last().click(); await kit.wait(2500);
-await q.bringToFront(); await q.goto(kit.PUBLIC + '/my/pay'); await kit.wait(5000); await f2(q, '3.10 tabs'); await text(q, 500);
-await hold(q, /Hold to pay/).catch((e) => say(kit.why(e))); await kit.wait(3000); 
-for (let i = 0; i < 3; i++) { const a = await mm.yes(); say('yes', i + 1, a?.slice(0, 30)); if (!a) break; await kit.wait(9000); say('usdc', await usdc(addr)); }
-await text(q, 500); await p.bringToFront(); await text(p, 400); say('usdc', await usdc(addr));
+await q.close(); await p.bringToFront();
+// a request: the friend asks me
+globalThis.meName = (await kit.squash(p.locator('body'))).match(/find @(trader_\w+)/)?.[1];
+await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(4000); await p.getByRole('button', { name: 'Let others find me' }).click().catch((e) => say(kit.why(e))); await kit.wait(1500);
+const g = t.page; await g.goto(kit.PUBLIC + '/my/pay'); await kit.wait(5000);
+await g.getByLabel('Pay to').fill('ask @' + meName + ' for 4.20'); await kit.wait(2500); await g.keyboard.press('Enter'); await kit.wait(3000); await text(g, 500);
+say((await g.getByRole('button').allInnerTexts()).join('|').slice(0, 300));
+await g.getByRole('button', { name: /^(Ask|Request|Send)/ }).last().click().catch((e) => say(kit.why(e))); await kit.wait(4000); await text(g, 400); await t.snap('r1-asked');
+await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(6000); await text(p, 700); say((await p.getByRole('button').allInnerTexts()).join('|').slice(0, 500)); await mm.t.snap('r2-request');
