@@ -1,7 +1,15 @@
-const { hunt } = await import(process.cwd() + '/tooling/bombadil/hunt.mjs');
-const { PHONE, MONEY } = await import(process.cwd() + '/tooling/bombadil/play.mjs');
-const into = process.env.RUNNER_TEMP + '/hunt-x';
-const began = Date.now();
-const f = await hunt({ kit, into, within: 7.5, minutes: 3, mood: 'fair', plant: 'a stop that is gone after the fill',  });
-for (const one of f.faults) print(one.rule, 'games', one.games, 'of', f.games, 'again', one.again, 'tries', one.tries, 'why', one.why, '\n' + one.steps.join('\n'));
-print(f.faults.length, 'faults', Math.round((Date.now() - began) / 1000), 's');
+const { play, PHONE } = await import(process.cwd() + '/tooling/bombadil/play.mjs');
+const { step } = await import(process.cwd() + '/tooling/bombadil/tested.mjs');
+const fs = await import('node:fs');
+const c = (text_content, kind = 'Click') => ({ [kind]: { fingerprint: { tag: 'button', text_content, input_type: 'button' }, point: { x: 1, y: 1 } } });
+const draft = (...a) => ({ Custom: { name: 'write an order', arguments: a } });
+const hold = { MouseDrag: { from: { x: 1, y: 1 }, to: { x: 1, y: 1 }, steps: 10, delay_millis: 120 } };
+const PHONED = true;
+const two = ['an order that goes out twice, on the phone', 'sentOnlyAfterYes', [c('SOL1×Short $1,16450% at 157.50No take profit+$35.92+3.0%'), c('Close'), hold]];
+const runs = [two, two, two, two];
+for (const [plant, rule, list] of runs) {
+  const r = await play({ kit, mood: 'fair', minutes: 1, plant, ...(PHONED && PHONE), again: { list, rule, as: null, quiet: 3000 } });
+  const st = fs.readFileSync(r.out + '.jsonl', 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((o) => o.metadata);
+  const b = st[0].metadata.timestamp;
+  print(rule, !!r.broken[rule], JSON.stringify(r.orders), st.map((s) => Math.round((s.metadata.timestamp - b) / 1000) + ' ' + step(s.metadata.action).slice(0, 40)).join(' | ').slice(0, 1100), JSON.stringify(r.log.sent.map((x) => [x.name.slice(-22), x.intent?.kind, x.at])), JSON.stringify(r.log.yes.map((y) => [y.at, y.words])).slice(0, 300));
+}
