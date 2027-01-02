@@ -1,15 +1,11 @@
-await page.keyboard.press('Escape'); 
 const cv = page.locator('canvas[aria-label^="BTC chart"]').first(); const box = await cv.boundingBox();
 const at=(fx,fy)=>[box.x+box.width*fx, box.y+box.height*fy];
-// alert on the drawn line
-await page.mouse.click(...at(.41,.48)); await page.waitForTimeout(500);
-let btn=page.getByRole('button',{name:'Alert me when the price meets it'}).first();
-print('line picked: '+await btn.isVisible().catch(()=>false));
-if(await btn.isVisible().catch(()=>false)){ await btn.click(); await page.waitForTimeout(900); await t.snap('22-alert-on-line'); print('alert card: '+await page.evaluate(()=>[...document.querySelectorAll('[popover]')].filter(e=>e.matches(':popover-open')).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,500)).join(' || '))); await page.keyboard.press('Escape'); }
-// right click alert: 2 presses
-await page.mouse.click(...at(.4,.25),{button:'right'}); await page.getByRole('menuitem',{name:/^Alert me here/}).click(); await page.waitForTimeout(1200); await t.snap('23-alert-made');
-// any chart key for alert / reset / invert / ctrl+y?
-for (const k of ['Alt+KeyA','Alt+KeyR','Alt+KeyI','Alt+KeyL','Alt+KeyP']){ await cv.focus(); const before=await cv.screenshot(); await page.keyboard.press(k); await page.waitForTimeout(350); const d=await page.evaluate(()=>[...document.querySelectorAll('[popover]')].filter(e=>e.matches(':popover-open')).length); const after=await cv.screenshot(); print(k+' opens='+d+' changed='+(!before.equals(after))); await page.keyboard.press('Escape'); }
-// replay
-await page.getByRole('button',{name:'Replay',exact:true}).first().click(); await page.waitForTimeout(500); await page.mouse.click(...at(.45,.4)); await page.waitForTimeout(2500); await t.snap('24-replay');
-print('replay bar: '+await page.evaluate(()=>[...document.querySelectorAll('.replay,[aria-label*="eplay"],[aria-label*="played"]')].map(e=>e.innerText.replace(/\s+/g,' ')+' :: '+[...e.querySelectorAll('button')].map(b=>b.getAttribute('aria-label')||b.textContent).join(',')).join(' || ').slice(0,900)));
+await page.keyboard.press('Escape');
+// pick the line where it now lies: middle of it (crop 960 wide: (275,390)+(240,40))
+await page.mouse.click(276+240,391+40); await page.waitForTimeout(500);
+const btn=page.getByRole('button',{name:'Alert me when the price meets it'}).first(); print('picked '+await btn.isVisible().catch(()=>false));
+if(await btn.isVisible().catch(()=>false)){ await btn.click(); await page.waitForTimeout(1000); print('card: '+await page.evaluate(()=>[...document.querySelectorAll('[popover],[role=dialog]')].filter(e=>e.checkVisibility()).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,400)).join(' || '))); await t.snap('25-line-alert'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');}
+const rb=page.getByRole('button',{name:'Replay',exact:true}).first(); await rb.click(); await page.waitForTimeout(1200); await t.snap('26-replay-pressed');
+print('pressed: '+await rb.getAttribute('aria-pressed')+' / '+await page.evaluate(()=>[...document.querySelectorAll('[popover],[role=dialog],[role=status],.hint')].filter(e=>e.checkVisibility()).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,200)).join(' || ')));
+await page.mouse.move(...at(.3,.3),{steps:4}); await page.mouse.click(...at(.3,.3)); await page.waitForTimeout(4000); await t.snap('27-replay-runs');
+print('buttons: '+await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.checkVisibility()&&/play|pause|step|candle|speed|×|end|live|stop rep|back to/i.test(b.getAttribute('aria-label')||b.textContent)).map(b=>(b.getAttribute('aria-label')||b.textContent).slice(0,40)).join(', ')));
