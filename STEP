@@ -1,0 +1,29 @@
+const fs = await import('node:fs');
+const D = 'apps/customer/dist';
+const gone = { take() { fs.renameSync(D + '/assets', D + '/assets-gone'); fs.mkdirSync(D + '/assets'); },
+  back() { if (!fs.existsSync(D + '/assets-gone')) return; fs.rmSync(D + '/assets', { recursive: true }); fs.renameSync(D + '/assets-gone', D + '/assets'); } };
+gone.back();
+const recorded = (f) => import(process.cwd() + '/apps/customer/tests/real-app/' + f);
+const front = await recorded('next-front.mjs');
+const lateOn = (pg) => { const late = []; pg.on('response', (r) => { if (/\/assets\/.*\.js/.test(r.url()) && r.status() === 404) late.push(r.url().split('/assets/')[1]); }); return late; };
+async function runs(name, late, does, shot, book) {
+  for (const [what, go] of does) {
+    const n = late.length, said = await go().catch((e) => 'NO ' + String(e.message).replace(/\s+/g, ' ').slice(0, 500));
+    await new Promise((r) => setTimeout(r, 1500));
+    print(`${name} ${what}: ${String(said ?? '').replace(/\s+/g, ' ').slice(0, 200)} || ${await book().catch((e) => e.message)} || missing: ${late.slice(n).join(', ') || 'nothing'}`);
+    await shot(name + '-' + what.replace(/ /g, '-')).catch(() => {});
+  }
+}
+const sent = async (act) => { const r = await front.review(act); if (!r.sends) throw new Error('no review: ' + r.words); await front.send(act); const a = await front.answer(act); await front.windowsAway(act.page); return a.result + ': ' + a.words; };
+const deskDoes = (pg) => [
+  ['half', () => sent(front.closeHalf(pg, 'BTC-PERP'))],
+  ['cancel', () => sent(front.cancel(pg, '200000'))],
+  ['move stop', async () => sent(await front.anotherStop(pg, 'BTC-PERP', '85000'))],
+  ['close', () => sent(front.closeAll(pg, 'BTC-PERP'))],
+];
+print('opens: ' + (await t.short('BTC', 1000, { stop: 90000 })).slice(-110));
+print('waits: ' + (await t.short('BTC', 500, { limit: 200000, stop: false })).slice(-150));
+const c = await page.context().newCDPSession(page); await c.send('Network.clearBrowserCache');
+await page.reload(); await page.waitForTimeout(25000);
+const late = lateOn(page); gone.take();
+try { await runs('laptop', late, deskDoes(page), (n) => t.snap(n), () => t.book()); } finally { gone.back(); }
