@@ -1,8 +1,12 @@
 const text = async (x, n = 1500) => (await x.locator('body').innerText()).replace(/\n+/g, ' · ').slice(150, n);
-await S.a.bringToFront(); S.calls.length = 0;
-const names = async () => (await S.a.getByRole('button').evaluateAll(b => b.map(x => (x.getAttribute('aria-label') || x.textContent).slice(0,40)).join(' | ')));
-await S.ta.snap('06-funded'); print(await names());
-const go = S.a.getByRole('button', { name: /Approve|Hold|Pay \$40/ }).first(); const bx = await go.boundingBox();
-await S.a.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await S.a.mouse.down(); await kit.wait(2500); await S.a.mouse.up(); await kit.wait(4000);
-await S.ta.snap('07-approved'); print(await text(S.a)); print(await names());
-for (const c of S.calls) print(JSON.stringify(c).slice(0, 1200));
+const { randomBytes, randomUUID } = await import('node:crypto');
+const code = S.pay.match(/pay\/([^#]+)/)[1];
+// 400 strangers open the invoice and leave, from inside a page so they go the public way.
+const pad = (n) => '0x' + randomBytes(20).toString('hex');
+const many = Array.from({ length: 400 }, () => ({ id: randomUUID(), wallet: pad(), key: randomBytes(32).toString('hex'), key2: randomBytes(32).toString('base64url') }));
+await S.ta.page.bringToFront();
+const r = await S.a.evaluate(async ({ code, many }) => { const out = {}; let first = ''; const one = async (m) => { const a = await fetch(`/api/get-paid/v1/open/pages/${code}/buys`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-get-paid-key': m.key2 }, body: JSON.stringify({ id: m.id, wallet: m.wallet }) }); out[a.status] = (out[a.status] ?? 0) + 1; if (!a.ok && !first) first = await a.text(); }; const t0 = performance.now(); while (many.length) await Promise.all(many.splice(0, 20).map(one)); return { out, first, ms: performance.now() - t0 }; }, { code, many });
+print('400 strangers', JSON.stringify(r).slice(0, 500));
+S.tb = await S.mk('buyer'); S.b = S.tb.page; await S.b.goto('https://' + S.pay); await kit.wait(1500);
+await S.tb.snap('08-while-kept'); print('BUYER', (await text(S.b, 800)));
+await t.page.bringToFront(); await t.go('/my/get-paid'); await kit.wait(1500); await t.snap('09-seller'); print('SELLER', (await text(t.page, 700)));
