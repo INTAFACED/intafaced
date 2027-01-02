@@ -1,14 +1,16 @@
 t = await open('phone');
-const pg = await t.page.context().newPage();
-await pg.setViewportSize({width:390,height:844});
-const cdp = await pg.context().newCDPSession(pg);
-await cdp.send('WebAuthn.enable');
-await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } });
-await pg.goto(`${kit.PUBLIC}/money`);
-await pg.waitForTimeout(6000);
-await pg.getByRole('button', { name: /^Protected money/ }).first().click();
+const pg = t.page.context().pages().at(-1);
+for (let i = 1; i <= 3; i++) {
+  const box = pg.getByPlaceholder('@name, or 0x…').first();
+  await box.fill('0x' + String(i).repeat(40));
+  await pg.getByRole('button', { name: 'Add' }).first().click();
+  await pg.waitForTimeout(1200);
+}
+await pg.getByRole('button', { name: 'Review' }).click();
 await pg.waitForTimeout(4000);
-await pg.getByRole('button', { name: 'Create main key' }).click();
-await pg.waitForTimeout(8000);
-await pg.screenshot({path:'/tmp/look-6af39/gh/phone-key.png'});
-return { btns: (await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(-12), text: (await pg.locator('body').innerText()).slice(-700), inputs: await pg.locator('input,textarea').evaluateAll(e=>e.filter(x=>x.offsetParent).map(x=>x.placeholder||x.getAttribute('aria-label')||x.closest('label')?.innerText)) };
+const b = pg.getByRole('button', { name: /^Hold/ }).first();
+const label = await b.innerText();
+await b.click({ delay: 2500 });
+await pg.waitForTimeout(20000);
+await pg.screenshot({path:'/tmp/look-6af39/gh/phone-protected.png'});
+return { label, btns: (await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(-12), text: (await pg.locator('body').innerText()).slice(-900) };
