@@ -1,4 +1,2 @@
-print(await P.s('09-hold-before'));
-const r = await t.js(() => { const b = [...document.querySelectorAll('button')].find((e) => /^Hold to buy/.test(e.innerText || e.ariaLabel || '')); const q = b.getBoundingClientRect(); const c = getComputedStyle(b); window.__menus = 0; addEventListener('contextmenu', () => window.__menus++, true); return [q.x, q.y, q.width, q.height, c.webkitUserSelect, c.webkitTouchCallout, c.touchAction]; });
-print(r);
-const how = Object.keys(t).join(' '); print(how); print(Object.keys(t.device).join(' '));
+let shot; const held = t.hold(/^Hold to/, 1600); await kit.wait(1100); shot = await P.s('09-holding').catch((e) => kit.why(e)); print(await held, shot);
+await kit.wait(2500); print(await P.s('10-open'), (await t.names()).slice(0, 700), 'selected', await t.js(() => [String(getSelection()), window.__menus])); print((await t.text()).slice(0, 900));
