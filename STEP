@@ -1,11 +1,9 @@
-const sleep = (n) => new Promise((r) => setTimeout(r, n)); const p = t.page;
-let said = ''; try { said = await t.close('BTC', { half: true }); } catch (e) { said = 'ERROR ' + String(e.message).slice(0, 300); } print('half close:', String(said).slice(0, 200));
-const ph = await home('phone'), q = ph.page; globalThis.ph = ph; await sleep(3000);
-let w = ''; try { w = await ph.long('ETH', 300, { send: false }); } catch (e) { w = String(e.message).slice(0, 400); } print('phone:', String(w).slice(0, 300)); await sleep(1000);
-const ck = q.locator('.ck'); print('list on the phone', await ck.count(), await kit.squash(ck)); await ck.first().scrollIntoViewIfNeeded().catch(() => {}); await ph.snap('p1');
-const hold = q.getByRole('button', { name: /^Hold to/ }).last(); const box = await hold.boundingBox();
-const press = async () => { const b = await hold.boundingBox(); await q.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await q.mouse.down(); await sleep(1800); await q.mouse.up(); await sleep(700); };
-await press(); print('held too early:', await kit.squash(q.locator('.hold-box'))); await ph.snap('p2');
-print('row height', Math.round((await ck.locator('label').first().boundingBox()).height));
-for (const b of await ck.locator('input').all()) await b.check(); await sleep(300); await ph.snap('p3'); await press(); await sleep(4000); await ph.snap('p4');
+const sleep = (n) => new Promise((r) => setTimeout(r, n)); const q = ph.page;
+const hold = q.locator('.hold-box button').last();
+print('ticked', await q.locator('.ck input:checked').count(), 'button', await kit.squash(hold));
+const b = await hold.boundingBox(); await q.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await q.mouse.down(); await sleep(2000); await q.mouse.up(); await sleep(4000); await ph.snap('p4');
 print('now', JSON.stringify(await kit.bookLine(await kit.venueBook(t.user ?? t.wallet().address))));
+// glass: the same from Home on the laptop
+const l = await home('laptop'); await l.go('/home'); await sleep(1500); const g = l.page; globalThis.l = l;
+await g.keyboard.press('ControlOrMeta+k'); await sleep(500); await g.keyboard.type('buy $200 of sol'); await sleep(1800); await l.snap('g1'); await g.keyboard.press('Enter'); await sleep(2500); await l.snap('g2');
+print('glass list', await g.locator('.ck').count(), await kit.squash(g.locator('.ck')), 'hold off', await g.getByRole('button', { name: /^Hold to/ }).last().isDisabled().catch((e) => 'none'));
