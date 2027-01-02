@@ -1,3 +1,5 @@
 t = globalThis.ph;
-await t.page.getByRole('switch',{name:/^Pro:/}).last().click(); await t.page.waitForTimeout(3500);
-print((await t.page.evaluate(()=>[...document.querySelectorAll('button,input,[role=switch]')].filter(b=>b.getClientRects().length).map(b=>b.tagName[0]+':'+(b.getAttribute('aria-label')||b.textContent||'').trim().slice(0,40)+(b.value?'='+b.value:'')))).slice(-45).join(' | ')); await t.snap('pro');
+const s=t.page.getByLabel('Tamaño',{exact:true}).last(); await s.click(); await s.fill('1.000'); await t.page.waitForTimeout(1500);
+print(await t.page.evaluate(()=>[...document.querySelectorAll('.which-number')].map(x=>x.innerText))); await t.snap('pro-1000');
+await t.page.locator('.which-number button').last().click(); await t.page.waitForTimeout(1500);
+print(await s.inputValue()); await t.snap('pro-chosen');
