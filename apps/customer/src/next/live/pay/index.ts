@@ -34,6 +34,7 @@ import { keccak256Text } from '../../../features/protocol/wallet/address';
 import type { SignRequest, SignResult } from '../../../features/protocol/plain';
 import { walletTypedData } from '../../../features/trade/venue-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
+import { someRead } from '../../base/known';
 import { dateWords, timeWords } from '../../base/locale';
 import { dollars, freesOf, limitSays, raiseOf } from './limit-says';
 import { raiseSays } from '../../base/raise.ts';
@@ -295,11 +296,7 @@ export function createPay(deps: PayDeps): Pay {
   /** A freeze kept it back after this was sent: what was confirmed then counts no more, and only a new yes does. */
   const isPast = (w: Waiting, x: PayItem): boolean => !!x.heldBack && !signedIn(x) && (!!w.heard || !w.payNow);
   const isSettled = (x: PayItem): boolean => x.final || !['on its way', 'unsure', 'arrived'].includes(x.state);
-  /** What this browser keeps is there from the first moment on. */
-  const paidRows = (): readonly PaidAt[] => {
-    const kept = deps.paidAt.read();
-    return 'value' in kept ? kept.value : [];
-  };
+  const paidRows = (): readonly PaidAt[] => [...someRead(deps.paidAt.read())];
   const seeArrived = (listed: readonly PayItem[]): void => {
     deps.paidAt.look?.();
     const was = paidRows(),
@@ -432,7 +429,7 @@ export function createPay(deps: PayDeps): Pay {
   async function lookForCut(): Promise<void> {
     if (!locks || userId.read() === null) return;
     lookInBrowser();
-    for (const { id } of valueOf(deps.made.read()) ?? []) {
+    for (const { id } of someRead(deps.made.read())) {
       if (cut.has(id) || !isNowhere(id)) continue;
       const isFree = await locks.request(lockOf(id), { ifAvailable: true }, (lock) => {
         lookInBrowser();
