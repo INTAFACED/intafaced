@@ -1,4 +1,8 @@
-await page.getByRole('button', { name: 'Pay', exact: true }).first().click(); await page.waitForTimeout(2000);
-await page.goto(new URL('/my/pay', page.url()).href); await page.waitForTimeout(6000);
-await page.getByRole('button', { name: /Pay by card/ }).first().click(); await page.waitForTimeout(5000);
-await t.snap('c01-card'); print(page.url(), (await page.locator('body').innerText()).slice(0,1400).replace(/\n+/g,' | '));
+const f = page.locator('input'); const labels = await f.evaluateAll(e=>e.map(i=>i.getAttribute('aria-label')));
+await page.getByLabel(/Per purchase/).fill('50'); await page.getByLabel(/Per day/).fill('200');
+await page.getByRole('button', { name: 'Create wallet card' }).click(); await page.waitForTimeout(15000);
+await t.snap('c02-created'); print((await page.locator('body').innerText()).slice(0,900).replace(/\n+/g,' | '));
+const s = await kit.another('laptop', 'shop'); print(Object.keys(s).join());
+await s.page.goto(new URL('/my/get-paid', page.url()).href); await s.page.waitForTimeout(6000);
+await s.page.getByRole('button', { name: /^Take a payment/ }).click(); await s.page.waitForTimeout(5000);
+await s.snap('c03-till'); print((await s.page.locator('body').innerText()).slice(0,900).replace(/\n+/g,' | '));
