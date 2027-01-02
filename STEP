@@ -1,3 +1,19 @@
-const p=page, m=p.locator('main.rm');
-await m.getByRole('button',{name:'Not now'}).click(); await p.waitForTimeout(3000);
-return [(await m.innerText()).slice(0,400), await p.locator('main.rm input:visible, main.rm button:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||e.type).slice(0,40)))];
+const p=page, m=p.locator('main.rm'), out=[];
+const b=await kit.another('laptop','buyer'); globalThis.b=b;
+for (const [tag,w,h] of [['laptop',1440,900],['phone',390,844]]) {
+  await p.setViewportSize({width:w,height:h}); await b.page.setViewportSize({width:w,height:h}); await p.waitForTimeout(1500);
+  await m.getByRole('button',{name:'New sale'}).click({timeout:4000}).catch(()=>{});
+  await m.getByRole('textbox').first().fill('4.50'); await p.waitForTimeout(800);
+  const show=m.getByRole('button',{name:/^Show code/});
+  out.push(tag+' button: '+await show.innerText()+((await show.isDisabled())?' (off)':''));
+  await show.click(); await p.waitForTimeout(6000);
+  await t.snap('D-till-'+tag);
+  out.push((await m.innerText()).replace(/\n+/g,' | ').slice(0,260));
+  await p.evaluate(()=>{ window.__c=[]; navigator.clipboard.writeText = async (s)=>{window.__c.push(s)}; });
+  await m.getByRole('button',{name:/Copy/}).first().click(); await p.waitForTimeout(500);
+  const link=await p.evaluate(()=>window.__c.at(-1));
+  await b.page.goto(link); await b.page.waitForTimeout(7000);
+  await b.snap('D-buyer-'+tag);
+  out.push('BUYER '+(await b.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300));
+}
+return out;
