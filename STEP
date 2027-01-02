@@ -1,0 +1,15 @@
+await t.long('BTC', 1000, { stop: false });
+await t.long('ETH', 500, { limit: 1000, stop: false });
+const p = await home('phone');
+await p.page.getByRole('button', { name: 'Walk away', exact: true }).filter({ visible: true }).first().tap();
+await p.page.waitForTimeout(3000);
+await p.snap('review');
+const hold = p.page.getByRole('button', { name: /^Hold/ }).filter({ visible: true }).last();
+print(await hold.innerText());
+const b = await hold.boundingBox();
+await p.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+await p.page.mouse.down(); await p.page.waitForTimeout(1600); await p.page.mouse.up();
+await p.page.getByText('You can go').filter({ visible: true }).first().waitFor({ timeout: 15000 });
+await p.page.waitForTimeout(2500);
+await p.snap('receipt');
+print(await p.page.evaluate(() => JSON.stringify([...document.querySelectorAll('.tellme')].map(e => [e.className, getComputedStyle(e).visibility, e.innerText]))));
