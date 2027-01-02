@@ -1,1 +1,1 @@
-globalThis.P0=tc.page; P0.setDefaultTimeout(7000); await P0.goto('https://app.local-test.invalid/home'); await P0.waitForTimeout(3000); print(P0.url().slice(28),(await S(P0,400)).slice(20)); print((await BT(P0)).slice(0,300)); print(await IN(P0));
+print('clock',JSON.stringify(await kit.clock('2027-01-17T08:00:00Z')??'').slice(0,200)); await P0.waitForTimeout(8000); await P0.goto('https://app.local-test.invalid/my/pay'); await P0.waitForTimeout(5000); print(P0.url().slice(28),(await S(P0,1300)).slice(20));
