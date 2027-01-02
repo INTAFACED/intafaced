@@ -640,6 +640,57 @@ export default {
   'The stop was for {coin}. Say the stop for {coin2}.': 'El stop era para {coin}. Di el stop para {coin2}.',
   'stop loss or take profit': 'stop loss o take profit',
   '{one} or {two}? Keep one.': '¿{one} o {two}? Deja uno.',
+  // ---------------------------------------------------------------- the pages of the manual, as Search lists them
+  'The card pays straight from your wallet, up to limits that you set. Freezing it takes one press.':
+    'La tarjeta paga directamente desde tu billetera, hasta los límites que tú pones. Congelarla es un toque.',
+  'Get help, decide who may act for you, or close the account': 'Pide ayuda, decide quién puede actuar por ti o cierra la cuenta',
+  'Ask Search first: type what you want to know, and it answers or opens the page of this manual. If that isn’t enough, a person reads what you write to us.':
+    'Pregunta primero en Buscar: escribe lo que quieres saber y te responde o abre la página de este manual. Si no basta, una persona lee lo que nos escribes.',
+  'Home, and what happened while you were away': 'Inicio, y qué pasó mientras no estabas',
+  'Home adds up everything you have and says what needs you. If nothing does, you can close it.':
+    'Inicio suma todo lo que tienes y dice qué te necesita. Si no hay nada, puedes cerrarlo.',
+  'Trading groups, payouts and a record of your trades': 'Grupos de trading, pagos a varios y un historial de tus operaciones',
+  'Trade in somebody’s group, pay a whole list of people, or prove what an address made. Each has a page of its own.':
+    'Opera en el grupo de alguien, paga a toda una lista de personas o demuestra qué ganó una dirección. Cada cosa tiene su propia página.',
+  'Pay a shop, an invoice or a link': 'Paga en un comercio, una factura o un enlace',
+  'Scan the code at a till and pay in dollars, and the shop gets its own money. An invoice and a payment link work much the same.':
+    'Escanea el código en la caja y paga en dólares, y el comercio recibe su propia moneda. Una factura y un enlace de pago funcionan casi igual.',
+  'Pay yourself from your wins': 'Págate de tus ganancias',
+  'Each Friday a share of what you won is ready for your wallet, and one press brings it there. Weeks without a win pay nothing.':
+    'Cada viernes, una parte de lo que ganaste queda lista para tu billetera, y un toque la lleva allí. Las semanas sin ganancia no pagan nada.',
+  'On your phone, and the order book with Pro': 'En tu teléfono, y el libro de órdenes con Pro',
+  'The phone shows the same account, the same trades and the same figures. Pro puts the order book beside the order.':
+    'El teléfono muestra la misma cuenta, las mismas operaciones y las mismas cifras. Pro pone el libro de órdenes junto a la orden.',
+  'Read a market: order book, trades and depth': 'Leer un mercado: libro de órdenes, operaciones y profundidad',
+  'The order book shows who waits to buy and to sell, and at which price. Around it the Desk has panels for what just traded.':
+    'El libro de órdenes muestra quién espera para comprar y para vender, y a qué precio. A su alrededor, la Mesa tiene paneles con lo que se acaba de operar.',
+  'Interest on spare dollars': 'Intereses por los dólares que te sobran',
+  'Savings lends out the dollars in your wallet that you don’t need right now. It isn’t a bank account: you can lose some of them.':
+    'Ahorros presta los dólares de tu billetera que no necesitas ahora. No es una cuenta bancaria: puedes perder una parte.',
+  'Sell at a counter': 'Vender en un mostrador',
+  'You type a price, your buyer scans the code, and the dollars land in your wallet. With a shop you can add cashiers, cash and a day that closes.':
+    'Escribes un precio, tu comprador escanea el código y los dólares llegan a tu billetera. Con un comercio puedes añadir cajeros, efectivo y un día que se cierra.',
+  'Settings: size, language, sound and slippage': 'Ajustes: tamaño, idioma, sonido y deslizamiento',
+  'Settings for the Desk stand behind the sliders at its top right. Everything else stands under your account.':
+    'Los ajustes de la Mesa están detrás de los controles de arriba a la derecha. Todo lo demás está en tu cuenta.',
+  'A card for somebody else': 'Una tarjeta para otra persona',
+  'Somebody you choose pays shops out of your wallet, up to a limit for each day. Above that you are asked every time, and one press ends it.':
+    'Alguien que tú eliges paga en comercios desde tu billetera, hasta un límite por día. Por encima se te pregunta cada vez, y un toque lo termina.',
+  'Pay a shop that doesn’t take us': 'Paga en un comercio que no nos acepta',
+  'A pass pays for what you buy in one shop. It costs what it is worth, out of your wallet, and has a code for the till.':
+    'Un pase paga lo que compras en un solo comercio. Cuesta lo que vale, desde tu billetera, y tiene un código para la caja.',
+  'Signing in, and getting back in': 'Entrar, y recuperar el acceso',
+  'You sign in with a code from your mail, a passkey, a password, or a wallet. If one of them is gone, another one still opens the account.':
+    'Entras con un código de tu correo, una passkey, una contraseña o una billetera. Si falta una de ellas, otra sigue abriendo la cuenta.',
+  'Try things without real money, and look at a real account': 'Prueba cosas sin dinero real, y mira una cuenta real',
+  'The dollars in your account come from us and aren’t real. The prices are, so a trade here does what it would have done in the market.':
+    'Los dólares de tu cuenta vienen de nosotros y no son reales. Los precios sí, así que una operación aquí hace lo que habría hecho en el mercado.',
+  'An order that waits for its moment': 'Una orden que espera su momento',
+  'Write down an order and the moment it is for, such as a candle that closes above a price. When it comes we ask you before we send it.':
+    'Anota una orden y el momento para el que es, como una vela que cierra por encima de un precio. Cuando llega, te preguntamos antes de enviarla.',
+  'Limit what can leave, or stop payments': 'Limita lo que puede salir, o detén los pagos',
+  'A day has a limit for what you pay, and one press stops new payments. Both hold for you as well as for somebody who got in.':
+    'Un día tiene un límite para lo que pagas, y un toque detiene los pagos nuevos. Las dos cosas valen para ti y también para quien haya entrado en tu cuenta.',
   // ---------------------------------------------------------------- the rooms that Search leads to
   'My scans': 'Mis escáneres',
   'Open desk Search for your saved scans.': 'Abre Buscar en la Mesa para ver tus escáneres guardados.',

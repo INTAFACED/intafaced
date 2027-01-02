@@ -187,6 +187,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     // An address and somebody's @name hold no word of a sentence.
     if (/^(?:@\w+|0x\w+…?\w*)$/.test(text)) return text;
     // Somebody's own name, or "the leader" where there is none.
+    // "Saturday 2 Jan was your worst day": that is a day, whoever may be called like one.
+    if (name === 'name' && /\d/.test(text) && day(text)) return day(text);
     if (name === 'name') return /^the /.test(text) ? whole(text) : speaks(text, true) ? null : text;
     if (/^(?:coin|base|market|symbol)(?:Of)?$/.test(name))
       return /^\S+(?: \S+){0,3}$/.test(text) &&
