@@ -10,6 +10,10 @@ export default {
     'TWAP progress',
     'my orders',
     'what do I have open',
+    'what can still trade',
+    'can still trade',
+    'how much can still trade',
+    'remaining orders',
   ],
   for: 'Home, orders and Search show what filled and what remains.',
   never: [
@@ -20,12 +24,13 @@ export default {
     'Never show another account’s orders.',
     'Never delay a close or stop.',
   ],
-  note: 'Reading exchange orders requires trade:read on this account. Local spreads are separate.',
+  note: 'Reading exchange orders needs trade:read. Local spreads are separate. `twapLeft`: unfilled size. `effects`: what can still trade.',
   reads: ['order'],
   on: {
     desktop: 'apps/customer/src/next/ui/desk/parts/Ledger.tsx#Ledger',
     phone: 'apps/customer/src/next/ui/columns/spread.tsx#SpreadRows',
   },
+  decides: ['effects', 'twapLeft'],
   code: [
     'apps/customer/src/next/live/orders/over-time.ts#overTime',
     'apps/customer/src/next/base/OverTime.tsx#OverTimeRows',
