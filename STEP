@@ -1,11 +1,21 @@
-const g = globalThis;
-g.hand = (x) => ({ p: x.page, press: (n) => g.press(x.page, n) });
-for (const [x, name, pin] of [[g.made, 'Made', '135790'], [g.ayu, 'Ayu', '246810']]) {
-  await x.page.goto(`${kit.PUBLIC}/my/shop/work-${g.staff[name]}`);
-  await x.page.getByRole('textbox', { name: 'PIN' }).fill(pin);
-  await g.press(x.page, 'Open the till');
-  await x.page.getByRole('button', { name: 'End my shift' }).waitFor();
-  await x.page.waitForTimeout(1500);
-  print(name, await g.text(x.page));
-  await x.snap('front');
-}
+const g = globalThis, p = g.made.page;
+await p.locator('.till form input').first().fill('45000');
+await g.press(p, 'Paid in cash');
+await p.waitForTimeout(800);
+await p.locator('.till input').first().fill('400000');
+await g.press(p, 'Open the drawer');
+await p.waitForTimeout(1500);
+await g.press(p, 'Exact'); await p.waitForTimeout(500);
+await g.press(p, 'Cash received').catch(() => {});
+await p.waitForTimeout(1500);
+const ask = async (sum) => { await g.press(p, 'Ask for a refund'); await p.locator('.till-giveback input').first().fill(sum); await p.locator('.till-giveback .press').click(); await p.waitForTimeout(1500); };
+await ask('20000');
+print('MADE asked', await g.text(p)); await g.made.snap('asked');
+await g.press(p, 'Take another payment');
+await p.locator('.till form input').first().fill('250000');
+await g.press(p, 'Paid in cash'); await p.waitForTimeout(800);
+await g.press(p, 'Exact'); await p.waitForTimeout(500);
+await g.press(p, 'Cash received').catch(() => {});
+await p.waitForTimeout(1500);
+await ask('150000');
+print('MADE asked big', await g.text(p));
