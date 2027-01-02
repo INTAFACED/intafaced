@@ -1,9 +1,7 @@
 t = await open('phone');
 const p = t.page;
-await t.snap('12a-phone-allow-stops');
-await p.getByRole('button',{name:'Allow stops'}).click();
-await p.waitForTimeout(3000);
-await p.getByRole('button',{name:'Review'}).click();
-await p.waitForTimeout(2500);
-await t.snap('12-phone-review-postonly');
-return { press: (await kit.pressable(p)).slice(0,600) };
+await p.getByRole('button',{name:'Hold to long BTC'}).click({delay:2500});
+await p.waitForTimeout(4000);
+await t.snap('13-phone-sent');
+const book = await kit.venueBook(t.user);
+return { book, press: (await kit.pressable(p)).slice(0,800) };
