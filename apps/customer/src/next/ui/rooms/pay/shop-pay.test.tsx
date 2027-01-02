@@ -9,6 +9,8 @@ import type { BankOrder, BankPart, TillShop } from '../../../plug/rooms/bank.ts'
 import type { PayNow } from '../../../plug/pay.ts';
 import type { PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
 import type { SafeMoneyStatus } from '../../../plug/safe-money.ts';
+import { saidBy } from '../../../speech/app/says.ts';
+import { ALL as SPANISH } from '../../../speech/app/spanish/all.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { ShopPay, scan } from './shop-pay.tsx';
@@ -779,6 +781,15 @@ it('says how far a payment out of the wallet is', async () => {
   const late = await at('arrived', { backOnWay: since(600_000) });
   expect(late).toContain('$1.62 is on its way to your wallet and takes longer than usual. It arrives by itself.');
   expect(late).not.toContain('gave back');
+  // Catches: a guest who reads Spanish and finds this one line in English, because each half of it is on the list and the two together aren't.
+  for (const ms of [5_000, 600_000])
+    for (const back of [{}, { backCents: '81' }])
+      for (const fromWallet of [true, undefined] as const) {
+        const line = /\$2\.43 left .*\$1\.62 is on its way .*?(?:a minute|by itself)\./.exec(
+          await at('arrived', { ...back, fromWallet, backOnWay: since(ms) }),
+        );
+        expect(saidBy(SPANISH).whole(line![0]), line![0]).toMatch(/^\$2\.43 salieron de .*\$1\.62 en camino a tu /);
+      }
   expect(await at('arrived', { elsewhere: true })).toContain(
     'This reached the shop after you paid another way. $2.43 is on its way to your wallet.',
   );
