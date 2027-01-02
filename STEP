@@ -1,6 +1,2 @@
-const pg = t.page || page;
-await t.draws(30); await t.snap('l-now');
-const h = await t.holdBack('zzzz', { fail: 503 });
-await pg.reload(); await new Promise(r=>setTimeout(r,15000)); await t.draws(60);
-await t.snap('l-after-reload');
-try { await h.letGo(); } catch (e) { return pg.url() + ' :: ' + e.message.split('Asked were: ')[1]; }
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"start":"day","room":"/money","mood":"money","phone":true}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAvwU36Rr7SDfj6NBg2mz5\nILFlSXlz/qwQqsoOBtrsCaBdfm8EPSEJXVxemFrDhsW96SrC8UXthxvbJBlD1qk4\nyikcWAKpSy4aS7RS1BZwVq+/kInlqmI33G/f/ZclRV0JGzsTUnu3vytgBXk3IUOM\noZhIUYQwB2jjMuUHwI9tFSEm3nm30OLwc1JPbjjImDQqnSpv/uvGVgH8SjE7roVt\nTuFHr2W+ukkg04oxI4HUfg9RuDCwi+1DjrPxiTANa9afC8EKMqvXdoqoJtSse6HB\n2hyQg7UwlNvYcZXQYCkLUhRttWoLgN1fEe2MCx3l5knl1k5+bQG6/dLT6y02cUnu\n5MTwLYU1dQKd1e/2lESX0NdSb0i4KfT1nh3aozDlDomSlKopPRC9mQ5ypgLb/0Zq\nRSQbtfO70DEKeHhJ4JXiU41lvM8bYMlOEnabCcH3XEuAFqdVrjwYlZE5aAuij87x\np1itZx5PcSWSlaNlP/3NZstxoN2VmvFtHEv0dxogGqVDPPKG6ZZKvOEeENB9pJIU\nGST3qfyrEUdKjqvUzIGP1so0qmBBgEa4ZAdGrZaONXjml2EVmMit8Snzog/gASMm\nr46z20o0lAzsKVv/RLYYeJmQ8l474ip29bb+gSQ52tv8oWXED/7hw3JtjcFtT+Cp\nYxYjIabISs1DXVfjB/EGOO0CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
