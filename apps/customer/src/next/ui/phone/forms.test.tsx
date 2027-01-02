@@ -593,6 +593,7 @@ test.each(['trade', 'buy'] as const)('the safe size of a %s stands in the bar wi
     none = live([]),
     plug = partial<Plug>({
       mode: 'test',
+      who: live({ as: 'person', name: 'A', blocked: null } as never),
       account: live(partial<Account>(short)),
       positions: none,
       orders: none,

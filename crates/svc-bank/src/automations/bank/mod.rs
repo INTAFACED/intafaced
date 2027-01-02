@@ -374,6 +374,10 @@ impl Bank {
             && let Json::Object(fields) = &mut preview
         {
             fields.push(("notNow".to_owned(), Json::Bool(true)));
+            // Said with the price, so that nobody reads it only after they have pressed.
+            if unfair {
+                fields.push(("why".to_owned(), Json::str("rate")));
+            }
         }
         Ok(Json::obj([
             ("preview", preview),

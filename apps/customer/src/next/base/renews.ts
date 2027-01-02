@@ -25,6 +25,8 @@ export function staysFor(holds: () => boolean): () => void {
   reasons.add(holds);
   return () => void reasons.delete(holds);
 }
+/** Somebody does right now. */
+export const isHeld = (): boolean => [...reasons].some((holds) => holds());
 const along = new Map<string, () => unknown>();
 /** What comes along to the next page, under that name. `undefined`: nothing. */
 export function takesAlong(name: string, take: () => unknown): () => void {
@@ -102,8 +104,7 @@ const TEXT = 'textarea,[contenteditable],input:not([type=checkbox],[type=radio],
 const wroteIn = (el: HTMLElement): boolean => el.isConnected && !!((el as Partial<HTMLInputElement>).value ?? el.textContent);
 const films = (): boolean => [...document.querySelectorAll('video')].some((one) => one.srcObject !== null);
 /** Nothing in the page would be missed. */
-const nothingBegun = (): boolean =>
-  ![...written].some(wroteIn) && !films() && !document.fullscreenElement && ![...reasons].some((holds) => holds());
+const nothingBegun = (): boolean => ![...written].some(wroteIn) && !films() && !document.fullscreenElement && !isHeld();
 
 const TOUCHES = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'input'] as const;
 /** From here on this page renews itself. `quiet`: what the whole app knows of what is under way. */

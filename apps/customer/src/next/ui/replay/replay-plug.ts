@@ -200,7 +200,7 @@ function draftToDecision(draft: Draft, preview: Preview, scenario: ReplayScenari
       };
     case 'close':
       if (draft.kind === 'limit' && (draft.stopTo !== undefined || draft.targetTo !== undefined)) {
-        return { error: 'Stop loss and take profit edits apply to market closes only in ten-minute replay. Use Edit exits separately.' };
+        return { error: 'Stop loss and take profit edits apply to market closes only in a replay. Use Edit exits separately.' };
       }
       return {
         kind: 'close',
@@ -217,8 +217,8 @@ function draftToDecision(draft: Draft, preview: Preview, scenario: ReplayScenari
         ...(draft.targetTo !== undefined ? { targetAction: 'set', targetPrice: draft.targetTo } : {}),
       };
     case 'open': {
-      if (draft.when !== undefined) return { error: 'Trigger entries are not offered in ten-minute replay. Use a market or limit order.' };
-      if (draft.lasts && draft.lasts !== 'rests') return { error: 'Only standard resting limit orders are offered in ten-minute replay.' };
+      if (draft.when !== undefined) return { error: 'Trigger entries are not offered in a replay. Use a market or limit order.' };
+      if (draft.lasts && draft.lasts !== 'rests') return { error: 'Only standard resting limit orders are offered in a replay.' };
       const mOpen = scenario.markets.find((x) => x.symbol === draft.market);
       const posOpen = scenario.positions.find((x) => x.symbol === draft.market);
       if (mOpen && draft.marginMode) {
@@ -284,9 +284,9 @@ function draftToDecision(draft: Draft, preview: Preview, scenario: ReplayScenari
         symbol: draft.market ?? null,
       };
     case 'ladder':
-      return { error: 'Ladder orders are not supported in a ten-minute replay. Choose a single order, stop, or close.' };
+      return { error: 'Ladder orders are not supported in a replay. Choose a single order, stop, or close.' };
     case 'withdraw':
-      return { error: 'Withdrawals are not part of a ten-minute trade replay.' };
+      return { error: 'Withdrawals are not part of a replay.' };
     case 'change order':
     case 'move orders': {
       const hasOrders = scenario.orders.length > 0;
@@ -306,13 +306,15 @@ export interface ReplayPlugOptions {
   readonly onDecision: (decision: ReplayDecision) => Promise<ReplayDecisionOutcome>;
   /** The boxes it opens with where it stands on the desk itself, in the places they have there. Its charts then show the hidden minutes as empty room. */
   readonly boxes?: unknown;
+  /** What a review says where the decision is no choice between two futures. */
+  readonly says?: (draft: Draft, preview: Preview) => string;
 }
 
 /**
  * Creates a self-contained Plug locked to `scenario` at T0.
  * Never reads or writes to any real account; confirming any Review runs `onDecision`.
  */
-export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOptions): Plug {
+export function createReplayPlug({ scenario, onDecision, boxes, says }: ReplayPlugOptions): Plug {
   const at = scenario.startMs;
   const marketById = new Map<MarketId, ReplayMarketInfo>(scenario.markets.map((m) => [m.symbol, m]));
   const feesIn = (market: MarketId): { readonly maker: Rate; readonly taker: Rate } => {
@@ -655,7 +657,7 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
       if (draft.kind === 'limit' && (draft.stopTo !== undefined || draft.targetTo !== undefined)) {
         problems.push({
           field: 'price',
-          words: 'Stop loss and take profit edits apply to market closes only in ten-minute replay. Use Edit exits separately.',
+          words: 'Stop loss and take profit edits apply to market closes only in a replay. Use Edit exits separately.',
           weight: 'stops',
         });
         return baseEmpty;
@@ -730,20 +732,20 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
     if (draft.do === 'open') {
       const m = marketById.get(draft.market);
       if (!m) {
-        problems.push({ field: 'market', words: `${draft.market} is not part of this ten-minute replay.`, weight: 'stops' });
+        problems.push({ field: 'market', words: `${draft.market} is not part of this replay.`, weight: 'stops' });
         return baseEmpty;
       }
       if (draft.when !== undefined) {
         problems.push({
           field: 'price',
-          words: 'Trigger entries are not offered in ten-minute replay. Use a market or limit order.',
+          words: 'Trigger entries are not offered in a replay. Use a market or limit order.',
           weight: 'stops',
         });
       }
       if (draft.lasts && draft.lasts !== 'rests') {
         problems.push({
           field: 'price',
-          words: 'Only standard resting limit orders are offered in ten-minute replay.',
+          words: 'Only standard resting limit orders are offered in a replay.',
           weight: 'stops',
         });
       }
@@ -852,7 +854,7 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
       const m = marketById.get(draft.market);
       const lev = Number(draft.leverage);
       if (!m) {
-        problems.push({ field: 'market', words: `${draft.market} is not part of this ten-minute replay.`, weight: 'stops' });
+        problems.push({ field: 'market', words: `${draft.market} is not part of this replay.`, weight: 'stops' });
       } else if (!Number.isFinite(lev) || lev < 1 || lev > m.maxLeverage) {
         problems.push({ field: 'leverage', words: `Leverage must be between 1× and ${m.maxLeverage}×.`, weight: 'stops' });
       }
@@ -902,7 +904,7 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
     if (draft.do === 'ladder') {
       problems.push({
         field: 'market',
-        words: 'Ladder orders are not supported in a ten-minute replay. Choose a single order, stop, or close.',
+        words: 'Ladder orders are not supported in a replay. Choose a single order, stop, or close.',
         weight: 'stops',
       });
       return baseEmpty;
@@ -1181,12 +1183,13 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
         id: `replay-rev-${++reviewSeq}`,
         draft,
         preview: p,
-        words:
-          summaryFor(draft, p) +
-          (decision && (decision.kind === 'protect' || decision.kind === 'open') && decision.stopPrice
-            ? ' Stops fill at the trigger within a modeled minute or at the opening quote after a gap.'
-            : '') +
-          ' Simulated fills assume unlimited depth at the bid or ask. Actual slippage is unknown.',
+        words: says
+          ? says(draft, p)
+          : summaryFor(draft, p) +
+            (decision && (decision.kind === 'protect' || decision.kind === 'open') && decision.stopPrice
+              ? ' Stops fill at the trigger within a modeled minute or at the opening quote after a gap.'
+              : '') +
+            ' Simulated fills assume unlimited depth at the bid or ask. Actual slippage is unknown.',
         until: Date.now() + 120_000,
       } as Reviewed;
       sealedDecisions.set(rev, decision);

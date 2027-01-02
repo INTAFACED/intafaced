@@ -1,7 +1,7 @@
 /** "You can spend" for the person's own account. The sums are the package's; here is only what they are asked about. */
 import { leaves, leaving, mayLeave, spendable, type Way as Leaving } from '@intafaced/spendable';
 import { coinName } from '@intafaced/contracts/coin-name';
-import { CENT, centsDown, usd } from '../../base/cents.ts';
+import { CENT, centsDown, sharedCents, usd } from '../../base/cents.ts';
 import { dec, str, ZERO, type Scaled } from '../../../data/decimal';
 import { PAR_ASSETS } from '../../../features/money/screen/standing';
 import type { WorstDay } from '../../night/rows';
@@ -159,6 +159,22 @@ function thereOf(onHome: Have['holdings'], parts: readonly { pocket: Pocket; amo
   return differs && all >= centsDown(now) ? { all: str(all), parts: each } : undefined;
 }
 /**
+ * The places in the cents that come to what can be spent. Each written down for itself, two halves of a cent would be missing under a figure that has them.
+ * Where Home's cents come to it, they are the ones.
+ */
+function splitOf(parts: readonly { pocket: Pocket; amount: Scaled | null }[], now: Scaled, there: SpendNow['there']): SpendNow['split'] {
+  // What is owed in one place is written as nothing there.
+  const lies = parts.map(({ amount }) => (amount !== null && amount > ZERO ? amount : ZERO)),
+    whole = centsDown(now);
+  if (lies.reduce((sum, one) => sum + centsDown(one), ZERO) >= whole) return undefined;
+  if (there && dec(there.all) === whole) return there.parts;
+  const cents = sharedCents(
+    lies.map((of) => ({ of, last: 0 })),
+    whole,
+  );
+  return parts.map(({ pocket, amount }, i) => ({ pocket, amount: amount === null ? null : str(cents[i]!) }));
+}
+/**
  * Whether dollars lie in the wallet, as the networks themselves say it. `none` only where each of them answered for its dollars: then the wallet pays
  * nobody, whatever its service can't say. Somebody new has a wallet before that service knows of it. `unread`: none is seen, and one of them didn't answer.
  */
@@ -228,10 +244,12 @@ export function pocketsOf(seen: Seen, pay: Known<PayNow>, bills: SpendNow['bills
   // Somebody without Spending has none that could be unread.
   const theirs = parts.filter(({ pocket }) => spending || pocket !== 'spending');
   const there = now === null || !seen.onHome ? undefined : thereOf(seen.onHome, theirs, now);
+  const split = now === null ? undefined : splitOf(theirs, now, there);
   return now === null
     ? null
     : {
         now: written(now),
+        ...(split ? { split } : {}),
         ...(there ? { there } : {}),
         ...(today === null ? {} : { today }),
         ...(halted >= CENT || (halted > ZERO && today !== null) ? { stopped: true as const } : {}),

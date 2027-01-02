@@ -290,6 +290,9 @@ export class Stage implements Drawn {
   private back = true;
   private live = true;
   private over = true;
+  private choosing: ((closed: Time | null) => void) | null = null;
+  /** Where the menu was asked for: when that candle closed. */
+  menuAt: Time | null = null;
 
   protected pointer: { x: number; y: number } | null = null;
   protected keys = false;
@@ -590,6 +593,24 @@ export class Stage implements Drawn {
     this.making = null;
     this.host.style.cursor = tool ? 'crosshair' : '';
     this.lay('over');
+  }
+  /** The next press chooses a candle and says when it closed. Moving and zooming go on as always, so that one of long ago can be found. Null: no more. */
+  askCandle(done: ((closed: Time | null) => void) | null): void {
+    this.choosing = done;
+    this.making = null;
+    this.hover = null;
+    this.host.style.cursor = done ? 'crosshair' : '';
+    this.card.set(null);
+    this.lay('over');
+    this.lay('live');
+  }
+  /** When the candle under a place of the chart closed. Of the one that is still open: when it began, so that nothing of it counts. */
+  closedAt(x: number): Time | null {
+    const list = this.feed.list,
+      c = list[Math.max(0, Math.min(list.length - 1, Math.round(this.placeOfX(x))))];
+    if (!c) return null;
+    const end = closes(c.t, this.setup.iv);
+    return end > Date.now() ? c.t : end;
   }
   play(ghost: Ghost | null, about?: { from: Time; to: Time }): void {
     this.ghost = ghost;
@@ -2055,7 +2076,7 @@ export class Stage implements Drawn {
       put((most) => rounds(this.setup.scale, r, most, finest).map((v) => ({ y: this.yAt(v), text: this.words(v) })));
     }
     const last = this.feed.list.at(-1);
-    if (last && this.fresh && this.w > 300 && !this.ghost) {
+    if (last && this.fresh && this.w > 300 && !this.ghost && this.plug.replayAt === undefined) {
       const left = closes(last.t, this.setup.iv) - Date.now();
       if (left > 0) {
         const s = Math.ceil(left / 1000),
@@ -2488,6 +2509,18 @@ export class Stage implements Drawn {
     const inside = p.x < this.X && p.y < this.foot;
     const place = Math.max(0, Math.min(this.shown.length - 1, Math.round(this.placeOfX(p.x))));
     this.read(inside ? place : this.shown.length - 1, inside);
+    if (this.choosing) {
+      this.card.set(null);
+      if (!inside) return;
+      // What comes after it goes dark already, as it will.
+      const x = this.crisp(this.xOf(place)),
+        end = this.xOf(place) + this.bar / 2;
+      c.fillStyle = thin(ink.ground, 0.72);
+      c.fillRect(end, 0, Math.max(0, this.X - end), this.foot);
+      this.dash(c, x, this.top - 12, x, this.foot);
+      this.when(c, x, place);
+      return;
+    }
     if (this.drag) {
       const m = this.drag.mark,
         pos = this.mine.position,
@@ -2697,6 +2730,8 @@ export class Stage implements Drawn {
       const p = this.spot(e),
         at = pointOf(e),
         mark = this.markAt(p.x, p.y);
+      if (this.choosing) return;
+      this.menuAt = p.x < this.X ? this.closedAt(p.x) : null;
       if (p.y < this.bottom + 8)
         this.ears.menu(at.x, at.y, mark?.value ?? this.lineNear(p.x, p.y) ?? this.priceAt(p.y), mark, this.drawingAt(p.x, p.y)?.d ?? null);
     });
@@ -2864,6 +2899,10 @@ export class Stage implements Drawn {
       return;
     }
     const plain = { x: p.x, y: p.y, moved: false, free: false, apart: 0, bar: this.bar, place: 0, speed: 0, at: e.timeStamp };
+    if (this.choosing) {
+      this.hold = { ...plain, what: p.x > this.X ? 'scale' : p.y > this.foot ? 'time' : 'pan', ...(this.manual ? { free: true } : {}) };
+      return;
+    }
     if (this.tool && p.x < this.X && p.y < this.bottom + 8) {
       this.dot(p, this.aimed(e, p, this.before));
       this.hold = { ...plain, what: 'draw' };
@@ -2917,7 +2956,7 @@ export class Stage implements Drawn {
     this.lay('over');
     if (!h) {
       const was = this.hover?.key;
-      this.hover = this.tool ? null : this.markAt(p.x, p.y);
+      this.hover = this.tool || this.choosing ? null : this.markAt(p.x, p.y);
       if (was !== this.hover?.key) this.lay('live');
       if (this.making && this.tool) this.making = this.grown(this.making, this.aimed(e, p, this.before));
       this.point(p);
@@ -3032,6 +3071,8 @@ export class Stage implements Drawn {
         if (Math.abs(h.speed) > 0.12 && e.timeStamp - h.at < 60 && !this.ears.still) this.throwing = Math.max(-4, Math.min(4, h.speed));
         if (this.right >= this.homeRight(this.bar) - 1.5 && this.right <= this.homeRight(this.bar) + 1.5 && !this.throwing)
           this.follow = true;
+      } else if (this.choosing && p.x < this.X) {
+        this.choosing(this.closedAt(p.x));
       } else if (p.y < this.bottom + 8 && !this.ghost) {
         // Where the view was moved, a double click brings it back: wait for it, so that it doesn't also change the ticket.
         const price = this.priceAt(p.y),
@@ -3047,7 +3088,7 @@ export class Stage implements Drawn {
   private twice(e: MouseEvent): void {
     window.clearTimeout(this.later);
     const p = this.spot(e);
-    if (this.markAt(p.x, p.y) || this.tool) return;
+    if (this.markAt(p.x, p.y) || this.tool || this.choosing) return;
     if (p.x > this.X) this.manual = null;
     else if (p.y > this.foot) {
       this.barTo = this.firstBar;
@@ -3058,7 +3099,8 @@ export class Stage implements Drawn {
   }
   cancel = (): boolean => {
     const d = this.drag,
-      busy = !!(d?.moved || this.pencil || this.making || this.tool);
+      busy = !!(d?.moved || this.pencil || this.making || this.tool || this.choosing);
+    this.choosing?.(null);
     if (d?.moved) this.pull(d.mark, d.from);
     if (d?.moved) this.manual = null;
     this.letGo();
