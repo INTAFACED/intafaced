@@ -966,7 +966,9 @@ export function AloneList({ alone, most = 4, stops = true }: { alone: Alone; mos
   const all = alone.list ?? [],
     on = all.filter((one) => one.state !== 'over' || one.closing),
     // Where money still lies is never cut off the end of the list.
-    lies = all.filter((one) => !on.includes(one) && (one.unread || !!one.holds?.length || (one.worth !== null && hasCents(one.worth)))),
+    lies = all.filter(
+      (one) => !on.includes(one) && (one.unread || !!one.holds?.length || (one.worth !== null && !isZero(noBetter(one.worth)))),
+    ),
     first = [...on, ...lies],
     shown = [...first, ...all.filter((one) => !first.includes(one))].slice(0, Math.max(first.length, most)),
     now = known(alone.now),

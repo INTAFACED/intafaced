@@ -10210,7 +10210,7 @@ ui/follow/copy-words.ts
   price in their markets moved by up to *# in one hour* ( → part
   since # → began
 ui/follow/copy.tsx
-  , # left in it → left
+  .worth → left
   =b → value ×2
   Beside() apartBy#0 → byPage
   Beside() apartBy#1 → byCopy
@@ -10221,7 +10221,6 @@ ui/follow/copy.tsx
   Offer() map#0 → says
   Open positions can’t be read right now. Some may be open. → theirs
   Wallet approvals → terms.money
-  Withdraw # → left
   Your copy → byCopy
   className=<dd → amount
   disabled=<button → waits ×9
@@ -12355,7 +12354,7 @@ ui/lab/alone/parts.tsx
   .each → asRun.each ×2
   .total → total | each
   =best → pct·2 | max#0:a | max#1:b
-  =brings → leaving
+  =brings → leaving | worth
   =closes → leaving
   =each → pct·2 | mean
   =ends → left.arrives | left ×3
@@ -12369,7 +12368,6 @@ ui/lab/alone/parts.tsx
   =own → elsewhere
   =part → min·100 | min#1:round·1·half-up | round#0:mul·half-up | mul#0:div·half-up | div#0:of | div#1:most
   =shown → max#0:length | max#1:most
-  =stands → worth | noBetter#0:worth
   =stays → stays
   =worst → pct·2 | min#0:a | min#1:b
   A trade that ends at its stop, # away, loses about → pct·1 | stop
@@ -12386,7 +12384,6 @@ ui/lab/alone/parts.tsx
   Over, and # ## only you can close still holdsOver## since ## → inAll
   Start() → each | limits.total
   Stopping everything… → says
-  Strategy balance #. → noBetter#0:worth
   What your wallet signs → money
   Withdraw its # → stands
   Your wallet → wallet
@@ -12483,7 +12480,7 @@ ui/lab/alone/words.ts
   =isDone → leaving
   =isOurs → wallet
   =isPicked → plain#0:value
-  =lies → noBetter#0:there | noBetter#0:worth
+  =lies → noBetter#0:there
   =lost → today.lost | today
   =lostToday → add#0:lostToday | add#1:made
   =made → div·half-up | div#0:mul·half-up | mul#0:each | mul#1:percent | div#1:HUNDRED
@@ -15860,15 +15857,13 @@ ui/rooms/your-ai/room.tsx
   =rows → alone
   Accounts() filter#0 → entry | leaving | left | worth
   Accounts() hasCents#0 → worth
-  Stops() liesWords#0 → worth
   alone=<RunSaid → alone
   alone=<Stops → alone
   each=<Against → each
-  for your wallet. Automated trading active. Strategy stopped. → worth
-  …in its account → worth
 ui/rooms/your-ai/state.ts
   # per day, → dailyLoss
   #, up to → maxOpen
+  =liesWords → lies
   =net → nearest#0:net
   =uncheckable → says
   Allocation → money
