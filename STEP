@@ -1,17 +1,12 @@
 const pg = p.page;
-await p.snap('a11b-phone-twice');
-await pg.getByRole('checkbox').last().check().catch(async e=>{ await pg.getByText(/Once more/).click().catch(()=>{}); }); await kit.wait(1500);
-await press2(pg, pg.getByRole('button',{name:/Hold to withdraw/}));
-const log=[]; const start=Date.now(); let snapped=false;
-for (let i=0;i<70;i++) {
-  const back = pg.getByRole('button',{name:'Back to the payment'});
-  if (await back.isVisible().catch(()=>false)) await back.click().catch(()=>{});
-  const x = await pg.locator('body').innerText();
-  const s = [x.match(/[^\n]*on its way[^\n]*/)?.[0], x.match(/Should arrive[^\n]*/)?.[0], x.match(/Your wallet has \$[\d.,]+\.|Your wallet is \$[\d.,]+ short/)?.[0], x.match(/Bring \$[\d.,]+ from[^\n]*/)?.[0], x.match(/\$[\d.,]+ in your wallet/)?.[0]].filter(Boolean).join(' | ');
-  if (log.at(-1)?.s !== s) { log.push({t:((Date.now()-start)/1000).toFixed(1), s}); if (/on its way/.test(s) && !snapped) { snapped=true; await p.snap('a12-phone-onway'); } }
-  if (/\$200\.00 in your wallet/.test(s)) break;
-  await kit.wait(600);
-}
-print(JSON.stringify(log));
-await p.snap('a13-phone-there');
-print((await pg.locator('body').innerText()).slice(-250));
+await pg.reload(); await kit.wait(5000);
+await pg.getByRole('tab',{name:'Home'}).or(pg.getByRole('button',{name:'Home',exact:true})).first().click().catch(()=>{}); await kit.wait(1500);
+await pg.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(2500);
+print(JSON.stringify(await pg.evaluate(()=>[...document.querySelectorAll('input,textarea')].filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.placeholder))));
+const bill = 'From: Test Apartment\nAccount: 0000000001\nTotal: USD 1050.00\nDue: 2027-01-15\nReference: WATER-9';
+const box = pg.getByRole('textbox',{name:'Pay to'});
+if (await box.count()) { await box.click(); await pg.evaluate((x)=>{ const el=document.activeElement; const dt=new DataTransfer(); dt.setData('text/plain',x); el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true})); }, bill); await kit.wait(2000); }
+const raw = pg.getByRole('textbox',{name:'Original invoice'});
+if (await raw.count()) { await raw.fill(bill); await kit.wait(2000); await pg.getByRole('button',{name:'Check account with bank'}).click(); await kit.wait(6000); }
+await p.snap('a14-phone-bill');
+print((await pg.locator('body').innerText()).match(/Due 15[\s\S]{0,600}/)?.[0] ?? (await pg.locator('body').innerText()).slice(0,800));
