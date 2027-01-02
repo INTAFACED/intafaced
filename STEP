@@ -1,5 +1,8 @@
-const o = globalThis.frozen ?? (globalThis.frozen = await kit.another('laptop','frozen')); await o.page.goto('https://app.local-test.invalid/'); await o.page.waitForTimeout(5000);
-await o.page.getByRole('button',{name:/^Your account/}).first().click(); await o.page.waitForTimeout(3000);
-await o.page.getByRole('button',{name:/^Freeze everything/}).first().click(); await o.page.waitForTimeout(2500); await o.snap('28-freeze');
-print((await o.page.locator('body').innerText()).split('\n').filter(l=>/freeze|Support|passkey|unfreeze/i.test(l)).slice(0,8));
-print((await o.page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/freeze|yes|confirm|hold/i.test(x)));
+const o = globalThis.frozen; const y = o.page.getByRole('button',{name:'Hold to freeze'}); await y.scrollIntoViewIfNeeded(); const bx = await y.boundingBox(); await o.page.mouse.move(bx.x+bx.width/2,bx.y+bx.height/2); await o.page.mouse.down(); await o.page.waitForTimeout(3500); await o.page.mouse.up(); await o.page.waitForTimeout(8000); await o.snap('29-frozen');
+print('AFTER', new URL(o.page.url()).pathname, (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300));
+await o.page.context().clearCookies(); await o.page.evaluate(()=>{localStorage.clear(); sessionStorage.clear();}).catch(()=>{});
+await kit.signIn(o, o.who).catch(e=>print('signIn', String(e.message).slice(0,200))); await o.page.waitForTimeout(8000); await o.snap('30-frozen-signin');
+const s = await o.page.locator('body').innerText(); print('SIGNIN', s.split('\n').filter(l=>/restriction|froze|passkey|authenticator|Support|unfreeze/i.test(l)).slice(0,6));
+await o.page.setViewportSize({width:390,height:844}); await o.page.context().clearCookies(); await o.page.evaluate(()=>{localStorage.clear(); sessionStorage.clear();}).catch(()=>{});
+await kit.signIn(o, o.who).catch(e=>print('signIn phone', String(e.message).slice(0,200))); await o.page.waitForTimeout(8000); await o.snap('31-frozen-signin-phone');
+const s2 = await o.page.locator('body').innerText(); print('PHONE', s2.split('\n').filter(l=>/restriction|froze|passkey|authenticator|Support|unfreeze/i.test(l)).slice(0,6));
