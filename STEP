@@ -1,7 +1,10 @@
 const r=[];
-await page.locator('input:visible').first().fill('600'); await page.waitForTimeout(2000);
-await page.locator('button:visible',{hasText:/^Review/}).first().click({timeout:8000}); await page.waitForTimeout(3000);
-await t.snap('13-spread-review');
-r.push((await page.locator('[role=dialog]:visible').allInnerTexts()).join(' // ').slice(0,1200));
-r.push((await page.locator('button:visible').allInnerTexts()).filter(x=>/confirm|start|hold|send|yes/i.test(x)).join(' | '));
+await page.locator('button:visible',{hasText:/^HYPE/}).first().click({timeout:8000}); await page.waitForTimeout(2500);
+const spread = page.getByLabel('Spread over time').locator('visible=true').first();
+if (!(await spread.isChecked())) await spread.check();
+await page.locator('input:visible').first().fill('900'); await page.waitForTimeout(2500);
+await t.snap('14-spread-hype');
+const review = page.locator('button:visible',{hasText:/^Review/}).first();
+if (await review.isEnabled()) { await review.click(); await page.waitForTimeout(3000); await t.snap('15-spread-review'); r.push((await page.locator('[role=dialog]:visible').allInnerTexts()).join(' // ').slice(0,1200)); r.push((await page.locator('button:visible').allInnerTexts()).filter(x=>/confirm|start|hold|send|yes/i.test(x)).join(' | ')); }
+else r.push('disabled');
 return r.join('\n');
