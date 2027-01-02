@@ -1,8 +1,16 @@
-globalThis.held = 0; globalThis.hits = []; 
-globalThis.holdDone = async (r) => { const u = r.request().url(); try { const res = await r.fetch(); let text = await res.text(); if (u.includes('withdrawals') && text.toLowerCase().includes(prot)) { const j = JSON.parse(text); const walk = (o) => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') { if (String(o.destination ?? '').toLowerCase() === prot && o.status === 'done') { o.status = 'pending'; delete o.arrivedAt; globalThis.held++; } Object.values(o).forEach(walk); } }; walk(j); text = JSON.stringify(j); } return r.fulfill({ status: res.status(), headers: { 'content-type': 'application/json' }, body: text }); } catch (e) { hits.push(String(e).slice(0,100)); return r.continue().catch(()=>{}); } };
-await t.page.route(/\/api\/v1\//, holdDone);
+await t.page.unroute(/\/api\/v1\//, holdDone);
+await t.page.addInitScript((prot) => {
+  window.__held = 0; const own = window.fetch;
+  window.fetch = async (...a) => {
+    const res = await own(...a); const u = String(a[0]?.url ?? a[0]);
+    if (!u.includes('withdrawals')) return res;
+    const text = await res.clone().text(); if (!text.toLowerCase().includes(prot)) return res;
+    const j = JSON.parse(text); const walk = (o) => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') { if (String(o.destination ?? '').toLowerCase() === prot && o.status === 'done') { o.status = 'pending'; delete o.arrivedAt; window.__held++; } Object.values(o).forEach(walk); } }; walk(j);
+    return new Response(JSON.stringify(j), { status: res.status, headers: res.headers });
+  };
+}, prot);
 await t.page.reload(); await kit.wait(12000);
 await t.page.getByRole('tab',{name:'Money',exact:true}).first().click(); await kit.wait(8000);
 await t.snap('b19-reloaded-pending');
-print('RELOADED-exchange-says-pending', await total(), 'held', held, hits.slice(0,3).join('|'));
-print((await t.page.locator('body').innerText()).match(/Recent transfers[\s\S]{0,300}/)?.[0]);
+print('RELOADED-exchange-says-pending', await total(), 'held', await t.page.evaluate(()=>window.__held));
+print((await t.page.locator('body').innerText()).match(/Recent transfers[\s\S]{0,100}/)?.[0]);
