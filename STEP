@@ -1,10 +1,13 @@
 const s = Date.now();
+await me.page.mouse.click(720, 461);
+await me.page.waitForTimeout(300);
 await me.page.keyboard.type('Germ', { delay: 50 });
 await me.page.keyboard.press('Enter');
 await me.page.waitForTimeout(200);
-const r = await me.page.evaluate(() => [...document.querySelectorAll('select')].map((x) => x.selectedOptions[0]?.text).join('|'));
-console.log(r);
+await me.page.mouse.click(816, 510);
+await me.page.mouse.click(680, 558);
+await me.page.keyboard.type(me.who.password);
 const e = Date.now() - s;
 await me.page.waitForTimeout(700);
-await me.snap('09');
+await me.snap('10');
 return e;
