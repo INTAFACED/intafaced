@@ -5,7 +5,7 @@
  *   await partner.knows()                   it has checked everybody who has an account here by now. Before that it knows nobody
  *   await partner.sit({ t, user, print })   the partner's exam through the app, question by question (straight-exam.mjs)
  *   await partner.hand('ends', 'kept')      what goes wrong there, by `hands` in packages/pretend-rails/src/connect/stand-ins/from-guest.mjs:
- *                                           ends 'returning' or 'kept', lose 'submit', silent true, gives '19500' (rupiah for a dollar), back <ref>, givesBack true, clock <ms>
+ *                                           ends 'returning' or 'kept', lose 'submit', silent true, gives '19500' (rupiah for a dollar), back <ref>, clock <ms>
  *   await partner.orders()                  every payment that it gave an address for, and what came there
  *   await partner.forged(ref)               somebody who isn't the partner calls and says that it is paid
  *   await partner.sends(from, to, units)    a wallet of this walk sends practice dollars by itself, without the app
