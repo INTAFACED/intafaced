@@ -5,7 +5,7 @@ Self-custody ERC-4337 smart accounts. Non-custodial structurally: no key, no led
 Invariants that must not change:
 
 - `SmartAccount` has one unrestricted signer, `owner`. No admin, operator, pause or guardian. The account is an EIP-1167 clone with its implementation hard-coded; it cannot be upgraded.
-- A session key is refused transfer and allowance selectors and the account itself as a target, at grant time (`SessionKeyLib.assertGrantable`, and `createSessionSpec` in TypeScript). `validUntil` is mandatory, at most 30 days. ERC-1271 answers for the owner only.
+- A session key is refused transfer and allowance selectors and the account itself as a target, at grant time (`SessionKeyLib.assertGrantable`, and `createSessionSpec` in TypeScript). `validUntil` is mandatory, at most 30 days. ERC-1271 answers for the owner only, for a signature that names this account and this chain (`messageHash`). What a session's operations may cost in fees counts toward its `spendLimitWei`, unless a paymaster pays.
 - No signing key in the service: `src/env.ts` declares none and `src/chain/client.ts` makes only a `PublicClient`.
 - There is no `protocol:write` scope in `packages/auth`, like `ledger:write`. Only a signature from the user's own key authorises anything here.
 - `src/index.ts` refuses to start unless `checkAccess` for this module is `allowed.permissionless`.
@@ -50,7 +50,7 @@ Nothing in `contracts/` is audited. Do not deploy to a chain holding real value 
   - After a stop the account stays as it is for `appealWait`, in which as many as overrule the key can still claim it.
   - Nothing a guardian says is kept. A signature counts in the call that hands it in, for one kind of claim, for one number (`claims`) and for seven days at most, also a word for the owner. One that doesn't count spoils nothing for the others. The number goes up with every claim, every new owner and new guardians.
   - Who has the account in the end, for each case, is the table at the top of `test/forge/AccountKeeperDispute.t.sol`. `AccountKeeperEveryMove.t.sol` proves it by playing every order of moves on the contract itself.
-- The heir waits for a silence of both keys: whatever the owner or the everyday key does says that the owner is there (`alive` says nothing else). An allowance never does, so a subscription that nobody ended keeps no heir out. Whoever holds a stolen everyday key can keep the heir waiting, until friends give the account to a new key.
+- The heir waits for a silence of both keys: whatever the owner or the everyday key does says that the owner is there (`alive` says nothing else). The everyday key says so for `keyWait` (a year) after the main key was last used; then it goes on paying and says nothing, so something that pays every month by itself keeps no heir out for good. Any use of the main key begins the year anew. An allowance never says it. In an account from before this rule the year begins with the next use of either key.
 - Whoever takes an account over, for the guardians or as the heir, begins anew in the same step (`take`): limits, caps, guardians, heir and everyday key from before count no more. A person who only changes to another key of their own keeps them (`accept`).
 - All that was asked for is void after a claim, a stop and a new owner. A raise is also void once a limit of that token was lowered. A payee's own cap is never above the limit for every payee, unless somebody waited for that.
 - `leave` hands the whole Safe over at the same address, so a person, or a later version, is never locked in.

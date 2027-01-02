@@ -386,17 +386,17 @@ function Rang({ plug, go }: { plug: Plug; go(to: Visit): void }): JSX.Element | 
 
 /**
  * One small bar at the foot of whatever page they are on, and nothing at all until one of those moments. It covers no sheet and stops no press. `desk`:
- * it says itself what rang, with its sound.
+ * it says itself what rang, with its sound, and a receipt there that asks the same takes the bar's place.
  */
 export default function TellHost({ desk = false, ...on }: { plug: Plug; desk?: boolean; go(to: Visit): void }): JSX.Element {
   return (
     <>
-      <Asks {...on} />
+      <Asks {...on} desk={desk} />
       {desk ? null : <Rang {...on} />}
     </>
   );
 }
-function Asks({ plug, go }: { plug: Plug; go(to: Visit): void }): JSX.Element | null {
+function Asks({ plug, desk, go }: { plug: Plug; desk: boolean; go(to: Visit): void }): JSX.Element | null {
   const [now, show] = useState<{ moment: Moment; market: MarketId | null } | null>(null),
     open = useRef(false),
     opened = useRef(location.pathname),
@@ -405,7 +405,7 @@ function Asks({ plug, go }: { plug: Plug; go(to: Visit): void }): JSX.Element | 
   useEffect(() => {
     let soon: ReturnType<typeof setTimeout> | undefined;
     const ask = (moment: Moment, market: MarketId | null = null): void => {
-      if (open.current || document.visibilityState !== 'visible' || !asks) return;
+      if (open.current || document.visibilityState !== 'visible' || !asks || (desk && tellHere.isAsked())) return;
       const before = told(asks.read()) ?? 0,
         can = plug.person?.can('tell me by') ? canOf(told(plug.person.telling?.read()), moment) : 'cant';
       if (!asksAgain(moment, before) || (can !== 'ask' && can !== 'iphone' && can !== 'blocked')) return;
@@ -450,7 +450,9 @@ function Asks({ plug, go }: { plug: Plug; go(to: Visit): void }): JSX.Element | 
       clearTimeout(soon);
       for (const stop of stops) stop();
     };
-  }, [plug, asks]);
+  }, [plug, asks, desk]);
+  // On the phone and in the other rooms a sheet covers the bar. Nothing covers it on the desk.
+  useEffect(() => (desk ? tellHere.onStands(() => show(null)) : undefined), [desk]);
 
   // The app on the home screen is another one to an iPhone, and opens at Home: it asks them there until they answer, and then takes them back to what they did.
   useEffect(() => {

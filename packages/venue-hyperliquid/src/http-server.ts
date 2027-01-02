@@ -66,10 +66,12 @@ export interface UserVenueServerInfo {
 /** The founders' release over the wire. `real: false`: this venue holds no real money and has no lock. */
 export type RealMoneyAnswer =
   | { readonly real: false }
-  | { readonly real: true; readonly refused: string }
+  | { readonly real: true; readonly refused: string; readonly counted: boolean }
   | {
       readonly real: true;
       readonly refused: null;
+      /** Whether the order that was asked about has gone out once, or may have. */
+      readonly counted: boolean;
       readonly commit: string;
       readonly allows: readonly string[];
       readonly accounts: readonly string[];
@@ -78,13 +80,15 @@ export type RealMoneyAnswer =
       readonly endsAt: string;
     };
 
-async function realMoney(lock: VenueLock | null): Promise<RealMoneyAnswer> {
+async function realMoney(lock: VenueLock | null, order: string | null): Promise<RealMoneyAnswer> {
   if (lock === null) return { real: false };
+  const counted = order !== null && (await lock.counted({ purpose: 'trade', key: order }));
   try {
     const { commit, allows, accounts, largest, largestPerDay, endsAt } = await lock.release();
     return {
       real: true,
       refused: null,
+      counted,
       commit,
       allows,
       accounts,
@@ -93,7 +97,7 @@ async function realMoney(lock: VenueLock | null): Promise<RealMoneyAnswer> {
       endsAt: endsAt.toISOString(),
     };
   } catch (error) {
-    return { real: true, refused: messageOf(error) };
+    return { real: true, refused: messageOf(error), counted };
   }
 }
 
@@ -492,7 +496,9 @@ async function answerUserVenueRaw(
   // Our own walks wait for this on the live test network, as a page would.
   if (method === 'GET' && path === '/weight') return [200, { left: info.weightLeft?.() ?? null }, false];
   // What the founders signed, as it holds this moment: the first thing the first real trade looks at.
-  if (method === 'GET' && path === '/real-money') return [200, await realMoney(info.lock ?? null), false];
+  // With an order's id behind it: also whether that order has gone out.
+  const asked = method === 'GET' ? /^\/real-money(?:\/(0x[0-9a-f]{32}))?$/.exec(path) : null;
+  if (asked) return [200, await realMoney(info.lock ?? null, asked[1] ?? null), false];
   if (method === 'GET' && path === '/replay/misses') return [200, { misses: info.source?.misses() ?? [] }, false];
   if (method === 'GET' && path === '/venue')
     return [

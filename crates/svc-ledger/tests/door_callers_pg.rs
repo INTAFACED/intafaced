@@ -38,7 +38,7 @@ const SERVICES: [&str; 14] = [
 
 /// The services in `LEFT` left the code, or no longer book or read money (`svc-identity`, `svc-p2p`, `svc-pay`). They can
 /// still have a key, and that key opens no door.
-const LEFT: [&str; 10] = [
+const LEFT: [&str; 11] = [
     "svc-academy",
     "svc-agents",
     "svc-campaigns",
@@ -48,6 +48,7 @@ const LEFT: [&str; 10] = [
     "svc-mining-pool",
     "svc-p2p",
     "svc-pay",
+    "svc-tax",
     "svc-token",
 ];
 
@@ -103,7 +104,7 @@ fn each_service_door_admits_only_the_services_named_here() {
 #[test]
 fn a_reader_sees_only_the_owners_named_here() {
     let Some(db) = migrated() else { return };
-    let readers = ["svc-bank", "svc-trade", "svc-tax"];
+    let readers = ["svc-bank", "svc-trade"];
     let k = Kit::new(
         &db,
         &Setup {

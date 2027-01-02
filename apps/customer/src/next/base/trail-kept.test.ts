@@ -68,3 +68,12 @@ describe('a trailing distance in dollars while somebody types it', () => {
     expect(trailShown({ by: 'price', away: '150.50' }, money)).toBe('$150.5');
   });
 });
+
+// Catches: an emptied distance in percent reading "% below the highest price since", a sign without a number.
+describe('a trailing distance in percent while somebody types it', () => {
+  it('says that there is none yet when it is empty', () => {
+    expect(trailBehind({ by: 'percent', away: '' }, 'long')).toBe('– below the highest price since');
+    expect(trailBehind({ by: 'percent', away: '' }, 'short')).toBe('– above the lowest price since');
+    expect(trailShown(TWO)).toBe('2%');
+  });
+});

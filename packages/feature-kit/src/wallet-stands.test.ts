@@ -19,7 +19,7 @@ beforeAll(async () => {
   await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
   const at = server.address();
   if (!at || typeof at === 'string') throw new Error('No test address');
-  reader = walletStandsReader({ url: `http://127.0.0.1:${at.port}/`, service: 'svc-personal-pay', secret });
+  reader = walletStandsReader({ s2s: undefined, url: `http://127.0.0.1:${at.port}/`, service: 'svc-personal-pay', secret });
 });
 afterAll(() => {
   server.close();

@@ -23,6 +23,7 @@ const schema = serviceEnvSchema
     z.object({
       SERVICE_NAME: z.string().default('svc-notify'),
       HTTP_PORT: z.coerce.number().int().default(4015),
+      INTERNAL_SERVICE_SECRET: blankAsAbsent(z.string().min(32).optional()),
       NOTIFY_OPS_SERVICE_SECRET: blankAsAbsent(z.string().min(32).optional()),
       NOTIFY_SUPPORT_SERVICE_SECRET: blankAsAbsent(z.string().min(32).optional()),
       NOTIFY_GUEST_ADDRESS_MAX_PER_WINDOW: z.coerce.number().int().min(1).max(100).default(3),
@@ -54,6 +55,9 @@ const schema = serviceEnvSchema
       NOTIFY_SMS_GATEWAY_TOKEN: blankAsAbsent(z.string().min(16).optional()),
 
       NOTIFY_REQUIRED_CHANNELS: blankAsAbsent(z.string().optional()),
+
+      /** Opens one door alone, whether a device or an address of somebody went, for a service that gets no other word. Blank: INTERNAL_SERVICE_SECRET or a key. */
+      NOTIFY_WAYS_READ_SECRET: blankAsAbsent(z.string().min(32).optional()),
 
       NOTIFY_GATEWAY_TIMEOUT_MS: z.coerce.number().int().min(250).max(25_000).default(5_000),
 

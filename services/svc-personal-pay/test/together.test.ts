@@ -22,7 +22,7 @@ beforeAll(async () => {
   savings = await w.withSavings();
   await Promise.all([savings.start(), w.start()]);
   await until('our contracts to be there', () => w.app.together, { good: (is) => is });
-  bank = spendDoor({ url: w.url, service: 'svc-bank', secret: money.secret });
+  bank = spendDoor({ s2s: undefined, url: w.url, service: 'svc-bank', secret: money.secret });
 });
 afterAll(() => w?.stop());
 

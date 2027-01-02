@@ -162,6 +162,8 @@ export const pageSchema = z.object({
   busyUntil: instantSchema.nullable().optional(),
   /** With `busy`, where nobody is paying any more: a card's payment was refused, and its number can be used until then. Whose no it was isn't said. */
   freeAt: instantSchema.nullable().optional(),
+  /** With `busy`: from about when the next one can pay, because nothing of that payment can arrive any more. With `busyUntil` its time isn't over yet, without it is. Null: nobody can say, or nobody can pay it then. */
+  opensAt: instantSchema.nullable().optional(),
   network: networkSchema,
   /** `buyer`: whoever pays without an account sends it from their own wallet, and pays the network's fee. Otherwise we do both. */
   sends: z.enum(['us', 'buyer']).optional(),

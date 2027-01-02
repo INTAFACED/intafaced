@@ -3,8 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const BASE = {
   APP_ENV: 'test',
   NODE_ENV: 'test',
-  INTERNAL_SERVICE_SECRET: 's'.repeat(32),
-  INTERNAL_SERVICE_BODY_BIND: 'require',
   S2S_AUTH_MODE: 'keypair',
   EDGE_PRINCIPAL_PUBLIC_KEY: 'A'.repeat(43),
   EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: '30',

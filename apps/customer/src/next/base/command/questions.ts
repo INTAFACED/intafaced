@@ -29,8 +29,10 @@ export { questionOf, type Question, type Intent } from './question-words.ts';
 /** Everything they have, in the figures that stand on Home. */
 export interface WholeMoney {
   total: Dec;
-  /** It is the last whole one, of this time, because a place doesn't answer. Null: it is of now. */
+  /** It is the last one, of this time, because a place doesn't answer. Null: it is of now. */
   had: { at: string } | { on: string } | null;
+  /** Only with `had`: a place was missing in it already, so it is no sum of all they had. */
+  part?: true;
   /** What nobody could read, a sentence each. `total` is then without it, or of before. */
   unread: readonly string[];
   /** The list "What you own". A null value has no price now, and `total` is without it. */
@@ -292,6 +294,7 @@ function everything(w: WholeMoney | null, trading: Dec | null | undefined, de: b
   const why = [w.had ? '' : whereItLies(w, de), ...missing].filter(Boolean).join('. ');
   if (w.had) {
     const [en, german] = 'at' in w.had ? [`at ${w.had.at}`, `um ${w.had.at}`] : [`on ${w.had.on}`, `am ${w.had.on}`];
+    if (w.part) return reply(de ? `Was ${german} gelesen werden konnte: ${v}` : `What could be read ${en}: ${v}`, 'answer', why);
     return reply(de ? `Was du ${german} hattest: ${v}` : `What you had ${en}: ${v}`, 'answer', why);
   }
   if (w.unread.length) return reply(de ? `Was gelesen werden konnte: ${v}` : `What could be read: ${v}`, 'answer', why);

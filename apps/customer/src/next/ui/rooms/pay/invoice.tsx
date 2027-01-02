@@ -27,6 +27,7 @@ import {
   readInvoice,
   receiptLine,
   roomFor,
+  silenceSays,
   type InvoiceFields,
 } from './received-invoice.ts';
 import { BACK_TO_WALLET, FromBoth, PayFrom, RaiseLimit, useOwnWallet, type From } from './pay-from.tsx';
@@ -112,6 +113,7 @@ function Receipt({
   const { leave } = useContext(HouseIs),
     frozen = useFrozen(usePlug());
   const recipient = home.payees.find((p) => p.id === order.payee),
+    silence = home.unavailable && isGoingOut(order) ? silenceSays(order, Date.now()) : null,
     dates = datesOf(order),
     after = order.expired ? monthsAfter(order, home.orders) : null;
   return (
@@ -122,7 +124,10 @@ function Receipt({
       {dates ? <p>{dates}</p> : null}
       {order.expired ? <p>Scheduled for {dateOf(order.dueMs)}</p> : null}
       <Sum>{local(order.currency, order.minor)}</Sum>
+      {silence ? <p>{silence.paid}</p> : null}
       <strong>{receiptLine(order, frozen)}</strong>
+      {silence ? <p>{silence.heard}</p> : null}
+      {silence?.long ? <p>{silence.long}</p> : null}
       {order.expired ? (
         <>
           {after ? <p>{after}</p> : null}
@@ -204,6 +209,9 @@ export const hand = (text: string, by: string | null = null): void => {
 };
 const isUnderWay = (order: BankOrder | undefined): boolean =>
   !!order?.fromWallet && ['waiting', 'submitting', 'on_way', 'cancelling'].includes(order.stage);
+/** The same of any bill, also one from Spending: its money may be with the bank already. */
+const isGoingOut = (o: BankOrder): boolean =>
+  !o.shop && !!(o.reference ?? o.billLabel) && (isUnderWay(o) || ['submitting', 'accepted', 'on_way', 'review'].includes(o.stage));
 const JUST_MS = 600_000;
 /** The newest invoice from their own wallet that is still under way, or was paid a few minutes ago. */
 const justPaid = (orders: readonly BankOrder[], now: number): BankOrder | undefined =>
@@ -241,6 +249,8 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
   const home = latest.is;
   // After a reload, or in another tab, this page is an empty one again. What they just paid stands on it before anything else, so nobody pays it twice.
   const last = id === 'new' && !pending && !source.trim() ? justPaid(home?.orders ?? [], Date.now()) : undefined;
+  // While the bank doesn't answer, no new bill can be paid here. All that are on their way stand here instead, so that nobody pays one a second time elsewhere.
+  const silent = id === 'new' && !pending && home?.unavailable ? home.orders.filter(isGoingOut) : [];
   const [repeat, allowRepeat] = useState('');
   const similar =
     checked && home
@@ -282,8 +292,9 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
   // A message about a bill that didn’t go out opens the one month it is about.
   const receipt = home?.orders.find((o) => (o.reference ? o.plan === (pending?.id ?? id) : !!o.expired && o.id === id)) ?? answer;
   const isGoing = isUnderWay(receipt ?? last);
-  const lastGoes = !!last && isGoing;
-  useEffect(() => often(isGoing ? 2000 : 8000), [isGoing]);
+  const lastGoes = (!!last && isGoing) || silent.length > 0;
+  const isQuick = isGoing && !home?.unavailable;
+  useEffect(() => often(isQuick ? 2000 : 8000), [isQuick]);
   useEffect(() => follow(lastGoes), [lastGoes]);
   const busy = action.busy !== null;
   function paste(text: string) {
@@ -494,15 +505,36 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
         </p>
       ) : null}
       {!home ? (
-        <p className="rk-note">{home === null || latest.lost ? 'Bank payments are unavailable.' : 'Checking the bank…'}</p>
+        <>
+          <p className="rk-note">{home === null || latest.lost ? 'Bank payments are unavailable.' : 'Checking the bank…'}</p>
+          {home === null || latest.lost ? <p>Your bills can’t be read right now. If you already paid one, don’t pay it again.</p> : null}
+        </>
       ) : receipt ? (
         showReceipt(receipt, home)
       ) : tracking || !ready ? (
-        <div className="inv-block">
-          <p>{tracking ? 'Checking the original transfer. Don’t pay again.' : 'Invoice payments are unavailable right now.'}</p>
-          <button type="button" className="press" disabled={busy} onClick={() => void latest.again()}>
-            Check again
-          </button>
+        <div className="inv-pair">
+          {home
+            ? silent.map((order) => (
+                <div key={order.id} className="inv-block">
+                  <strong>
+                    {order.reference ? 'This invoice is being paid. Don’t pay it again.' : 'This bill is being paid. Don’t pay it again.'}
+                  </strong>
+                  {showReceipt(order, home)}
+                </div>
+              ))
+            : null}
+          <div className="inv-block">
+            <p>
+              {tracking
+                ? 'Checking the original transfer. Don’t pay again.'
+                : silent.length
+                  ? 'New bills can’t be paid until the bank answers.'
+                  : 'Invoice payments are unavailable right now.'}
+            </p>
+            <button type="button" className="press" disabled={busy} onClick={() => void latest.again()}>
+              Check again
+            </button>
+          </div>
         </div>
       ) : (
         <div className="inv-pair">

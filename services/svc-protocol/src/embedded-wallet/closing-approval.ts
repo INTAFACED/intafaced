@@ -19,7 +19,7 @@ export function closesForThem(at: {
   /** svc-trade. Blank: nobody is asked, and a freeze lets no permission through. */
   readonly url: string | undefined;
   readonly secret: string | undefined;
-  readonly s2s?: { readonly signer: ServiceSigner; readonly mode: ServiceAuthMode } | undefined;
+  readonly s2s: { readonly signer: ServiceSigner; readonly mode: ServiceAuthMode } | undefined;
   readonly fetchFn?: typeof globalThis.fetch;
 }): ClosesFor {
   const { url, secret, s2s, fetchFn = globalThis.fetch } = at;

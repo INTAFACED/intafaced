@@ -27,7 +27,7 @@ beforeAll(async () => {
   money = await w.withMoney();
   await w.start();
   await until('the contracts to be there', () => w.app.moreCards && w.app.spends, { good: (is) => is });
-  shop = spendDoor({ url: w.url, service: 'svc-get-paid', secret: money.secret });
+  shop = spendDoor({ s2s: undefined, url: w.url, service: 'svc-get-paid', secret: money.secret });
 });
 afterAll(async () => w?.stop());
 

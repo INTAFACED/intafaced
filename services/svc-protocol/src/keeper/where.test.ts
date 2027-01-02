@@ -21,6 +21,7 @@ const WAITS: Record<string, bigint> = {
   overruleWait: 150n,
   minSilence: 120n,
   heirNotice: 100n,
+  keyWait: 100_000n,
 };
 
 function chain(change: Partial<KeeperChain> = {}): KeeperChain {
@@ -58,7 +59,7 @@ describe('where a protected account can be made', () => {
         state: 'ready',
         chainId: CHAIN,
         keeper: KEEPER,
-        waits: { slow: 60, agreed: 20, recovery: 90, appeal: 70, overrule: 150, silence: 120, notice: 100 },
+        waits: { slow: 60, agreed: 20, recovery: 90, appeal: 70, overrule: 150, silence: 120, notice: 100, key: 100_000 },
         dollars: [{ token: '0x0000000000000000000000000000000000005DC0', symbol: 'USDC', decimals: 6 }],
         lets: ['heir'],
       },

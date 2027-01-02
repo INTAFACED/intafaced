@@ -25,7 +25,7 @@ export default async function KillSwitchPage({ searchParams }: { searchParams: P
   const asked = (await searchParams).tab;
   const tab: KillSwitchTab = asked === 'copy-bots' || asked === 'strategies' ? asked : 'trade';
   const [plane, pauses, halts] = await Promise.all([
-    readKillSwitches(),
+    readKillSwitches(session),
     readPauseDesk({ session, config }),
     readHaltDesk({ session, config }),
   ]);

@@ -25,7 +25,8 @@ import { ONE_TARGET } from '../../../base/targets';
 import { useTargets } from '../../../base/use-targets';
 import { NO_TRAILS, trailIn, trailStart, trailTo } from '../../../base/trail';
 import { partOf } from '../../../base/part-of';
-import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
+import type { Counts } from '../../../base/command/field-number';
+import { cmp, div, isDec, min, max, mul, round, sign, toStep } from '../../../base/dec';
 import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, units, useShell, val } from '../core';
 import { useOverdue } from '../overdue';
 import { useDrafts, useEmptied, type CloseIn, type Seat, type Typed } from '../drafts';
@@ -339,6 +340,12 @@ export function usePlan(m: Market, seat: Seat = '') {
     sizeText = size ?? (chooseSize ? '' : (offer ?? ''));
   const sizeIn = reduce ? closeIn : unit,
     sizeStep = sizeIn === 'base' ? m.sizeStep : '1';
+  const sizeCounts =
+    sizeIn === 'percent'
+      ? undefined
+      : sizeIn !== 'base'
+        ? 'dollars'
+        : { most: reduce ? pos?.size : free && mark && sign(mark) > 0 ? div(mul(free, lev || '1', 'floor'), mark, 'floor') : null };
   const sizeValue = readSize(sizeText, sizeStep === '1' && sizeIn !== 'base' ? '0.01' : sizeStep) ?? '';
   // The same quote budget as a bare percentage in Search. Freeze the amount, not a moving share of buying power.
   function orderValue(share: Dec) {
@@ -902,6 +909,8 @@ export function usePlan(m: Market, seat: Seat = '') {
     smaller:
       unit === 'quote' && usual.place ? { of: smaller, on: !!smaller && valid(sizeValue) && cmp(sizeValue, smaller.next) === 0 } : null,
     sizeStep,
+    /** "1.000" is asked where it can be one and a thousand: always of dollars, and of a coin where there is that much of it. */
+    sizeCounts: sizeCounts as Counts | undefined,
     sizeValue,
     sizeTo,
     typeSize,

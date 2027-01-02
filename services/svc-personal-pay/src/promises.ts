@@ -118,6 +118,8 @@ export class Promises {
   told = false;
   /** A question got no answer. It may have lost what we told it, and telling it again changes nothing where it hasn't. */
   private tellsAgain = false;
+  /** The last one that `tellBack` came to. The next round goes on behind it, so what nobody can answer for keeps nobody else waiting. */
+  private toldTo = '00000000-0000-0000-0000-000000000000';
   constructor(private readonly parts: Parts) {}
 
   /** The number of the next question. */
@@ -279,16 +281,22 @@ export class Promises {
   /** What came out of the contract again, as soon as the network shows it and once more when it is for good: then it counts for no limit any more. */
   private async tellBack(): Promise<void> {
     const { sql, door, log } = this.parts;
-    const all = await sql<(SpendRow & { txs: string[]; sure: boolean; back_told: string | null })[]>`
+    const all = await sql<
+      (SpendRow & { txs: string[]; sure: boolean; back_told: string | null; parts: { tx: string; units: string }[] })[]
+    >`
       SELECT * FROM (
-        SELECT s.*, b.txs, b.sure, array_to_string(b.txs, ' ') || CASE WHEN b.sure THEN ' sure' ELSE '' END AS telling
+        SELECT s.*, b.txs, b.sure,
+          (SELECT coalesce(json_agg(json_build_object('tx', r.seen_tx, 'units', r.units::text)), '[]'::json) FROM spend_refunds r
+            WHERE r.spend = s.id AND r.came_tx IS NOT NULL AND r.seen_tx = ANY(b.txs)) AS parts,
+          array_to_string(b.txs, ' ') || CASE WHEN b.sure THEN ' sure' ELSE '' END AS telling
         FROM spends s CROSS JOIN LATERAL (
           SELECT array_agg(tx ORDER BY tx) AS txs, bool_and(sure) AS sure FROM (
             SELECT s.seen_tx AS tx, s.outcome IS NOT NULL AS sure WHERE COALESCE(s.outcome, s.seen) = 'returned' AND s.seen_tx IS NOT NULL
             UNION SELECT r.seen_tx, r.outcome IS NOT NULL FROM spend_refunds r
               WHERE r.spend = s.id AND COALESCE(r.outcome, r.seen) = 'arrived' AND r.seen_tx IS NOT NULL) x) b
         WHERE s.promised_at IS NOT NULL AND s.from_wallet IS NOT NULL AND s.card_owner IS NULL AND b.txs IS NOT NULL) its
-      WHERE telling IS DISTINCT FROM back_told ORDER BY created_at LIMIT ${PAGE}`;
+      WHERE telling IS DISTINCT FROM back_told ORDER BY id <= ${this.toldTo}, id LIMIT ${PAGE}`;
+    this.toldTo = all.at(-1)?.id ?? this.toldTo;
     for (const s of all)
       try {
         const { sure } = await door.cameBack({
@@ -296,7 +304,10 @@ export class Promises {
           wallet: s.from_wallet ?? '',
           key: spendKey(s),
           transactions: s.txs,
-          ...(isStraight(s) && { straight: true }),
+          ...(isStraight(s) && {
+            straight: true,
+            parts: s.parts.map(({ tx, units }) => ({ transaction: tx, amount: toAmount(BigInt(units)) })),
+          }),
         });
         // It may not have seen yet that this is for good. Then it is told again.
         if (s.sure && !sure) continue;

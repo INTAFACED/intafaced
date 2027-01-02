@@ -547,7 +547,7 @@ export default {
   'No market of yours is traded right now.': 'Ahora no se opera ninguno de tus mercados.',
   'No chart history': 'Sin historial del gráfico',
   'Chart unavailable': 'Gráfico no disponible',
-  'Waiting for history': 'Esperando el historial',
+  'Loading chart': 'Cargando el gráfico',
   '{t}× usual': '{t}× habitual',
   'Moves a lot': 'Se mueve mucho',
   'from {x} last week': 'desde {x} la semana pasada',

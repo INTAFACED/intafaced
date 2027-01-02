@@ -276,7 +276,7 @@ function selfTest() {
     'source = "registry+https://github.com/rust-lang/crates.io-index"',
     '',
     '[[package]]',
-    'name = "svc-tax"',
+    'name = "svc-ledger"',
     'version = "0.0.0"',
     '',
   ].join('\n');

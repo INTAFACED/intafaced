@@ -1,6 +1,6 @@
 # tiny_http 0.12.2
 
-The HTTP server used by service-kit, svc-bank, svc-ledger and svc-tax through path dependencies.
+The HTTP server used by service-kit, svc-bank and svc-ledger through path dependencies.
 Licence: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`).
 
 - **Source:** the crates.io package `tiny_http-0.12.2.crate`, SHA-256

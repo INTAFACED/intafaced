@@ -25,6 +25,14 @@ export interface OutreachNotificationPort {
   }): Promise<{ requestId: string; submissionId: string; erasedCount: number; erasedAt: string } | null>;
 }
 
+/** Where svc-notify isn't set up: nothing goes out, and whoever asks hears that. */
+export const NOBODY_TO_NOTIFY: OutreachNotificationPort = {
+  configured: false,
+  send: async () => null,
+  get: async () => null,
+  eraseSubmission: async () => null,
+};
+
 export function createOutreachNotificationClient(options: {
   notifyUrl?: string;
   secret?: string;

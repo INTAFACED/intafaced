@@ -456,7 +456,17 @@ contract AccountKeeperEveryMoveTest is KeeperKit {
     }
 
     function _real() private pure returns (AccountKeeper.Waits memory) {
-        return AccountKeeper.Waits({slow: 7 days, agreed: 1 days, recovery: 5 days, appeal: 7 days, overrule: 14 days, silence: 90 days, notice: 30 days});
+        return
+            AccountKeeper.Waits({
+                slow: 7 days,
+                agreed: 1 days,
+                recovery: 5 days,
+                appeal: 7 days,
+                overrule: 14 days,
+                silence: 90 days,
+                notice: 30 days,
+                key: 365 days
+            });
     }
 
     /// Every set with up to so many guardians, of whom one is fooled. Set KEEPER_SEARCH_GUARDIANS for more, with two who are fooled: five take minutes,

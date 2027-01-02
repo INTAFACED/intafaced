@@ -20,6 +20,7 @@ function MarketPick({ id, close }: { id: Id; close: () => void }) {
     b = boxOf(now, id);
   if (!b) return null;
   const take = (m: MarketId) => {
+    store.onCharts.market(id, b.link === 1 ? shell.market : marketOf(b, now, shell.market), m);
     if (b.link === 1) shell.go('desk', m);
     else store.market(id, m);
     close();

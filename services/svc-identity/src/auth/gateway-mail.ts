@@ -1,4 +1,4 @@
-import type { PasswordResetMail } from './password-reset.js';
+import type { MailPurpose, PasswordResetMail } from './password-reset.js';
 import { mailFields } from './local-mail.js';
 
 export const GATEWAY_MAIL_TRANSPORT = 'http-gateway';
@@ -38,7 +38,8 @@ function addressOf(setting: string, value: string | undefined, local: boolean): 
   return url;
 }
 
-const SUBJECTS: Readonly<Record<string, string>> = {
+/** Every purpose has one: it is all that somebody sees of a warning before they open it. */
+const SUBJECTS: Readonly<Record<MailPurpose, string>> = {
   'password-reset': 'Reset your INTAFACED password',
   'password-changed': 'Your INTAFACED password was changed',
   'email-confirm': 'Confirm your email for INTAFACED',
@@ -49,6 +50,13 @@ const SUBJECTS: Readonly<Record<string, string>> = {
   'login-code': 'Your INTAFACED sign-in code',
   'new-device-code': 'Confirm a new device on INTAFACED',
   'mfa-reset-code': 'Your INTAFACED second-step reset code',
+  'mfa-reset-started': 'Someone asked to remove the second step from your INTAFACED account',
+  'mfa-reset-cancelled': 'The second step stays on your INTAFACED account',
+  'mfa-reset-completed': 'The second step was removed from your INTAFACED account',
+  'support-recovery-used': 'The recovery link for your INTAFACED account was used',
+  'reset-no-account': 'No INTAFACED account uses this email',
+  'handle-recovery-no-account': 'No INTAFACED account uses this email',
+  'login-no-account': 'No INTAFACED account uses this email',
   'receive-contact-code': 'Your INTAFACED confirmation code',
   'handle-recovery': 'Your INTAFACED username',
   'staff-invite': 'Your INTAFACED console invitation',
@@ -114,10 +122,7 @@ export function gatewayMailContent(
   const purpose = message.purpose ?? 'password-reset';
   const spanish = message.lang === 'es' ? SPANISH[purpose] : undefined;
   if (spanish) return inSpanish(message, spanish);
-  const subject =
-    (purpose === 'factor-changed' && CHANGED_SUBJECTS[message.detail ?? '']) ||
-    SUBJECTS[purpose] ||
-    'A message about your INTAFACED account';
+  const subject = (purpose === 'factor-changed' && CHANGED_SUBJECTS[message.detail ?? '']) || SUBJECTS[purpose];
   const labels = purpose === 'self-freeze-lift-asked' ? { ...LABELS, ...LIFT_ASKED_LABELS } : LABELS;
   const verification = purpose === 'signup-code' || purpose === 'login-code' || purpose === 'new-device-code';
   const ending = message.freezeToken

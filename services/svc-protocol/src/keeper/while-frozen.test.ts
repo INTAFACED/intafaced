@@ -112,7 +112,7 @@ const use = () =>
     since: async () => null,
     vouches: { add: async () => false, of: async () => [], asking: async () => [] },
     whileFrozen: whileFrozen({
-      freeze: freezeFromSetting({ needed: true, url, secret: 'a-secret-of-this-test-and-of-nothing-else' }),
+      freeze: freezeFromSetting({ needed: true, s2s: undefined, url, secret: 'a-secret-of-this-test-and-of-nothing-else' }),
       stop: stopFromSetting({ needed: true, url }),
       // Anna's everyday wallet is one we made with her, and she showed her main key at her account. The thief has a wallet of their own.
       peopleOf: async ({ signer, account }) => [
@@ -320,7 +320,7 @@ describe('when nobody can say whether an account is frozen', () => {
   });
 
   it('doesn’t start with protected accounts and nobody to ask, and starts without them', async () => {
-    const without = { url: undefined, secret: undefined };
+    const without = { url: undefined, secret: undefined, s2s: undefined };
     expect(() => freezeFromSetting({ needed: true, ...without })).toThrow('protocol.identity_unset');
     await expect(freezeFromSetting({ needed: false, ...without }).frozen(ANNA)).rejects.toThrow();
   });

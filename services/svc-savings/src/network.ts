@@ -6,8 +6,8 @@ import {
   PRACTICE_PRICE_ABI,
   PRICE_PLACE,
   SAVINGS_ABI,
+  allSavingsPlaces,
   firstSavingsPlace,
-  savingsPlace,
   type Place,
   type SavingsAt,
   type TokenDomain,
@@ -131,13 +131,10 @@ export class Network {
   ) {
     this.dollars = dollars;
     this.poolIs = poolIs;
-    const [now, first] = [savingsPlace(at.token), firstSavingsPlace(at.token)];
-    this.savings = lowerHex(now.address);
-    this.first = lowerHex(first.address);
-    this.places = new Map([
-      [this.savings, now],
-      [this.first, first],
-    ]);
+    const all = allSavingsPlaces(at.token);
+    this.savings = lowerHex(all[0].address);
+    this.first = lowerHex(firstSavingsPlace(at.token).address);
+    this.places = new Map(all.map((place) => [lowerHex(place.address), place]));
   }
   /** Which contract this was signed for. */
   readonly of = ({ savings }: { readonly savings: Address | null }): Address => savings ?? this.first;

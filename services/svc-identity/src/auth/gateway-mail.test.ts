@@ -69,6 +69,19 @@ describe('http-gateway mail transport', () => {
     );
   });
 
+  // Catches: a warning that stands in the mailbox as "a message about your account", and that nobody opens in time.
+  it.each([
+    ['mfa-reset-started', 'Someone asked to remove the second step from your INTAFACED account'],
+    ['mfa-reset-completed', 'The second step was removed from your INTAFACED account'],
+    ['support-recovery-used', 'The recovery link for your INTAFACED account was used'],
+  ] as const)('says in the subject what happened: %s', (purpose, subject) => {
+    const mail = gatewayMailContent(
+      { email: 'p@example.com', code: '', purpose, expiresAt: new Date(TEST_NOW_MS) },
+      { app: new URL('https://app.example.com'), console: undefined },
+    );
+    expect(mail.subject).toBe(subject);
+  });
+
   it.each([
     ['signup-code', 'Tu código de registro de INTAFACED', 'verificar tu correo'],
     ['login-code', 'Tu código de acceso a INTAFACED', 'iniciar sesión'],

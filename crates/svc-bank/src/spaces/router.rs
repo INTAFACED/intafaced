@@ -542,22 +542,6 @@ pub fn answer(
                 ("billsPot", Json::Null),
             ]))
         }
-        "spaces.ownedAccounts" => Ok(Json::obj([(
-            "spaces",
-            Json::Array(
-                space::all_named_spaces(store, text(input, "userId"))?
-                    .into_iter()
-                    .map(|s| {
-                        Json::obj([
-                            ("spaceId", Json::str(s.id)),
-                            ("assetId", Json::str(s.asset_id)),
-                            ("name", Json::str(s.name)),
-                            ("archived", Json::Bool(s.archived_at.is_some())),
-                        ])
-                    })
-                    .collect(),
-            ),
-        )])),
         "sharedPots.list" => {
             shared::overview(store, &ports, &money, user, input.get("limit").as_number())
         }

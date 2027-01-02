@@ -33,6 +33,16 @@ function untouched() {
   if (changed) throw new Error(`files of this checkout were changed by hand, and no check has seen that:\n${changed}`);
 }
 
+/** A machine that was begun before, or comes back, may find the checkout at another version, or a file in it changed since. */
+function asItWasJudged(commit) {
+  const { as, files } = host();
+  if (!judged(as, files)) return;
+  const here = git('rev-parse', 'HEAD');
+  if (here !== commit)
+    throw new Error(`this checkout stands at ${here.slice(0, 12)}, and ${commit.slice(0, 12)} is what was judged: git checkout ${commit}`);
+  untouched();
+}
+
 const [command, ...given] = process.argv.slice(2);
 const option = (name) => {
   const at = given.indexOf(`--${name}`);
@@ -137,7 +147,8 @@ async function whereFrom() {
   if (all) say(`the front knows the country of ${all.length} blocks of addresses`);
 }
 
-function build() {
+function build(commit = host().commit) {
+  asItWasJudged(commit);
   // Only production knows the commit it was built from, and without that nothing in it can move real money (packages/real-money-lock).
   process.env.BUILT_FROM = host().as === 'production' ? git('rev-parse', 'HEAD') : '';
   const out = compose(['--progress', 'plain', 'build'], { quiet: true, allow: true });
@@ -256,6 +267,7 @@ async function first() {
 }
 
 async function finish() {
+  asItWasJudged(host().commit);
   await whereFrom();
   build();
   await database();
@@ -314,6 +326,7 @@ async function back() {
   const ca = option('store-ca');
   if (to && Number.isNaN(Date.parse(`${to.replace(' ', 'T')}Z`))) throw new Error('--to is a time in UTC, such as "2027-01-01 12:30"');
   const { AS: as } = sheet;
+  if (judged(as, [])) untouched();
   await emptyMachine(as);
   const kept = (name) => unseal(get({ ...storeOf(sheet), ca }, `${as}/${name}`), sheet.RECOVERY_CODE);
   const latest = kept(LATEST);
@@ -382,7 +395,7 @@ function newOrders(...words) {
 }
 
 /** What lies beneath our services. Compose makes one anew only if its image or its settings are others now. */
-const BENEATH = ['nats', 'redis', 'postgres', 'backup', 'front'];
+const BENEATH = ['nats', 'postgres', 'backup', 'front'];
 async function beneath(doorReads) {
   for (const name of BENEATH) {
     // Caddy reads its file once, and a changed file under the same name is none to compose.
@@ -411,7 +424,7 @@ async function version() {
   git('checkout', '-q', '--detach', commit);
   fitToVersion();
   await whereFrom();
-  build();
+  build(commit);
   const files = ['docker-compose.apps.yml', ...host().files].flatMap((file) => ['-f', file]);
   const went = (await beneath(doorReads)) && run('node', ['tooling/host/new-version.mjs', ...files], { allow: true }).ok;
   if (!went) {

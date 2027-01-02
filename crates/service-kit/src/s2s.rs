@@ -50,7 +50,7 @@ pub const SERVICE_NAMES: [&str; 28] = [
     "svc-quant",
     "svc-savings",
     "svc-support",
-    "svc-tax",
+    "svc-tax",   // left the code; a deployed keyring still names it, see `service-keys.ts`
     "svc-token", // left the code; a deployed keyring still names it, see `service-keys.ts`
     "svc-trade",
     "svc-ws",

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { hearsSince, type TakenBackRead } from '@intafaced/contracts/identity-live-sign-ins-client';
 import type { TradeDeskSnapshot, TradeDeskSnapshotPort } from '@intafaced/contracts/trade-desk-snapshot';
 import { NOTIFY_TELEGRAM_LINK_CODE_MINUTES, type NotifyTelegramStatus } from '@intafaced/contracts/notify-telegram-procedures';
 import { compareDecimalStrings, parseDecimalString } from '../alerts/decimal.js';
@@ -16,6 +17,11 @@ const PRIVATE_ONLY_REPLY = 'This bot works only in a private chat with you, so n
 const READ_ONLY_REPLY = 'This bot is read-only: it answers /positions and /pnl. It never trades, cancels or moves money.';
 
 export const TRADING_OFF_REPLY = 'Trading is off in chat. Open INTAFACED to trade.';
+
+const ENDED_REPLY =
+  'This chat is no longer linked: the account got a new password or was locked since. Link it again in the app under Settings, Notifications.';
+const FROZEN_REPLY = 'Your account is frozen, so no figures are shown here. This chat still tells you when a trade is in danger.';
+const UNSURE_REPLY = 'We could not check your account just now, so no figures are shown. Try again in a moment.';
 
 const TRADING_WORDS = new Set([
   'buy',
@@ -71,6 +77,8 @@ export interface TelegramNews {
   readonly key: string;
   readonly text: string;
   readonly at: Date;
+  /** A trade in danger. It is told even while the account is frozen. */
+  readonly danger?: boolean;
 }
 
 export interface TelegramDeskDeps {
@@ -78,6 +86,8 @@ export interface TelegramDeskDeps {
   readonly transport: TelegramTransport | null;
   readonly outOfAppEnabled?: boolean;
   readonly reader: TradeDeskSnapshotPort;
+  /** When this person last took their account back. A chat linked before that hears nothing more, as no old sign-in does. */
+  readonly takenBackAt: TakenBackRead;
   /** What this person is told outside the app since then, oldest first (`told.ts`). */
   readonly news?: (userId: string, since: Date) => Promise<readonly TelegramNews[]>;
   readonly now?: () => Date;
@@ -119,6 +129,8 @@ const OUTBOX_BATCH = 100;
 
 /** News is news for so long. After a longer rest it stands in the app and no more in the chat. */
 const NEWS_MS = 3_600_000;
+/** What a danger is kept under, so that it goes out while the account is frozen and nothing else does. */
+const DANGER = 'danger:';
 /** What comes later than this says when it was. */
 const LATE_MS = 120_000;
 /** So many failures in a row are Telegram's own trouble, and the rest waits for the next pass. */
@@ -126,12 +138,16 @@ const FAILURES = 3;
 
 export const TELEGRAM_SWEEP_INTERVAL_MS = 15_000;
 
+/** So often a chat that has nothing to hear is asked about too, so that it is told when it ends. */
+const LOOK_AGAIN_MS = 300_000;
+
 const digestOf = (code: string) => createHash('sha256').update(code, 'utf8').digest('hex');
 
 export class TelegramDesk {
   private readonly now: () => Date;
   private readonly newCode: () => string;
   private quietUntil = 0;
+  private readonly looked = new Map<string, number>();
 
   constructor(private readonly deps: TelegramDeskDeps) {
     this.now = deps.now ?? (() => new Date());
@@ -222,6 +238,9 @@ export class TelegramDesk {
     const link = await this.deps.store.linkByChat(chatId);
     if (!link)
       return 'This chat is not linked. Get a one-time code in the app under Settings, Notifications, then send /start <code> here.';
+    const stands = await this.stands(link.userId, link.linkedAt);
+    if (stands === 'danger') return FROZEN_REPLY;
+    if (stands !== true) return stands === 'unknown' ? UNSURE_REPLY : ENDED_REPLY;
     const read = await this.deps.reader.read({ userId: link.userId, since: link.linkedAt.toISOString() });
     if (read.state === 'off') return 'No venue is connected on this deployment, so there are no figures to show.';
     if (read.state === 'unreadable') return `${read.venue} could not be read just now, so no figures are shown. Try again in a moment.`;
@@ -237,6 +256,9 @@ export class TelegramDesk {
       return (await this.deps.store.linkByChat(chatId))
         ? 'That code is not valid: it is wrong, used or expired. This chat stays linked as it was.'
         : 'That code is not valid: it is wrong, used or expired. Nothing was linked. Get a new one in Settings, Notifications.';
+    const stands = await this.stands(out.link.userId, out.askedAt);
+    if (stands === 'danger') await this.deps.store.unlink(out.link.userId);
+    if (stands === false || stands === 'danger') return ENDED_REPLY;
     return `Linked. ${READ_ONLY_REPLY} You hear of your alerts, of orders that fill, of a trade in danger and of low margin.`;
   }
 
@@ -246,7 +268,7 @@ export class TelegramDesk {
     let raised = 0;
     let unread = 0;
     for (const link of links) {
-      if (link.lostAt) continue;
+      if (link.lostAt || !(await this.looksRight(link))) continue;
       raised += await this.raiseNews(link);
       // Only the profit target needs the exchange. Everything else stands in the inbox already.
       const target = await this.deps.store.profitTarget(link.userId);
@@ -258,13 +280,32 @@ export class TelegramDesk {
     return { linked: links.length, unread, raised, sent: await this.flush() };
   }
 
+  /** Whether a chat linked then still hears of this account, or only of its danger. One that doesn't is unlinked. */
+  private async stands(userId: string, since: Date): Promise<boolean | 'danger' | 'unknown'> {
+    const back = await this.deps.takenBackAt(userId).catch(() => 'unknown' as const);
+    if (back === 'unknown') return back;
+    const hears = hearsSince(back, since);
+    if (hears !== 'nothing') return hears === 'all' ? true : hears;
+    await this.deps.store.unlink(userId);
+    return false;
+  }
+
+  private async looksRight({ userId, chatId, linkedAt }: TelegramLink): Promise<boolean> {
+    const now = this.now().getTime();
+    if (now - (this.looked.get(userId) ?? -Infinity) < LOOK_AGAIN_MS) return true;
+    const stands = await this.stands(userId, linkedAt);
+    if (stands === true) this.looked.set(userId, now);
+    if (stands === false) await this.deps.transport?.send(chatId, ENDED_REPLY).catch(() => undefined);
+    return stands !== false;
+  }
+
   /** Once each: its notice gives the key. */
   private async raiseNews({ userId, linkedAt }: TelegramLink): Promise<number> {
     if (!this.deps.news) return 0;
     const since = new Date(Math.max(linkedAt.getTime(), this.now().getTime() - NEWS_MS));
     let raised = 0;
-    for (const { key, text, at } of await this.deps.news(userId, since))
-      if (await this.deps.store.claimAlert({ userId, alertKey: `rang:${key}`, text, at })) raised += 1;
+    for (const { key, text, at, danger } of await this.deps.news(userId, since))
+      if (await this.deps.store.claimAlert({ userId, alertKey: `${danger ? DANGER : 'rang:'}${key}`, text, at })) raised += 1;
     return raised;
   }
 
@@ -280,10 +321,25 @@ export class TelegramDesk {
     const now = this.now();
     if (!transport || !this.on || now.getTime() < this.quietUntil) return 0;
     const gone = new Set<string>();
+    const sure = new Set<string>();
+    const links = new Map((await store.links()).map((link) => [link.userId, link]));
     let sent = 0;
     let failures = 0;
     for (const { userId, alertKey, chatId, text, at } of await store.unsent(OUTBOX_BATCH, new Date(now.getTime() - NEWS_MS))) {
       if (gone.has(chatId)) continue;
+      const link = links.get(userId);
+      const stands = sure.has(chatId) || (link?.chatId === chatId ? await this.stands(userId, link.linkedAt) : 'unknown');
+      if (stands === 'danger' && !alertKey.startsWith(DANGER)) {
+        // It stands in the app. Left waiting here it would hold up what others are told.
+        await store.markSent(userId, alertKey, now);
+        continue;
+      }
+      if (stands === true) sure.add(chatId);
+      else if (stands !== 'danger') {
+        gone.add(chatId);
+        if (stands === false) await transport.send(chatId, ENDED_REPLY).catch(() => undefined);
+        continue;
+      }
       const late = now.getTime() - at.getTime() > LATE_MS;
       try {
         await transport.send(chatId, late ? `${text}\nAt ${at.toISOString().slice(11, 16)} UTC.` : text);

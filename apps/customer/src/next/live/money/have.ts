@@ -157,9 +157,9 @@ export interface Have {
   readonly interest?: Dec;
   /**
    * The places behind these gaps had answered and don't now. In the rows, and so in `everything`, stands what they said. The sum to show is the last
-   * whole one, of this time.
+   * one from before, of this time. `part`: a place was missing in it already, so it is less than they had.
    */
-  readonly stands?: { readonly since: Time; readonly everything: Dec | null; readonly without: readonly string[] };
+  readonly stands?: { readonly since: Time; readonly everything: Dec | null; readonly without: readonly string[]; readonly part?: true };
 }
 
 /**
