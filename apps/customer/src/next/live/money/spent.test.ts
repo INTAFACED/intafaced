@@ -283,6 +283,14 @@ describe('what was paid from Spending', () => {
     for (const stage of ['held', 'set_aside', 'on_way', 'review', 'released', 'cancelled', 'returned'] as const)
       expect(`${line({ stage }).one.words} ${line({ stage }).one.more}`).not.toMatch(/\bpaid\b|\breceived\b/i);
   });
+  // Catches: a bill that is set aside for later, told as leaving now (#23440). A shop at its till is paid at once.
+  it('gives the last step of a bill that waits its day, and not "now"', () => {
+    const last = (more: Partial<SpendingRow>) => line({ stage: 'set_aside', gone: '0', waits: '450', ...more }).move.steps.at(-1);
+    const bill = { kind: 'bill', name: 'Rent' } as const;
+    expect(last({ ...bill, dueMs: String(DUE) })).toEqual({ words: 'It goes to Rent', at: null, state: 'next', due: dayDate(DUE) });
+    expect(last(bill)).toEqual({ words: 'It goes to Rent', at: null, state: 'next' });
+    expect(last({ kind: 'shop', dueMs: String(DUE) })).toMatchObject({ state: 'now' });
+  });
   it('is the same line from its hold to its refund', () => {
     const ids = (['held', 'paid', 'partly_returned', 'returned'] as const).map((stage) => line({ stage }).one.id);
     expect(new Set(ids).size).toBe(1);

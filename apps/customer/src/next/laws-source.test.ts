@@ -6868,6 +6868,7 @@ ui/columns/money.tsx
   b=<Row → value ×2 | amount ×2 | result
   b=Can be paid by name now, free → amount
   b=Dollars → most
+  c=<Fact → due
   c=Dollars → change24h
   className=<span → change24h | result
   figure=<Head → value | figure
@@ -10620,7 +10621,7 @@ ui/glass/activity-story.tsx
   of=<Did → effect
   sum=<Steps → result | profit
   usePath() useState#0 → max·0
-  v=<Fact → sum | what ×2 | amount | neg#0:fee | effect | proof.value ×2
+  v=<Fact → sum | due | what ×2 | amount | neg#0:fee | effect | proof.value ×2
 ui/glass/activity.tsx
   =days → value
   =fresh → ideas | booked
@@ -11177,6 +11178,7 @@ ui/glass/money-form.tsx
   Move # from trading first → amount
   Move to # → to
   MoveCard() endWords#0 → from | to
+  MoveCard() map#0 → due
   MoveCard() stepSays#1 → from
   MoveCard() → figure
   MoveForm() useKnown#0 → safeMoney

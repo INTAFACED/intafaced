@@ -1539,7 +1539,7 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
                   ? when(s.at) === hour(s.at)
                     ? hour(s.at)
                     : `${speech.date(day(s.at), s.at)}, ${hour(s.at)}`
-                  : ''}
+                  : s.due}
             </small>
           </li>
         ))}
