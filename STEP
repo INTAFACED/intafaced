@@ -1,4 +1,9 @@
-await me.page.getByLabel('Nationality').selectOption({ label: 'Argentina' });
-await me.page.getByLabel('Country of residence').selectOption({ label: 'Argentina' });
-await me.page.waitForTimeout(400);
-await me.snap('09');
+const s = Date.now();
+await me.page.getByRole('button', { name: 'Create account' }).click({ timeout: 8000 });
+globalThis.paid = kit.getFunded(me).catch((e) => String(e));
+await me.page.waitForTimeout(700);
+await me.snap('10');
+const a = Date.now() - s;
+await me.page.waitForTimeout(3000);
+await me.snap('11');
+return a + ' ' + (Date.now() - s);
