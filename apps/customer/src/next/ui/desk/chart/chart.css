@@ -27,6 +27,9 @@
   & .tools button svg{opacity:.92}
   & .pop{width:auto;min-width:172px}
   & .pop>button,& .pop .line>button:first-child{width:100%;height:26px;justify-content:flex-start;padding:0 8px;gap:9px}
+  & .pop>a{display:flex;align-items:center;height:26px;padding:0 8px;gap:9px;white-space:nowrap;color:inherit;text-decoration:none;border-radius:var(--r)}
+  & .pop>a:hover{background:var(--hover);color:var(--fg)}
+  & .pop>a:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   & .pop>button>small,& .pop .line small{margin-left:auto;padding-left:14px}
   & .pop .line{display:flex;align-items:center}
   & .pop .line .tool:not(.on){color:var(--dim);opacity:.55}

@@ -354,6 +354,8 @@ export default {
   'Chart on the phone': 'Gráfico en el teléfono',
   'Turn the phone. The pencil draws as on the Desk. Drag a stop loss, take profit or order by its price. Release to review.':
     'Gira el teléfono. El lápiz dibuja como en la Mesa. Arrastra un stop loss, un take profit o una orden por su precio. Suelta para revisar.',
+  'Right-click the chart, or open **Indicators** on the phone’s chart. It opens the same market in a new tab, where your own drawings and scripts are. A market TradingView doesn’t show has no such link.':
+    'Haz clic derecho en el gráfico, o abre **Indicadores** en el gráfico del teléfono. Abre el mismo mercado en otra pestaña, donde están tus dibujos y tus scripts. Un mercado que TradingView no muestra no tiene ese enlace.',
   'Volume at each price': 'Volumen en cada precio',
   'On a chart, open **Indicators** and choose **Volume profile**: of what is on the screen, or of each day. For a range of your own, take it from **Draw** and pull from the first candle to the last.':
     'En un gráfico, abre **Indicadores** y elige **Perfil de volumen**: de lo que hay en pantalla, o de cada día. Para un tramo tuyo, tómalo de **Dibujar** y arrastra desde la primera vela hasta la última.',
