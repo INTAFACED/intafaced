@@ -1,4 +1,7 @@
+const shop = async (pg, amt, name=/Warung Dua/) => { await pg.goto(new URL('/my/pay/shop', pg.url()).href); await pg.waitForTimeout(8000);
+  await pg.getByRole('button', {name:'Done'}).click({timeout:5000}).catch(()=>{}); await pg.waitForTimeout(2000);
+  await pg.getByRole('button', {name}).first().click(); await pg.waitForTimeout(3000);
+  if (amt) { await pg.locator('input:visible').last().fill(amt); await pg.waitForTimeout(8000); }
+  const y = await pg.locator('body').innerText(); return y.slice(y.indexOf('Simulated money'), y.indexOf('Payment options')).replace(/\n+/g,' · '); };
 const l = await open('laptop');
-await l.page.goto(new URL('/home', l.page.url()).href); await l.page.waitForTimeout(8000);
-print(await l.close('BTC', {send:false}).catch(e=>'close failed: '+e.message.slice(0,400)));
-await l.snap('frozen-close');
+const s = await shop(l.page, '74000000').catch(e=>'shop failed '+e.message.slice(0,300)); print(s.slice(0,800)); await l.snap('frozen-shop');
