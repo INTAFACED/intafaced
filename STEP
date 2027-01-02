@@ -1,11 +1,8 @@
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-const state = () => page.evaluate(() => JSON.stringify({ sym: new URL(location.href).searchParams.get('symbol'), charts: [...document.querySelectorAll('.chart[data-market]')].map((c) => c.dataset.market.replace('-PERP', '')).join(' '), ticket: document.querySelector('.ticket')?.dataset.market }));
-print('start', await state());
-await page.locator('.openPositions tr[data-market="BTC-PERP"] .marketLink').click({ timeout: 3000 }); await page.waitForTimeout(500); print('pick position BTC', await state());
-await page.locator('.openOrders tbody tr').filter({ hasText: 'ETH' }).locator('button').first().click({ timeout: 3000 }); await page.waitForTimeout(500); print('pick order ETH', await state());
-await page.keyboard.press('ArrowDown'); await page.waitForTimeout(400); print('down', await state());
-await page.keyboard.press('ArrowDown'); await page.waitForTimeout(400); print('down', await state());
-// scaling out by hand: the target line, and a half at a price
-await t.ask('half off btc at 63000'); await page.waitForTimeout(400); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
-print('half at price', (await page.locator('dialog[open]').last().innerText()).replace(/\s+/g, ' ').slice(0, 420)); await t.snap('p5-half-at-price');
-await page.keyboard.press('Escape');
+const say = async () => (await page.locator('dialog[open], [role=dialog]:visible').last().innerText().catch(() => '-')).replace(/\s+/g, ' ');
+for (const q of ['all stops to breakeven', 'move all stops to breakeven', 'move stop on btc and eth to entry', 'add $500 to btc', 'add to btc $500 at 58000', 'add to my btc long $500', 'scale out of btc', 'buy $500 more btc', 'double my eth', 'flat']) {
+  await t.ask(q).catch((e) => print('ask failed', String(e).slice(0, 90)));
+  await page.waitForTimeout(350);
+  print(q, '=>', (await say()).slice(0, 200));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+}
