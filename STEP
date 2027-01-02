@@ -1,2 +1,9 @@
 const other = await kit.another('laptop', 'older', { older: true });
-return JSON.stringify([Object.keys(other), Object.keys(t), Object.keys(kit)]);
+const op = other.page;
+await other.go('/money'); await other.draws(30);
+await op.getByRole('button', { name: 'Pay somebody' }).first().click(); await other.draws(40);
+const find = op.getByRole('button', { name: /Let others find me/ });
+if (await find.count()) { await find.first().click(); await other.draws(30); await new Promise(r=>setTimeout(r,3000)); }
+await other.snap('o-pay');
+const s = (await op.locator('body').innerText()).replace(/\s+/g,' ');
+return JSON.stringify([s.match(/@\w+/g)?.slice(0,3), s.slice(0,600), await op.$$eval('button, input', els => els.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.placeholder||e.innerText||'').trim().replace(/\s+/g,' ').slice(0,40)).slice(-20))]);
