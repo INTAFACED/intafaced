@@ -1,6 +1,5 @@
 const hold = async (name, ms=2500) => { const b = page.getByRole('button',{name}).first(); const bb = await b.boundingBox(); await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(ms); await page.mouse.up(); };
 const body = async () => page.locator('body').innerText();
-await page.getByRole('textbox',{name:'You pay $'}).fill('500'); await page.waitForTimeout(1500); print(JSON.stringify(await kit.pressable(page)).slice(-250));
-const b = page.getByRole('button',{name:/Buy .*BTC|Buy \$500|Hold to buy/}).first(); const label = await b.innerText(); print(label); if (/Hold/.test(label)) await hold(label.split('\n')[0]); else await b.click();
-await page.waitForTimeout(5000); const again = page.getByRole('button',{name:/Confirm|Hold to buy/}); if (await again.count()) { print(await again.first().innerText()); await hold(/Confirm|Hold to buy/); await page.waitForTimeout(5000); }
+await page.getByRole('button',{name:'Review Enter'}).click(); await page.waitForTimeout(3000); const x = await kit.pressable(page); print(JSON.stringify(x).slice(-300));
+const b = page.getByRole('button',{name:/Hold to|^Buy .*(BTC|\$)|Confirm/}).last(); const label = (await b.innerText()).split('\n')[0]; print(label); if (/Hold/.test(label)) await hold(label); else await b.click(); await page.waitForTimeout(6000);
 await page.goto('https://app.local-test.invalid/my/borrow'); await page.waitForTimeout(5000); await t.snap('g-borrow2'); let all = await body(); print(all.slice(all.indexOf('Borrow against'), all.indexOf('Borrow against')+1200)); print(JSON.stringify(await kit.pressable(page)).slice(-500));
