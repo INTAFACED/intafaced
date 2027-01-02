@@ -167,8 +167,10 @@ export async function limits({ note, fail, ca, report }) {
     const noes = new Map();
     for (const words of mine.flatMap((one) => [...one.noes, ...(one.why ? [one.why] : [])].map((why) => `${one.pressed}: ${why}`)))
       noes.set(words, (noes.get(words) ?? 0) + 1);
-    for (const { refusals } of reports) for (const [words, n] of Object.entries(refusals)) noes.set(words, (noes.get(words) ?? 0) + n);
-    for (const [words, n] of [...noes].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(`  ${n}× ${words}`);
+    const silent = new Map();
+    for (const { refusals } of reports) for (const [words, n] of Object.entries(refusals)) silent.set(words, (silent.get(words) ?? 0) + n);
+    for (const some of [noes, silent])
+      for (const [words, n] of [...some].sort((a, b) => b[1] - a[1]).slice(0, 20)) console.log(`  ${n}× ${words}`);
     return row;
   }
   /** What the page of the one real browser says at this moment. */
