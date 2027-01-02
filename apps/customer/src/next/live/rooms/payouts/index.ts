@@ -114,6 +114,7 @@ export function createPayouts(deps: Deps): PayoutsPart {
     again();
     return one.ok ? { is: one.data } : refusalOf(one, away);
   }
+  let looked = '';
   const payout = async (ask: () => Promise<ApiResult<Served>>): Promise<Payouts<RoomPayout>> => {
     const one = await mine(ask);
     return 'refused' in one ? one : { is: payoutOf(one.is) };
@@ -181,7 +182,13 @@ export function createPayouts(deps: Deps): PayoutsPart {
       const user = userId.read(),
         one = await call(ROOM_PAYOUT_READ, { id });
       if (user === null || userId.read() !== user) return null;
-      if (one.ok) return payoutOf(one.data);
+      if (one.ok) {
+        // What goes on with it goes on in the list beside it as well.
+        const now = `${id} ${one.data.state} ${one.data.final}`;
+        if (looked !== now && looked.startsWith(id)) again();
+        looked = now;
+        return payoutOf(one.data);
+      }
       if (one.code === 'payout_desk.payout_not_found') return null;
       throw new Error(AWAY);
     },

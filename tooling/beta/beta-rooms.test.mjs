@@ -552,7 +552,7 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
       .filter((one) => one.waitsOnBeta)
       .map((one) => one.name)
       .sort(),
-    ['firm-payouts'],
+    [],
     'those whose first check is still to come',
   );
   // A room that moves money and doesn't wait stands on this machine's own practice network, with every address it is told on this machine.
@@ -572,7 +572,7 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
   }
   // The one that would do the most harm stands for whichever waits next.
   const all = real.map((one) => (one.name === 'onchain' ? { ...one, waitsOnBeta: 'why' } : one));
-  const waits = ['onchain', 'firm-payouts'];
+  const waits = ['onchain'];
   const paths = roomPaths(folder('waits'));
   // Whatever stands on the box, its settings among it, changes nothing about that.
   fs.mkdirSync(paths.rooms, { recursive: true });
@@ -613,10 +613,10 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
   const asWalk = (rooms, options) => rooms.map((one) => keep(one, options()));
   const rooms = all.filter(edge);
   const beta = await begins(rooms, asBeta);
-  assert.deepEqual(beta.started.sort(), [4037, 4038, 4061, 4062, 4064, 4067]);
+  assert.deepEqual(beta.started.sort(), [4037, 4038, 4061, 4062, 4064, 4067, 4068]);
   assert.deepEqual(
     beta.prepared.sort(),
-    ['svc_follow', 'svc_get_paid', 'svc_money', 'svc_personal_pay', 'svc_savings', 'svc_strategy_lab'],
+    ['svc_follow', 'svc_get_paid', 'svc_money', 'svc_payout_desk_in_app', 'svc_personal_pay', 'svc_savings', 'svc_strategy_lab'],
     'no build, no role and no tables for one that waits',
   );
   assert.deepEqual((await begins(rooms, asWalk)).started.sort(), [4037, 4038, 4039, 4061, 4062, 4064, 4067, 4068]);
@@ -625,6 +625,7 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
     'GET_PAID_URL',
     'LAB_URL',
     'MONEY_URL',
+    'PAYOUTS_URL',
     'PERSONAL_PAY_URL',
     'SAVINGS_URL',
   ]);
@@ -634,6 +635,7 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
     'LAB_URL',
     'MONEY_URL',
     'ONCHAIN_DESK_URL',
+    'PAYOUTS_URL',
     'PERSONAL_PAY_URL',
     'SAVINGS_URL',
   ]);

@@ -4,7 +4,7 @@ import { dayDate } from '../../../../shared/time.ts';
 import { useFreeze } from '../../../base/frozen.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { DeskRoom, Invitation, Payouts, PayoutsPart, RoomDesk, RoomPayout } from '../../../plug/rooms/payouts.ts';
-import { cash, Sign, usePlug } from '../../columns/kit.tsx';
+import { cash, Sign, useKnown, usePlug } from '../../columns/kit.tsx';
 import { FROZEN } from '../../pay/words.ts';
 import { brief, Letter, ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
 import { Copy } from '../get-paid/kit.tsx';
@@ -75,7 +75,9 @@ export function OpenDesk({ engine, limits }: { engine: PayoutsPart; limits: Desk
         onChange={(e) => ask(e.target.value)}
       />
       <p className={wrong ? 'rk-warn' : 'rk-note'}>
-        {wrong ? 'A name has 3 to 32 letters, digits or _.' : [two, 'You get a link for them.'].filter(Boolean).join(' ')}
+        {wrong
+          ? 'A name has 3 to 32 letters, digits or _.'
+          : [two, 'Their name is in their account, under You. You get a link for them.'].filter(Boolean).join(' ')}
       </p>
       <Bad one={one} />
       <button type="submit" className="press" disabled={off}>
@@ -454,6 +456,7 @@ export function Join({ engine, code, to }: { engine: PayoutsPart; code: string; 
       null,
     ),
     said = asked.is,
+    me = useKnown(usePlug().person?.me)?.handle ?? null,
     is = joined ?? (said && 'is' in said ? said.is : null);
   if (!is)
     return (
@@ -462,6 +465,12 @@ export function Join({ engine, code, to }: { engine: PayoutsPart; code: string; 
         <p className="rk-note" role="status">
           {said && 'words' in said ? said.words : asked.lost === null ? 'Opening your link' : 'Your link can’t be read right now.'}
         </p>
+        {said && 'words' in said && me !== null ? (
+          <div className="po-acts">
+            <p className="rk-note">{`You are signed in as @${me}. Whoever sent you the link has to name you by exactly that.`}</p>
+            <Copy of={`@${me}`} words="Copy your name" />
+          </div>
+        ) : null}
         {said || asked.lost !== null ? (
           <button type="button" className="press quiet" onClick={() => void asked.again()}>
             Check again
