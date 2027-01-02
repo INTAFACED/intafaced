@@ -48,11 +48,11 @@ export default {
         {
           steps: [
             'In Pay choose **A shop that isn’t here yet** and type the price.',
-            'The owner scans your code with their own phone and opens an account. The price already stands in their till.',
+            'The owner scans your code with their phone and opens an account. The price stands in their till.',
             'They press **Show code**. Press **Scan the shop’s code**, check the name and the price, and pay.',
           ],
         },
-        'The shop can change the price before it shows its code. You pay what you read in the review, never what stood in yours.',
+        'The shop can change the price. You pay what you read in the review.',
       ],
     },
     {
