@@ -35,11 +35,13 @@ const look = extract((state) => {
       stop: exits[0].trim(),
     };
   });
-  const orders = table('openOrders', (tr) => ({
-    ref: tr.dataset.orderRef ?? null,
-    price: number(text(tr.cells[3])),
-    size: number(text(tr.cells[4])),
-  }));
+  // An order that waits here for a price (desk/waits) is none of the exchange's. Any other row without a name stays in, and counts as wrong.
+  const orders =
+    table('openOrders', (tr) =>
+      tr.matches('.waitRow')
+        ? null
+        : { ref: tr.dataset.orderRef ?? null, price: number(text(tr.cells[3])), size: number(text(tr.cells[4])) },
+    )?.filter((o) => o !== null) ?? null;
   const pair = (name) =>
     shown('section.wallet .pair')
       .find((e) => text(e).startsWith(name))
