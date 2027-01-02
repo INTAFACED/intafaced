@@ -1,11 +1,8 @@
 const out = {};
-t = await home('phone');
-await t.snap('p-home');
-console.log(await t.long('BTC', 1000, { stop: 40000 }));
-await t.snap('p-after-long');
-out.url = new URL(page.url()).pathname;
-out.buttons = await page.evaluate(()=>0);
 const pg = t.page ?? page;
-out.pbuttons = (await pg.getByRole('button').evaluateAll(a => a.filter(b=>b.checkVisibility()).map(b => (b.getAttribute('aria-label')||b.textContent||'').trim().slice(0,30)))).slice(0,60);
-out.vw = pg.viewportSize();
+await t.snap('p-coin');
+await pg.getByRole('button',{name:'Close half'}).click(); await pg.waitForTimeout(1200);
+await t.snap('p-half');
+out.btns = (await pg.getByRole('button').evaluateAll(a => a.filter(b=>b.checkVisibility() && !b.closest('[data-shut]')).map(b => (b.getAttribute('aria-label')||b.textContent||'').trim().slice(0,30)))).slice(0,20);
+out.shut = await pg.locator('[data-shut]').count();
 return JSON.stringify(out);
