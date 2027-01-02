@@ -1,15 +1,12 @@
 const p = await open('phone'); const pg = p.page;
 await pg.reload(); await pg.waitForTimeout(4000);
-await p.go('/my/pay'); await pg.waitForTimeout(8000);
-const line = pg.getByRole('textbox', { name: 'Pay to' });
-await line.fill('@trader_7413f79bd90b');
-await line.press('Enter'); await pg.waitForTimeout(3000);
-const amount = pg.getByRole('textbox', { name: /Amount|They get/ }).last();
-await amount.fill('25');
-await pg.waitForTimeout(8000);
+await p.go('/money'); await pg.waitForTimeout(6000);
+const s = pg.getByRole('combobox', { name: /Search or say/ }).last();
+await s.click(); await s.fill('send 25 to 0x5555555555555555555555555555555555555555');
+await pg.waitForTimeout(4000);
+await p.snap('search-send');
+const first = (await kit.pressable(pg)).slice(0,700);
+await s.press('Enter'); await pg.waitForTimeout(12000);
 const b = await pg.locator('body').innerText();
-await p.snap('name-save');
-const go = pg.getByRole('button', { name: 'Review', exact: true }).last();
-let review = null;
-if (await go.count() && (await go.getAttribute('aria-disabled')) !== 'true') { await go.click(); await pg.waitForTimeout(5000); review = (await pg.locator('body').innerText()).slice(-700).replace(/\n+/g,' | '); await p.snap('name-save-review'); }
-return { form: b.slice(-500).replace(/\n+/g,' | '), review, press: (await kit.pressable(pg)).slice(-300) };
+await p.snap('search-send-after');
+return { first, after: b.slice(-900).replace(/\n+/g,' | '), press: (await kit.pressable(pg)).slice(-500) };
