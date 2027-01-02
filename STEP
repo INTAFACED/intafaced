@@ -1,0 +1,52 @@
+const fs = await import('node:fs');
+const D = 'apps/customer/dist';
+const gone = { take() { fs.renameSync(D + '/assets', D + '/assets-gone'); fs.mkdirSync(D + '/assets'); },
+  back() { if (!fs.existsSync(D + '/assets-gone')) return; fs.rmSync(D + '/assets', { recursive: true }); fs.renameSync(D + '/assets-gone', D + '/assets'); } };
+gone.back();
+const recorded = (f) => import(process.cwd() + '/apps/customer/tests/real-app/' + f);
+const front = await recorded('next-front.mjs');
+const lateOn = (pg) => { const late = []; pg.on('response', (r) => { if (/\/assets\/.*\.js/.test(r.url()) && r.status() === 404) late.push(r.url().split('/assets/')[1]); }); return late; };
+async function runs(name, late, does, shot, book) {
+  for (const [what, go] of does) {
+    const n = late.length, said = await go().catch((e) => 'NO ' + String(e.message).replace(/\s+/g, ' ').slice(0, 500));
+    await new Promise((r) => setTimeout(r, 1500));
+    print(`${name} ${what}: ${String(said ?? '').replace(/\s+/g, ' ').slice(0, 200)} || ${await book().catch((e) => e.message)} || missing: ${late.slice(n).join(', ') || 'nothing'}`);
+    await shot(name + '-' + what.replace(/ /g, '-')).catch(() => {});
+  }
+}
+const sent = async (act) => { const r = await front.review(act); if (!r.sends) throw new Error('no review: ' + r.words); await front.send(act); const a = await front.answer(act); await front.windowsAway(act.page); return a.result + ': ' + a.words; };
+const deskDoes = (pg) => [
+  ['half', () => sent(front.closeHalf(pg, 'BTC-PERP'))],
+  ['cancel', () => sent(front.cancel(pg, '200000'))],
+  ['move stop', async () => sent(await front.anotherStop(pg, 'BTC-PERP', '85000'))],
+  ['close', () => sent(front.closeAll(pg, 'BTC-PERP'))],
+];
+
+const A = D + '/assets/', H = D + '/held/';
+const free = () => { if (fs.existsSync(H)) for (const f of fs.readdirSync(H)) fs.renameSync(H + f, A + f); };
+free(); fs.mkdirSync(H, { recursive: true });
+
+const who = t;
+const pg = who.page, c = await pg.context().newCDPSession(pg); await c.send('Network.clearBrowserCache');
+const press = (name) => pg.getByRole('button', { name }).filter({ visible: true }).last();
+const half = async () => { await press(/^Close half/).click(); await pg.waitForTimeout(2500); };
+print('opens: ' + (await t.short('BTC', 1000, { stop: 90000 })).slice(-90));
+await pg.goto('https://app.local-test.invalid/coin/BTC'); await pg.waitForTimeout(6000);
+await half(); if (await press(/^Allow/).count()) { await press(/^Allow/).click(); await press(/^Hold to/).waitFor({ timeout: 15000 }); print('allowed'); } await pg.goto('https://app.local-test.invalid/coin/BTC'); await pg.waitForTimeout(2000);
+for (const f of fs.readdirSync(A).filter((f) => /^accounts-.*\.js$/.test(f))) fs.renameSync(A + f, H + f);
+const late = lateOn(pg);
+const screen = async () => (await pg.locator('body').innerText()).replace(/\s+/g, ' ');
+const around = (s) => { const i = s.search(/didn’t go out|up to date|newer version/); return i < 0 ? 'NOT THERE: ' + s.slice(-300) : s.slice(Math.max(0, i - 80), i + 260); };
+try {
+  await c.send('Network.clearBrowserCache'); await pg.reload(); await pg.waitForTimeout(9000);
+  await pg.evaluate(() => { const was = window.fetch; window.fetch = async (a, b) => { const r = await was(a, b); return a === '/' ? new Response((await r.text()).replace(/\/assets\/index-[\w-]+\.js/, '/assets/index-NEWER123.js')) : r; }; });
+  await half(); await press(/^Hold to/).click({ delay: 1500 }); await pg.waitForTimeout(5000);
+  print('says: ' + around(await screen())); print('asked for: ' + [...new Set(late)].join(' ')); print('book: ' + await t.book());
+  await who.snap('rooms-missing-says'); free();
+  await pg.getByRole('button', { name: /Load it and go on/ }).last().click(); await pg.waitForTimeout(9000);
+  print('back at ' + pg.url() + ': ' + around(await screen())); print('book: ' + await t.book()); await who.snap('rooms-missing-back');
+  await pg.getByRole('button', { name: /Review it again/ }).last().click(); await pg.waitForTimeout(3000);
+  print('review: ' + (await screen()).slice(-350)); print('book: ' + await t.book()); await who.snap('rooms-missing-review');
+  await pg.getByRole('button', { name: /^Hold to/ }).last().click({ delay: 1500 }); await pg.waitForTimeout(4000);
+  print('sent, book: ' + await t.book()); await who.snap('rooms-missing-sent');
+} finally { free(); }
