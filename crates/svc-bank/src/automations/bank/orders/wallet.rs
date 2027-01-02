@@ -81,6 +81,12 @@ pub(in super::super) fn take(
     let v = |k| text(&ctx.input, k);
     let id = v("id").to_ascii_lowercase();
     let (minor, debit) = (positive(v("minor"))?, positive(v("debit"))?);
+    if matches!(
+        ctx.input.get("announce"),
+        service_kit::schema::Value::Bool(true)
+    ) {
+        return super::bill::announce(bank, d, user, ctx, (&id, minor, debit));
+    }
     let same = |c: &mut postgres::Client| {
         c.query_opt(
             "SELECT p.user_id=$2 AND p.payee=$3::text::uuid AND p.minor=$4 AND p.debit=$5 AND COALESCE(s.code,'')=$6 AND o.wallet

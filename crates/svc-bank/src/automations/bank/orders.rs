@@ -3,6 +3,7 @@
 use super::{Bank, DAY, Deps, Json, Refusal, field, invalid, may_pay, pg, unavailable, with};
 mod bill;
 mod straight;
+mod wait;
 mod wallet;
 use crate::automations::dated::{self, Decision};
 use crate::{
@@ -415,7 +416,7 @@ impl Order {
                 tx.execute("UPDATE bank.received_invoices SET cancelled=true WHERE plan=$1::text::uuid AND user_id=$2",&[&self.plan,&self.user]).map_err(|e|pg(&e))?;
             }
             if self.wallet {
-                return Ok(());
+                return wait::follows(tx, &self.id, stage, d.now().0);
             }
             let n=tx.execute("UPDATE bank.dated_bills SET stage=$2,receipt=CASE WHEN $2='paid' THEN id::text END WHERE bank_routed AND id=$1::text::uuid AND user_id=$3",&[&self.id,&bill,&self.user]).map_err(|e|pg(&e))?;
             if n != 1 {
@@ -1041,9 +1042,12 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
         d.t.w.lock.pauses(user, d.now().0).ok()
     };
     let room = bill_wait::Room::default();
+    let waits = wait::list(d, user)?;
     Ok(Json::Array(
-        rows.iter()
-            .map(|r| {
+        waits
+            .into_iter()
+            .map(Ok)
+            .chain(rows.iter().map(|r| {
                 let mut view = Order::row(r).view_at(d, history.as_ref(), &room)?;
                 // Not a part of `Order`: two readings of one payment are the same, whenever the partner was last heard.
                 if let (Some(heard), Json::Object(fields)) =
@@ -1052,7 +1056,7 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
                     fields.push(("heardMs".to_owned(), Json::str(heard.to_string())));
                 }
                 Ok(view)
-            })
+            }))
             .collect::<Result<_, _>>()?,
     ))
 }
@@ -1189,6 +1193,15 @@ pub(super) fn cancel(
     id: &str,
 ) -> Result<Json, Refusal> {
     let plan = id.to_ascii_lowercase();
+    // One that is being paid is called off first. Signed already, it can't be.
+    if let wait::Stop::First(payment) = wait::stop(d, user, &plan)? {
+        wallet::call_off(bank, d, user, &payment)?;
+    }
+    match wait::stop(d, user, &plan)? {
+        wait::Stop::Done => return list(d, user),
+        wait::Stop::First(_) => return Err(unavailable()),
+        wait::Stop::NotOne => {}
+    }
     if wallet::call_off(bank, d, user, &plan)? {
         return list(d, user);
     }

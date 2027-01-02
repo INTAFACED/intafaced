@@ -26,6 +26,9 @@ use svc_bank::errors::Refusal;
 use svc_bank::partner::{AccountRef, refuse};
 use svc_bank::transfers::ports::{LockState, MemoryIdentity, Pauses, SecurityLock};
 
+#[path = "shop_wallet_db/waits.rs"]
+mod waits;
+
 struct Waits {
     offer: Json,
     state: &'static str,
