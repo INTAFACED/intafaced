@@ -116,6 +116,18 @@ it('offers the page for its bare words, under everything else', async () => {
   expect(manual.read()?.id).toBe('stop-loss');
 });
 
+// Catches: the words of the first order's form, and of its question about 1.000, that lead to no page.
+it.each([false, true])('finds the first trade by the words its form shows (phone: %s)', async (phone) => {
+  const { c } = box(phone);
+  await bringManual();
+  for (const words of ['first order', 'How much to buy', 'How much to short', 'Which amount do you mean?']) {
+    c.open();
+    c.type(words);
+    const page = c.read().rows.find((one) => one.id.startsWith('place:manual-'));
+    expect(page?.id, words).toBe('place:manual-first-trade');
+  }
+});
+
 // Catches: "How do I close a trade" answered with "You have no open trade" and nothing else, for somebody who has none yet.
 it('offers the page to whoever asks how to do a thing, under the thing itself', async () => {
   await bringManual();
