@@ -505,6 +505,7 @@ export default {
   'It sells': 'Se vende',
   'Order value': 'Valor de la orden',
   'Worst price': 'Peor precio',
+  'Max slippage {far}. Change it': 'Deslizamiento máximo {far}. Cambiarlo',
   'Est. net PnL': 'PnL neto est.',
   'Est. PnL after close fee': 'PnL est. después de la comisión de cierre',
   'It brings': 'Aporta',

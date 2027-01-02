@@ -523,8 +523,8 @@ export default {
   'It is off until you switch it on. You choose the largest order, and whether market orders go too. On the phone it is a hold, for limit orders, switched on in Pro.':
     'Está desactivado hasta que lo actives. Eliges la orden más grande, y si las órdenes a mercado también van así. En el teléfono es mantener pulsado, para órdenes limit, y se activa en Pro.',
   'Max slippage is yours to set.': 'El deslizamiento máximo lo pones tú.',
-  'In Desk settings, or on the worst price in the ticket. A tighter limit can leave part of an order unfilled.':
-    'En los ajustes de la Mesa, o sobre el peor precio en el ticket. Un límite más estrecho puede dejar parte de una orden sin ejecutar.',
+  'In Desk settings, or on the worst price in the ticket or phone’s Pro. A tighter limit can leave part unfilled.':
+    'En los ajustes de la Mesa, o sobre el peor precio en el ticket o en Pro del teléfono. Un límite más estrecho puede dejar una parte sin ejecutar.',
   'A narrow window has its own arrangement.': 'Una ventana estrecha tiene su propia disposición.',
   'Your wide one is still there when you make it wide again.': 'La ancha sigue ahí cuando la vuelves a ensanchar.',
   'Closed a panel by mistake?': '¿Cerraste un panel por error?',

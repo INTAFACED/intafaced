@@ -1,16 +1,12 @@
 /** The largest slippage somebody allows, for orders and for closes at the market. Opened from the worst price on the ticket and from the desk's settings. */
-import { useState } from 'react';
 import { mul, plain } from '../../base/dec';
-import { percent } from '../../base/offer';
-import { slipTyped, type OwnSlips } from '../../base/slippage';
-import type { Dec, Slippage } from '../../plug';
+import type { OwnSlips } from '../../base/slippage';
+import { SLIP_FIELDS, slipNote, slipNow, useSlipForm } from '../../base/use-slip-form';
+import type { Slippage } from '../../plug';
 import { Card } from './card';
 import { useFeed, usePlug, useShell, val, NO_LIVE } from './core';
 import { Field } from './look/Field';
 import './settings.css';
-
-const inPercent = (share: Dec | null): string => (share === null ? '' : mul(share, '100', 'floor'));
-const said = (own: Dec | null, most: Dec | null): string => ((own ?? most) ? percent((own ?? most)!) : 'Unknown');
 
 /** In the desk's settings: how it stands. */
 export function SlippageSetting() {
@@ -26,7 +22,7 @@ export function SlippageSetting() {
         </button>
       </div>
       <small>
-        Market orders {said(now.open, now.most.open)} · Market closes {said(now.close, now.most.close)}
+        Market orders {slipNow(now.open, now.most.open)} · Market closes {slipNow(now.close, now.most.close)}
       </small>
     </div>
   );
@@ -39,39 +35,13 @@ export function SlippageCard() {
 }
 function Limits({ now, set }: { now: Slippage; set(next: OwnSlips): void }) {
   const { popup, tell } = useShell(),
-    [typed, type] = useState({ open: inPercent(now.open ?? now.most.open), close: inPercent(now.close ?? now.most.close) });
-  const read = (key: keyof OwnSlips) => (now.most[key] === null ? { slip: now[key] } : slipTyped(typed[key], now.most[key]!)),
-    each = { open: read('open'), close: read('close') },
-    wrong = 'no' in each.open || 'no' in each.close;
+    form = useSlipForm(now);
   const save = () => {
-    if ('no' in each.open || 'no' in each.close) return;
-    set({ open: each.open.slip, close: each.close.slip });
+    const { next } = form;
+    if (!next) return;
+    set(next);
     popup(null);
-    tell(
-      `Max slippage: market orders ${said(each.open.slip, now.most.open)}, market closes ${said(each.close.slip, now.most.close)}.`,
-      true,
-    );
-  };
-  const field = (key: keyof OwnSlips, label: string) => {
-    const most = now.most[key],
-      one = each[key];
-    return (
-      <div>
-        <Field
-          label={label}
-          value={typed[key]}
-          unit="%"
-          step="0.01"
-          readOnly={most === null}
-          startHere={key === 'open'}
-          {...(most === null ? {} : { range: ['0.01', mul(most, '100', 'floor')] as const })}
-          change={(next) => type({ ...typed, [key]: next })}
-        />
-        <small className={'no' in one ? 'warn' : 'muted'} role={'no' in one ? 'alert' : undefined}>
-          {'no' in one ? one.no : most === null ? 'Limit unknown right now' : `Limit ${percent(most)}`}
-        </small>
-      </div>
-    );
+    tell(`Max slippage: market orders ${slipNow(next.open, now.most.open)}, market closes ${slipNow(next.close, now.most.close)}.`, true);
   };
   return (
     <form
@@ -81,17 +51,33 @@ function Limits({ now, set }: { now: Slippage; set(next: OwnSlips): void }) {
         save();
       }}
     >
-      {field('open', 'Market orders')}
-      {field('close', 'Market closes')}
-      <p>
-        A tighter limit can leave part of an order or a close unfilled. Stop losses keep their own
-        {now.most.close && ', ' + percent(now.most.close)}.
-      </p>
+      {SLIP_FIELDS.map(([key, label]) => {
+        const most = now.most[key],
+          { says, wrong } = form.each[key];
+        return (
+          <div key={key}>
+            <Field
+              label={label}
+              value={form.typed[key]}
+              unit="%"
+              step="0.01"
+              readOnly={most === null}
+              startHere={key === 'open'}
+              {...(most === null ? {} : { range: ['0.01', mul(most, '100', 'floor')] as const })}
+              change={(next) => form.type(key, next)}
+            />
+            <small className={wrong ? 'warn' : 'muted'} role={wrong ? 'alert' : undefined}>
+              {says}
+            </small>
+          </div>
+        );
+      })}
+      <p>{slipNote(now)}</p>
       <div className="confirmFoot">
         <button type="button" onClick={() => popup(null)}>
           Cancel
         </button>
-        <button className="primary" disabled={wrong}>
+        <button className="primary" disabled={!form.next}>
           Save
         </button>
       </div>

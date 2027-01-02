@@ -291,7 +291,7 @@
     background: currentColor;
   }
   & .ask {
-    color: var(--down);
+    color: var(--warn);
   }
   & .bid {
     color: var(--up);
@@ -382,6 +382,68 @@
   }
   & p {
     margin: 0 0 8px;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--w2);
+    text-wrap: pretty;
+  }
+  & .press {
+    --bh: 44px;
+    --bf: 13px;
+  }
+  & > div {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+}
+/* The largest slippage: a press on how far the worst price lies opens the two limits under its row */
+.ph .fct .p-slip {
+  position: relative;
+  margin-inline-start: 8px;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--w3);
+  text-underline-offset: 3px;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -14px -12px;
+  }
+}
+.ph .p-slips {
+  padding-block: 4px 10px;
+  & label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 52px;
+    font-size: 13px;
+    color: var(--w2);
+    & > span {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+  & small {
+    display: block;
+    font-size: 11px;
+    color: var(--w3);
+    &.warn {
+      color: var(--warn);
+    }
+  }
+  & input {
+    width: 84px;
+    height: 44px;
+    font-size: 16px;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  & p {
+    margin: 4px 0 10px;
     font-size: 13px;
     line-height: 18px;
     color: var(--w2);

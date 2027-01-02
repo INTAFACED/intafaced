@@ -4,7 +4,6 @@
  */
 import { useLayoutEffect, useEffectEvent, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { unsureIn, type Counts } from '../../base/command/field-number.ts';
-import { slipSaid } from '../../base/slippage.ts';
 import { noBetter } from '../../base/cents.ts';
 import { div, sub, toPixel } from '../../base/dec.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
@@ -40,6 +39,7 @@ import { placeOf } from './place.ts';
 import { ProBook } from './pro-book.tsx';
 import { HoldSwitch, useHolds } from './pro-hold.tsx';
 import { Pick } from './pro-pick.tsx';
+import { WorstPrice } from './pro-slip.tsx';
 import { ProSwitch } from './pro-switch.tsx';
 import { usePro, type ProProps } from './pro-way.ts';
 import { Slider } from './slider.tsx';
@@ -700,9 +700,7 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
                 ) : null}
               </>
             )}
-            {way === 'market' && v.worst ? (
-              <Fact name="Worst price">{[priced(m, v.worst), slipSaid(v)].filter(Boolean).join(' · ')}</Fact>
-            ) : null}
+            {way === 'market' && v.worst ? <WorstPrice v={v} m={m} /> : null}
             {v.fee ? <Fact name="Est. fee">{costs(v.fee)}</Fact> : null}
             {!selected && sums.margin != null ? <Fact name="Margin">{cash(sums.margin)}</Fact> : null}
             {!selected && !(against && !v.liquidation.after && !v.noLiquidationAfter) ? (

@@ -99,7 +99,7 @@ export default {
             ],
             [
               'Max slippage is yours to set.',
-              'In Desk settings, or on the worst price in the ticket. A tighter limit can leave part of an order unfilled.',
+              'In Desk settings, or on the worst price in the ticket or phone’s Pro. A tighter limit can leave part unfilled.',
             ],
             ['A narrow window has its own arrangement.', 'Your wide one is still there when you make it wide again.'],
             ['Closed a panel by mistake?', `${key('Alt+Z')} brings it back.`],

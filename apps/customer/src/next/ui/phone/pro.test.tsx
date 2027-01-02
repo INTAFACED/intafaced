@@ -38,6 +38,8 @@ let shelves: Record<string, never>;
 let orders: Readonly<Record<string, Unsent>>, root: Root, box: HTMLElement, opened: Any[];
 /** The phone around it: what was sent stands at its foot, whichever page is open. */
 let after: (page: ReactNode) => JSX.Element;
+/** What the engine has beside the plug below: their own largest slippage. */
+let more: Partial<Plug>;
 let became: ReturnType<typeof keptLive>;
 const send = vi.fn(),
   review = vi.fn();
@@ -46,6 +48,7 @@ beforeEach(() => {
   localStorage.setItem('intafaced:switch:one-line', '0');
   orders = {};
   shelves = {};
+  more = {};
   became = keptLive();
   send.mockReset();
   review.mockReset();
@@ -135,6 +138,7 @@ async function open(page: Trade = LONG, positions: Partial<Position>[] = [], wai
       asset: () => live(partial<Asset>({ id: 'BTC', symbol: 'BTC', name: 'Bitcoin', markets: ['BTC-PERP'], future: 'BTC-PERP' })),
       assets: none,
     }),
+    ...more,
     unsent: {
       all: live({ of: 'TEST', orders }),
       keep: (place, one) => {
@@ -200,6 +204,36 @@ it('takes the price of a row in the book, and only the review can send it', asyn
     stop: expect.stringMatching(/^5\d{4}$/),
   });
   expect(send).not.toHaveBeenCalled();
+});
+// Catches: a phone that names the worst price and takes no other limit, that keeps one above the largest there is, or that changes the closes along with the orders.
+it('opens the largest slippage on the worst price, and keeps only a limit that can be', async () => {
+  const set = vi.fn();
+  more = {
+    slippage: { ...live({ open: null, close: '0.01', most: { open: '0.03', close: '0.05' } } as never), set } as never,
+    preview: () =>
+      partial<Preview>({
+        problems: [],
+        size: '0.05',
+        value: '3000.05',
+        worst: '61801',
+        slip: { at: '0.03', own: false },
+        liquidation: { before: null, after: null },
+        before: {},
+        after: {},
+      } as never),
+  };
+  await open();
+  await write('Size', '3000');
+  await act(async () => box.querySelector<HTMLElement>('.p-slip')!.click());
+  expect([field('Market orders').value, field('Market closes').value]).toEqual(['3', '1']);
+  await write('Market orders', '4');
+  expect(box.querySelector('.p-slips [role=alert]')!.textContent).toBe('From 0.01% to 3%, in steps of 0.01%.');
+  await press('Save');
+  expect(set).not.toHaveBeenCalled();
+  await write('Market orders', '0.5');
+  await press('Save');
+  expect(set.mock.calls).toEqual([[{ open: '0.005', close: '0.01' }]]);
+  expect([box.querySelector('.p-slips'), send.mock.calls.length, review.mock.calls.length]).toEqual([null, 0, 0]);
 });
 // Catches: the whole page gone at the moment somebody empties the price beside the book to type another.
 it('keeps the book while the limit price is empty, and marks the row again once one stands there', async () => {

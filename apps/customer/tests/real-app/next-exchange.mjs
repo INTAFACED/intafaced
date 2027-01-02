@@ -12,6 +12,8 @@ const symbolOf = (coin) => `${coin}-PERP`;
 const sideOf = (s) => (s === 'B' ? 'buy' : 'sell');
 /** "follows 5%": how far behind the best price the exchange keeps it. Its price moves, so no walk compares that. */
 const followed = (condition) => /retracement ([\d.]+%?)/.exec(condition ?? '')?.[1] ?? null;
+/** External: what the exchange calls an order that may only wait ("add liquidity only"). */
+const LASTS = { Alo: 'post only', ALO: 'post only' };
 const sum = (all, of) => all.reduce((n, one) => n + toUnits(of(one)), 0n);
 
 const hyperliquid = {
@@ -77,6 +79,23 @@ const hyperliquid = {
       fee: f.fee,
       opens: f.dir.startsWith('Open'),
     }));
+  },
+  /** The best bid and ask of now. */
+  async top(symbol) {
+    const { levels } = await info({ type: 'l2Book', coin: symbol.replace('-PERP', '') });
+    return { bid: levels[0][0].px, ask: levels[1][0].px };
+  },
+  /** Every order it took since then, with the furthest price it could fill at and how long it lasts. Resting, filled and gone. */
+  async placed(user, since) {
+    return (await info({ type: 'historicalOrders', user }))
+      .filter(({ order, status }) => order.timestamp >= since && !order.isTrigger && status !== 'rejected')
+      .filter(({ order }, i, all) => all.findIndex((one) => one.order.oid === order.oid) === i)
+      .map(({ order }) => ({
+        price: order.limitPx,
+        size: order.origSz,
+        reduceOnly: order.reduceOnly,
+        lasts: LASTS[order.tif] ?? order.tif,
+      }));
   },
   /** What it holds of a coin and of dollars, on the side where coins are kept. */
   async coins(user, coin) {
@@ -152,6 +171,14 @@ const simulator = {
       fee: fromUnits(toUnits(f.venueFee) + toUnits(f.builderFee)),
       opens: f.realisedPnl === null || toUnits(f.realisedPnl) === 0n,
     }));
+  },
+  top: async (symbol) => (await venueRecord(`0x${'0'.repeat(40)}`, '/best-prices', { symbol })).value,
+  async placed(owner, since) {
+    return (await venueRecord(owner, '/order-history')).value
+      .filter(({ placedAt }) => Date.parse(placedAt) >= since)
+      .map(({ order }) => order)
+      .filter((o) => !o.trigger && o.status !== 'rejected')
+      .map((o) => ({ price: o.price, size: o.amount, reduceOnly: o.reduceOnly, lasts: LASTS[o.timeInForce] ?? o.timeInForce }));
   },
   async coins(owner, coin) {
     const all = (await venueRecord(owner, '/balances')).value;
