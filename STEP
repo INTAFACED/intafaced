@@ -1,4 +1,11 @@
 const q = mm.t.page;
-await q.getByText('Create an account', { exact: true }).click(); await q.waitForTimeout(3000);
-await mm.t.snap('m7-create');
-return [(await q.locator('input:visible').evaluateAll(e=>e.map(x=>x.type+':'+(x.getAttribute('aria-label')||x.labels?.[0]?.innerText||x.placeholder||x.name)))), await q.getByRole('dialog').allInnerTexts()];
+globalThis.mmMail = 'walk-mm-' + Date.now() + '@local-test.invalid';
+await q.getByRole('dialog').locator('input:visible').first().fill(globalThis.mmMail);
+await q.getByRole('button', { name: 'Send code', exact: true }).click(); await q.waitForTimeout(4000);
+const code = await mm.t.mailedCode(globalThis.mmMail);
+await q.getByRole('dialog').locator('input:visible').first().fill(String(code)); await q.waitForTimeout(1500);
+const v = q.getByRole('dialog').getByRole('button', { name: /^(Verify|Continue|Confirm)/ });
+if (await v.count()) await v.first().click();
+await q.waitForTimeout(6000);
+await mm.t.snap('m8-about');
+return [String(code).length, (await q.locator('input:visible').evaluateAll(e=>e.map(x=>x.type+':'+(x.getAttribute('aria-label')||x.labels?.[0]?.innerText||x.placeholder||x.name)))), await q.getByRole('dialog').allInnerTexts()];
