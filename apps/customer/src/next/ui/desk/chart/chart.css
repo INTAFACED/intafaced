@@ -92,8 +92,9 @@
   /* The one that has the keyboard: a selected chart for an interval or a market, else the order for its keys. */
   & .chart:focus-within::after,& .workArea[data-order-keys] .ticket::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:var(--active-box);pointer-events:none;z-index:6}
   & .plot>canvas:focus-visible{outline:none}
-  & .typed{position:absolute;z-index:7;top:38px;left:50%;translate:-50%;width:212px;max-width:calc(100% - 16px);padding:3px;display:grid;background:var(--glass);border:1px solid var(--edge);border-radius:var(--corner);box-shadow:var(--shadow)}
-  & .typed input{height:26px;padding:0 8px;background:none;border:0;outline:none;color:var(--fg);font-weight:520;min-width:0}
+  & .typed{position:absolute;z-index:7;top:60px;left:50%;translate:-50%;width:212px;max-width:calc(100% - 16px);padding:3px;display:grid;background:var(--glass);border:1px solid var(--edge);border-radius:var(--corner);box-shadow:var(--shadow)}
+  & .typed input:focus-visible{outline:none}
+  & .typed input{height:26px;padding:0 8px;background:none;border:0;color:var(--fg);font-weight:520;min-width:0}
   & .typed .pickRow{height:var(--tr)}
   & .typed .lit{background:var(--hover);color:var(--fg)}
   & .typed .pickRow small{grid-column:2/4}

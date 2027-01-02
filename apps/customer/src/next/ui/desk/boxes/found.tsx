@@ -22,12 +22,15 @@ export function useFound(text: string, most: number): readonly Market[] | undefi
     return open?.sort((a, c) => near(a) - near(c) || size(c.id) - size(a.id)).slice(0, most);
   }, [all, watch, text, p, most]);
 }
-export function MarketRow({ id, lit, choose }: { id: MarketId; lit?: boolean; choose: () => void }) {
-  const q = val(useQuote(id)),
+export function MarketRow({ m, lit, choose }: { m: Market; lit?: boolean; choose: () => void }) {
+  const q = val(useQuote(m.id)),
     { move, closed } = dayOf(q);
   return (
     <button type="button" className={'pickRow' + (lit ? ' lit' : '')} onClick={choose}>
-      <b>{base(id)}</b>
+      <b>
+        {base(m.id)}
+        {m.kind === 'spot' && <small> Spot</small>}
+      </b>
       <span>{price(q?.mark)}</span>
       <span title={closed === null ? '24h' : undefined} className={tone(move, 'percent')}>
         {pct(move)}

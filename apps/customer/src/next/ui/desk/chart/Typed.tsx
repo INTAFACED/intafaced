@@ -76,7 +76,7 @@ export function Typed({
           <small>Interval</small>
         </button>
       )}
-      {text.trim() && found?.map((m, i) => <MarketRow key={m.id} id={m.id} lit={lit === i + own} choose={() => take(i + own)} />)}
+      {text.trim() && found?.map((m, i) => <MarketRow key={m.id} m={m} lit={lit === i + own} choose={() => take(i + own)} />)}
       {text.trim() && !iv && !found?.length && <small role="status">{found ? 'No such interval or market' : 'Loading markets…'}</small>}
     </div>
   );

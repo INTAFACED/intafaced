@@ -44,7 +44,7 @@ function MarketPick({ id, close }: { id: Id; close: () => void }) {
       </div>
       <div className="pickList">
         {list.map((m) => (
-          <MarketRow key={m.id} id={m.id} choose={() => take(m.id)} />
+          <MarketRow key={m.id} m={m} choose={() => take(m.id)} />
         ))}
         {!list.length && <small>No matching market.</small>}
       </div>
