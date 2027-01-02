@@ -12,6 +12,7 @@ import type { Move, Way } from '../../../plug/money.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { localAmount } from './abroad.tsx';
+import { keepsLeft } from './left-open.testkit.ts';
 import { ShopPay, scan } from './shop-pay.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -30,7 +31,12 @@ const paid: AbroadPaid = {
 };
 async function draw(
   abroad: Partial<AbroadPart>,
-  { id, now = {}, more = {} }: { id?: string; now?: Partial<PayNow>; more?: Partial<Plug> } = {},
+  {
+    id,
+    now = {},
+    more = {},
+    left = keepsLeft(),
+  }: { id?: string; now?: Partial<PayNow>; more?: Partial<Plug>; left?: ReturnType<typeof keepsLeft> } = {},
 ) {
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
@@ -51,6 +57,7 @@ async function draw(
       <HouseIs.Provider value={partial<ComponentProps<typeof HouseIs.Provider>['value']>({ plug })}>
         <ShopPay
           engine={partial<PayPart>({
+            leftOpen: left,
             bank: partial<PayPart['bank']>({ shopCodes: async () => [], shopsOpen: async () => true, shopOffers: async () => [] }),
             abroad: partial<AbroadPart>({ codes: async () => [], ...abroad }),
             scan: () => partial<ShopCode>({ scheme: 'PromptPay', currency: 'THB', name: 'Som Tam', recipient: '0812' }),
@@ -395,4 +402,36 @@ it('leads back to the receipt of what was paid lately', async () => {
   );
   expect(page.to).toHaveBeenLastCalledWith('shop/three');
   await page.end();
+});
+
+// Catches #23796 for a payment out of the wallet, and "nothing was paid" while it may still be on its way.
+it('comes back to a payment that the page left on its way, and never calls it unpaid too early', async () => {
+  scan('the code');
+  const left = keepsLeft(),
+    pay = vi.fn<AbroadPart['pay']>(() => new Promise(() => undefined)),
+    first = await draw({ shop: async () => shop, price: async () => price, pay }, { left });
+  await act(async () => first.holds()!.click());
+  await first.end();
+  scan(null);
+  const look = vi.fn<AbroadPart['look']>(async () => null),
+    lately = async () => ({ paid: [], lost: false }),
+    back = () => draw({ look, pay, lately }, { left }),
+    early = await back();
+  expect(look).toHaveBeenCalledWith(pay.mock.calls[0]![0]);
+  expect(early.text()).toContain('Checking this payment. Don’t pay again.');
+  expect(early.text()).not.toContain('Nothing was paid');
+  await early.end();
+  look.mockResolvedValue(paid);
+  const held = await back();
+  for (const words of ['Krua Nueng', 'THB 462.00', 'Paying']) expect(held.text()).toContain(words);
+  await held.end();
+  look.mockResolvedValue({ ...paid, state: 'paid', final: true });
+  const over = await back();
+  for (const words of ['Krua Nueng', 'THB 462.00', 'Paid', '$14.95 left your wallet']) expect(over.text()).toContain(words);
+  await over.end();
+  const next = await back();
+  expect(next.text()).not.toContain('Krua Nueng');
+  expect(next.text()).toContain('Pay a shop');
+  await next.end();
+  expect(pay).toHaveBeenCalledTimes(1);
 });

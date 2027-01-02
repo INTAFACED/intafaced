@@ -5547,6 +5547,8 @@ live/rooms/pay/bank.ts
   .ours → ours
   .shopsOpen → open
   =payer → from
+live/rooms/pay/left-open.ts
+  =one → value
 live/rooms/payday/index.ts
   .result → result
   =from → from
@@ -15267,12 +15269,12 @@ ui/rooms/pay/shop-pay.tsx
   # of it, at most 2% → ours
   # stays in Spending after → left
   # stays in your wallet aft → left
-  , # of it for us. → ours
   .back → cents
   .ours → ours
   .savings → savings
   .warned → usual
   =code → target.value | target
+  =fee → theirs
   =going → backOnWay.cents
   =hasIt → elsewhere
   =isPaid → elsewhere
@@ -15296,6 +15298,8 @@ ui/rooms/pay/shop-pay.tsx
   onChange=Amount in rupiah → target.value | target
   onChange=Tip in rupiah → target.value | target
   onClick=<button → leaves ×2
+  ours=<AtRate → ours
+  theirs=<AtRate → theirs
   · bills up to → upTo
   …Hide code Show code to scan → about
   …on → cents
@@ -17378,7 +17382,7 @@ ui/rooms/pay/phone.tsx → 2 | 3
 ui/rooms/pay/prepared.ts → 5 | 3
 ui/rooms/pay/received-invoice.ts → 1 | 3
 ui/rooms/pay/shop-joins.tsx → 3 | 1
-ui/rooms/pay/shop-pay.tsx → 0 | 20
+ui/rooms/pay/shop-pay.tsx → 0 | 21
 ui/rooms/pay/shops-paid.ts → 1 | 0
 ui/rooms/pay/state.ts → 8 | 13
 ui/rooms/payday/bill-account.tsx → 2 | 3

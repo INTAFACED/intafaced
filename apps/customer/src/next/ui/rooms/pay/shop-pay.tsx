@@ -25,7 +25,7 @@ import { topUpPage, useTopUp, type More } from './bring.tsx';
 import { Camera } from './camera.tsx';
 import { BACK_TO_WALLET, FromBoth, fromSays, PayFrom, RaiseLimit, useOwnWallet, type From } from './pay-from.tsx';
 import { useSpending } from './invoice.tsx';
-import { Abroad, AbroadLately, AbroadReceipt, AbroadTries, isAbroad, isPaidHere, receiptOf } from './abroad.tsx';
+import { Abroad, AbroadLately, AbroadReceipt, AbroadTries, isAbroad, isPaidHere, receiptOf, WAITS_MS } from './abroad.tsx';
 import { ASKED, useAsking, WalletAsking, WalletCut } from '../../pay/wallet-asks.tsx';
 import { Top } from './shop-top.tsx';
 import './shop-pay.css';
@@ -57,20 +57,31 @@ interface Props {
   /** Money that has to come over first, over this bill. Null: it came, so back to the bill. */ readonly bring: (page: Page | null) => void;
 }
 export function ShopPay({ engine, id, to, hold, bring }: Props): JSX.Element {
-  const away = receiptOf(id),
+  const { leftOpen } = engine,
     [code, read] = useState(scanned),
+    // Whoever comes back while a payment of theirs has no end yet, or has one they haven't read, gets that one before the scanner.
+    [left, come] = useState(leftOpen.read),
+    shown = id ?? (code ? undefined : left?.where),
+    since = id ? undefined : left?.at,
+    away = receiptOf(shown),
+    told = useCallback(() => (shown ? leftOpen.told(shown) : undefined), [leftOpen, shown]),
     take = (next: string | null): void => {
       scanned = next;
       read(next);
+      come(next === null ? leftOpen.read() : null);
       if (id) to('shop');
+    },
+    done = (): void => {
+      told();
+      take(null);
     };
   return (
     <div className="py-bill py-till">
       <TestMoney />
       {away ? (
-        <AbroadReceipt abroad={engine.abroad} id={away} done={() => take(null)} />
-      ) : id ? (
-        <Paid bank={engine.bank} id={id} done={() => take(null)} />
+        <AbroadReceipt key={away} abroad={engine.abroad} id={away} since={since} told={told} done={done} />
+      ) : shown ? (
+        <Paid key={shown} bank={engine.bank} id={shown} since={since} told={told} done={done} />
       ) : code && isAbroad(engine.scan(code)) ? (
         <Abroad key={code} engine={engine} code={code} to={to} hold={hold} bring={bring} back={() => take(null)} />
       ) : code ? (
@@ -269,7 +280,7 @@ interface BillProps {
   readonly back: () => void;
 }
 function Bill({ engine, code, to, hold, bring, back }: BillProps): JSX.Element {
-  const { bank } = engine,
+  const { bank, leftOpen } = engine,
     asked = useAsked(
       useCallback(() => bank.shop(code), [bank, code]),
       null,
@@ -303,9 +314,18 @@ function Bill({ engine, code, to, hold, bring, back }: BillProps): JSX.Element {
         </p>
       </>
     );
-  return <Ask bank={bank} shop={shop} code={code} to={to} hold={hold} bring={bring} back={back} />;
+  return <Ask bank={bank} leftOpen={leftOpen} shop={shop} code={code} to={to} hold={hold} bring={bring} back={back} />;
 }
-function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engine'> & { bank: Bank; shop: TillShop }): JSX.Element {
+function Ask({
+  bank,
+  leftOpen,
+  shop,
+  code,
+  to,
+  hold,
+  bring,
+  back,
+}: Omit<BillProps, 'engine'> & Pick<PayPart, 'bank' | 'leftOpen'> & { shop: TillShop }): JSX.Element {
   const [typed, type] = useState(''),
     // One number for this scan. A second press, or one after a lost answer, asks for the same payment again.
     [id, renew] = useState(() => crypto.randomUUID()),
@@ -395,6 +415,8 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
         ...(shop.usual ? { warned: shop.usual } : {}),
         ...(first ? { back: first.cents } : {}),
       };
+      // Written down first: the page can go at any moment from here on.
+      leftOpen.pressed(id);
       try {
         if (isOwn && (partner || straight))
           await bank.fromWallet(plan, { shop: shop.name, ours: preview.ours ?? '0', partner, savings: both?.savings, straight });
@@ -402,6 +424,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
       } catch (error) {
         // Only a clear no leaves this bill open here. After any other answer it may have been paid, so the payment itself is looked up.
         if (error instanceof Error && error.name === 'BankRefusal') {
+          leftOpen.told(id);
           // Their wallet never signs that one any more. The next hold is another payment, from wherever they choose then.
           // Where nobody answered, the bank may have written it down all the same: from the wallet it is the same one again.
           if (isOwn && !('unheard' in error)) renew(crypto.randomUUID());
@@ -626,7 +649,6 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
   );
 }
 
-const WAITS_MS = 60_000;
 const OVER = ['cancelled', 'stopped', 'returned', 'kept'];
 // Once paid, the shop can still give some or all of it back while the receipt is open.
 function checkAgain(order: BankOrder | null): number | null {
@@ -773,8 +795,16 @@ function backSays({ cents, state, atMs }: NonNullable<BankOrder['newGuest']>, in
     ? `Your first bill here: ${cash(fromMinor(cents))} came back to ${into}${day}.`
     : `Your first bill here: ${cash(fromMinor(cents))} comes back to ${into}${day}.`;
 }
-function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX.Element {
-  const [since] = useState(Date.now),
+interface PaidProps {
+  readonly bank: Bank;
+  readonly id: string;
+  /** When it was pressed. Left out: just now. */ readonly since?: number | undefined;
+  /** Its end stands there to be read. */ readonly told?: () => void;
+  readonly done: () => void;
+}
+function Paid({ bank, id, since: pressed, told, done }: PaidProps): JSX.Element {
+  const [opened] = useState(Date.now),
+    since = pressed ?? opened,
     [every, set] = useState<number | null>(2_000),
     asked = useAsked(
       useCallback(async () => {
@@ -785,6 +815,8 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
       every,
     ),
     order = asked.is?.order,
+    never = !!asked.is && !order && asked.is.at - since > WAITS_MS,
+    isEnd = never || (!!order && (hasIt(order) || OVER.includes(order.stage))),
     isPaid = !!order && hasIt(order) && !order.elsewhere && !order.reversed,
     isOwn = isPaid && !!order.fromWallet,
     savings = useAsked(
@@ -792,12 +824,15 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
       null,
     ).is,
     { busy, bad, run } = useOne();
+  useEffect(() => {
+    if (isEnd) told?.();
+  }, [isEnd, told]);
   if (!order)
     return (
       <>
         <Top title="Pay a shop" press={done} words="Done" />
         <p role="status">
-          {asked.is && asked.is.at - since > WAITS_MS
+          {never
             ? 'This payment never reached us, so nothing was paid. Scan the code again if the shop still waits.'
             : 'Checking this payment. Don’t pay again.'}
         </p>

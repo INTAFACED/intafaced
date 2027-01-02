@@ -52,6 +52,8 @@ const GOES = [
   // At which wallet each friend was paid last. Without it the wallet's own list of transfers says so.
   'pay-paid-at',
   'pay-waits',
+  // Which payment to a shop they pressed and haven't read the end of. Their account has the payment.
+  'shop-pressed',
   'main-key',
   'main-key-shown',
   // Whom the codes pay that they show as a cashier: the address in the link that the shop's owner gave them, which still has it.
