@@ -2055,10 +2055,9 @@ export default {
     'Ya no recibes avisos sobre ella. Si le ayudas, su enlace la añade de nuevo.',
   'There is an open claim on this account. You can’t claim it until that is settled.':
     'Hay una reclamación abierta sobre esta cuenta. No puedes reclamarla hasta que se resuelva.',
-  'You can claim the account from {at}, if their main key isn’t used before then.':
-    'Puedes reclamar la cuenta desde {at}, si su clave principal no se usa antes.',
-  'Their main key hasn’t been used for {long}. Try to reach them first. We tell them about your claim, but with their app closed only if their notifications are on.':
-    'Su clave principal no se usa desde hace {long}. Intenta primero contactarle. Le avisamos de tu reclamación, pero con su app cerrada solo si tiene las notificaciones activadas.',
+  'You can claim the account from {at}, if they don’t use it before then.': 'Puedes reclamar la cuenta desde {at}, si no la usa antes.',
+  'They haven’t used it for {long}. Try to reach them first. We tell them about your claim, but with their app closed only if their notifications are on.':
+    'No la usa desde hace {long}. Intenta primero contactarle. Le avisamos de tu reclamación, pero con su app cerrada solo si tiene las notificaciones activadas.',
   'Claim account': 'Reclamar la cuenta',
   'Hold to claim account': 'Mantén pulsado para reclamar la cuenta',
   'Claimed. You can take it from {at}, unless they end the claim before then.':
@@ -2294,10 +2293,10 @@ export default {
     'La billetera abierta aquí será dueña de esta cuenta. Los ajustes anteriores ya no valen, así que configúralo todo de nuevo.',
   'Name different people, never yourself.': 'Nombra a personas distintas, nunca a ti.',
   'optional, can claim the account when you are gone': 'opcional, puede reclamar la cuenta cuando ya no estés',
-  '{name} can claim the account once your main key hasn’t been used for {long}, and take it {long2} later. You can end the claim with one press.':
-    '{name} puede reclamar la cuenta cuando tu clave principal no se haya usado durante {long}, y tomarla {long2} después. Puedes terminar la reclamación pulsando una vez.',
-  'They can claim the account once your main key hasn’t been used for {long}, and take it {long2} later. You can end the claim with one press.':
-    'Puede reclamar la cuenta cuando tu clave principal no se haya usado durante {long}, y tomarla {long2} después. Puedes terminar la reclamación pulsando una vez.',
+  '{name} can claim the account once your main key and everyday wallet haven’t been used for {long}, and take it {long2} later. You can end the claim with one press.':
+    '{name} puede reclamar la cuenta cuando tu clave principal y tu billetera diaria no se hayan usado durante {long}, y tomarla {long2} después. Puedes terminar la reclamación pulsando una vez.',
+  'They can claim the account once your main key and everyday wallet haven’t been used for {long}, and take it {long2} later. You can end the claim with one press.':
+    'Puede reclamar la cuenta cuando tu clave principal y tu billetera diaria no se hayan usado durante {long}, y tomarla {long2} después. Puedes terminar la reclamación pulsando una vez.',
   'Previously {name}, {short}. Name them again if that hasn’t changed.': 'Antes {name}, {short}. Nómbralo otra vez si no ha cambiado.',
   'Previously {short}. Name them again if that hasn’t changed.': 'Antes {short}. Nómbralo otra vez si no ha cambiado.',
   'optional, off by default': 'opcional, desactivada de inicio',
@@ -2446,10 +2445,10 @@ export default {
   'Friends: {join}. {need} recover the account, and nobody can overrule a stolen key':
     'Amigos: {join}. {need} recuperan la cuenta, y nadie puede anular una clave robada',
   'No friends: nobody can recover the account': 'Sin amigos: nadie puede recuperar la cuenta',
-  'Heir: {whole}, once your main key hasn’t been used for {long}. {NAMED_FOR_LATER}':
-    'Heredero: {whole}, cuando tu clave principal no se haya usado durante {long}. {NAMED_FOR_LATER}',
-  'Heir: {whole}. They can claim the account once your main key hasn’t been used for {long}':
-    'Heredero: {whole}. Puede reclamar la cuenta cuando tu clave principal no se haya usado durante {long}',
+  'Heir: {whole}, once your main key and everyday wallet haven’t been used for {long}. {NAMED_FOR_LATER}':
+    'Heredero: {whole}, cuando tu clave principal y tu billetera diaria no se hayan usado durante {long}. {NAMED_FOR_LATER}',
+  'Heir: {whole}. They can claim the account once your main key and everyday wallet haven’t been used for {long}':
+    'Heredero: {whole}. Puede reclamar la cuenta cuando tu clave principal y tu billetera diaria no se hayan usado durante {long}',
   '{inFull} can withdraw up to {many} {asset} a day without asking you, {many2} {asset2} in total, until {dayOf}. Only to {join}':
     '{inFull} puede retirar hasta {many} {asset} al día sin preguntarte, {many2} {asset2} en total, hasta el {dayOf}. Solo a {join}',
   '{inFull} can withdraw up to {many} {asset} a day without asking you, {many2} {asset2} in total, until {dayOf}. To any address':
@@ -2460,6 +2459,8 @@ export default {
   'End the everyday wallet, all allowances and all pending requests. Then only your main key can withdraw':
     'Terminar la billetera diaria, todas las asignaciones y todas las solicitudes pendientes. Después solo tu clave principal puede retirar',
   'This also ends your friends’ claim': 'Esto también termina la reclamación de tus amigos',
+  'End the heir’s claim': 'Terminar la reclamación del heredero',
+  'Hold to end the heir’s claim': 'Mantén pulsado para terminar la reclamación del heredero',
   'End the heir’s claim. You are still active': 'Terminar la reclamación del heredero. Sigues activo',
   'Move the account to your new main key {short}': 'Pasar la cuenta a tu nueva clave principal {short}',
   'Move the account to your new main key': 'Pasar la cuenta a tu nueva clave principal',

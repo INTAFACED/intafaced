@@ -14756,7 +14756,7 @@ ui/you/kept/protect.tsx
   Previously → heir.address
   Setting() useState#0 → aDay | dollarsADay
   Their wallet is → who.address
-  an claim the account once your main key hasn’t been used for → waits
+  an claim the account once your main key and everyday wallet haven’t been used for → waits
   on=Daily limit → dollarsADay
   onChange=#: #the address of their wallet# their @name or → target.value | target
   onChange=<input → target
