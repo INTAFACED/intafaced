@@ -1,0 +1,37 @@
+// One coin and two open trades without a stop loss, then Money at several window sizes.
+print(await t.long('SOL', 1500, { stop: false }));
+print(await t.short('BTC', 2000, { stop: false }));
+await page.goto('/money');
+await t.settle();
+await page.getByRole('region', { name: 'Coins you can own' }).getByRole('button', { name: 'Bitcoin' }).first().click();
+await page.getByRole('button', { name: '$1,000', exact: true }).last().click();
+await page.getByRole('button', { name: /^Review/ }).last().click();
+const hold = page.getByRole('button', { name: /^Hold to buy/i }).last();
+await hold.waitFor();
+await hold.click({ delay: 1300 });
+await page.getByRole('heading', { name: /^Bought\b/ }).waitFor();
+await page.goto('/money');
+await t.settle();
+const look = () =>
+  page.evaluate(() => {
+    const at = (s) => document.querySelector(`.money ${s}`)?.getBoundingClientRect();
+    const [left, trading, offers, head, list, lately] = ['.f-left', '.trading', '.offers', '.offers h2', '.offers .list', '.lately h2'].map(at);
+    const rows = [...document.querySelectorAll('.money .offers .item')].map((e) => e.getBoundingClientRect()).filter((b) => b.height);
+    const cut = [...document.querySelectorAll('.money .v-held .item .name')].filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent);
+    return [
+      `left ${left?.height | 0} trading ${trading?.height | 0} offers ${offers?.height | 0}x${offers?.width | 0} rows ${rows.length}`,
+      `row cut ${rows.some((b) => b.bottom > list.bottom + 0.5)}`,
+      `overlap ${!!head?.height && !!lately?.height && head.bottom > lately.top}`,
+      `over foot ${!!offers?.height && offers.bottom > left.bottom + 0.5}`,
+      `names cut ${JSON.stringify(cut)}`,
+      `held hidden ${[...document.querySelectorAll('.money .trading .list')].map((e) => e.scrollHeight - e.clientHeight)}`,
+    ].join(', ');
+  });
+for (const [width, height] of [[1280, 800], [1920, 1080], [5120, 1440]]) {
+  await page.setViewportSize({ width, height });
+  for (const after of [100, 400, 1000, 2000]) {
+    await page.waitForTimeout(after);
+    print(width, after, await page.evaluate(() => JSON.stringify(['.f-left', '.trading', '.f-rest', '.offers'].map((s) => { const e = document.querySelector('.money ' + s), b = e?.getBoundingClientRect(); return e && [s, b.top, b.bottom, getComputedStyle(e).translate]; }))));
+  }
+  await t.snap(`foot-${width}`);
+}
