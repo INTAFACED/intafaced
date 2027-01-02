@@ -28,10 +28,10 @@ free(); fs.mkdirSync(H, { recursive: true });
 const c = globalThis.cdp ??= await page.context().newCDPSession(page); await c.send('Network.clearBrowserCache');
 for (const f of fs.readdirSync(A).filter((f) => /^accounts-.*\.js$/.test(f))) fs.renameSync(A + f, H + f);
 // A newer version, as far as the page can tell: the first page names another first file.
-await page.route((u) => u.pathname === '/', async (r) => { if (r.request().resourceType() !== 'fetch') return r.continue(); const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace(/\/assets\/index-[\w-]+\.js/, '/assets/index-NEWER123.js') }); });
 const late = lateOn(page);
 try {
   await page.reload(); await page.waitForTimeout(9000);
+  await page.evaluate(() => { const was = window.fetch; window.fetch = async (a, b) => { const r = await was(a, b); return a === '/' ? new Response((await r.text()).replace(/\/assets\/index-[\w-]+\.js/, '/assets/index-NEWER123.js')) : r; }; });
   const act = front.closeHalf(page, 'BTC-PERP');
   const r = await front.review(act); print('review: ' + JSON.stringify(r).slice(0, 200));
   await front.send(act); await page.waitForTimeout(5000);
@@ -53,4 +53,4 @@ try {
   await t.snap('missing-sent');
   await page.reload(); await page.waitForTimeout(6000);
   print('after another reload, dialogs: ' + await page.getByRole('dialog').count());
-} finally { free(); await page.unrouteAll(); }
+} finally { free();  }
