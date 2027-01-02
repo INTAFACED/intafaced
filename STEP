@@ -1,0 +1,14 @@
+const { play } = await import(process.cwd() + '/tooling/bombadil/play.mjs');
+const { step: words } = await import(process.cwd() + '/tooling/bombadil/tested.mjs');
+const fs = await import('node:fs');
+const rule = 'sentWithStopHasStop', plant = 'a stop that is gone after the fill';
+const how = { kit, mood: 'fair', plant };
+const read = (run) => fs.readFileSync(run.out + '.jsonl', 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((o) => o.metadata);
+const tale = (run) => read(run).map((s) => { const l = s.metadata.snapshots.find((o) => o.value?.truth !== undefined)?.value; return [s.index, l?.at && l.truth ? l.at - l.truth.began : '-', words(s.metadata.action), (l?.truth?.positions ?? []).map((p) => p.market + p.side).join(','), 'sends ' + l?.truth?.sends, (l?.truth?.wrong ?? []).map((w) => w.rule).join(',')].join(' | '); });
+process.env.RUST_LOG = 'debug';
+let run;
+for (let i = 0; i < 4; i++) { run = await play({ ...how, minutes: 1 }); print('game', i, run.states, JSON.stringify(Object.keys(run.broken)), JSON.stringify(run.broken[rule] ?? null).slice(0, 300)); if (run.broken[rule]) break; }
+const save = (name, text) => fs.writeFileSync(kit.here.out + '/' + name, text);
+save('game.txt', tale(run).join('\n')); save('game-log.json', JSON.stringify(run.log, null, 1));
+save('first.json', JSON.stringify(read(run).slice(0, 3), null, 1).slice(0, 60000));
+if (run.broken[rule]) { const s = await play({ ...how, minutes: 3.3, trace: run.out, shrink: rule }).catch((e) => ({ err: e })); if (s.err) print(String(s.err)); else { save('shrunk.txt', tale(s).join('\n')); save('shrink-log.txt', s.said.slice(0, 3e6)); print('shrunk', s.code, s.states, JSON.stringify(s.broken).slice(0, 300), 'runs', s.log.runs); print(s.said.split('\n').filter((l) => /shrink|calib|confirm|candidate|reproduc|trace/i.test(l)).slice(0, 60).join('\n').slice(0, 7000)); } }
