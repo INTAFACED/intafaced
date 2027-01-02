@@ -195,7 +195,7 @@ try {
   let answered = '';
   for (const out of [asks.stdout, asks.stderr]) out.on('data', (d) => (answered += d));
   const done = new Promise((over) => asks.on('exit', over));
-  asks.stdin.end(`${(await post(email).catch((err) => (console.log(answered), Promise.reject(err)))).code}\n`);
+  asks.stdin.end(`${(await post(email).catch((err) => (console.log(answered), asks.kill(), Promise.reject(err)))).code}\n`);
   await done;
   ok(/"confirmed":true.* 200/.test(answered), `the seller's e-mail is confirmed: ${answered.replace(/\s+/g, ' ').slice(0, 300)}`);
 
@@ -336,3 +336,4 @@ try {
   process.exitCode = 1;
 }
 await browser.close();
+process.exit();
