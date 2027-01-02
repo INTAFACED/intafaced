@@ -87,6 +87,34 @@ test('the desk on the desktop is the desk, not the tour, its keys or a group’s
   leads(['desk keys', 'desktop keyboard shortcuts'], 'Desk keys');
 });
 
+test('what a first amount means, what the line after an order says and where a new panel lands lead to what decides it', () => {
+  leads(
+    ['first order', 'first order size', 'is the first amount what I buy or what I lose'],
+    'First order',
+    /base\/use-loss-unit\.ts#useLossUnit \(line \d+\)/,
+    /base\/first-order\.ts#firstAmounts \(line \d+\)/,
+    /(first-order|loss-unit)\.test\.tsx|stranger\.test\.ts/,
+  );
+  leads(['first order as a stranger'], 'First order', /never-ordered\.ts#useStranger \(line \d+\)/);
+  leads(
+    ['order receipt line', 'what does the receipt say after my order filled', 'stop missing after my order'],
+    'What was sent',
+    /sent\/line\.ts#useLine \(line \d+\)/,
+    /sent\/judged\.ts#useJudged \(line \d+\)/,
+    /sent\/sent\.test\.tsx/,
+  );
+  // With a decision named, a guess shows no other code of the same record: the one about another account has to be among them.
+  leads(['order went wrong after I switched accounts'], 'What was sent', /start: .*account-scope\.ts#useElsewhere\n/);
+  leads(
+    ['add a panel', 'where does a new panel land'],
+    'Desks and layout',
+    /boxes\/places\.ts#places \(line \d+\)/,
+    /boxes\/store\.ts#suited \(line \d+\)/,
+    /boxes\/layout\.ts#add \(line \d+\)/,
+    /boxes\/(places|store)\.test\.ts/,
+  );
+});
+
 test('paying a shop’s QRIS code and taking a payment with one are two features', () => {
   leads(
     ['pay a QRIS shop', 'QRIS payment', 'scan a QRIS code to pay', 'paying an existing shop code'],

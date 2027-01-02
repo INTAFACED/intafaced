@@ -427,6 +427,11 @@ function partsOf(id: string, ctx: Rolldown.ChunkingContext): Parts | null {
   return { page: reach(page), door: reach(door), start: reach(app), pages, more };
 }
 
+/** A disk takes 255 letters, and the build adds a few of its own. What is cut off still tells two files apart. */
+const LONGEST = 160;
+const short = (name: string): string =>
+  name.length <= LONGEST ? name : `${name.slice(0, LONGEST - 9)}-${createHash('sha256').update(name).digest('hex').slice(0, 8)}`;
+
 /** More than the parts that one module is shared by. */
 const SETS = 21;
 /** For one page that begins with a module, for two, three and four, and above them the files of the start. */
@@ -458,7 +463,7 @@ export function appChunks(): Rolldown.CodeSplittingGroup[] {
       if (one.owners && [...one.owners].every((p) => eagerSet.has(p))) continue;
       by.add(one.name);
     }
-    return { name: `page-${[...by].sort().join('-')}`, rank: (eager.length - 1) * SETS + Math.min(by.size, SETS - 1) };
+    return { name: short(`page-${[...by].sort().join('-')}`), rank: (eager.length - 1) * SETS + Math.min(by.size, SETS - 1) };
   };
   // A group takes along what its modules import. Whatever more pages begin with, and then more parts lean on, is therefore taken first, into its own file.
   // By the parts alone two sets were as long, and the desk began with all of Home's kit for the sake of three small files it shares with it.

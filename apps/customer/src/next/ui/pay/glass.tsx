@@ -48,7 +48,7 @@ import type { PayWay } from '../../base/pay-said.ts';
 import { letThemGo } from '../../base/stopped.ts';
 import { answerOf, at as nameOf, fullDay, hasPaid, needsMe, owedOf, saysOf, stateOf, short, sum, withOf } from './words.ts';
 import { changedOf, dayOf, keyOf, lastOf, meansOf, mustSays, NAME_CHANGED, namesNow, runsSay, spokenThere, whoSees } from './more-words.ts';
-import { Before } from './before.tsx';
+import { Before, Tells } from './before.tsx';
 import { LimitNear } from './limit-near.tsx';
 import { useRaise } from './limit-words.ts';
 import { MyCode } from './my-code.tsx';
@@ -480,13 +480,14 @@ function Sure({ draft }: { draft: PayDraft }): JSX.Element {
   return (
     <div className="m-form review pay-mac">
       <h3>{s.title}</h3>
-      {s.no && !s.cut ? (
+      {s.no && (!s.cut || s.unsure) ? (
         <p className="m-warn">{s.no}</p>
       ) : s.before.length ? (
         <Before of={s.before} />
       ) : (
         <p className="m-lead">{r ? agreesTo(r, speech) : s.waits}</p>
       )}
+      {r ? <Tells of={r} /> : null}
       {r ? (
         <div className="m-facts">
           {factsOf(r, s.most, speech).map(([k, v]) => (

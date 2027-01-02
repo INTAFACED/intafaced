@@ -1,3 +1,4 @@
+import { endsPlainly, logged, messageOf } from '@intafaced/feature-kit';
 import Fastify from 'fastify';
 import { marketsReader, type App } from './app.js';
 import { ticks } from './clock.js';
@@ -13,6 +14,7 @@ import { storeKnownApps } from './venue/apps.js';
 import { VenueClient } from './venue/client.js';
 import { DayPrices } from './venue/proofs.js';
 
+endsPlainly();
 const { env, signer, door, publicUrl, settings } = readSettings();
 armStopPoint(env.TRADER_RECORD_STOP_AT, env.APP_ENV);
 
@@ -23,7 +25,7 @@ const server = Fastify({
   // Who asks is decided in one place, `callerOf`, and Fastify believes no header.
   trustProxy: false,
   // Which address somebody looks up is their business: the log has the route only.
-  logger: { level: env.LOG_LEVEL, serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) } },
+  logger: { level: env.LOG_LEVEL, serializers: logged },
 });
 const sql = openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX);
 const venue = new VenueClient(settings, settings.weightPerMinute, settings.venueUrl === EXCHANGE.api);
@@ -49,7 +51,7 @@ const loop = (async () => {
       await jobs.tick();
       lastTick = ticks();
     } catch (err) {
-      app.log.warn({ err: String(err).slice(0, 500) }, 'a round failed; the next one tries again');
+      app.log.warn({ err: messageOf(err).slice(0, 500) }, 'a round failed; the next one tries again');
     }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }

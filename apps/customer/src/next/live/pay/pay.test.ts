@@ -156,6 +156,7 @@ function stand(
     secrets,
     waits,
     made,
+    paidAt: keptOf([]),
     runs,
     saves,
     wait: async () => void (pace.ms > 0 && vi.setSystemTime(Date.now() + pace.ms)),
@@ -1409,6 +1410,22 @@ describe('paying somebody', () => {
         // Gone on with, it is that same payment and is told no more.
         const same = await reviewed(after, { do: 'answer', item: r.id }).catch(() => null);
         expect(same === null || same.id === r.id).toBe(true);
+        // Paid another way since: less than that, or to somebody else, leaves it where it is. The very same one lets it go.
+        const its = now().sent.find((p) => p.id === r.id)!,
+          later = new Date(Date.parse(its.createdAt) + 60_000).toISOString(),
+          left = () => after.calls.filter((c) => c.path === `/v1/reviews/${r.id}/leave`).length,
+          paid = (amount: string, opened: number) => {
+            after.list.set({
+              ...now(),
+              sent: [{ ...payment(5, 'sending'), to: its.to, note: its.note, amount, createdAt: later }, its],
+            });
+            return reviewed(after, draft({ opened, amount: '1', to: { handle: 'kim', was: null, lastPaid: null } }));
+          };
+        await paid('19', 21);
+        for (let i = 0; i < 200; i++) await Promise.resolve();
+        expect(left()).toBe(0);
+        await paid(its.amount, 22);
+        await vi.waitFor(() => expect(left()).toBe(1));
       } finally {
         vi.unstubAllGlobals();
       }
@@ -2469,7 +2486,7 @@ describe('a link', () => {
   // Catches: the key of a link that somebody made and nobody has collected yet, left behind in the browser after they signed out.
   // Catches: a signed payment and what it was for, readable in a browser that its owner has left.
   it('leaves nothing of what they paid to whoever uses this browser next', () => {
-    const own = ['pay-links', 'pay-waits', 'pay-made'];
+    const own = ['pay-links', 'pay-waits', 'pay-made', 'pay-paid-at'];
     for (const name of own) localStorage.setItem(`intafaced.next.sam.${name}`, JSON.stringify({ one: secret }));
     localStorage.setItem('intafaced.next.sam.wallet', '"mine"');
     const who = box<string | null | undefined>(undefined),

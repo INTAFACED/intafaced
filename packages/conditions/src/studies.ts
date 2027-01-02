@@ -4,6 +4,7 @@
  * published.
  */
 import { ANCHORED_VWAP } from './anchored.js';
+import { each, walk } from './running.js';
 
 import { type Columns, type Input, LILAC, type Line, PALE, ROSE, SAND, SEA, SKY, type Study, type Used } from './study-kinds.js';
 
@@ -13,69 +14,50 @@ export * from './study-kinds.js';
 // ---------------------------------------------------------------- the arithmetic
 
 const NONE = Number.NaN;
-const blank = (n: number): Line => new Float64Array(n).fill(NONE);
 const at = (x: Line, i: number): number => x[i] ?? NONE;
 /** What the person set, in the order the study names its numbers. */
 const arg = (set: readonly number[], i: number): number => set[i] ?? NONE;
-function each(n: number, f: (i: number) => number): Line {
-  const out = new Float64Array(n);
-  for (let i = 0; i < n; i++) out[i] = f(i);
-  return out;
-}
 
 /** The plain average of the last `len`. A gap in front is stepped over. */
 export function sma(x: Line, len: number): Line {
-  const n = x.length,
-    out = blank(n);
-  let sum = 0,
-    have = 0;
-  for (let i = 0; i < n; i++) {
+  return walk(x.length, { sum: 0, have: 0 }, (i, s) => {
     const v = at(x, i);
     if (v !== v) {
-      sum = 0;
-      have = 0;
-      continue;
+      s.sum = 0;
+      s.have = 0;
+      return NONE;
     }
-    sum += v;
-    if (++have > len) {
-      sum -= at(x, i - len);
-      have = len;
+    s.sum += v;
+    if (++s.have > len) {
+      s.sum -= at(x, i - len);
+      s.have = len;
     }
-    if (have === len) out[i] = sum / len;
-  }
-  return out;
+    return s.have === len ? s.sum / len : NONE;
+  });
 }
 /** Exponential, with weight `k`, begun with the plain average of the first `len`. */
 function smooth(x: Line, len: number, k: number): Line {
-  const n = x.length,
-    out = blank(n);
-  let sum = 0,
-    have = 0,
-    e = NONE;
-  for (let i = 0; i < n; i++) {
+  return walk(x.length, { sum: 0, have: 0, e: NONE }, (i, s) => {
     const v = at(x, i);
-    if (v !== v) continue;
-    if (have < len) {
-      sum += v;
-      if (++have === len) e = sum / len;
-    } else e += (v - e) * k;
-    out[i] = e;
-  }
-  return out;
+    if (v !== v) return NONE;
+    if (s.have < len) {
+      s.sum += v;
+      if (++s.have === len) s.e = s.sum / len;
+    } else s.e += (v - s.e) * k;
+    return s.e;
+  });
 }
 export const ema = (x: Line, len: number): Line => smooth(x, len, 2 / (len + 1));
 /** Wilder's own smoothing, for RSI, ATR and ADX. */
 export const wilder = (x: Line, len: number): Line => smooth(x, len, 1 / len);
 export function wma(x: Line, len: number): Line {
-  const n = x.length,
-    out = blank(n),
-    whole = (len * (len + 1)) / 2;
-  for (let i = len - 1; i < n; i++) {
+  const whole = (len * (len + 1)) / 2;
+  return each(x.length, (i) => {
+    if (i < len - 1) return NONE;
     let sum = 0;
     for (let k = 0; k < len; k++) sum += at(x, i - k) * (len - k);
-    out[i] = sum / whole;
-  }
-  return out;
+    return sum / whole;
+  });
 }
 export function hma(x: Line, len: number): Line {
   const half = wma(x, Math.max(1, Math.floor(len / 2))),
@@ -100,25 +82,20 @@ export function deviation(x: Line, len: number): Line {
 export const highest = (x: Line, len: number): Line => extreme(x, len, 1);
 export const lowest = (x: Line, len: number): Line => extreme(x, len, -1);
 function extreme(x: Line, len: number, sign: 1 | -1): Line {
-  const n = x.length,
-    out = blank(n),
-    line: number[] = [];
-  let head = 0,
-    begun = 0;
-  for (let i = 0; i < n; i++) {
-    const v = at(x, i);
+  // The candles that can still be the highest, the highest first.
+  return walk<{ begun: number; line: number[] }>(x.length, { begun: 0, line: [] }, (i, s) => {
+    const v = at(x, i),
+      { line } = s;
     if (v !== v) {
       line.length = 0;
-      head = 0;
-      begun = i + 1;
-      continue;
+      s.begun = i + 1;
+      return NONE;
     }
-    while (line.length > head && at(x, line[line.length - 1] ?? NONE) * sign <= v * sign) line.pop();
+    while (line.length && at(x, line[line.length - 1] ?? NONE) * sign <= v * sign) line.pop();
     line.push(i);
-    if ((line[head] ?? NONE) <= i - len) head++;
-    if (i - begun >= len - 1) out[i] = at(x, line[head] ?? NONE);
-  }
-  return out;
+    if ((line[0] ?? NONE) <= i - len) line.shift();
+    return i - s.begun >= len - 1 ? at(x, line[0] ?? NONE) : NONE;
+  });
 }
 const hlc3 = (c: Columns): Line => each(c.n, (i) => (at(c.h, i) + at(c.l, i) + at(c.c, i)) / 3);
 export const trueRange = (c: Columns): Line =>
@@ -126,14 +103,13 @@ export const trueRange = (c: Columns): Line =>
 export const atr = (c: Columns, len: number): Line => wilder(trueRange(c), len);
 export function rsi(x: Line, len: number): Line {
   const move = each(x.length, (i) => (i ? at(x, i) - at(x, i - 1) : NONE));
-  const up = wilder(
-      move.map((v) => (v !== v ? v : Math.max(v, 0))),
-      len,
-    ),
-    down = wilder(
-      move.map((v) => (v !== v ? v : Math.max(-v, 0))),
-      len,
-    );
+  const gone = (sign: 1 | -1): Line =>
+      wilder(
+        each(x.length, (i) => (i ? Math.max(at(move, i) * sign, 0) : NONE)),
+        len,
+      ),
+    up = gone(1),
+    down = gone(-1);
   return each(x.length, (i) => {
     const u = at(up, i),
       d = at(down, i);
@@ -145,82 +121,69 @@ function within(x: Line, hi: Line, lo: Line): Line {
   return each(x.length, (i) => (at(hi, i) === at(lo, i) ? 50 : (100 * (at(x, i) - at(lo, i))) / (at(hi, i) - at(lo, i))));
 }
 export function supertrend(c: Columns, len: number, far: number): Line {
-  const a = atr(c, len),
-    out = blank(c.n);
-  let hi = NONE,
-    lo = NONE,
-    up = true;
-  for (let i = 0; i < c.n; i++) {
+  const a = atr(c, len);
+  return walk(c.n, { hi: NONE, lo: NONE, up: 1 }, (i, s) => {
     const r = at(a, i);
-    if (r !== r) continue;
+    if (r !== r) return NONE;
     const mid = (at(c.h, i) + at(c.l, i)) / 2,
       before = i ? at(c.c, i - 1) : NONE;
     const h = mid + far * r,
       l = mid - far * r;
-    hi = hi !== hi || h < hi || before > hi ? h : hi;
-    lo = lo !== lo || l > lo || before < lo ? l : lo;
-    if (up && at(c.c, i) < lo) up = false;
-    else if (!up && at(c.c, i) > hi) up = true;
-    out[i] = up ? lo : hi;
-  }
-  return out;
+    s.hi = s.hi !== s.hi || h < s.hi || before > s.hi ? h : s.hi;
+    s.lo = s.lo !== s.lo || l > s.lo || before < s.lo ? l : s.lo;
+    if (s.up && at(c.c, i) < s.lo) s.up = 0;
+    else if (!s.up && at(c.c, i) > s.hi) s.up = 1;
+    return s.up ? s.lo : s.hi;
+  });
 }
 /** Wilder's parabolic stop and reverse. */
 export function sar(c: Columns, step: number, most: number): Line {
-  const out = blank(c.n);
-  if (c.n < 2) return out;
-  let up = at(c.c, 1) >= at(c.c, 0),
-    k = step;
-  let far = up ? Math.max(at(c.h, 0), at(c.h, 1)) : Math.min(at(c.l, 0), at(c.l, 1));
-  let s = up ? Math.min(at(c.l, 0), at(c.l, 1)) : Math.max(at(c.h, 0), at(c.h, 1));
-  out[1] = s;
-  for (let i = 2; i < c.n; i++) {
-    s += k * (far - s);
-    s = up ? Math.min(s, at(c.l, i - 1), at(c.l, i - 2)) : Math.max(s, at(c.h, i - 1), at(c.h, i - 2));
-    if (up ? at(c.l, i) < s : at(c.h, i) > s) {
-      up = !up;
-      s = far;
-      far = up ? at(c.h, i) : at(c.l, i);
-      k = step;
-    } else if (up ? at(c.h, i) > far : at(c.l, i) < far) {
-      far = up ? at(c.h, i) : at(c.l, i);
-      k = Math.min(most, k + step);
+  return walk(c.n, { up: false, k: step, far: NONE, at: NONE }, (i, s) => {
+    if (!i) return NONE;
+    if (i === 1) {
+      s.up = at(c.c, 1) >= at(c.c, 0);
+      s.far = s.up ? Math.max(at(c.h, 0), at(c.h, 1)) : Math.min(at(c.l, 0), at(c.l, 1));
+      s.at = s.up ? Math.min(at(c.l, 0), at(c.l, 1)) : Math.max(at(c.h, 0), at(c.h, 1));
+      return s.at;
     }
-    out[i] = s;
-  }
-  return out;
+    s.at += s.k * (s.far - s.at);
+    s.at = s.up ? Math.min(s.at, at(c.l, i - 1), at(c.l, i - 2)) : Math.max(s.at, at(c.h, i - 1), at(c.h, i - 2));
+    if (s.up ? at(c.l, i) < s.at : at(c.h, i) > s.at) {
+      s.up = !s.up;
+      s.at = s.far;
+      s.far = s.up ? at(c.h, i) : at(c.l, i);
+      s.k = step;
+    } else if (s.up ? at(c.h, i) > s.far : at(c.l, i) < s.far) {
+      s.far = s.up ? at(c.h, i) : at(c.l, i);
+      s.k = Math.min(most, s.k + step);
+    }
+    return s.at;
+  });
 }
 const DAY = 86_400_000;
 /** The average price paid since the day, week or month began (UTC), by volume. */
 export function vwap(c: Columns, days: number): Line {
   const p = hlc3(c);
-  let sum = 0,
-    vol = 0,
-    since = NONE;
-  return each(c.n, (i) => {
+  return walk(c.n, { sum: 0, vol: 0, since: NONE }, (i, s) => {
     const now = days === 30 ? new Date(at(c.t, i)).getUTCMonth() : Math.floor((at(c.t, i) / DAY - (days === 7 ? 4 : 0)) / days);
-    if (now !== since) {
-      since = now;
-      sum = 0;
-      vol = 0;
+    if (now !== s.since) {
+      s.since = now;
+      s.sum = 0;
+      s.vol = 0;
     }
-    sum += at(p, i) * at(c.v, i);
-    vol += at(c.v, i);
-    return vol ? sum / vol : at(p, i);
+    s.sum += at(p, i) * at(c.v, i);
+    s.vol += at(c.v, i);
+    return s.vol ? s.sum / s.vol : at(p, i);
   });
 }
 export function adx(c: Columns, len: number): [Line, Line, Line] {
-  const up = blank(c.n),
-    down = blank(c.n),
-    tr = trueRange(c);
-  tr[0] = NONE;
-  for (let i = 1; i < c.n; i++) {
-    const u = at(c.h, i) - at(c.h, i - 1),
-      d = at(c.l, i - 1) - at(c.l, i);
-    up[i] = u > d && u > 0 ? u : 0;
-    down[i] = d > u && d > 0 ? d : 0;
-  }
-  const a = wilder(tr, len),
+  const range = trueRange(c),
+    tr = each(c.n, (i) => (i ? at(range, i) : NONE)),
+    u = (i: number) => at(c.h, i) - at(c.h, i - 1),
+    d = (i: number) => at(c.l, i - 1) - at(c.l, i),
+    up = each(c.n, (i) => (!i ? NONE : u(i) > d(i) && u(i) > 0 ? u(i) : 0)),
+    down = each(c.n, (i) => (!i ? NONE : d(i) > u(i) && d(i) > 0 ? d(i) : 0)),
+    a = wilder(tr, len),
     plus = wilder(up, len),
     minus = wilder(down, len);
   const p = each(c.n, (i) => (100 * at(plus, i)) / at(a, i)),
@@ -246,23 +209,21 @@ export function cci(c: Columns, len: number): Line {
   });
 }
 export function mfi(c: Columns, len: number): Line {
-  const p = hlc3(c),
-    out = blank(c.n);
+  const p = hlc3(c);
   const flow = (i: number) => (i < 1 ? 0 : Math.sign(at(p, i) - at(p, i - 1)) * at(p, i) * at(c.v, i));
-  let up = 0,
-    down = 0;
-  for (let i = 1; i < c.n; i++) {
+  return walk(c.n, { up: 0, down: 0 }, (i, s) => {
+    if (!i) return NONE;
     const f = flow(i);
-    if (f > 0) up += f;
-    else down -= f;
+    if (f > 0) s.up += f;
+    else s.down -= f;
     if (i > len) {
       const gone = flow(i - len);
-      if (gone > 0) up -= gone;
-      else down += gone;
+      if (gone > 0) s.up -= gone;
+      else s.down += gone;
     }
-    if (i >= len) out[i] = up + down <= 0 ? 50 : (100 * Math.max(0, up)) / (Math.max(0, up) + Math.max(0, down));
-  }
-  return out;
+    if (i < len) return NONE;
+    return s.up + s.down <= 0 ? 50 : (100 * Math.max(0, s.up)) / (Math.max(0, s.up) + Math.max(0, s.down));
+  });
 }
 
 // ---------------------------------------------------------------- the list
@@ -540,7 +501,10 @@ export const STUDIES: readonly Study[] = [
     traces: [{ name: '%R', ink: LILAC }],
     marks: [-80, -20],
     range: [-100, 0],
-    run: (c, p) => [within(c.c, highest(c.h, arg(p, 0)), lowest(c.l, arg(p, 0))).map((v) => v - 100)],
+    run: (c, p) => {
+      const share = within(c.c, highest(c.h, arg(p, 0)), lowest(c.l, arg(p, 0)));
+      return [each(c.n, (i) => at(share, i) - 100)];
+    },
   },
   {
     id: 'roc',
@@ -562,8 +526,7 @@ export const STUDIES: readonly Study[] = [
     traces: [{ name: 'OBV', ink: SAND }],
     big: true,
     run: (c) => {
-      let sum = 0;
-      return [each(c.n, (i) => (i ? (sum += Math.sign(at(c.c, i) - at(c.c, i - 1)) * at(c.v, i)) : 0))];
+      return [walk(c.n, { sum: 0 }, (i, s) => (i ? (s.sum += Math.sign(at(c.c, i) - at(c.c, i - 1)) * at(c.v, i)) : 0))];
     },
   },
 ];

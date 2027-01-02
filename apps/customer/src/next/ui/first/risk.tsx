@@ -19,6 +19,7 @@ import { makes } from '../columns/cents.ts';
 import { costs } from '../columns/cents-of.ts';
 import { useLong } from '../columns/fresh.tsx';
 import { idOf } from '../columns/trail.ts';
+import { useAmount } from '../columns/which-number.tsx';
 import { reached } from '../desk/chart/noise.ts';
 import { amount, showLine, riskDollars } from './entry.ts';
 
@@ -160,7 +161,8 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
     hour = useKnown(useMemo(() => plug.candles(market, '1h'), [market, plug]));
   const start = 'value' in account ? riskDollars(hereOf(account.value)) : null;
   const risk = own ?? start ?? '';
-  const good = amount(risk);
+  const good = amount(risk),
+    much = useAmount(risk, set);
   const query = side + ' ' + coin + ' risk $' + risk + ' stop ' + dist + '%';
   const typed = query.replace(
     risk,
@@ -202,14 +204,14 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
             Risk $
             <input
               aria-label="Risk in dollars"
-              inputMode="decimal"
-              value={risk}
-              onChange={(e) => set(e.target.value)}
+              {...much.field}
               onBlur={() => {
-                if (!good) set(null);
+                much.field.onBlur();
+                if (!good && !much.asks) set(null);
               }}
             />
           </label>
+          {much.which}
           <span>
             {stopFormLabel(side)} <Percent label={`${stopCap(side)} distance in percent`} value={dist} change={move} min={0.2} max={7} />
           </span>

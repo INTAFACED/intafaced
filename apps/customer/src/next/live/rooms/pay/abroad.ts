@@ -12,6 +12,7 @@ import { MOVED_READ, type MovedFor } from '@intafaced/get-paid-contract';
 import { hundredths, readAgreed, totalOf, wrongIn } from '@intafaced/rail-kit';
 import type { ApiResult } from '../../../../shared/api';
 import type { AbroadPaid, AbroadPart, AbroadSaid, PayPart, UnderWay } from '../../../plug/rooms/pay.ts';
+import { press } from '../../pay/asked.ts';
 import { asksPay, createSpends, type SpendDeps } from '../../pay/spend.ts';
 import { ofUnits, units } from '../../pay/may-sign.ts';
 
@@ -124,12 +125,17 @@ export function abroadPay(deps: SpendDeps): AbroadPart & Pick<PayPart, 'underWay
   return {
     shop: async (code) => sure(await ask(ABROAD_SHOP, {}, { code })).shop,
     price: async ({ code, amount, tip }) => sure(await ask(ABROAD_PRICE, {}, { code, amount, tip })),
-    async pay(id, { shop, savings, ...said }, price) {
-      const { code, amount, tip } = said;
-      sure(await ask(ABROAD_PAY, {}, { id, code, amount, tip, dollars: price.amount, rateAt: price.rateAt }));
-      const done = await spends.sign(id, { amount: price.amount, ours: price.ours, payee: shop, savings, fits: agrees(said, price) });
-      if ('refused' in done) throw new AbroadNo(done.words);
-    },
+    pay: (id, { shop, savings, ...said }, price) =>
+      press(deps, async (one) => {
+        const { code, amount, tip } = said;
+        sure(await ask(ABROAD_PAY, {}, { id, code, amount, tip, dollars: price.amount, rateAt: price.rateAt }));
+        const done = await spends.sign(
+          id,
+          { amount: price.amount, ours: price.ours, payee: shop, savings, fits: agrees(said, price) },
+          one,
+        );
+        if ('refused' in done) throw new AbroadNo(done.words);
+      }),
     async look(id) {
       const is = await spends.read(id);
       if (!is.ok && (is.code === 'personal_pay.not_found' || is.code === 'personal_pay.spends_unset')) {

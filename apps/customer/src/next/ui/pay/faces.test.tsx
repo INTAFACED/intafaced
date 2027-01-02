@@ -10,7 +10,7 @@ import { ofRepeat } from '../../live/pay/items.ts';
 import type { Known, Live, Plug } from '../../plug.ts';
 import type { Money, Move } from '../../plug/money.ts';
 import type { Me } from '../../plug/person.ts';
-import type { AskDraft, Pay, PayCame, Payee, PayItem, PayOutcome, PayReviewed } from '../../plug/pay.ts';
+import type { AskDraft, Pay, PayCame, Payee, PayItem, PayNow, PayOutcome, PayReviewed } from '../../plug/pay.ts';
 import { ColIs, HouseIs, type House } from '../columns/kit.tsx';
 import { People } from '../columns/money.tsx';
 import type { Page } from '../columns/trail.ts';
@@ -260,8 +260,11 @@ test.each([
       ends: Date.now() + 1e6,
       until: Date.now() + 60_000,
     }),
-    send = vi.fn<Pay['send']>().mockRejectedValue(new Error('TEST'));
-  await show(plugOf(payOf({ review: async () => review, send })), <Sure draft={draft} at={0} />);
+    send = vi.fn<Pay['send']>().mockRejectedValue(new Error('TEST')),
+    heard = new Set<() => void>();
+  let now: Known<PayNow> = { is: 'known', value: { most: '620.40', off: null, links: true }, at: 1 };
+  const wallet: Pay['now'] = { read: () => now, watch: (tell) => (heard.add(tell), () => void heard.delete(tell)) };
+  await show(plugOf(payOf({ now: wallet, review: async () => review, send })), <Sure draft={draft} at={0} />);
   await vi.waitFor(() => expect(button('Hold to pay').disabled).toBe(false));
   await hold('Hold to pay');
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1), { timeout: 4000 });
@@ -269,6 +272,13 @@ test.each([
   expect(box.textContent).toContain('No response yet. It may be on its way');
   expect(box.textContent).not.toMatch(/Being sent|Not sent/);
   expect(opened).toEqual([]);
+  // The wallet is cut off after that: still nobody knows, and "nothing was sent" are the words after which somebody pays twice.
+  const cant = 'MetaMask isn’t connected.';
+  now = { is: 'known', value: { most: null, off: null, links: true, brought: 'MetaMask', shut: true, cant }, at: 2 };
+  await act(async () => heard.forEach((tell) => tell()));
+  expect(box.textContent).toContain(cant);
+  expect(box.textContent).toContain('No response yet. It may be on its way');
+  expect(box.textContent).not.toMatch(/Nothing was sent|Not sent/);
 });
 
 // Catches: "@test_ana sends you $20" to whoever made the link that @test_ana collected (#20681).
@@ -690,6 +700,57 @@ test.each([
     expect([...box.querySelectorAll('button')].map((b) => b.textContent ?? '')).toEqual([expect.stringMatching(/^Hold to pay/)]);
   },
 );
+
+// Catches: a payment to a wallet that somebody put in a friend's place, and the same money sent twice, without a word before the yes.
+test.each([
+  ['the phone', PhoneSurePay],
+  ['the Mac', GlassSurePay],
+] as const)('another wallet and what they were sent already are said before the yes, which stays one press, on %s', async (_face, Sure) => {
+  const draft = { do: 'answer', item: 'p1' } as const,
+    plain = { id: 'p1', draft, to: ana, amount: '20', note: null, fee: '0', have: null, must: [], open: [], asks: 0 },
+    r = (more: Partial<PayReviewed>) => partial<PayReviewed>({ ...plain, ends: Date.now() + 1e6, until: Date.now() + 60_000, ...more }),
+    sentAlready = { amount: '20', at: new Date(2027, 0, 2, 14, 3).getTime() },
+    lines = () => [...box.querySelectorAll('.pay-tells p')].map((p) => p.textContent ?? ''),
+    sees = async (is: PayReviewed) => {
+      await show(plugOf(payOf({ review: async () => is })), <Sure draft={draft} at={0} key={JSON.stringify(is)} />);
+      await vi.waitFor(() =>
+        expect([...box.querySelectorAll('button')].map((b) => b.textContent ?? '')).toEqual([expect.stringMatching(/^Hold to pay/)]),
+      );
+      return lines();
+    };
+  expect(await sees(r({}))).toEqual([]);
+  const both = await sees(r({ otherWallet: { was: '9f3a', is: '77b1' }, sentAlready }));
+  expect(both).toEqual([
+    'Different wallet: …\u206077b1. You last paid @test_ana at …\u20609f3a. Check with them by phone or in person first.',
+    'You already sent them $20.00 on 2 Jan, 14:03.',
+  ]);
+  const [here] = await sees(r({ otherWallet: { was: '9f3a', is: '77b1', here: true } }));
+  expect(here).toBe(
+    'Different wallet: …\u206077b1. From this device you last paid @test_ana at …\u20609f3a. Check with them by phone or in person first.',
+  );
+  const [{ said: spanish }, { said: indonesian }] = await Promise.all([
+    import('../../speech/app/spanish/said.ts'),
+    import('../../speech/app/indonesian/index.ts'),
+  ]);
+  for (const [say, wallet, sent, device] of [
+    [
+      spanish,
+      'Otra billetera: …\u206077b1. La última vez le pagaste a @test_ana en …\u20609f3a.',
+      'Ya le enviaste $20.00 el 2 ene, 14:03.',
+      'dispositivo',
+    ],
+    [
+      indonesian,
+      'Dompetnya berbeda: …\u206077b1. Terakhir kali Anda membayar @test_ana ke …\u20609f3a.',
+      'Anda sudah mengirim $20.00 kepadanya pada 2 Jan, 14:03.',
+      'perangkat',
+    ],
+  ] as const) {
+    expect(say(both[0]!)).toContain(wallet);
+    expect(say(both[1]!)).toBe(sent);
+    expect(say(here!)).toContain(device);
+  }
+});
 
 // Catches: the missed time of a repeat, paid by hand, called a payment on top of that repeat.
 test.each([

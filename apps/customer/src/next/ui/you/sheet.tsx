@@ -14,6 +14,7 @@ import { useInTurn } from './in-turn.ts';
 import { isKept, KeptSheet, State } from './kept/index.tsx';
 import { Letter, Letters } from './letters.tsx';
 import { MyData } from './my-data.tsx';
+import { Invite } from './invite.tsx';
 import { WhatIsLeft } from './left.tsx';
 import { News } from './news.tsx';
 import { In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
@@ -146,6 +147,8 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
           <Letters phone go={go} />
         ) : act.do === 'letter' ? (
           <Letter phone id={act.id ?? ''} go={on} />
+        ) : act.do === 'invite' ? (
+          <Invite phone />
         ) : act.do === 'my data' ? (
           <MyData />
         ) : act.do === 'dollars' ? (

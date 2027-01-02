@@ -69,6 +69,10 @@ impl Bank {
         let number = service_kit::approvals::random_uuid().map_err(|_| unavailable())?;
         let now = d.now().0;
         in_tx(d.store(), |tx| {
+            // Everything a manager gives back at this shop waits for each other, so that it stays within the day.
+            if staff.is_some() {
+                super::cash::lock(tx, user)?;
+            }
             // Two refunds of one sale wait for each other here.
             let sold = tx
                 .query_opt(
@@ -88,6 +92,7 @@ impl Bank {
                 return if same { Ok(()) } else { Err(invalid()) };
             }
             at.still(tx)?;
+            super::gives::allows(tx, at, (&id, &sale, minor), now)?;
             let whole: i64 = sold.get(0);
             let (Some(arrived), Some(paid)) = (
                 sold.get::<_, Option<i64>>(1),
