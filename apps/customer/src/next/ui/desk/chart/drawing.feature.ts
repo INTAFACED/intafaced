@@ -12,7 +12,6 @@ export default {
   note: 'A newer tool is kept as one of the first eleven shapes, with its own name beside it (`as`).',
   reads: ['selection'],
   changes: ['setup'],
-  panels: ['chart'],
   on: { desktop: 'apps/customer/src/next/ui/desk/chart/Draw.tsx', phone: 'apps/customer/src/next/ui/phone/study.tsx' },
   code: [
     'apps/customer/src/next/ui/desk/chart/Draw.tsx',
