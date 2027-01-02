@@ -1,10 +1,7 @@
 const out={};
-await page.getByRole('button',{name:/^Let them go again/}).click(); await t.draws(8);
-out.url=page.url(); let a=await page.locator('body').innerText(); out.still=a.includes('you stopped new payments'); await t.snap('l-let-go-leads');
-await t.go('/home'); await t.go('/money'); await page.getByRole('button',{name:/^Savings/}).first().click(); await t.draws(8);
-// put more in while stopped: keep less in the wallet
-await page.locator('input:visible').nth(1).fill('900'); await t.draws(6);
-a=await page.locator('body').innerText(); out.form=a.slice(a.indexOf('Keep in wallet'), a.indexOf('Deposits and withdrawals'));
-out.btns=(await page.getByRole('button').allInnerTexts()).filter(x=>x && x.length<60).slice(-10);
-await t.snap('l-savings-stopped');
+await t.draws(4); await t.snap('l-savings-panel');
+let a=await page.locator('body').innerText(); out.panel=a.slice(-700);
+await page.getByRole('button',{name:'Open your savings'}).click(); await t.draws(8); await t.snap('l-savings-stopped');
+a=await page.locator('body').innerText(); out.room=a.slice(-1200);
+out.inputs=await page.locator('input:visible').evaluateAll(els=>els.map(e=>e.closest('label')?.innerText||e.placeholder));
 return out;
