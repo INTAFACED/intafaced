@@ -1,6 +1,3 @@
 const g = guest.page;
-const seen = []; const f = async (r) => { if (/people-pay\/v1\/overview/.test(r.url())) seen.push(JSON.parse(await r.text())); };
-g.on('response', f);
-await g.goto(`${kit.PUBLIC}/my/pay`); await guest.settle(); await kit.wait(1500); g.off('response', f);
-print(seen.map((s) => [s.standing.asOf, s.free, s.freeAt, s.standing.settlesIn].join(' ')).join('\n'));
-print((await kit.squash(g.locator('body'))).slice(0, 200));
+await g.goto(`${kit.PUBLIC}/my/pay`); await guest.settle(); await kit.wait(1500);
+print((await kit.squash(g.locator('body'))).slice(0, 120));
