@@ -195,13 +195,15 @@ export interface Cost {
   readonly amount: Dec | null;
   readonly failed: boolean;
 }
-/** Out of Spending into the wallet, as the bank wrote it down. `in`: it was to go on from there to trading, as a deposit of its own. */
+/** Out of Spending into a wallet of theirs, as the bank wrote it down. `in`: it was to go on from there to trading, as a deposit of its own. */
 export interface Own {
   readonly id: string;
   readonly direction: 'in' | 'out';
   readonly status: 'opening' | 'sent';
   readonly assetId: string;
   readonly amount: string;
+  /** The wallet it goes to, which needn't be the open one. */
+  readonly wallet: string;
   readonly partnerFee: string | null;
   readonly deliveryTx: string | null;
   readonly depositTx: string | null;
@@ -984,9 +986,12 @@ export function movedOf(all: Lists): Moved[] {
     });
   }
 
-  // ---- out of Spending into the wallet
+  // ---- out of Spending into a wallet of theirs. What went to another one than the open one never came into this one
   for (const one of all.own) {
-    const line = one.deliveryTx ? byHash(one.deliveryTx, 'in') : undefined;
+    const into = low(one.wallet);
+    const whose =
+      all.address === '' || into === low(all.address) ? undefined : (all.theirs?.get(into) ?? calledWallet({ address: into, ours: false }));
+    const line = one.deliveryTx && !whose ? byHash(one.deliveryTx, 'in') : undefined;
     if (line) used.add(line.id);
     const amount = of(one.amount);
     // what reached the wallet says best what the partner kept
@@ -997,12 +1002,12 @@ export function movedOf(all: Lists): Moved[] {
       ...plain,
       id: `spending:${one.id}`,
       at: line ? line.at : Date.parse(one.sentAt ?? one.createdAt),
-      kind: 'own',
-      to: 'wallet',
+      kind: whose ? 'out' : 'own',
+      to: whose ? null : 'wallet',
       what: 'transfer',
       // the bank calls it sent once it has the transaction it went in
       state: line || (one.status === 'sent' && one.deliveryTx) ? 'done' : 'on its way',
-      words: `${one.assetId} moved to your wallet`,
+      words: `${one.assetId} moved to ${whose ?? NAMED.wallet}`,
       more: 'From Spending',
       asset: one.assetId,
       amount: str(sub(amount, paid)),
@@ -1010,11 +1015,12 @@ export function movedOf(all: Lists): Moved[] {
       legs: sent
         ? legs(
             { where: 'spending', asset: one.assetId, amount: -amount },
-            { where: 'wallet', asset: one.assetId, amount: sub(amount, paid) },
+            ...(whose ? [] : [{ where: 'wallet' as const, asset: one.assetId, amount: sub(amount, paid) }]),
           )
         : [],
       ...(sent && kept === null ? { unsaid: 'cost' as const } : {}),
       fee: sent && paid !== ZERO ? { where: 'spending', asset: one.assetId, amount: paid } : null,
+      ...(whose ? { other: into, name: whose, crosses: `spending:${one.id}` } : {}),
       row: { spending: one },
       ...net(line),
       ...proof(line, one.deliveryTx ?? undefined),

@@ -2979,6 +2979,48 @@ describe('whose money it is', () => {
     expect(alone.value).toMatchObject([{ in: '1000', out: '-300', end: '700' }]);
     expect([...w.readings.keys()].some((key) => key.startsWith('next-money-spending-past:'))).toBe(false);
   });
+  // Catches: "Some outgoing dollars aren’t in your history" for somebody who took $100 back from Spending into their other wallet (#23213).
+  it('tells the month of the open wallet right when money went from Spending to another wallet of theirs', async () => {
+    // one month, whatever day it is
+    onTestFinished(() => void vi.useRealTimers());
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const heldAt = { label: 'Partner', asOf: new Date().toISOString() };
+    const sentAt = new Date(Date.now() - 3_600_000).toISOString();
+    const to = { wallet: `0x${'b2'.repeat(20)}`, deliveryTx: `0x${'f'.repeat(64)}`, partner: 'sim', partnerRef: null, partnerFee: '1' };
+    const rest = { depositTx: null, depositConfirmed: false, depositAt: null, createdAt: sentAt, sentAt };
+    w.answers.set(
+      'next-money-own-moves:ann',
+      ok([{ id: 'm1', direction: 'out', status: 'sent', assetId: 'USDC', amount: '100', ...to, ...rest }]),
+    );
+    w.answers.set('next-money-spaces:ann', ok([{ assetId: 'USDC', balance: '200', heldAt }]));
+    w.answers.set('next-money-partner-holds:ann', ok({ held: false }));
+    w.answers.set('next-money-spent:ann', ok({ rows: [], more: false }));
+    w.answers.set('next-money-pay-yourself:ann', ok({ payIn: { unset: 'not_set' }, partnerFee: null, credits: [] }));
+    w.answers.set('wallet', ok({ rows: [], unread: [] }));
+    w.answers.set('passage', ok({ network: 'Base Sepolia', chainId: 84532, from: 0, coins: null, rows: [], costs: [] }));
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    const { statements, activity } = (await openStatements()).moneyWith();
+    statements.read();
+    const [asked] = [...w.readings.keys()].filter((key) => key.startsWith('next-money-spending-past:'));
+    const moments = asked!.split(':')[1]!.split(' ').map(Number);
+    const lay = (at: number) => (at === Math.min(...moments) ? { came: '0', left: '0' } : { came: '300', left: '100' });
+    const said = moments.map((at) => ({ at: new Date(at).toISOString(), assets: [{ assetId: 'USDC', ...lay(at) }] }));
+    w.readings.get(asked!)!.set(ok({ held: true, moments: said }));
+    const now = statements.read();
+    if (!('value' in now)) throw new Error(JSON.stringify(now));
+    const sum = (line: 'in' | 'out' | 'apart' | 'fees') => now.value.reduce((all, one) => all + Number(one[line] ?? 0), 0);
+    expect([sum('in'), sum('out'), sum('apart'), sum('fees')]).toEqual([1300, 0, -99, -1]);
+    expect(now.value[0]).toMatchObject({ end: '1220.5' });
+    expect(now.value.map((one) => one.note ?? '').join()).not.toContain('outgoing');
+    const lines = activity().read();
+    if (!('value' in lines)) throw new Error(lines.is);
+    expect(lines.value.lines.find((one) => one.id === 'spending:m1')).toMatchObject({
+      words: 'USDC moved to your wallet 0xb2b2…b2b2',
+      amount: '99',
+    });
+  });
   // Catches: "You have now $9,719.81" beside "Everything you have $9,718.81": a first dollar in Spending that came from outside counted twice.
   it.each(['1', '0.4', '300'])('ends a month on everything they have with %s in Spending that somebody else paid in', async (balance) => {
     account('0xann', 'ann', '1020.5');
