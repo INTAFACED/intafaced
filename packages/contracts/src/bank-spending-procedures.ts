@@ -14,7 +14,7 @@ export const spendingRowSchema = z.object({
   /** What it is about, in cents. */
   cents,
   /** The bank order's destination amount, independent of the cents charged to Spending. */
-  currency: z.enum(['EUR', 'GBP', 'USD', 'IDR']).nullish(),
+  currency: z.enum(['EUR', 'GBP', 'USD', 'IDR', 'AUD', 'CHF']).nullish(),
   minor: z
     .string()
     .regex(/^[1-9]\d{0,11}$/)

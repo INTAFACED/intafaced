@@ -52,6 +52,75 @@ it('takes an invoice from the line where people pay, as pasted lines or as the c
   expect(readInvoice(invoiceIn(code('EUR1,000'), at) ?? '').amount).toBe('');
   expect(invoiceIn(code('EUR45.5').replace('SCT', 'INST'), at)).toBeNull();
 });
+// Catches: an Australian branch read together with the account beside it, and "$" on such an invoice taken for US dollars.
+it('reads an Australian invoice, with its branch and account on one line or on two', () => {
+  const invoice = (bank: string, total = 'A$120.00') => `Pay to: Test Beach House\n${bank}\nTotal: ${total}\nReference: AU-7`;
+  for (const bank of ['BSB: 062-000\nAccount number: 1234 5678', 'BSB 062-000 Acc: 1234 5678', 'BSB: 062 000, Account No.: 1234 5678'])
+    expect(readInvoice(invoice(bank))).toMatchObject({
+      name: 'Test Beach House',
+      bank: '062-000'.replace('-', bank.includes('062 ') ? ' ' : '-'),
+      account: '1234 5678',
+    });
+  for (const total of ['A$1,250.50', 'AU$1,250.50', 'AUD 1,250.50', '1,250.50 AUD', '$1,250.50 AUD'])
+    expect(priceOf(total)).toEqual({ currency: 'AUD', minor: '125050' });
+  const there = {
+    ...home,
+    directory: [{ country: 'AU', bank: '062000', name: 'Test Beach House', currency: 'AUD', account: '12345678' }],
+  } as BankHome;
+  expect(inspect(readInvoice(invoice('BSB 062-000 Acc: 1234 5678')), there).problem).toBeNull();
+  expect(inspect(readInvoice(invoice('BSB 062-000 Acc: 1234 5678', '$120.00')), there).problem).toContain('takes AUD');
+});
+// Catches: a Swiss slip whose buyer, or whoever gets the money in the end, is paid instead of the one on top; and a sum that is guessed where the slip has none.
+it('reads the code on a Swiss invoice, and pays who stands on top of it', () => {
+  const at = 'https://here.test',
+    iban = 'CH0900000000000000001',
+    nobody = Array(7).fill(''),
+    buyer = ['S', 'Test Buyer', 'Testweg', '7', '8000', 'Test Town', 'CH'];
+  const code = (sum: string, end: readonly string[], money = 'CHF', from = iban) =>
+    [
+      'SPC',
+      '0200',
+      '1',
+      from,
+      'S',
+      'Test Chalet',
+      'Testgasse',
+      '1',
+      '3000',
+      'Test City',
+      'CH',
+      ...nobody,
+      sum,
+      money,
+      ...buyer,
+      ...end,
+      'EPD',
+    ].join('\r\n');
+  const QRR = ['QRR', '210000000003139471430009017', 'TEST Order of 15 June'];
+  const read = (text: string) => readInvoice(invoiceIn(text, at) ?? '');
+  expect(read(code('1949.75', QRR))).toEqual({
+    name: 'Test Chalet',
+    account: iban,
+    bank: '',
+    amount: 'CHF 1949.75',
+    due: '',
+    reference: '210000000003139471430009017',
+  });
+  expect(read(code('', ['NON', '', 'INV-7']))).toMatchObject({ amount: '', reference: 'INV-7' });
+  expect(read(code('50.00', QRR, 'EUR')).amount).toBe('EUR 50.00');
+  for (const no of [
+    code('50.00', QRR, 'USD'),
+    code('50.00', QRR, 'CHF', 'DE09000000000000000001'),
+    code('50.00', ['QRR', '', '']),
+    code('50.00', QRR).replace('\r\nTestgasse', ''),
+  ])
+    expect(invoiceIn(no, at)).toBeNull();
+  for (const sum of ['CHF 1’949.75', "1'949.75 CHF", 'Fr. 1949.75', 'SFr. 1,949.75'])
+    expect(priceOf(sum)).toEqual({ currency: 'CHF', minor: '194975' });
+  expect(priceOf("CHF 1'94.75")).toBeNull();
+  const there = { ...home, directory: [{ country: 'CH', bank: '', name: 'Test Chalet', currency: 'CHF', account: iban }] } as BankHome;
+  expect(inspect(read(code('1949.75', QRR)), there).problem).toBeNull();
+});
 // Catches: an invoice that was copied as one line and is called unreadable, or a figure of it that runs into the next one.
 it('gives an invoice that came as one line its lines back, and leaves everything else alone', () => {
   expect(

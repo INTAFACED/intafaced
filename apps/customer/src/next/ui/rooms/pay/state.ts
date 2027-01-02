@@ -85,7 +85,7 @@ export function meantBy(text: string, engine: Pick<PayPart, 'identify'>, shops: 
   const origin = typeof location === 'undefined' ? '' : location.origin,
     invoice = invoiceIn(line, origin);
   if (invoice) return { is: 'invoice', text: invoice };
-  if (/^SPC\r?\n/.test(line)) return { is: 'unknown', why: 'This is a Swiss payment slip. Francs can’t be paid here yet.' };
+  if (/^SPC\r?\n/.test(line)) return { is: 'unknown', why: 'This Swiss payment slip can’t be read. Enter its name, IBAN and total.' };
   // Somebody's own code or link: it says who they are, and pays nothing.
   const own = nameIn(line, origin);
   if (own) return { is: 'name', name: own };

@@ -1072,7 +1072,8 @@ export default {
     'Este pago nunca nos llegó, así que no se pagó nada. Escanea el código de nuevo si la tienda sigue esperando.',
   'Not recognized. Enter a name, wallet address or payment link.':
     'No se reconoce. Escribe un nombre, una dirección de billetera o un enlace de pago.',
-  'This is a Swiss payment slip. Francs can’t be paid here yet.': 'Es un recibo de pago suizo. Aquí todavía no se pueden pagar francos.',
+  'This Swiss payment slip can’t be read. Enter its name, IBAN and total.':
+    'No se puede leer este recibo de pago suizo. Escribe el nombre, el IBAN y el total.',
   'Account: {account} Bank code: {bank}': 'Cuenta: {account} Código del banco: {bank}',
   'other money': 'otro dinero',
   'Shop adds': 'La tienda suma',
