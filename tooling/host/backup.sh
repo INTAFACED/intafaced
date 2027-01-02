@@ -1,7 +1,8 @@
 #!/bin/sh
 # Keeps the database at another place, for as long as the host lives:
 #   backup.sh now      one backup at once (the first one makes the store)
-#   backup.sh watch    one every night at 19:17 UTC, a full one on Sundays, and every minute a line for the alarms
+#   backup.sh watch    one every night at 19:17 UTC, a full one on Sundays, and every minute a line for the alarms. One that fails is tried
+#                      again every quarter of an hour, and a full one stays due until it is there
 #   backup.sh back [<time>]   puts the newest state, or the one of that minute, into an empty data directory
 # Between two backups Postgres itself hands over every change, at the latest after a minute (archive_command in host.yml).
 set -eu
@@ -48,15 +49,26 @@ case ${1:?now, watch or back} in
   watch)
     LAST=$(newest || true)
     done_on=''
+    again_at=0
+    full_due=''
     while :; do
       today=$(date -u +%Y-%m-%d)
       # A host that slept through its hour takes the backup when it is back.
       old=$(( $(date -u +%s) - ${LAST:-0} ))
-      if [ "$done_on" != "$today" ] && { [ "$(date -u +%H%M)" -ge 1917 ] || [ "$old" -gt 93600 ]; }; then
+      if [ "$done_on" != "$today" ] && [ "$(date -u +%s)" -ge "$again_at" ] &&
+        { [ "$(date -u +%H%M)" -ge 1917 ] || [ "$old" -gt 93600 ]; }; then
+        [ "$(date -u +%u)" != 7 ] || full_due=yes
         kind=diff
-        [ "$(date -u +%u)" != 7 ] || kind=full
-        if take "$kind"; then WELL=1; else WELL=0; log "the backup failed"; fi
-        done_on=$today
+        [ -z "$full_due" ] || kind=full
+        if take "$kind"; then
+          WELL=1
+          done_on=$today
+          full_due=''
+        else
+          WELL=0
+          again_at=$(( $(date -u +%s) + 900 ))
+          log "the backup failed, and is tried again in a quarter of an hour"
+        fi
         LAST=$(newest || true)
       fi
       say "$(waiting | grep . || echo NaN)"
