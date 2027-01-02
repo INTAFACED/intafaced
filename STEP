@@ -1,10 +1,4 @@
 const q = mm.t.page;
-await q.getByRole('button', { name: 'Wallet', exact: true }).last().click(); await q.waitForTimeout(4000);
-const mmb = q.getByRole('button', { name: /MetaMask/i });
-if (await mmb.count()) await mmb.first().click();
-await q.waitForTimeout(3000);
-const out = [await mm.asks().catch(e=>String(e))];
-for (let i=0;i<4;i++) { const a = await mm.asks().catch(()=>null); if (!a) break; out.push(a); await mm.yes(); await q.waitForTimeout(3000); }
-await mm.t.snap('m3-connected');
-out.push((await q.locator('body').innerText()).slice(0,900));
-return out;
+await q.reload(); await q.waitForTimeout(8000);
+await mm.t.snap('m4-after');
+return [await mm.asks().catch(e=>String(e)), (await q.locator('button:visible').allInnerTexts()).slice(0,10), (await q.locator('body').innerText()).slice(0,600)];
