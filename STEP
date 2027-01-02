@@ -1,15 +1,10 @@
-await page.keyboard.press('Enter');
-await t.long('ETH', 500, {stop:false});
-await t.long('SOL', 800, {limit:130, stop:false});
-await t.long('XRP', 300, {limit:1.9, stop:false}).catch(e=>print('xrp '+e.message.slice(0,200)));
-// two windows of one person, both with the same review open, both pressed
-const w2 = await ctx.newPage(); await w2.goto(page.url()); 
+const url = page.url();
+const w2 = await t.ctx.newPage(); await w2.goto(url); 
 for (const w of [page,w2]) { const b=w.getByRole('button',{name:'Walk away',exact:true}).first(); await b.waitFor({timeout:20000}); await b.click(); await w.getByRole('button',{name:/^Set 1 stop loss/}).waitFor({timeout:20000}); }
 const sends=[]; for (const w of [page,w2]) w.on('request',r=>{ if(/venue\/submit/.test(r.url())) sends.push((w===page?'A ':'B ')+(r.postData()||'').slice(14,60).replace(/0x[0-9a-f]+/g,'w')); });
-await Promise.all([page,w2].map(w=>w.getByRole('button',{name:/^Set 1 stop loss/}).click()));
+await Promise.all([page,w2].map(w=>w.getByRole('button',{name:/^Set 1 stop loss/}).click({timeout:9000}).catch(e=>print('click '+e.message.slice(0,100)))));
 await page.waitForTimeout(9000);
-for (const w of [page,w2]) print('---', (await w.locator('.receipt, .review, [role=dialog]').first().innerText().catch(()=>'none')).replace(/\n+/g,' | ').slice(0,900));
+for (const w of [page,w2]) print('---', (await w.locator('.receipt').first().innerText().catch(async()=>'none: '+(await w.locator('body').innerText()).match(/Before you walk[\s\S]{0,700}/)?.[0])).replace(/\n+/g,' | ').slice(0,1100));
 print(sends.join('\n'));
 print(await t.book());
-await w2.screenshot({path:'x.png'}).catch(()=>{});
 await w2.close();
