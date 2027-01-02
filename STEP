@@ -1,4 +1,5 @@
 const out={};
-await page.getByRole('button',{name:'Unfreeze account',exact:true}).last().click(); await t.draws(10); await new Promise(r=>setTimeout(r,8000)); await t.draws(10);
-let s=await page.locator('body').innerText(); out.s=s.slice(0,900); await t.snap('l-unfrozen');
+let s=await page.locator('body').innerText(); out.tail=s.slice(-500);
+out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>/unfreeze|hold|passkey|close/i.test(x)).slice(-8);
+out.alert=(s.match(/[^\n]*(couldn|can’t|again|sign in|expired|wait)[^\n]*/gi)||[]).slice(-10);
 return out;
