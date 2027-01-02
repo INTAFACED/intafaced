@@ -1,5 +1,14 @@
+await me.page.keyboard.press('Enter');
+await me.page.waitForTimeout(300);
+await me.page.mouse.click(720, 461);
+await me.page.waitForTimeout(300);
+await me.page.keyboard.type('tur', {delay: 100});
+await me.page.keyboard.press('Enter');
+await me.page.waitForTimeout(300);
+await me.page.mouse.click(816, 509);
+await me.page.mouse.click(690, 557);
+await me.page.keyboard.type(me.who.password);
 const s = Date.now();
-await me.page.keyboard.type('tur', {delay: 200});
 await me.page.waitForTimeout(700);
-await me.snap('08');
-return Date.now() - s;
+await me.snap('09');
+return Date.now() - s + ' ' + me.who.password.length;
