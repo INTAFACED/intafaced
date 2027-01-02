@@ -140,6 +140,7 @@ const NOT_NEEDED: Readonly<Record<string, readonly string[]>> = {
     'next/ui/desk/chart/OwnLine.tsx',
     'next/ui/desk/chart/own-studies.ts',
     'next/ui/desk/chart/Drawn.tsx',
+    'next/ui/desk/chart/Traded.tsx',
     'next/ui/desk/boxes/WindowKeys.tsx',
     'next/ui/desk/boxes/BoxMenuInside.tsx',
     'next/ui/desk/boxes/between-tabs.ts',

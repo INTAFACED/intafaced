@@ -962,6 +962,25 @@ export const otherShopNumber = defineEvent(
   'Somebody scanned a code with the name of this person’s shop and another number behind it. svc-notify tells the owner to look at the code at their till.',
 );
 
+export const shopRefundAsked = defineEvent(
+  'bank',
+  'shop_refund',
+  'requested',
+  1,
+  z.object({
+    askId: z.string().guid(),
+    /** The shop's owner, who alone gives money back. */
+    userId: userIdSchema,
+    saleId: z.string().guid(),
+    cashier: z.string().min(1).max(128),
+    /** In the shop's own money, as it is read: "Rp 405,000". */
+    amount: z.string().min(1).max(32),
+    /** The shop in dollars, which has pages of its own. */
+    dollars: z.boolean(),
+  }),
+  'A cashier asks for money of one sale to go back. svc-notify tells the shop’s owner, who gives it back or says no.',
+);
+
 export const billExpired = defineEvent(
   'bank',
   'bill',
@@ -1226,6 +1245,7 @@ export const EVENT_CATALOG = {
   personalTransferPosted,
   billToNewPayee,
   otherShopNumber,
+  shopRefundAsked,
   billExpired,
   moneyNotice,
   orderFilled,

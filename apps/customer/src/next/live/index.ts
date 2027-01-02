@@ -1628,6 +1628,7 @@ const plug: Plug = {
     }),
   ),
   cardAsks: lazyLive(() => import('./rooms/card/asks').then((m) => m.cardAsks({ api: () => api.read(), userId, read, running: nextDoor }))),
+  shopAsks: lazyLive(() => import('./rooms/shop/asks').then((m) => m.shopAsks({ api: () => api.read(), userId, read }))),
   more: {
     rooms: rooms.live((now) => now.rooms),
     goes: rooms.live((now) => now.goes),

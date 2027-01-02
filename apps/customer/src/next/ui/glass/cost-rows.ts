@@ -4,7 +4,7 @@ import type { Market, MarketId } from '../../plug.ts';
 import { isZero } from '../../base/dec.ts';
 import type { Way } from '../../plug/money.ts';
 import { paysNetwork, sumIn } from '../columns/outcome.ts';
-import { placeOf } from '../columns/trail.ts';
+import { placeOf } from '../columns/market-place.ts';
 
 const MANY: Readonly<Record<Market['group'], string>> = {
   crypto: 'coins',

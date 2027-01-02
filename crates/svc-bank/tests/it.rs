@@ -92,6 +92,8 @@ mod spending_day_db;
 mod spending_list_db;
 #[path = "store_pg.rs"]
 mod store_pg;
+#[path = "till_asks_db.rs"]
+mod till_asks_db;
 #[path = "till_cash_db.rs"]
 mod till_cash_db;
 #[path = "till_days_db.rs"]
