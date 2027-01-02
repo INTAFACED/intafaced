@@ -1,6 +1,7 @@
-await page.reload(); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:'Close',exact:true}).first().click(); await page.waitForTimeout(2000);
 await t.ask('buy $20 sol every week'); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0,500).replace(/\n/g,' · '));
 print((await kit.pressable(page)).slice(0,600));
-await page.getByRole('button',{name:/^Open|Review|Set up|Enter/}).first().click(); await page.waitForTimeout(5000);
-print(page.url()); print((await kit.pressable(page)).slice(0,1200));
+await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
+print(page.url(), (await page.locator('body').innerText()).slice(0,300).replace(/\n/g,' · ')); print((await kit.pressable(page)).slice(0,1200));
 await t.snap('repeat');
