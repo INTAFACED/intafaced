@@ -7,6 +7,7 @@ import {
   startTransition,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -33,7 +34,7 @@ import { HouseIs, type House } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { later, useIntent, Waits } from '../columns/later.tsx';
 import { Times } from '../columns/times.tsx';
-import { idOf, known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
+import { idOf, known, houseRoom, opensAgain, pageAt, type Page } from '../columns/trail.ts';
 import { useArrives } from '../columns/arrives.ts';
 import { useCollects } from '../pay/here.ts';
 import { useOnLayout } from '../columns/kept.ts';

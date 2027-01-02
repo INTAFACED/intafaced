@@ -1,7 +1,19 @@
 /** The app outside the desk: dark liquid, glass on it, and one line that takes what you type. The desk is another product and looks like one. */
 // Before every other sheet: whatever is more particular than this stands later.
 import './veil.css';
-import { Activity, memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import {
+  Activity,
+  memo,
+  startTransition,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type JSX,
+} from 'react';
 import { askDesk, askMoney } from '../../base/ask-ahead.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
 import { AGAIN, useWentOn } from '../../base/go-on.ts';
@@ -27,7 +39,7 @@ import { useOn } from '../columns/kept.ts';
 import { useArrives } from '../columns/arrives.ts';
 import { useCollects } from '../pay/here.ts';
 import { Times } from '../columns/times.tsx';
-import { known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
+import { known, houseRoom, opensAgain, pageAt, type Page } from '../columns/trail.ts';
 import '../columns/columns.css';
 import { EndsReplay } from '../replay/ends.ts';
 import { GlassHome } from './home.tsx';
