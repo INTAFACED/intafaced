@@ -1,1 +1,1 @@
-await GO(M,'/money',/Tu billetera|Puedes/,10); await M.waitForTimeout(3000); print(await LOOK(M,'mm-money-es',1100)); print(await BT(M));
+await M.getByRole('button',{name:/^Añadir$/}).first().click({timeout:4000}); await M.waitForTimeout(1800); print(await LOOK(M,'mm-add-es',100)); const d=M.getByRole('dialog').last(); print((await d.innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,900)); print((await BT(M)).slice(-500)); print(await IN(M));
