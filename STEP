@@ -1,8 +1,7 @@
 const s = await kit.another('laptop','seller');
-await s.page.evaluate(()=>{ navigator.clipboard.writeText = async v => { window.__copied = v; }; });
-await s.page.getByRole('button',{name:'Copy link'}).click(); await s.page.waitForTimeout(800);
-const link = await s.page.evaluate(()=>window.__copied);
-await t.go('/money').catch(()=>{});
-await page.goto(link); await page.waitForTimeout(9000);
-await t.snap('71-buyer-at-till');
-return { shape: (link||'').replace(/[A-Za-z0-9_-]{8,}/g,'…'), press: (await kit.pressable(page)).slice(0,900), text: (await page.locator('body').innerText()).slice(0,900) };
+const first = s.page.url();
+await s.page.goto(new URL('/my/till', s.page.url()).href); await s.page.waitForTimeout(8000);
+await s.page.getByRole('button',{name:'Not now'}).click().catch(()=>{});
+await s.page.waitForTimeout(2000);
+await s.snap('72-seller-till');
+return { first, url: s.page.url().replace(/sale\/.*/,'sale/…'), text: (await s.page.locator('body').innerText()).slice(0,700), press: (await kit.pressable(s.page)).slice(0,900) };
