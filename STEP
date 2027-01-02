@@ -1,15 +1,11 @@
-for (const [x,n] of [[b,'b'],[t,'t']]) {
-  const p=x.page; const c=p.getByRole('button',{name:'Close',exact:true}).filter({visible:true}).first();
-  for (let i=0;i<4 && await c.isVisible().catch(()=>false);i++){ print(n+' closing'); await c.click().catch(()=>{}); await p.waitForTimeout(900);}
-}
-await (async()=>{})();
+globalThis.names={};
 for (const [x,n] of [[b,'b'],[t,'t']]) {
   const p=x.page;
-  await p.getByRole('button',{name:'Pay',exact:true}).first().click(); await x.settle();
+  await p.goto(kit.PUBLIC ? kit.PUBLIC+'/more/pay' : 'https://app.local-test.invalid/more/pay'); await x.settle(); await p.waitForTimeout(1500);
   const f=p.getByRole('button',{name:'Let others find me'}).first();
   if (await f.isVisible().catch(()=>false)) { await f.click(); await p.waitForTimeout(3000); }
   const txt=await p.locator('body').innerText();
-  print(n+' '+p.url()+' '+(txt.match(/You are @\S+|Others can’t find @\S+/)||['?'])[0]);
-  print((await p.locator('[aria-label]').evaluateAll(a=>a.map(e=>e.tagName+':'+e.getAttribute('aria-label')))).slice(0,60).join(' | '));
-  await x.snap('pay-'+n);
+  names[n]=(txt.match(/You are @(\S+)/)||[])[1];
+  print(n+' '+p.url()+' '+names[n]+' '+(txt.match(/Others can’t find @\S+/)||[''])[0]);
+  await x.snap('room-'+n);
 }
