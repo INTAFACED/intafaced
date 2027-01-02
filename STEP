@@ -1,13 +1,4 @@
-const out = {};
-await t.go('/'); await page.waitForTimeout(3000);
-await page.getByText('Backtest an idea').first().click().catch(async()=>{ await t.ask('backtest an idea'); await page.keyboard.press('Enter'); });
-await page.waitForTimeout(6000);
-const nw = page.getByRole('button', { name: 'New idea' }); if (await nw.count()) { await nw.click(); await page.waitForTimeout(3000); }
-const bk = page.getByRole('button', { name: 'Back' }); if (await bk.count()) { await bk.first().click(); await page.waitForTimeout(3000); }
-await t.snap('ideas-list2');
+await t.ask('day limit'); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
+await t.snap('daylimit2');
 const tx = await page.locator('body').innerText();
-out.list = tx.slice(0,1500);
-await t.ask('daily loss limit'); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
-await t.snap('daylimit');
-out.day = (await page.locator('body').innerText()).slice(0,1200);
-return out;
+return { tx: tx.slice(0,2000), btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,40) };
