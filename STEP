@@ -1,8 +1,2 @@
-const all = async (p, w, sel='body') => print(w, p.url(), JSON.stringify((await p.locator(sel).last().innerText()).slice(-900)));
-await page.goto('https://app.local-test.invalid/money/activity'); await page.waitForTimeout(3500);
-await page.getByText('Paid Test Cottage').first().click(); await page.waitForTimeout(2500);
-await all(page, 'laptop after press'); await t.snap('laptop-detail');
-const pp = (await home('phone')).page;
-await pp.goto('https://app.local-test.invalid/money'); await pp.waitForTimeout(3500);
-await pp.getByText('Test Cottage received').first().click(); await pp.waitForTimeout(2500);
-await all(pp, 'phone detail'); await pp.screenshot({ path: 'x.png' }).catch(()=>{}); await (await home('phone')).snap('phone-detail');
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["money that is not there","dollars on their way that stand in both places"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAoYIO9k7Jw8JkgSc/cI8N\nA5pfmuZa/mopqhLaZu3ihFR+MNg4DkbLff+elgIiZo2Bx/BX6eOHO/kCC5WnjXMb\ngWxS3SU1IAMA1yUsiwSnMJpzHtqup7SwDkpOMp3y/1hbiBuyovc4C3+YtZocw6bI\nK/avo1WTjfdURopjZ+GE4sonFVL0ujb+sp2uKqjTF6PV1Ao355SHC/iMgpE8Z8pM\nJK8n+KaEzWaPzQNJjAOcJXOBCwzcNRvgdhVG2/1ScxVanGcc3oqvSyYXs1TfDOl8\nygJTCHB3zdxGKtkKPuVBW209SWGbIjMMadj/BcwmaLv7oMT/iGMorRJhbtieGLaF\n5Gpm6g8CsQICZFfVi1vAV5aFPa6gP3XqLK6zEWe3UaqwpkoGq6Bzi3YquvhWgm2D\nSb5J9Va7yi65vHI5XWmyQkWretB+eY1Yvh9MBVoR5vRWxnFRItdDoaH9XFl6GZZ/\nQP/jYbHIBjh/jAKaBS+/TZfiVOCOB8+kEXrHfs/ppY0C+6pPpUIdl7NWny86hHdE\nYga0jbUgjiAOBGPiIoVBXnvH3zh8c06Iw1UQKSAB4uoBV+rIOeGrvhb6aZwv/SkQ\nAOSpo1FqwyTqdePt4jLTzZcjfgJRvfElBD3nmrCerXJ68sPKuBiFYy8Jk4N6Jjkb\nonPQQD7hAlfknDGm+cASfdUCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
