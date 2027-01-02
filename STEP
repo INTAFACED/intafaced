@@ -1,7 +1,7 @@
-await me.snap('03-before100');
-await me.page.getByRole('button',{name:/^\$100/}).filter({visible:true}).last().click();
-await me.settle(); await kit.wait(1500);
-print(at(), me.page.url()); await me.snap('04-100');
-const d = me.page.getByRole('dialog').last();
-print((await kit.squash((await d.count())? d : me.page.locator('body'))).slice(0,2500));
-print('PRESS', (await kit.pressable(me.page)).slice(0,1200));
+globalThis.say = async (name, n=1600) => { await kit.wait(700); await me.settle(); await me.snap(name); const d = me.page.getByRole('dialog').filter({visible:true}).last(); print('##', name, at(), me.page.url().replace(kit.PUBLIC,'')); print((await kit.squash((await d.count())? d : me.page.locator('body'))).slice(0,n)); print('PRESS', (await kit.pressable(me.page)).slice(0,900)); };
+globalThis.b = (name, exact=false) => me.page.getByRole('button',{name,exact}).filter({visible:true}).last();
+globalThis.tap = async (l) => me.size==='phone' ? l.tap() : l.click();
+await tap(b(/^Create an account/)); await say('05-account');
+await tap(b(/^Review/)); await say('06-review');
+const h = b(/^Hold to|^Confirm/); print('HOLD', await h.innerText().catch(e=>String(e).slice(0,100)));
+await h.click({delay:1300}); await kit.wait(2500); await say('07-bought',2500);
