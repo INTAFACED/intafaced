@@ -1,33 +1,32 @@
 /** What waits for their yes: somebody pays with a card that they shared, and it is more than that card pays by itself. */
 import { useState, type JSX } from 'react';
 import { clockTime } from '../../../../shared/time.ts';
-import type { CardAsk, MoreCards } from '../../../plug/rooms/card.ts';
+import type { CardAsk } from '../../../plug/rooms/card.ts';
 import { cash } from '../../columns/figure.ts';
-import { useKnown, usePlug } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
-import { limitNo, RaiseLimit } from '../pay/pay-from.tsx';
+import { RaiseLimit } from '../pay/pay-from.tsx';
 
 export function Asks({
   all,
   busy,
-  signed,
+  over,
   answer,
 }: {
   all: readonly CardAsk[];
   busy: string | null;
-  signed: MoreCards['signed'];
+  /** Why their own limit for 24 hours doesn't let it go now. Null: it does. */
+  over(ask: CardAsk): string | null;
   answer(ask: CardAsk, yes: boolean): void;
 }): JSX.Element | null {
-  const now = useKnown(usePlug().pay?.now);
   return all.length ? (
     <div className="cd-asks" role="group" aria-label="Waiting for your answer">
       {all.map((ask) => (
-        <Ask key={ask.id} ask={ask} busy={busy} over={signed(ask) ? null : limitNo(now, ask.amount)} answer={(yes) => answer(ask, yes)} />
+        <Ask key={ask.id} ask={ask} busy={busy} over={over(ask)} answer={(yes) => answer(ask, yes)} />
       ))}
     </div>
   ) : null;
 }
-/** `over`: why their own limit for 24 hours doesn't let it go now. Then only a no is offered. */
+/** Where `over` says something, only a no is offered. */
 function Ask({
   ask,
   busy,
