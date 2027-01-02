@@ -933,4 +933,12 @@ it.each([
     'Money in Trading can’t pay a shop or a friend directly.',
     'El dinero en Trading no puede pagar directamente a una tienda ni a un amigo.',
   ],
+  ['Entry −$0.05', 'Entrada −$0.05'],
+  ['↑ Entry +$12.00', '↑ Entrada +$12.00'],
+  ['Trigger 0.05 ETH', 'Activación 0.05 ETH'],
+  ['Stop trails 2%', 'Stop sigue a 2%'],
+  [
+    'From 1,000 USDC on a second person has to approve. Name one in your settings.',
+    'A partir de 1,000 USDC tiene que aprobar una segunda persona. Elígela en tus ajustes.',
+  ],
 ])('on the way from opening to paying a friend, %s has its Spanish', (en, es) => expect(said.whole(en)).toBe(es));

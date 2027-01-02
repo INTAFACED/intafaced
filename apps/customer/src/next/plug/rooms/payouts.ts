@@ -10,6 +10,8 @@ export interface Problem {
   readonly says: string;
   /** Somebody on it was paid for the same thing before, so whoever approves says what this is for. */
   readonly paidBefore: boolean;
+  /** The amount was read, and has parts of a cent: "58.068" can't be a thousand times as much any more. */
+  readonly isTooFine?: boolean;
 }
 export interface RoomPayout extends Omit<Served, 'problems' | 'newer'> {
   readonly problems: readonly Problem[];
