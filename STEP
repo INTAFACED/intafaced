@@ -1,2 +1,1 @@
-const h=await page.evaluate(()=>[...document.querySelectorAll('*')].filter(e=>e.checkVisibility()&&/^\s*USDC\s*$/.test(e.textContent)&&!e.children.length).map(e=>{let p=e.parentElement; return e.tagName+' in '+p.tagName+' '+(p.getAttribute('role')||'')+' '+(p.getAttribute('aria-label')||'')+' '+(e.getAttribute('aria-label')||'')}).join(' ; ')); print(h.slice(0,400));
-print((await kit.pressable(page)).split(', ').filter(l=>/USDC|combobox|textbox|Revisar|Reducir|Solo/i.test(l)).join(', ').slice(0,500));
+print('hi'); await t.snap('s-now'); print((await page.evaluate(()=>document.body.innerText)).slice(0,200));
