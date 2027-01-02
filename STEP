@@ -1,7 +1,3 @@
 t = await open('phone'); page = t.page;
-await page.goto(kit.PUBLIC+'/home'); await page.waitForTimeout(4000);
-await t.snap('m-es-home'); print('HOME', (await kit.squash(page.locator('body'))).slice(0,900));
-await page.getByRole('button',{name:'Mercados',exact:true}).click(); await page.waitForTimeout(2500);
-await page.getByRole('button',{name:/^Ethereum ETH, /}).first().click(); await page.waitForTimeout(2500);
-await t.snap('m-es-coin'); print('COIN', await kit.squash(page.getByRole('dialog').last()));
-print((await kit.pressable(page)).slice(0,800));
+await page.getByRole('button',{name:'Long',exact:true}).click(); await page.waitForTimeout(2500);
+await t.snap('m-es-sheet'); print(await kit.squash(page.getByRole('dialog').last())); print((await kit.pressable(page)).slice(0,900));
