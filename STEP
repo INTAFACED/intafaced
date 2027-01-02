@@ -1,4 +1,4 @@
-const pg = t.page;
+t = await open('phone'); const pg = t.page; await pg.setViewportSize({width:390,height:844});
 await pg.getByRole('button', { name: 'Create main key' }).click();
 await pg.waitForTimeout(8000);
 await t.snap('p-key');
