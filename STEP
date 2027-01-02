@@ -1,0 +1,21 @@
+const phone = await home('phone');
+const watch = async (who, one) => {
+  const p = one.page;
+  await one.go('/money');
+  const read = () => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').match(/You (can|could) spend.{0,110}/)?.[0] ?? 'none').catch(() => 'moving');
+  for (let i = 0; i < 40 && !/spend .*\$1,000/.test(await read()); i++) await p.waitForTimeout(500);
+  print(who + ' online: ' + (await read()));
+  const began = Date.now(); let was = '';
+  await p.context().setOffline(true);
+  while (Date.now() - began < 165000) {
+    const is = await read();
+    if (is !== was) print(who + ' ' + ((Date.now() - began) / 1000).toFixed(1) + ' s: ' + is);
+    was = is;
+    await p.waitForTimeout(500);
+  }
+  await one.snap('offline-long');
+  await p.context().setOffline(false);
+  await p.waitForTimeout(8000);
+  print(who + ' back: ' + (await read()));
+};
+await Promise.all([watch('laptop', t), watch('phone', phone)]);
