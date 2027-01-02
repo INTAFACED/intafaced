@@ -1,2 +1,8 @@
-const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
-await step({ kit, print, job: {"minutes":4,"start":"day","mood":"two devices"}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAszB3SipShDjuW4lARmnt\nX73O43sE7zp2WNtT7iStSBJD30UMz36qSeeSwQ9s83z2ZLvf9D31lVwrmvAlgMGT\n1J028YJYNlqSJwqWL81ZsF+/hjaPiN3J+glS5ZBITeBgWlD+XI2Od9C71YchwrNL\ngaqZh4nFl/kNoKGALpm5ObQO1Ib6ETf7ziJqpBrWEOb4tadwf2EV5SibjekgyOGz\n4l8UAap5z88WGDaU6cVXEMTH4Z5z+MnzfExD+XWNHaFrAahcOpk3F7J6O7FeBui0\nZyHOyU3SfCaV1vaV/Cepc92DkJVO93h1B2I6MG9brnniqdVUrUn6UaRnivldKbgd\ntZ5OGdwGso7/5OsWA6mt8EQY4FFMrvTV4vI4isZ3OgfAOF550EhKk4s2rxA0rbVR\nHE4lKJWzQHxna3S1nxnfVjXkHBeV/l7Y2lMErFimv8/OuU9J6yqsQZ8C10lgeGhQ\nS/8ggvBG2ozo/Opz/Ag1OjD5W/MZqJS/J8eMkafnW0umSVeJOPPTNXsdknfUgGJk\nB3ws3XEmwJ/TirdCS6J4qhJGGBmVAAYHyIjPF+raHHXrsckfxyaSuwGDBI8W00dj\nySwzoFNGCiq8M4/otvlP2q41JDr4znkukK6EmcawcvGhmGej8/MyZyEhPyt2OakK\nehua0wv2YRI041SHTYAXnUECAwEAAQ==\n-----END PUBLIC KEY-----\n" });
+const T = await home('phone');
+await T.page.close();
+await kit.wait(100_000);
+await page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await page.goto(`${kit.PUBLIC}/account`); await t.settle(); await kit.wait(3000);
+const words = await kit.squash(page.locator('body'));
+print((words.match(/.{0,40}(?:usado|entró) .{0,40}/g) ?? [words.slice(0, 600)]).join(' || '));
+await t.snap('signed-in-now');
