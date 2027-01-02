@@ -7,6 +7,7 @@ export function LossLine({
   coin,
   at,
   cost,
+  before = false,
   edit,
 }: {
   side: Side;
@@ -14,6 +15,7 @@ export function LossLine({
   coin: string;
   at: string;
   cost: string;
+  /** Nobody knows their fees yet, so the loss is without them. */ before?: boolean;
   /** Missing: there is nothing to change here, as in a review. */ edit?: () => void;
 }) {
   const buy = side === 'long';
@@ -31,7 +33,7 @@ export function LossLine({
         )}
         ,
       </span>{' '}
-      {buy ? 'it sells' : 'it buys back'} for a loss of about {cost.replace(/\.00$/, '')}, fees included.
+      {buy ? 'it sells' : 'it buys back'} for a loss of about {cost.replace(/\.00$/, '')}, {before ? 'before fees' : 'fees included'}.
     </>
   );
 }

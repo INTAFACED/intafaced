@@ -20,7 +20,7 @@ import { stopCap, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, asItStands, exitChange, endAhead, endAt, endMakes, splitSays } from '../../base/held.ts';
 import { firstAmounts, firstQuestion, useBegins } from '../../base/first-order.ts';
 import { LOSS_LEVERAGE } from '../../base/loss.ts';
-import { useNeverOrdered } from '../../base/never-ordered.ts';
+import { useNeverOrdered, useStranger } from '../../base/never-ordered.ts';
 import { startsAt, stopFor } from '../../base/their-stop.ts';
 import { ALERT_SAVING, ALERT_SET, PRICE_ALERT, SAVE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
 import { STOP_DISTANCE, marginStore, readMargin, ticketOptions, ticketTerms } from '../../base/ticket-terms.ts';
@@ -38,7 +38,7 @@ import { OrderNote } from '../columns/note.tsx';
 import { buysWith } from '../../base/free-in.ts';
 import { sells, youCanUse } from '../columns/can.ts';
 import { LossLine } from '../columns/LossLine.tsx';
-import { WithStop } from '../first/with-stop.tsx';
+import { NotOwned, StartsWith, WithStop } from '../first/with-stop.tsx';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useTrouble } from '../columns/trouble.ts';
 import { useMarks } from '../columns/coin.tsx';
@@ -282,7 +282,9 @@ export function TradeForm({
       : LOSS_LEVERAGE,
     lever = pulled ?? Number(onTicket),
     /** The very first order: one question, and one sentence with its stop. What came along with it, or stands on the ticket, is never hidden. */
-    begins = useBegins(useNeverOrdered(plug, m?.kind === 'perp'), !!text) && !less && !same,
+    never = useNeverOrdered(plug, m?.kind === 'perp'),
+    stranger = useStranger(plug, m?.kind === 'perp'),
+    begins = useBegins(never || stranger, !!text) && !less && !same,
     [opened, expand] = useState<boolean | null>(null),
     firstSaid = useRef<HTMLParagraphElement>(null),
     changeStop = (): void => {
@@ -352,7 +354,11 @@ export function TradeForm({
     sums = shownOpenSums(v),
     hidden = useSyncExternalStore(veil.watch, veil.on),
     trouble = useTrouble(v?.problems, !less),
-    asks = useStepOf(trouble),
+    anew = useDoor(true),
+    /** All that holds a stranger back in their first order is that they have no account: it says what the order does, and its button makes one. */
+    signsUp = stranger && begins && trouble?.field === 'account',
+    missing = useStepOf(trouble),
+    asks = signsUp ? (anew ?? missing) : missing,
     ready = !!draft && trouble?.weight !== 'stops',
     // What is open in this market already can go with it: a new order adds to that.
     besides = positions?.filter((p) => p.market !== market),
@@ -469,19 +475,20 @@ export function TradeForm({
     },
     there = !!limit && !!mark && (up ? cmp(limit, mark) >= 0 : cmp(limit, mark) <= 0),
     liq = v?.liquidation.after ?? null,
-    firsts = begins ? firstAmounts(free) : [],
-    loss = begins ? reviewStop(draft ?? undefined, v).makes : null,
+    firsts = begins ? firstAmounts(free, stranger) : [],
+    loss = begins ? (reviewStop(draft ?? undefined, v).makes ?? v?.bare?.stop ?? null) : null,
     firstLine =
-      !begins || !m || !stopAt || stopAt === 'none' || trouble ? null : v?.size && loss ? (
+      !begins || !m || !stopAt || stopAt === 'none' || (trouble && !signsUp) ? null : v?.size && loss ? (
         <LossLine
           side={side}
           size={many(v.size, 8)}
           coin={m.base}
           at={priced(m, stopAt)}
           cost={cash(noLess(abs(loss)))}
+          before={!!v.bare?.stop}
           edit={changeStop}
         />
-      ) : amount ? null : (
+      ) : amount && !signsUp ? null : (
         `${stopCap(side)} ${priced(m, stopAt)}. It closes the trade by itself there.`
       );
   return (
@@ -526,7 +533,7 @@ export function TradeForm({
         under={
           <>
             <span>{v?.size ? `${many(v.size)} ${a?.symbol ?? ''}` : ' '}</span>
-            <span>{youCanUse(account, free)}</span>
+            <span>{signsUp ? null : youCanUse(account, free)}</span>
           </>
         }
       />
@@ -681,7 +688,8 @@ export function TradeForm({
             : `This ${unread} can’t be read as a price.`}
         </Say>
       ) : null}
-      {trouble && !(less && trouble.weight !== 'stops') ? <Say warn>{plain(trouble.words)}</Say> : null}
+      {simple ? <NotOwned side={side} /> : null}
+      {signsUp ? <StartsWith /> : trouble && !(less && trouble.weight !== 'stops') ? <Say warn>{plain(trouble.words)}</Say> : null}
       {hasContext && !less && !blocked && !unread && trouble?.weight !== 'stops' ? (
         <div className="impact-slot">
           {impactNotice ? (

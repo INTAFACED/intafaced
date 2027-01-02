@@ -14,7 +14,7 @@ import { notStopped, type Buyer } from './people.js';
 import { unseen } from './promises.js';
 import { keepUp, seenNow } from './purse.js';
 import { FEE_GAS } from './network.js';
-import { isOnlyOnce, isSold, isToSend, termsOf, wholes, type PaymentRow } from './rows.js';
+import { isOnlyOnce, isSold, isToSend, termsOf, wholes, type PaymentRow, notOnlyOpened } from './rows.js';
 import { purchaseOf } from './views.js';
 
 /** A wallet, its owner and the network need so many seconds. What is nearly over isn't begun: it would only cost them the fee. */
@@ -82,7 +82,11 @@ export async function toSend(app: App, buyer: Buyer, id: string): Promise<{ purc
   if (pay.valid_before < seenNow(app).time + AT_LEAST) throw over('The time to send this is over. Open the link again. Nothing was sent.');
   // Ours is the only one that can have been signed here. Whatever came first all the same, this one would be the second.
   if (isOnlyOnce(now.offer)) {
-    const others = await wholes(app.sql, app.sql`m.offer_id = ${now.offer.id} AND m.id <> ${now.member.id}`, 500);
+    const others = await wholes(
+      app.sql,
+      app.sql`m.offer_id = ${now.offer.id} AND m.id <> ${now.member.id} AND ${notOnlyOpened(app.sql)}`,
+      500,
+    );
     if (others.some((w) => w.payments.some(isSold))) throw over(SHUT.paid);
   }
   return said(

@@ -407,7 +407,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     begins = !selected && t.firstOrder,
     /** One question and one sentence. The rest waits under Details. */ easy = byLoss || begins;
   // What was brought back is never out of sight: the short form shows no stop, no target and no Post only.
-  const [opened, expand] = useState(t.keptMore),
+  const [opened, expand] = useState(t.keptMore || begins),
     /** The one sentence says an order with a stop. Whatever else stands in a first order keeps the whole form open. */
     more = begins && (t.targetEnabled || t.targets.fields.length > 0 || t.lev !== '1'),
     details = opened || more;
@@ -978,7 +978,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           </div>
         ) : (
           <div className="chips" data-size-chips>
-            {begins && !details
+            {begins
               ? firstAmounts(t.free).map(([word, amount]) => (
                   <button
                     type="button"

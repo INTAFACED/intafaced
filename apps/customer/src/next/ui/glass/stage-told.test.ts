@@ -14,7 +14,7 @@ import type { Also, AlsoRun } from '../../plug/also.ts';
 import type { WalletOrder } from '../../plug/from-wallet.ts';
 import type { PayItem } from '../../plug/pay.ts';
 import type { Asset, Board, Figures, Found, MarketsPart } from '../../plug/markets.ts';
-import type { Activity, Day, Line, Money, Results, Sums, Way } from '../../plug/money.ts';
+import type { Activity, Day, Gap, Line, Money, Results, Sums, Way } from '../../plug/money.ts';
 import type {
   Account,
   Change,
@@ -156,6 +156,58 @@ it('answers with the same last tenth as Home and never offers a remembered balan
   expect(title({ ...plug, account: staleRows(account) }, 'how much money do i have')).toMatch(/^What you had (at|on) .+: \$3\.00$/);
   expect(title(plug, 'how much money do i have')).toBe('You have $3.00');
   expect(title(plug, 'how much money do i have in my wallet')).toContain('can’t be read');
+});
+
+// Catches: "You have $X" as the whole while a wallet of theirs that isn't open couldn't be read, and lines that fall short of the total (review of #23057).
+it('tells what lies in their other wallets, and never calls it all while one of them is unread', () => {
+  const one = plugWith('1', {});
+  const gap: Gap = { id: 'wallet-at-0x9', where: 'wallet', words: 'Your wallet 0x9 couldn’t be read', asset: null, amount: null, since: 0 };
+  const at = (missing: readonly Gap[], wallet: string | null) => ({
+    ...one,
+    account: live(partial<Account>({ everything: '20', here: '8', equity: '8', free: '8' })),
+    money: partial<Money>({
+      people: live([]),
+      ways: live([]),
+      moves: live([]),
+      places: live([]),
+      gaps: live([]),
+      missing: live(missing),
+      elsewhere: live([{ address: '0x9', ours: true, wallet, trading: '12' }]),
+    }),
+  });
+  // Catches: "You own no Bitcoin" while the wallet that isn't open holds some, which the total counts.
+  const held = { asset: 'BTC', name: 'Bitcoin', where: 'wallet', amount: '0.25', value: '12500', cents: '12500' } as const;
+  const coins = (holdings: readonly Holding[]) => ({
+    ...at([], '12500'),
+    holdings: live(holdings),
+    money: partial<Money>({
+      ...at([], '0').money,
+      elsewhere: live([{ address: '0x9', ours: true, wallet: '12500', trading: '0', coins: [held] }]),
+    }),
+  });
+  const asks = (holdings: readonly Holding[]) => asked(coins(holdings), 'how much btc do i have', false)!;
+  expect(asks([]).title).toBe('You own 0.25 BTC, worth $12,500.00');
+  expect(asks([]).lines).toContainEqual(expect.objectContaining({ words: 'In your INTAFACED wallet', text: '0.25 BTC' }));
+  expect(asks([partial<Holding>({ asset: 'BTC', where: 'wallet', amount: '0.5', value: '25000', day: null })]).title).toBe(
+    'You own 0.75 BTC, worth $37,500.00',
+  );
+  // the same of every other answer about what they hold
+  expect(title(coins([]), 'when did i buy my btc')).toBe('Your Bitcoin lies in your INTAFACED wallet');
+  const dollars = { asset: 'USDC', where: 'trading', amount: '10000', value: '10000', cents: '10000' } as const;
+  const rich = {
+    ...at([], '0'),
+    holdings: live([partial<Holding>({ asset: 'USDC', where: 'wallet', amount: '100', value: '100' })]),
+    money: partial<Money>({
+      ...at([], '0').money,
+      elsewhere: live([{ address: '0x9', ours: true, wallet: '0', trading: '10000', coins: [dollars] }]),
+    }),
+  };
+  expect(title(rich, 'how many dollars do i have')).toBe('You have $10,100.00 in dollars');
+  const answer = (plug: Plug) => asked(plug, 'how much money do i have', false)!;
+  expect(answer(at([], '0')).title).toBe('You have $20.00');
+  expect(answer(at([], '0')).lines).toContainEqual(expect.objectContaining({ words: 'Trading of your INTAFACED wallet', text: '$12.00' }));
+  expect(answer(at([gap], null)).title).not.toContain('You have');
+  expect(answer(at([gap], null)).lines).toContainEqual(expect.objectContaining({ words: 'INTAFACED wallet', text: 'not read' }));
 });
 
 // Catches: "You own no Bitcoin. From your own account, as it is now." to somebody with 0.049 BTC in trading, and the wallet's 0.00091 ETH told as all of theirs,
@@ -356,6 +408,15 @@ it('answers for a longer time from everything that was booked, never from the se
     }),
     plug: Plug = { ...plugWith('5000', {}), money: partial<Money>({ people: live([]), places: live([]), days: () => live([booked]) }) };
   expect(title(plug, 'how much did i make on btc')).toBe('Your BTC trades lost $20.75 in all');
+  // What is booked is of all their wallets and what is open only of the open one, so no sum has both.
+  const beside: Plug = {
+    ...plug,
+    account: live(partial<Account>({ everything: '20', here: '8', equity: '8', free: '8' })),
+    positions: live([partial<Position>({ market: 'BTC-PERP', side: 'long', leverage: '2', profit: '5', value: '100' })]),
+  };
+  expect(title(beside, 'how much did i make on btc')).toBe('The BTC you closed lost $20.75 in all');
+  const fresh: Plug = { ...beside, money: partial<Money>({ people: live([]), places: live([]), days: () => live([]) }) };
+  expect(title(fresh, 'how much did i make on btc')).toBe('The BTC trades of the open wallet made $5.00 so far');
   expect(title(plug, 'win rate')).toBe('You won 0 of 1 trade');
   expect(title(plug, 'which coin lost me most')).toBe('BTC cost you most: −$20.75');
   expect(title(plug, 'what did i lose on btc today')).toBe('Nothing was booked on BTC today');
@@ -1218,6 +1279,32 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
   it('a move of everything is answered for somebody who only owns coins', () => {
     expect(title(both, 'what if everything falls 30%')).toBe('If everything falls 30%, you lose $1,498.95');
     expect(words(both, 'what if everything falls 20%')).toContain('Hit their stop loss: XRP you own');
+    // Another wallet of theirs isn't in the answer, so the answer says whose it is.
+    const beside = { ...both, account: live(partial<Account>({ equity: '0', free: '0', here: '7994.40', everything: '20000.00' })) };
+    expect(title(beside, 'what if everything falls 30%')).toBe('If everything falls 30%, the open wallet loses $1,498.95');
+    const other = {
+      ...beside,
+      money: partial<Money>({
+        people: live([]),
+        ways: live([]),
+        moves: live([]),
+        places: live([]),
+        gaps: live([]),
+        missing: live([]),
+        elsewhere: live([
+          {
+            address: '0x9',
+            ours: true,
+            wallet: '8000',
+            trading: '0',
+            coins: [{ asset: 'XRP', where: 'wallet' as const, amount: '10000', value: '8000', cents: '8000' }],
+          },
+        ]),
+      }),
+    };
+    expect(title(both, 'what if xrp falls to 0')).toBe('If XRP goes to zero, you lose $1,498.95');
+    expect(title(other, 'what if xrp falls to 0')).toBe('If XRP goes to zero, the open wallet loses $1,498.95');
+    expect(words(other, 'what if xrp falls to 0')).toContain('In your INTAFACED wallet, not counted: 10,000 XRP');
     expect(words(plug(null, [order('buy', '0.65', '153')]), 'what if everything falls 20%')).toContain(
       'Fill on the way: XRP coin, buy at 0.6500',
     );

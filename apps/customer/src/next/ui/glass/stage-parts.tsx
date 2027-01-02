@@ -155,7 +155,9 @@ interface BigProps {
 export function entered(e: React.KeyboardEvent<HTMLInputElement>, go: () => void): void {
   if (!pressedEnter(e)) return;
   const button = e.currentTarget.closest('.form, .m-form')?.querySelector<HTMLButtonElement>('button.press:not(.quiet), button.m-go');
-  if (button) button.click();
+  // What ends another device's permission is pressed on its own button, never from a field. The keyboard only comes to it.
+  if (button?.dataset.ends !== undefined) button.focus({ preventScroll: true });
+  else if (button) button.click();
   else go();
 }
 /** The one thing that is typed. Every key is answered under it at once. */
@@ -292,6 +294,7 @@ export function Press({
       key={step?.words}
       type="button"
       autoFocus={autoFocus}
+      data-ends={step?.ends ? '' : undefined}
       className={`press${quiet ? ' quiet' : ''}`}
       {...go}
       onPointerDown={(e) => {

@@ -3,6 +3,7 @@
  * is twenty and a half, "1,000" and "1.234,56" are what they look like, and "0,125" is an eighth. What can't be read clearly ("1.2.3", "12.34,5") stays as
  * it was typed and is no number: a comma or a point too many never makes an amount larger.
  */
+import type { Dec } from '../../plug.ts';
 import { cmp, isDec, mul, plain } from '../dec.ts';
 
 /** Only a sum limited to cents (a trade cost question) can assume the point groups thousands. */
@@ -125,6 +126,11 @@ export function unsureIn(value: string): readonly [string, string] | null {
 }
 /** What stands in the field: the question mark is for the app alone. */
 export const withoutDoubt = (value: string): string => value.replace(/\?$/, '');
+/** Dollars out of a field that takes cents and nothing smaller: "$200", "1,200" and "12,50". A comma is never taken away before it is read: that made 1250 of the last. */
+export function dollarsIn(typed: string): Dec | null {
+  const n = plainly(typed.trim().replace(/^\$\s*/, ''));
+  return isDec(n) && !n.startsWith('-') && (n.split('.')[1]?.length ?? 0) <= 2 ? n : null;
+}
 /** The same in a sentence. There a number begins and ends with a digit, so that "btc falls below 44k, close half" keeps its comma. */
 export const numbersIn = (t: string): string => t.replace(/\d[\d.,]*\d|(?<=^|[\s$])[.,]\d+/g, one);
 

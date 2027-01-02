@@ -105,6 +105,11 @@ it('says an order in the words the one reader knows, as it is typed in Mexico, A
     ['avísame cuando btc llegue a 49000', 'tell me when btc hits 49000'],
     ['envía 20 dólares a Mara', 'send $20 to mara'],
     ['retira 100', 'withdraw 100'],
+    // USDT is another coin than the dollars that are sent when none is named.
+    ['envía 100 usdt a mara', 'send 100 usdt to mara'],
+    ['retira 100 usdt', 'withdraw 100 usdt'],
+    ['quita mis órdenes de btc', 'cancel orders btc'],
+    ['short btc 100 dólares con stop 2% arriba', 'short btc $100 stop 2%'],
   ])
     expect(inEnglish(spanish!), spanish).toBe(english);
 });
@@ -120,9 +125,13 @@ it('never drops a word of an order', () => {
     'close half of btc',
     'long btc 200 stop 2%',
     'envía 20 a mara cada mes',
+    'saca todo mi btc ahora si puedes',
     'compra dos mil quinientos dólares de btc 5 5',
   ])
     expect(inEnglish(order) ?? order, order).toMatch(new RegExp(`^${order}$|mil quinientos`));
+  // It is no order to cancel, and a stop on the other side of a long isn't the usual one.
+  expect(inEnglish('saca todo mi btc') ?? '').not.toMatch(/cancel/);
+  expect(inEnglish('long btc 100 dólares con stop 2% arriba')).toBe('long btc $100 stop 2% arriba');
   // A name nobody knows arrives as it is, and the reader asks which market it is.
   expect(inEnglish('compra 100 dólares de casa')).toBe('buy $100 of casa');
 });
@@ -137,6 +146,9 @@ it('hands on an amount as it was typed', () => {
     ['compra 1,500 sol', 'buy 1.500 sol'],
     ['compra $1,500 de sol', 'buy $1,500 of sol'],
     ['envía 58.068 a mara', 'send 58.068 to mara'],
+    ['envía 1,500 eth a mara', 'send 1.500 eth to mara'],
+    ['retira 2,500 sol', 'withdraw 2.500 sol'],
+    ['envía 1,500 a mara', 'send 1,500 to mara'],
     ['retira 1.000,50', 'withdraw 1.000,50'],
   ])
     expect(inEnglish(spanish!), spanish).toBe(english);

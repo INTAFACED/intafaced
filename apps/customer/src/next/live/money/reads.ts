@@ -34,7 +34,7 @@ import type { Aside, Coin, Network, Spending } from './have';
 import { withPlace } from './place-dollars';
 import { goesThroughUs, handsIn } from '../moves/sending/hands-in';
 import { answered, api, madeWallet, owner, probably, read, userId, venueSays, walletNow } from '../services';
-import { has, LOADING, perKey, type Answer, type Get, type Store } from '../store';
+import { all, has, LOADING, map, opensWallet, perKey, type Answer, type Get, type Store } from '../store';
 
 const SIGN_IN = { missing: 'unread', why: 'Sign in to see it.' } as const;
 
@@ -314,6 +314,26 @@ export function theirWallets(get: Get): readonly { readonly address: string; rea
   for (const one of [wallet, first?.wallet]) if (one) all.set(one.address.toLowerCase(), true);
   return [...all].map(([address, ours]) => ({ address, ours }));
 }
+
+/** Who the wallets of `theirWallets` are, once every list of them has answered. `home`: the one we made, which Pay and savings use. */
+export function walletsRead(get: Get): Answer<{ readonly all: ReturnType<typeof theirWallets>; readonly home: string | null }> {
+  const user = get(userId);
+  if (user === null) return SIGN_IN;
+  const [made, brought] = [answered(get(madeWallet(user))), connections(get)];
+  const home = has(made) ? (made.value?.wallet?.address.toLowerCase() ?? null) : null;
+  return all([made, brought], () => ({ all: theirWallets(get), home }));
+}
+/** Whether the exchange may be asked for the trading account of that wallet. */
+export const connectedAs = (get: Get, address: string): Answer<boolean> =>
+  map(connections(get), ({ connections: all }) => all.some((one) => one.status !== 'blocked' && one.address.toLowerCase() === address));
+/** What our service said already of the wallet it made, also while the others are still being read. */
+export const homeNow = (get: Get): string | null => {
+  const user = get(userId);
+  return (user === null ? null : get(madeWallet(user)).data?.value?.wallet?.address.toLowerCase()) ?? null;
+};
+
+// A total over all their wallets looks at each of them as if it were the open one (`store.ts`).
+opensWallet(owner, (address) => ({ address, unknown: false }) as ReturnType<typeof owner.read>);
 
 /** The same reads, asked as if that wallet were the open one. */
 export const asOpen =

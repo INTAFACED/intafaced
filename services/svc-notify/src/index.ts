@@ -74,7 +74,7 @@ import { snapshotPositions } from './alerts/position-reader.js';
 import { createVenueHttpMarkSource, darkVenueMarks } from './alerts/venue-http-mark.js';
 import { createDarkWhaleMarkSource, createTradeHttpWhaleMarkSource, parseWhaleFlowAllowlist } from './alerts/whale-mark.js';
 import { ALERT_KIND_UNPUBLISHED, UNPUBLISHED_ALERT_KINDS, type MarkSource } from './alerts/types.js';
-import { closeWhenAnswered, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { closeWhenAnswered, loggedRequest, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { presentVenueIncident } from './venue-incident-truth.js';
 
 registerProcessHooks(
@@ -482,7 +482,7 @@ const edgeContext = createGuestIngressContext({
 });
 
 const app = Fastify({
-  logger: { level: env.LOG_LEVEL },
+  logger: { level: env.LOG_LEVEL, serializers: { req: loggedRequest } },
   logController: quietFastifyLogController(LogController),
   maxParamLength: 5_000,
 });

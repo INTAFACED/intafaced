@@ -173,7 +173,7 @@ test('whoever is recorded is told so, once, and nobody else', () => {
   stands[0].text[1].on.click();
   assert.equal(stands.length, 0);
   assert.equal(visit('seen').length, 0);
-  // The app takes a browser that keeps anything under our name for one that has been here (apps/customer/src/app/comes-new.ts).
+  // The app takes a browser that keeps anything under our name for one that has been here (apps/customer/src/app/asks-around.ts).
   assert.ok([...kept.keys()].every((k) => !k.startsWith('intafaced')));
 });
 

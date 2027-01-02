@@ -1,8 +1,8 @@
 /**
  * The way around on a phone (`ui/phone-around/`): who gets it, and what it and the app tell each other. It is a file of its own that plays before the app is
- * here, so the two only speak through events on the window. Who is new is the same question as on a computer, and seen on either it isn't shown again.
+ * here, so the two only speak through events on the window. Only a link that asks for it opens it.
  */
-import { comesNew } from '../../app/comes-new.ts';
+import { asksAround } from '../../app/asks-around.ts';
 
 const HOST = 'phone-around',
   /** The page they are on, in this tab, as on a computer (`around.ts`). */ HERE = 'intafaced.next.around.at';
@@ -56,13 +56,6 @@ const middle = (path: string): boolean => {
     return false;
   }
 };
-const names = (): string[] => {
-  try {
-    return Object.keys(localStorage);
-  } catch {
-    return ['intafaced'];
-  }
-};
 let asked: boolean | null = null,
   /** Their link asks for it. */ wanted = false,
   /** It lies over the app, and the app rests under it. */ lies = false,
@@ -92,7 +85,7 @@ export const phoneAround = {
   asks(at: { pathname: string; search: string; hash: string }): boolean {
     // The film has its own way in on a phone, and what it says leads there.
     wanted = new URLSearchParams(at.search).has('around');
-    return (asked ??= middle(at.pathname) || ((window.__ifcAround ?? comesNew(at, names())) && !/[?&]from=film(&|$)/.test(at.search)));
+    return (asked ??= middle(at.pathname) || ((window.__ifcAround ?? asksAround(at)) && !/[?&]from=film(&|$)/.test(at.search)));
   },
   /** Whoever is signed in has been here before, in another browser, unless their link asks for it. True: Markets stand behind it. */
   begin(signedIn: boolean): boolean {

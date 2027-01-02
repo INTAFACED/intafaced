@@ -1,7 +1,7 @@
 import { transaction } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { generateToken, hashToken } from '../auth/passwords.js';
-import { assertNotSecurityLocked } from '../auth/security-lock.js';
+import { assertFactorsMayChange } from '../auth/factor-gate.js';
 import { assertLeavesAWayIn, lockedSigninMethods, recordWayIn, SigninMethodError } from '../auth/signin-methods.js';
 
 const IDP_SOCIAL = 'idp.social' as const;
@@ -112,7 +112,7 @@ export class SocialSignin {
     await transaction(this.sql, async (tx) => {
       const [user] = await tx<Array<{ status: string }>>`SELECT status FROM users WHERE id = ${userId} FOR UPDATE`;
       if (user?.status !== 'active') throw new SigninMethodError('auth.account_frozen');
-      await assertNotSecurityLocked(tx, userId);
+      await assertFactorsMayChange(tx, userId);
       const inserted = await tx`
         INSERT INTO social_identities (provider, subject, user_id, relay_email)
         VALUES (${provider}, ${profile.subject}, ${userId}, ${profile.relayEmail ?? null})
@@ -131,6 +131,7 @@ export class SocialSignin {
     await transaction(this.sql, async (tx) => {
       const [user] = await tx<Array<{ id: string }>>`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
       if (!user) throw new SocialError('Not found', 'auth.not_found');
+      await assertFactorsMayChange(tx, userId);
       const methods = await lockedSigninMethods(tx, userId);
       if (!methods.providers.includes(provider)) throw new SocialError('Not found', 'auth.not_found');
       try {
