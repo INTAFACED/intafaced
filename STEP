@@ -1,8 +1,4 @@
-const cut = (s, re) => { const all = s.split('\n'); return all.flatMap((l, i) => re.test(l) ? [all.slice(Math.max(0, i - 1), i + 4).join(' / ')] : []); };
-for (const [who, x] of [['A', t], ['B', b]]) {
-  for (const room of ['money', 'activity']) {
-    await x.page.goto(new URL('/' + room, x.page.url()).href); await x.page.waitForTimeout(6000);
-    print(who, room, cut(await x.page.locator('body').innerText(), /Paid 10|North Studio|946\.55|100\.10|payout|Back|Came back/i));
-    await x.snap('after-' + room);
-  }
-}
+const ph = globalThis.ph = await home('phone');
+await ph.go('/money'); await ph.page.waitForTimeout(2000); await ph.snap('p-money');
+await ph.page.goto(new URL('/my/payouts', ph.page.url()).href); await ph.page.waitForTimeout(3500); await ph.snap('p-desk');
+print((await ph.page.locator('body').innerText()).slice(0, 900));
