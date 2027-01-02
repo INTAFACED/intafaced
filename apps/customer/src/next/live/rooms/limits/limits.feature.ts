@@ -8,7 +8,7 @@ export default {
     'What was signed can still go after “stop”, and stands there until it can’t.',
     'A lower limit holds at once, a higher one after 24 hours.',
     '“Stopped” is said only once the service has it.',
-    'While frozen, nobody raises it, and “Can still go” lists only what nothing holds.',
+    'While frozen nobody raises it; “Can still go” lists only what nothing holds.',
     'What a payment was for reads “not known” when it isn’t, and its line stays.',
   ],
   reads: ['spendable', 'transfer'],
