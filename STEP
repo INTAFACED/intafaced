@@ -1,12 +1,2 @@
-const log = []; const s = async (name, fn) => { const a = Date.now(); try { const r = await fn(); log.push(`${name} ${((Date.now()-a)/1000).toFixed(1)}s ${String(JSON.stringify(r)).slice(0,900)}`); } catch (e) { log.push(`${name} FAILED ${((Date.now()-a)/1000).toFixed(1)}s ${e.message.slice(0,1500)}`); } };
-await s('cancel', async () => { await page.getByRole('tab', { name: /Open orders/ }).first().click(); await page.getByRole('button', { name: 'Cancel BTC limit' }).click(); await page.getByRole('button', { name: 'Confirm cancel order' }).click(); await page.getByRole('button', { name: 'Cancel BTC limit' }).waitFor({ state: 'detached', timeout: 15000 }); });
-await t.snap('l-7-cancel-confirmed');
-await s('left', async () => page.getByRole('tab', { name: /Positions|Open orders/ }).allTextContents());
-t = await home('phone');
-await s('buy', () => t.long('BTC', 1000));
-await t.snap('p-1-bought');
-await s('half', () => t.close('BTC', { half: true }));
-await t.snap('p-2-half');
-await s('limit', () => t.long('BTC', 500, { limit: 40000, stop: false }));
-await t.snap('p-3-limit');
-return log;
+await t.snap('p-3-failed');
+return { dialogs: await page.getByRole('dialog').evaluateAll((els) => els.map((e) => (e.getAttribute('aria-label') || '') + ': ' + e.innerText.slice(0, 900))), buttons: (await kit.pressable(page)).toString().slice(0, 1500) };
