@@ -1,15 +1,9 @@
-const radios = page.getByRole('radio');
-const names = await radios.evaluateAll(e => e.map(x => [x.outerHTML.slice(0,200)]));
-await radios.first().click();
-await page.waitForTimeout(2500);
-const box = page.getByRole('textbox', { name: /Amount/ }).last();
-await box.fill('0.0002');
-await page.waitForTimeout(3000);
-const b = await page.locator('body').innerText();
-const form = b.slice(b.lastIndexOf('Pay by name'), b.lastIndexOf('Transfers'));
-await t.snap('eth-form');
-await page.getByRole('button', { name: /^(Review|Send)/ }).last().click().catch(e=>names.push(e.message.slice(0,200)));
-await page.waitForTimeout(3000);
+const out = [];
+await page.getByPlaceholder(/last four/i).fill('1111').catch(async e => { await page.getByRole('textbox', { name: /last four/i }).fill('1111'); });
+await page.getByRole('checkbox').last().check();
+const btn = page.getByRole('button', { name: /^Hold to send/ }).last();
+await btn.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+for (let i = 0; i < 8; i++) { await page.waitForTimeout(i < 3 ? 1500 : 6000); const b = await page.locator('body').innerText(); const m = b.match(/(Sent|Received|Paid|Arrived|Sending|Moving)[^\n]{0,90}/g); out.push([i, (m||[]).slice(0,8)]); if (i === 2) await t.snap('eth-sent'); }
+await t.snap('eth-done');
 const c = await page.locator('body').innerText();
-await t.snap('eth-review');
-return { names, form, review: c.slice(-1100) };
+return { out, panel: c.slice(c.lastIndexOf('Export as a file'), c.lastIndexOf('Export as a file') + 900) };
