@@ -51,7 +51,7 @@ const jobs = plants
   ? Array.from({ length: 4 }, (_, i) => ({ plants: names.filter((_name, n) => n % 4 === i) }))
   : mood || phone
     ? [{ ...how, mood: mood ?? 'all', phone }]
-    : [...['fair', 'storm', 'two devices'].map((one) => ({ ...how, mood: one })), { ...how, mood: 'all', phone: true }];
+    : [...['fair', 'storm', 'two devices'].map((one) => ({ ...how, mood: one })), { ...how, mood: 'two devices', phone: true }];
 const files = jobs.map((job, i) => {
   const file = path.join(dir, `hunt-${i + 1}.js`);
   writeFileSync(

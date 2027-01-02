@@ -65,7 +65,7 @@ const look = extract((state) => {
   const waits = body.match(/\b(?:Loading|Reading|Checking|Waiting for|Opening|Sending)[^.…]{0,40}…/g) ?? [];
   const waited = Object.fromEntries(waits.map((words) => [words, window.__waited?.[words] ?? Date.now()]));
   window.__waited = waited;
-  const counts = /· \d+ ?s\b/.test(body);
+  const counts = /Nothing is sent yet, Esc stops it · \d+s/.test(body);
   const calmSince = truth ? truth.at - truth.calmFor : Date.now();
   const waiting = waits.find((words) => !counts && Date.now() - Math.max(waited[words], calmSince) > 20_000) ?? null;
   const free = pair('Available');
@@ -75,11 +75,13 @@ const look = extract((state) => {
   const plain = (n) => (n === null ? null : String(Number(n)));
   const same = (one, other) => JSON.stringify([...one].sort()) === JSON.stringify([...other].sort());
   const trade = (p) => `${p.market} ${p.side} ${plain(p.size)}`;
-  const hidden = body.includes('••');
+  const hidden = shown('[aria-pressed="true"]').some((e) => /my amounts/i.test(e.ariaLabel ?? '')) || /\$?••+ ?(?:\$|USDC)|\$••/.test(body);
   const seen = hidden ? null : (positions ?? (tally('Positions') === '0' ? [] : null));
   const listed = orders ?? (tally('Open orders') === '0' ? [] : null);
   const equity = shown('section.wallet strong data')[0]?.value ?? inTrading;
   const near = (one, other, part) => Math.abs(Number(one) - Number(other)) <= 1 + Math.abs(Number(other)) * part;
+  const worthOf = (all) => all.reduce((sum, p) => sum + Number(p.size) * Number(p.mark), 0);
+  const profit = (truth?.positions ?? []).reduce((sum, p) => sum + Number(p.pnl), 0);
   const onPhone =
     lines &&
     lines.length === truth?.positions.length &&
@@ -122,27 +124,34 @@ const look = extract((state) => {
             return real.some((one) => said.includes(one)) || /part|level|of|%/i.test(p.stop);
           })
         : null,
-    free: !hidden && free !== null && truth?.free ? Math.abs(Number(free) - Number(truth.free)) <= 1 + Number(truth.free) * 0.002 : null,
+    // The exchange says what may be taken out: of a trade with much leverage it keeps a tenth, though a new order could use that part.
+    free:
+      !hidden && free !== null && truth?.free
+        ? Number(free) >= Number(truth.free) * 0.998 - 1 && Number(free) <= Number(truth.free) * 1.002 + 1 + worthOf(truth.positions) / 10
+        : null,
     // What the account is worth, with what the open trades would make now.
-    worth: !hidden && equity !== null && truth?.total ? near(equity, truth.total, 0.002) : null,
+    worth: !hidden && equity !== null && truth?.total ? near(equity, Number(truth.total) + profit, 0.002) : null,
     exits: truth ? !truth.wrong.some((one) => one.rule === 'noExitWithoutTrade') : null,
     filled: !(body.length < 20 && window.location.pathname !== '/__world/begin'),
     width: wide <= 2,
   };
-  // For how long each has been wrong without a break, in milliseconds. Out of sight is no proof that it came right, and bad weather begins it anew.
-  const since = (window.__since ??= {});
+  // For how long each was seen wrong, in milliseconds, since it was last seen right. Out of sight is no proof that it came right and no time that it was
+  // wrong, and bad weather begins it anew. It outlives a reload.
+  const kept = JSON.parse(window.sessionStorage.getItem('bombadil') ?? '{}');
   const wrongFor = {};
   for (const [name, holds] of Object.entries(agrees)) {
-    if (holds === true) delete since[name];
-    else if (holds === false) since[name] ??= Date.now();
-    if (since[name] && truth && name !== 'width') since[name] = Math.max(since[name], truth.at - truth.calmFor);
-    wrongFor[name] = holds === false && since[name] ? Date.now() - since[name] : 0;
+    const was = kept[name] ?? { ms: 0, at: null };
+    const stormy = !!truth && name !== 'width' && truth.calmFor < 1000;
+    const more = holds === false && was.at !== null ? Math.min(Date.now() - was.at, 5000) : 0;
+    kept[name] = { ms: holds === true || stormy ? 0 : was.ms + more, at: holds === false && !stormy ? Date.now() : null };
+    wrongFor[name] = holds === false ? kept[name].ms : 0;
   }
+  window.sessionStorage.setItem('bombadil', JSON.stringify(kept));
   return {
     at: Date.now(),
     path: window.location.pathname,
     truth,
-    positions: seen ?? (lines?.length ? lines : inSheet !== null ? [sheet[0]] : null),
+    positions: seen ?? (lines ? lines : inSheet !== null ? [sheet[0]] : null),
     orders: listed ?? (resting.length ? resting : null),
     tallies,
     equity,

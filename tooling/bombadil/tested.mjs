@@ -36,7 +36,7 @@ const MET = {
   positionsAreReal: (l) => l.positions && some(l.truth?.positions),
   ordersAreReal: (l) => l.orders && some(l.truth?.orders),
   talliesAreReal: (l) => l.tallies?.positions !== null && some(l.truth?.positions),
-  stopsAreReal: (l) => some(l.positions) && l.truth?.orders.some((o) => o.role === 'stop_loss' && !o.waits),
+  stopsAreReal: (l) => l.positions?.some((p) => p.stop) && l.truth?.orders.some((o) => o.role === 'stop_loss' && !o.waits),
   availableIsReal: (l) => l.free !== null && l.truth?.free && l.truth.free !== l.truth.total,
   worthIsReal: (l) => l.equity !== null && !!l.truth?.total,
   reviewedIsSent: (l) => l.review !== null,

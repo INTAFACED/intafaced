@@ -256,7 +256,7 @@ export const actions = weighted([
   [26, press('position')],
   [6, press('position', 'DoubleClick')],
   [14, press('order')],
-  [12, press('list')],
+  [20, press('list')],
   [5, press('market')],
   [40, press('desk')],
   [50, safe],
