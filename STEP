@@ -1,4 +1,3 @@
-await t.go('/activity').catch(async()=>{ await page.goto('https://app.local-test.invalid/activity'); }); await page.waitForTimeout(5000); await t.snap('activity');
-const a=(await page.locator('main').last().innerText());
-await page.getByRole('button',{name:/Coffee/}).filter({hasText:'12.34'}).first().click().catch(()=>{}); await page.waitForTimeout(3000); await t.snap('buyer-receipt');
-return a.slice(0,900)+'\n---RECEIPT\n'+(await page.locator('body').innerText()).slice(-900);
+await page.keyboard.press('Escape');
+await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(5000); await t.snap('activity');
+return (await page.locator('main').last().innerText()).slice(0,1100);
