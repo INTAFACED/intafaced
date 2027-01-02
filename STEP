@@ -1,8 +1,10 @@
 const ph = await open('phone');
+await ph.page.getByRole('button', { name: 'Close this page' }).first().click().catch(()=>{});
+await ph.page.waitForTimeout(1000);
 await ph.ask('long BTC risk $50 stop 45000');
 await ph.page.waitForTimeout(1500);
 await ph.page.keyboard.press('Enter');
 await ph.page.waitForTimeout(4000);
 await ph.snap('risk-review');
 const txt = await ph.page.locator('body').innerText();
-return txt.split('\n').slice(-40);
+return txt.split('\n').slice(-30);
