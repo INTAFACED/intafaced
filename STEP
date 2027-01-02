@@ -1,4 +1,3 @@
-const sleep = (n) => new Promise((r) => setTimeout(r, n)); const a = globalThis.a, h = a.getByRole('button', { name: /^Hold to pay/ }).first();
-await h.scrollIntoViewIfNeeded(); await h.hover(); await a.mouse.down(); await sleep(2200); await a.mouse.up(); const t0 = Date.now(); let last = '';
-for (let i = 0; i < 18; i++) { const s = (await kit.squash(a.locator('.py-invoice'))).slice(0, 420); if (s !== last) { last = s; print(Math.round((Date.now() - t0) / 1000) + ' s', s); } if (/Arrived/.test(s)) break; await sleep(2500); }
-await t.snap('a2-receipt'); await a.goto(`${kit.PUBLIC}/money`); await sleep(3500); const m = await kit.squash(a.locator('body')); const i = m.indexOf('You can spend'), j = m.indexOf('Recent transfers'); print(m.slice(i, i + 60), '|', m.slice(j, j + 260));
+const sleep = (n) => new Promise((r) => setTimeout(r, n)); const a = globalThis.a;
+await a.goto(`${kit.PUBLIC}/my/pay`); await sleep(3000); const row = a.getByRole('button', { name: /Test Beach House/ }).first(); for (let i = 0; i < 12; i++) { const s = await row.innerText().catch(() => 'no row'); if (/Arrived/i.test(s) || i === 11) { print(s.replace(/\s+/g, ' ')); break; } await sleep(3000); }
+if (await row.count()) { await row.click(); await sleep(2000); print((await kit.squash(a.locator('.py-main'))).slice(0, 400)); await t.snap('a3'); }
