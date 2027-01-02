@@ -1,4 +1,5 @@
 /** Does what a person typed fit a name, and how well? No list of markets lives here, only the comparing. */
+import { alsoCalled } from './heard.ts';
 
 export const EXACT = 0,
   BEGUN = 1,
@@ -52,6 +53,11 @@ export function namedOnce(title: string, also = '', called: readonly string[] = 
     made.set(k, (n = namesOf([title, ...called], also)));
   }
   return n;
+}
+/** The same, and what it is called on the screen, where that isn't English. */
+export function inBoth(title: string, also = '', called: readonly string[] = []): Names {
+  const here = alsoCalled(title);
+  return namedOnce(title, also, here === null || here === title ? called : [...called, here]);
 }
 export interface Typed {
   all: string;

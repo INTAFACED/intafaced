@@ -727,7 +727,7 @@ export default {
   'To do something: “buy 200 of eth”, “close half of btc”, “stop btc at 45,000”, “send 50 to mara”, “undo”. You see a review before anything is sent.':
     'Para hacer algo: “buy 200 of eth”, “close half of btc”, “stop btc at 45,000”, “send 50 to mara”, “undo”. Ves una revisión antes de que se envíe nada.',
   'To ask something: “why am i down”, “how much can i lose”, “worst day”, “what if btc drops 10%”, “is gold up”.':
-    'Para preguntar algo: “why am i down”, “how much can i lose”, “worst day”, “what if btc drops 10%”, “is gold up”.',
+    'Para preguntar algo: “por qué estoy perdiendo”, “cuánto puedo perder”, “mi peor día”, “y si btc cae 10%”, “está subiendo gold”.',
   'Your history': 'Tu historial',
   'Activity holds every trade, fee and payment, day by day.': 'Actividad guarda cada operación, comisión y pago, día a día.',
   'See what is at risk': 'Ver lo que está en riesgo',
