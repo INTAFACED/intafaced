@@ -1,6 +1,6 @@
-const f = await (async()=>{ const u = globalThis.friend; return u })();
 const out={};
-await t.go('/pay').catch(e=>out.err=e.message.slice(0,600)); await t.draws(2); await t.snap('l-pay');
-out.pay=(await page.locator('body').innerText()).slice(0,1600);
-out.frienduser = await kit.another ? 'ok' : '';
+await t.ask('what can leave'); await t.draws(2);
+out.s=(await page.locator('body').innerText()).slice(-900);
+await page.keyboard.press('Enter'); await t.draws(3); await t.snap('l-leave');
+out.url=page.url(); out.a=(await page.locator('body').innerText()).slice(0,2600);
 return out;
