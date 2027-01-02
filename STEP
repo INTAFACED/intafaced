@@ -1,11 +1,7 @@
-const g = await kit.openTester({ size: 'phone', invited: kit.freshTester() });
-globalThis.g = g; globalThis.t0 = Date.now();
-globalThis.at = () => ((Date.now() - t0) / 1000).toFixed(1) + 's';
-const p = g.page;
-await p.goto('https://app.local-test.invalid/'); await g.settle();
-print(at(), 'first page'); await g.snap('01-first');
-await p.getByRole('button', { name: 'Buy Bitcoin', exact: true }).first().tap(); await kit.wait(2500);
-print(at(), 'form'); await g.snap('02-form');
-const s = p.getByRole('dialog').last(); print(await kit.squash(s));
-const c = s.getByRole('button', { name: /^\$100/ }).first(); if (await kit.vis(c)) await c.tap(); await kit.wait(1500);
-await g.snap('03-form-100'); print(await kit.squash(s)); print('PRESS', await kit.pressable(p));
+const p = g.page; const s = () => p.getByRole('dialog').last();
+await s().getByRole('button', { name: 'Create an account' }).tap(); const a = Date.now();
+for (let i = 0; i < 40; i++) { await kit.wait(500); const x = await kit.squash(s()); if (!/Create an account/.test(x) && /Review|Allow/.test(x)) break; }
+print(at(), 'account', (Date.now() - a) / 1000); await g.snap('04-account'); print(await kit.squash(s()));
+print('PRESS', await kit.pressable(p));
+const r = s().getByRole('button', { name: /^Review/ }).last();
+if (await kit.vis(r)) { await r.tap(); await kit.wait(2500); print(at(), 'review'); await g.snap('05-review'); print(await kit.squash(s())); print('PRESS', await kit.pressable(p)); }
