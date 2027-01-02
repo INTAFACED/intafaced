@@ -2,6 +2,7 @@
 import type { Draft, Outcome, Reviewed, Time } from '../../../plug';
 import { cmp } from '../../../base/dec';
 import { base, price, units, useAccountScope, useFeed, usePlug, useStored, val } from '../core';
+import { opened } from './memory';
 
 export interface Kept {
   at: Time;
@@ -9,7 +10,6 @@ export interface Kept {
   sealed: Reviewed;
 }
 const DAY = 24 * 3_600_000;
-const opened = Date.now();
 
 /** An order that only rests, a moved line and a cancelled order are no trades: they stand on the chart. */
 export const isTrade = (d: Draft, out: Outcome): out is Kept['out'] => {

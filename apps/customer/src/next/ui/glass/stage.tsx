@@ -7,27 +7,13 @@ import { WAY, useSpan, type Span } from '../columns/chart.tsx';
 import { contractOf } from '../columns/contract.ts';
 import { spans, useMarks } from '../columns/coin.tsx';
 import { Guard } from '../columns/guard.tsx';
-import {
-  ColIs,
-  Face,
-  HouseIs,
-  Moved,
-  MovedIn,
-  Price,
-  Sign,
-  pct,
-  priced,
-  tone,
-  useAsset,
-  useKnown,
-  useMarket,
-  useOpen,
-  usePlug,
-  type Col,
-} from '../columns/kit.tsx';
+import { ColIs, Face, HouseIs, Moved, MovedIn, Price, Sign, useKnown, useMarket, useOpen, usePlug, type Col } from '../columns/kit.tsx';
+import { useAsset } from '../columns/pieces.tsx';
+import { pct, priced, tone } from '../columns/figure.ts';
 import { goBack, nowhere, openedFrom } from '../columns/later.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
-import { useOfDays, Why } from '../columns/state.tsx';
+import { Why } from '../columns/state.tsx';
+import { useOfDays } from '../columns/state-move.tsx';
 import { takenIn, useTakenIn } from '../columns/taken.ts';
 import { idOf, keyOf, known, largest, paysOf, whereOf, type Page } from '../columns/trail.ts';
 import { comparedIn } from './way-back.ts';

@@ -44,15 +44,10 @@ import {
   Sign,
   WaitsAt,
   biggest,
-  cash,
   long,
-  many,
   marketsBy,
-  pct,
   plain,
-  priced,
   seenOf,
-  tone,
   useKnown,
   useSomeRead,
   useMarket,
@@ -60,11 +55,10 @@ import {
   usePlug,
   useSize,
   when,
-  whole,
 } from '../columns/kit.tsx';
+import { cash, many, pct, priced, tone, whole } from '../columns/figure.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
-import { ToEntry } from '../columns/to-entry.tsx';
-import { EndedIdeas } from '../columns/ended-idea.tsx';
+import { ToEntry } from '../columns/to-entry-way.ts';
 import {
   aheadOf,
   aloneBut,
@@ -77,6 +71,7 @@ import {
   type SafeNote,
 } from '../columns/alone.ts';
 import { leads } from '../columns/can.ts';
+import { EndedIdeas } from '../columns/ended-way.ts';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useLeftOut, useListedThen, useWhy } from '../columns/state.tsx';
 import { At, type Times, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
@@ -110,7 +105,8 @@ import { byItsStop } from '../columns/trade-line.ts';
 import { later, Waits } from '../columns/later.tsx';
 import { Tiles } from './tiles.tsx';
 import { shadeOf, useLook } from './tone.ts';
-import { useFreshLeverage, useWould, type TradeThen } from './would.ts';
+import type { TradeThen } from './would.ts';
+import { useFreshLeverage, useWould } from './would-is.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 
 const PLACE = {

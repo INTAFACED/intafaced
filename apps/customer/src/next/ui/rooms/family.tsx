@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } fr
 import { cmp, mul, places, sub } from '../../base/dec.ts';
 import { money as plainly } from '../../base/format.ts';
 import { ENGLISH, useSpeech, type Speech } from '../../speech/speech.ts';
-import { cash } from '../columns/kit.tsx';
+import { cash } from '../columns/figure.ts';
 import type { Dec } from '../../plug.ts';
 import './family.css';
 

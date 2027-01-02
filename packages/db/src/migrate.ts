@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
+import { overSafeLine } from './line.js';
 
 const SCHEMA_RE = /^[a-z_][a-z0-9_]*$/;
 
@@ -62,6 +63,7 @@ export async function migrateService({ schema, scriptUrl, defaultUrl }: MigrateS
   const url = (process.env.DATABASE_URL ?? defaultUrl)?.trim();
   if (!url) throw new Error(`${schema}.database_url_unset: DATABASE_URL is unset`);
   const sql = postgres(url, { infer: true, max: 1, onnotice: () => undefined });
+  if (!['dev', 'test'].includes(process.env.APP_ENV || 'dev')) overSafeLine(sql);
   try {
     await applyMigrations(sql, { schema, dir: fileURLToPath(new URL('../drizzle', scriptUrl)) });
   } finally {

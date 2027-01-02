@@ -3,15 +3,10 @@ import type { Every, Page, Payment, Purchase, Seat } from '@intafaced/get-paid-c
 import { formatAmount, mul, parseAmount, sum as add } from '@intafaced/money-math';
 import { clockTime, dayDate } from '../../shared/time';
 import { ENGLISH, type Plain, type Speech } from '../speech/speech';
+import { sum, sumInCents } from './sum';
 
-/** "$50", "$1,250.50". Never rounded: what stands below a cent is written out. */
-export function sum(amount: string): string {
-  const [whole = '0', rest = ''] = amount.split('.');
-  const cents = rest.replace(/0+$/, '');
-  return `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${cents === '' ? '' : `.${cents.padEnd(2, '0')}`}`;
-}
-/** The same with its cents always written, as a till does: "$50.00". */
-export const sumInCents = (amount: string): string => (sum(amount).includes('.') ? sum(amount) : `${sum(amount)}.00`);
+export { sum, sumInCents };
+
 /** So many payments of this much, to the last unit. */
 export const times = (amount: string, count: number): string => formatAmount(mul(parseAmount(amount), parseAmount(String(count))));
 /** All of these together. */
@@ -62,8 +57,6 @@ export const isChecking = ({ state, payments }: Pick<Purchase, 'state' | 'paymen
 export const MAY_BE_UNDONE = 'For a few more minutes the network could still undo it.';
 /** Nobody is paying, and nobody can: the refused payment could still be used until then. Both tills say it. */
 export const REFUSED = 'Payment refused. Nobody can pay this code before {time}. Cancel it and show a new one.';
-/** The two words for money that is there, by name, to an address, by a link and at a till: "Received" at once, "Paid" once nothing can undo it. */
-export const thereSays = (final: boolean) => (final ? 'Paid' : 'Received');
 /** What a list calls money that is there and not final yet. The sale itself says "Received" (`thereSays`), so no list has another word for it. */
 export const THERE_IN_LIST = 'received';
 /** What went back of a payment: it is there only once nothing can undo it, and until then it is on its way. The sale and every list ask here. */

@@ -19,7 +19,6 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { toPixel } from '../../../base/dec';
 import { veil } from '../../../base/veil';
 import { still } from '../../../base/known';
 import { usePart } from '../../../base/use-live';
@@ -49,33 +48,29 @@ import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
 import './replay.css';
-import { isAnchor, valuesAt } from './anchors';
-import { shapeInk } from './shapes';
-import { NONE, type Drawing, type Shape } from './drawings';
-import { Draw, toolKey, useDrawAsked } from './Draw';
-import { Traded } from './Traded';
-import { Picked } from './Drawn';
+import { counts } from './counted';
+import { shapeInk } from './shape-ink';
+import { NONE, type Drawing, type Shape, isAnchor } from './drawings';
+import { Draw, DrawMenu, toolKey, useDrawAsked } from './Draw';
 import { Typed } from './Typed';
 import { begins } from '../chart-focus';
 import { useDrawn } from './use-drawn.ts';
 import { FIRST } from './first.ts';
 import { goOn, pastAsked, replayFrom } from '../past/now.ts';
-import { Slot } from './loop';
+import { Slot } from './slot.ts';
 import { type Mark } from './marks';
-import { normal, WITHIN, type Within } from './noise';
 import { short } from '../../../base/format';
 import { Stage, type Look, type Setup, type Style } from './stage';
-import { FAVOURITES, fitting, INTERVALS, lasts, madeOf, readInterval, type Interval } from './steps';
+import { FAVOURITES, fitting, madeOf, type Interval } from './steps';
 import { KINDS } from '../boxes/kinds';
 import type { Kind } from './scale';
-import { DEPENDS_ON_START, figure, fit, INKS, nameOf, ownId, ownOf, studyOf, type Used } from './studies';
-import { later } from '../../columns/later';
+import { DEPENDS_ON_START, figure, nameOf, ownOf, studyReads, studyOf, type Used } from './studies';
+import { extra, later } from '../../columns/later';
 import type { AskedAlert } from './AskAlert';
 import { useBox } from './Lines';
 import { walk } from '../look/walk';
 import { boxOf, roomOf } from '../../../base/size';
 import type { AtPriceProps, ListProps } from './Menus';
-import type { OwnFormProps } from './OwnLine';
 import { useFinish } from '../look/finish';
 import { composing, keys } from '../../../base/keys.ts';
 
@@ -88,18 +83,13 @@ export interface ChartChoice {
   vs: readonly MarketId[];
   profile?: Setup['profile'];
 }
-const STYLES: readonly [Style, string, string][] = [
+export const STYLES: readonly [Style, string, string][] = [
   ['candles', 'Candles', 'M6 3v4m0 8v6M3 7h6v8H3zM17 3v8m0 7v3m-3-10h6v7h-6z'],
   ['hollow', 'Hollow candles', 'M6 3v4m0 8v6M3 7h6v8H3zM17 5v14M14 8h6v8h-6z'],
   ['bars', 'Bars', 'M7 4v16M3 8h4M7 16h4M17 3v15M13 13h4M17 6h4'],
   ['line', 'Line', 'M2 18l7-9 4 4 9-9'],
   ['area', 'Area', 'M2 14l7-7 4 4 9-7v16H2z'],
   ['heikin', 'Heikin-Ashi', 'M5 6v12M2 9h6v6H2zM12 4v13M9 7h6v7H9zM19 2v12M16 5h6v6h-6z'],
-];
-const SCALES: readonly [Kind, string][] = [
-  ['linear', 'Linear'],
-  ['log', 'Logarithmic'],
-  ['percent', 'Percent'],
 ];
 export const PROFILES = { screen: 'Visible range', days: 'Daily', sessions: 'Asia, London, New York' } as const;
 export const label = (iv: Interval) => (/[dw]$/.test(iv) ? iv.toUpperCase() : iv);
@@ -228,6 +218,21 @@ export const chartPart: Part<ChartChoice> = {
   view: Boxed,
 };
 
+const ASKED_AGAIN_MS = 5_000;
+const NO_STUDIES: readonly Used[] = [];
+/** Those the chart can draw by now: none until their arithmetic is here, which comes with the first one. What is kept of them is never touched. */
+function useReadable(all: readonly Used[]): readonly Used[] {
+  const here = useSyncExternalStore(studyReads.watch, studyReads.here),
+    waits = !here && all.length > 0;
+  useEffect(() => {
+    if (!waits) return;
+    const ask = (): void => void import('./own-studies').catch(() => undefined);
+    ask();
+    const again = setInterval(ask, ASKED_AGAIN_MS);
+    return () => clearInterval(again);
+  }, [waits]);
+  return waits ? NO_STUDIES : all;
+}
 function View({
   m,
   chosen: raw,
@@ -273,6 +278,7 @@ function View({
   usePlayAsked(m.id, play);
   useDrawAsked(box, stage, hold);
   const iv = played ? fitting(played) : chosen.step;
+  const studies = useReadable(chosen.studies);
   const [chooses, choosing] = useState(false);
   const [typed, type] = useState<string | null>(null);
   useLayoutEffect(() => {
@@ -297,13 +303,13 @@ function View({
       iv,
       style: chosen.style,
       scale: chosen.vs.length ? 'percent' : chosen.scale,
-      studies: chosen.studies,
+      studies,
       vs: chosen.vs,
       profile: chosen.profile,
       volume: settings.volume,
       mine: settings.levels,
     }),
-    [iv, chosen.style, chosen.scale, chosen.studies, chosen.vs, chosen.profile, settings.volume, settings.levels],
+    [iv, chosen.style, chosen.scale, studies, chosen.vs, chosen.profile, settings.volume, settings.levels],
   );
   useAskAhead(plug.candles(m.id, madeOf(iv), 'chart'));
   const now = useRef({ hands, shell, keep, latest });
@@ -432,50 +438,7 @@ function View({
       <div className={tabbed ? 'tools tabbed' : 'tools'} tabIndex={-1}>
         <Named more={false} />
         <Drop say="Chart type" face={<Glyph d={STYLES.find((s) => s[0] === chosen.style)![2]} />}>
-          {(close) => (
-            <>
-              {STYLES.map(([s, name, d]) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={s === chosen.style}
-                  className={s === chosen.style ? 'on' : ''}
-                  onClick={() => {
-                    set({ style: s });
-                    close();
-                  }}
-                >
-                  <Glyph d={d} />
-                  {name}
-                  {s === chosen.style && (
-                    <small>
-                      <Icon name="check" size={12} />
-                    </small>
-                  )}
-                </button>
-              ))}
-              <hr />
-              {SCALES.map(([s, name]) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={s === setup.scale}
-                  className={s === setup.scale ? 'on' : ''}
-                  onClick={() => {
-                    set({ scale: s, ...(s === 'percent' ? {} : { vs: [] }) });
-                    close();
-                  }}
-                >
-                  {name}
-                  {s === setup.scale && (
-                    <small>
-                      <Icon name="check" size={12} />
-                    </small>
-                  )}
-                </button>
-              ))}
-            </>
-          )}
+          {(close) => <StyleList chosen={chosen.style} scale={setup.scale} set={set} close={close} />}
         </Drop>
         <Intervals value={iv} small={w < 560} set={(v) => set({ step: v })} />
         {w >= 640 && (
@@ -604,8 +567,6 @@ function Intervals({ value, set, small }: { value: Interval; set: (v: Interval) 
   const [mine, keep] = useStored<readonly Interval[]>('chart-favourites', FAVOURITES),
     [own, type] = useState('');
   const row = small ? [value] : mine.includes(value) ? mine : [...mine, value];
-  const all = [...INTERVALS, ...mine.filter((v) => !INTERVALS.includes(v))].sort((a, b) => lasts(a) - lasts(b)),
-    typed = readInterval(own);
   return (
     <div className="intervals" role="group" aria-label="Candle interval">
       {row.map((v) => (
@@ -614,59 +575,22 @@ function Intervals({ value, set, small }: { value: Interval; set: (v: Interval) 
         </button>
       ))}
       <Drop say="All intervals" face={<Icon name="down" size={12} />}>
-        {(close) => (
-          <>
-            <form
-              className="field"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (typed) {
-                  set(typed);
-                  type('');
-                  close();
-                }
-              }}
-            >
-              <input
-                data-start
-                aria-label="Your own interval"
-                placeholder="Type 45m, 3h, 2d"
-                value={own}
-                onChange={(e) => type(e.target.value)}
-              />
-              {own && <small>{typed ? label(typed) : '?'}</small>}
-            </form>
-            {all.map((v) => (
-              <div className="line" key={v}>
-                <button
-                  type="button"
-                  className={v === value ? 'on' : ''}
-                  onClick={() => {
-                    set(v);
-                    close();
-                  }}
-                >
-                  {label(v)}
-                </button>
-                <button
-                  type="button"
-                  className={'tool ' + (mine.includes(v) ? 'on' : '')}
-                  aria-pressed={mine.includes(v)}
-                  aria-label={'Keep ' + label(v) + ' in the row'}
-                  title="Pin interval"
-                  onClick={() => keep(mine.includes(v) ? mine.filter((x) => x !== v) : [...mine, v].sort((a, b) => lasts(a) - lasts(b)))}
-                >
-                  <Icon name="star" size={12} fill={mine.includes(v)} />
-                </button>
-              </div>
-            ))}
-          </>
-        )}
+        {(close) => <IntervalList value={value} set={set} mine={mine} keep={keep} own={own} type={type} close={close} />}
       </Drop>
     </div>
   );
 }
+/** The bar over a drawing. */
+const Picked = extra<ComponentProps<typeof import('./Drawn').Picked>>(
+  () => import('./Drawn').then((it) => it.Picked),
+  (it) => it.drawings.length > 0,
+);
+/** The volume profile's prices. Only for somebody who set one up. */
+const Traded = extra<ComponentProps<typeof import('./Traded').Traded>>(() => import('./Traded').then((it) => it.Traded));
 const List = later<ListProps>(() => import('./Menus').then((it) => it.IndicatorList));
+const StyleList = later<ComponentProps<typeof import('./Drops').StyleList>>(() => import('./Menus').then((it) => it.StyleList));
+const IntervalList = later<ComponentProps<typeof import('./Drops').IntervalList>>(() => import('./Menus').then((it) => it.IntervalList));
+const StudySettings = later<ComponentProps<typeof import('./Drops').StudySettings>>(() => import('./Menus').then((it) => it.StudySettings));
 const AtPrice = later<AtPriceProps>(
   () => import('./Menus').then((it) => it.AtPrice),
   (it) => it.close,
@@ -674,7 +598,7 @@ const AtPrice = later<AtPriceProps>(
 /** The desk asks for them once it stands, so that no press waits. */
 export const Menus = {
   near(): void {
-    List.near();
+    for (const one of [List, StyleList, IntervalList, StudySettings, DrawMenu]) one.near();
     AtPrice.near();
     Cards.near();
   },
@@ -788,11 +712,6 @@ function Today({ m }: { m: Market }) {
     </span>
   ) : null;
 }
-const OwnWay = later<OwnFormProps>(() => import('./OwnLine').then((it) => it.OwnForm));
-function OwnForm(props: OwnFormProps) {
-  const { is } = OwnWay.useWay(true);
-  return is ? createElement(is, props) : null;
-}
 const AskAlert = later<AskedAlert & { m: Market; close: () => void }>(() => import('./AskAlert').then((x) => x.AskAlert));
 type Asks = (el: Element, on: AskedAlert['on']) => void;
 function Legends({
@@ -817,8 +736,7 @@ function Legends({
     const s = studyOf(u.id);
     if (!s) return null;
     const values = u.hidden ? [] : stage.values(u, r.place),
-      own = ownOf(u.id),
-      alert = own || DEPENDS_ON_START.has(u.id) ? undefined : asks;
+      alert = ownOf(u.id) || DEPENDS_ON_START.has(u.id) ? undefined : asks;
     return (
       <>
         <Drop
@@ -837,67 +755,14 @@ function Legends({
           }
         >
           {(close) => (
-            <>
-              <h4>{s.name}</h4>
-              {own && (
-                <OwnForm
-                  was={own}
-                  done={({ name, text }) => {
-                    change(u, { id: ownId(name, text) });
-                    close();
-                  }}
-                />
-              )}
-              {s.inputs.map((input, i) => (
-                <Setting
-                  key={input.name}
-                  name={input.name}
-                  value={u.p[i] ?? input.first}
-                  read={(t) => fit(input, t)}
-                  change={(v) => change(u, { p: s.inputs.map((x, k) => (k === i ? v : (u.p[k] ?? x.first))) })}
-                />
-              ))}
-              <div className="setting">
-                <span>Colour</span>
-                <span className="swatches">
-                  {INKS.map((i) => (
-                    <button
-                      type="button"
-                      key={i}
-                      aria-label={i}
-                      aria-pressed={u.ink === i}
-                      className={(u.ink ?? s.traces[0]!.ink) === i ? 'on' : ''}
-                      style={{ color: plotInk[i] }}
-                      onClick={() => change(u, { ink: i })}
-                    />
-                  ))}
-                </span>
-              </div>
-              <hr />
-              {alert && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    alert(e.currentTarget, { study: u });
-                    close();
-                  }}
-                >
-                  Alert me…
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  change(u, { hidden: !u.hidden });
-                  close();
-                }}
-              >
-                {u.hidden ? 'Show' : 'Hide'}
-              </button>
-              <button type="button" onClick={() => set({ studies: chosen.studies.filter((x) => x !== u) })}>
-                Remove
-              </button>
-            </>
+            <StudySettings
+              u={u}
+              s={s}
+              change={(p) => change(u, p)}
+              alert={alert && ((el) => alert(el, { study: u }))}
+              drop={() => set({ studies: chosen.studies.filter((x) => x !== u) })}
+              close={close}
+            />
           )}
         </Drop>
         <Tool name="close" size={10} label={'Remove ' + s.name} click={() => set({ studies: chosen.studies.filter((x) => x !== u) })} />
@@ -950,7 +815,12 @@ function Legends({
 function Since({ stage, d, place }: { stage: Stage; d: Drawing; place: number }) {
   const picked = useSlot(stage.picked) === d.id,
     run = stage.vwapOf(d),
-    values = typeof run === 'string' ? [] : valuesAt(d, run, place).filter((v) => v === v);
+    values =
+      typeof run === 'string'
+        ? []
+        : (counts()
+            ?.valuesAt(d, run, place)
+            .filter((v) => v === v) ?? []);
   return (
     <>
       <button type="button" aria-pressed={picked} onClick={() => stage.choose(picked ? null : d.id)}>
@@ -970,44 +840,6 @@ function Since({ stage, d, place }: { stage: Stage; d: Drawing; place: number })
       </button>
       <Tool name="close" size={10} label="Remove the VWAP" click={() => stage.drop(d.id)} />
     </>
-  );
-}
-function Setting({
-  name,
-  value,
-  read,
-  change,
-}: {
-  name: string;
-  value: number;
-  read: (t: string) => number | null;
-  change: (v: number) => void;
-}) {
-  const [text, type] = useState(String(value));
-  return (
-    <label className="setting">
-      {name}
-      <input
-        inputMode="decimal"
-        value={text}
-        onChange={(e) => {
-          type(e.target.value);
-          const v = read(e.target.value);
-          if (v !== null) change(v);
-        }}
-        onBlur={() => type(String(value))}
-        onKeyDown={(e) => {
-          const by = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
-          if (!by) return;
-          e.preventDefault();
-          const v = read(String(value + by * (Number.isInteger(value) ? 1 : 0.1)));
-          if (v !== null) {
-            change(+v.toFixed(3));
-            type(String(+v.toFixed(3)));
-          }
-        }}
-      />
-    </label>
   );
 }
 const NONE_SET: readonly Alert[] = [];
@@ -1096,11 +928,6 @@ function ToNow({ stage }: { stage: Stage }) {
 
 // ---------------------------------------------------------------- beside the pointer
 
-export const useHorizon = () => useStored<Within>('chart-within', '1d');
-export function useDaily(m: Market, within: Within) {
-  const plug = usePlug();
-  return val(useFeed(useMemo(() => plug.candles(m.id, WITHIN[within].step), [plug, m.id, within])));
-}
 const Cards = later<{ stage: Stage; m: Market }>(() => import('./Menus').then((it) => it.Beside));
 /** Until its files are here nothing stands beside the pointer, and the chart goes on. */
 function Beside({ stage, m }: { stage: Stage; m: Market }) {
@@ -1109,28 +936,13 @@ function Beside({ stage, m }: { stage: Stage; m: Market }) {
   return wanted && is ? createElement(is, { stage, m }) : null;
 }
 export const signed = (v: Dec) => cash(v, true);
+const Band = extra<{ stage: Stage; m: Market }>(() => import('./Band').then((it) => it.Band));
 /** The band this market normally stays in, while a stop is drafted or dragged. */
 function Normal({ stage, m }: { stage: Stage; m: Market }) {
   const card = useSlot(stage.card),
     on = card?.is === 'drag' && card.as === 'stop';
   return on ? <Band stage={stage} m={m} /> : null;
 }
-function Band({ stage, m }: { stage: Stage; m: Market }) {
-  const [within] = useHorizon(),
-    daily = useDaily(m, within),
-    plug = usePlug(),
-    mark = val(plug.quote(m.id).read())?.mark;
-  useEffect(() => {
-    const n = daily && normal(daily, within, Date.now()),
-      p = mark == null ? NaN : toPixel(mark);
-    stage.band = n && p ? { hi: p * (1 + n.up), lo: p * (1 - n.down) } : null;
-    return () => {
-      stage.band = null;
-    };
-  }, [stage, daily, within, mark]);
-  return null;
-}
-
 // ---------------------------------------------------------------- on a drawing
 
 function Note({ stage, d, done }: { stage: Stage; d: Drawing; done: () => void }) {

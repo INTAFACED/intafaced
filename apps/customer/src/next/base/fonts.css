@@ -1,11 +1,31 @@
 /* Inter 4 (SIL Open Font License), from @fontsource-variable/inter 5.3.2: the app's own copy gives digits uneven widths. It lies inside the page. `boot.tsx` loads it; use font-family: Inter. Digits have one width by default.
- * Each letter file holds only the weights and widths its @font-face names, which are the ones our pages write in: a weight outside them needs a new file. */
+ * Each letter file holds only the weights and widths its @font-face names, which are the ones our pages write in: a weight outside them needs a new file.
+ * From 14 pixels on Inter draws its letters finer. In the letters every page asks for first only figures do that, so words larger than 14 pixels are
+ * written in Inter Large, which a page fetches when it shows some: font-family: 'Inter Large', Inter. */
 @font-face {
   font-family: Inter;
-  src: url('./fonts/inter.woff2') format('woff2');
+  src: url('./fonts/inter-first.woff2') format('woff2');
   font-weight: 400 900;
   font-style: normal;
   font-display: block;
+}
+@font-face {
+  font-family: Inter;
+  src: url('./fonts/inter-rest.woff2') format('woff2');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: block;
+  unicode-range:
+    U+0, U+A2, U+A4, U+A6, U+A8, U+AA-AC, U+AE-AF, U+B2-B6, U+B8-BC, U+BE, U+C0, U+C2-C8, U+CA-CC, U+CE-D0, U+D2, U+D4-D6, U+D8-D9, U+DB-E0,
+    U+E2-E8, U+EA-EC, U+EE-F0, U+F2, U+F4-F6, U+F8-F9, U+FB, U+FD-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+300-301,
+    U+303-304, U+308-309, U+323, U+2002, U+2009, U+200B, U+201A, U+201E, U+2039-203A, U+2044, U+FEFF;
+}
+@font-face {
+  font-family: Inter Large;
+  src: url('./fonts/inter-large.woff2') format('woff2');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
 }
 /*
  * The signs that neither our letters nor a Mac's own hold: ⌘ (on a key), ↵, ⇄ and the wide space. A Mac searches all its fonts for each of them,
