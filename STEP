@@ -1,1 +1,4 @@
-return (await page.locator('main.rm').innerText()).slice(0,2500);
+const m = page.locator('main.rm');
+await m.getByRole('button',{name:'Daftar kasir'}).or(m.getByText('Daftar kasir',{exact:true})).first().click(); await page.waitForTimeout(3000);
+await t.snap('id-cashiers-empty');
+return [await m.innerText(), await m.locator('button, input, select, a').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.getAttribute('placeholder')||e.type)+(e.disabled?' (off)':'')))];
