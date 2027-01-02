@@ -10,7 +10,7 @@ import { dealAsked, type Way } from '../../base/command/deal-asked.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { ordinaryIn } from '../../base/command/everyday.ts';
-import { waitsToBreak } from '../../base/command/breakout-words.ts';
+import { offersToWait, waitsToBreak } from '../../base/command/breakout-words.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, priceWord, readsAsDollars, unclearDollars } from '../../base/command/numbers.ts';
 import { overTime, spreads } from '../../base/command/over-time.ts';
 import { isSale, ownSale, ownThing } from '../../base/command/own-sale.ts';
@@ -806,7 +806,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     // "Long sol $500 at 61", with the price at 60: the line asks whether to wait or go in now, and a form would leave that price out.
     const asksWhen = [said, dollars].some((one) => {
       const read = one ? say(one) : null;
-      return !!read && !read.draft && read.next.some((next) => /^(?:buy|sell) stop /.test(next));
+      return !!read && !read.draft && offersToWait(read.next);
     });
     return asksWhen ? { ...form, leaves: 'untold' } : form;
   };
