@@ -1,0 +1,39 @@
+const wait = (ms) => page.waitForTimeout(ms);
+const at = () => page.evaluate(() => {
+  const a = document.activeElement;
+  const where = !a || a === document.body ? 'NOWHERE' : a.closest('.stage[role=dialog],dialog[open]') ? 'dialog' : 'OUTSIDE';
+  return where + ': ' + (a?.getAttribute('aria-label') || a?.innerText || a?.tagName || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+});
+const round = async (key, n) => { const seen = []; for (let i = 0; i < n; i++) { await page.keyboard.press(key); seen.push(await at()); }
+  const out = seen.filter((s) => !s.startsWith('dialog'));
+  print(key + ' x' + n + ': ' + out.length + ' outside the dialog' + (out.length ? ' -> ' + out.slice(0, 4).join(' | ') : '') + '; first ' + seen.slice(0, 3).join(' | ')); };
+await t.go('/home'); await t.settle();
+const buy = page.getByRole('button', { name: 'Buy', exact: true }).filter({ visible: true }).first();
+for (const how of ['key', 'mouse']) {
+  if (how === 'key') { await buy.focus(); await page.keyboard.press('Enter'); } else await buy.click();
+  await page.locator('.stage[role=dialog]').waitFor(); await t.settle();
+  print(how + ' opened: ' + (await page.locator('.stage[role=dialog]').getAttribute('aria-label')) + ', focus ' + (await at()) + ', page shut ' + (await page.evaluate(() => !!document.querySelector('main[data-shut]'))));
+  await page.locator('.stage[role=dialog] .x').focus();
+  await round('Shift+Tab', 40); await round('Tab', 40);
+  if (how === 'key') await t.snap('buy-a-coin');
+  await page.keyboard.press('ControlOrMeta+k'); print('Search by its key over it: ' + (await at())); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  if (await page.locator('.stage[role=dialog]').count()) await page.keyboard.press('Escape');
+  await page.locator('.stage[role=dialog]').waitFor({ state: 'detached' });
+  await wait(400); print(how + ' after Escape: ' + (await at()) + ', page shut ' + (await page.evaluate(() => !!document.querySelector('main[data-shut]'))));
+}
+await buy.focus(); await page.keyboard.press('Enter'); await page.locator('.stage[role=dialog]').waitFor(); await t.settle();
+await page.keyboard.press('Escape'); await wait(600); print('plain Escape: ' + (await at())); await t.snap('home-after');
+await page.keyboard.press('Enter'); await page.locator('.stage[role=dialog]').waitFor(); await t.settle();
+await page.getByRole('tab', { name: 'Money', exact: true }).or(page.getByRole('button', { name: 'Money', exact: true })).filter({ visible: true }).first().click();
+await wait(1200); print('rail still one press away: ' + new URL(page.url()).pathname);
+await t.go('/trade/futures'); await t.settle();
+const home = page.getByRole('button', { name: 'Home', exact: true }).or(page.getByRole('link', { name: 'Home', exact: true })).filter({ visible: true }).first();
+for (const key of ['Shift+?', 'Control+/']) {
+  await home.focus(); await page.keyboard.press(key);
+  const d = page.locator('dialog[open]');
+  if (!(await d.waitFor({ timeout: 5000 }).then(() => true, () => false))) { print(key + ': opened nothing'); continue; }
+  await wait(500); print(key + ' opened ' + (await d.getAttribute('aria-label'))); await round('Tab', 25); await round('Shift+Tab', 25);
+  if (key === 'Shift+?') await t.snap('shortcuts');
+  await page.keyboard.press('Escape'); await d.waitFor({ state: 'detached' }); await wait(400); print(key + ' after Escape: ' + (await at()));
+}
+await t.snap('desk-after');
