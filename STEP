@@ -1,3 +1,1 @@
-console.log((await page.locator('body').innerText()).slice(0, 2000));
-const older = await kit.another('laptop', 'older', { older: true });
-console.log(Object.keys(older));
+console.log("hello", page.url());
