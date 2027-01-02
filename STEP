@@ -1,9 +1,6 @@
-globalThis.epc=['BCD','002','1','SCT','','Test House','DE89370400440532013000','EUR45.50','','','RE-17'].join('\n');
-const inv='From: Test Cottage\nAccount: 0000 0001\nTotal: GBP 10.01\nDue: 2027-01-15\nInvoice # GB-105';
-const go=async(k,v)=>{ await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(2000);
- await page.getByRole('button',{name:/^Everything you can do/}).click(); await page.waitForTimeout(800); await page.getByRole('button',{name:/^Pay Pay people/}).first().click(); await page.waitForTimeout(2000);
- const line=page.getByPlaceholder('Name, shop, address or link'); await line.click(); await page.evaluate(([v])=>{const el=document.activeElement; const d=new DataTransfer(); d.setData('text/plain',v); const e=new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}); if(el.dispatchEvent(e)){ const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(el,v.replace(/\n/g,'')); el.dispatchEvent(new Event('input',{bubbles:true})); }},[v]);
- await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(3500); await t.snap('invoice-'+k);
- const vals=await page.locator('input:visible,textarea:visible').evaluateAll(a=>a.map(i=>(i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder).split('\n')[0]+'='+i.value.slice(0,60)));
- return k+' '+page.url().replace('https://app.local-test.invalid','')+'\n'+vals.join(' | ')+'\n'+(await page.locator('body').innerText()).slice(80,600).replace(/\n+/g,' | '); };
-return (await go('lines',inv))+'\n\n'+(await go('epc',globalThis.epc));
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Everything you can do/}).click(); await page.waitForTimeout(1000); await page.getByRole('button',{name:/^What can leave/}).first().click(); await page.waitForTimeout(4000); await t.snap('limits-3');
+const b=await page.locator('body').innerText(); const i=b.indexOf('can still go');
+await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(4000);
+await page.getByText(/Paid Warung Test|Warung Test/).first().click().catch(()=>{}); await page.waitForTimeout(3000); await t.snap('shop-receipt');
+return b.slice(i-100,i+350)+'\n'+new Date().toISOString();
