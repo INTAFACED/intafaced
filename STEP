@@ -1,3 +1,2 @@
 globalThis.say = print;
-const q = mm.t.ctx.pages().find(x=>/confirm-permissions/.test(x.url())); await q.screenshot({type:'png',path:kit.here.out+'/stuck.png'}).catch(e=>say(kit.why(e)));
-say((await q.getByRole('button').allInnerTexts()).join(' | '), '##', (await q.locator('#app-content').innerText()).replace(/\s+/g,' ').slice(0,400));
+const q = mm.t.ctx.pages().find(x=>/confirm-permissions/.test(x.url())) ?? mm.t.ctx.pages().at(-1); say(q.url().slice(-60)); await kit.wait(1000); await q.screenshot({type:'webp',quality:75,path:kit.here.out+'/stuck.webp'});
