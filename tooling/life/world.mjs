@@ -77,6 +77,10 @@ export const railEnv = () => ({
   RAIL_BANK: 'stand-in',
   RAIL_BANK_URL: at(RAILS.bank),
   RAIL_BANK_SECRET_FILE: keyFile('bank'),
+  BANK_SHOP_RATE_SOURCE: 'fixed:18522',
+  BANK_SHOP_RATE_OLD_SECONDS: '60',
+  BANK_SHOP_RATE_APART_BP: '50',
+  BANK_SHOP_RATE_JUMP_BP: '200',
   // The weekly payday and the bills with a date. Nothing in the stack turns it on yet.
   BANK_WEEKLY_PAYDAY: 'on',
 });

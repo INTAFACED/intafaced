@@ -306,7 +306,9 @@ pub(super) fn record(
         }
     }
     tx.execute(
-        "INSERT INTO bank.shop_payments(plan,user_id,code,once,ours) VALUES($1::text::uuid,$2,$3,$4,$5)",
+        "INSERT INTO bank.shop_payments(plan,user_id,code,once,ours,market,market_ms)
+         SELECT $1::text::uuid,$2,$3,$4,$5,r.middle,r.asked_ms FROM (SELECT 1) one LEFT JOIN
+         (SELECT (bid+ask+1)/2 AS middle,asked_ms FROM bank.shop_rates ORDER BY asked_ms DESC LIMIT 1) r ON true",
         &[&plan, &user, &code, &once, &ours],
     )
     .map(|_| ())

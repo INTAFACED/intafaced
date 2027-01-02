@@ -275,7 +275,7 @@
       overflow-wrap: anywhere;
     }
   }
-  & time {
+  & :is(time, .gp-until) {
     color: var(--w2);
   }
 }
@@ -291,11 +291,8 @@
     padding: 1px;
     font-style: normal;
     container: panel / size;
-    /* Too low for a line: no name is better than half of one. */
-    @container panel (max-height: 13px) {
-      & > span {
-        color: transparent;
-      }
+    & b {
+      font-weight: inherit;
     }
     & > span {
       display: block;
@@ -309,6 +306,12 @@
       color: var(--w2);
       background: rgba(var(--t3), 0.07);
       overflow-wrap: anywhere;
+    }
+    /* Too low for a line: no name is better than half of one. */
+    @container panel (max-height: 13px) {
+      & > span {
+        color: transparent;
+      }
     }
   }
 }
