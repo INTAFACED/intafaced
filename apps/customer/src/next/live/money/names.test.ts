@@ -3,6 +3,7 @@ import { ADDRESS_WATCHES_NAMESPACE, type AddressWatchesValue } from '@intafaced/
 import type { Answer, Store } from '../store';
 import { ago, hash, iso, month, none, NOW, passed } from './month.testkit';
 import { YOUR_LINK } from '../../base/pay-link-names';
+import { moveAmounts, outcomeOf } from '../../ui/columns/outcome';
 import { spentIn } from '../pay/spends-moved';
 import { soldIn } from '../rooms/get-paid/moved';
 import { betweenIn, movedOf, namedIn, type Left } from './moved';
@@ -166,6 +167,43 @@ describe('what a person calls somebody', () => {
       `USDC received|From ${of}`,
     ]);
     expect(movesOf(moved, NOW).filter((one) => one.kind === 'receive')).toHaveLength(2);
+  });
+
+  // Catches: the transfer list telling a payer that a £2 invoice delivered the $2.50 debited from the wallet.
+  it('keeps the amount paid by the bank separate from the wallet transfer', () => {
+    const moves = movedOf({ ...none, passed: [passed('out', 'USDC', '2.50', 4, hash('a'), { with: ANNA })] });
+    const bill = (agreed: string, state: 'paid' | 'held' = 'paid') =>
+      movesOf(
+        betweenIn(
+          moves,
+          spentIn([
+            {
+              id: 'bill',
+              way: 'bill',
+              payee: 'Test Cottage',
+              title: 'Invoice',
+              agreed,
+              state,
+              moved: [{ hash: hash('a'), way: 'out' }],
+            },
+          ]),
+        ),
+        NOW,
+      )[0]!;
+    const terms = JSON.stringify({ currency: 'GBP', minor: '200', debit: '250' });
+    const move = bill(terms);
+    expect(outcomeOf(move)).toMatchObject({ line: 'Test Cottage received £2.00', figure: '£2.00' });
+    expect(moveAmounts(move)).toContainEqual(['Left', '$2.50']);
+    expect(moveAmounts(move).at(-1)?.[1]).toBe('£2.00');
+    for (const unknown of [
+      bill(terms, 'held'),
+      bill('bad'),
+      bill('{"currency":"GBP","minor":"2.0"}'),
+      bill('{"currency":"XYZ","minor":"200"}'),
+    ]) {
+      expect(moveAmounts(unknown).at(-1)?.[1]).toBeNull();
+      expect(outcomeOf(unknown).line).not.toContain('received');
+    }
   });
 
   // Catches: "USDC sent to 0x…" for a shop they paid, and money that came back from it counted as somebody paying them.

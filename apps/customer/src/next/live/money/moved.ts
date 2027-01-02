@@ -81,6 +81,7 @@ export interface Moved {
   readonly between?: true;
   /** What it paid, out of the wallet: `Move.paid`. */
   readonly paid?: NonNullable<Move['paid']>;
+  readonly bankDelivery?: Move['bankDelivery'];
   /** It went to their own main key, which pays the network's fees with it. Still theirs, and counted in no total, as what is `apart`. */
   readonly toOwnKey?: true;
   /**
@@ -370,6 +371,7 @@ export interface Sold {
   readonly opens?: string;
   /** The partner paid it as a bill, or a card did. Left out: somebody else was paid. */
   readonly as?: 'bill' | 'card';
+  readonly bankDelivery?: Move['bankDelivery'];
   /** Whose shared card paid it. Its dollars came through this person's wallet in the same step, so they stand in the list twice: in, and out again. */
   readonly card?: string;
   /** What it is called when it comes in: a part of what this transaction paid out that came back in the same step. */
@@ -409,6 +411,7 @@ export function betweenIn(moved: readonly Moved[], between: Between): readonly M
         ...(who === null ? {} : { name: who, more: name.under ?? `${one.kind === 'in' ? 'From' : 'To'} ${who}` }),
         between: true,
         ...(one.kind === 'out' && (did === 'paid' || did === 'bought') ? { paid: as } : {}),
+        ...(one.kind === 'out' && name.bankDelivery ? { bankDelivery: name.bankDelivery } : {}),
         ...(name.opens === undefined ? {} : { opens: name.opens }),
         words: `${DID[did]} ${name.for}`,
       };
