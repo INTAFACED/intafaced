@@ -1,2 +1,2 @@
-await me.page.mouse.click(195, 513); await me.page.keyboard.type(me.who.email);
-return me.watch('08', 6000, () => me.page.getByRole('button', { name: 'Send code' }).last().click({ timeout: 8000 }));
+const code = await me.mailedCode(me.who.email, 'signup-code');
+return me.watch('09', 6000, async () => { await me.page.mouse.click(50, 680); await me.page.keyboard.type(code, { delay: 60 }); });
