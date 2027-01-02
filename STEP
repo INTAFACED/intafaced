@@ -1,11 +1,9 @@
 const rpc = async (method, params=[]) => (await (await fetch('http://127.0.0.1:17531', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({jsonrpc:'2.0', id:1, method, params})})).json());
-print('before', (await rpc('eth_blockNumber')).result);
-await rpc('anvil_mine', ['0xfa0']);
-print('after', (await rpc('eth_blockNumber')).result);
-print('old block', JSON.stringify(await rpc('eth_getBalance', ['0x0000000000000000000000000000000000000001', '0x0'])).slice(0,300));
+print('block now', (await rpc('eth_blockNumber')).result, 'block0 state:', JSON.stringify(await rpc('eth_getBalance', ['0x0000000000000000000000000000000000000001', '0x0'])).slice(0,200));
+await page.keyboard.press('Escape');
+await t.go('/activity');
+await page.getByText('Why did my cash change today?').first().click();
 await page.waitForTimeout(5000);
-await t.go('/money');
-await t.ask('why did my cash change today');
-await page.waitForTimeout(5000);
-await t.snap('why-cash-laptop');
-const x = await page.locator('body').innerText(); const i = x.search(/start of|opening|Free cash|You can pay now|Opening/i); print(x.slice(Math.max(0,i-600), i+1200));
+const d = page.locator('details.cash-day').first();
+await d.scrollIntoViewIfNeeded(); await t.snap('why-cash-laptop2');
+print((await d.innerText()).slice(0,1500));
