@@ -388,6 +388,13 @@ test('whoever moves a stop has the new one first, and whoever takes it off wants
   const cancels = (bares) => ({ ...sent({ kind: 'cancel_orders', orders: [{ symbol: 'BTC-PERP', venueClientOrderId: 'x' }] }), bares });
   assert.deepEqual(told({ yes: [moves], sent: [cancels([])] }), []);
   assert.deepEqual(told({ yes: [moves], sent: [cancels(['BTC-PERP'])] }), ['movedStopStands']);
+  const ends = { ...sets('59000'), bares: ['BTC-PERP'] };
+  ends.intent = { ...ends.intent, kind: 'protect', does: 'cancel' };
+  assert.deepEqual(
+    told({ yes: [{ ...moves, how: 'key', words: 'Confirm by Enter' }], sent: [ends] }),
+    ['movedStopStands'],
+    'by the keyboard too',
+  );
   const removes = press('Remove BTC stop Enter', 'Review · Remove BTC stop Your position then has no stop loss.');
   assert.deepEqual(told({ yes: [removes], sent: [cancels(['BTC-PERP'])] }), []);
 });

@@ -205,7 +205,8 @@ export function judge({
     }
     // Whoever moves a stop or sets another one has the new one before the old one goes (`bares`, world.mjs).
     const y = yesFor(one, yes);
-    if (one.bares?.length && /\b(set|move|change)\b.*\bstop/i.test(y.words) && !/\bremove\b/i.test(y.words))
+    const does = `${y.words} ${y.label ?? ''}`;
+    if (one.bares?.length && /\b(set|move|change)\b.*\bstop/i.test(does) && !/\bremove\b/i.test(does))
       say('movedStopStands', `the old stop in ${one.bares.join(' and ')} was cancelled before the new one stood`);
   }
 

@@ -1104,6 +1104,12 @@ export async function world({
             mine.weather.push({ at: Date.now() - mine.began, kind: 'an order filled before its cancel came' });
           }
         }
+        // The cancel that ends a move of a stop: whether the new one stood by then. It excuses no bare trade, so it stays no cancel for the judge.
+        if (entry.intent?.does === 'cancel') {
+          const all = await ofAccount('/open-orders');
+          const old = all.filter((o) => o.venueClientOrderId === entry.intent.venueClientOrderId);
+          entry.bares = takesWith(all, old, await ofAccount('/positions')).bares;
+        }
         // What was open in that market when an order left that may open something.
         const o = move ? null : main(entry);
         if (o && !o.reduceOnly) {
@@ -1152,8 +1158,10 @@ export async function world({
       if (protects && from.statusCode < 400) {
         // A stop that is set or moved by itself is prepared here, and goes out under the names in this answer.
         const whole = await body(from);
+        // Where the exchange can't move one, the move is an order and then a cancel: `does` says which of them this is.
+        const does = /"does":"(\w+)"/.exec(whole.toString())?.[1];
         for (const [, name] of whole.toString().matchAll(/"actionKey":"([^"]+)"/g))
-          intents.set(name, { intent: { kind: 'protect', ...said }, reviewedAt: null });
+          intents.set(name, { intent: { kind: 'protect', ...said, ...(does && { does }) }, reviewedAt: null });
         return void res.writeHead(from.statusCode, back).end(whole);
       }
       if (/event-stream/.test(from.headers['content-type'] ?? '')) {

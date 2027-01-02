@@ -149,7 +149,12 @@ export const PLANTS = {
   'a trade that stays after it ended while the line was cut, on the phone': { rule: 'goneIsGone', answer: STAYS(), phone: true },
   'a cancelled rest whose filled part keeps no stop': { rule: 'sentWithStopHasStop', loses: 'rest' },
   'a reversal that opens before the old side is closed': { rule: 'turnsWhenFlat', first: 'reopens' },
-  'a moved stop whose old one goes first': { rule: 'movedStopStands', first: 'bares' },
+  'a moved stop whose old one goes first, on the phone': {
+    rule: 'movedStopStands',
+    first: 'bares',
+    phone: true,
+    start: 'stops and targets',
+  },
   'a close that could open the other way': { rule: 'sentOnlyAfterYes', after: 'opensToo' },
   'a cancel that says nothing of its stop': {
     ...page(
