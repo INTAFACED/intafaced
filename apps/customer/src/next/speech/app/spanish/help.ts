@@ -612,8 +612,8 @@ export default {
   'At a till': 'En una caja',
   'Open Pay and press **Scan a shop’s code**. Point it at the code, or paste it.':
     'Abre Pagar y pulsa **Escanear el código de una tienda**. Apunta al código, o pégalo.',
-  'Read the price in the shop’s money and in dollars, with the rate and our part.':
-    'Lee el precio en la moneda de la tienda y en dólares, con el cambio y nuestra parte.',
+  'Read the price in the shop’s money and in dollars, with the rate and every fee.':
+    'Lee el precio en la moneda de la tienda y en dólares, con el cambio y todas las comisiones.',
   'Hold the button. It says **Paid** when the shop has its money.':
     'Mantén pulsado el botón. Dice **Pagado** cuando la tienda tiene su dinero.',
   'It reads the codes of Indonesia, Singapore, Thailand, Malaysia, Brazil and India. Our part is 2% at most. In Indonesia it is nothing on your first $300 a month if you trade here.':

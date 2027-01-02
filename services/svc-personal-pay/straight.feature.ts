@@ -5,6 +5,7 @@ export default {
   never: [
     'The wallet signs one transfer of the exact amount, to an address that the partner signed for that payment alone.',
     'Only the partner’s word is “Paid”. Only the network says dollars are back.',
+    'The partner’s fee has its name in the review and the receipt, and the lines add up to what leaves the wallet.',
     'A refund comes from the partner, once. Where it gives none, the till says so beforehand.',
   ],
   note: 'On the beta: Warung Delapan, Toko Sembilan, and a shop called Warung Langsung.',

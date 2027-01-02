@@ -1977,6 +1977,14 @@ export default {
     'El socio que paga a la tienda todavía no te conoce. No se envió nada. Paga de otra forma.',
   'Your dollars go straight to the partner that pays the shop. If the shop can’t be paid, the partner sends them back.':
     'Tus dólares van directo al socio que paga a la tienda. Si no se puede pagar a la tienda, el socio los devuelve.',
+  'Your dollars go straight to the partner that pays the shop. If the shop can’t be paid, the partner sends all of them back, its fee included.':
+    'Tus dólares van directo al socio que paga a la tienda. Si no se puede pagar a la tienda, el socio los devuelve todos, incluida su comisión.',
+  'At this rate': 'A esta tasa',
+  'Partner’s fee': 'Comisión del socio',
+  'The shop couldn’t be paid. {cash} is back in your wallet, the partner’s fee included.':
+    'No se pudo pagar a la tienda. {cash} están de vuelta en tu billetera, incluida la comisión del socio.',
+  'It was paid, and then reversed. {cash} is back in your wallet, the partner’s fee included. Check with the shop.':
+    'Se pagó y después se revirtió. {cash} están de vuelta en tu billetera, incluida la comisión del socio. Consulta con la tienda.',
   '{cash} is with the partner that pays the shop. Don’t pay this again.':
     '{cash} están con el socio que paga a la tienda. No pagues esto de nuevo.',
   'It isn’t clear yet whether {cash} left your wallet. Don’t pay this again.':

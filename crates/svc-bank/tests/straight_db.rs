@@ -207,6 +207,16 @@ impl Till {
         assert_eq!(preview.get("notNow"), None, "{}", said.compact());
         // Nothing of dollars that never come to us is ours.
         assert_eq!(text(preview, "ours"), "0");
+        // The partner's part is named, and with the rupiah at its rate it is the whole that leaves.
+        let [minor, rate, debit, theirs] = [
+            MINOR.to_owned(),
+            text(preview, "perDollar"),
+            text(&said, "debit"),
+            text(preview, "theirs"),
+        ]
+        .map(|said| said.parse::<i64>().unwrap());
+        assert!(theirs > 0);
+        assert_eq!((minor * 100 + rate - 1) / rate + theirs, debit);
         Bill {
             debit: text(&said, "debit"),
             code,
@@ -367,6 +377,11 @@ fn the_shop_is_paid_once_and_only_the_partners_proof_says_so() {
     let paid = till.order(&id);
     assert_eq!(text(&paid, "stage"), "arrived");
     assert!(paid.get("arrivedMs").is_some());
+    let priced = till.price(HOLDER, &bill.payee, &bill.code);
+    assert_eq!(
+        text(&paid, "theirs"),
+        text(priced.get("preview").unwrap(), "theirs")
+    );
     assert_eq!(till.told(&id), ["paid"]);
     assert_eq!((had - till.has()).to_string(), bill.debit);
     assert!(!till.is_open(&bill.code));

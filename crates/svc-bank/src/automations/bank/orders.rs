@@ -43,7 +43,7 @@ fn select() -> String {
         bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN},
         CASE WHEN t.shop THEN t.name END,s.code,s.elsewhere_ms IS NOT NULL,s.late_ms,
         CASE WHEN s.back_ms IS NULL THEN (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND NOT f.new_guest AND f.back_ms IS NOT NULL) ELSE p.debit END,COALESCE(s.ours,0),o.expired_ms IS NOT NULL,
-        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer),s.doubt_ms,COALESCE(s.straight,false),s.back_by_ms,w.cents,w.since,o.heard_ms,COALESCE({from},o.due_ms),COALESCE({unsure},false),s.came_ms IS NOT NULL
+        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer),s.doubt_ms,COALESCE(s.straight,false),s.back_by_ms,w.cents,w.since,o.heard_ms,COALESCE({from},o.due_ms),COALESCE({unsure},false),s.came_ms IS NOT NULL,s.theirs
      FROM bank.bank_orders o LEFT JOIN bank.dated_bills b ON b.id=o.bill JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id LEFT JOIN bank.shop_payments s ON s.plan=p.id LEFT JOIN bank.new_guests g ON g.plan=p.id
      LEFT JOIN LATERAL (SELECT sum(f.cents)::int8 AS cents,min(f.gave_ms) AS since FROM bank.shop_refunds f
        WHERE f.paid=o.id AND NOT f.new_guest AND f.cents>0 AND f.gave_ms IS NOT NULL AND f.back_ms IS NULL) w ON true")
@@ -114,6 +114,8 @@ struct Order {
     on_way: Option<(i64, i64)>,
     /// Cents of `debit` that stay with us. The partner is sent the rest.
     ours: i64,
+    /// Cents of `debit` that the partner asks beyond its own rate. Nothing: from before this was written down.
+    theirs: Option<i64>,
     /// Its time ran out. Whether it may still have left, only the stage says.
     expired: bool,
     guest: Option<NewGuest>,
@@ -204,6 +206,7 @@ impl Order {
             late: r.get(32),
             back: r.get(33),
             ours: r.get(34),
+            theirs: r.get(52),
             expired: r.get(35),
             guest: r.get::<_, Option<i64>>(36).map(|cents| NewGuest {
                 cents,
@@ -338,6 +341,9 @@ impl Order {
             }
             if self.ours > 0 {
                 fields.push(("ours".to_owned(), Json::str(self.ours.to_string())));
+            }
+            if let Some(theirs) = self.theirs {
+                fields.push(("theirs".to_owned(), Json::str(theirs.to_string())));
             }
             if self.back > 0 {
                 fields.push(("backCents".to_owned(), Json::str(self.back.to_string())));
