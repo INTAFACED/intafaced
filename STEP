@@ -1,4 +1,5 @@
 const lt = await home('laptop');
-await lt.long('BTC', 2000, { stop: 45000 });
-await lt.long('ETH', 1000, { stop: false });
-return { w: typeof lt.wallet, mw: typeof lt.madeWallet, keys: lt.wallet && typeof lt.wallet === 'object' ? Object.keys(lt.wallet) : null, venue: Object.keys(await kit.venueMoney(lt.user).catch(()=>({}))), u: typeof lt.user, ukeys: lt.user && typeof lt.user==='object' ? Object.keys(lt.user) : null };
+const w = await lt.wallet();
+const m = await lt.madeWallet().catch(()=>null);
+const shape = (x) => x == null ? null : typeof x === 'string' ? (x.startsWith('0x') ? 'address' : 'string') : Object.keys(x);
+return { w: shape(w), m: shape(m) };
