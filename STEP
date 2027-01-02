@@ -1,3 +1,5 @@
-const g = globalThis.gp; await g.bringToFront(); await g.waitForTimeout(500).catch(()=>{});
-try { await g.screenshot({path:'/tmp/v6140/gh-pics/guest-paid.png', timeout:30000}); } catch(e) { return e.message.slice(0,300); }
-return 'ok';
+const s = globalThis.seller, p = s.page;
+await p.waitForTimeout(3000); await s.snap('link-paid');
+const a=(await p.locator('main').last().innerText()).slice(0,600);
+await page.goto(globalThis.paylink); await page.waitForTimeout(5000); await t.snap('pay-page-public');
+return a+'\n---\n'+(await page.locator('body').innerText()).slice(0,400);
