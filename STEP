@@ -1,4 +1,4 @@
-const p=u.page; await p.getByRole('button',{name:'Close'}).click(); await p.waitForTimeout(2000);
-await p.getByText('Set aside a bill').first().click(); await p.waitForTimeout(4000); await u.snap('bill-form');
-const x=await p.locator('body').innerText();
-return x.slice(-900)+'\nPRESS '+JSON.stringify(await kit.pressable(p)).slice(-800);
+const p=u.page; await p.getByRole('button',{name:/^Pay yourself/}).click(); await p.waitForTimeout(5000);
+const s=JSON.stringify(await kit.pressable(p)); await u.snap('payself');
+const html=await p.evaluate(()=>{const e=[...document.querySelectorAll('*')].find(e=>e.childElementCount===0&&/Set aside a bill/.test(e.textContent)); if(!e) return 'none'; const c=e.closest('a,button,[role=button]'); return (c?c.outerHTML:e.parentElement.parentElement.outerHTML).slice(0,600)});
+return s.slice(-600)+'\n'+html;
