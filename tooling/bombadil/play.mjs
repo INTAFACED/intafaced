@@ -74,7 +74,7 @@ export async function play({
         `${c.name}=${c.value}; Path=${c.path}; Secure; SameSite=${c.sameSite}${c.httpOnly ? '; HttpOnly' : ''}`,
       ]),
     );
-    globalThis.__ready = { owner: t.user, jar, kept };
+    globalThis.__ready = { owner: t.user, jar, kept, book: {} };
     await t.ctx.close();
   }
   const w = await world({ kit, ...globalThis.__ready, mood, start, plant: plant ? PLANTS[plant] : null });

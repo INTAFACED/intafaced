@@ -128,11 +128,12 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     tested,
     untested: Object.keys(tested).filter((rule) => !tested[rule] && belongs(rule, where)),
     orders: sum(games.map((one) => one.orders)),
+    transfers: sum(games.map((one) => one.transfers)),
     weather: sum(games.map((one) => one.weather)),
   };
   const report = [
     faults.length ? `${faults.length} broken` : 'Nothing broken',
-    `${facts.states} steps in ${facts.games} games, orders ${JSON.stringify(facts.orders)}, weather ${JSON.stringify(facts.weather)}`,
+    `${facts.states} steps in ${facts.games} games, orders ${JSON.stringify(facts.orders)}, transfers ${JSON.stringify(facts.transfers)}, weather ${JSON.stringify(facts.weather)}`,
     `Put to the test, by rule: ${Object.entries(facts.tested)
       .map(([rule, n]) => `${rule} ${n}`)
       .join(', ')}`,

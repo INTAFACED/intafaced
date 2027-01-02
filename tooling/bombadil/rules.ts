@@ -58,7 +58,7 @@ const look = extract((state) => {
     text(sheets.find((e) => /Size · Value/.test(text(e)))),
   );
   const inTrading = small ? number(text(shown('[data-goes="place trading"] .lb b')[0])) : null;
-  const review = shown('dialog.review[open]')[0] ?? sheets.find((e) => e.querySelector('.hold-box')) ?? null;
+  const review = shown('dialog.review[open]')[0] ?? sheets.find((e) => e.querySelector('.hold-box')) ?? shown('.m-form.review')[0] ?? null;
   const body = text(document.body);
   const wide = document.documentElement.scrollWidth - window.innerWidth;
   // Every wait on the page with the moment it began. One that counts its seconds aloud is told, not stuck.
@@ -117,6 +117,16 @@ const look = extract((state) => {
       : null;
   const resting = small ? shown('[data-goes^="order "]').map((e) => e.dataset.goes.slice(6)) : [];
   const trades = seen ?? lines;
+  const lying = Number(truth?.wallet?.dollars ?? 0);
+  const between = (one, least, most, off) => Number(one) >= least - off && Number(one) <= most + off;
+  const whole = !truth?.wallet
+    ? 0
+    : Number(truth.total) + profit + lying + Number(truth.wallet.way) + Number(truth.wallet.eth) * truth.prices.ETH;
+  const all =
+    !hidden && everything !== null && truth?.wallet
+      ? between(everything, whole - Number(truth.wallet.paying), whole, 1 + whole * 0.0005)
+      : null;
+  const moving = Number(truth?.wallet?.way ?? 0) > 8;
   const agrees = {
     positions: small
       ? truth && !hidden && (lines || inSheet !== null)
@@ -151,16 +161,14 @@ const look = extract((state) => {
         : null,
     // What the account is worth, with what the open trades would make now.
     worth: !hidden && equity !== null && truth?.total ? near(equity, Number(truth.total) + profit, 0.002) : null,
+    // What was sent and isn't in a block yet lies in the wallet by the chain, and may be off it already on the page.
     wallet:
-      !hidden && walletDollars !== null && truth?.wallet ? Math.abs(Number(walletDollars) - Number(truth.wallet.dollars)) <= 0.011 : null,
-    everything:
-      !hidden && everything !== null && truth?.wallet
-        ? near(
-            everything,
-            Number(truth.total) + profit + Number(truth.wallet.dollars) + Number(truth.wallet.eth) * truth.prices.ETH,
-            0.0005,
-          )
+      !hidden && walletDollars !== null && truth?.wallet
+        ? between(walletDollars, lying - Number(truth.wallet.paying) - Number(truth.wallet.entering), lying, 0.011)
         : null,
+    everything: !moving ? all : null,
+    // Dollars between two places stand in one of them or on their way: counted twice or not at all, the sum is off by them.
+    way: moving ? all : null,
     spend: !hidden && canSpend !== null && truth?.wallet ? Number(canSpend) <= Number(truth.wallet.dollars) + 0.011 : null,
     exits: truth ? !truth.wrong.some((one) => one.rule === 'noExitWithoutTrade') : null,
     filled: !(body.length < 20 && window.location.pathname !== '/__world/begin'),
@@ -230,6 +238,8 @@ export const worthIsReal = within(15, 'worth');
 export const walletIsReal = within(16, 'wallet');
 /** "Everything you have" is what the exchange and the chain hold together, each dollar once. */
 export const everythingIsReal = within(16, 'everything');
+/** What is on its way between two places of theirs is counted once: never in both, never in neither. */
+export const onItsWayOnce = within(16, 'way');
 /** "You can spend" is never more than is there. */
 export const spendIsThere = within(16, 'spend');
 /** What can't be read is never shown as nothing. */
@@ -240,6 +250,10 @@ const judged = (rule) => () => !(look.current.truth?.wrong ?? []).some((one) => 
 export const sentOnlyAfterYes = always(judged('sentOnlyAfterYes'));
 /** Side, market and amount of an order are those of the review a person confirmed. */
 export const reviewedIsSent = always(judged('reviewedIsSent'));
+/** No dollars leave without a yes of their own, and where the review said and as many. Each of them once, whatever became of the answer. */
+export const movesOnlyAfterYes = always(judged('movesOnlyAfterYes'));
+export const reviewedIsMoved = always(judged('reviewedIsMoved'));
+export const leavesOnce = always(judged('leavesOnce'));
 export const exitsPointOut = always(judged('exitsPointOut'));
 export const noExitWithoutTrade = within(15, 'exits');
 export const sentWithStopHasStop = always(judged('sentWithStopHasStop'));
