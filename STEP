@@ -1,0 +1,17 @@
+globalThis.say = print;
+globalThis.hold = async (pg, name) => { const b = pg.getByRole('button', { name }).last(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await pg.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await pg.mouse.down(); await kit.wait(2500); await pg.mouse.up(); };
+globalThis.yesAll = async (tag, n = 300) => { for (let i = 0; i < 5; i++) { const a = await mm.yes(); if (!a) break; say(tag, i + 1, a.slice(0, n)); await kit.wait(3000); } };
+globalThis.wal = async (name) => { const p = mm.t.page; await p.goto(kit.PUBLIC + '/home'); await kit.wait(3000); await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1200); await p.getByRole('button', { name: /^Your wallet/ }).first().click(); await kit.wait(1800); await p.getByRole('dialog').last().getByRole('button', { name }).click(); await kit.wait(3500); };
+globalThis.text = async (pg, n = 900) => say((await kit.squash(pg.locator('body'))).slice(0, n));
+const fs = await import('node:fs'), path = await import('node:path'), url = await import('node:url');
+const root = process.cwd(); say(root);
+const ports = (await import(url.pathToFileURL(path.join(root, 'tooling/scripts/local-stack-ports.mjs')).href).catch((e) => (say(String(e)), {}))).CHAIN_PORTS; say(JSON.stringify(ports));
+globalThis.node = `http://127.0.0.1:${ports?.anvil}/`;
+globalThis.rpc = async (method, params = []) => { const r = await (await fetch(node, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json(); return r.error ? 'ERR ' + JSON.stringify(r.error).slice(0, 300) : r.result; };
+say(await rpc('web3_clientVersion'), await rpc('eth_chainId'), JSON.stringify(await rpc('anvil_nodeInfo')).slice(0, 300));
+const m = JSON.parse(fs.readFileSync(path.join(root, 'services/svc-personal-pay/test/support/metamask-activated.json'), 'utf8'));
+say(await rpc('anvil_setCode', [m.address, m.bytecode]), String(await rpc('eth_getCode', [m.address, 'latest'])).length);
+globalThis.mm ??= await kit.metamask(); await kit.signUp(mm.t, kit.freshTester()).catch((e) => say(kit.why(e)));
+globalThis.p = mm.t.page;
+const add = p.evaluate((rpcUrl) => ethereum.request({ method: 'wallet_addEthereumChain', params: [{ chainId: '0x14a34', chainName: 'Base Sepolia', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: [rpcUrl], blockExplorerUrls: ['https://sepolia.basescan.org'] }] }).then((x) => 'added ' + x, (e) => 'no ' + e.message), node.replace(/\/$/, '').replace('127.0.0.1', 'localhost'));
+await kit.wait(4000); await yesAll('network', 600); say(await Promise.race([add, kit.wait(5000).then(() => 'late')]));
