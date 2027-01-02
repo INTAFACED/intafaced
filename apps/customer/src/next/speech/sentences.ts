@@ -1236,7 +1236,6 @@ export const HEARD = {
     'Otra cuenta de acá paga con {name}. Abrí tu billetera de INTAFACED para pagar.',
   '{name} can’t be checked right now, so nothing goes from it. Try again in a moment.':
     'Ahora no podemos revisar {name}, así que no sale nada desde ahí. Probá de nuevo en un momento.',
-  'Waiting for {name}. Confirm there.': 'Esperando a {name}. Confirmá ahí.',
   '{name} isn’t connected any more.': '{name} ya no está conectada.',
   'Repeating payments go from your INTAFACED wallet. Open it, or pay once.':
     'Los pagos periódicos salen de tu billetera de INTAFACED. Abrila o pagá una sola vez.',
