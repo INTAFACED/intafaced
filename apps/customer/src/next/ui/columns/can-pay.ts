@@ -70,7 +70,10 @@ export const payers = (plug: Plug, asset: string): Where[] => {
   // One place can have more than one way to somebody, and it is still one place.
   return [...new Set(pays.map((w) => w.from as Where))].sort((a) => (a === 'wallet' ? -1 : 1));
 };
-/** Where it leaves from: as the person chose, where that place can pay. */
+/**
+ * Where it leaves from: as the person chose, where that place can pay. A new way into a payment asks this and `firstFor`, and joins the test that walks
+ * every way at once: "a payment goes the same way…" in `glass/money-form.test.tsx`.
+ */
 export const payFrom = (plug: Plug, asset: string, wish: Where = 'wallet'): Where => {
   const all = payers(plug, asset);
   return all.includes(wish) ? wish : (all[0] ?? 'wallet');
