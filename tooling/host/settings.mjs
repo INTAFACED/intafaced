@@ -262,7 +262,9 @@ export function makeSettings({ as, owner, compose }) {
   const push = as === 'production' ? (PUSH === 'on' ? 'on' : 'off') : 'on';
   // Payment links stand still too until the owner switches them on and says on which network. The service itself refuses every real one.
   const getPaid = GET_PAID === 'on';
-  const unsaid = ['GET_PAID_CHAIN_ID', 'GET_PAID_RPC_URL', 'GET_PAID_TOKEN'].filter((name) => !owner.own['svc-get-paid']?.[name]);
+  const unsaid = ['GET_PAID_CHAIN_ID', 'GET_PAID_RPC_URL', 'GET_PAID_TOKEN', 'GET_PAID_TRADING_PAYS_FROM'].filter(
+    (name) => !owner.own['svc-get-paid']?.[name],
+  );
   if (getPaid && unsaid.length) throw new Error(`GET_PAID is on, and under [svc-get-paid] these are blank: ${unsaid.join(', ')}`);
   const edge = generateKeyPairSync('ed25519');
   const pair = { edge: secret(), ws: secret(), pay: secret(), trade: secret() };

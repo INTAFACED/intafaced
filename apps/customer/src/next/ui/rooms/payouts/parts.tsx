@@ -13,13 +13,13 @@ import { FROZEN } from '../../pay/words.ts';
 import { WhichNumber } from '../../columns/which-number.tsx';
 import { brief, Letter, ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
 import { Copy } from '../get-paid/kit.tsx';
-import { sendsNow } from '../pay/parts.tsx';
 import { limitNo, RaiseLimit } from '../pay/pay-from.tsx';
 import { Top } from '../pay/shop-top.tsx';
 import type { HoldOf } from '../pay/shop-pay.tsx';
 import { canBeTwo, changedList, listOf, oneForm, withHeading } from './list.ts';
 import { exact, heldSays, isMoving, nowSays, peopleSays, short, stateSays, TELLS, twoSays } from './words.ts';
 import '../pay/pay.css';
+import { OpenSigner, useSigner } from './which-wallet.tsx';
 import './payouts.css';
 
 export const useSignedIn = ({ owner }: PayoutsPart): string | null => useSyncExternalStore(owner.watch, owner.read, owner.read);
@@ -158,15 +158,16 @@ export function Desk({ engine, room, to }: { engine: PayoutsPart; room: DeskRoom
   const { desk, limits } = room,
     plug = usePlug(),
     now = useKnown(plug.pay?.now),
-    frozen = useFreeze(plug);
+    frozen = useFreeze(plug),
+    signer = useSigner(engine, desk?.wallet ?? null);
   if (!desk) return <OpenDesk engine={engine} limits={limits} />;
   // A payout leaves their own wallet, so their limit for 24 hours counts it like every other payment.
   const today = now?.today,
     day = today?.limit ?? null,
     most = day !== null && cmp(day, limits.perPayout) < 0 ? day : limits.perPayout,
-    can = frozen || now?.stopped ? '0' : today ? noBetter(sendsNow(now) ?? today.left) : null,
+    can = frozen || now?.stopped ? '0' : today ? signer.most : null,
     /** When their limit lets more go than that. */
-    next = today && !frozen && !now?.stopped && can === noBetter(today.left) && cmp(can, most) < 0 ? today.more : null,
+    next = today && !frozen && !now?.stopped && can !== null && can === noBetter(today.left) && cmp(can, most) < 0 ? today.more : null,
     /** A cent more than one day lets go: whether a higher limit would help at all. */
     more = day !== null && most === day && !frozen ? add(day, '0.01') : null,
     raises = more === null ? '' : raiseSays(today?.raise, more).trim();
@@ -174,17 +175,19 @@ export function Desk({ engine, room, to }: { engine: PayoutsPart; room: DeskRoom
     <div className="po-form">
       <h2>{desk.name}</h2>
       <dl className="po-sums">
-        <Row name="Paid from">Your wallet, {short(desk.wallet)}</Row>
+        <Row name="Paid from">{`${signer.name}, ${short(desk.wallet)}`}</Row>
         <Row name="Approves with you">
           {desk.approver ? `@${desk.approver.handle}${desk.approver.joined ? '' : ', not yet'}` : 'Nobody'}
         </Row>
         <Row name="Most in one payout">
           {brief(most)}, {peopleSays(limits.people)}
         </Row>
+        {today && can === null ? <Row name="You can pay now">–</Row> : null}
         {can !== null && cmp(can, most) < 0 ? <Row name="You can pay now">{brief(can)}</Row> : null}
         {next ? <Row name="More">{`${brief(noBetter(next.amount))} ${fromWhen(next.from, Date.now())}`}</Row> : null}
         <Row name="Fee">None</Row>
       </dl>
+      {signer.other ? <p className="rk-note">{`${signer.other} This desk pays from ${signer.called}.`}</p> : null}
       {raises ? <p className="rk-note">{raises}</p> : null}
       <RaiseLimit costs={more} />
       <Approver engine={engine} desk={desk} limits={limits} />
@@ -392,6 +395,7 @@ function Stands({
     now = useKnown(plug.pay?.now),
     frozen = useFreeze(plug),
     isOwner = of.role === 'owner',
+    signer = useSigner(engine, (isOwner ? desk?.wallet : of.terms?.second) ?? null),
     isDraft = of.state === 'draft',
     approver = isOwner ? (desk?.approver ?? null) : null,
     waitsToJoin = isDraft && approver !== null && !approver.joined,
@@ -410,6 +414,8 @@ function Stands({
     /** An amount that can be one or a thousand. Nothing of this list is a sum before that is said. */
     asks = isOwner && isDraft ? oneForm(linesOf(of)).asks : null,
     says = nowSays(of, approver?.handle ?? null),
+    canRelease = isOwner && of.held.some((one) => one.toStop),
+    needsOther = signer.other !== null && (mine || canRelease),
     does = (name: string, work: () => Promise<Payouts<RoomPayout>>): void =>
       void one.run(name, async () => {
         try {
@@ -445,7 +451,7 @@ function Stands({
       {says ? <p className="rk-note">{says}</p> : null}
       {lost ? <p className="rk-warn">No answer right now. This is the last we heard.</p> : null}
       <dl className="po-sums">
-        <Row name={isOwner ? 'From' : 'Paid by'}>{isOwner ? `Your wallet · ${of.firm}` : of.firm}</Row>
+        <Row name={isOwner ? 'From' : 'Paid by'}>{isOwner ? `${signer.name} · ${of.firm}` : of.firm}</Row>
         <Row name="People">{of.people}</Row>
         {heldSays(of, Date.now()).map((words) => (
           <Row key={words} name="On hold">
@@ -495,7 +501,14 @@ function Stands({
           <RaiseLimit costs={of.total} />
         </>
       ) : null}
-      {mine
+      {needsOther ? (
+        <OpenSigner
+          one={one}
+          of={signer}
+          does={!mine ? 'The dollars on hold are in' : isOwner ? 'This is paid from' : 'You approve this with'}
+        />
+      ) : null}
+      {mine && !signer.other
         ? hold({
             off,
             go: () => does('approve', () => engine.approve(of, asksWhy ? why.trim() : undefined)),
@@ -520,7 +533,7 @@ function Stands({
               {one.busy === 'back' ? 'Cancelling…' : 'Cancel payout'}
             </button>
           ) : null}
-          {of.held.some((one) => one.toStop) ? (
+          {canRelease && !signer.other ? (
             <button type="button" className="m-copy" disabled={!!one.busy} onClick={() => does('free', () => engine.release(of))}>
               {one.busy === 'free' ? 'Releasing…' : 'Release now'}
             </button>

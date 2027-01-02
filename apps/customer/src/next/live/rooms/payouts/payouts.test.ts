@@ -136,6 +136,7 @@ function desk(
     api: () => partial<ApiClient>({ scopedRest: scopedRest as ApiClient['scopedRest'] }),
     userId: store(() => who),
     address: store(() => open),
+    made: store(() => OWNER),
     sign: sign as RoomDeps['sign'],
     alone: async <T>(_: string, work: () => Promise<T>) => ({ done: await work() }),
     read: (() => store(() => null)) as never,
@@ -180,6 +181,23 @@ it('approves only what was read, and only for whoever read it', async () => {
   late.sign.mockImplementation(async () => (late.becomes('somebody else'), { status: 'signed', signature: '0x11' }));
   expect(await late.engine.approve(asked())).toMatchObject({ refused: 'next.other_account' });
   expect(late.calls).toEqual([]);
+  vi.useRealTimers();
+});
+
+// Catches: a list that is paid, or dollars that are released, by whichever wallet happens to be open instead of the one the desk pays from.
+it('asks no other wallet than the one the desk pays from, and tells which both are', async () => {
+  during();
+  const draft = asked({ state: 'draft', toSign: null, terms: null, waitsForMe: false }),
+    answers = { [`${AT}/ask`]: () => ok(asked()), [`${AT}/withdraw`]: () => ok(cancelled()) },
+    one = desk(answers, { wallet: EVE, brought: 'MetaMask' });
+  expect(await one.engine.approve(draft)).toMatchObject({ words: expect.stringContaining('another wallet') });
+  expect(await one.engine.approve(forSecond())).toMatchObject({ words: expect.stringContaining('another wallet') });
+  expect(await one.engine.release(cancelled())).toMatchObject({ refused: 'next.payout_differs' });
+  // The cancel itself stands, and its dollars wait for the right wallet.
+  expect(await one.engine.takeBack(ID)).toMatchObject({ is: { state: 'withdrawn', held: [{ version: 1 }] } });
+  expect(one.sign).not.toHaveBeenCalled();
+  expect(one.engine.wallets?.open.read()).toBe(EVE);
+  expect(one.engine.wallets?.made?.read()).toBe(OWNER);
   vi.useRealTimers();
 });
 

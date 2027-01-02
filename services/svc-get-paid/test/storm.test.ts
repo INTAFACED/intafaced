@@ -56,7 +56,7 @@ let network: Network;
 beforeAll(async () => {
   w = await World.create();
   money = await w.withMoney();
-  network = await Network.open({ node: w.chain.url, token: USD, chainId: 84532, name: 'TEST', explorer: null });
+  network = await Network.open({ node: w.chain.url, token: USD, chainId: 84532, name: 'TEST', explorer: null, trading: [] });
 });
 afterAll(() => w.stop());
 

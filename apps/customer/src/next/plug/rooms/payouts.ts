@@ -30,9 +30,15 @@ export interface ListText {
 /** It is done, and this is what there is now. Or it isn't, and why. */
 export type Payouts<T> = { readonly is: T } | Refused;
 
+interface Told {
+  read(): string | null;
+  watch(tell: () => void): () => void;
+}
 export interface PayoutsPart {
   /** Who is signed in. Null: a visitor. */
-  readonly owner: { read(): string | null; watch(tell: () => void): () => void };
+  readonly owner: Told;
+  /** By address: the wallet that is open here, which signs, and the one we made, which a desk pays from. Null: none, or nobody has said. Only the desk's own (`RoomDesk.wallet`) pays. */
+  readonly wallets?: { readonly open: Told; readonly made?: Told | undefined };
   /** Their desk, the firms they approve for, and the payouts of both. */
   readonly now: Live<DeskRoom>;
   /** One line while a payout waits for them. Null: none does. */

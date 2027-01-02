@@ -14,7 +14,7 @@ import { changedList, listOf, oneForm, withHeading } from './list.ts';
 import { PayoutsPhone } from './phone.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const [ADA, SAM] = [`0x${'1'.repeat(40)}`, `0x${'2'.repeat(40)}`],
+const [ADA, SAM, EVE] = [`0x${'1'.repeat(40)}`, `0x${'2'.repeat(40)}`, `0x${'e'.repeat(40)}`],
   ID = '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11';
 const payout = (more: Partial<RoomPayout> = {}): RoomPayout => ({
   id: ID,
@@ -63,6 +63,7 @@ async function shown(
   now = room(),
   user: string | null = 'me',
   pays?: Partial<PayNow>,
+  more: Partial<Plug> = {},
 ) {
   const host = document.createElement('div'),
     props = partial<ScreenProps<PayoutsPart>>({
@@ -80,7 +81,9 @@ async function shown(
       <HouseIs.Provider
         value={partial<House>({
           plug: partial<Plug>(
-            pays ? { pay: partial<NonNullable<Plug['pay']>>({ now: still({ is: 'known', value: partial<PayNow>(pays), at: 1 }) }) } : {},
+            pays
+              ? { ...more, pay: partial<NonNullable<Plug['pay']>>({ now: still({ is: 'known', value: partial<PayNow>(pays), at: 1 }) }) }
+              : more,
           ),
           leave,
         })}
@@ -165,6 +168,68 @@ it.each(BOTH)(
     expect(second.button('Hold to approve')?.getAttribute('aria-disabled')).toBeNull();
   },
 );
+
+/** What a wallet of theirs says while `open` is the one in this browser. Their desk pays from Sam's, which we made. */
+const wallets = (open: string | null, made: string | null = SAM): Partial<PayoutsPart> => {
+  const told = (one: string | null) => ({ read: () => one, watch: () => () => undefined });
+  return { wallets: { open: told(open), made: told(made) } };
+};
+// Catches: "You can pay now $8" under the wallet that holds $870, because MetaMask was open and its dollars were counted, and a button it can't answer.
+it.each(BOTH)('names, counts and asks the one wallet that pays, whichever is open, on the %s', async (_, Room) => {
+  const metamask: Partial<PayNow> = {
+      most: '8',
+      brought: 'MetaMask',
+      ours: '870.555',
+      off: null,
+      today: { left: '1000', limit: '1000', more: null },
+    },
+    openOurs = vi.fn(async () => undefined),
+    spend = { spend: partial<NonNullable<Plug['spend']>>({ openOurs }) },
+    at = (path: string, of: RoomPayout, open: string | null, pays: Partial<PayNow> = metamask, made?: string) =>
+      shown(Room, path, { look: async () => of, ...wallets(open, made) }, room({ desk: desk(true) }), 'me', pays, spend),
+    mine = payout({ role: 'owner', total: '100' }),
+    home = (await at('', mine, ADA)).text();
+  expect(home).toContain('Your INTAFACED wallet, 0x2222…2222');
+  expect(home).toContain('You can pay now$870.55');
+  expect(home).toContain('MetaMask is open. This desk pays from your INTAFACED wallet.');
+  expect(home).not.toMatch(/\$8(?!\d)/);
+  // Nobody can say what the right one has: no figure of another wallet, and no zero.
+  const { ours: _ours, ...unread } = metamask;
+  expect((await at('', mine, ADA, unread)).text()).toContain('You can pay now–');
+  expect((await at('', mine, ADA, metamask, EVE)).text()).toContain('You can pay now–');
+  // Cut off, it is no wallet that pays either.
+  const cut = (await at('', mine, null, { ...metamask, most: null, shut: true })).text();
+  expect(cut).toContain('You can pay now$870.55');
+  expect(cut).toContain('MetaMask isn’t connected. This desk pays');
+
+  const asks = await at(ID, mine, ADA);
+  expect(asks.text()).toContain('MetaMask is open. This is paid from your INTAFACED wallet.');
+  expect(asks.button('Hold to approve')).toBeUndefined();
+  await act(async () => asks.button('Open your INTAFACED wallet')!.click());
+  expect(openOurs).toHaveBeenCalledOnce();
+  // The second person signs with the one they joined with, and dollars on hold are given free by the one that holds them.
+  const second = payout({ terms: { payout: `0x${'3'.repeat(64)}`, firm: ADA, second: SAM } });
+  expect((await at(ID, second, ADA)).text()).toContain('You approve this with your INTAFACED wallet.');
+  const theirs = payout({ terms: { payout: `0x${'3'.repeat(64)}`, firm: SAM, second: ADA } });
+  expect((await at(ID, theirs, ADA)).button('Hold to approve')).toBeDefined();
+  const kept = { version: 1, amount: '100', until: '2027-01-03T10:00:00.000Z', stopping: false, toStop: {}, terms: {} } as never,
+    back = await at(ID, payout({ role: 'owner', state: 'withdrawn', waitsForMe: false, held: [kept] }), ADA);
+  expect(back.button('Release now')).toBeUndefined();
+  expect(back.text()).toContain('The dollars on hold are in your INTAFACED wallet.');
+
+  // The right one is open: nothing is said about it, and the dollars that lie in savings join no payout.
+  const own: Partial<PayNow> = { most: '870.5', saved: '500', off: null, today: { left: '1000', limit: '1000', more: null } },
+    right = (await at('', mine, SAM, own)).text();
+  expect(right).toContain('Your wallet, 0x2222…2222');
+  expect(right).toContain('You can pay now$370.50');
+  expect(right).not.toContain('is open');
+  expect((await at(ID, mine, SAM, own)).button('Hold to approve')).toBeDefined();
+  // The service writes an address in both kinds of letters, and the browser in small ones.
+  const mixed = room({ desk: { ...desk(true)!, wallet: `0x${'eE'.repeat(20)}` } });
+  expect((await shown(Room, '', wallets(EVE, EVE), mixed, 'me', own)).text()).not.toContain('is open');
+  // The same key kept in MetaMask too: that one can sign.
+  expect((await at(ID, mine, SAM, { ...own, brought: 'MetaMask' })).button('Hold to approve')).toBeDefined();
+});
 
 // Catches: a button that the service always refuses, and words that promise one.
 it.each(BOTH)('a list can be used again where the service takes it, and only there, on the %s', async (_, Room) => {
