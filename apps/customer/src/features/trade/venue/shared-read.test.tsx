@@ -1637,8 +1637,8 @@ describe('visibility pause and account reads', () => {
     }
   });
 
-  // Catches: hidden tabs keeping live WebSocket subscriptions decoding and diffing market ticks, or returning with stale prices looking live.
-  it('unsubscribes live streams after staying hidden, dates the last value on return, and clears unsure once fresh data arrives', async () => {
+  // Catches: pausing live WebSocket streams while hidden silences urgent off-screen notices (liquidation / unprotected trades) and freezes popped-out desk windows.
+  it('keeps live streams subscribed while the main document stays hidden so notices and popped-out windows keep updating', async () => {
     let activeSubs = 0;
     let push: LiveWatcher | undefined;
     const was = setLiveMarketForTests({
@@ -1667,20 +1667,14 @@ describe('visibility pause and account reads', () => {
       await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
       expect(seen.get('live-hidden')).toMatchObject({ data: 101, live: true });
 
-      // Staying hidden past HIDE_LIVE_MS (2s) unsubscribes the WS channel.
+      // Staying hidden past 5 s must not tear down live streams.
       await act(async () => setHidden(true));
-      await act(async () => void (await vi.advanceTimersByTimeAsync(2_500)));
-      expect(activeSubs).toBe(0);
-
-      // Returning immediately re-subscribes and marks the cached price unsure until a fresh snapshot lands.
-      await act(async () => setHidden(false));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
       expect(activeSubs).toBe(1);
-      expect(seen.get('live-hidden')).toMatchObject({ data: 101, unsure: true });
 
       act(() => push?.update({ ch: 'book', bids: [['102', '1']], asks: [], at: Date.now() }));
       await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
       expect(seen.get('live-hidden')).toMatchObject({ data: 102, live: true });
-      expect(seen.get('live-hidden')?.unsure).toBeUndefined();
     } finally {
       setLiveMarketForTests(was);
     }

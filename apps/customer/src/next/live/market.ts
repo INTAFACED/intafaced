@@ -495,21 +495,14 @@ export const inFront = (): MarketId | null => {
 };
 
 /** One market's prices, for the one in front of the person with the best bid and ask of the live book and the newest print. */
-export const quote = perKeyLately((market): Live<Quote> => {
-  let lastStable: { readonly value: Quote; readonly at: Time } | null = null;
-  return live(
+export const quote = perKeyLately((market): Live<Quote> =>
+  live(
     () => market,
     (get) => {
       const every = asKnown(get(quotes));
-      if (!has(every)) {
-        lastStable = null;
-        return every;
-      }
+      if (!has(every)) return every;
       const one = every.value[market];
-      if (!one) {
-        lastStable = null;
-        return { missing: 'unread', why: 'There is no price for this market.' };
-      }
+      if (!one) return { missing: 'unread', why: 'There is no price for this market.' };
       const front = get(near);
       const [own, now] = [ownListing(get), get(states)];
       const since = awaySince(
@@ -518,15 +511,7 @@ export const quote = perKeyLately((market): Live<Quote> => {
         has(own) ? byName(own.value).get(market) : undefined,
       );
       const late = since === null ? {} : { at: since, late: true as const };
-      if (front.is !== 'known' || front.value !== market) {
-        // When another market ticked and this coin's Quote object is unchanged while live, keep its last stable timestamp
-        // so unchanged coins do not wake downstream React subscribers at 10 Hz.
-        if (since === null && !every.late && lastStable && lastStable.value === one) return { value: one, at: lastStable.at };
-        const out = { ...every, value: one, ...late };
-        lastStable = out.late ? null : { value: one, at: out.at };
-        return out;
-      }
-      lastStable = null;
+      if (front.is !== 'known' || front.value !== market) return { ...every, value: one, ...late };
       const top = answered(get(best(market)));
       const print = answered(get(tape(market)));
       const stands = has(print) && print.late ? print.at : get(standing(market));
@@ -541,8 +526,8 @@ export const quote = perKeyLately((market): Live<Quote> => {
       };
       return { ...every, value, ...late };
     },
-  );
-});
+  ),
+);
 
 // ---------------------------------------------------------------- the book, the prints and the candles
 
