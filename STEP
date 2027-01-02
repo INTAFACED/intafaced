@@ -1,5 +1,8 @@
 const { mm } = S; const p = mm.t.page;
-await p.getByRole('button', { name: /MetaMask/ }).click(); await kit.wait(2500);
-for (let i = 0; i < 5; i++) { let a; try { a = await mm.asks(); } catch (e) { a = String(e).slice(0,200); } print('asks', JSON.stringify(a)?.slice(0, 900)); if (!a) { if (i) break; await kit.wait(2000); continue; } try { await mm.yes(); } catch (e) { print('yes', String(e).slice(0,200)); break; } await kit.wait(2000); }
-await mm.t.snap('16-connected');
-print(p.url()); print((await p.locator('body').innerText()).slice(100, 1300));
+await p.getByRole('button', { name: /instead/ }).click(); await kit.wait(600);
+await mm.t.snap('17-sure'); print((await p.locator('body').innerText()).slice(100, 900)); print('======');
+await p.getByRole('button', { name: /^Use 0x/ }).click(); await kit.wait(2000);
+for (let i = 0; i < 4; i++) { let a; try { a = await mm.asks(); } catch (e) { a = String(e).slice(0,200); } print('asks', JSON.stringify(a)?.slice(0, 1200)); if (!a) { if (i) break; await kit.wait(2000); continue; } try { await mm.yes(); } catch (e) { print('yes', String(e).slice(0,200)); break; } await kit.wait(2000); }
+await mm.t.both('18-waits');
+print((await p.locator('body').innerText()).slice(100, 1500)); print('====== phone');
+try { print(JSON.stringify(await kit.phone()).slice(0, 1200)); } catch (e) { print(String(e).slice(0, 300)); }
