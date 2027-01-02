@@ -1,0 +1,5 @@
+t = await home('phone');
+await t.page.goto(new URL('/my/group', t.page.url()).href);
+await t.page.waitForTimeout(3000);
+await t.snap('group');
+print((await t.page.locator('body').innerText()).slice(0, 2500));
