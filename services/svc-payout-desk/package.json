@@ -28,6 +28,7 @@
     "@intafaced/money-contract": "workspace:*",
     "@intafaced/money-math": "workspace:*",
     "@intafaced/payout-desk-contract": "workspace:*",
+    "@intafaced/personal-pay-vault": "workspace:*",
     "fastify": "^5.12.10",
     "postgres": "^4.4.0",
     "viem": "^2.58.14",
@@ -36,6 +37,7 @@
   "devDependencies": {
     "@intafaced/feature-test-kit": "workspace:*",
     "@intafaced/pretend-chain": "workspace:*",
+    "@intafaced/savings-pool": "workspace:*",
     "@types/node": "^22.20.8",
     "esbuild": "^0.28.2",
     "happy-dom": "21.0.4",

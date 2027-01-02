@@ -167,7 +167,13 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
         allowed(tx, app, {
           userId,
           wallet,
-          takes: numbers.map(({ nonce, by }, i) => ({ nonce, by, units: toUnits(takes[i]?.amount ?? '0') })),
+          takes: takes.map(({ nonce, by, amount, validFrom, diesAt }) => ({
+            nonce: lowerHex(nonce),
+            by: by === undefined ? null : lowerHex(by),
+            units: toUnits(amount),
+            validFrom,
+            diesAt,
+          })),
         }),
         owned(tx, wallet),
         proven(tx),

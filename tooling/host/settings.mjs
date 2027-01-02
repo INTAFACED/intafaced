@@ -6,6 +6,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { generateInvites } from '../scripts/local-founder-seed.mjs';
 import { envFileValue } from '../scripts/local-test-compose-env.mjs';
+import { busFile, keyName, MAKES_STREAMS, ON_THE_BUS } from './bus.mjs';
 
 /** What whoever runs the platform decides and nobody pays for. The owner's file may say otherwise. */
 const RUNNING = {
@@ -107,7 +108,12 @@ const RUNNING_OF = {
  * stands. Each refuses a real network by itself, so for now they are for the copy.
  */
 export const ROOMS = {
-  money: { env: 'MONEY_URL', 'svc-trade': 'TRADE_MONEY_URL' },
+  money: {
+    env: 'MONEY_URL',
+    'svc-trade': 'TRADE_MONEY_URL',
+    'svc-get-paid': 'GET_PAID_MONEY_URL',
+    'svc-personal-pay': 'PERSONAL_PAY_MONEY_URL',
+  },
   'partner-desk': { 'svc-trade': 'TRADE_PARTNER_DESK_URL' },
   'payout-desk': {},
   'personal-pay': { env: 'PERSONAL_PAY_URL', 'svc-trade': 'TRADE_PERSONAL_PAY_URL', 'svc-identity': 'IDENTITY_PAY_URL' },
@@ -183,11 +189,14 @@ function pushSender(kept, site) {
 }
 
 /** The services in compose that call another one and so sign, and the ones that are only asked. */
-const SIGNS = /^svc-(bank|edge|get-paid|identity|ledger|money|notify|ops|partner-desk|personal-pay|protocol|support|tax|trade|ws)$/;
+const SIGNS =
+  /^svc-(bank|edge|get-paid|identity|ledger|money|notify|onchain-desk|ops|partner-desk|payout-desk|personal-pay|protocol|savings|support|trade|ws)$/;
 
 /** What the rooms that start need, and what the rest has to know about them: `{ env, own }`. */
-function roomSettings(named, { compose, site, desks }) {
+function roomSettings(named, { compose, site, desks, links }) {
   const rooms = (named ?? '').split(',').flatMap((one) => one.trim() || []);
+  // One wallet pays by a link, to people and into savings, so svc-money, which counts what all of them have promised, starts with the links.
+  if (links && !rooms.includes('money')) rooms.push('money');
   const env = {};
   const own = {};
   for (const room of rooms) {
@@ -198,6 +207,15 @@ function roomSettings(named, { compose, site, desks }) {
     const at = `http://svc-${room}:${port}`;
     if (door) env[door] = at;
     for (const [service, name] of Object.entries(tells)) (own[service] ??= {})[name] = at;
+  }
+  if (rooms.includes('money')) {
+    const pays = [links && 'get-paid', rooms.includes('personal-pay') && 'people-pay'].filter(Boolean);
+    own['svc-money'] = {
+      ...(pays.length ? { MONEY_ROOMS: pays.join() } : {}),
+      ...(links
+        ? { MONEY_RPC_URL: links.GET_PAID_RPC_URL, MONEY_CHAIN_ID: links.GET_PAID_CHAIN_ID, MONEY_TOKEN: links.GET_PAID_TOKEN }
+        : {}),
+    };
   }
   if (rooms.includes('partner-desk')) {
     const weight = desks?.VENUE_WEIGHT_PER_MINUTE ?? DESKS_WEIGHT;
@@ -244,7 +262,7 @@ export function makeSettings({ as, owner, compose }) {
     names.filter((name) => SIGNS.test(name)),
     der,
   );
-  const beside = roomSettings(named, { compose, site, desks: owner.own['svc-partner-desk'] });
+  const beside = roomSettings(named, { compose, site, desks: owner.own['svc-partner-desk'], links: getPaid && owner.own['svc-get-paid'] });
   const profiles = [push === 'on' && 'push', getPaid && 'get-paid', ...beside.rooms].filter(Boolean);
   const env = {
     ...RUNNING,
@@ -257,8 +275,6 @@ export function makeSettings({ as, owner, compose }) {
     WATCH_KEY: secret(),
     // A copy for testing wakes nobody about itself. It looks at production from outside.
     WATCH_RINGS: as === 'copy' ? 'off' : 'on',
-    INTERNAL_SERVICE_SECRET: secret(),
-    INTERNAL_SERVICE_BODY_BIND: 'require',
     JWT_ACCESS_SECRET: secret(),
     EDGE_PRINCIPAL_PRIVATE_KEY: der(edge.privateKey),
     EDGE_PRINCIPAL_PUBLIC_KEY: edge.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url'),
@@ -333,6 +349,8 @@ export function makeSettings({ as, owner, compose }) {
   // Every role a service or its migrations sign in with. A role that nothing signs in with any more can't sign in.
   const roles = [...new Set([...compose.matchAll(/\$\{(SVC_[A-Z0-9_]+_DB_PASSWORD):-/g)].map((found) => found[1]))];
   for (const name of roles) env[name] = secret();
+  // Nobody speaks on the message bus without a key, and each service has its own.
+  for (const name of [...Object.keys(ON_THE_BUS), MAKES_STREAMS]) env[keyName(name)] = secret();
   const store = {
     PGBACKREST_REPO1_TYPE: 's3',
     PGBACKREST_REPO1_PATH: `/${as}/database`,
@@ -393,6 +411,10 @@ export function writeSettings(root, { env, own, store, sender }, { storeCa, outs
   open('ca.pem', `${ours}${outsideCa ?? ''}`);
   open('store.pem', storeCa ?? readFileSync('/etc/ssl/certs/ca-certificates.crt', 'utf8'));
   open('roles.sql', rolesSql(env));
+  open(
+    'bus.conf',
+    busFile((name) => env[keyName(name)]),
+  );
   open('sender.json', `${JSON.stringify(sender)}\n`);
   // A certificate the owner brings. Without one the front gets its own.
   for (const [i, text] of (certificate ?? []).entries())

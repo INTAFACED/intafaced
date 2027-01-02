@@ -30,6 +30,7 @@ contract ConstantProductPool {
     uint112 private reserve0;
     uint112 private reserve1;
     uint32 private blockTimestampLast;
+    uint256 private unlocked = 1;
 
     uint256 public totalSupply;
     mapping(address => uint256) public balanceOf;
@@ -54,6 +55,15 @@ contract ConstantProductPool {
     error TransferFailed();
     error K();
     error Overflow();
+    error Locked();
+
+    /// One call at a time: a token that calls back in the middle of a payment is refused.
+    modifier lock() {
+        if (unlocked != 1) revert Locked();
+        unlocked = 2;
+        _;
+        unlocked = 1;
+    }
 
     constructor(address tokenA, address tokenB, uint16 feeBps_) {
         if (tokenA == address(0) || tokenB == address(0) || tokenA == tokenB) revert InvalidTokens();
@@ -73,6 +83,7 @@ contract ConstantProductPool {
      */
     function mint(address to, uint256 amount0Desired, uint256 amount1Desired)
         external
+        lock
         returns (uint256 liquidity)
     {
         if (amount0Desired == 0 || amount1Desired == 0) revert InsufficientInput();
@@ -106,7 +117,7 @@ contract ConstantProductPool {
         emit Mint(msg.sender, amount0, amount1, liquidity);
     }
 
-    function burn(address to, uint256 liquidity) external returns (uint256 amount0, uint256 amount1) {
+    function burn(address to, uint256 liquidity) external lock returns (uint256 amount0, uint256 amount1) {
         if (liquidity == 0 || balanceOf[msg.sender] < liquidity) revert InsufficientLiquidity();
         (uint112 r0, uint112 r1,) = getReserves();
         uint256 balance0 = IERC20Minimal(token0).balanceOf(address(this));
@@ -137,13 +148,14 @@ contract ConstantProductPool {
      * external entrypoint (Solidity forbids calling an `external` function
      * from inside the same contract).
      */
-    function swap(uint256 amount0Out, uint256 amount1Out, address to) external {
+    function swap(uint256 amount0Out, uint256 amount1Out, address to) external lock {
         _swap(amount0Out, amount1Out, to);
     }
 
     /** Pull-and-swap convenience for a single exact-in hop. */
     function swapExactIn(address tokenIn, uint256 amountIn, uint256 minAmountOut, address to)
         external
+        lock
         returns (uint256 amountOut)
     {
         if (amountIn == 0) revert InsufficientInput();

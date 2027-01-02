@@ -1,3 +1,4 @@
+import type { TakenBack } from '@intafaced/contracts/identity-live-sign-ins-client';
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { createHash, createHmac } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -48,6 +49,70 @@ function registry(over: readonly NotificationChannel[] = []): ChannelRegistry {
 }
 
 describe('addresses are confirmed before anything is sent to them', () => {
+  // Catches: an address somebody else confirmed while they were in the account still being mailed after the person locked them out.
+  it('an address confirmed before the account was taken back is told nothing until it is confirmed again', async () => {
+    const email = new SpyChannel('email');
+    const targets = new MemoryTargetStore();
+    const channels = registry([email]);
+    let takenBack: TakenBack | 'unknown' = null;
+    const dispatcher = new NotificationDispatcher(channels, targets, new MemoryDeliveryStore(), {
+      maxAttempts: 3,
+      outOfAppEnabled: true,
+      liveSignIns: async () => 'unknown',
+      takenBackAt: async () => takenBack,
+    });
+    const confirm = async (at: Date) => {
+      await targets.upsert({
+        userId: USER,
+        channel: 'email',
+        address: 'a@example.com',
+        locale: 'en',
+        verifyTokenHash: 'h',
+        verifyExpiresAt: new Date(at.getTime() + 1),
+      });
+      expect(await targets.markVerified(USER, 'email', 'h', at)).toBe(true);
+    };
+    const store = new MemoryNotifyStore();
+    const notify = new NotifyService(
+      store,
+      { fanoutEnabled: true },
+      { targets, deliveries: new MemoryDeliveryStore(), channels, dispatcher },
+    );
+    let n = 0;
+    const tell = async (kind = 'trade.fill') => {
+      const { dispatch } = await notify.create({
+        userId: USER,
+        kind,
+        titleKey: 't',
+        bodyKey: 'b',
+        params: {},
+        href: null,
+        severity: 'critical',
+        sourceSubject: 'test',
+        sourceIdempotencyKey: `k${++n}`,
+      });
+      return dispatch?.outcomes.find((one) => one.channel === 'email');
+    };
+    await confirm(new Date('2026-10-01T00:00:00Z'));
+    expect(await tell()).toMatchObject({ status: 'accepted' });
+    takenBack = 'unknown';
+    expect(await tell()).toMatchObject({ status: 'failed', untold: true, retryable: true });
+    takenBack = new Date('2026-10-02T00:00:00Z');
+    expect(await tell()).toMatchObject({ status: 'refused', code: 'channel.target_unverified' });
+    expect(email.sent).toHaveLength(1);
+    await confirm(new Date('2026-10-03T00:00:00Z'));
+    expect(await tell()).toMatchObject({ status: 'accepted' });
+
+    // While we hold the account frozen its trades go on, so a danger is told. Nothing else is, and the address stands afterwards.
+    takenBack = { frozen: true, at: new Date('2026-10-02T00:00:00Z') };
+    expect(await tell('trade.urgent.forced_close')).toMatchObject({ status: 'accepted' });
+    expect(await tell()).toMatchObject({ status: 'refused' });
+    takenBack = new Date('2026-10-02T00:00:00Z');
+    expect(await tell()).toMatchObject({ status: 'accepted' });
+    takenBack = { frozen: true, at: new Date('2026-10-04T00:00:00Z') };
+    expect(await tell('trade.urgent.forced_close')).toMatchObject({ status: 'refused' });
+  });
+
   it('refuses register when the per-user rate limit is spent — no extra SMS', async () => {
     const email = new SpyChannel('email');
     const limiter = new TargetRateLimiter({
@@ -62,6 +127,7 @@ describe('addresses are confirmed before anything is sent to them', () => {
       maxAttempts: 3,
       outOfAppEnabled: true,
       liveSignIns: async () => 'unknown',
+      takenBackAt: async () => null,
     });
     const notify = new NotifyService(
       store,
@@ -95,6 +161,7 @@ describe('addresses are confirmed before anything is sent to them', () => {
       maxAttempts: 3,
       outOfAppEnabled: true,
       liveSignIns: async () => 'unknown',
+      takenBackAt: async () => null,
     });
     const service = (limiter: TargetRateLimiter) =>
       new NotifyService(
@@ -136,6 +203,7 @@ describe('addresses are confirmed before anything is sent to them', () => {
       maxAttempts: 3,
       outOfAppEnabled: true,
       liveSignIns: async () => 'unknown',
+      takenBackAt: async () => null,
     });
     const notify = new NotifyService(
       store,
@@ -270,6 +338,7 @@ describe('verify-code pepper', () => {
       maxAttempts: 3,
       outOfAppEnabled: true,
       liveSignIns: async () => 'unknown',
+      takenBackAt: async () => null,
     });
     const notify = new NotifyService(store, { fanoutEnabled: true, verifyTtlMinutes: 15, ...extra } as NotifyServiceOptions, {
       targets,

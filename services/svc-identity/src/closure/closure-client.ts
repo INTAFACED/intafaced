@@ -94,7 +94,7 @@ export type ClosureS2s = { signer: ServiceSigner; mode: ServiceAuthMode; audienc
 export function httpClosureChecker(options: {
   url: string | undefined;
   secret: string;
-  s2s?: ClosureS2s;
+  s2s: ClosureS2s | undefined;
   fetchImpl?: ClosureFetch;
   timeoutMs?: number;
 }): {

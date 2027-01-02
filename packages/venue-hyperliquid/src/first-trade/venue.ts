@@ -29,7 +29,8 @@ const ROOM_TRIES = 3;
 
 export interface RunningVenue extends UserVenueReads {
   readonly venue: UserVenueDescriptor;
-  realMoney(): Promise<RealMoneyAnswer>;
+  /** `order`: also whether the lock counted it, so that it has gone out or may have. */
+  realMoney(order?: string): Promise<RealMoneyAnswer>;
   circleDeposit(): Promise<UserVenueCircleRoute | null>;
   submit(prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome>;
 }
@@ -78,7 +79,7 @@ export async function runningVenue(
         (from) => read<UserVenueFillsPage>('/fills', { account, since: from, past: false, opts: { fresh: true } }),
         since,
       ),
-    realMoney: () => read<RealMoneyAnswer>('/real-money'),
+    realMoney: (order) => read<RealMoneyAnswer>(order === undefined ? '/real-money' : `/real-money/${order}`),
     circleDeposit: async () => (await about()).circleDeposit ?? null,
     submit: async (prepared, signature) => {
       try {

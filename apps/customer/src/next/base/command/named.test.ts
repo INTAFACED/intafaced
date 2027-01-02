@@ -33,6 +33,8 @@ const LISTED: readonly [Market, mark: string, volume24h: string][] = [
   [market('io:AAPL-PERP', 'Apple', 'stock'), '346.09', '139701'],
   [market('xyz:AAPL-PERP', 'Apple', 'stock'), '346.11', '5608568'],
   [market('xyz:GOLD-PERP', 'Gold', 'metal'), '3590.6', '14800636'],
+  // And here the name stands in our own list alone, and not with the market.
+  [market('io:SSI-PERP', null, 'stock'), '61.2', '90311'],
 ];
 const quotes = Object.fromEntries(LISTED.map(([m, mark, volume24h]) => [m.id, partial<Quote>({ mark, volume24h })]));
 const markets = LISTED.map(([m]) => m);
@@ -114,4 +116,13 @@ it.each([
 });
 it('"btc coin" still lists the coin beside its future', () => {
   expect(typing('btc coin').rows).toEqual(['market:BTC-PERP', 'market:BTC-USDC']);
+});
+
+// Catches: "Yes. You have no open trades" for a company whose name has "safe" in it (#23421).
+const asking = { lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live([]) as never }) };
+it.each(['Safe Superintelligence', 'safe superintelligence', 'ssi'])('"%s" and Enter opens its market, no answer', (text) => {
+  expect(typing(text, asking)).toMatchObject({ first: 'market:io:SSI-PERP', opened: ['io:SSI-PERP'] });
+});
+it.each(['am I safe?', 'am i safe', 'safe?'])('"%s" is still a question', (text) => {
+  expect(typing(text, asking)).toMatchObject({ first: 'question', opened: [] });
 });

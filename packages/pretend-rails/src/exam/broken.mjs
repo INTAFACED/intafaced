@@ -1,5 +1,6 @@
 /** The pretend partner, broken on purpose in one way. Each way has to fail the exam, or the exam proves nothing. */
 import { randomUUID } from 'node:crypto';
+import { TERMS } from '../terms.mjs';
 import { open as openGood } from './pretend.mjs';
 import { NoAnswer } from './wire.mjs';
 
@@ -66,6 +67,10 @@ export const WAYS = {
   refund: {
     about: 'gives back again when the same refund comes again',
     breaks: (ask) => paysAgain(ask, 'refund'),
+  },
+  second: {
+    about: 'signs the same refund of dollars under a second number while the first can still go',
+    breaks: (ask) => paysAgain(ask, 'dollars'),
   },
   empty: {
     about: 'says that it has enough when it hasn’t',
@@ -160,7 +165,12 @@ export const WAYS = {
   },
   unread: {
     about: 'hasn’t said yes to whose loss a late word is',
-    agreed: [],
+    agreed: [TERMS.newNumber],
+    breaks: (ask) => ask,
+  },
+  unlooked: {
+    about: 'hasn’t said yes to looking before it signs a refund under a new number',
+    agreed: [TERMS.aDay],
     breaks: (ask) => ask,
   },
   nameless: {

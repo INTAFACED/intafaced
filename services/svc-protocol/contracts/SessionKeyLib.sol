@@ -24,7 +24,8 @@ pragma solidity ^0.8.24;
  *      with outbound-transfer power cannot be constructed. Not "is not issued" —
  *      cannot be constructed: `assertGrantable` reverts.
  *   4. NATIVE VALUE IS CAPPED cumulatively by `spendLimitWei`, counted before
- *      the external call, so re-entrancy cannot spend it twice.
+ *      the external call, so re-entrancy cannot spend it twice. The most a user
+ *      operation may cost in fees counts too, unless a paymaster pays it.
  *   5. OUTPUT GOES HOME. A selector that names a recipient (a swap's `to`, an
  *      LP mint/burn `to`) may only be called with the granting account as that
  *      recipient. A session key trades FOR the account; it cannot route the
@@ -86,10 +87,15 @@ library SessionKeyLib {
     bytes4 internal constant SEL_ERC1155_SAFE_TRANSFER = 0xf242432a;
     bytes4 internal constant SEL_ERC1155_SAFE_BATCH_TRANSFER = 0x2eb2c2d6;
     bytes4 internal constant SEL_PERMIT2_APPROVE = 0x87517c45;
+    bytes4 internal constant SEL_ERC20_INCREASE_APPROVAL = 0xd73dd623; // increaseApproval(address,uint256)
+    bytes4 internal constant SEL_DAI_PERMIT = 0x8fcbaf0c; // permit(address,address,uint256,uint256,bool,uint8,bytes32,bytes32)
+    bytes4 internal constant SEL_ERC20_BURN = 0x42966c68; // burn(uint256)
     bytes4 internal constant SEL_ERC777_SEND = 0x9bd9bbc6;
     bytes4 internal constant SEL_ERC777_OPERATOR_SEND = 0x62ad1b83;
     bytes4 internal constant SEL_ERC1363_TRANSFER_AND_CALL = 0x4000aea0;
     bytes4 internal constant SEL_ERC1363_APPROVE_AND_CALL = 0xcae9ca51;
+    bytes4 internal constant SEL_ERC1363_TRANSFER_AND_CALL_PLAIN = 0x1296ee62; // transferAndCall(address,uint256)
+    bytes4 internal constant SEL_ERC1363_APPROVE_AND_CALL_PLAIN = 0x3177029f; // approveAndCall(address,uint256)
     bytes4 internal constant SEL_ERC4626_WITHDRAW = 0xb460af94;
     bytes4 internal constant SEL_ERC4626_REDEEM = 0xba087652;
     bytes4 internal constant SEL_PERMIT2_TRANSFER_FROM = 0x36c78516;
@@ -162,6 +168,9 @@ library SessionKeyLib {
     //   pool    burn(address to,uint256)                                 arg 0
     //   vault   proposeSpend(address to,uint256)                         arg 0
     //   nft     setTokenRoyalty(uint256,address receiver,uint16)         arg 1
+    //   4626    deposit(uint256,address receiver)                        arg 1
+    //   4626    mint(uint256,address receiver)                           arg 1
+    //   v2      swapExactTokensForTokens(uint256,uint256,address[],address to,uint256)  arg 3
     //
     // The TypeScript mirror (`RECIPIENT_SCOPED_CALLS` in session/spec.ts) lists
     // the same signatures and argument positions; spec.test.ts asserts every
@@ -178,6 +187,10 @@ library SessionKeyLib {
     bytes4 internal constant SEL_LIQUIDITY_REMOVE = 0x96c92f5e; // removeLiquidity(address,uint256,uint256,uint256,address,uint256)
     bytes4 internal constant SEL_LIQUIDITY_SWAP_AND_ADD = 0x5fb3af25; // swapAndAdd(address,address,uint256,uint256,address,uint256)
     bytes4 internal constant SEL_POOL_SKIM = 0xbc25cf77; // skim(address)
+
+    bytes4 internal constant SEL_ERC4626_DEPOSIT = 0x6e553f65; // deposit(uint256,address)
+    bytes4 internal constant SEL_ERC4626_MINT = 0x94bf804d; // mint(uint256,address)
+    bytes4 internal constant SEL_V2_SWAP_EXACT_TOKENS = 0x38ed1739; // swapExactTokensForTokens(uint256,uint256,address[],address,uint256)
 
     error SessionKeyRequired();
     error SessionExpiryRequired();
@@ -286,10 +299,15 @@ library SessionKeyLib {
             selector == SEL_ERC1155_SAFE_TRANSFER ||
             selector == SEL_ERC1155_SAFE_BATCH_TRANSFER ||
             selector == SEL_PERMIT2_APPROVE ||
+            selector == SEL_ERC20_INCREASE_APPROVAL ||
+            selector == SEL_DAI_PERMIT ||
+            selector == SEL_ERC20_BURN ||
             selector == SEL_ERC777_SEND ||
             selector == SEL_ERC777_OPERATOR_SEND ||
             selector == SEL_ERC1363_TRANSFER_AND_CALL ||
             selector == SEL_ERC1363_APPROVE_AND_CALL ||
+            selector == SEL_ERC1363_TRANSFER_AND_CALL_PLAIN ||
+            selector == SEL_ERC1363_APPROVE_AND_CALL_PLAIN ||
             selector == SEL_ERC4626_WITHDRAW ||
             selector == SEL_ERC4626_REDEEM ||
             selector == SEL_PERMIT2_TRANSFER_FROM ||
@@ -345,6 +363,9 @@ library SessionKeyLib {
         if (selector == SEL_LIQUIDITY_REMOVE) return 132;
         if (selector == SEL_LIQUIDITY_SWAP_AND_ADD) return 132;
         if (selector == SEL_POOL_SKIM) return 4;
+        if (selector == SEL_ERC4626_DEPOSIT) return 36;
+        if (selector == SEL_ERC4626_MINT) return 36;
+        if (selector == SEL_V2_SWAP_EXACT_TOKENS) return 100;
         return 0;
     }
 

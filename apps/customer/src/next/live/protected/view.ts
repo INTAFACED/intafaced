@@ -92,6 +92,7 @@ export function accountOf(
   view: ProtectedAccountView,
   reads: Reads,
   mine: Mine,
+  /** So long after the main key the everyday wallet shows that they are active, by the contract. */ keyWait?: number,
 ): Account | null {
   const { state } = view;
   if (!state) return null;
@@ -178,6 +179,7 @@ export function accountOf(
           from: ms(state.lastSeen + state.silence),
           silence: state.silence,
           opens: state.heirFrom === null ? null : ms(state.heirFrom),
+          ...(keyWait === undefined || state.keySeen === undefined ? {} : { everydayShows: ms(state.keySeen + keyWait) }),
         }
       : null,
     next: state.next

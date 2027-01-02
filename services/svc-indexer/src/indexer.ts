@@ -109,6 +109,8 @@ export interface SyncFailure {
 
 const PRUNE_EVERY_BLOCKS = 30;
 const IDLE_POLL_MAX_MS = 5_000;
+/** So long after the chain's end was last reached the list still counts as up to date: several turns of an idle reader fit into it. */
+const REACHED_MS = 30_000;
 const VERIFIED_PASS = { verified: true } as const;
 
 export class Indexer {
@@ -121,6 +123,7 @@ export class Indexer {
   #halted: HaltState | null = null;
   #lastError: SyncFailure | null = null;
   #lastPrunedHorizon: number | null = null;
+  #reachedAt: number | null = null;
 
   constructor(private readonly deps: IndexerDeps) {}
 
@@ -130,6 +133,11 @@ export class Indexer {
 
   get lastError(): SyncFailure | null {
     return this.#lastError;
+  }
+
+  /** Blocks may be missing at the end: the chain's end wasn't reached lately, or not yet since the start. */
+  get behind(): boolean {
+    return this.#reachedAt === null || Date.now() - this.#reachedAt > REACHED_MS;
   }
 
   resume(): void {
@@ -145,6 +153,7 @@ export class Indexer {
   async sync(): Promise<SyncResult> {
     try {
       const result = await this.#sync();
+      if (result.caughtUp && result.idle === null) this.#reachedAt = Date.now();
       if (result.idle !== 'halted') {
         this.#lastError = null;
       }

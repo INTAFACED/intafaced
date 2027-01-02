@@ -139,6 +139,8 @@ const good: ProtectedAccountCheck = {
 class Refusal {
   constructor(readonly code: string) {}
 }
+/** So long after the main key the everyday wallet counts. Empty: a contract from before that. */
+let keyWait: { key?: number } = {};
 function service(path: string, input: Record<string, unknown> | undefined): unknown {
   switch (path) {
     case 'protectedAccount.where':
@@ -147,7 +149,15 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
           {
             state: 'ready',
             ...named,
-            waits: { slow: 259_200, recovery: 172_800, appeal: 604_800, overrule: 864_000, silence: 7_776_000, notice: 1_209_600 },
+            waits: {
+              slow: 259_200,
+              recovery: 172_800,
+              appeal: 604_800,
+              overrule: 864_000,
+              silence: 7_776_000,
+              notice: 1_209_600,
+              ...keyWait,
+            },
             dollars: [],
             ...(fillsTo ? { fills: fillsTo } : {}),
             ...(lets.length ? { lets } : {}),
@@ -1059,6 +1069,27 @@ describe('one press is one transaction', () => {
     expect(await press({ do: 'alive', account: SAFE })).toMatchObject({ result: 'done' });
     expect(walletSent.at(-1)).toMatchObject({ data: callData({ do: 'alive', safe: SAFE }), urgent: true });
     expect(sent).toHaveLength(0);
+  });
+  // Catches: "You are still active", sent with the everyday wallet when the contract takes that no more, and the heir gets the account all the same.
+  it('sends no sign of life with an everyday wallet that no longer counts as one', async () => {
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 5n}` };
+    keyWait = { key: 31_536_000 };
+    const seen = async () => [...(await known(plug.accounts)), ...(await known(plug.looked))][0];
+    try {
+      await alone();
+      await owns(friends[0]!.address);
+      const named = { ...state!, heir: friends[1]!.address, silence: 7_776_000 };
+      state = { ...named, keySeen: NOW - 31_536_000 };
+      engine.again();
+      await vi.waitFor(async () => expect((await seen())?.heir?.everydayShows).toBe(NOW * 1000));
+      expect(await plug.review({ do: 'alive', account: SAFE })).toMatchObject({ refused: 'protected.main_key_only' });
+      state = { ...named, keySeen: NOW - 31_535_999 };
+      engine.again();
+      await vi.waitFor(async () => expect((await seen())?.heir?.everydayShows).toBe((NOW + 1) * 1000));
+      expect(await plug.review({ do: 'alive', account: SAFE })).toMatchObject({ signs: 'everyday wallet' });
+    } finally {
+      keyWait = {};
+    }
   });
   // Catches: "the network has the stop" when our service never answered, and the freeze behind it signs this device out.
   it('says that a stop is out only once our service took it', async () => {

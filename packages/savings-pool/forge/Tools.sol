@@ -49,6 +49,15 @@ interface ICircleUsdc {
 
 /// Circle's own USDC code from Base Sepolia, a pool with a saver of the house and a loan, and one person with a plan.
 abstract contract World {
+    /// What a person signs at the dollars for anybody they pay, by ERC-3009.
+    struct Payment {
+        address to;
+        uint256 value;
+        uint256 validAfter;
+        uint256 validBefore;
+        bytes32 nonce;
+    }
+
     Vm internal constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
     ICircleUsdc internal constant usdc = ICircleUsdc(0x036CbD53842c5426634e7929541eC2318f3dCF7e);
     uint256 internal constant KEY = 0xa11ce;
@@ -115,11 +124,11 @@ abstract contract World {
         return abi.encodePacked(r, s, v);
     }
 
-    function paymentOf(address to, uint256 value, uint256 number) internal view returns (Savings.Payment memory) {
-        return Savings.Payment(to, value, 0, block.timestamp + 1 hours, bytes32(number));
+    function paymentOf(address to, uint256 value, uint256 number) internal view returns (Payment memory) {
+        return Payment(to, value, 0, block.timestamp + 1 hours, bytes32(number));
     }
 
-    function signedPayment(Savings.Payment memory p, uint256 key) internal view returns (bytes memory) {
+    function signedPayment(Payment memory p, uint256 key) internal view returns (bytes memory) {
         return signed(
             key,
             usdc.DOMAIN_SEPARATOR(),

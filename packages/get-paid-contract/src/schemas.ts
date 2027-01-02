@@ -162,6 +162,8 @@ export const pageSchema = z.object({
   busyUntil: instantSchema.nullable().optional(),
   /** With `busy`, where nobody is paying any more: a card's payment was refused, and its number can be used until then. Whose no it was isn't said. */
   freeAt: instantSchema.nullable().optional(),
+  /** With `busy`: from about when the next one can pay, because nothing of that payment can arrive any more. With `busyUntil` its time isn't over yet, without it is. Null: nobody can say, or nobody can pay it then. */
+  opensAt: instantSchema.nullable().optional(),
   network: networkSchema,
   /** `buyer`: whoever pays without an account sends it from their own wallet, and pays the network's fee. Otherwise we do both. */
   sends: z.enum(['us', 'buyer']).optional(),
@@ -648,6 +650,9 @@ export const looseSchema = z.object({
   transaction: transactionSchema.nullable(),
 });
 export type Loose = z.infer<typeof looseSchema>;
+/** So many transfers that came by themselves and stand beside no link, only beside this sale (`saleSchema.loose`). */
+export const handsSchema = z.object({ code: codeSchema, title: z.string(), count: z.number().int().positive() });
+export type Hands = z.infer<typeof handsSchema>;
 /** One sale, or anything else that is sold by a link, with every payment of it, however long ago. */
 export const saleSchema = z.object({
   offer: offerSchema,
@@ -810,6 +815,8 @@ export const morningSchema = z.object({
   /** Since then, the newest first. */
   undone: z.array(undoneSchema).optional(),
   needs: z.array(needsSchema),
+  /** Left out by a service that doesn't know of them. */
+  hands: z.array(handsSchema).optional(),
   short: z.array(z.object({ member: idSchema, name: z.string(), amount: sumSchema, until: instantSchema })),
   ahead: aheadSchema.nullable(),
   members: z.object({ now: z.number().int(), fresh: z.number().int(), left: z.number().int(), endsSoon: z.number().int() }),

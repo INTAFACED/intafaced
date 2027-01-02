@@ -6,14 +6,10 @@ import { partnerFeeReceivable, treasuryWallet, venueBuilderAccount, venueBuilder
 import type { AccountRef } from '../types.js';
 import { LEDGER_CALLER_SERVICES, modulesFor } from './caller-allowlist.js';
 
-const READERS_WITHOUT_POSTS = ['svc-tax'] as const satisfies readonly ServiceName[];
 const POSTERS_WITHOUT_READS = ['svc-ops'] as const satisfies readonly ServiceName[];
 
 const POSTERS: readonly ServiceName[] = LEDGER_CALLER_SERVICES.filter((service) => modulesFor(service).size > 0);
-export const READERS: readonly ServiceName[] = [
-  ...POSTERS.filter((s) => !(POSTERS_WITHOUT_READS as readonly ServiceName[]).includes(s)),
-  ...READERS_WITHOUT_POSTS,
-];
+export const READERS: readonly ServiceName[] = POSTERS.filter((s) => !(POSTERS_WITHOUT_READS as readonly ServiceName[]).includes(s));
 
 export const LEDGER_DOOR_CALLERS = {
   post: POSTERS,
@@ -49,5 +45,4 @@ export const LEDGER_READ_OWNERS: Readonly<Partial<Record<ServiceName, readonly s
     ...PEOPLE,
     ...[venueBuilderFeeReceivable('-', '-'), venueBuilderAccount('-', '-'), treasuryWallet('-', '-')].map((account) => likeThis(account)),
   ],
-  'svc-tax': PEOPLE,
 };

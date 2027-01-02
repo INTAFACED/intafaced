@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { MemoryMoney } from './memory.js';
-import { dayNow, DAY_MS, NOTHING_SAID, ripe, withDay, type Said } from './rules.js';
+import { dayLeftOf, dayNow, DAY_MS, NOTHING_SAID, ripe, withDay, type Said } from './rules.js';
 import type { Terms } from './schemas.js';
 import { toAmount, toInstant, toSeconds, toUnits } from './units.js';
 
@@ -181,4 +181,11 @@ it('what is left offers the raise and says from when one counts', async () => {
   world.pass(86_400);
   expect(await read()).toMatchObject({ limit: '5000' });
   expect((await read()).raise).toBeUndefined();
+});
+// Catches: the limit everybody begins with told as one of their own, and one of their own told as ours.
+it('says of the limit everybody begins with that they never set it', () => {
+  const when = { now: AT, most },
+    told = (said: Said) => dayLeftOf(said, [], when).everybodys;
+  expect(told(NOTHING_SAID)).toBe(true);
+  expect(told(withDay(NOTHING_SAID, usd(200), when))).toBeUndefined();
 });

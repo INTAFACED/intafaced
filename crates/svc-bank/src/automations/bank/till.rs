@@ -24,6 +24,8 @@ pub(super) struct Now<'a> {
     pub on_way: Option<&'a str>,
     /// A payment was refused, and until then nobody can pay the code.
     pub refused_until: Option<i64>,
+    /// Cents that the owner has signed to go back, and that no guest has yet.
+    pub back_agreed: Option<i64>,
     /// Somebody has said yes to a code in rupiah, and its end isn't known yet.
     pub paying: bool,
     /// The last payment for it that isn't there: it never got to the shop, or it was taken back later.
@@ -68,6 +70,10 @@ fn sale(row: &postgres::Row, refunds: &[postgres::Row], now: Now<'_>) -> Json {
         (
             "refusedUntilMs",
             or_null(now.refused_until.map(|ms| ms.to_string())),
+        ),
+        (
+            "backAgreed",
+            or_null(now.back_agreed.map(|minor| minor.to_string())),
         ),
         ("paying", Json::Bool(now.paying)),
         ("unpaid", now.unpaid.map_or(Json::Null, Json::str)),

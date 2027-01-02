@@ -8,6 +8,7 @@ import { enrolOnAccount } from './next-authenticator.mjs';
 import { reviewCoin } from './next-coins.mjs';
 import { expectFront, openToTrade } from './next-front.mjs';
 import { nextOnHyperliquid } from './next-hl.mjs';
+import { COIN_PAYS } from './hl-daily-needs.mjs';
 import { hlLiveKey, SOMEBODY } from './hl-file-run.mjs';
 import { moneyOut } from './next-hl-money.mjs';
 import { totp } from './person-door.mjs';
@@ -17,13 +18,15 @@ import { hyperliquidForThisFile } from './venue.mjs';
 // The new front's money on Hyperliquid's own test network, once a day: a coin that is bought and sold again, and dollars that leave for the
 // person's own wallet and for somebody else. After each step the exchange itself is asked what it holds. The trades are in
 // next-hl-venue.pw.mjs, which says how both run live and in a pull request. Every figure is TEST.
-const { run, venue, exchange, pace, trader, quiet } = nextOnHyperliquid('hl-money', () =>
-  hyperliquidForThisFile(test, 'next-hl-money-venue'),
+const { run, venue, exchange, pace, trader, quiet } = nextOnHyperliquid(
+  'hl-money',
+  () => hyperliquidForThisFile(test, 'next-hl-money-venue'),
+  { buysCoins: true },
 );
 const chain = exchangeReads(venue.kind);
 const SCALE = toUnits('1');
 /** The one coin with buyers and sellers on that network every day, and the simulator's own. TEST: a little over the smallest order (10). */
-const { COIN, PAYS, SELLS } = exchange.live ? { COIN: 'PURR', PAYS: '16', SELLS: '3' } : { COIN: 'BTC', PAYS: '200', SELLS: '0.001' };
+const { COIN, PAYS, SELLS } = exchange.live ? { COIN: 'PURR', PAYS: COIN_PAYS, SELLS: '3' } : { COIN: 'BTC', PAYS: '200', SELLS: '0.001' };
 /** TEST: all that leaves trading. What the way there costs is inside it, so less than that is signed. */
 const WITHDRAWN = '1.5';
 const { leavesTrading, arrives, toTheirWallet } = moneyOut({ run, exchange, chain });

@@ -49,7 +49,7 @@ beforeAll(async () => {
   money = await w.withMoney({ MONEY_DAY_MOST: '1000' });
   await w.start();
   await until('the contracts to be there', () => w.app.moreCards && w.app.spends, { good: (is) => is });
-  shop = spendDoor({ url: w.url, service: 'svc-get-paid', secret: money.secret });
+  shop = spendDoor({ s2s: undefined, url: w.url, service: 'svc-get-paid', secret: money.secret });
 });
 afterAll(async () => w?.stop());
 
@@ -90,8 +90,14 @@ async function shared(owner: Human, holder: Human, limit: string, { by = owner }
     }),
   };
 }
-const ready = (who: Human, id: string) =>
-  until('the card to pay', () => list(who), { good: (all) => all.cards.some((c) => c.id === id && c.state === 'ready') });
+const ready = async (who: Human, id: string) => {
+  const isReady = () =>
+    until('the card to pay', () => list(who), { good: (all) => all.cards.some((c) => c.id === id && c.state === 'ready') });
+  await isReady();
+  // For an instant Anvil answers for the last block with what the next one brings. Two rounds on, the service has that block itself.
+  await w.rounds();
+  return isReady();
+};
 async function card(owner: Human, holder: Human, limit: string): Promise<string> {
   // Right after the last one is over the network takes a moment to take the leave back, and the answer says so.
   const { slot } = await until(
@@ -149,7 +155,15 @@ const paid = (one: Offer) => until('it to be paid', () => shop.seen({ id: one.id
 async function pay(who: Human, id: string, amount: string, second = true): Promise<Offer> {
   const one = offer(who, id, amount);
   await shop.offer(one);
-  await w.ok(who, SPEND_SIGN, await press(who, one, undefined, second ? who : undefined));
+  const pressed = await press(who, one, undefined, second ? who : undefined);
+  // Right after a new block Anvil can still answer for it with the state of the one before. Then the service says "not seen yet", and the same press goes again.
+  await until('the card to be seen', () => w.ask(who, SPEND_SIGN, pressed), {
+    good: ({ status, json }) => {
+      if (status !== 200 && !JSON.stringify(json).includes('"personal_pay.network_unseen"'))
+        throw new Error(`it answered ${status}: ${JSON.stringify(json)}`);
+      return status === 200;
+    },
+  });
   await paid(one);
   return one;
 }
@@ -384,7 +398,7 @@ it('while payments are paused for everybody the card pays nothing, and ending it
 
 it('the owner’s own limit of the day counts all that a shared card can take, for as long as it lives', async () => {
   const [di, ray] = [await w.person('di', { dollars: 3000 }), await w.person('ray')];
-  const gate = leavesDoor({ url: money.url, secret: money.secret });
+  const gate = leavesDoor({ s2s: undefined, url: money.url, secret: money.secret });
   const { at: coin, pay: payOnce, moreCards } = w.app.network;
   // As whoever keeps the wallets asks before one signs.
   const maySign = async (nonce: string, to: string, amount: string, more: { yes?: true } = {}) => {
@@ -457,8 +471,9 @@ it('after five small payments, or fifty dollars, the holder confirms once more, 
     const one = offer(rob, id, amount);
     await shop.offer(one);
     const pressed = await press(rob, one, undefined, second);
-    const { status } = await w.ask(rob, SPEND_SIGN, pressed);
-    if (status !== 200) return w.no(rob, SPEND_SIGN, pressed);
+    // While the network can't be read nobody says yes or no.
+    const { status, json } = await until('an answer', () => w.ask(rob, SPEND_SIGN, pressed), { good: (said) => said.status !== 503 });
+    if (status !== 200) return `${status} ${JSON.stringify(json).match(/"code":"([^"]+)"/)?.[1]}`;
     await paid(one);
     return 'paid';
   };
@@ -476,13 +491,43 @@ it('after five small payments, or fifty dollars, the holder confirms once more, 
   expect(await sends('0.01')).toBe('409 personal_pay.card_confirm');
   // A day later all of the limit is there again, and the question stands. The day is any 24 hours.
   const frees = Date.parse(lent(await list(rob), id)?.frees ?? '');
-  await w.wait(BigInt(Math.ceil(frees / 1000)) - BigInt((await list(rob)).time) - 10n);
+  await w.wait(BigInt(Math.ceil(frees / 1000)) - BigInt((await list(rob)).time) - 600n);
   expect(lent(await list(rob), id)?.left).toBe('144');
-  await w.wait(11n);
+  await w.wait(601n);
   expect(Number(lent(await list(rob), id)?.left)).toBeGreaterThanOrEqual(174);
   expect(await sends('0.01')).toBe('409 personal_pay.card_confirm');
   expect(await sends('0.01', rob)).toBe('paid');
   expect(await w.balance(flo)).toBe(usd(900 - 56) - 10_000n);
+});
+
+// Catches: "This card is over" for a card that the network doesn't show yet.
+it('a card that no block shows yet isn’t called over, and the same press pays once it is there', async () => {
+  const [ivy, max] = [await w.person('ivy', { dollars: 100 }), await w.person('max')];
+  const body = await shared(ivy, max, '40');
+  const id = walletCardId(ivy.wallet.address, body.slot);
+  await w.chain.automine(false);
+  const one = offer(max, id, '5');
+  let pressed;
+  try {
+    await w.ok(ivy, HELD_CARD_SHARE, { body });
+    await shop.offer(one);
+    pressed = await press(max, one);
+    expect(await w.no(max, SPEND_SIGN, pressed)).toBe('503 personal_pay.network_unseen');
+  } finally {
+    await w.chain.automine(true);
+  }
+  await w.chain.mine(1);
+  await ready(ivy, id);
+  await until('the same press to go', () => w.ask(max, SPEND_SIGN, pressed), { good: ({ status }) => status === 200 });
+  await paid(one);
+  expect(await w.balance(ivy)).toBe(usd(95));
+  // One that its owner ended is over, and that stays the answer.
+  const late = offer(max, id, '5');
+  await shop.offer(late);
+  const again = await press(max, late);
+  await w.ok(ivy, HELD_CARD_END, { at: { id }, body: {} });
+  expect(await w.no(max, SPEND_SIGN, again)).toBe('409 personal_pay.card_over');
+  expect(await w.balance(ivy)).toBe(usd(95));
 });
 
 // Catches: the shop's signed refund, handed to the contract by a stranger, that makes the owner's dollars the holder's.
@@ -509,4 +554,39 @@ it('what a shop gives back gets to the owner of the card, also a part of it, pas
   await w.chain.finish();
   await until('nothing of it to be due', () => w.app.sql`SELECT 1 FROM spend_refunds WHERE due_back`, { good: (all) => all.length === 0 });
   expect([await w.balance(gia), await network.balance(network.moreCards)]).toEqual([usd(100), 0n]);
+});
+
+// Catches: our part of such a payment that stays with us for good, because our own service wouldn't give any of it back.
+it('a refund through our service brings the owner of the card all of it, our part too', async () => {
+  const [ivy, tom] = [await w.person('ivy', { dollars: 100 }), await w.person('tom', { dollars: 2 })];
+  const id = await card(ivy, tom, '40');
+  const one = { ...offer(tom, id, '40'), ours: '0.400001' };
+  await shop.offer(one);
+  await w.ok(tom, SPEND_SIGN, await press(tom, one, undefined, tom));
+  await paid(one);
+  const { network } = w.app;
+  const [kept, had] = [await network.balance(network.pay), await network.balance(partner.address)];
+  const back = async (amount: string, now: bigint) => {
+    const { refund, toSign } = await shop.refund({ id: one.id, refund: randomUUID(), amount });
+    if (toSign === null) throw new Error('nothing to sign');
+    await shop.refundSigned({ refund: refund.id, signature: await signWith(partner, toSign.typedData) });
+    await until('the owner to have it', () => w.balance(ivy), { good: (has) => has === now });
+    await w.chain.finish();
+    await until('it to be for good', () => shop.seen({ id: one.id }), { good: (s) => s.spend.refunds.at(-1)?.final === true });
+  };
+  await back('13.000001', usd(73) + 1n);
+  await w.ok(ivy, HELD_CARD_END, { at: { id }, body: {} });
+  await until('the card to be over', () => list(ivy), { good: ({ cards }) => cards.every((c) => c.state === 'ended') });
+  await back('26.999999', usd(100));
+  expect(await w.balance(tom)).toBe(usd(2));
+  // Ours went out of the payment contract and the shop's out of its wallet, and nothing stayed on the way.
+  expect(kept - (await network.balance(network.pay))).toBe(400_001n);
+  expect(had - (await network.balance(partner.address))).toBe(usd(40) - 400_001n);
+  await until('nothing of it to be due', () => w.app.sql`SELECT 1 FROM spend_refunds WHERE due_back`, { good: (all) => all.length === 0 });
+  expect(await network.balance(network.moreCards)).toBe(0n);
+
+  // One that was made while its holder still was the payer would come back to them, so the contract is never asked to.
+  const old = await w.app.sql`UPDATE spends SET spend_id = ${`0x${randomBytes(32).toString('hex')}`} WHERE id = ${one.id} RETURNING id`;
+  expect(old).toHaveLength(1);
+  await expect(shop.refund({ id: one.id, refund: randomUUID(), amount: '1' })).rejects.toThrow('not_refundable');
 });

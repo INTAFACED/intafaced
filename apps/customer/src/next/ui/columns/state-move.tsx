@@ -3,6 +3,7 @@ import { useState, type JSX } from 'react';
 import { add } from '../../base/dec.ts';
 import { missingOf } from '../../base/elsewhere.ts';
 import { NOT_YET, still } from '../../base/known.ts';
+import { isBehind } from '../../base/still-loading.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec } from '../../plug.ts';
 import type { Board } from '../../plug/markets.ts';
@@ -19,21 +20,26 @@ const NO_BOARD = still<Board>({ is: 'loading' });
 /** The words of `Why`, for a sentence that is written without a screen. */
 export const whyNow = ({ what, of, none }: { what: string; of: readonly Source[]; none: string }): string =>
   whyIs(stateOf(of), none, what, false)!;
+/** Whether `useNoMoves` says that newer moves are missing. That stands beside the moves that are there too. */
+export const saysBehind = (none: string | null): none is string => none !== null && isBehind(none.slice(0, -1));
 /** What stands where no move is listed. That none happened is only said once every list was read: `coming` names the ones that weren't. What went to an idea or a sub-account is no move with a page of its own, and Activity has it. */
 export function useNoMoves(none = 'No transfers yet.'): string | null {
   const of = usePlug().money?.activity({ what: 'money' }),
     now = useKnown(of),
     coming = now?.coming ?? [];
+  const behind = coming.find(isBehind);
   return useWhyOr(
     coming.some((x) => x.includes('couldn’t be read'))
       ? 'Transfers can’t be read right now.'
-      : coming.length
-        ? 'Loading transfers…'
-        : now?.lines.length
-          ? 'See Activity for your transfers.'
-          : now?.unconnected
-            ? 'This wallet isn’t connected for trading. Its trading transfers aren’t shown.'
-            : none,
+      : behind
+        ? `${behind}.`
+        : coming.length
+          ? 'Loading transfers…'
+          : now?.lines.length
+            ? 'See Activity for your transfers.'
+            : now?.unconnected
+              ? 'This wallet isn’t connected for trading. Its trading transfers aren’t shown.'
+              : none,
     'What moved',
     [of],
   );

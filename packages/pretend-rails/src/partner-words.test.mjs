@@ -20,7 +20,10 @@ const MOVES = [
 test('the partner gives its word on what its own book says, and gives back no dollar that it didn’t get', async () => {
   const at = { now: Date.UTC(2027, 0, 4, 5) };
   const key = partnerKey(new Uint8Array(32).fill(7), 'rupiah');
-  const book = bankBook(new DatabaseSync(':memory:'), () => at.now, key.address());
+  const db = new DatabaseSync(':memory:');
+  // A book from before each refund was kept with its number.
+  db.exec('CREATE TABLE dollars(ref TEXT PRIMARY KEY,paid TEXT NOT NULL,units INTEGER NOT NULL,until INTEGER NOT NULL)');
+  const book = bankBook(db, () => at.now, key.address());
   book.request({ op: 'claim', owner: OWNER, name: 'Kopi', city: 'Ubud' });
   const bill = (name) => {
     const { code } = book.request({ op: 'bill', owner: OWNER, bill: name, minor: '300000' });
@@ -75,6 +78,10 @@ test('the partner gives its word on what its own book says, and gives back no do
   assert.ok(asks('back', '5400000').sign);
   assert.ok(asks('back', '5400000').sign, 'the same again after a lost answer');
   assert.equal(asks('back', '5400001'), null);
+  const other = { nonce: `0x${'8'.repeat(64)}` };
+  assert.equal(asks('back', '5400000', other), null, 'the same one under a second number while the first can still go');
+  assert.equal(asks('back', '5400000', { nonce: undefined }), null, 'under no number');
+  assert.ok(asks('back', '5400000').sign, 'the first one still');
   at.now += 1000;
   assert.equal(asks('back', '5400000'), null, 'a second one while the first can still go');
   assert.equal(asks('all', '16200000', { elsewhere: true }), null, 'more than it got');
@@ -82,7 +89,7 @@ test('the partner gives its word on what its own book says, and gives back no do
   // The contract shares out what was rounded by what came back before, so after another part the same refund can be one millionth more or less.
   at.now += 600_000;
   assert.equal(asks('back', '5400002'), null, 'another refund');
-  assert.ok(asks('back', '5400001').sign, 'its time ran out, and its share moved by one');
+  assert.ok(asks('back', '5400001', other).sign, 'its time ran out, and its share moved by one');
   assert.equal(asks('back', '5400000'), null, 'two that can both still go');
   assert.equal(asks('more', '1', { elsewhere: true }), null, 'more than it got');
 });

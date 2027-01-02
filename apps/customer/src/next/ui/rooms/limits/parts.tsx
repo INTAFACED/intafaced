@@ -135,8 +135,10 @@ function Another({ ward, engine, frozen }: { ward: Ward; engine: LimitsPart; fro
     stays = good && same(will, holds),
     waits = !!next && good && same(will, next.day),
     /** The one that was asked for says so on itself, so that nobody presses it twice. */
-    soon = (day: Dec | null, words: string): string =>
-      next && same(next.day, day) ? `${words}, from ${sameDay(next.from, now) ? hour(next.from) : 'tomorrow'}` : words,
+    soon = (of: Dec | null, words: string): string =>
+      next && same(next.day, of)
+        ? `${words}, from ${sameDay(next.from, now) ? hour(next.from) : sameDay(next.from, now + DAY) ? 'tomorrow' : day(next.from)}`
+        : words,
     name = (x: Dec): string => (most !== null && same(x, most) ? `${brief(x)}, the most` : brief(x));
   return (
     <div className="lm-set">
@@ -205,7 +207,7 @@ function Another({ ward, engine, frozen }: { ward: Ward; engine: LimitsPart; fro
           </button>
           <p className="rk-note">
             {higher
-              ? `If you ask now, it counts from ${said(now + DAY, now)}. We tell you at once on every device and address you switched on, and one press stops it.`
+              ? `If you ask now, it counts from ${said(now + DAY, now)}. We tell you at once on every device and address you switched on, and one press stops it. If a device or an address of yours was removed shortly before or after, it counts a day later.`
               : 'Less holds at once.'}
           </p>
         </>

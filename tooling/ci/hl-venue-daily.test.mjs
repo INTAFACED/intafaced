@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { chosenFiles, filesWithWallet, optIn, optedInFiles, WALLETS } from './hl-venue-daily.mjs';
-import { enoughFor, leastFor, shares, tradable } from '../../apps/customer/tests/real-app/hl-daily-needs.mjs';
+import { COIN_PAYS, enoughFor, leastFor, missingForCoins, shares, tradable } from '../../apps/customer/tests/real-app/hl-daily-needs.mjs';
+import { toUnits } from '../../apps/customer/tests/real-app/stack.mjs';
 import { hlLiveKey } from '../../apps/customer/tests/real-app/hl-file-run.mjs';
 import { installTestWallet } from '../../apps/customer/tests/real-app/test-wallet.mjs';
 import { HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
@@ -127,7 +128,7 @@ test('the first wallet needs what its walks take out of it one after the other, 
 
 // Catches: a short wallet, or one that nobody could read, that starts anyway or passes.
 test('a short or unknown wallet stops before anything starts, and says what is missing', async () => {
-  const reads = { trading: async () => usd(37.6), onArbitrum: async () => usd(10), say: () => {} };
+  const reads = { trading: async () => usd(37.6), onArbitrum: async () => usd(10), toCoins: async () => 0n, say: () => {} };
   await assert.rejects(
     enoughFor([DEPOSIT, FROZEN, MONEY], reads),
     /37\.6 test USDC .* needs 40\.8 .*: 3\.2 is missing\. Nothing was started/,
@@ -141,6 +142,30 @@ test('a short or unknown wallet stops before anything starts, and says what is m
   assert.equal(asked, 4);
   await enoughFor([FROZEN], reads);
   await enoughFor([DEPOSIT, FROZEN, MONEY], { ...reads, trading: async () => usd(40.8) });
+});
+
+// Catches: a wallet that is full for trading and can't pay for the coin that the money walk buys. On 2 January 2027 it had 15.96 for one of 16, after
+// eleven green runs, and nothing had said so before.
+test('dollars for coins that run low are filled up from trading, and the wallet must hold that much more', async () => {
+  const lacks = (total, hold = '0.0') => missingForCoins({ balances: [{ coin: 'USDC', total, hold }] });
+  const units = (dollars) => toUnits(dollars);
+  assert.equal(lacks('15.95937749'), units('2.05'));
+  assert.equal(lacks('16.3'), 0n);
+  assert.equal(lacks('16.29999999'), units('1.71'));
+  assert.equal(lacks('18.0', '4.5'), units('4.5'));
+  assert.equal(missingForCoins({ balances: [] }), units('18'));
+  for (const unknown of [undefined, '', 'NaN', 16]) assert.throws(() => lacks(unknown), /not a decimal/);
+  // Whatever it is left with pays for the coin.
+  for (const total of ['0.0', '15.99', '16.3', '17.1']) assert.ok(units(total) + lacks(total) >= units(COIN_PAYS));
+
+  assert.deepEqual(leastFor([DEPOSIT, FROZEN, MONEY], usd(10), usd(2.05)), { what: MONEY, least: usd(42.85) });
+  assert.equal(leastFor([FROZEN], 0n, usd(2.05)).least, usd(34));
+  const reads = { trading: async () => usd(40.8), onArbitrum: async () => usd(10), say: () => {} };
+  await assert.rejects(
+    enoughFor([DEPOSIT, FROZEN, MONEY], { ...reads, toCoins: async () => usd(2.05) }),
+    /needs 42\.85 .*: 2\.05 is missing/,
+  );
+  await enoughFor([DEPOSIT, FROZEN, MONEY], { ...reads, toCoins: async () => 0n });
 });
 
 // Catches: a wallet that is a hair short and is rounded up to enough, and dollars that can't be moved over counted as if they could.

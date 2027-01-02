@@ -1,5 +1,5 @@
 import { callHttpRecord } from '@intafaced/contracts/procedure-http';
-import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import type { CallerKey } from '@intafaced/contracts/s2s-env';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { ServiceName } from '@intafaced/contracts/service-keys';
 import type { z } from 'zod';
@@ -34,7 +34,7 @@ export function spendDoor(at: {
   readonly url: string;
   readonly service: ServiceName;
   readonly secret: string;
-  readonly s2s?: { readonly signer: ServiceSigner; readonly mode: ServiceAuthMode } | undefined;
+  readonly s2s: CallerKey | undefined;
 }) {
   const sign = serviceCallSigner({ service: at.service, audience: 'svc-personal-pay', legacySecret: at.secret, s2s: at.s2s });
   const ask =

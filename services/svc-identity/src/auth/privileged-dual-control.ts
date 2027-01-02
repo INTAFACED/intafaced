@@ -79,6 +79,7 @@ export async function requirePrivilegedDualControl(
       targetService: 'svc-identity',
       targetId: cmd.targetId,
       expectedVersion: '1',
+      ...(cmd.actorId ? { consumerPrincipalId: cmd.actorId } : {}),
     });
     return { requesterId: row.requesterId, approverId: row.approverId ?? row.requesterId };
   } catch (err) {

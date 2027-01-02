@@ -1,10 +1,11 @@
 /** Cash at the till: what the customer hands over and gets back, and a drawer that is opened in the morning and counted whenever somebody leaves it. */
-import { useState, type JSX } from 'react';
+import { Fragment, useState, type JSX, type ReactNode } from 'react';
 import { clockTime } from '../../../../shared/time.ts';
 import { sub } from '../../../base/dec.ts';
 import type { CashKept, CashTaken, Counted, Drawer, DrawerDay, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { Sum, useOne } from '../family.tsx';
 import { MoneyIn, Typed, useShopMoney, type ShopMoney } from './money.tsx';
+import { named, Who, WHO } from './who.tsx';
 import type { Plain } from '../../../speech/speech.ts';
 
 /** What a till needs to take cash. Null: this shop's service takes none yet, and nothing here is offered. */
@@ -193,7 +194,11 @@ export function CashReceipt({ sale, engine }: { sale: ShopSale; engine: ShopPart
     <section className="till-receipt" role="status">
       <h2 className="till-paid long">{say('{amount} in cash', { amount: show(minor) })}</h2>
       {what ? <bdi>{what}</bdi> : null}
-      <p>{[clockTime(Number(madeMs)), by].filter(Boolean).join(' · ')}</p>
+      <p>
+        {clockTime(Number(madeMs))}
+        {by ? ' · ' : null}
+        {by ? <Who name={by} /> : null}
+      </p>
       {cash.why ? (
         <>
           <p role="alert">
@@ -316,18 +321,25 @@ const offSays = (off: string, { usd, say, show }: ShopMoney): string =>
     : off.startsWith('-')
       ? say('{amount} missing', { amount: show(off.slice(1)) })
       : say('{amount} too much', { amount: show(off) });
-/** Who had the drawer, by what they took and gave back. */
-const whoHad = (hands: DrawerDay['since'], { say, show }: ShopMoney): string =>
-  hands.length
-    ? hands
-        .map(({ by, minor }) => {
-          const back = minor.startsWith('-'),
-            amount = show(back ? minor.slice(1) : minor);
-          if (by === null) return back ? say('you gave back {amount}', { amount }) : say('you took {amount}', { amount });
-          return back ? say('{who} gave back {amount}', { who: by, amount }) : say('{who} took {amount}', { who: by, amount });
-        })
-        .join(', ')
-    : say('nobody sold in cash');
+/** Since when who had the drawer, by what they took and gave back. `before` stands in front of it, and `after` behind. */
+function sinceSays(from: string, hands: DrawerDay['since'], { say, show }: ShopMoney, before = '', after = ''): ReactNode[] {
+  const each = hands.map(({ by, minor }, i) => {
+    const back = minor.startsWith('-'),
+      amount = show(back ? minor.slice(1) : minor);
+    return (
+      // Each says itself, so that any number of them reads in one language.
+      <Fragment key={`hand-${i}`}>
+        {by === null
+          ? back
+            ? say('you gave back {amount}', { amount })
+            : say('you took {amount}', { amount })
+          : named(back ? say('{who} gave back {amount}', { who: WHO, amount }) : say('{who} took {amount}', { who: WHO, amount }), [by])}
+      </Fragment>
+    );
+  });
+  const who = each.length ? each.map(() => WHO).join(', ') : say('nobody sold in cash');
+  return named(before + say('Since {time}: {who}', { time: clockTime(Number(from)), who }) + after, each);
+}
 
 /** One closed day's cash, beside what came by phone. */
 export function CashOf({ drawer }: { drawer: DrawerDay }): JSX.Element {
@@ -350,7 +362,7 @@ export function DrawerLines({ drawer, closed }: { drawer: DrawerDay; closed: boo
           <dt>
             {drawer.openedBy === null
               ? say('Opened {time} by you', { time: clockTime(Number(drawer.openedMs)) })
-              : say('Opened {time} by {who}', { time: clockTime(Number(drawer.openedMs)), who: drawer.openedBy })}
+              : named(say('Opened {time} by {who}', { time: clockTime(Number(drawer.openedMs)), who: WHO }), [drawer.openedBy])}
           </dt>
           <dd>{show(drawer.float)}</dd>
         </div>
@@ -382,12 +394,13 @@ export function DrawerLines({ drawer, closed }: { drawer: DrawerDay; closed: boo
               <span>
                 {one.by === null
                   ? say('{time}, you counted {amount}', { time: clockTime(Number(one.atMs)), amount: show(one.counted) })
-                  : say('{time}, {who} counted {amount}', { time: clockTime(Number(one.atMs)), who: one.by, amount: show(one.counted) })}
+                  : named(
+                      say('{time}, {who} counted {amount}', { time: clockTime(Number(one.atMs)), who: WHO, amount: show(one.counted) }),
+                      [one.by],
+                    )}
               </span>
               <b>{offSays(one.off, m)}</b>
-              {one.off === '0' ? null : (
-                <small>{say('Since {time}: {who}', { time: clockTime(Number(begins(at))), who: whoHad(one.hands, m) })}</small>
-              )}
+              {one.off === '0' ? null : <small>{sinceSays(begins(at), one.hands, m)}</small>}
             </li>
           ))}
         </ul>
@@ -416,10 +429,7 @@ export function CountToClose({
       <Field label={'Counted in the drawer'} value={typed} busy={busy} set={(to) => set(to, drawer.last)} />
       <Typed value={typed} set={(to) => set(to, drawer.last)} busy={busy} none />
       {off ? (
-        <p role="status">
-          {offSays(off, m)}
-          {off === '0' ? '.' : `. ${m.say('Since {time}: {who}', { time: clockTime(Number(from)), who: whoHad(drawer.since, m) })}.`}
-        </p>
+        <p role="status">{off === '0' ? `${offSays(off, m)}.` : sinceSays(from, drawer.since, m, `${offSays(off, m)}. `, '.')}</p>
       ) : null}
     </div>
   );

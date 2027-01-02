@@ -53,6 +53,10 @@ contract SmartAccount is IAccount, IERC1271 {
     bytes4 private constant ERC1271_MAGIC = 0x1626ba7e;
 
     /** ERC-4337 signature failure — a value, not a revert, per the spec. */
+    bytes32 private constant DOMAIN_TYPEHASH =
+        keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
+    bytes32 private constant MESSAGE_TYPEHASH = keccak256("AccountMessage(bytes32 hash)");
+
     uint256 private constant SIG_VALIDATION_FAILED = 1;
     uint256 private constant SIG_VALIDATION_SUCCESS = 0;
 
@@ -196,7 +200,7 @@ contract SmartAccount is IAccount, IERC1271 {
     function _validateSignature(
         PackedUserOperation calldata userOp,
         bytes32 userOpHash
-    ) private view returns (uint256) {
+    ) private returns (uint256) {
         bytes calldata signature = userOp.signature;
         if (signature.length < 2) return SIG_VALIDATION_FAILED;
 
@@ -227,10 +231,28 @@ contract SmartAccount is IAccount, IERC1271 {
             (SessionKeyLib.SessionSpec, address, uint256, bytes)
         );
         if (spec.key != signer) return SIG_VALIDATION_FAILED;
+        if (record.specHash != SessionKeyLib.hash(spec)) return SIG_VALIDATION_FAILED;
+
+        // The fee leaves the account too, so the most this operation may cost
+        // counts toward the session's limit before anything runs. What the
+        // operation doesn't use stays the account's, at the EntryPoint.
+        uint256 attempted = uint256(record.spentWei) + _maxFee(userOp);
+        if (attempted > spec.spendLimitWei) return SIG_VALIDATION_FAILED;
+        record.spentWei = uint128(attempted);
 
         // Hand the expiry to the EntryPoint as well, so a stale operation is
         // rejected before it reaches us.
         return (uint256(record.validAfter) << 208) | (uint256(record.validUntil) << 160);
+    }
+
+    /** The most the EntryPoint may take from this account for the operation. Nothing when a paymaster pays it. */
+    function _maxFee(PackedUserOperation calldata userOp) private pure returns (uint256) {
+        bytes calldata sponsor = userOp.paymasterAndData;
+        uint256 gas = userOp.preVerificationGas + (uint256(userOp.accountGasLimits) >> 128)
+            + uint128(uint256(userOp.accountGasLimits));
+        if (sponsor.length >= 20 && address(bytes20(sponsor[0:20])) != address(0)) return 0;
+        if (sponsor.length >= 52) gas += uint256(uint128(bytes16(sponsor[20:36]))) + uint128(bytes16(sponsor[36:52]));
+        return gas * uint128(uint256(userOp.gasFees));
     }
 
     /** ERC-1271. Owner signatures only — a session key is never a valid signer here. */
@@ -238,7 +260,19 @@ contract SmartAccount is IAccount, IERC1271 {
         // A session key that could produce a valid ERC-1271 signature could sign
         // an off-chain permit and empty the account without ever calling it.
         // That is precisely the hole this contract exists to close.
-        return _isValidOwnerSignature(hash, signature) ? ERC1271_MAGIC : bytes4(0xffffffff);
+        return _isValidOwnerSignature(messageHash(hash), signature) ? ERC1271_MAGIC : bytes4(0xffffffff);
+    }
+
+    /**
+     * What the owner signs so that this account answers for `hash`: EIP-712
+     * typed data `AccountMessage(bytes32 hash)` under this account's own domain.
+     * The signature counts for this account on this chain and for no other one.
+     */
+    function messageHash(bytes32 hash) public view returns (bytes32) {
+        bytes32 domain = keccak256(
+            abi.encode(DOMAIN_TYPEHASH, keccak256("INTAFACED SmartAccount"), keccak256("1"), block.chainid, address(this))
+        );
+        return keccak256(abi.encodePacked("\x19\x01", domain, keccak256(abi.encode(MESSAGE_TYPEHASH, hash))));
     }
 
     // ── Execution ───────────────────────────────────────────────────────────

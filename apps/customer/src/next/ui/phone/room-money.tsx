@@ -1,4 +1,5 @@
 import { Win } from '../rooms/payday/win.tsx';
+import { whichDollars } from '../../base/command/numbers.ts';
 import { Payday, PaydayReady, useBillsInPayday } from '../rooms/payday/index.tsx';
 /** Phone Money room: where balances lie, what moves, and who you send to. */
 import { Suspense, useContext, useEffect, useState, type JSX } from 'react';
@@ -37,7 +38,7 @@ import {
   useByName,
 } from '../columns/leaves.ts';
 import { Unread, Why, useGap, useUnread } from '../columns/state.tsx';
-import { useNoMoves } from '../columns/state-move.tsx';
+import { saysBehind, useNoMoves } from '../columns/state-move.tsx';
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
 import { ShutWallet, useShut } from '../columns/shut.tsx';
 import { SIMULATED, useSimulated } from '../columns/simulated.tsx';
@@ -178,6 +179,11 @@ export function PhoneBills(): JSX.Element | null {
       setError('Enter a name for this bill.');
       return;
     }
+    const which = whichDollars(cleanAmount);
+    if (which) {
+      setError(which);
+      return;
+    }
     if (!isDec(cleanAmount) || cmp(cleanAmount, '0') <= 0) {
       setError('Enter an amount above zero.');
       return;
@@ -222,6 +228,11 @@ export function PhoneBills(): JSX.Element | null {
       return;
     }
     const clean = plainly(trimmed.replace(/^\$\s*/, ''));
+    const which = whichDollars(clean);
+    if (which) {
+      setSafeErr(which);
+      return;
+    }
     if (!isDec(clean) || cmp(clean, '0') < 0) {
       setSafeErr('Enter a dollar amount of zero or more.');
       return;
@@ -912,7 +923,7 @@ export function MoneyRoom(): JSX.Element {
                 b={<span className="dim">{when(e.at)}</span>}
               />
             ))}
-        {done.length || came(plug).length ? null : <p className="words">{none}</p>}
+        {(done.length || came(plug).length) && !saysBehind(none) ? null : <p className="words">{none}</p>}
       </Pane>
       <PhoneMonth />
       <PhoneTaxes />
