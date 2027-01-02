@@ -264,8 +264,8 @@ export const worthIsReal = within(15, 'worth');
 export const walletIsReal = within(16, 'wallet');
 /** "Everything you have" is what the exchange and the chain hold together, each dollar once. */
 export const everythingIsReal = within(16, 'everything');
-/** What is on its way between two places of theirs is counted once: never in both, never in neither. */
-export const onItsWayOnce = within(10, 'way');
+/** What is on its way between two places of theirs is counted once: never in both, never in neither. It is there after ten seconds, so the limit is short. */
+export const onItsWayOnce = within(5, 'way');
 /** "You can spend" is never more than is there. */
 export const spendIsThere = within(16, 'spend');
 /** What can't be read is never shown as nothing. */
