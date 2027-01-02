@@ -1,3 +1,6 @@
-const { execSync } = await import('node:child_process');
-print(execSync(`tail -c 2500 /home/runner/work/_temp/rooms/rooms/firm-payouts/service.log`, { encoding: 'utf8' }));
-print(b.who.handle);
+const B = b.page;
+const name = await B.evaluate(async () => { const r = await fetch('/api/identity/trpc/identity.me', { credentials: 'include' }); return [r.status, (await r.text()).slice(0, 300)]; });
+print(name);
+await B.getByRole('button', { name: 'Your account' }).first().click(); await B.waitForTimeout(1500);
+print((await B.locator('body').innerText()).match(/@[\w-]+/g));
+await b.snap('account');
