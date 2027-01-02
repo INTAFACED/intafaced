@@ -1,8 +1,7 @@
-await page.keyboard.press('Escape');
-await page.getByRole('button', { name: 'Activity' }).first().click().catch(async ()=>{ await page.getByRole('link', { name: 'Activity' }).first().click(); });
+await page.getByRole('tab', { name: 'Activity' }).click();
 await page.waitForTimeout(3000);
-const row = page.getByRole('button', { name: /ETH/ }).first();
-await row.click({ timeout: 8000 }).catch(()=>{});
+await t.snap('activity');
+await page.getByRole('button', { name: /ETH/ }).first().click({ timeout: 8000 }).catch(()=>{});
 await page.waitForTimeout(3000);
 await t.snap('activity-story2');
 const txt = await page.locator('body').innerText();
