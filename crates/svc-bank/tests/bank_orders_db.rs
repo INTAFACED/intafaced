@@ -27,6 +27,13 @@ pub struct PretendBank {
 }
 impl PretendBank {
     pub fn start() -> PretendBank {
+        Self::runs("bank.mjs", "")
+    }
+    /// A partner connection in its place, with a stand-in of such a partner behind it.
+    pub fn connected(format: &str) -> PretendBank {
+        Self::runs("connect/start.mjs", format)
+    }
+    fn runs(program: &str, format: &str) -> PretendBank {
         // The child owns its port from the first bind. Only it can announce readiness.
         let addr = SocketAddr::from(([127, 0, 0, 1], 0));
         let (ready, report) = UnixStream::pair().unwrap();
@@ -47,10 +54,12 @@ impl PretendBank {
             .envs(settings(&dir, addr))
             .env("APP_ENV", "test")
             .env("TEST_BANK_FILE", dir.join("book.sqlite"))
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../packages/pretend-rails/src/bank.mjs"
-            ))
+            .env("PARTNER_FORMAT", format)
+            .arg(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../packages/pretend-rails/src")
+                    .join(program),
+            )
             .spawn()
             .unwrap();
         let mut bank = PretendBank { server, dir, addr };

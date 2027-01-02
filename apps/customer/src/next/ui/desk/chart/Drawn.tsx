@@ -5,55 +5,17 @@ import { Icon, Tool } from '../core';
 import { plotInk } from '../look/chart';
 import { isAnchor, MOST_BANDS } from './anchors';
 import { drawingKey, Glyph, useSlot } from './Chart';
-import { kindOf, toolOf, type Drawing, type Shape } from './drawings';
-import { fullTime } from './scale';
+import { kindOf, toolOf, type Drawing } from './drawings';
+import { forAll, GLYPHS, lined, restyled, stands } from './drawn-words';
 import { shapeInk } from './shapes';
 import type { Stage } from './stage';
 import { INKS } from './studies';
-import { GLYPHS, forAll } from './for-all';
 
 const Press = ({ d, label, on, click }: { d: string; label: string; on?: boolean | undefined; click: () => void }) => (
   <button type="button" className={'tool' + (on ? ' active' : '')} aria-label={label} title={label} onClick={click}>
     <Glyph d={d} size={13} />
   </button>
 );
-
-const DASHES = [
-  ['solid', 'Solid', 'M3 12h18'],
-  ['dash', 'Dashed', 'M3 12h4M10 12h4M17 12h4'],
-  ['dot', 'Dotted', 'M4 12h.01M9.300 12h.01M14.700 12h.01M20 12h.01'],
-] as const;
-/** What is made of lines. The others say a figure, and that has one look. */
-const LINED: readonly Shape[] = [
-  'line',
-  'ray',
-  'extended',
-  'level',
-  'hray',
-  'vertical',
-  'channel',
-  'box',
-  'fib',
-  'extension',
-  'pitchfork',
-  'brush',
-];
-export const lined = (d: Drawing): boolean => LINED.includes(kindOf(d));
-/** The style after this one, and the width after this one. */
-export function restyled(d: Drawing): { name: string; icon: string; wide: 1 | 2 | 3; dash: Partial<Drawing>; width: Partial<Drawing> } {
-  const i = Math.max(
-      0,
-      DASHES.findIndex(([dash]) => dash === d.dash),
-    ),
-    wide = d.wide ?? 1;
-  return {
-    name: DASHES[i]![1],
-    icon: DASHES[i]![2],
-    wide,
-    dash: { dash: DASHES[(i + 1) % DASHES.length]![0] },
-    width: { wide: ((wide % 3) + 1) as 1 | 2 | 3 },
-  };
-}
 
 export function Picked({
   stage,
@@ -162,14 +124,7 @@ export function Picked({
     </div>
   );
 }
-/** Where it stands, in as few figures as tell it from the next one. */
-function stands(d: Drawing, stage: Stage): string {
-  const kind = kindOf(d),
-    [a, b] = d.at;
-  if (!a) return '';
-  if (['vertical', 'dates', 'profile', 'vwap', 'brush'].includes(kind)) return fullTime(a.t, false, Date.now());
-  return toolOf(kind)?.spots === 1 || !b ? stage.words(a.p) : `${stage.words(a.p)} → ${stage.words(b.p)}`;
-}
+
 /** Everything drawn on this market, the newest first. */
 export function DrawnList({ stage, drawings, close }: { stage: Stage; drawings: readonly Drawing[]; close: () => void }) {
   const count = drawings.length,

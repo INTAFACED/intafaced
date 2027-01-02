@@ -5,7 +5,7 @@ import { Icon, useStored } from '../core';
 import { drawAsked } from './draw-asked';
 import { Drop, drawingKey, Glyph, useSlot } from './Chart';
 import { extra } from '../../columns/later';
-import { forAll, GLYPHS } from './for-all';
+import { forAll, GLYPHS } from './drawn-words';
 import { SHAPES, toolOf, type Drawing, type Shape, type Tool } from './drawings';
 import type { Stage } from './stage';
 
