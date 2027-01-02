@@ -1,5 +1,13 @@
-await me.page.getByLabel('Nationality').selectOption({ label: 'Brazil' });
-await me.page.waitForTimeout(500);
-const auto = await me.page.getByLabel('Country of residence').inputValue();
-await me.snap('12');
-return 'residence after nationality: ' + auto;
+await me.page.getByLabel('Country of residence').selectOption({ label: 'Brazil' });
+await me.page.mouse.click(276, 605);
+await me.page.mouse.click(150, 661);
+await me.page.keyboard.type(me.who.password);
+await me.page.waitForTimeout(300);
+await me.snap('13');
+const s = Date.now();
+await me.page.getByRole('button', { name: 'Create account', exact: true }).click({ timeout: 8000 });
+globalThis.paid = kit.getFunded(me).catch((e) => String(e));
+await me.page.waitForTimeout(700);
+await me.snap('14a');
+globalThis.t0 = s;
+return Date.now() - s;
