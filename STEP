@@ -1,22 +1,8 @@
-const old = await kit.another('laptop', 'older', { older: true });
-const p = old.page;
-await p.goto(`${kit.PUBLIC}/my/shop`);
-await p.getByLabel('Shop name').fill('Kopi Ubud');
-await p.getByLabel('Town').fill('Ubud');
-await p.getByRole('button', { name: 'Open the shop' }).click();
-await kit.wait(3000);
-await old.go('/money'); await kit.wait(2000);
-const sweep = async (pg, name) => {
-  for (const w of [1440, 1280]) for (let h = 1000; h >= 670; h -= 15) {
-    await pg.setViewportSize({ width: w, height: h }); await kit.wait(120);
-    const x = await pg.evaluate(() => {
-      const right = document.querySelector('.money .f-right'), R = right.getBoundingClientRect();
-      const c = [...right.querySelectorAll('.vessel,.people,.outside')].filter(e => e.offsetWidth);
-      return { cls: right.className, high: Math.round(R.height), over: Math.round(Math.max(...c.map(e => e.getBoundingClientRect().bottom)) - R.bottom), h: c.map(e => e.offsetHeight).join(',') };
-    });
-    print(name + ' ' + w + 'x' + h + ' ' + JSON.stringify(x));
-  }
-  await pg.setViewportSize({ width: 1440, height: 900 }); await kit.wait(400);
-};
-await sweep(p, 'older');
-print(await old.snap('older'));
+await t.go('/money');
+for (const [w, h] of [[1280, 1000], [1280, 970], [1440, 900]]) {
+  await page.setViewportSize({ width: w, height: h }); await kit.wait(1500);
+  print(w + 'x' + h + ' ' + JSON.stringify(await page.evaluate(() => {
+    const right = document.querySelector('.money .f-right'), R = right.getBoundingClientRect();
+    return [Math.round(R.top), Math.round(R.bottom), ...[...right.querySelectorAll('.vessel,.people,.outside')].filter(e => e.offsetWidth).map(e => { const b = e.getBoundingClientRect(); return e.className.split(' ').slice(-2).join('.') + ':' + Math.round(b.top) + '-' + Math.round(b.bottom) + ' inner ' + e.scrollHeight; })];
+  })));
+}
