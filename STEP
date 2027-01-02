@@ -1,11 +1,5 @@
 const out={};
-globalThis.pr = await kit.another('phone','prot');
 const q=globalThis.pr;
-const shim=()=>{ if(window.__prf) return; window.__prf=1; for(const n of ['create','get']){ const o=navigator.credentials[n].bind(navigator.credentials); navigator.credentials[n]=async(opts)=>{ try{ const c=await o(opts); if(c&&opts?.publicKey?.extensions?.prf){ const was=c.getClientExtensionResults.bind(c); const b=new Uint8Array(32).fill(7).buffer; c.getClientExtensionResults=()=>({...was(),prf:{enabled:true,results:{first:b}}}); } return c; }catch(e){ window.__err=e.name+': '+e.message.slice(0,90); throw e; } }; } };
-await q.page.addInitScript(shim);
-await q.go('/money'); await q.draws(8); await q.page.evaluate(shim);
-await q.page.getByRole('button',{name:/Protected money/}).first().click({timeout:10000}); for(let k=0;k<6;k++){await q.draws(5); await new Promise(r=>setTimeout(r,700));}
-await q.page.getByRole('button',{name:'Create main key'}).click(); for(let k=0;k<14;k++){await q.draws(5); await new Promise(r=>setTimeout(r,900));}
-let s=await q.page.locator('body').innerText(); out.s=s.slice(s.search(/Protect your money/)).slice(0,1500); out.err=await q.page.evaluate(()=>window.__err||null); await q.snap('p-prot');
-out.b=(await q.page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<60).slice(-12);
+const add=async(v)=>{ const box=q.page.locator('input:visible[placeholder*="@"], input:visible').filter({hasNot:q.page.locator('xx')}); out.ph=await q.page.locator('input:visible').evaluateAll(e=>e.map(x=>x.placeholder+'|'+(x.getAttribute('aria-label')||'')+'|'+(x.closest('label')?.innerText||''))); };
+await add();
 return out;
