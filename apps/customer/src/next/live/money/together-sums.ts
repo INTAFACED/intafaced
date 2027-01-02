@@ -81,7 +81,6 @@ function namedFor(words: string, wallet: string): string {
   if (words.startsWith('Your wallet')) return words.replace('Your wallet', whole);
   if (words.includes('of your wallet')) return words.replace('of your wallet', `of ${wallet}`);
   if (words.includes('in your wallet')) return words.replace('in your wallet', `in ${wallet}`);
-  if (words.startsWith('This wallet isn’t connected')) return `The trading account of ${wallet} isn’t connected, so it isn’t counted`;
   const unread = ' couldn’t be read';
   return words.endsWith(unread) ? `${words.slice(0, -unread.length)} in ${wallet}${unread}` : `${words}, in ${wallet}`;
 }
@@ -91,18 +90,20 @@ function gapsOf(one: Their, { gaps }: Have): readonly Gap[] {
   if (one.open) return [];
   // whoever hears that an account isn't counted isn't told the same of what is on its way there
   const isOff = gaps.some((gap) => gap.unconnected);
-  return (
-    gaps
-      .filter(
-        (gap) =>
-          isOwn(gap) &&
-          !gap.aside &&
-          !(gap.id === 'between' && isOff) &&
-          (lacks(gap.id) || (gap.id.startsWith('price-') && !gap.id.endsWith('-unsure'))),
-      )
+  return gaps
+    .filter(
+      (gap) =>
+        isOwn(gap) &&
+        !gap.aside &&
+        !(gap.id === 'between' && isOff) &&
+        (lacks(gap.id) || (gap.id.startsWith('price-') && !gap.id.endsWith('-unsure'))),
+    )
+    .map(({ unconnected, ...gap }) => ({
+      ...gap,
+      id: `${gap.id}-at-${one.address}`,
       // only the open one is offered to be connected
-      .map(({ unconnected: _, ...gap }) => ({ ...gap, id: `${gap.id}-at-${one.address}`, words: namedFor(gap.words, called(one)) }))
-  );
+      words: unconnected ? `The trading account of ${called(one)} isn’t connected, so it isn’t counted` : namedFor(gap.words, called(one)),
+    }));
 }
 
 const lasts = { one: null as { readonly whose: string; readonly sum: Scaled; readonly at: Time } | null };
