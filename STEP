@@ -1,7 +1,5 @@
-print(String(await t.long('SOL', 3000, { stop: 145 })).replace(/\s+/g,' ').slice(0,200));
+await page.waitForTimeout(15000);
 print('book', kit.bookLine(await kit.venueBook(user)));
-await kit.depth('SOL', 50); await kit.price('SOL', 142); await page.waitForTimeout(8000);
-print('book', kit.bookLine(await kit.venueBook(user)));
-print('phone', kit.phone().slice(-4).map(x=>x.title+' :: '+x.body).join(' || '));
-await t.go('/home'); await page.waitForTimeout(3000); await t.snap('stop-home');
-print((await kit.squash(page.locator('body'))).slice(0,700));
+print('phone', JSON.stringify(kit.phone().slice(-5).map(x=>[x.kind,x.title,x.body])));
+await page.getByRole('button',{name:'Your account',exact:true}).click(); await page.waitForTimeout(4000);
+const b=await page.evaluate(()=>document.body.innerText); print((b.match(/What happened[\s\S]{0,900}/)?.[0]||'').replace(/\n/g,' | ')); await t.snap('stop-account');
