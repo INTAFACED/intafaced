@@ -15,7 +15,8 @@ import type { UserVenue, UserVenueAccount } from '@intafaced/venue-contracts';
 import { HyperliquidTestnetUserVenue, PERP_COLLATERAL_ASSET, type FetchLike } from '@intafaced/venue-hyperliquid';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { MemoryOwnFundsSweepStore } from './own-funds-sweep-store.js';
-import { bookForgottenSweeps, shortAtVenue, sweepOwnFunds, type OwnFundsSweepDeps } from './own-funds-sweep.js';
+import { bookForgottenSweeps, sweepOwnFunds, type OwnFundsSweepDeps } from './own-funds-sweep.js';
+import { apartAtVenue, apartInWallet, putInOf, walletReader } from './own-money.js';
 import { tradeLedgerOver } from '../ledger-client.js';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 
@@ -48,6 +49,8 @@ const deps = (over: Partial<OwnFundsSweepDeps> = {}): OwnFundsSweepDeps => ({
   ledger,
   ...over,
 });
+
+const atVenue = async (putIn = '0') => formatAmount(await apartAtVenue({ ...deps(), putIn: a(putIn) }));
 
 const pay = (txHash: string) => {
   const [pending] = sim.pendingWithdrawals();
@@ -342,18 +345,18 @@ describe('our fee on its way to our wallet', () => {
   it('a database that came back to before it was sent: found at the exchange, booked once, nothing sent again', async () => {
     await sweepOwnFunds(deps());
     pay('0xforgotten');
-    expect(formatAmount(await shortAtVenue(deps()))).toBe('0');
+    expect(await atVenue()).toBe('0');
     store = new MemoryOwnFundsSweepStore();
     expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'nothing_above_float' });
     expect(moves()).toHaveLength(0);
     // Catches: a wrong book that stays green. Every entry balances here, and 9 that left still count as lying at the exchange.
-    expect(formatAmount(await shortAtVenue(deps()))).toBe('9');
+    expect(await atVenue()).toBe('-9');
 
     const settled = new Set<string>();
     expect(await forgotten({ settled })).toMatchObject({ status: 'booked' });
     expect(await forgotten({ settled })).toEqual({ status: 'nothing_forgotten' });
     expect(await forgotten()).toEqual({ status: 'nothing_forgotten' });
-    expect(formatAmount(await shortAtVenue(deps()))).toBe('0');
+    expect(await atVenue()).toBe('0');
     expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'nothing_above_float' });
     await once();
 
@@ -372,7 +375,7 @@ describe('our fee on its way to our wallet', () => {
     await sweepOwnFunds(deps());
     pay('0xreversed');
     await sweepOwnFunds(deps());
-    expect(formatAmount(await shortAtVenue(deps()))).toBe('0');
+    expect(await atVenue()).toBe('0');
     const { id: originalTxId } = moves()[0]!;
     const { entries } = recipes.ownFundsMove({
       from: { kind: 'venue-builder-account', venueId: sim.venue.id },
@@ -386,8 +389,48 @@ describe('our fee on its way to our wallet', () => {
       reference: '0xreversed',
     });
     await ledger.post(operatorReverse({ originalTxId, entries, ordinal: '1', why: 'TEST mistake', caseRef: 'TEST-1' }));
-    expect(formatAmount(await shortAtVenue(deps()))).toBe('9');
+    expect(await atVenue()).toBe('-9');
   });
+
+  // Catches: money in one of our two places that no booking explains, in either direction, while every check of ours stays green.
+  it('our books are held against what really lies at the exchange and in our wallet, and what we put in ourselves is no fee', async () => {
+    const [venueId, wallet] = [sim.venue.id, WALLET];
+    const inWallet = async (there: string, putIn = '0') =>
+      formatAmount(await apartInWallet({ venueId, wallet, store, ledger, there: a(there), putIn: putInOf(putIn, 'TEST') }));
+    expect([await atVenue(), await inWallet('0')]).toEqual(['0', '0']);
+    sim.deposit(builderAccount(), 'USDC', a('100.000001'), 'TEST-by-hand');
+    expect([await atVenue(), await atVenue('100.000001'), await atVenue('100.000002')]).toEqual(['100.000001', '0', '-0.000001']);
+
+    await sweepOwnFunds(deps());
+    // On its way the two sides speak of different moments.
+    expect([await atVenue('100.000001'), await inWallet('0')]).toEqual(['0', '0']);
+    pay('0xwallet');
+    await sweepOwnFunds(deps());
+    expect([await atVenue('100.000001'), await inWallet('7.75'), await inWallet('7.749999'), await inWallet('57.75')]).toEqual([
+      '0',
+      '0',
+      '-0.000001',
+      '50',
+    ]);
+    expect(await inWallet('57.75', '50')).toBe('0');
+  });
+
+  // Catches: a wallet nobody can read taken for an empty one, and a mistyped setting taken for zero.
+  it('what is not set is unknown, and what is set wrongly is refused', async () => {
+    const coin = `42161:${WALLET.address}:6`;
+    expect(walletReader('', '', WALLET.address)).toBeNull();
+    for (const [url, named] of [
+      ['https://node.example', ''],
+      ['', coin],
+      ['https://node.example', `${WALLET.address}:6`],
+    ])
+      expect(() => walletReader(url!, named!, WALLET.address)).toThrow('set together');
+    // The address of a node can hold a key, so it is in no message of ours.
+    await expect(walletReader('http://127.0.0.1:1/TEST-KEY', coin, WALLET.address)!()).rejects.toThrow(
+      /^our wallet could not be read: \w+$/,
+    );
+    expect(() => putInOf('-5', 'TEST')).toThrow('TEST is an amount');
+  }, 30_000);
 
   // Catches: one that the exchange answered with a no and paid all the same, left out of our books for good.
   it('one that was refused when it was asked again, and had left the first time, is booked', async () => {
