@@ -1,7 +1,3 @@
-await me.page.keyboard.press('Escape');
-const s = me.page.locator('select');
-const n = await s.count();
-await me.page.getByLabel('Nationality').selectOption({ label: 'Brazil' });
-await me.page.waitForTimeout(700);
+await me.page.mouse.click(195, 802);
+await me.page.waitForTimeout(900);
 await me.snap('11');
-return n;
