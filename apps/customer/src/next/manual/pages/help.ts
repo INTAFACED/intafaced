@@ -67,16 +67,16 @@ export default {
     {
       title: 'A key for your own program',
       has: [
-        'A spreadsheet, a script or a trading journal can read your trades, orders and balances with a key. It can’t trade, move money or change anything.',
+        'A spreadsheet or a script can read your trades, orders and balances with a key. It can’t trade or change anything.',
         {
           steps: [
             'Open **Who may act for you** and press **Make a key for a program**. It needs a passkey.',
-            'Name the program, confirm, and copy the key. It is shown once and ends by itself after 90 days.',
-            'Let your program send it with every request, in the header `Authorization`, as `Bearer` and then the key. It also sends the header `intafaced-version` with `2026-11-20`.',
+            'Name it, confirm and copy the key. It is shown once and ends after 90 days.',
+            'Your program sends two headers: `Authorization` with `Bearer` and the key, and `intafaced-version` with `2026-11-20`.',
           ],
         },
-        'Every request names your wallet, whose address stands in **Your account** under **Your wallet**: `/api/v1/venue/positions?owner=0x…`, at the same web address as this app. In place of `positions` it can ask for `balances` or `orders/open`.',
-        'Your fills also need the day they start from: `/api/v1/venue/fills?owner=0x…&since=2027-01-01T00:00:00Z`.',
+        'It names your wallet, whose address stands under **Your wallet**: `/api/v1/venue/positions?owner=0x…`, on this site. In the same way it reads `balances` and `orders/open`.',
+        'Fills also need a start: `/api/v1/venue/fills?owner=0x…&since=2027-01-01T00:00:00Z`.',
       ],
     },
     {
