@@ -1,8 +1,17 @@
+const bad=[]; const onF=r=>bad.push('failed '+r.url().replace(/^https?:\/\/[^/]+/,'').split('?')[0]+' '+(r.failure()&&r.failure().errorText)); const onR=r=>{ if(r.status()>=400) bad.push(r.status()+' '+r.url().replace(/^https?:\/\/[^/]+/,'').split('?')[0]) }
 const h = await t.holdBack('account-history')
-await page.goto(page.url(), {waitUntil:'load'}); await page.waitForTimeout(3000)
-await t.ask('what changed since yesterday'); const out={}
-for (const s of [1,6,20]) { await page.waitForTimeout(s*1000); const y=await page.locator('body').innerText(); const i=y.indexOf('Esc\n'); out['after+'+s]=y.slice(i+4,i+260).split('\nLive\n')[0]; out['home'+s]=y.slice(y.indexOf('Everything you have'), y.indexOf('Everything you have')+110) }
-await t.snap('changed-held')
+const held=[]; 
+await page.goto(page.url().replace(/\/[a-z-]+(\/[^/]*)?(\?.*)?$/,'/'), {waitUntil:'load'}); 
+page.on('requestfailed',onF); page.on('response',onR)
+await page.waitForTimeout(5000)
+const out={}
+const b = await page.locator('body').innerText()
+out.home = b.slice(b.indexOf('Everything you have'), b.indexOf('Everything you have')+130)
+out.day = b.slice(b.indexOf('In the last 24 hours'), b.indexOf('In the last 24 hours')+250)
+await t.ask('what changed since yesterday'); await page.waitForTimeout(3000)
+const y = await page.locator('body').innerText(); out.ans = y.slice(y.indexOf('Esc\n')+4, y.indexOf('Esc\n')+220).split('\nLive\n')[0]
+await t.snap('changed-held-home')
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
-await h.letGo()
+await h.letGo(); page.off('requestfailed',onF); page.off('response',onR)
+out.bad=[...new Set(bad)].slice(0,20)
 return out
