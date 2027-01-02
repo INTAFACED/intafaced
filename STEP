@@ -1,0 +1,17 @@
+globalThis.say = print;
+globalThis.hold = async (pg, name) => { const b = pg.getByRole('button', { name }).last(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await pg.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await pg.mouse.down(); await kit.wait(2500); await pg.mouse.up(); };
+globalThis.yesAll = async (tag, n = 300) => { for (let i = 0; i < 5; i++) { const a = await mm.yes(); if (!a) break; say(tag, i + 1, a.slice(0, n)); await kit.wait(3000); } };
+globalThis.wal = async (name) => { const p = mm.t.page; await p.goto(kit.PUBLIC + '/home'); await kit.wait(3000); await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1200); await p.getByRole('button', { name: /^Your wallet/ }).first().click(); await kit.wait(1800); await p.getByRole('dialog').last().getByRole('button', { name }).click(); await kit.wait(3500); };
+globalThis.text = async (pg, n = 900) => say((await kit.squash(pg.locator('body'))).slice(0, n));
+globalThis.mm ??= await kit.metamask(); await kit.signUp(mm.t, kit.freshTester()).catch((e) => say(kit.why(e)));
+const p = mm.t.page, s = t.page;
+await wal(/MetaMask/); await yesAll('connect', 80);
+await s.goto(kit.PUBLIC + '/my/till'); await kit.wait(4000);
+await s.getByRole('button', { name: 'Not now' }).click().catch((e) => say(kit.why(e))); await kit.wait(1200);
+await s.getByRole('textbox').first().fill('11'); await s.getByRole('textbox').nth(1).fill('Lunch'); await kit.wait(500);
+await s.getByRole('button', { name: 'Show code' }).click(); await kit.wait(3500);
+globalThis.code = s.url().split('/').at(-1); const last = (await kit.squash(s.locator('body'))).match(/ends in (\w+)/)?.[1]; say(code, last);
+await p.goto(kit.PUBLIC + '/my/till/pay/' + code); await kit.wait(6000); await text(p, 800); await mm.t.snap('1-named');
+await p.getByRole('button', { name: 'Open your INTAFACED wallet' }).click(); await kit.wait(6000); await text(p, 800); await mm.t.snap('2-opened');
+await p.getByRole('textbox').last().fill(last ?? '').catch((e) => say(kit.why(e))); await kit.wait(600);
+await hold(p, /Hold to pay/); await kit.wait(7000); await text(p, 800); await text(s, 500); await mm.t.snap('3-paid');
