@@ -1,0 +1,6 @@
+globalThis.txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
+globalThis.mm = await kit.metamask(); globalThis.who = kit.freshTester(); const q = (globalThis.q = mm.t.page);
+globalThis.stat = []; q.on('response', async (r) => { const u = r.url(); if (!/wallet|venue|protocol/i.test(u) || !/status|embedded/i.test(u)) return; try { const b = await r.text(); if (/connections/.test(b)) stat.push(b.slice(0, 900) + ' << ' + u.slice(0, 160)); } catch {} });
+globalThis.opens = []; q.on('request', (r) => { if (/venue.?wallet|venueWallet/i.test(r.url()) && r.method() === 'POST') opens.push(r.url().slice(-90)); });
+await kit.signUp(mm.t, who); await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(9000);
+print('STATUS ' + (stat.at(-1) ?? 'none').replace(/0x[0-9a-f]{40}/gi, (a) => a.slice(0, 6)).replace(/0x[0-9a-f]{64,}/gi, 'hex')); print('OPENS ' + opens.join(' ; '));
