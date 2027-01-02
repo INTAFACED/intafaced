@@ -87,8 +87,8 @@
   }
 }
 .ph .p-sent[role='alert'] {
-  border-color: color-mix(in srgb, var(--warn) 55%, transparent);
-  background: color-mix(in srgb, var(--warn) 11%, rgb(var(--g2)));
+  border-color: color-mix(in srgb, var(--down) 60%, transparent);
+  background: color-mix(in srgb, var(--down) 10%, rgb(var(--g2)));
 }
 .ph .p-sent[role='alert']:is([data-rank='0'], [data-rank='1']) {
   border-color: var(--down);

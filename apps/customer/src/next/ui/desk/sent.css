@@ -67,7 +67,7 @@
       display: none;
     }
     /* Beside the order form, where the eyes of whoever just sent it are, and with a line over the whole foot of the desk. */
-    box-shadow: inset 0 var(--one, 1px) color-mix(in srgb, var(--warn) 60%, transparent);
+    box-shadow: inset 0 var(--one, 1px) color-mix(in srgb, var(--risk) 70%, transparent);
     & > .sent {
       flex: 1 1 auto;
       justify-content: flex-end;
@@ -76,8 +76,8 @@
   }
   & .sentOne[role='alert'] {
     flex: 0 1 auto;
-    background: color-mix(in srgb, var(--warn) 24%, var(--panel));
-    box-shadow: inset 0 var(--one, 1px) color-mix(in srgb, var(--warn) 60%, transparent);
+    background: color-mix(in srgb, var(--risk) 20%, var(--panel));
+    box-shadow: inset 0 var(--one, 1px) color-mix(in srgb, var(--risk) 70%, transparent);
     & .sentWords {
       color: var(--text);
     }

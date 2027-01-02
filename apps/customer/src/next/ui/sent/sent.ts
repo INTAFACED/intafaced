@@ -3,6 +3,7 @@
  * itself. What went wrong stays until somebody has seen it, whatever is sent after it. One list for each engine, shown only to the account that sent.
  */
 import { useSyncExternalStore } from 'react';
+import { keptOnce, type Stored } from '../../base/kept.ts';
 import { NOT_YET, someRead } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Draft, Outcome, Plug, Reviewed, Side, Told } from '../../plug.ts';
@@ -122,6 +123,28 @@ const scopeIn = (p: Plug, now: { is: string } | undefined): string | null =>
   !p.noticeScope ? 'one' : now && 'value' in now ? (now.value as string | null) : null;
 export const scopeOf = (p: Plug): string => scopeIn(p, p.noticeScope?.read()) ?? '';
 
+/** A refusal or a part fill that nobody has seen yet, kept for the account so that a reload or a phone that let go of the page doesn't take it away. */
+export interface Unseen {
+  readonly id: string;
+  readonly at: number;
+  readonly rank: number;
+  readonly head: string;
+  readonly facts: Line['facts'];
+}
+const NOTHING: readonly Unseen[] = [],
+  A_DAY = 86_400_000,
+  MOST = 9;
+const unseenOf = (p: Plug): Stored<readonly Unseen[]> | null =>
+  p.kept ? keptOnce(p, 'desk:unseen', () => p.kept!('desk:unseen', NOTHING)) : null;
+/** `next`: null takes it away. Its stop and its position aren't kept: after a reload the account itself says how they stand. */
+export function keepUnseen(p: Plug, id: string, next: Omit<Unseen, 'id'> | null): void {
+  const shelf = unseenOf(p);
+  (shelf as { look?(): unknown } | null)?.look?.();
+  const now = shelf?.read(),
+    was = now && 'value' in now ? now.value : null;
+  if (!shelf || !was || (!next && !was.some((x) => x.id === id))) return;
+  shelf.set([...was.filter((x) => x.id !== id), ...(next ? [{ id, ...next }] : [])].slice(-MOST));
+}
 /** What this account sent, with what became of each, the worst first and then the newest. */
 export function useSent(p: Plug): { readonly all: readonly Entry[]; readonly bad: readonly Shown[]; readonly good: Shown | null } {
   const list = sentOf(p),
@@ -132,6 +155,12 @@ export function useSent(p: Plug): { readonly all: readonly Entry[]; readonly bad
       const line = isSent(of) ? lines.get(of.id) : noteLine(of);
       return line ? [{ of, line: isSent(of) && of.more ? { ...line, facts: [...line.facts, { words: of.more }] } : line }] : [];
     });
+  // What went wrong before this page was loaded.
+  const kept = useLive<readonly Unseen[]>(unseenOf(p) ?? NOT_YET);
+  if (scope !== '' && 'value' in kept)
+    for (const { id, at, rank, head, facts } of kept.value)
+      if (!every.some((x) => x.id === id) && Date.now() - at < A_DAY)
+        shown.push({ of: { id, scope, heard: at, words: head, bad: true }, line: { is: 'bad', rank, head, facts } });
   const bad = shown.filter((x) => x.line.is === 'bad').sort((a, b) => a.line.rank - b.line.rank || b.of.heard - a.of.heard);
   return {
     all,

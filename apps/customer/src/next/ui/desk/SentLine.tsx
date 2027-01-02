@@ -132,7 +132,7 @@ export function SentLine(): JSX.Element {
       </button>
     ) : (
       <span className="sentWords" title={title}>
-        {dollars(line.head)}
+        {line.facts.length ? words : dollars(line.head)}
       </span>
     );
   };

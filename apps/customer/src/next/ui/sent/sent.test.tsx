@@ -228,6 +228,23 @@ it('shows nobody what another account sent', async () => {
   expect(wrong()).toHaveLength(4);
 });
 
+// Catches: a refusal or a part fill that a reload, or a phone that let go of the page, took away before anybody saw it.
+it('still says after a reload what nobody has seen, without a stop that may be old', async () => {
+  await render();
+  await goes(NO);
+  await goes(filled('2'), IN_BTC);
+  await pass(6_000);
+  // The same account on a page that was loaded anew: nothing but what the browser kept.
+  plug = { ...plug };
+  await render();
+  expect(wrong().sort()).toEqual(['Bought 2 of 5 BTC at 150.003 not filled×', 'Buy 5 SOL: declinedTEST margin is short.×']);
+  await press(/^Dismiss: Buy/);
+  expect(wrong()).toHaveLength(1);
+  plug = { ...plug };
+  await render();
+  expect(wrong()).toEqual(['Bought 2 of 5 BTC at 150.003 not filled×']);
+});
+
 // Catches: "no answer yet" that stands on after the answer came.
 it('turns a lost answer into what really became of it', async () => {
   await render();
