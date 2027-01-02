@@ -62,6 +62,28 @@ const MET = {
   waitingEnds: (l) => l.waits > 0,
 };
 
+/** What was held against each other when a rule looked, without the rest of the page: why a planted fault got past it. */
+export const beside = (states, rule) =>
+  states
+    .map((state) => of(state, 'truth'))
+    .filter((l) => l && (MET[rule] ?? (() => true))(l))
+    .slice(-60)
+    .map(({ at, path: room, everything, walletDollars, equity, canSpend, wrongFor, truth }) => ({
+      at: at - truth.began,
+      room,
+      everything,
+      walletDollars,
+      equity,
+      canSpend,
+      wrongFor,
+      total: truth.total,
+      wallet: truth.wallet,
+      eth: truth.prices?.ETH,
+      pnl: truth.positions.map((p) => p.pnl),
+      calmFor: truth.calmFor,
+      left: truth.left,
+    }));
+
 export function told(states, { sent, yes, weather }) {
   const looks = states.map((state) => of(state, 'truth')).filter(Boolean);
   const [orders, transfers] = [sent.filter((one) => !one.way), sent.filter((one) => one.way)];
