@@ -1,0 +1,18 @@
+const t = await open('phone'), p = t.page;
+await t.go('/my/pay');
+const line = p.getByRole('textbox', { name: 'Pay to' }).or(p.getByRole('combobox', { name: 'Pay to' })).filter({ visible: true }).first();
+await line.evaluate((n) => {
+  n.focus();
+  const d = new DataTransfer();
+  d.setData('text/plain', 'BCD\n002\n1\nSCT\n\nTest Apartment\nDE89370400440532013000\nEUR160.00\n\n\nWATER-9');
+  d.setData('text', d.getData('text/plain'));
+  n.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }));
+});
+const go = p.getByRole('button', { name: /invoice|bill|bank account/i }).filter({ visible: true }).first();
+await go.waitFor({ timeout: 10000 });
+print(await go.textContent());
+await go.tap();
+const box = p.getByRole('textbox', { name: 'Account or IBAN' });
+await box.waitFor({ timeout: 15000 });
+print(JSON.stringify(await box.evaluate((b) => ({ value: b.value, clientW: b.clientWidth, scrollW: b.scrollWidth, clientH: b.clientHeight, scrollH: b.scrollHeight }))));
+print(await t.snap('code'));
