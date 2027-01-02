@@ -1,0 +1,5 @@
+globalThis.TO = '0x52908400098527886E0F7030069857D2E4169EE7'; globalThis.p = await home('phone'); globalThis.P = p.page; globalThis.tx = async () => (await P.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ');
+globalThis.line = async (w, n) => { await P.goto(kit.PUBLIC + '/money'); await P.waitForTimeout(3500); await P.getByRole('combobox', { name: 'Search or say what to do' }).click(); await P.waitForTimeout(500); await P.keyboard.type(w); await P.waitForTimeout(2500); const m = await tx(); print(n + ' ' + m.slice(m.lastIndexOf('| Send $')).slice(0, 260)); await p.snap('k-' + n); };
+await line('send 1100 to ' + TO, 'trading'); await line('send 50 to ' + TO, 'enough');
+await P.goto(kit.PUBLIC + '/money'); await P.waitForTimeout(3500); await P.getByText('Savings', { exact: true }).first().click(); await P.waitForTimeout(2500); await P.getByRole('textbox').first().fill('100'); await P.waitForTimeout(600); await P.getByRole('button', { name: 'Turn on savings' }).click(); for (let i = 0; i < 20; i++) { await P.waitForTimeout(1500); if (/Savings balance \| \$(899|900)/.test(await tx())) break; }
+await line('send 200 to ' + TO, 'savings');
