@@ -3,16 +3,17 @@
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { hunt, sealed } from '../../bombadil/hunt.mjs';
+import { PHONE } from '../../bombadil/play.mjs';
 import { RULES } from '../../bombadil/tested.mjs';
 import * as kit from '../kit.mjs';
 
 const minutes = Number(process.env.BOMBADIL_MINUTES ?? 8);
 const row =
-  (mood) =>
+  (mood, size = null) =>
   async ({ part, print }) => {
-    const folder = mood.replace(' ', '-');
+    const folder = `${size ? 'phone-' : ''}${mood.replace(' ', '-')}`;
     const into = path.join(process.env.RUNNER_TEMP, 'hunt', folder);
-    const found = await hunt({ kit, into, minutes, within: minutes + 20, mood, print });
+    const found = await hunt({ kit, into, minutes, within: minutes + 20, mood, print, ...size });
     mkdirSync(kit.here.out, { recursive: true });
     if (found.faults.length) sealed(into, path.join(kit.here.out, `bombadil-${folder}.sealed`));
     // What anybody may read, for tell.mjs: the whole of a fault on the screen, and of one near money only that it is there.
@@ -38,4 +39,4 @@ const row =
     }
   };
 
-export default { 'Fair weather': row('fair'), Storm: row('storm'), 'Two devices': row('two devices') };
+export default { 'Fair weather': row('fair'), Storm: row('storm'), 'Two devices': row('two devices'), Phone: row('all', PHONE) };
