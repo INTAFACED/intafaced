@@ -12,6 +12,8 @@ const CHANGES_MAX = 100;
 const WALLETS_MAX = 2_000;
 /** Read beside the head: a public node is many machines, and one may not have the newest block yet. */
 const BEHIND = 40;
+/** A block this far below the head stays. Above it the network may still put another one in its place. */
+const STAYS = 1_000;
 /** Above these, Arbitrum's own kinds of transaction pay their fee in another way. */
 const ORDINARY_TYPES = new Set(['0x0', '0x1', '0x2', '0x3', '0x4']);
 
@@ -68,6 +70,8 @@ export interface CoinMoves {
 interface Search {
   /** Every move up to and with this block is in `moves`. */
   at: number;
+  /** Which block that was. Another one in its place takes what was seen in the newest blocks with it. */
+  atHash: string | null;
   moves: CoinMove[];
   fees: CoinFee[];
   whole: boolean;
@@ -134,7 +138,17 @@ export class WalletCoinReader {
 
   #begin(address: string): Search {
     const at = Math.max(this.#startHeight - 1, 0);
-    const search: Search = { at, moves: [], fees: [], whole: true, known: false, tooMany: false, seen: new Map(), running: null };
+    const search: Search = {
+      at,
+      atHash: null,
+      moves: [],
+      fees: [],
+      whole: true,
+      known: false,
+      tooMany: false,
+      seen: new Map(),
+      running: null,
+    };
     this.#searches.set(address, search);
     for (const oldest of this.#searches.keys()) {
       if (this.#searches.size <= WALLETS_MAX) break;
@@ -151,8 +165,9 @@ export class WalletCoinReader {
     });
     await this.#checked;
     const read = (figure: Figure, height: number) => this.#figure(address, { seen: search.seen, figure, height });
+    if (head <= search.at) return;
+    if (search.atHash !== null && (await this.#hashOf(search.at)) !== search.atHash) this.#forgetNewest(search);
     const from = search.at;
-    if (head <= from) return;
     const [newest, older, code] = await Promise.all([
       read('sent', head).then(
         () => head,
@@ -162,6 +177,8 @@ export class WalletCoinReader {
       search.known ? null : this.#code(address, from),
     ]);
     const to = newest ?? older;
+    // Before its figures: if another block takes its place in between, the next look sees that it isn't this one.
+    const toHash = await this.#hashOf(to);
     if ((await read('sent', to)) - (await read('sent', from)) > CHANGES_MAX) return void (search.tooMany = true);
     const sent = await this.#changes(read, 'sent', [[from, to]]);
     if (!sent) return void (search.tooMany = true);
@@ -180,7 +197,24 @@ export class WalletCoinReader {
     search.whole &&= !isCode(code) && found.every(({ whole }) => whole);
     search.seen = new Map([...search.seen].filter(([key]) => key.endsWith(`:${to}`)));
     search.at = to;
+    search.atHash = toHash;
     search.known = true;
+  }
+
+  /** The network put other blocks in place of the newest. They are searched again, and until then the coin has no list. */
+  #forgetNewest(search: Search): void {
+    const at = Math.max(Math.min(search.at, this.#startHeight - 1), search.at - STAYS, 0);
+    search.moves = search.moves.filter(({ place }) => place.blockHeight <= at);
+    search.fees = search.fees.filter(({ place }) => place.blockHeight <= at);
+    search.seen.clear();
+    search.at = at;
+    search.atHash = null;
+    search.known = false;
+  }
+
+  async #hashOf(height: number): Promise<string> {
+    const answer = await this.#client.request({ method: 'eth_getBlockByNumber', params: [numberToHex(height), false] });
+    return z.object({ hash: z.string() }).parse(answer).hash.toLowerCase();
   }
 
   /** The blocks in these stretches after which the figure isn't what it was a block earlier. Null: more than are searched. */

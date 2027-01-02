@@ -1,13 +1,11 @@
 /** The same screens in Spanish, as it is spoken in Argentina. */
 import { dayAsSaid } from '../../shared/time.ts';
+import { inDollars } from './dollars.ts';
 import { REFUSED, SENTENCES } from './sentences.ts';
 import { filled, type Speech } from './speech.ts';
 
 const ALL = Object.assign({}, ...Object.values(SENTENCES)) as Readonly<Record<string, string>>,
   WHY: Readonly<Record<string, readonly [string, string] | undefined>> = REFUSED;
-/** "$1,500.50" is "US$ 1.500,50". The space between the two doesn't break. */
-export const inDollars = (shown: string): string =>
-  shown.replace(/\$([\d.,]*)/g, (_, digits: string) => `US$\u00a0${digits.replace(/[.,]/g, (mark) => (mark === '.' ? ',' : '.'))}`);
 
 export const SPANISH: Speech = {
   lang: 'es',

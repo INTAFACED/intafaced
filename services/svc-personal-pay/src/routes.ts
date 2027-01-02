@@ -76,7 +76,7 @@ export function registerRoutes(server: FastifyInstance, app: App, only: ServiceO
       if (!(err instanceof Refusal)) throw err;
       // What lies in it is public, and it can pay as soon as they have connected it. One that never can is said now, and not after that.
       if (err.code === 'personal_pay.not_your_wallet') {
-        const contract = await app.network.isThere(address).catch(() => null);
+        const contract = await app.network.isContract(address).catch(() => null);
         if (contract === false) return { made, pays: address, asked: { address, cant: 'not_connected' } };
         return { made, pays: null, asked: { address, cant: contract ? 'contract' : 'unknown' } };
       }
@@ -123,11 +123,7 @@ export function registerRoutes(server: FastifyInstance, app: App, only: ServiceO
   serve(call.PAYMENT_WITHDRAW, ({ req, params }) => payments.withdraw(app, who(req.headers), idOf(params)));
   serve(call.PAYMENT_REMIND, ({ req, params }) => payments.remind(app, who(req.headers), idOf(params)));
   serve(call.PAYMENT_HURRY, ({ req, params }) => payments.hurry(app, who(req.headers), idOf(params)));
-  serve(call.PAYMENT_STOP_WORDS, async ({ req, params }) => {
-    const me = who(req.headers);
-    const row = await payments.mine(app, me, idOf(params));
-    return { toSign: payments.stopWords(app, me, row.from_user === me.id && row.repeat_id === null ? [row] : []) };
-  });
+  serve(call.PAYMENT_STOP_WORDS, async ({ req, params }) => ({ toSign: await payments.stopWordsOf(app, who(req.headers), idOf(params)) }));
   serve(call.PAYMENT_STOP, ({ req, params, input }) => payments.stopPayment(app, who(req.headers), { id: idOf(params), ...input }));
 
   serve(call.REPEATS_CREATE, ({ req, input }) => repeats.createRepeat(app, who(req.headers), input));

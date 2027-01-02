@@ -274,14 +274,14 @@ export class World {
       }),
     );
   }
-  /** As it was for whoever switched it on before 2 January 2027: their plan and their permits are for our first contract. */
-  async onTheFirst(who: Human, how: { keep: string }): Promise<void> {
+  /** As it is for whoever switched it on before our newest contract: their plan and their permits are for this one. Null: our first one. */
+  async onAnOlder(who: Human, savings: Address | null, how: { keep: string }): Promise<void> {
     if (this.running === null) throw new Error('nothing runs');
     const { sql } = this.running.app;
     await this.look(who, 'the network to be seen', (seen) => seen.asOf !== null && seen.savings !== null);
     const body = { id: randomUUID(), ...how };
     await this.ok(who, call.SAVINGS_WORDS, { body });
-    await sql`UPDATE plans SET savings = NULL WHERE id = ${body.id}`;
+    await sql`UPDATE plans SET savings = ${savings} WHERE id = ${body.id}`;
     const { toSign } = await this.ok(who, call.SAVINGS_WORDS, { body });
     const by = new Map((await this.signed(who, toSign)).map((one) => [one.part, one.signature]));
     await sql`UPDATE plans SET signature = ${by.get('plan') ?? ''}, signed_at = now(), for_dollars = ${by.get('dollars') ?? ''}, for_shares = ${by.get('shares') ?? ''}

@@ -163,6 +163,21 @@ it('says a sentence whole with every figure as it stands, and what it doesn’t 
   expect(some('Closes 2 of SOL. Nobody knows this one.')).toBe('Closes 2 of SOL. Nobody knows this one.');
   expect(some('1,000.50')).toBe('1,000.50');
 });
+// Catches: one refund that Home writes as "Reembolso de $7.25" and the till as "devolución de US$ 7,25".
+it('writes a refund on Home with the word and the amount of the till', () => {
+  expect(said('Refund of $1,507.25 not sent yet')).toBe('Reembolso de US$\u00a01.507,25 sin enviar');
+  expect(said('Made asks to give $40.50 back')).toBe('Made pide devolver US$\u00a040,50');
+  expect(said('Made asks to give Rp 40,500 back')).toBe('Made pide devolver Rp 40,500');
+  // No other amount of the app is touched: two ways in one sentence could be read a thousand times too large.
+  expect(said('$14.95 left your wallet, $0.29 of it for us. $5.00 came back.')).toMatch(/^\$14\.95 .*\$0\.29 .*\$5\.00/);
+  expect(rows.filter(({ en }) => en.includes('{refund}')).map(({ en }) => en)).toEqual([
+    '{name} asks to give {refund} back',
+    'Refund of {refund} not sent yet',
+  ]);
+  const ofTill = Object.values(SENTENCES).flatMap((group) => Object.values(group)),
+    ofApp = ['Refund of {refund} not sent yet', '{name} asks for a refund', 'A cashier asks for a refund', '{amount} going back'];
+  for (const words of [...ofTill, ...ofApp.map((one) => ALL[one] ?? 'devolución')]) expect(words).not.toMatch(/devoluci/i);
+});
 // Catches: a screen nobody has translated yet, half in Spanish, with a word of the sentence taken for the name of a coin.
 it('nothing that is filled in is a word of the sentence, and two words are no sentence', () => {
   const strict = saidBy(
@@ -193,6 +208,18 @@ it('nothing that is filled in is a word of the sentence, and two words are no se
 it('a price is never said as a time', () => {
   const at = saidBy({ 'Read at {clock}': 'Leído a las {clock}', 'Read at {price}': 'Leído a {price}' });
   expect(['Read at 14:05', 'Read at 47,037', 'Read at 1×'].map(at)).toEqual(['Leído a las 14:05', 'Leído a 47,037', 'Leído a 1×']);
+});
+// Catches: "used 14 min ago" said as "hace usado 14 min", with "used 14" taken for the minutes (#23381).
+it('only a figure is counted in minutes or hours', () => {
+  expect(
+    [
+      ...['used 14 min ago', 'used 3 h ago', 'used 5 d ago', 'used 14 min ago, Spain'],
+      ...['came in 14 min ago', 'came in 1 h ago', '14 min ago', 'in 2 h 5 min'],
+    ].map(said),
+  ).toEqual([
+    ...['usado hace 14 min', 'usado hace 3 h', 'usado hace 5 d', 'usado hace 14 min, Spain'],
+    ...['entró hace 14 min', 'entró hace 1 h', 'hace 14 min', 'en 2 h 5 min'],
+  ]);
 });
 // Catches: money that "reaches your wallet on Base" said as if Base were a day.
 it('a network is never said as a day', () => {
@@ -311,6 +338,18 @@ it('says the most an amount can be as that', () => {
   // As the review writes it, in four pieces.
   expect(childrenSaid(['Up to ', '0.000069', ' ', 'ETH'], said).join('')).toBe('Hasta 0.000069 ETH');
 });
+// Catches: the warning about friends in English on a Spanish page, because the sentences stand joined there.
+it('says what friends can do whole, however the sentences are joined', () => {
+  const two = 'Any two of them can take over the account unless you stop them within 3 days. With five friends, it takes three.';
+  for (const words of [
+    `${two} Add them under Friends.`,
+    `Key lost: 2 of 4 must sign. Key stolen: 3 of 4, so one can be unavailable. ${two}`,
+    `Key lost: 2 of 3 must sign. Key stolen: all 3. ${two}`,
+    'At least three, five recommended. Key lost: 3 of 5 must sign. Key stolen: 4 of 5, so one can be unavailable.',
+    'Withdrawals with your everyday wallet show that you are active for 6 hours 5 minutes after you last used your main key. Then only the main key does.',
+  ])
+    expect(said(words), words).not.toMatch(/\b(the|them|hours|Key|With|friends|must|stolen)\b/);
+});
 it('a part of everything keeps the space before the next word', () => {
   expect(['Close half of everything', 'Close 30% of all positions', 'Closed 0.1 BTC at 48,000.'].map(said)).toEqual([
     'Cerrar la mitad de todo',
@@ -393,6 +432,23 @@ it('says what a limit holds back, until when and why, whatever day that is', () 
     `${all}Tu límite de 24 horas retiene $879.45 hasta mañana a las 14:05.`,
     `${all}Tu límite de 24 horas retiene $879.45. De ahí pueden salir $120.55 desde el 4 ene, 00:27. Un pago firmado cuenta hasta que vence su firma, y 24 horas más.`,
   ]);
+  expect(
+    said(
+      '$1,099.00 is there in all. INTAFACED starts everybody with a limit of $1,000.00 in 24 hours, so $99.00 has to wait. You can raise it under “What can leave”.',
+    ),
+  ).toBe(
+    'Hay $1,099.00 en total. INTAFACED empieza para todos con un límite de $1,000.00 en 24 horas, así que $99.00 tienen que esperar. Puedes subirlo en «Lo que puede salir».',
+  );
+  expect(
+    said(
+      'Asked once: this browser may send your orders, for a fee of up to 0.1% each. It can’t take your money out. Your wallet asks you twice.',
+    ),
+  ).toBe(
+    'Se pregunta una vez: este navegador puede enviar tus órdenes, por una comisión de hasta 0.1% cada una. No puede sacar tu dinero. Tu billetera te pregunta dos veces.',
+  );
+  expect(said('A futures trade on the price of S&P 500. You don’t get the shares in it.')).toBe(
+    'Una operación de futuros sobre el precio de S&P 500. No recibes las acciones que contiene.',
+  );
   // Catches: "Pueden salir Hay $1,879.45 en total. …": "{got} from {from}" took three sentences for what somebody got.
   expect(
     said('$5.00 is there in all. Your limit for 24 hours holds back $4.00. $1.00 of it can go from 14:05. All of it is in your wallet'),
@@ -408,6 +464,15 @@ it('says what a limit holds back, until when and why, whatever day that is', () 
   );
 });
 it('offers the higher limit, and says from when it counts', () => {
+  expect(said('If a device or an address of yours was removed shortly before or after, it counts a day later.')).toBe(
+    'Si poco antes o después se quitó un dispositivo o una dirección tuya, vale un día más tarde.',
+  );
+  expect(['05:08', 'tomorrow at 05:08', '4 Jan at 05:08'].map((when) => said(`$5,000 a day from ${when}.`))).toEqual([
+    '$5,000 al día desde las 05:08.',
+    '$5,000 al día desde mañana a las 05:08.',
+    '$5,000 al día desde el 4 ene a las 05:08.',
+  ]);
+  expect(said('$5,000, the most, from 4 Jan')).toBe('$5,000, lo máximo, desde el 4 ene');
   expect(said('Your limit lets $1,000.00 go now. You can raise it to $5,000. That counts 24 hours after you ask.')).toBe(
     'Tu límite deja salir $1,000.00 ahora. Puedes subirlo a $5,000. Vale 24 horas después de que lo pidas.',
   );
@@ -683,3 +748,43 @@ it('what stands there before the app does is said too', async () => {
   document.body.innerHTML = '';
   document.documentElement.lang = 'en';
 });
+
+// Catches: an English sentence in a Spanish list, where somebody looks for a payment that they just made.
+it.each([
+  [
+    'Your wallet transfers on Base Sepolia since 04:23 are still loading.',
+    'Todavía se están cargando las transferencias de tu billetera en Base Sepolia desde 04:23.',
+  ],
+  [
+    'Your wallet transfers on Base Sepolia since 04:23 are still loading',
+    'Todavía se están cargando las transferencias de tu billetera en Base Sepolia desde 04:23',
+  ],
+  [
+    'Your wallet transfers on Base Sepolia are still loading.',
+    'Todavía se están cargando las transferencias de tu billetera en Base Sepolia.',
+  ],
+  [
+    'Your wallet transfers on Base Sepolia are still loading',
+    'Todavía se están cargando las transferencias de tu billetera en Base Sepolia',
+  ],
+  ['Transfers can’t be read right now.', 'Ahora no se pueden leer las transferencias.'],
+  ['No transfers yet.', 'Todavía no hay transferencias.'],
+])('the list of transfers says in Spanish what it knows: %s', (en, es) => {
+  expect(said(en)).toBe(es);
+});
+
+// Catches: the short lines while something is read, in English on a Spanish page (the coin page on the phone, 2 Jan 2027).
+it.each([
+  ['Checking what you have of it…', 'Comprobando lo que tienes…'],
+  ['Reading your trades…', 'Leyendo tus operaciones…'],
+  ['Still reading your orders…', 'Leyendo todavía tus órdenes…'],
+  ['ETH reversed', 'Posición de ETH dada la vuelta'],
+  ['Realized PnL +$12.00', 'PnL realizado +$12.00'],
+  [
+    'ETH has no price from outside until 14:30. A jump of 5% lower costs $500.00, also past a stop loss.',
+    'ETH no tiene precio de fuera hasta las 14:30. Un salto de 5% hacia abajo cuesta $500.00, también más allá de un stop loss.',
+  ],
+  ['The fees can’t be shown here.', 'Las comisiones: no se puede mostrar aquí.'],
+  // What isn't on the list stays English, whole.
+  ['Checking the blue bicycle…', null],
+])('%s is said as %s', (english, spanish) => expect(said.whole(english)).toBe(spanish));

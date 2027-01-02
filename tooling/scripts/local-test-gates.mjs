@@ -46,7 +46,7 @@
  *     scope admin:compliance, a TOTP session and a consumed approval from operator B
  *     (services/svc-identity/src/router.ts, kyc.approve). User sessions never carry admin:compliance, so the
  *     operator token is minted the way the repo documents for operator principals (.env.example,
- *     ADMIN_OPERATOR_TOKEN: issueAccessToken with the signing secret, for a real signed-in session).
+ *     ADMIN_TREASURY_TOKEN: issueAccessToken with the signing secret, for a real signed-in session).
  *     Nothing writes a table directly.
  *
  * Containment (failure it prevents: a stand-in approval reaching a real environment): every command

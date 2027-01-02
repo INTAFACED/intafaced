@@ -20,24 +20,39 @@ pre{white-space:pre-wrap;font:14px/1.6 ui-monospace,monospace;overflow-wrap:anyw
 <p id="words" role="status">Connect the wallet whose account it is.</p><pre id="more"></pre><p><button id="go">Connect</button></p><small id="who"></small>
 <script type="module">
 const at=location.pathname,el=(id)=>document.getElementById(id),[words,go,who,more]=[el('words'),el('go'),el('who'),el('more')];
-const post=(body)=>fetch(at+'/answer',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+const wait=(ms)=>new Promise((d)=>setTimeout(d,ms));
 const pressed=()=>new Promise((done)=>{go.hidden=false;go.onclick=()=>{go.hidden=true;done()}});
+// A question that got no answer is asked again. The wallet is not: what it said is kept until the program has it, over a reload too.
+const reach=async(path,init)=>{
+  for(;;){
+    const r=await fetch(at+path,init).catch(()=>null);
+    if(r&&r.status!==404)return r;
+    words.textContent=r?'This page is over. If the window names a new address, open that one.':'No answer from the program. If the window says done or stopped, this page is finished. If not, it goes on by itself once the connection is back, and nothing is sent twice.';
+    await wait(1500);
+  }
+};
+const hand=async(answer)=>{
+  sessionStorage.setItem(at,JSON.stringify(answer));
+  await reach('/answer',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(answer)});
+};
 const wallet=window.ethereum;
 if(!wallet)words.textContent='This browser has no wallet. Open this page in the browser that has it.',go.hidden=true;
 else{
-  const {owner}=await (await fetch(at+'/ask')).json();who.textContent=owner;await pressed();
-  let last=0;
+  const {owner}=await (await reach('/ask')).json(),kept=JSON.parse(sessionStorage.getItem(at)??'null');
+  let last=kept?.id??0;
+  if(kept)await hand(kept);
+  who.textContent=owner;words.textContent='Connect the wallet whose account it is.';await pressed();
   for(;;){
-    const {ask}=await (await fetch(at+'/ask')).json().catch(()=>({ask:null}));
-    if(!ask||ask.id<=last){if(!ask)words.textContent='Waiting for the next step.';await new Promise((d)=>setTimeout(d,700));continue}
+    const {ask}=await reach('/ask').then((r)=>r.json()).catch(()=>({ask:null}));
+    if(!ask||ask.id<=last){words.textContent='Waiting for the next step.';await wait(700);continue}
     words.textContent=ask.words;more.textContent=ask.more??'';go.textContent='Open the wallet';await pressed();
     try{
       const [account]=await wallet.request({method:'eth_requestAccounts'});
       if(account.toLowerCase()!==owner)throw new Error('The wallet shows '+account+'. Choose '+owner+'.');
       if(ask.chainId)await wallet.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x'+ask.chainId.toString(16)}]});
       const result=await wallet.request({method:ask.method,params:ask.params});
-      last=ask.id;more.textContent='';await post({id:ask.id,result});
-    }catch(error){words.textContent=error.message;await new Promise((d)=>setTimeout(d,2500))}
+      last=ask.id;more.textContent='';await hand({id:ask.id,result});
+    }catch(error){words.textContent=error.message;await wait(2500)}
   }
 }
 </script></html>`;

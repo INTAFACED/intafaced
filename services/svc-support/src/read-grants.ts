@@ -202,7 +202,7 @@ type S2s = { signer: ServiceSigner; mode: ServiceAuthMode };
 export function createReadOwners(input: {
   tradeUrl?: string;
   internalSecret: string;
-  s2s?: S2s;
+  s2s: S2s | undefined;
   venueWithdrawals?: VenueWithdrawalOwner | null;
 }): ReadOwners {
   if (!identitySecretSet(input.internalSecret)) return {};
@@ -234,7 +234,11 @@ export function createReadOwners(input: {
   return owners;
 }
 
-export function createVenueWithdrawalsClient(input: { tradeUrl?: string; internalSecret: string; s2s?: S2s }): VenueWithdrawalOwner | null {
+export function createVenueWithdrawalsClient(input: {
+  tradeUrl?: string;
+  internalSecret: string;
+  s2s: S2s | undefined;
+}): VenueWithdrawalOwner | null {
   if (!input.tradeUrl || !identitySecretSet(input.internalSecret)) return null;
   const baseUrl = input.tradeUrl;
   const sign = serviceCallSigner({ service: 'svc-support', audience: 'svc-trade', legacySecret: input.internalSecret, s2s: input.s2s });
@@ -254,7 +258,11 @@ export function createVenueWithdrawalsClient(input: { tradeUrl?: string; interna
   };
 }
 
-export function createLinkedRecordsClient(input: { tradeUrl?: string; internalSecret: string; s2s?: S2s }): LinkedRecordOwner | null {
+export function createLinkedRecordsClient(input: {
+  tradeUrl?: string;
+  internalSecret: string;
+  s2s: S2s | undefined;
+}): LinkedRecordOwner | null {
   if (!input.tradeUrl || !identitySecretSet(input.internalSecret)) return null;
   const baseUrl = input.tradeUrl;
   const sign = serviceCallSigner({ service: 'svc-support', audience: 'svc-trade', legacySecret: input.internalSecret, s2s: input.s2s });
@@ -274,7 +282,7 @@ export function createLinkedRecordsClient(input: { tradeUrl?: string; internalSe
   };
 }
 
-export function createVenueLinksClient(input: { tradeUrl?: string; internalSecret: string; s2s?: S2s }): VenueLinkOwner | null {
+export function createVenueLinksClient(input: { tradeUrl?: string; internalSecret: string; s2s: S2s | undefined }): VenueLinkOwner | null {
   if (!input.tradeUrl || !identitySecretSet(input.internalSecret)) return null;
   const baseUrl = input.tradeUrl;
   const sign = serviceCallSigner({ service: 'svc-support', audience: 'svc-trade', legacySecret: input.internalSecret, s2s: input.s2s });

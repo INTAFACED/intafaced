@@ -20,7 +20,12 @@ test('referencedDirs finds reads of other packages by literal path, segments and
 
 // Catches: a script or test that reads a file of ours and isn't asked, and a change that runs the tests of packages that never read it.
 test('namesFile: every way to name a file counts, and only what surely means another one does not', () => {
-  const files = new Set(['tooling/lint/plugin/index.js', 'tooling/scripts/slots.json', 'tooling/walk/index.js', 'services/svc-a/src/index.ts']);
+  const files = new Set([
+    'tooling/lint/plugin/index.js',
+    'tooling/scripts/slots.json',
+    'tooling/walk/index.js',
+    'services/svc-a/src/index.ts',
+  ]);
   const isThere = (path) => files.has(path) || files.has(path.replace(/js$/, 'ts'));
   const slots = (text, bare) => namesFile(text, 'tooling/scripts/slots.json', 'tooling/scripts/run.mjs', isThere, bare);
   for (const text of [
@@ -112,7 +117,7 @@ test('turbo inputs: the known-good tree passes and each planted fault fails', ()
     eq(checkTurbo(root, { tracked }).problems.length, 2, 'new read fails until --write-turbo');
     writeTurbo(root);
     eq(checkTurbo(root, { tracked }).problems, [], 'rewritten tree passes');
-    put('tooling/s/x.mjs', 'export const x = 1;');
+    put('tooling/s/x.mjs', 'export const x = await import(`./again.mjs?at=${Date.now()}`);');
     put('tooling/s/x.d.mts', "export { y as x } from './y.mjs';");
     put('tooling/s/ref.d.ts', '/// <reference path="ref2.d.ts" />');
     put('tooling/s/y.d.mts', 'export declare const y: number;');
@@ -129,8 +134,8 @@ test('turbo inputs: the known-good tree passes and each planted fault fails', ()
     writeTurbo(root);
     eq(
       checkTurbo(root, { tracked }).entries['@t/q#typecheck'].inputs.filter((i) => i.includes('tooling')),
-      ['$TURBO_ROOT$/tooling/s/x.*', '$TURBO_ROOT$/tooling/s/y.*'],
-      'outside import and its type import hashed; a runtime URL is not; excluded tests leave build alone',
+      ['$TURBO_ROOT$/tooling/s/again.*', '$TURBO_ROOT$/tooling/s/x.*', '$TURBO_ROOT$/tooling/s/y.*'],
+      'outside import and its type import hashed, without what follows a question mark; a runtime URL is not; excluded tests leave build alone',
     );
     eq(Boolean(checkTurbo(root, { tracked }).entries['@t/q#build']), false, 'build skips tests its tsconfig excludes');
     put(
@@ -144,6 +149,7 @@ test('turbo inputs: the known-good tree passes and each planted fault fails', ()
       checkTurbo(root, { tracked }).entries['@t/q#typecheck'].inputs.filter((i) => i.includes('tooling') || i.includes('dep2')),
       [
         '$TURBO_ROOT$/packages/dep2/**',
+        '$TURBO_ROOT$/tooling/s/again.*',
         '$TURBO_ROOT$/tooling/s/data.json',
         '$TURBO_ROOT$/tooling/s/ref.d.*',
         '$TURBO_ROOT$/tooling/s/ref2.d.*',

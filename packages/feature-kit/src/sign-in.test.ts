@@ -27,7 +27,7 @@ afterAll(() => {
   server.close();
   server.closeAllConnections();
 });
-const reader = (timeoutMs = 20_000) => signInReader({ url, service: 'svc-protocol', secret: SECRET, timeoutMs });
+const reader = (timeoutMs = 20_000) => signInReader({ s2s: undefined, url, service: 'svc-protocol', secret: SECRET, timeoutMs });
 
 it('says what svc-identity says about this sign-in, and signs as the service that asks', async () => {
   answer(state);

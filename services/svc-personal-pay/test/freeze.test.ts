@@ -171,6 +171,32 @@ it('what fell due meanwhile is kept, goes once with a new yes, and the later day
   expect(await at(4)).toMatchObject({ state: 'planned', waitsFor: null });
 });
 
+// Catches: "Stop" on the one day that a freeze kept back, which is refused, so that its dollars stay set aside until its time is over.
+it('one day that a freeze kept back can be stopped by itself, and the later days go on', async () => {
+  const [gil, hal] = [await w.person('gil', { dollars: 90 }), await w.person('hal')];
+  const id = await daily(gil, 'hal', '10', 3);
+  const at = async (n: number) => (await w.repeat(gil, id)).payments[n - 1]?.payment;
+  await until('the first to arrive', () => got(gil, hal), { good: (all) => all.length === 1 });
+  // One that waits for its day isn't stopped alone.
+  const third = { id: (await at(3))?.id ?? '' };
+  expect(await w.no(gil, call.PAYMENT_STOP_WORDS, { at: third })).toBe('409 personal_pay.nothing_to_stop');
+  w.frozen.add(gil.id);
+  await w.wait(DAY + 60n);
+  const kept = await until('the second to be kept back', () => at(2), { good: (p) => p?.heldBack === true });
+  const own = { id: kept?.id ?? '' };
+  // Whoever would have been paid hears nothing of it.
+  expect(await w.no(hal, call.PAYMENT_STOP_WORDS, { at: own })).toBe('404 personal_pay.not_found');
+  const { toSign } = await w.ok(gil, call.PAYMENT_STOP_WORDS, { at: own });
+  await w.ok(gil, call.PAYMENT_STOP, { at: own, body: await w.sign(gil, toSign) });
+  w.frozen.clear();
+  await until('the stop to be in a block', () => at(2), { good: (p) => p?.transaction !== null });
+  await w.chain.finish();
+  await until('it to be stopped for good', () => at(2), { good: (p) => p?.state === 'stopped' && p.final });
+  await w.wait(DAY);
+  await until('the third to arrive', () => got(gil, hal), { good: (all) => all.length === 2 });
+  expect(await w.balance(gil)).toBe(usd(70));
+});
+
 // Catches: a payment that goes by itself because we weren't running, or nobody answered us, while the account was frozen.
 it('a freeze that nobody here saw keeps back what was due before its end, and nothing after it', async () => {
   const [mia, ned] = [await w.person('mia', { dollars: 40 }), await w.person('ned')];

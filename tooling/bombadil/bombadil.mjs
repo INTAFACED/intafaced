@@ -4,8 +4,8 @@
  * hundreds of presses a minute on the desk, prices that jump, answers that get lost, the same person on another device. What the screen says is compared
  * with what the exchange holds the whole time (rules.ts). A fault comes back as the shortest list of presses that shows it, with a picture.
  *
- *   node tooling/bombadil/bombadil.mjs [--branch <pushed branch>]     a hunt of 4 minutes on five machines at once, one a phone and one in the money rooms, about 9 minutes in all
- *        [--minutes 4] [--mood fair|storm|"two devices"|all|money] [--phone] [--room /trade/futures] [--start day|clean]
+ *   node tooling/bombadil/bombadil.mjs [--branch <pushed branch>]     a hunt of 4 minutes on seven machines at once: the desk, the phone, the money rooms, and two people who share one browser, about 9 minutes in all
+ *        [--minutes 4] [--mood fair|storm|"two devices"|all|money|"two people"] [--phone] [--room /trade/futures] [--start day|clean]
  *        [--machines 6]   the same hunt on so many at once: how to meet something again that the night found near money
  *   node tooling/bombadil/bombadil.mjs plants ["a wait, a wallet"] [--branch <b>] puts faults in on purpose, all or those that begin so: each has to be caught by its rule, or it is blind
  *
@@ -31,7 +31,7 @@ if (args.includes('--help')) {
   );
   process.exit(0);
 }
-const plants = args[0] === 'plants';
+const plants = args.includes('plants');
 const dir = mkdtempSync(path.join(os.tmpdir(), 'bombadil-'));
 // A walk's steps and answers are public. What a hunt finds is sealed to a key that lives in this folder alone.
 const { publicKey, privateKey } = generateKeyPairSync('rsa', {
@@ -50,7 +50,8 @@ const mood = option('mood');
 const machines = Number(option('machines', 1));
 if (!(machines >= 1 && machines <= 8)) throw new Error('--machines is 8 at most: others walk here too');
 // `plants "a wait, a wallet"` plays only what begins like one of them.
-const only = plants && args[1] && !args[1].startsWith('--') ? args[1] : '';
+const after = args[args.indexOf('plants') + 1];
+const only = plants && after && !after.startsWith('--') ? after : '';
 const names = Object.keys(PLANTS).filter((name) => only.split(/, */).some((begins) => name.startsWith(begins)));
 if (!names.length) throw new Error(`no planted fault begins with "${only}": ${Object.keys(PLANTS).join(', ')}`);
 const jobs = plants
@@ -61,6 +62,8 @@ const jobs = plants
         ...['fair', 'storm', 'two devices'].map((one) => ({ ...how, mood: one })),
         { ...how, mood: 'two devices', phone: true },
         { ...how, room: '/money', mood: 'money' },
+        { ...how, mood: 'two people' },
+        { ...how, mood: 'two people', phone: true },
       ];
 const files = jobs.map((job, i) => {
   const file = path.join(dir, `hunt-${i + 1}.js`);

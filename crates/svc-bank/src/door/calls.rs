@@ -43,7 +43,7 @@ impl Slice {
 }
 
 /// Every call, sorted by path.
-pub static CALLS: [Call; 159] = [
+pub static CALLS: [Call; 158] = [
     Call {
         path: "addMoney.methods",
         kind: Kind::Query,
@@ -2239,13 +2239,6 @@ pub static CALLS: [Call; 159] = [
                 }),
             }),
         }),
-        slice: Slice::Spaces,
-        has_input: true,
-    },
-    Call {
-        path: "spaces.ownedAccounts",
-        kind: Kind::Mutation,
-        access: Access::Service(&["svc-tax"]),
         slice: Slice::Spaces,
         has_input: true,
     },

@@ -38,7 +38,7 @@ describe('the records in the browser', () => {
   }, 60_000);
 
   it('builds an answer’s schema when it is first asked for, once', () => {
-    const list = records.find(({ name }) => name === 'tax.lotBook');
+    const list = records.find(({ name }) => name === 'identity.recovery.keys.list');
     expect(Object.keys(list)).toContain('output');
     expect(count.objects).toBe(atStart);
     const first = list.output;
@@ -58,9 +58,9 @@ describe('the records in the browser', () => {
   }, 30_000);
 
   it('says the same as before about a right answer and a wrong one', () => {
-    const here = records.find(({ name }) => name === 'tax.health').output;
-    const there = CONTRACT_PROCEDURES.find(({ name }) => name === 'tax.health').output;
-    for (const answer of [{ ok: true, service: 'svc-tax', more: 1 }, { ok: false, service: 'svc-tax' }, {}, null]) {
+    const here = records.find(({ name }) => name === 'bank.health').output;
+    const there = CONTRACT_PROCEDURES.find(({ name }) => name === 'bank.health').output;
+    for (const answer of [{ ok: true, service: 'svc-bank', more: 1 }, { ok: false, service: 'svc-bank' }, {}, null]) {
       expect(here.safeParse(answer)).toEqual(there.safeParse(answer));
       expect(readFast(here, answer)).toEqual(readFast(there, answer));
     }

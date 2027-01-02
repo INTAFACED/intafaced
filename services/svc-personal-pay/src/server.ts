@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { freezeReader, stopReader, walletStandsReader } from '@intafaced/feature-kit';
 import { overSafeLine } from '@intafaced/db';
+import { callerKey } from '@intafaced/contracts/s2s-env';
 import { moneyDoor } from '@intafaced/money-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { ShopsAbroad } from './abroad/index.js';
@@ -47,6 +48,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   if (practice && relayer !== null) await network.practise(relayer);
   const sql = overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX));
   const { money } = settings;
+  const s2s = callerKey(env, 'svc-personal-pay');
   const parts = {
     sql,
     promises:
@@ -54,17 +56,17 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
         ? null
         : new Promises({
             sql,
-            door: moneyDoor({ ...money, service: 'svc-personal-pay' }),
+            door: moneyDoor({ ...money, service: 'svc-personal-pay', s2s }),
             vault: network.vault,
             pay: network.pay,
             log: server.log,
           }),
     savings: settings.savingsUrl === null ? null : new Savings(settings.savingsUrl, { log: server.log }),
     network,
-    directory: new Directory(settings),
+    directory: new Directory({ ...settings, s2s }),
     stop: stopReader({ url: settings.ledgerUrl }),
-    freeze: freezeReader({ url: settings.identityUrl, service: 'svc-personal-pay', secret: settings.word }),
-    wallets: walletStandsReader({ url: settings.protocolUrl, service: 'svc-personal-pay', secret: settings.word }),
+    freeze: freezeReader({ url: settings.identityUrl, service: 'svc-personal-pay', secret: settings.word, s2s }),
+    wallets: walletStandsReader({ url: settings.protocolUrl, service: 'svc-personal-pay', secret: settings.word, s2s }),
     who: whoReader(settings.trust, env.SERVICE_NAME),
     settings: env,
     log: server.log,

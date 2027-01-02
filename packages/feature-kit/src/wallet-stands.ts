@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import type { ServiceName, ServiceSigner } from '@intafaced/contracts/service-keys';
-import { serviceCallSigner, type ServiceAuthMode } from '@intafaced/contracts/service-auth-http';
+import type { CallerKey } from '@intafaced/contracts/s2s-env';
+import type { ServiceName } from '@intafaced/contracts/service-keys';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
 const answer = z.strictObject({ userId: z.string(), wallet: z.string(), stands: z.boolean(), since: z.iso.datetime().nullable() });
 
@@ -19,7 +20,8 @@ export function walletStandsReader(at: {
   readonly url: string;
   readonly service: ServiceName;
   readonly secret: string;
-  readonly s2s?: { readonly signer: ServiceSigner; readonly mode: ServiceAuthMode } | undefined;
+  /** Named by every caller, so that nobody forgets it: undefined where no keys are handed out. */
+  readonly s2s: CallerKey | undefined;
   readonly timeoutMs?: number;
 }): WalletStandsReader {
   const base = at.url.replace(/\/+$/, '');

@@ -282,10 +282,16 @@ describe('orders that must not go out', () => {
 
   it("when INTAFACED's fee account holds less than 100 USDC, or is in the wrong mode", async () => {
     const before = await messages();
-    const ready = async () => (await fetch(`${world.serviceUrl}/ready`)).status;
+    // Anybody can ask this. Why not is for whoever reads the service's log.
+    const ready = async () => {
+      const answer = await fetch(`${world.serviceUrl}/ready`);
+      expect(await answer.json()).toEqual({ ok: answer.ok });
+      return answer.status;
+    };
     await setBuilder({ value: '99.99' });
     await world.restart();
     expect(await ready()).toBe(503);
+    expect(world.service.output).toContain('not ready: fee account balance');
     await expect(member.prepare('poor')).rejects.toEqual(refused('builder.below_minimum'));
     await setBuilder({ value: '100', mode: 'unifiedAccount' });
     await world.restart();

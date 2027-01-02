@@ -27,7 +27,12 @@ impl Shop {
         }
         Some(Self {
             port,
-            sign: CallSigner::new("svc-bank", "svc-get-paid", secret, None),
+            sign: CallSigner::new(
+                "svc-bank",
+                "svc-get-paid",
+                secret,
+                crate::partner_account::wire::own_key(env).ok()?,
+            ),
         })
     }
     // The wallet till may be open before this version of card checkout is there.

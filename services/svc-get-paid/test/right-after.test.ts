@@ -82,7 +82,7 @@ it.each(['a stranger', 'somebody with an account'])('given back to %s before the
 it('while svc-money doesn’t see the payment for good, the seller reads that, and nothing is handed out', async () => {
   const [seller, buyer] = [await w.person('weaver'), await w.stranger(100)];
   const payment = await paid(seller, buyer);
-  const real = moneyDoor({ url: money.url, service: 'svc-get-paid', secret: money.secret, timeoutMs: 20_000 });
+  const real = moneyDoor({ s2s: undefined, url: money.url, service: 'svc-get-paid', secret: money.secret, timeoutMs: 20_000 });
   const { promises, sql, settings } = w.app;
   const log = { warn: () => undefined, error: () => undefined };
   const answers = async (take: MoneyDoor['take']) => {

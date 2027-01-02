@@ -17,7 +17,7 @@ import {
   paymentSays,
   PER,
   seatSays,
-  SHUT,
+  shutSays,
   standing,
   sum,
   when,
@@ -84,7 +84,7 @@ function Buy(how: { page: Page; before: Purchase | undefined; invite: string | u
     months = member ? Math.min(picked, page.months) : 1,
     { leader, group, invoice } = page,
     // Whoever was brought along is no new member, so a link that takes nobody new takes them.
-    shut = page.shut === null || (page.shut === 'closed' && invite !== undefined) ? null : SHUT[page.shut],
+    shut = page.shut === null || (page.shut === 'closed' && invite !== undefined) ? null : shutSays({ ...page, shut: page.shut }),
     [place, keep] = useState<Purchase | null>(null),
     looked = useRef(false),
     look = (): void => {

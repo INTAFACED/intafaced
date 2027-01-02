@@ -4,8 +4,7 @@
 // with their real Windows Chrome layout/font/scrollbar/keyboard/exchange verification.
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseMoneyUnits } from './money-units.mjs';
-import { gradeStrangerRun, loadLedgerRuns, outOfDateStep, recordRunToLedger } from './scoreboard.mjs';
+import { REQUIRED_STAGES, gradeStrangerRun, loadLedgerRuns, outOfDateStep, outcomeOf, recordRunToLedger } from './scoreboard.mjs';
 
 function collectResultFiles(dir) {
   const out = [];
@@ -71,96 +70,120 @@ function replayWalks(winRun) {
   return walks.map((walk) => ({ ...walk, ...(outOfDateAt === null ? {} : { outOfDateAt }) }));
 }
 
-/** A replay without a session beside it. */
-const replayAlone = (winRun) => ({
-  ...winRun,
-  walks: replayWalks(winRun),
-  ...Object.fromEntries(['hesitations', 'wrongPresses', 'misreadSentences', 'waits'].map((name) => [name, seenIn(winRun[name], 'replay')])),
-});
+const FAULT_LISTS = ['scrollbarCollisions', 'clippedControls', 'fontFallbacks', 'keyboardMismatches', 'consoleErrors', 'pageErrors'];
 
-function mergeTwoRuns(linuxRun, winRun) {
+/** Each thing once, in the order it was first seen. */
+const once = (lists) => [...new Map(lists.flatMap((list) => list ?? []).map((item) => [JSON.stringify(item), item])).values()];
+
+const onlyReplayed = (run) => run.walks?.length > 0 && run.walks.every((walk) => walk.by === 'replay');
+
+/**
+ * What the newcomer's own session came to, without any replay. The ledger line keeps it, so that the next replay is laid
+ * beside the session and not beside the replay before it. A line merged before this was kept can't be taken apart again:
+ * all of it counts as the session, so nothing that failed there is lost.
+ */
+function sessionOf(prior) {
+  if (!prior) return null;
+  if (prior.session) return prior.session;
+  if (onlyReplayed(prior)) return null;
+  const { overflowPx, ...windows } = prior.windows ?? {};
+  return {
+    outcome: outcomeOf(prior),
+    stages: prior.stages ?? {},
+    recordingFindings: prior.recording?.findings ?? [],
+    windows: { overflowPx: overflowPx ?? 0, ...Object.fromEntries(FAULT_LISTS.map((name) => [name, windows[name] ?? []])) },
+  };
+}
+
+/** An earlier merge lost these two of a replay without a session. Every replay counts its orders, so a missing count gives it away. */
+const lostOrdersAndMoney = (run) =>
+  onlyReplayed(run) &&
+  (run.invariants?.noOrderTwice?.entryOrderCount ?? null) === null &&
+  run.invariants?.noRealMoney?.moneyMode === 'unknown';
+
+/**
+ * The five invariants of everybody who looked, under the names the grading reads. One that failed for anybody, or that
+ * somebody didn't measure, stays failed: a clean replay never makes up for it.
+ */
+function mergeInvariants(before, winRun) {
+  const all = [...before, winRun].map((run) => run.invariants ?? {});
+  const measured = [...before.filter((run) => !lostOrdersAndMoney(run)), winRun].map((run) => run.invariants ?? {});
+
+  const amounts = all.map((i) => i.exactAmounts ?? { ok: false });
+  const earlier = amounts.slice(0, -1).map((a) => (a.checks ?? []).filter((c) => !c.ok || !String(c.label).startsWith('windows_')));
+  const orders = measured.map((i) => i.noOrderTwice ?? { ok: false });
+  const mostOrders = orders.reduce((most, o) => ((o.entryOrderCount ?? 0) > (most.entryOrderCount ?? 0) ? o : most));
+  const order = orders.find((o) => !o.ok) ?? mostOrders;
+  const monies = measured.map((i) => i.noRealMoney ?? { ok: false });
+  const money = monies.find((m) => !m.ok) ?? monies.at(-1);
+
+  return {
+    exactAmounts: {
+      ok: amounts.every((a) => a.ok === true),
+      ...(amounts.every((a) => a.notReached) ? { notReached: true } : {}),
+      checks: once([...earlier, amounts.at(-1).checks]),
+      mismatches: once(amounts.map((a) => a.mismatches)),
+    },
+    entryOrderCount: order.entryOrderCount ?? null,
+    maxEntryOrders: order.maxAllowed ?? 1,
+    foreignMatches: once(all.map((i) => i.noCrossUserData?.foreignMatches)),
+    leaks: once(all.map((i) => i.noKeyLeaks?.leaks)),
+    moneyMode: money.moneyMode,
+    venueId: money.venueId,
+    contactedHosts: once(monies.map((m) => m.disallowedHosts)),
+  };
+}
+
+/**
+ * One line out of a replay and what is known from before: `fresh` is the newcomer's session from its own file, `line` what
+ * the ledger holds, each only if there is one. The newest replay takes the place of an older one. Only an invariant that
+ * failed before stays failed.
+ */
+function mergeRuns(fresh, line, winRun) {
+  const prior = fresh ?? line ?? null;
+  const session = sessionOf(prior);
+  const before = prior ?? {};
+
   const stages = {};
-  for (const name of ['signIn', 'tradeWithStop', 'closeTrade', 'withdraw']) {
-    const l = linuxRun.stages?.[name] ?? { ok: false, durationMs: 0, stuck: true };
-    const w = winRun.stages?.[name] ?? { ok: false, durationMs: 0, stuck: true };
+  for (const name of REQUIRED_STAGES) {
+    const walked = [...(session ? [session] : []), winRun].map((run) => run.stages?.[name] ?? { ok: false, durationMs: 0, stuck: true });
     stages[name] = {
-      ok: Boolean(l.ok && w.ok),
-      durationMs: Math.max(l.durationMs ?? 0, w.durationMs ?? 0),
-      stuck: Boolean(l.stuck || w.stuck),
+      ok: walked.every((stage) => stage.ok),
+      durationMs: Math.max(...walked.map((stage) => stage.durationMs ?? 0)),
+      stuck: walked.some((stage) => stage.stuck),
     };
   }
 
-  const linuxChecks = (linuxRun.invariants?.exactAmounts?.checks ?? []).filter((c) => !String(c.label).startsWith('windows_'));
-  const winChecks = winRun.invariants?.exactAmounts?.checks ?? [];
-  const allAmountChecks = [...linuxChecks, ...winChecks];
-  const allForeign = [
-    ...(linuxRun.invariants?.noCrossUserData?.foreignMatches ?? []),
-    ...(winRun.invariants?.noCrossUserData?.foreignMatches ?? []),
-  ];
-  const allLeaks = [...(linuxRun.invariants?.noKeyLeaks?.leaks ?? []), ...(winRun.invariants?.noKeyLeaks?.leaks ?? [])];
-
-  const maxEntryOrders = Math.max(
-    linuxRun.invariants?.noOrderTwice?.entryOrderCount ?? 0,
-    winRun.invariants?.noOrderTwice?.entryOrderCount ?? 0,
-  );
-
-  const linuxStuck = (linuxRun.stuckEvents ?? []).filter((s) => s.stage !== 'windows');
-  const linuxWaits = { ...linuxRun, waits: (linuxRun.waits ?? []).filter((w) => !String(w.reason ?? '').includes('on Windows')) };
+  const priorWaits = { ...before, waits: (before.waits ?? []).filter((w) => !String(w.reason ?? '').includes('on Windows')) };
 
   return {
-    ...linuxRun,
-    buildSha: winRun.buildSha ?? linuxRun.buildSha,
+    ...winRun,
+    ...before,
+    buildSha: winRun.buildSha ?? before.buildSha,
     recordedAt: winRun.recordedAt ?? new Date().toISOString(),
     environment: 'real-windows-chrome',
+    ...(session ? { session } : {}),
     stages,
-    stuckEvents: [...linuxStuck, ...(winRun.stuckEvents ?? [])],
-    walks: mergeWalks(linuxRun, winRun),
-    hesitations: mergeEvents(linuxRun, winRun, 'hesitations'),
-    wrongPresses: mergeEvents(linuxRun, winRun, 'wrongPresses'),
-    misreadSentences: mergeEvents(linuxRun, winRun, 'misreadSentences'),
-    waits: mergeEvents(linuxWaits, winRun, 'waits'),
+    stuckEvents: [...(before.stuckEvents ?? []).filter((s) => s.stage !== 'windows'), ...(winRun.stuckEvents ?? [])],
+    // Only the replay follows a recording, so only the replay can say where it stopped.
+    recording: {
+      findings: once([session?.recordingFindings, winRun.recording?.findings]),
+      stoppedAt: winRun.recording?.stoppedAt ?? null,
+    },
+    walks: session ? mergeWalks(before, winRun) : replayWalks(winRun),
+    hesitations: mergeEvents(before, winRun, 'hesitations'),
+    wrongPresses: mergeEvents(before, winRun, 'wrongPresses'),
+    misreadSentences: mergeEvents(before, winRun, 'misreadSentences'),
+    waits: mergeEvents(priorWaits, winRun, 'waits'),
     windows: {
       ...winRun.windows,
       verifiedOnRealWindows: Boolean(winRun.windows?.verifiedOnRealWindows),
-      overflowPx: Math.max(linuxRun.windows?.overflowPx ?? 0, winRun.windows?.overflowPx ?? 0),
-      scrollbarCollisions: [...new Set([...(linuxRun.windows?.scrollbarCollisions ?? []), ...(winRun.windows?.scrollbarCollisions ?? [])])],
-      clippedControls: [...new Set([...(linuxRun.windows?.clippedControls ?? []), ...(winRun.windows?.clippedControls ?? [])])],
-      fontFallbacks: [...new Set([...(linuxRun.windows?.fontFallbacks ?? []), ...(winRun.windows?.fontFallbacks ?? [])])],
-      keyboardMismatches: [...new Set([...(linuxRun.windows?.keyboardMismatches ?? []), ...(winRun.windows?.keyboardMismatches ?? [])])],
-      consoleErrors: [...new Set([...(linuxRun.windows?.consoleErrors ?? []), ...(winRun.windows?.consoleErrors ?? [])])],
-      pageErrors: [...new Set([...(linuxRun.windows?.pageErrors ?? []), ...(winRun.windows?.pageErrors ?? [])])],
-      replayDivergences: [...new Set(winRun.windows?.replayDivergences ?? [])],
+      overflowPx: Math.max(session?.windows?.overflowPx ?? 0, winRun.windows?.overflowPx ?? 0),
+      ...Object.fromEntries(FAULT_LISTS.map((name) => [name, once([session?.windows?.[name], winRun.windows?.[name]])])),
+      replayDivergences: once([winRun.windows?.replayDivergences]),
     },
-    invariants: {
-      amountChecks: allAmountChecks.map((c) => ({
-        label: c.label,
-        shown: c.shown,
-        expected: c.expected,
-        ...(c.tolerance ? { toleranceUnits: (parseMoneyUnits(String(c.tolerance)) ?? 0n).toString() } : {}),
-      })),
-      exactAmounts: {
-        ok: Boolean(linuxRun.invariants?.exactAmounts?.ok && winRun.invariants?.exactAmounts?.ok),
-        checks: allAmountChecks,
-        mismatches: [
-          ...(linuxRun.invariants?.exactAmounts?.mismatches ?? []).filter((m) => !String(m.label).startsWith('windows_')),
-          ...(winRun.invariants?.exactAmounts?.mismatches ?? []),
-        ],
-      },
-      entryOrderCount: maxEntryOrders,
-      maxEntryOrders: 1,
-      foreignMatches: allForeign,
-      leaks: allLeaks,
-      moneyMode:
-        linuxRun.invariants?.noRealMoney?.moneyMode === 'test' && winRun.invariants?.noRealMoney?.moneyMode === 'test'
-          ? 'test'
-          : 'mismatch',
-      venueId: winRun.invariants?.noRealMoney?.venueId ?? linuxRun.invariants?.noRealMoney?.venueId ?? 'unknown',
-      contactedHosts: [
-        ...(linuxRun.invariants?.noRealMoney?.disallowedHosts ?? []),
-        ...(winRun.invariants?.noRealMoney?.disallowedHosts ?? []),
-      ],
-    },
-    pictures: [...new Set([...(linuxRun.pictures ?? []), ...(winRun.pictures ?? [])])],
+    invariants: mergeInvariants([fresh, line].filter(Boolean), winRun),
+    pictures: once([before.pictures, winRun.pictures]),
   };
 }
 
@@ -179,10 +202,9 @@ function main() {
   for (const file of resultFiles) {
     const board = JSON.parse(fs.readFileSync(file, 'utf8'));
     for (const winRun of board.runs ?? []) {
-      const prior = freshLinux.get(winRun.runKey) ?? existing.get(winRun.runKey);
-      const combined = prior ? mergeTwoRuns(prior, winRun) : replayAlone(winRun);
+      const combined = mergeRuns(freshLinux.get(winRun.runKey), existing.get(winRun.runKey), winRun);
       recordRunToLedger(ledgerDir, combined);
-      existing.set(winRun.runKey, combined);
+      existing.set(winRun.runKey, gradeStrangerRun(combined));
       mergedCount += 1;
     }
   }

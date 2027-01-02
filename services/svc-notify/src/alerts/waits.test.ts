@@ -205,7 +205,12 @@ describe('a phone while nobody can say who is signed in', () => {
     ]);
     let silent = true;
     const liveSignIns = async () => (silent ? ('unknown' as const) : new Set(['here']));
-    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, { maxAttempts: 3, outOfAppEnabled: true, liveSignIns });
+    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
+      maxAttempts: 3,
+      outOfAppEnabled: true,
+      liveSignIns,
+      takenBackAt: async () => null,
+    });
     const notify = new NotifyService(inbox, { fanoutEnabled: true }, { targets, deliveries, channels, dispatcher });
     const verifyExpiresAt = at(HOUR);
     await targets.upsert({

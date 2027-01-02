@@ -203,10 +203,11 @@ export class Watch {
     const { sql, network } = app;
     const due = sql`now() - ${app.settings.env.SAVINGS_RETRY_SECONDS} * interval '1 second'`;
     await runner.begins(await network.madeBy(app.runner, final).catch(() => null));
-    // Only one address proves how it was made, and anybody may put it there. The first one only for those who signed for it.
-    const [before] = await sql`SELECT 1 FROM plans WHERE savings IS NULL AND signature IS NOT NULL LIMIT 1`;
+    // Only one address proves how it was made, and anybody may put it there. One from before only for those who signed for it.
+    const before = await sql<Pick<PlanRow, 'savings'>[]>`SELECT DISTINCT savings FROM plans WHERE signature IS NOT NULL`;
+    const isNeeded = new Set([network.savings, ...before.map((plan) => network.of(plan))]);
     for (const [address, place] of network.places)
-      if ((address === network.savings || before !== undefined) && !(await network.isThere(address)))
+      if (isNeeded.has(address) && !(await network.isThere(address)))
         await runner.submit(network.making(place), {
           what: `savings:${address}`,
           still,

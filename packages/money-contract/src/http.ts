@@ -1,5 +1,5 @@
 import { callHttpRecord } from '@intafaced/contracts/procedure-http';
-import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import type { CallerKey } from '@intafaced/contracts/s2s-env';
 import type { ServiceName } from '@intafaced/contracts/service-keys';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { ShortAway } from '@intafaced/contracts/short-away';
@@ -26,7 +26,7 @@ export interface MoneyAddress {
   /** Who asks. That decides whose promises these are. */
   readonly service: keyof typeof ROOM_OF;
   readonly secret: string;
-  readonly s2s?: { readonly signer: ServiceSigner; readonly mode: ServiceAuthMode } | undefined;
+  readonly s2s: CallerKey | undefined;
   readonly timeoutMs?: number;
 }
 /** The service said no by name. */

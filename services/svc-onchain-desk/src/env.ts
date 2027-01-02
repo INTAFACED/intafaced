@@ -1,4 +1,13 @@
-import { baseEnvSchema, edgeEnvSchema, edgeTrustFromEnv, httpEnvSchema, isProductionPosture, loadEnv } from '@intafaced/config';
+import {
+  baseEnvSchema,
+  edgeEnvSchema,
+  edgeTrustFromEnv,
+  httpEnvSchema,
+  isProductionPosture,
+  loadEnv,
+  s2sEnvSchema,
+} from '@intafaced/config';
+import { callerKey } from '@intafaced/contracts/s2s-env';
 import { lowerHex } from '@intafaced/feature-kit';
 import { knownFee } from '@intafaced/onchain-desk-contract/signed';
 import { isAddress } from 'viem';
@@ -14,6 +23,7 @@ const addresses = z.preprocess((v) => (typeof v === 'string' ? v.split(',').map(
 const schema = baseEnvSchema
   .merge(httpEnvSchema)
   .merge(edgeEnvSchema)
+  .merge(s2sEnvSchema)
   .merge(
     z.object({
       SERVICE_NAME: z.string().default('svc-onchain-desk'),
@@ -96,7 +106,7 @@ export function readSettings() {
   return {
     env,
     edge: edgeTrustFromEnv(env),
-    identity: { url, secret },
+    identity: { url, secret, s2s: callerKey(env, 'svc-onchain-desk') },
     orderBookUrl: orderBookUrl(env.ONCHAIN_DESK_ORDER_BOOK_URL),
     oldRepeatOrders: (env.ONCHAIN_DESK_OLD_REPEAT_ORDERS ?? []).map(lowerHex),
     fee: { bps, recipient: paid, label: 'TEST' },

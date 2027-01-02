@@ -23,7 +23,7 @@ on:
         default: ''
       round:
         description: 'For limits: in how many seconds each of the twenty traders goes in, moves the stop, takes an order back and goes out again'
-        default: '45'
+        default: '120'
 
 permissions:
   contents: read

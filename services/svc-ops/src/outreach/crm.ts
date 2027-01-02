@@ -32,7 +32,7 @@ import {
 import { nextReviewAt, OutreachError, outreachConfigSchema, type OutreachConfig } from './config.js';
 import { OutreachPrivacy, privacyReadLock, withPrivacySnapshot, assertSubmissionWritable, assertRequestNotErased } from './privacy.js';
 import type { ArchivePublisher } from './archive-publication.js';
-import { createOutreachNotificationClient, type OutreachNotificationPort } from './notification-client.js';
+import { NOBODY_TO_NOTIFY, type OutreachNotificationPort } from './notification-client.js';
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
@@ -89,7 +89,7 @@ export class OutreachCrm {
     private readonly sql: Sql | null,
     private readonly configuration: unknown,
     private readonly now: () => Date = () => new Date(),
-    notify: OutreachNotificationPort = createOutreachNotificationClient({ s2s: undefined }),
+    notify: OutreachNotificationPort = NOBODY_TO_NOTIFY,
     archivePublisher?: ArchivePublisher,
   ) {
     this.privacy = new OutreachPrivacy(sql, configuration, notify, now, archivePublisher);

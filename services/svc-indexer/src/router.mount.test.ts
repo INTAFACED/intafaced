@@ -175,4 +175,41 @@ describe('svc-indexer mount — serving honesty', () => {
       code: 'SERVICE_UNAVAILABLE',
     });
   });
+
+  // Catches: a wallet's list that stands as complete while the indexer reads the chain again and its newest payments aren't in it (#23360).
+  it('says from when a wallet’s list is missing while it is behind the chain, and stops once it has caught up', async () => {
+    const store = new MemoryProjectionStore(CHAIN_ID);
+    const source = new MemoryChainSource(CHAIN_ID);
+    source.appendEmpty(5);
+    const indexer = new Indexer({ source, store, finalityDepth: 64, batchSize: 3, ingestEnabled: () => true, startHeight: 0 });
+    const caller = createIndexerRouter({
+      store,
+      indexer,
+      chainId: CHAIN_ID,
+      chainSource: 'memory',
+      explorer: { listLimit: { ok: true, limit: 50 } },
+      address: { txs: async () => [], traced: async () => true },
+    }).createCaller(anonymous());
+    const ask = () => caller.explorer.address.txs({ chainId: CHAIN_ID, address: ACCOUNT });
+
+    // with no block read yet, an empty list isn't a wallet where nothing moved (#23351)
+    expect(await ask()).toMatchObject({ rows: [], asOfHeight: null, behindSince: null });
+    expect(await caller.explorer.address.txs({ chainId: CHAIN_ID + 1, address: ACCOUNT })).not.toHaveProperty('behindSince');
+    await indexer.sync();
+    expect(await ask()).toMatchObject({ asOfHeight: 2, behindSince: source.canonical()[2]!.timestamp });
+    await indexer.sync();
+    expect(await ask()).toMatchObject({ asOfHeight: 4 });
+    expect(await ask()).not.toHaveProperty('behindSince');
+
+    // an idle chain stays up to date, however old its last block is
+    vi.setSystemTime(TEST_NOW_MS + 3_600_000);
+    await indexer.sync();
+    expect(await ask()).not.toHaveProperty('behindSince');
+
+    // and one that it can't follow any more isn't
+    source.appendEmpty(5);
+    vi.setSystemTime(TEST_NOW_MS + 3_660_000);
+    await indexer.sync();
+    expect(await ask()).toMatchObject({ asOfHeight: 7, behindSince: source.canonical()[7]!.timestamp });
+  });
 });

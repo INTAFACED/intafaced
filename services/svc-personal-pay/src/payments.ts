@@ -1,6 +1,7 @@
 import { hexOf, Refusal } from '@intafaced/feature-kit';
 import { splitBill, type Bill, type Payment, type Signed, type ToSign } from '@intafaced/personal-pay-contract';
-import { isAddress, zeroAddress, type Address } from 'viem';
+import { isNobodys } from '@intafaced/personal-pay-vault/nobodys';
+import { isAddress, type Address } from 'viem';
 import type { App } from './app.js';
 import { sees } from './app.js';
 import { transact, type Db } from './db.js';
@@ -138,13 +139,13 @@ const seen = (app: App, who: Who, row: PaymentView): Promise<Payment> =>
   });
 export const answer = async (app: App, who: Who, id: string): Promise<Payment> => seen(app, who, await mine(app, who, id));
 
-/** Where money would be lost for good it isn't sent: the coin's own contract, ours that keeps links, and the address of nobody. Capital letters check the rest. */
+/** Where money would be lost for good it isn't sent: the coin's own contract, every one of ours, and the addresses of nobody. Capital letters check the rest. */
 function addressee({ network, settings }: App, typed: string): Payee | null {
   if (!/^0x[0-9a-f]{40}$/i.test(typed)) return null;
   if (settings.PERSONAL_PAY_ADDRESSES !== 'on')
     throw new Refusal('personal_pay.addresses_off', 'Only people can be paid here. Nothing was sent.');
   const wallet = hexOf(typed.toLowerCase());
-  if (!isAddress(typed) || [zeroAddress, network.at.token, network.vault].some((one) => one.toLowerCase() === wallet))
+  if (!isAddress(typed) || isNobodys(wallet, network.at))
     throw new Refusal('personal_pay.address_wrong', 'This isn’t the address of a wallet. Nothing was sent.');
   return { ...NOBODYS, wallet };
 }
@@ -361,6 +362,11 @@ export function stoppable(rows: readonly PaymentRow[]): PaymentRow[] {
 /** Also while we can't see the network: once it is signed we send none of these any more, and the rest follows when we see it again. */
 export const stopWords = (app: App, who: Who, rows: readonly PaymentRow[]): ToSign[] =>
   stoppable(rows).map((p) => ({ id: paymentId(p, who.id), typedData: app.network.stopData(termsOf(p)) }));
+/** Of one payment. Of a repeat it is one time that a freeze kept back, which whoever pays it pays or stops by itself. */
+export const stopWordsOf = async (app: App, who: Who, id: string): Promise<ToSign[]> => {
+  const row = await mine(app, who, id);
+  return stopWords(app, who, row.from_user === who.id && (row.repeat_id === null || row.held_at !== null) ? [row] : []);
+};
 /** From the moment this is stored we send none of it. The token then makes sure that nobody else can either, and only the network says when. */
 export async function takeStops(tx: Db, rows: readonly PaymentRow[], good: ReadonlyMap<string, string>): Promise<void> {
   for (const { id } of rows)

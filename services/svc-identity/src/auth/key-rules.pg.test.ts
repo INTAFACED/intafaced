@@ -4,12 +4,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
+import { MemoryEventBus } from '@intafaced/events';
 import { partial } from '@intafaced/service-kit/testing';
 import { createTestDatabase } from '../fixture-truncate.testkit.js';
 import { listApiKeyCalls, recordApiKeyCall } from './api-key-calls.js';
 import { installApiKeyRequestSignExchange, requestSignAls, issueSigningSecret, sealSigningSecret } from './api-key-request-sign.js';
+import { RankService } from '../rank/rank-service.js';
 import { createLimitRequest, parseRatePolicy, reviewLimitRequest } from './api-rate-limits.js';
-import type { AuthService } from './auth-service.js';
+import { AuthService } from './auth-service.js';
 import { createDeveloperKey, parseApiKeyCapByTier, type DeveloperKeysDeps } from './developer-keys.js';
 import { hashToken } from './passwords.js';
 import { revokeAllApiKeys } from './revoke-all-api-keys.js';
@@ -99,6 +101,37 @@ it('a key for a sub-account needs an own sub-account and a published number of k
   await expect(make(mine, null)).rejects.toMatchObject({ code: 'identity.portfolio_key_cap_unset' });
   await expect(make(await account(other), 1)).rejects.toMatchObject({ code: 'identity.key_account_denied' });
   await expect(make(mine, 1)).rejects.toThrow('every check passed');
+});
+
+// Catches: a key that goes on trading after its last day, after it was switched off, or after the sub-account it belongs to was closed.
+it('a key opens the account only until its last day, while it is on and while its sub-account is open', async () => {
+  const bus = new MemoryEventBus('svc-identity');
+  const auth = new AuthService(db.sql, bus, new RankService(db.sql, bus), {
+    secret: 'a-key-rules-test-secret-that-is-long-enough',
+    issuer: 'intafaced',
+    audience: 'intafaced.api',
+    accessTtlSeconds: 900,
+    refreshTtlSeconds: 2_592_000,
+  });
+  const owner = await person();
+  const part = randomUUID();
+  await db.sql`INSERT INTO sub_accounts (id, parent_user_id, label) VALUES (${part}, ${owner}, 'Part')`;
+  const secret = `test-key-${randomUUID()}`;
+  const id = await keyOf(owner);
+  await db.sql`UPDATE api_keys SET key_hash = ${hashToken(secret)}, account_id = ${part}, expires_at = now() + interval '1 hour' WHERE id = ${id}`;
+  const opens = () => auth.exchangeApiKey(secret);
+  await expect(opens()).resolves.toMatchObject({ userId: owner, keyId: id });
+
+  await db.sql`UPDATE api_keys SET expires_at = now() - interval '1 second' WHERE id = ${id}`;
+  await expect(opens()).rejects.toMatchObject({ code: 'auth.api_key_expired' });
+  await db.sql`UPDATE api_keys SET expires_at = NULL WHERE id = ${id}`;
+  await expect(opens()).resolves.toMatchObject({ keyId: id });
+
+  await db.sql`UPDATE sub_accounts SET revoked = true WHERE id = ${part}`;
+  await expect(opens()).rejects.toMatchObject({ code: 'auth.api_key_revoked' });
+  await db.sql`UPDATE sub_accounts SET revoked = false WHERE id = ${part}`;
+  await db.sql`UPDATE api_keys SET revoked = true WHERE id = ${id}`;
+  await expect(opens()).rejects.toMatchObject({ code: 'auth.api_key_revoked' });
 });
 
 // Catches: one person switching off all the keys of another.

@@ -26,7 +26,7 @@ afterAll(() => {
   server.close();
   server.closeAllConnections();
 });
-const reader = (timeoutMs = 20_000) => freezeReader({ url, service: 'svc-personal-pay', secret: SECRET, timeoutMs });
+const reader = (timeoutMs = 20_000) => freezeReader({ s2s: undefined, url, service: 'svc-personal-pay', secret: SECRET, timeoutMs });
 
 it('says what svc-identity says about this person, and signs as the service that asks', async () => {
   answer({ userId: me, frozen: true, since: '2026-12-31T00:00:00.000Z' });

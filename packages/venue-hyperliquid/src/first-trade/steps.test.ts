@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseAmount as a } from '@intafaced/ledger-client/money';
-import type { UserVenueCircleRoute } from '@intafaced/venue-contracts';
+import { venueClientOrderId, type UserVenueCircleRoute } from '@intafaced/venue-contracts';
 import { seedTestVenue, startTestVenueServer } from '@intafaced/venue-sim';
 import type { Chain, OwnerWallet } from './wallet.js';
 import { firstTrade, type FirstTradePlan } from './steps.js';
@@ -40,6 +40,7 @@ const run = async (
     readonly wait?: (ms: number) => Promise<void>;
     readonly chain?: Chain;
     readonly owner?: OwnerWallet;
+    readonly tradingKey?: `0x${string}`;
   } = {},
 ) => {
   const lines: string[] = [];
@@ -76,16 +77,19 @@ describe('the first trade', () => {
     expect((await sim.positions(account)).value).toEqual([]);
 
     // The same name never trades twice, whatever became of the first run.
-    expect((await run(venue)).ended).toMatch(/already placed its order/);
+    const again = await run(venue);
+    expect(again.ended).toMatch(/went out before, and there is no second one\. Look at Positions/);
+    expect(again.lines.join('\n')).not.toContain('nothing was bought');
     expect((await sim.fills(account, new Date(0))).value).toHaveLength(3);
   });
 
   it('looks again when a look gets no answer, and closes what it opened when a figure is another one', async () => {
     const { sim, venue } = await exchange();
+    // The first look is at the clock and the second asks whether something is open already: the third is after the order.
     let answers = 0;
     const once = (bad: RunningVenue['positions']): RunningVenue => {
       answers = 0;
-      return { ...venue, positions: async (...asked) => await ((answers += 1) === 2 ? bad : venue.positions)(...asked) };
+      return { ...venue, positions: async (...asked) => await ((answers += 1) === 3 ? bad : venue.positions)(...asked) };
     };
     const broken = once(async () => {
       throw new Error('the line broke');
@@ -160,7 +164,7 @@ describe('the first trade', () => {
       let passed = 0;
       let late: (() => Promise<unknown>) | null = null;
       let lasts = 0;
-      // Our clock runs 50 seconds ahead of the exchange's, so ours alone would say too early that it is over.
+      // Once the order is on its way the exchange answers 50 seconds late, so our clock alone would say too early that it is over.
       const time = {
         clock: () => new Date(Date.now() + passed),
         wait: async (ms: number) => {
@@ -170,7 +174,10 @@ describe('the first trade', () => {
       };
       const held: RunningVenue = {
         ...venue,
-        positions: async (...asked) => ({ ...(await venue.positions(...asked)), asOf: new Date(Date.now() + passed - 50_000) }),
+        positions: async (...asked) => ({
+          ...(await venue.positions(...asked)),
+          asOf: new Date(Date.now() + passed - (late === null && lasts === 0 ? 0 : 50_000)),
+        }),
         submit: async (prepared, signature) => {
           if (prepared.intent.kind !== 'place_orders') return await venue.submit(prepared, signature);
           lasts = (prepared.signedExpiryMs ?? Infinity) - Date.now() - passed;
@@ -184,6 +191,7 @@ describe('the first trade', () => {
       expect(lasts).toBeLessThanOrEqual(30_000);
       expect(said.includes('stopped with 0.001 open: closing it')).toBe(lands);
       expect(said).toContain('nothing is open any more');
+      expect(said).not.toMatch(/^bought|nothing was bought/m);
       if (!lands) expect(passed).toBeGreaterThan(82_000);
       expect((await sim.positions(account)).value).toEqual([]);
       expect((await sim.openOrders(account)).value).toEqual([]);
@@ -244,11 +252,93 @@ describe('the first trade', () => {
     }
   });
 
+  // Catches: a second trade under one release, by another name or at another price, and "nothing was bought" about an order that may be on its way.
+  it('one release lets one trade through, also when nobody knows what became of its order', async () => {
+    const { sim, venue } = await exchange();
+    const account = { venueId: sim.venue.id, owner, subAccount: null };
+    const signed = {
+      real: true,
+      refused: null,
+      commit: 'a'.repeat(40),
+      allows: ['trade'],
+      accounts: [owner],
+      largest: '100',
+      largestPerDay: '1000',
+      endsAt: '2027-01-11T12:00:00.000Z',
+    } as const;
+    const counted = new Set<string>();
+    const ordersOf = (release: Omit<typeof signed, 'endsAt'> & { endsAt: string }, dies = false): RunningVenue => ({
+      ...venue,
+      realMoney: async (order) => ({ ...release, counted: order !== undefined && counted.has(order) }),
+      submit: async (prepared, signature) => {
+        if (prepared.intent.kind !== 'place_orders') return await venue.submit(prepared, signature);
+        const key = prepared.intent.orders[0]?.clientOrderKey ?? '';
+        counted.add(venueClientOrderId(sim.venue.id, key).toLowerCase());
+        if (dies) throw new Error('TEST the computer went off');
+        return await venue.submit(prepared, signature);
+      },
+    });
+    const real = { ...PLAN, run: null };
+    expect((await run(ordersOf(signed), { ...PLAN, run: 'second' })).ended).toMatch(/--name is not taken here/);
+    expect((await run(ordersOf(signed), real)).ended).toBeNull();
+    for (const plan of [real, { ...real, usd: a('40') }])
+      expect((await run(ordersOf(signed), plan)).ended).toMatch(/the order of this lock went out before.*Look at Positions.*close there/);
+    expect((await sim.fills(account, new Date(0))).value).toHaveLength(3);
+
+    // Another window's order goes out while this one is still at its money: this one asks again before it takes a key.
+    const late = { ...signed, endsAt: '2027-01-13T12:00:00.000Z' };
+    let asks = 0;
+    const window = ordersOf(late);
+    const beside: RunningVenue = {
+      ...window,
+      realMoney: async (order) => ({ ...(await window.realMoney(order)), counted: order !== undefined && (asks += 1) > 1 }) as never,
+    };
+    const second = await run(beside, real, { tradingKey: made('trader beside') });
+    expect(second.ended).toMatch(/went out before/);
+    expect(second.lines.join('\n')).not.toMatch(/trading key|nothing was bought/);
+
+    // Two new signatures are another trade. This time the program is gone with its order on the way, and the exchange knows of none.
+    const next = { ...signed, endsAt: '2027-01-12T12:00:00.000Z' };
+    const gone = await run(ordersOf(next, true), real, { tradingKey: made('trader next') });
+    expect(gone.lines.join('\n')).toContain('the order goes out now');
+    expect(gone.lines.join('\n')).not.toMatch(/^bought|nothing was bought/m);
+    expect(gone.lines.at(-1)).toMatch(/the order went out.*Look at Positions.*Then shut the lock: a new try is another day/);
+    const after = await run(ordersOf(next), real);
+    expect(after.ended).toMatch(/went out before.*Look at Positions/);
+    expect(after.lines.join('\n')).not.toMatch(/nothing was bought|another name/);
+    expect((await sim.fills(account, new Date(0))).value).toHaveLength(3);
+  });
+
+  // Catches: a deposit paid and then never seen because the clock runs ahead, or an order refused as too late because it runs behind.
+  it('says that the clock is off before anything is paid or signed', async () => {
+    const { sim, venue } = await exchange();
+    const account = { venueId: sim.venue.id, owner, subAccount: null };
+    const asked: string[] = [];
+    const watched: OwnerWallet = { ...wallet, signPermission: async (_, words) => (asked.push(words), '0x') };
+    for (const [off, says] of [
+      [60_000, /clock is 60 seconds ahead of the exchange's/],
+      [-60_000, /clock is 60 seconds behind the exchange's/],
+    ] as const) {
+      let passed = off;
+      const time = { clock: () => new Date(Date.now() + passed), wait: async (ms: number) => void (passed += ms) };
+      const there: RunningVenue = {
+        ...venue,
+        positions: async (...q) => ({ ...(await venue.positions(...q)), asOf: new Date(Date.now() + passed - off) }),
+      };
+      const { lines, ended } = await run(there, { ...PLAN, run: `clock${off}`, deposit: a('50') }, { ...time, owner: watched });
+      expect(ended).toMatch(says);
+      expect(lines.at(-1)).toContain('nothing was bought');
+    }
+    expect(asked).toEqual([]);
+    expect((await sim.agents(account)).value).toEqual([]);
+  });
+
   it('does nothing behind a shut lock, for an account the release does not name, or beside a trade that is already there', async () => {
     const { sim, venue } = await exchange();
     const release = {
       real: true,
       refused: null,
+      counted: false,
       commit: 'a'.repeat(40),
       allows: ['trade'],
       accounts: [`0x${'1'.repeat(40)}`],
@@ -256,14 +346,17 @@ describe('the first trade', () => {
       largestPerDay: '150',
       endsAt: '2027-01-11T12:00:00.000Z',
     } as const;
-    const shut = await run({ ...venue, realMoney: async () => ({ real: true, refused: 'refused: there is no release' }) });
+    const shut = await run({ ...venue, realMoney: async () => ({ real: true, refused: 'refused: there is no release', counted: false }) });
     expect(shut.ended).toBe('the lock is shut: refused: there is no release');
     expect((await run({ ...venue, realMoney: async () => release })).ended).toMatch(/does not name/);
     const account = { venueId: sim.venue.id, owner, subAccount: null };
     expect((await sim.agents(account)).value).toEqual([]);
 
     await run(venue, { ...PLAN, run: 'first' });
-    const wrong = await run({ ...venue, realMoney: async () => ({ ...release, accounts: [owner] }) }, { ...PLAN, usd: a('5000') });
+    const wrong = await run(
+      { ...venue, realMoney: async () => ({ ...release, accounts: [owner] }) },
+      { ...PLAN, run: null, usd: a('5000') },
+    );
     expect(wrong.ended).toMatch(/only \S+ is free/);
   });
 });

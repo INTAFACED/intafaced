@@ -141,6 +141,13 @@ it('says that a part is missing while the wallet isn’t read', () => {
     last = as<Account>({ is: 'old', value: { ...account, everything: '9998.92' }, at }),
     silent = { ...plug, account: live(account), seen: { account: last, holdings: plug.holdings } };
   expect(ask(silent, 'how much do I have')).toBe(`What you had at 14:30: ${home(silent)}. Your wallet on Arbitrum couldn’t be read.`);
+  // A place was missing in that one too.
+  const some = {
+    ...silent,
+    seen: { ...silent.seen, account: as<Account>({ is: 'old', value: { ...account, everything: '6996.92', part: true }, at }) },
+  };
+  expect(ask(some, 'how much do I have')).toBe(`What could be read at 14:30: ${home(some)}. Your wallet on Arbitrum couldn’t be read.`);
+  expect(ask(some, 'wie viel habe ich')).toMatch(/^Was um 14:30 gelesen werden konnte: /);
   now.mockRestore();
   // Nobody ever had a total: trading alone never stands as one, and while the rest is on its way there is no answer yet.
   expect(ask({ ...plug, account: live(account) }, 'how much do I have')).toBe('You have $6,996.92 in trading. The rest isn’t known now.');

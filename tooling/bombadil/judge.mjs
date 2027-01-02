@@ -17,8 +17,8 @@ const SETTLES = 10_000;
 /** How many orders one yes sends, into a trade and out of one. */
 function allows({ words, label }) {
   const about = `${words} ${label ?? ''}`;
-  // Dollars that go somewhere are no order (moved.mjs).
-  if (/cancel/i.test(words) || wayOfYes({ words })) return { in: 0, out: 0 };
+  // Dollars that go somewhere are no order (moved.mjs). "Confirm close and cancel all" closes too.
+  if ((/cancel/i.test(words) && !/close/i.test(words)) || wayOfYes({ words })) return { in: 0, out: 0 };
   // One-click trading: one press is one order, and the way it goes stands in it.
   if (/^One (press|row): /.test(words)) return /: Close/.test(words) ? { in: 0, out: 1 } : { in: 1, out: 0 };
   if (/reverse/i.test(about)) return { in: 1, out: 1 };
@@ -82,6 +82,14 @@ export function judge({ at, positions, orders, yes, sent, elsewhere = 0, marks =
         : /\b(sell|short|reverse|add)\b/i;
     if (!words.includes(coin) || !side.test(words) || !amounts.includes(units(o.amount)))
       say('reviewedIsSent', `the review said "${words.slice(0, 120)}", sent was ${o.side} ${o.amount} ${o.symbol}`);
+    // So are the price of a limit order and the price its stop goes off at. ears.js cuts a long review off, and then what is missing proves nothing.
+    const stop = ordersOf(one.intent).find((x) => x.trigger?.role === 'stop_loss');
+    for (const [what, price] of [
+      ['limit', o.type === 'limit' && !o.trigger ? o.price : null],
+      ['stop loss', stop?.trigger.price],
+    ])
+      if (price && words.length < 890 && !amounts.includes(units(price)))
+        say('reviewedIsSent', `the review said "${words.slice(0, 200)}", and the ${what} price sent was ${price}`);
   }
 
   // A trade that is gone leaves no exit behind that could open the other way, and no exit is larger than its trade.
@@ -111,12 +119,25 @@ export function judge({ at, positions, orders, yes, sent, elsewhere = 0, marks =
     const went = marks.some(
       (m) => stop && m.at > last.at && m.market === trade.market && (long ? m.price <= stop.trigger.price : m.price >= stop.trigger.price),
     );
-    const has = orders.some((o) => o.market === trade.market && o.role === 'stop_loss' && o.reduceOnly);
+    // A stop that still waits for its entry counts only while that one is filling. Together they cover what was sent with one, as far as it is still open.
+    const covers = orders
+      .filter((o) => o.market === trade.market && o.role === 'stop_loss' && o.reduceOnly)
+      .filter((o) => !o.waits || (o.parent && orders.some((p) => p.id === o.parent)))
+      .reduce((sum, o) => sum + (units(o.left) ?? 0n), 0n);
+    // Of an order that is still filling only what filled: the rest lies in the book.
+    const rests = orders.find(
+      (o) => last && o.market === trade.market && !o.reduceOnly && !o.role && units(o.price) === units(main(last).price),
+    );
+    const [open, sentWith] = [units(trade.size) ?? 0n, (units(stop?.amount) ?? 0n) - (units(rests?.left) ?? 0n)];
+    const has = covers > 0n && covers >= (open < sentWith ? open : sentWith);
     // What they did in this market afterwards may have taken the stop away. In another market it can't.
     const here = (intent) => !/"symbol"/.test(JSON.stringify(intent ?? '')) || JSON.stringify(intent).includes(`"${trade.market}"`);
-    const since = sent.some(
-      (one) => one.at > last?.at && /cancel|order|exit|protect|change/i.test(one.intent?.kind ?? one.name) && here(one.intent),
-    );
+    // Nor can one that never went, or another order the same way: that one only adds.
+    const takes = ({ intent, name }) =>
+      intent?.kind?.startsWith('place_order')
+        ? ordersOf(intent).some((o) => o.reduceOnly || (o.side === 'buy') !== long)
+        : /cancel|order|exit|protect|change/i.test(intent?.kind ?? name);
+    const since = sent.some((one) => one.at > last?.at && !/^(refused|never arrived)/.test(one.went) && takes(one) && here(one.intent));
     if (withStop && !has && !since && !went && elsewhere < last.at && at - last.at > SETTLES)
       say('sentWithStopHasStop', `${trade.side} ${trade.size} ${trade.market} was sent with a stop, and none stands`);
   }

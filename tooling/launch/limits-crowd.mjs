@@ -181,10 +181,17 @@ class Somebody extends Person {
     for (const [what, intent, of] of steps) {
       const from = Date.now();
       const ok = await this.press(what, intent, of);
+      if (ok && what === 'close') await this.sweeps(of);
       await pause(Math.max(500, ROUND_MS / steps.length - (Date.now() - from)));
       // Who isn't in has nothing to move or to close.
       if (!ok && intent.kind === 'place_orders') return;
+      if (intent.kind === 'place_orders') this.stands = orderName(steps[1][1].moves);
+      if (what === 'stop' && this.stopNow) this.stands = this.stopNow;
     }
+  }
+  /** What a close leaves behind goes with it, as in the app: at this exchange a stop outlives its trade. */
+  async sweeps(key) {
+    await this.press('cancel', { kind: 'cancel_orders', orders: [{ symbol: MARKET, venueClientOrderId: this.stands }] }, `${key}:left`);
   }
   /** In with a stop, and from then on they only look: what they have moves with every price. */
   async holds() {
