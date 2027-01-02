@@ -1,8 +1,10 @@
 const p = mm.t.page;
-await t.page.getByRole('button', { name: /Others can find me/ }).click().catch((e) => print(kit.why(e)));
-const all = await p.getByRole('textbox').all();
-await p.getByPlaceholder('0', { exact: true }).first().fill('300').catch((e) => print(kit.why(e)));
-await p.getByLabel('Their @handle').or(p.getByPlaceholder('Their @handle')).first().fill('0xb015ec6600c27b41c1f26bdd9970a3c3a2c54311').catch((e) => print(kit.why(e)));
-await kit.wait(2000);
-await mm.t.snap('fund');
-print((await p.getByRole('button').allInnerTexts()).slice(-25));
+globalThis.hold = async (pg, name) => { const b = pg.getByRole('button', { name }).last(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await pg.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await pg.mouse.down(); await kit.wait(2500); await pg.mouse.up(); };
+const amount = p.getByPlaceholder('0', { exact: true }).last();
+print(await p.getByRole('textbox').evaluateAll((x) => x.map((y) => [y.getAttribute('aria-label'), y.placeholder, y.value, y.labels?.[0]?.innerText])));
+await amount.fill('300');
+await kit.wait(1500);
+print((await p.getByRole('button').allInnerTexts()).slice(-10));
+await p.getByRole('button', { name: /^(Review|Send)/ }).last().click(); await kit.wait(2000);
+await mm.t.snap('fund-review');
+print((await kit.squash(p.locator('body'))).slice(-1500));
