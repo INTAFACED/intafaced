@@ -164,7 +164,9 @@ import {
   shutNow,
   sign,
   startWallet,
+  isMaking,
   suggested,
+  whileMaking,
 } from './wallet';
 import { walletFirst } from './wallet-first';
 import { keepWayOut } from './way-out';
@@ -440,7 +442,11 @@ const who: Live<Who> = derive((get): Known<Who> => {
         },
       };
     }
-    if (one === 'unread') return { ...now, value: { ...now.value, blocked: 'Still looking for your wallet.', noWalletYet: true } };
+    if (one === 'unread')
+      return {
+        ...now,
+        value: { ...now.value, blocked: isMaking(get) ? 'Opening your account…' : 'Still looking for your wallet.', noWalletYet: true },
+      };
     return {
       ...now,
       value: {
@@ -1755,7 +1761,7 @@ const door = createDoor({
   endedByFreeze: () => toldAtTheDoor() || endedByFreeze.read(),
   arrive: pageSession.commit,
   look: () => pageSession.retryRestore(),
-  wallet: () => ownWallet(api.read(), madeOne, () => pick(true)),
+  wallet: () => whileMaking(() => ownWallet(api.read(), madeOne, () => pick(true))),
   fromMail: () => takeFromMail(location, (to) => history.replaceState(history.state, '', to)),
   leads: (code) => import('./rooms/group/door').then((m) => m.leads(api.read(), code)).catch(() => null),
 });

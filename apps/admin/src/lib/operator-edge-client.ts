@@ -1,5 +1,4 @@
 import 'server-only';
-import { describeUnconfigured, readConsoleStatus, type Authority } from '@/lib/console-status';
 import { toolById, type OperatorTool, type ToolAuthority } from '@/lib/operator-tools-catalog';
 
 const TIMEOUT_MS = 15_000;
@@ -27,31 +26,15 @@ export interface InvokeResult {
   readonly edgePath: string | null;
 }
 
-function authorityOf(tool: OperatorTool): Authority {
-  return tool.authority === 'treasury' ? 'treasury' : 'module';
+function configFor(interactiveToken: string): { edgeUrl: string; token: string } | { reason: string; missing: readonly string[] } {
+  const edgeUrl = process.env.EDGE_URL?.trim().replace(/\/$/, '');
+  return edgeUrl && interactiveToken
+    ? { edgeUrl, token: interactiveToken }
+    : { reason: 'EDGE_URL or individual session is unavailable', missing: ['EDGE_URL'] };
 }
 
-function configFor(
-  tool: OperatorTool,
-  interactiveToken?: string,
-): { edgeUrl: string; token: string } | { reason: string; missing: readonly string[] } {
-  if (interactiveToken !== undefined) {
-    const edgeUrl = process.env.EDGE_URL?.trim().replace(/\/$/, '');
-    return edgeUrl && interactiveToken
-      ? { edgeUrl, token: interactiveToken }
-      : { reason: 'EDGE_URL or individual session is unavailable', missing: ['EDGE_URL'] };
-  }
-  const status = readConsoleStatus();
-  const auth = authorityOf(tool);
-  const state = status[auth];
-  if (!state.configured || !status.edgeUrl) {
-    return { reason: describeUnconfigured(state), missing: state.missing };
-  }
-  return { edgeUrl: status.edgeUrl, token: (process.env[state.tokenVar] ?? '').trim() };
-}
-
-function wireStateFor(tool: OperatorTool, interactiveToken?: string): ToolWireState {
-  const cfg = configFor(tool, interactiveToken);
+function wireStateFor(tool: OperatorTool, interactiveToken: string): ToolWireState {
+  const cfg = configFor(interactiveToken);
   if ('reason' in cfg) {
     return {
       toolId: tool.id,
@@ -74,7 +57,7 @@ function wireStateFor(tool: OperatorTool, interactiveToken?: string): ToolWireSt
   };
 }
 
-export function listToolWireStates(tools: readonly OperatorTool[], interactiveToken?: string): readonly ToolWireState[] {
+export function listToolWireStates(tools: readonly OperatorTool[], interactiveToken: string): readonly ToolWireState[] {
   return tools.map((tool) => wireStateFor(tool, interactiveToken));
 }
 
@@ -168,7 +151,7 @@ function unwrapTrpc(body: unknown): { data: unknown; error: string | null } {
 export async function invokeOperatorTool(
   toolId: string,
   rawInput: Record<string, unknown>,
-  interactiveToken?: string,
+  interactiveToken: string,
 ): Promise<InvokeResult> {
   const tool = toolById(toolId);
   if (!tool) {
@@ -184,7 +167,7 @@ export async function invokeOperatorTool(
     };
   }
 
-  const cfg = configFor(tool, interactiveToken);
+  const cfg = configFor(interactiveToken);
   if ('reason' in cfg) {
     return {
       ok: false,
