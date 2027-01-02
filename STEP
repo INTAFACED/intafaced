@@ -1,9 +1,7 @@
-await dp.close();
-const out=[];
-for (const [n,u] of [['desks','https://desks.local-test.invalid'],['payouts','https://payouts.local-test.invalid'],['record','https://record.local-test.invalid']]) {
-  await page.goto(u); await page.waitForTimeout(8000); await t.snap('side-'+n);
-  await ph.page.goto(u); await ph.page.waitForTimeout(8000); await ph.snap('side-'+n);
-  const bare = await page.evaluate(()=>[...document.querySelectorAll('button,[role=tab]')].filter(b=>b.offsetParent).map(b=>{const s=getComputedStyle(b); return [b.textContent.trim().slice(0,24), s.backgroundColor, s.borderTopWidth+' '+s.borderTopColor]}).slice(0,14));
-  out.push([n,bare]);
-}
-return out;
+globalThis.m2 = await kit.metamask();
+const pg = m2.t.page;
+await pg.setViewportSize({ width: 390, height: 844 });
+await m2.t.go('/home').catch(()=>{}); await pg.waitForTimeout(6000);
+await pg.reload(); await pg.waitForTimeout(8000);
+await m2.t.snap('mm2-01-home');
+return { url: pg.url(), press: (await kit.pressable(pg)).slice(0,900), asks: String(await m2.asks().catch(e=>'')).slice(0,100) };
