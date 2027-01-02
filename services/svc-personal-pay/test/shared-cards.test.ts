@@ -149,7 +149,15 @@ const paid = (one: Offer) => until('it to be paid', () => shop.seen({ id: one.id
 async function pay(who: Human, id: string, amount: string, second = true): Promise<Offer> {
   const one = offer(who, id, amount);
   await shop.offer(one);
-  await w.ok(who, SPEND_SIGN, await press(who, one, undefined, second ? who : undefined));
+  const pressed = await press(who, one, undefined, second ? who : undefined);
+  // Right after a new block Anvil can still answer for it with the state of the one before. Then the service says "not seen yet", and the same press goes again.
+  await until('the card to be seen', () => w.ask(who, SPEND_SIGN, pressed), {
+    good: ({ status, json }) => {
+      if (status !== 200 && !JSON.stringify(json).includes('"personal_pay.network_unseen"'))
+        throw new Error(`it answered ${status}: ${JSON.stringify(json)}`);
+      return status === 200;
+    },
+  });
   await paid(one);
   return one;
 }
@@ -483,6 +491,36 @@ it('after five small payments, or fifty dollars, the holder confirms once more, 
   expect(await sends('0.01')).toBe('409 personal_pay.card_confirm');
   expect(await sends('0.01', rob)).toBe('paid');
   expect(await w.balance(flo)).toBe(usd(900 - 56) - 10_000n);
+});
+
+// Catches: "This card is over" for a card that the network doesn't show yet.
+it('a card that no block shows yet isn’t called over, and the same press pays once it is there', async () => {
+  const [ivy, max] = [await w.person('ivy', { dollars: 100 }), await w.person('max')];
+  const body = await shared(ivy, max, '40');
+  const id = walletCardId(ivy.wallet.address, body.slot);
+  await w.chain.automine(false);
+  const one = offer(max, id, '5');
+  let pressed;
+  try {
+    await w.ok(ivy, HELD_CARD_SHARE, { body });
+    await shop.offer(one);
+    pressed = await press(max, one);
+    expect(await w.no(max, SPEND_SIGN, pressed)).toBe('503 personal_pay.network_unseen');
+  } finally {
+    await w.chain.automine(true);
+  }
+  await w.chain.mine(1);
+  await ready(ivy, id);
+  await until('the same press to go', () => w.ask(max, SPEND_SIGN, pressed), { good: ({ status }) => status === 200 });
+  await paid(one);
+  expect(await w.balance(ivy)).toBe(usd(95));
+  // One that its owner ended is over, and that stays the answer.
+  const late = offer(max, id, '5');
+  await shop.offer(late);
+  const again = await press(max, late);
+  await w.ok(ivy, HELD_CARD_END, { at: { id }, body: {} });
+  expect(await w.no(max, SPEND_SIGN, again)).toBe('409 personal_pay.card_over');
+  expect(await w.balance(ivy)).toBe(usd(95));
 });
 
 // Catches: the shop's signed refund, handed to the contract by a stranger, that makes the owner's dollars the holder's.
