@@ -25,7 +25,7 @@ import { useMeant } from '../../columns/meant.ts';
 import { useLink } from '../Link';
 import { useDraftEpoch } from '../drafts';
 import { Exposure } from './Exposure';
-import { AtLevels, Profile } from './Levels';
+import { AtLevels } from './Levels';
 import { useGuest } from './TakeOver';
 import { closeWords } from '../close-words';
 import { DepthCost } from './DepthCost';
@@ -77,6 +77,11 @@ import { extra } from '../../columns/later.tsx';
 import { ManualMark } from '../../../base/manual-mark.tsx';
 export { Field };
 /** The week of a market, drawn from hours that are still on their way themselves. */
+/** Without a position and without an order there is no line to draw, and nobody waits for it. */
+const Profile = extra<{ m: Market; t: Plan }>(
+  () => import('./PriceCurve').then((it) => it.Profile),
+  ({ t }) => !!(t.pos || t.draft),
+);
 const LastWeek = extra<{ m: Market }>(() => import('./Snapshot').then((it) => it.LastWeek));
 const Snapshot = extra<{ m: Market }>(() => import('./Snapshot').then((it) => it.Snapshot));
 /** The exchange fires a stop or a target of a perpetual by its mark price, not by the last trade. */

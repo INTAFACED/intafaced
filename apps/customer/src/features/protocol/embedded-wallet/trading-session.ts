@@ -155,6 +155,12 @@ export function dropKey(userId: string, store: Storage | null = storage()): void
   keepForNextVisit(userId, null);
 }
 
+/** Forgets this key, and no other that was made meanwhile. */
+export function letGo(userId: string, key: HeldKey, store: Storage | null = storage()): void {
+  signerAccounts.delete(key.privateKey);
+  if (readHeldKey(userId, store)?.privateKey === key.privateKey) dropKey(userId, store);
+}
+
 export function keyFor(current: TradingSessionView | null, held: HeldKey | null): 'use' | 'pending' | 'drop' | 'none' {
   if (!held) return 'none';
   if (!current || current.agentAddress.toLowerCase() !== held.address) return 'drop';

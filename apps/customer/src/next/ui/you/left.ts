@@ -15,7 +15,7 @@ import type { PaydayEdit, PaydayPlan } from '../../plug/payday.ts';
 import type { BankHome } from '../../plug/rooms/bank.ts';
 import type { UnderWay } from '../../plug/rooms/pay.ts';
 import type { SavingsNow } from '../../plug/rooms/savings.ts';
-import type { LeftStanding, Wallets } from '../../plug/person.ts';
+import type { LeftStanding, Trader, Wallets } from '../../plug/person.ts';
 import type { Account } from '../../plug/protected.ts';
 import type { Room } from '../../base/house.ts';
 import type { Page } from '../columns/trail.ts';
@@ -73,6 +73,8 @@ export interface LeftFrom {
   /** Of the wallet that is open. */ readonly orders?: Known<readonly WalletOrder[]> | undefined;
   readonly kept?: Known<readonly Account[]> | undefined;
   /** The one we made with them is in it. */ readonly wallets?: Known<Pick<Wallets, 'made'>> | undefined;
+  /** What their wallet allowed at the exchange to trade without asking them each time. */
+  readonly traders?: Known<readonly Pick<Trader, 'id' | 'ends'>[]> | undefined;
   readonly savings?: Known<Pick<SavingsNow, 'state' | 'savings'>> | undefined;
   /** What they borrowed on their coins, where they did. */
   readonly loan?: Known<Dec> | undefined;
@@ -90,11 +92,12 @@ const NAMES: Readonly<Record<keyof LeftFrom, string>> = {
   orders: 'the orders from your wallet',
   kept: 'your protected money',
   wallets: 'your wallet',
+  traders: 'your trading permissions',
   savings: 'your savings',
   loan: 'your borrowed amount',
 };
 const LEAVES = ['withdraw', 'move', 'send'];
-const [CARD, SAVINGS, BORROW, PAY, MONEY, HOME, LAB, ACTIVITY] = [
+const [CARD, SAVINGS, BORROW, PAY, MONEY, HOME, LAB, ACTIVITY, KEYS] = [
   { room: 'more', part: 'card' },
   { room: 'more', part: 'savings' },
   { room: 'more', part: 'borrow' },
@@ -103,6 +106,7 @@ const [CARD, SAVINGS, BORROW, PAY, MONEY, HOME, LAB, ACTIVITY] = [
   { room: 'home' },
   { room: 'lab' },
   { room: 'activity' },
+  { room: 'account', part: 'keys' },
 ] as const satisfies readonly LeftLine['at'][];
 /** A price or a size as the exchange has it, thousands apart and not rounded: "49,883", "0.01172". */
 const exactly = (a: Dec): string => price(plain(a), plain(a));
@@ -461,6 +465,22 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
       more: `It lies at the exchange. ${o.stopCannotFollow ? `What it opens would have no ${stopNoun(o.side === 'buy' ? 'long' : 'short')}. ` : ''}You can take it back.`,
       at: HOME,
     });
+  // Our service refuses their orders. The exchange doesn't know of a freeze, and only the wallet can tell it. Ours for the stops lies with us.
+  const keys = (of(from.traders) ?? []).filter((t) => t.id !== 'stops' && (t.ends === null || t.ends > today));
+  if (keys.length) {
+    const ends = keys.map((t) => t.ends),
+      last = ends.includes(null) ? null : Math.max(...(ends as number[])),
+      day = last === null ? '' : `${fullDay(last)}, ${clockTime(last)}`;
+    (frozen ? decide : runs).push({
+      id: 'traders',
+      face: 'alarm',
+      name: keys.length > 1 ? `${keys.length} trading permissions at the exchange` : 'A trading permission at the exchange',
+      more: day
+        ? `A freeze doesn’t end it there. Whoever holds the key can trade until ${day}, but not withdraw. Only your wallet can end it.`
+        : 'A freeze doesn’t end it there. Whoever holds the key can trade until you end it, but not withdraw. Only your wallet can end it.',
+      at: KEYS,
+    });
+  }
   const listedHere = new Set<string>();
   for (const o of frozen ? (of(from.orders) ?? []) : []) {
     const back = o.may.includes('rule out');

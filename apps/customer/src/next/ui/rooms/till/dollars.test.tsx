@@ -9,7 +9,8 @@ import { SPANISH } from '../../../speech/spanish.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { GlassPay } from '../../pay/glass.tsx';
-import { limitWords, paidFor } from '../../pay/form.ts';
+import { paidFor } from '../../pay/form.ts';
+import { limitWords } from '../../pay/limit-words.ts';
 import { Dollars } from './dollars.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

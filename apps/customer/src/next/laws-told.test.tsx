@@ -4,11 +4,14 @@
  * Four persons are given as our services answer for them: one who trades, the same one after a bad hour, a calm one, and one who has nothing yet. The
  * whole real engine reads them, and every page of the desk, the glass and the phone draws them, also while a part isn't read. Every figure is made up: TEST.
  */
-import { useState, type JSX, type ReactNode } from 'react';
+import { Fragment, useState, type JSX, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { Dec, Draft, MarketId, Outcome, Plug } from './plug';
 import type { Moment } from './ui/sheet/moment';
+import { scopeOf } from './ui/sent/sent';
+import { NOT_YET } from './base/known';
+import { useLive } from './base/use-live';
 
 const w = vi.hoisted(() => {
   // The build of React that people get: it draws the same twice as fast.
@@ -874,6 +877,12 @@ for (const m of LISTED) {
   }
 }
 
+/** A receipt shows its figures only in the account that sent the order, so each account that stands here gets its own. */
+function OfWhoSent({ plug, draw }: { plug: Plug; draw: (scope: string) => JSX.Element }): JSX.Element {
+  useLive(plug.noticeScope ?? NOT_YET);
+  const scope = scopeOf(plug);
+  return <Fragment key={scope}>{draw(scope)}</Fragment>;
+}
 /** A card that is drawn on the desk itself, here on a desk of its own, so that its words are read with its box. */
 function Within({ children }: { children: (root: Element) => ReactNode }): JSX.Element {
   const [root, set] = useState<Element | null>(null);
@@ -1681,14 +1690,17 @@ async function screens(plug: Plug) {
         : ([[`phone sure ${name}`, () => inHouse(<Sheet page={{ k: 'sure', draft }} />)]] satisfies View[])),
       [`desk sure ${name}`, () => onDesk(<review.Review key={(drawn += 1)} draft={draft} close={nothing} accepted={nothing} />)],
     ]),
-    ...outs.flatMap(([name, draft, out]): View[] =>
-      ([{ k: 'done', draft, out, words: 'TEST words' }] as Parameters<typeof PageOf>[0]['page'][]).flatMap((page): View[] => [
-        [`glass done ${name}`, () => inHouse(<Stage {...room} trail={[page]} />)],
+    ...outs.flatMap(([name, draft, out]): View[] => {
+      const page = (scope: string) => ({ k: 'done' as const, draft, out, words: 'TEST words', scope });
+      return [
+        [`glass done ${name}`, () => inHouse(<OfWhoSent plug={plug} draw={(scope) => <Stage {...room} trail={[page(scope)]} />} />)],
         ...(/^(close all|open|buy a coin)$/.test(name)
-          ? ([[`phone done ${name}`, () => inHouse(<Sheet page={page} />)]] satisfies View[])
+          ? ([
+              [`phone done ${name}`, () => inHouse(<OfWhoSent plug={plug} draw={(scope) => <Sheet page={page(scope)} />} />)],
+            ] satisfies View[])
           : []),
-      ]),
-    ),
+      ];
+    }),
     ['desk moved', () => onDesk(<moved.Moved out={{ ...filled, parts }} close={nothing} />)],
     ['desk day left', () => onDesk(<moved.LeftToday />)],
     ['desk ladder placed', () => onDesk(<Placed />)],

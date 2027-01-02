@@ -4,7 +4,7 @@
  * it was typed and is no number: a comma or a point too many never makes an amount larger.
  */
 import type { Dec } from '../../plug.ts';
-import { isDec, plain } from '../dec.ts';
+import { cmp, isDec, mul, plain } from '../dec.ts';
 import { one, plainly } from './number-read.ts';
 
 /** Only a sum limited to cents (a trade cost question) can assume the point groups thousands. */
@@ -23,6 +23,32 @@ export function whichDollars(typed: string): string | null {
 }
 /** Whether a reader answered with that question. */
 export const asksWhichDollars = (words: string | null | undefined): words is string => /^Type \d+(?:\.\d+)? or \d+\.$/.test(words ?? '');
+
+/** Within ten times of the price of now. Two amounts that are a thousand apart never both are. */
+const like = (price: string, mark: string): boolean =>
+  cmp(mul(price, '10', 'floor'), mark) >= 0 && cmp(price, mul(mark, '10', 'ceil')) <= 0;
+/** Beside one of these a number may be dollars of a result, of a limit or of an account, and no price. */
+const SUMS =
+  /\b(?:profits?|loss(?:es)?|lose|losing|lost|pnl|worth|value|balance|equity|account|spend|spending|day|daily|weekly|risk limit)\b/i;
+/** What a price stands behind: "stop at 45.000", "from 48.000 to 49.000", "hits 58,500". An amount of a coin never does. */
+const PRICED =
+  /(?<=(?:^|[\s,])(?:at|@|to|is|hits?|reach(?:es)?|above|below|over|under|past|crosses|stop|stops|sl|loss|target|targets|tp|profit|limit|entry|price|from|between|near)(?:\s+(?:at|to|of|is|price|above|below))*\s*[@=:]?\s*\$?)[1-9]\d{0,2}[.,]\d{3}(?![.,]?\d|\s*(?:[km%x×]|percent)(?![a-z]))/gi;
+/**
+ * "Stop 45.000" beside Bitcoin at 47,000 is forty-five thousand, and "stop 56,500" beside Solana at 58 is fifty-six and a half: only one of the two
+ * readings lies anywhere near the price, so that one is written down. Where it is no help the number stays as it was typed, and whoever reads it asks.
+ */
+export function pricesMeant(line: string, markOf: (word: string) => string | null, here: string | null = null): string {
+  if (line.search(PRICED) < 0 || SUMS.test(line.replace(/\b(?:stop[ -]loss|take[ -]profit|of (?:my|the) account)\b/gi, ' '))) return line;
+  const marks = [...new Set(line.toLowerCase().split(/[\s,;]+/))].flatMap((word) => markOf(word) ?? []);
+  // Without a name it is about the market in front of them, and then only an exit surely has a price: "stop me at 1.000" is a loss in dollars.
+  if (!marks.length && !/\b(?:stop|sl|target|tp|profit|entry|limit)\s+\$?\d/i.test(line)) return line;
+  const beside = marks.length ? marks : here ? [here] : [];
+  const near = (price: string): boolean => beside.some((mark) => like(price, mark));
+  return line.replace(PRICED, (typed) => {
+    const [read, other] = typed.includes('.') ? [typed, typed.replace('.', '')] : [typed.replace(',', ''), plain(typed.replace(',', '.'))];
+    return !near(read) && near(other) ? other : typed;
+  });
+}
 
 /** What stands before a sum that is paid, asked for or shared, or that moves between somebody's own places. */
 const PAYS =

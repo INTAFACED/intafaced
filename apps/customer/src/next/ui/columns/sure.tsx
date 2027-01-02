@@ -1,5 +1,6 @@
 /** The review and the receipt. What stands here is fixed by the engine; one press sends it, once. */
-import { useReviewChanged } from '../account-scope.ts';
+import { useElsewhere, useReviewChanged } from '../account-scope.ts';
+import { scopeOf } from '../sent/sent.ts';
 import { timeWords } from './locale.ts';
 import {
   createContext,
@@ -507,7 +508,8 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
     sent.current = r.id;
     turn('checking');
-    const since = Date.now();
+    const since = Date.now(),
+      scope = scopeOf(plug);
     plug
       .send(
         r,
@@ -516,11 +518,11 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
       .then(
         (out) => {
           turn('sent');
-          open('done', { k: 'done', draft: r.draft, out, words: r.words, since, heard: Date.now() }, true);
+          open('done', { k: 'done', draft: r.draft, out, words: r.words, since, heard: Date.now(), scope }, true);
         },
         () => {
           turn('sent');
-          open('done', { k: 'done', draft: r.draft, out: UNANSWERED_ORDER, words: r.words, since }, true);
+          open('done', { k: 'done', draft: r.draft, out: UNANSWERED_ORDER, words: r.words, since, scope }, true);
         },
       );
   };
@@ -844,18 +846,13 @@ function LoadsAgain({ draft }: { draft: Draft }): JSX.Element {
 }
 type DoneAsk = Omit<Extract<Page, { k: 'done' }>, 'k'>;
 export function Done(p: DoneAsk): JSX.Element {
-  // What became of a trade is read from the account that stands here. In another one it would be the trade of that one.
-  const other = useReviewChanged(usePlug(), true) && 'market' in p.draft && p.out.result !== 'refused';
-  if (other)
+  const elsewhere = useElsewhere(usePlug(), p);
+  if (elsewhere)
     return (
       <>
         <Head face={<Sign of="warn" />} name="Receipt" />
         <div className="body">
-          <Words warn>
-            {p.out.result === 'unanswered'
-              ? 'This was sent from your other account and has no response yet. Don’t send it again. Switch back to that account to see what became of it.'
-              : 'Switch back to the account that placed this order to see its receipt.'}
-          </Words>
+          <Words warn>{elsewhere}</Words>
         </div>
       </>
     );

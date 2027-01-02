@@ -14,7 +14,7 @@ import type { Page } from '../../columns/trail.ts';
 import { FROZEN } from '../../pay/words.ts';
 import { afterSays, canUse, Letter, ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
 import { localAmount } from '../pay/local-amount.ts';
-import { fromSays, useOwnWallet } from '../pay/pay-from.tsx';
+import { fromSays, RaiseLimit, useOwnWallet } from '../pay/pay-from.tsx';
 import { Bring } from '../pay/bring.tsx';
 import { ASKED, useAsking, WalletAsking, WalletCut } from '../../pay/wallet-asks.tsx';
 import type { HoldOf } from '../pay/shop-pay.tsx';
@@ -258,6 +258,7 @@ function Form({ engine, shop, said = '', to, hold, bring }: FormProps & { shop: 
       ) : null}
       {of ? <p className="rk-note">A pass works only in this shop, and isn’t paid back once it is ready.</p> : null}
       {no && !(wallet.shut && !frozen) ? <p className="rk-warn">{no}</p> : null}
+      {of && !frozen && !wallet.tooMuch(of.face) ? <RaiseLimit costs={of.face} /> : null}
       {bad ? (
         <p className="rk-warn" role="alert">
           {bad}

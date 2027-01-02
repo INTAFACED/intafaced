@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom';
 import { UNSEEN } from '../../base/command/command.ts';
 import { Nearest } from '../../base/command/nearest.tsx';
 import { leadsThere } from '../../base/command/rows.ts';
-import { asOffered, heard } from '../../base/command/heard.ts';
+import { asOffered, heard, inTheirWords } from '../../base/command/heard.ts';
 import { withSuggested } from '../../base/command/suggested.ts';
 import { ANY_ACCOUNT, STOP_ENTRY } from '../../base/command/typed.ts';
 import type { Row, SoundAlike, State, VoiceHook } from '../../base/command/index.ts';
@@ -238,7 +238,7 @@ function starts(plug: Plug): Entry[] {
       key: `say:${say}`,
       group: 'Say it',
       face: <Sign of="line" />,
-      title: say,
+      title: inTheirWords(say),
       say: asOffered(say),
       look: <Plain sign="find" title={`“${say}”`} words={words} />,
       more: [],
@@ -963,7 +963,7 @@ function Answers({
                       field.current?.focus();
                     }}
                   >
-                    {w}
+                    {inTheirWords(w)}
                   </button>
                 ))}
               </div>

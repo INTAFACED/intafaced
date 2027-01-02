@@ -182,6 +182,13 @@ const SHOPS = {
     cause: () => 'It paid the shop after the dollars had gone back to the customer.',
     step: 'Sort it out with the partner, then press Settled in the console: Bank operations, Paying shops, Alarms. It names the payment.',
   },
+  dollars_late: {
+    ...MORNING,
+    title: (many) => `${many} ${many > 1 ? 'refunds are' : 'refund is'} more than an hour late`,
+    cause: () =>
+      'Customers were told that their dollars are on their way back. The partner signs nothing, or what we send does not get through.',
+    step: 'Look whether the partner answers and whether svc-personal-pay can send. It goes on by itself: send nobody these dollars another way.',
+  },
   guest_dollars: {
     ...MORNING,
     title: (many) => `${many} ${many > 1 ? "guests don't" : "guest doesn't"} know where their dollars are`,

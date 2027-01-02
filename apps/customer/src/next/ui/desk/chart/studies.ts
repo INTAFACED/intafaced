@@ -1,6 +1,7 @@
 /** What a chart needs of its studies before it can work one out. Who set up none never loads their arithmetic (`own-studies.ts`). */
 import { money, short } from '../../../base/format.ts';
 import type { Study, Used } from '@intafaced/conditions/study-kinds';
+import type { drawLane, drawTraces } from './study-draw.ts';
 
 export * from '@intafaced/conditions/study-kinds';
 export { type Own, ownId, ownOf } from '@intafaced/conditions/own-id';
@@ -8,6 +9,7 @@ export { type Own, ownId, ownOf } from '@intafaced/conditions/own-id';
 export interface Reads {
   studyOf(id: string): (Study & { readonly needs?: number }) | undefined;
   nameOf(u: Used): string;
+  readonly draw: { readonly traces: typeof drawTraces; readonly lane: typeof drawLane };
 }
 let all: Reads | null = null;
 const heard = new Set<() => void>();
@@ -26,6 +28,8 @@ export const studyReads = {
 /** Only for what draws a chart, which waits until they are here. Whoever keeps, checks or names studies takes these from `own-studies.ts`. */
 export const studyOf: Reads['studyOf'] = (id) => all?.studyOf(id);
 export const nameOf: Reads['nameOf'] = (u) => all?.nameOf(u) ?? '';
+/** Draws one. Null: nothing can be worked out yet either. */
+export const drawStudy = (): Reads['draw'] | null => all?.draw ?? null;
 
 /** Three or four figures that count. */
 export function loosely(v: number): string {

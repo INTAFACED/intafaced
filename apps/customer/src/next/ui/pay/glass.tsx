@@ -48,6 +48,7 @@ import { answerOf, at as nameOf, fullDay, hasPaid, needsMe, owedOf, saysOf, stat
 import { changedOf, dayOf, keyOf, lastOf, meansOf, mustSays, NAME_CHANGED, namesNow, runsSay, spokenThere, whoSees } from './more-words.ts';
 import { Before } from './before.tsx';
 import { LimitNear } from './limit-near.tsx';
+import { useRaise } from './limit-words.ts';
 import { MyCode } from './my-code.tsx';
 import './pay.css';
 
@@ -93,6 +94,7 @@ export function GlassPay({
     wallet = useStep('wallet'),
     lack = useLack(f.short),
     onItsWay = useOnItsWay(lack),
+    raise = useRaise(f.short),
     bring = useBring(lack, (page) => open('bring', broughtFor(page, { k: 'pay', ...f.filled }))),
     [asking, wait] = useState(false),
     [refused, refuse] = useState<string | null>(null),
@@ -137,7 +139,7 @@ export function GlassPay({
   const stops = f.bad?.weight === 'stops',
     cut = cutNow(f),
     off = asking || (f.way === 'pay' ? !f.draft : !f.request),
-    step = inWords(f.byThem ? letThemGo(leave) : f.way === 'pay' && !f.missing ? (wallet ?? bring) : undefined, speech),
+    step = inWords(f.byThem ? letThemGo(leave) : f.way === 'pay' && !f.missing ? (wallet ?? raise ?? bring) : undefined, speech),
     enter = (e: React.KeyboardEvent): void => {
       if (pressedEnter(e) && !off && !step) press();
     };

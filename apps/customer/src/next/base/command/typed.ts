@@ -40,7 +40,7 @@ import { asksSpend, canSpend, spendLive } from '../can-spend.ts';
 import { manual, pageAsked } from '../manual.ts';
 import { addLine, orderLine } from './what-is-there.ts';
 import { realMoney } from './plain-questions.ts';
-import { priceWord, whichDollars } from './numbers.ts';
+import { numbersIn, priceWord, whichDollars } from './numbers.ts';
 import type { Act, Do, Row, Seen } from './rows.ts';
 import { askWord, val, wording } from './rows.ts';
 import { saleOf, type SaleAsk } from './sale.ts';
@@ -1081,7 +1081,8 @@ const PLACE: readonly [RegExp, Where, string][] = [
 ];
 function moneyLine(s: Seen, text: string): Row | null {
   const money = s.plug.money,
-    t = text.trim(),
+    // "1.000,50" is a thousand and a half on the desk as well.
+    t = numbersIn(text.trim()),
     a = new RegExp(
       String.raw`^(move|transfer|deposit|withdraw|send|pay|take out)\s+(?:(all|everything|max)\b|(${AMOUNT}(?:\s?[km]\b)?))?\s*(.*)$`,
       'i',
@@ -1129,7 +1130,8 @@ function moneyLine(s: Seen, text: string): Row | null {
       acts: draft && !off ? [{ id: 'review', title: 'Review', do: sendMoney(s, draft) }] : [],
     });
   if (!amount) return made(cap(verb), `${verb} 100`, 'How much?');
-  const which = a[3] && coin === 'USDC' ? whichDollars(a[3]) : null;
+  const asks = a[3] ? whichDollars(a[3]) : null,
+    which = coin === 'USDC' ? asks : null;
   if (which) return made(cap(verb), '', which);
   const shown = amount === 'all' ? `all ${coin}` : `${cash(amount, false, 8)} ${coin}`;
   // "Withdraw 100 to": only the end of the sentence is missing yet.
@@ -1166,6 +1168,9 @@ function moneyLine(s: Seen, text: string): Row | null {
     draft = { do: 'move', asset: coin, amount, from: source, to: target };
     where = `from ${PLACE.find((p) => p[1] === source)![2]} to ${PLACE.find((p) => p[1] === target)![2]}`;
   }
+  // "1.500 eth" is a coin and a half or fifteen hundred. Where they have that many as well it is asked, because what was sent doesn't come back.
+  if (asks && !money.preview({ ...draft, amount: mul(amount as Dec, '1000', 'floor') }).problems.some((x) => x.weight === 'stops'))
+    return made(cap(verb), '', asks);
   const p = money.preview(draft),
     stop = p.problems.find((x) => x.weight === 'stops')?.words ?? null,
     leaves = draft.do === 'send' ? `from ${PLACE.find((p) => p[1] === draft.from)![2]}` : null;

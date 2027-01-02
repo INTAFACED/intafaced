@@ -106,6 +106,9 @@ export function ladderLine(
       stop: ends === 'none' ? 'none' : at(ends),
       target: 'none',
     };
+  // An order at 48 for Bitcoin would be filled at once, and by a thousand times what was meant.
+  const far = [draft.from, draft.to, ...(ends === 'none' ? [] : [at(ends)])].find((x) => parse(x) * 3n < mark || parse(x) > mark * 3n);
+  if (far) return ask('price', `${num(parse(far))} is far from the price of ${num(mark)}. Check it.`);
   if (cmp(draft.from, draft.to) === 0) return ask('price', 'The two prices are the same.');
   return { draft, parts, problems: [], next: [] };
 }

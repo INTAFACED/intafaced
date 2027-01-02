@@ -154,6 +154,7 @@ export type Page =
       words: string;
       since?: number;
       heard?: number;
+      /** The account that sent it (`scopeOf`): another one's trades say nothing of it. */ scope?: string;
       /** On the phone: what it says stands in the row at the foot (`phone/sent.tsx`), so it only puts away what it answers. */ quiet?: true;
     };
 

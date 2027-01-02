@@ -18,7 +18,8 @@ import { Ticket } from './parts/Ticket';
 import { Review } from './Review';
 
 // What stands beside the order: none of it is a figure of the order.
-vi.mock('./parts/Levels', () => ({ AtLevels: () => null, Profile: () => null }));
+vi.mock('./parts/Levels', () => ({ AtLevels: () => null }));
+vi.mock('./parts/PriceCurve', () => ({ Profile: () => null }));
 vi.mock('./parts/DepthCost', () => ({ DepthCost: () => null }));
 vi.mock('./parts/Snapshot', () => ({ LastWeek: () => null, Snapshot: () => null }));
 vi.mock('./parts/PriceStudy', () => ({ StopHistory: () => null }));

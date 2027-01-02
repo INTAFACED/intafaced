@@ -4206,7 +4206,7 @@ live/pay/index.ts
   .to → plan.keep | to ×2
   .watch → add#0:tell ×2
   .who → to ×2
-  .words → today
+  .words → today ×2 | today.raise
   .worth → sub#0:worth | sub#0:all | sub#1:more | sub#0:leaving | sub#1:spare
   =after → sub#1:amount
   =all → waits ×2 | made
@@ -4243,6 +4243,7 @@ live/pay/index.ts
   =shares → from | amount
   =short → amount
   =to → to
+  =today → raise
   =total → amount
   =totalOf → amount ×2
   =valueOf → value
@@ -4290,6 +4291,8 @@ live/pay/later.ts
   .elsewhere → elsewhere
   =runs → here
 live/pay/limit-says.ts
+  .from → from
+  .to → to
   =dollars → noBetter#0:x
   =next → amount | from
   Your limit lets # go now → left
@@ -5461,6 +5464,7 @@ live/rooms/limits/index.ts
   .most → most
   .payee → to ×3
   .refunded → refunded
+  .start → most
   .wentOut → used
   =its → amount ×2
 live/rooms/passes/index.ts
@@ -5541,10 +5545,12 @@ live/say/coming.ts
   .watch → add#0:own ×3
 live/say/ladder-line.ts
   =band → raw ×2
+  =far → from | to
   =many → raw
   =near → mul#0:mark
   =size → raw
   =stop → raw
+  is far from the price of #. Check it. → mark
   ladderLine() dollarsOrCoins#3 → mul#1:mark
 live/say/numbers-spoken.ts
   .value → value
@@ -5609,6 +5615,7 @@ live/say/reader.ts
   =amount → amount
   =amountNext → low ×2
   =asked → amount
+  =asks → mul#0:many | mul#1:start
   =at → entry | stop ×2 | target | price·1 | mark | div#0:cost | div#1:size | stop.price
   =away → low
   =bare → size | n
@@ -7077,7 +7084,6 @@ ui/columns/sure.tsx
   =filled → size
   =gone → max·0
   =held → stop
-  =other → out.result | out
   =parts → result ×2
   =red → stop
   =safeEnabled → safeMoney
@@ -8293,15 +8299,14 @@ ui/desk/chart/stage.ts
   # more# .value → value
   () Number#0 → from
   () aimed#2 → before ×2
-  () arc#2 → min·1.7
   () bodies#2 → min#0:to
   () clip#3 → others
   () cross#4 → price
   () exact#0 → value | v | best | to
   () exp#0 → max#1:min·140 | min#1:dy
-  () fillRect#1 → min#0:at | min#1:zero | min#0:from ×2 | min#1:y ×2
+  () fillRect#1 → min#0:from ×2 | min#1:y ×2
   () fillRect#2 → max·1 | max·0
-  () fillRect#3 → max·1 | max#0:one | max#0:hair
+  () fillRect#3 → max#0:one | max#0:hair
   () fillText#1 → left
   () floor#0 → min·104 | min#2:max·44
   () follow#1 → add#0:id
@@ -8351,7 +8356,7 @@ ui/desk/chart/stage.ts
   .whole → feed.whole
   .x → left ×2
   .y → price
-  =a → max·0 ×2 | max#1:from
+  =a → max·0 | max#1:from
   =as → drag.to | quote.mark | mark
   =at → stands | min#1:x | max·0
   =away → toFixed·1 | abs#0:value
@@ -8359,9 +8364,9 @@ ui/desk/chart/stage.ts
   =barTo → min·18 | max#0:THIN ×4 | min#0:WIDE ×3 | min#1:bar | min#1:max·20 | max#1:apart
   =base → max·0
   =busy → moved
-  =by → used | max#0:step
+  =by → max#0:step
   =c → max·0
-  =color → used | fall | up
+  =color → fall | up
   =copied → picked
   =count → max·24
   =draft → quote.mark
@@ -8371,13 +8376,13 @@ ui/desk/chart/stage.ts
   =ends → position.liquidation
   =far → max#0:most ×2 | min#0:MOST ×2 | min#1:own | max·0
   =figures → value ×2
-  =fillStyle → last ×5 | fall ×6 | up | down
+  =fillStyle → last ×5 | fall ×5 | up | down
   =finest → hi ×2
   =first → max·0 ×2
   =from → max·0 ×2 | price ×2 | max#0:PAD | to | value
   =gutter → max·131 | max#1:min·172
   =here → left
-  =hi → max#0:hi ×5 | max#1:p ×2 | max·0 | quote.high24h
+  =hi → max#0:hi ×4 | max#1:p ×2 | quote.high24h
   =hot → drag.mark
   =i → round#0:place
   =jump → abs#0:far
@@ -8385,7 +8390,7 @@ ui/desk/chart/stage.ts
   =key → feed.whole ×2
   =kind → drag.to
   =last → stands ×2
-  =lo → min#0:lo ×5 | min#1:p ×2 | min·0 | quote.low24h
+  =lo → min#0:lo ×4 | min#1:p ×2 | quote.low24h
   =loose → drag.mark
   =m → drag.mark | mark
   =making → before ×2
@@ -8397,7 +8402,6 @@ ui/desk/chart/stage.ts
   =of → from
   =off → abs#0:value
   =on → picked
-  =other → to
   =own → needs
   =ox → left
   =p → price
@@ -8408,12 +8412,11 @@ ui/desk/chart/stage.ts
   =put → max#0:most | max#1:finer.at
   =right → anchor ×2
   =room → min·34
-  =s → used
   =seen → feed.whole | price ×2
   =share → size
   =stands → stands
   =step → p
-  =strokeStyle → last ×2 | up | down
+  =strokeStyle → last ×2
   =t → max·0 | max#1:min·1
   =tall → max#0:one | max·1 | max#1:min·7
   =text → toFixed·12 | value ×2
@@ -8455,6 +8458,20 @@ ui/desk/chart/studies.ts
   =size → abs#0:v
   loosely() toFixed#0 → max·1 | max#0:places
   loosely() → money·
+ui/desk/chart/study-draw.ts
+  =a → max·0 | max#1:from
+  =by → used
+  =color → used
+  =fillStyle → fall
+  =hi → max·0 | max#0:hi
+  =i → from
+  =lo → min·0 | min#0:lo
+  =other → to
+  =strokeStyle → up | down
+  drawLane() → to
+  drawTraces() arc#2 → min·1.7
+  drawTraces() fillRect#1 → min#0:top | min#1:zero
+  drawTraces() fillRect#3 → max·1
 ui/desk/chart/tools.ts
   =far → abs#0:dx | abs#0:dy
   =within → min#0:one | min#1:two | max#0:one | max#1:two
@@ -8944,31 +8961,21 @@ ui/desk/parts/Levels.tsx
   .amount → preview.size
   .moveOnly → whole
   .profit → profit
-  =checkpoints → trigger ×2 | pos.liquidation | profit
-  =draftKey → preview.price ×2 | preview.size ×2 | preview.effect ×2 | ifStop ×2 | ifTarget ×2
+  =draftKey → preview.price | preview.size | preview.effect | ifStop | ifTarget
   =exit → draft.stop | draft.target
   =first → profit
-  =level → toFixed·3
-  =location → max·3 | max#1:min·257
   =loss → preview.price
-  =mark → quote.mark ×2
+  =mark → quote.mark
   =marketOrdersKey → price | size
-  =own → draft.stop | draft.target
   =past → preview.price
-  =position → round#0:left
   =quoteKey → quote.mark | quote.last | quote.index | quote.high24h | quote.low24h | quote.ask | quote.bid
-  =range → max·0.001
   =rows → value ×2
-  =select → max#1:min·50 | min#1:n
   =was → profit
   AtLevels() nearestOf#1 → quote.mark
   AtLevels() point#1 → trigger ×2 | entry | breakEven | quote.high24h ×2 | quote.low24h ×2 | liquidation | stop | target | preview.average | quote.mark | quote.last | quote.index | quote.ask | quote.bid
   AtLevels() point#2 → ifStop | ifTarget
   Costs covered → value | profit ×2
   Estimated result at# → result
-  Price change → abs#0:step
-  Return to mark → level
-  at# → level
   className=<span → profit
   data-price=Open profit here covers fees, funding and prior fills Estima → value
   onClick=Open profit here covers fees, funding and prior fills Estima → value
@@ -9084,6 +9091,19 @@ ui/desk/parts/PriceCard.tsx
   Unrealized PnL → openProfit
   at → price
   className=<span → openProfit
+ui/desk/parts/PriceCurve.tsx
+  =checkpoints → trigger ×2 | pos.liquidation | profit
+  =draftKey → preview.price | preview.size | preview.effect | ifStop | ifTarget
+  =level → toFixed·3
+  =location → max·3 | max#1:min·257
+  =mark → quote.mark
+  =own → draft.stop | draft.target
+  =position → round#0:left
+  =range → max·0.001
+  =select → max#1:min·50 | min#1:n
+  Price change → abs#0:step
+  Return to mark → level
+  at# → level
 ui/desk/parts/PriceStudy.tsx
   =distance → div·half-up | sub#0:anchor | sub#1:stop | div#1:anchor
   =el → target
@@ -11095,6 +11115,7 @@ ui/glass/money-form.tsx
   =own → from | to
   =part → div·floor | div#0:most
   =paysPeople → pay.here
+  =raise → amount
   =ratio → min#0:div·half-up | div#0:current | div#1:most
   =raw → target.value | target
   =safeDip → safeMoney ×2
@@ -12707,14 +12728,12 @@ ui/pay/elsewhere.ts
 ui/pay/form.ts
   # each → same
   # of the bill is nobody’s → left
-  .amount → amount ×2 | each | noBetter#0:most ×2 | noBetter#0:left | noBetter#0:amount
+  .amount → amount ×2 | each | noBetter#0:most ×2
   .toggle → add#0:p
-  .when → from
   .who → to
   =asks → each
   =beginsLike → was
   =hears → to
-  =next → from ×2
   =outside → to
   =same → who.other
   =zero → from | amount
@@ -12731,6 +12750,7 @@ ui/pay/glass.tsx
   .value → value
   =lack → short
   =leaves → amount
+  =raise → short
   =t → target.value | target
   Collect() sum#0 → x.amount
   Collect() → says
@@ -12756,6 +12776,12 @@ ui/pay/here.ts
   useAsksMe() useSomeRead#0 → elsewhere
 ui/pay/limit-near.tsx
   =leads → most ×2 | today.left | today
+ui/pay/limit-words.ts
+  .amount → noBetter#0:left | noBetter#0:amount
+  .when → from
+  =next → from ×2
+  =overLimit → left
+  =raise → raise
 ui/pay/lines.tsx
   .flexGrow → amount
 ui/pay/more-words.ts
@@ -12773,6 +12799,7 @@ ui/pay/phone.tsx
   .to → to
   =done → done | max·0
   =lack → short
+  =raise → short
   =share → shares.each | shares
   =shares → share
   =stands → needs
@@ -13726,6 +13753,7 @@ ui/phone/sure.tsx
   =go → preview.value | safeMoney | move
   =m → risk
   =pairs → from | neg#0:amount | to | arrives
+  =raise → amount
   =red → stop
   =s → sale
   =safeDip → safeMoney
@@ -14837,6 +14865,7 @@ ui/rooms/passes/parts.tsx
   This shop has no pass near → price
   You pay now → face
   Yours() → value
+  costs=<RaiseLimit → face
   dim=<Letter → left
   key=<Ready → used
   key=<button → face
@@ -14886,6 +14915,7 @@ ui/rooms/pay/abroad.tsx
   Paid lately → total
   Rate → money·4 | perDollar
   You pay → amount
+  costs=<RaiseLimit → amount
   onChange=<input → target.value | target
   …Hide code Show code to scan → amount | about
 ui/rooms/pay/bring.tsx
@@ -14995,7 +15025,6 @@ ui/rooms/pay/pay-from.tsx
   =freeOf → sub#0:most | sub#1:saved
   =lacks → costs
   =left → sub#0:costs | noBetter#0:has | noBetter#0:saved
-  =limitNo → keeps
   =savings → sub#0:costs | sub#1:wallet
   =savingsFirst → savings | beside | saved | noBetter#0:saved
   =wallet → noBetter#0:has
@@ -15004,7 +15033,6 @@ ui/rooms/pay/pay-from.tsx
   From your wallet → wallet
   One bill from your wallet can be # at most. → bill.most
   One pass can be # at most. → pass.most
-  Your limit lets # go now. → today.left | today
   Your wallet and savings are # short. → noLess#0:short
   Your wallet is # short. → noLess#0:short
   is # short. → noLess#0:short
@@ -16974,7 +17002,7 @@ ui/night/missing.tsx → 0 | 5
 ui/night/picture.tsx → 0 | 2
 ui/night/rows.tsx → 0 | 6
 ui/night/verdict.tsx → 2 | 4
-ui/pay/acts.ts → 8 | 12
+ui/pay/acts.ts → 8 | 13
 ui/pay/all-between.ts → 1 | 0
 ui/pay/between.tsx → 1 | 2
 ui/pay/brought.ts → 1 | 4

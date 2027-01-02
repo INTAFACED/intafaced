@@ -70,7 +70,8 @@ import {
 import { DAY, type Interval, closes, heikin, isHole, lasts, placeOf, timeAt } from './steps.ts';
 import { stroked } from './stroke.ts';
 import { evened } from './tools.ts';
-import { type Columns, type Line, type Used, columns, figure, loosely, studyOf } from './studies.ts';
+import { type Columns, type Used, columns, drawStudy, loosely, studyOf } from './studies.ts';
+import type { Lying, Worked } from './study-draw.ts';
 
 export type Style = 'candles' | 'hollow' | 'bars' | 'line' | 'area' | 'heikin';
 export interface Setup {
@@ -155,10 +156,6 @@ export interface Shown extends Mark {
   at: number;
   left: number;
   right: number;
-}
-interface Worked {
-  used: Used;
-  lines: Line[];
 }
 interface Lane {
   used: Used;
@@ -1601,83 +1598,24 @@ export class Stage implements Drawn {
   }
   private studies(c: CanvasRenderingContext2D, from: number, to: number): void {
     for (const u of this.setup.studies) {
-      if (u.hidden || studyOf(u.id)?.on !== 'price') continue;
+      const s = studyOf(u.id);
+      if (u.hidden || s?.on !== 'price') continue;
       const w = this.work(u);
-      if (w) this.traces(c, w, from, to, (v) => this.yAt(v));
+      if (w) drawStudy()?.traces(c, s, w, this.lying(from, to), this.yAt);
     }
   }
-  private traces(c: CanvasRenderingContext2D, w: Worked, from: number, to: number, y: (v: number) => number): void {
-    const s = studyOf(w.used.id);
-    if (!s) return;
-    s.traces.forEach((t, k) => {
-      const line = w.lines[k] as Line,
-        color = this.traceInk(w.used, k),
-        by = t.ahead?.(w.used.p) ?? 0;
-      const a = Math.max(0, from - by),
-        b = Math.min(line.length - 1, Math.ceil(this.right) - by);
-      if (t.to !== undefined) {
-        const other = w.lines[t.to] as Line,
-          area = new Path2D();
-        let first = -1,
-          end = -1;
-        for (let i = a; i <= b; i++)
-          if (line[i] === line[i] && other[i] === other[i]) {
-            if (first < 0) first = i;
-            end = i;
-            area.lineTo(this.xOf(i + by), y(line[i] as number));
-          }
-        for (let i = end; i >= first && first >= 0; i--) if (other[i] === other[i]) area.lineTo(this.xOf(i + by), y(other[i] as number));
-        c.fillStyle = thin(color, 0.055);
-        c.fill(area);
-      }
-      if (t.as === 'bars') {
-        const zero = y(0),
-          width = this.barWidth();
-        for (let i = a; i <= b; i++) {
-          const v = line[i] as number;
-          if (v !== v) continue;
-          c.fillStyle = (v >= 0 ? ink.rise : ink.fall) + (Math.abs(v) >= Math.abs(line[i - 1] ?? 0) ? '88' : '48');
-          const at = this.crisp(y(v));
-          c.fillRect(this.crisp(this.xOf(i) - width / 2), Math.min(at, zero), width, Math.max(1, Math.abs(at - zero)));
-        }
-        return;
-      }
-      if (t.as === 'dots') {
-        c.fillStyle = color;
-        for (let i = a; i <= b; i++)
-          if (line[i] === line[i]) {
-            c.beginPath();
-            c.arc(this.xOf(i), y(line[i] as number), Math.min(1.7, this.bar * 0.22), 0, 7);
-            c.fill();
-          }
-        return;
-      }
-      const paths = [new Path2D(), new Path2D()];
-      let was = -1;
-      for (let i = a; i <= b; i++) {
-        const v = line[i] as number;
-        if (v !== v) {
-          was = -1;
-          continue;
-        }
-        const side = t.as === 'flip' ? ((this.feed.list[i]?.c ?? 0) >= v ? 0 : 1) : 0,
-          x = this.xOf(i + by),
-          yy = y(v),
-          p = paths[side] as Path2D;
-        if (was === side) p.lineTo(x, yy);
-        else p.moveTo(x, yy);
-        was = side;
-      }
-      c.lineJoin = 'round';
-      c.lineWidth = 1.25;
-      c.strokeStyle = t.as === 'flip' ? ink.up : color;
-      c.stroke(paths[0] as Path2D);
-      if (t.as === 'flip') {
-        c.strokeStyle = ink.down;
-        c.stroke(paths[1] as Path2D);
-      }
-      c.lineWidth = 1;
-    });
+  private lying(from: number, to: number): Lying {
+    return {
+      from,
+      to,
+      right: this.right,
+      list: this.feed.list,
+      bar: this.bar,
+      wide: this.barWidth(),
+      x: (place) => this.xOf(place),
+      crisp: (v) => this.crisp(v),
+      ink: (u, k) => this.traceInk(u, k),
+    };
   }
   private lanesOn(c: CanvasRenderingContext2D, from: number, to: number): void {
     const out: Lane[] = [],
@@ -1693,39 +1631,16 @@ export class Stage implements Drawn {
       c.fillStyle = ink.hair;
       c.fillRect(PAD, lane.top + 4, this.w - PAD * 2, 1);
       if (!w) continue;
-      let lo = Number.POSITIVE_INFINITY,
-        hi = Number.NEGATIVE_INFINITY;
-      for (const line of w.lines)
-        for (let i = from; i <= to; i++) {
-          const v = line[i];
-          if (v === undefined || v !== v) continue;
-          if (v < lo) lo = v;
-          if (v > hi) hi = v;
-        }
-      if (s.range) [lo, hi] = s.range as [number, number];
-      else if (s.traces.some((t) => t.as === 'bars')) {
-        lo = Math.min(lo, 0);
-        hi = Math.max(hi, 0);
-      }
-      if (!(hi >= lo)) continue;
-      if (hi === lo) hi = lo + 1;
-      const r = new Ruler('linear', { lo, hi }, lane.top + (this.brief ? 11 : 24), lane.bottom - 8),
-        y = (v: number) => r.y(v);
-      c.font = ink.axis;
-      c.textAlign = 'right';
-      for (const m of s.marks ?? []) {
-        if (m < lo || m > hi) continue;
-        c.fillStyle = ink.hair;
-        c.fillRect(PAD, this.crisp(y(m)), this.X - PAD, this.hair);
-        c.fillStyle = thin(ink.dim, 0.8);
-        c.fillText(String(m).replace('-', '−'), this.w - 15, y(m) + 0.5);
-      }
-      if (!s.marks)
-        for (const m of [hi, lo]) {
-          c.fillStyle = thin(ink.dim, 0.8);
-          c.fillText(figure(s, m), this.w - 15, y(m) + 0.5);
-        }
-      this.clip(c, lane.top + 5, lane.bottom, () => this.traces(c, w, from, to, y));
+      drawStudy()?.lane(c, s, w, this.lying(from, to), {
+        top: lane.top,
+        bottom: lane.bottom,
+        w: this.w,
+        X: this.X,
+        pad: PAD,
+        hair: this.hair,
+        brief: this.brief,
+        clip: (...of) => this.clip(...of),
+      });
     }
     const was = this.lanes.read();
     if (was.length !== out.length || out.some((l, i) => l.top !== was[i]?.top || l.used !== was[i]?.used)) this.lanes.set(out);
