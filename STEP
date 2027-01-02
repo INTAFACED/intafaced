@@ -1,0 +1,5 @@
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/Sav/}).first().click(); await page.waitForTimeout(8000);
+await t.snap('01-savings');
+const b = await page.locator('body').innerText(); const i = b.search(/Savings?\b/);
+return { url: new URL(page.url()).pathname, body: b.slice(0,1500), inputs: await page.locator('input:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder||'')+'='+e.value)) };
