@@ -1,5 +1,4 @@
-const inputs = page.locator('input:visible');
-await inputs.nth(1).fill('9000'); await page.waitForTimeout(1500);
+await page.getByRole('checkbox', {name:'Stop loss'}).first().uncheck(); await page.waitForTimeout(2000);
 await page.getByRole('button', {name:/^Review/}).first().click(); await page.waitForTimeout(4000);
 await t.snap('stop-review');
-print((await page.locator('button:visible').evaluateAll(x=>x.map(e=>(e.innerText||'').replace(/\n/g,' ').slice(0,40)))).filter(x=>/confirm|place|hold|review|change/i.test(x)).join(' | '));
+print((await page.locator('button:visible').evaluateAll(x=>x.map(e=>(e.innerText||'').replace(/\n/g,' ').slice(0,40)))).filter(x=>/confirm|place|hold|review|change|allow/i.test(x)).join(' | '));
