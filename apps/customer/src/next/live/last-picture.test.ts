@@ -134,13 +134,13 @@ it('is taken when nobody looks, and in a quiet moment for a page that is only cl
 
 // Catches: half of one market's chart and half of another's, because somebody pressed on while the picture was being taken step by step.
 it('is thrown away when a hand comes back in the middle of it', async () => {
-  const first = Promise.withResolvers<Awaited<ReturnType<typeof picture>>>();
-  const draw = vi.fn(picture).mockReturnValueOnce(first.promise);
+  let done = () => {};
+  const draw = vi.fn(picture).mockReturnValueOnce(new Promise((go) => (done = () => go(picture()))));
   await visit('ann').keep(draw);
   await vi.advanceTimersByTimeAsync(QUIET_MS + 5_000);
   expect(draw).toHaveBeenCalledTimes(1);
   dispatchEvent(new Event('pointerdown'));
-  first.resolve(await picture());
+  done();
   await vi.advanceTimersByTimeAsync(5);
   expect(kept()).toEqual([]);
   await vi.advanceTimersByTimeAsync(QUIET_MS + 5_000);
