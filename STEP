@@ -1,12 +1,18 @@
-const { live } = await import(`${process.cwd()}/tooling/life/life.mjs`);
-const { sum } = await import(`${process.cwd()}/tooling/life/sum.mjs`);
-const { said, cents } = await import(`${process.cwd()}/tooling/life/adds.mjs`);
-const messages = [];
-const { w, faults } = await live({ t, kit, goes: 'well', bad: 'all', print: line => {
-  if (line.includes('THE RECEIPTS SAY SOMETHING ELSE')) messages.push(line);
-  print(line);
-}});
-const { spendingToday, parts } = await sum(w.me, w.life);
-const { ward } = await w.me.wallet('/open');
-print(`Day used ${ward.used}, card ${said(parts['paid by card'])}, bank ${said(parts['paid by the bank'])}, card and bank including holds ${said(spendingToday)}, receipt warnings ${messages.length}`);
-if (faults.length || messages.length || cents(ward.used) !== cents('40') + spendingToday || parts['paid by card'] !== cents('25.75')) throw new Error(`${faults.length} faults, ${messages.length} receipt warnings. Check the daily total.`);
+const { adds, cents, said } = await import(`${process.cwd()}/tooling/life/adds.mjs`);
+const { promisesKnow } = await import(`${process.cwd()}/tooling/life/eyes.mjs`);
+const { execFileSync } = await import('node:child_process');
+print(execFileSync(process.execPath, ['--test','tooling/life/adds.test.mjs','tooling/life/only.test.mjs','tooling/life/says.test.mjs'],{encoding:'utf8'}).split('\n').slice(-9).join('\n'));
+const life={me:'me', route:'spending', cards:['mine'], id:'mine', begun:cents('100')};
+const out={summary:{equity:'0'},mine:['25','15'].map((v,i)=>({tx:'0x'+i,log:0,from:'me',to:'friend',amount:cents(v)})),routed:[],book:[],fills:[],funding:[],departures:[],wallet:cents('34.25'),standing:{free:'0',beside:'0'},firm:[['cleared','2350'],['cleared','1275'],['refund','850'],['refund','200']].map(([is,minor])=>({is,minor,card:'mine'})),landlord:[]};
+const ask = async () => adds(out,life);
+const receipts=(await ask()).left.map(({tx,amount})=>({state:'final',fact:{id:'84532:'+tx+':0',amount:said(amount)}}));
+const compare=async (used,expected) => {
+ const wallet=async route=>route==='/open'?{ward:{used},open:[]}:route==='/receipts'?{receipts:receipts.slice(0,1),next:'first'}:{receipts:receipts.slice(1),next:null};
+ const wrong=await promisesKnow({wallet},ask);
+ print('Receipt diagnostic with fixture '+used+' -> '+(wrong.join(', ')||'OK'));
+ if(wrong.join(', ')!==expected)throw Error('unexpected diagnostic');
+};
+await compare('65.75','');
+await compare('65.76','65.76 counts against the day, and 65.75 was agreed to');
+out.landlord.push({state:'arrived',debit:'9975',fee:'25'},{state:'returned',debit:'5000',fee:'0'});
+await compare('165.75','');
