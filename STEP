@@ -1,7 +1,6 @@
 t = await open('laptop'); const p = t.page;
-await p.getByRole('button',{name:'Review Enter'}).click(); await p.waitForTimeout(3000); await t.snap('send2');
-const btns = String(await kit.pressable(p)).slice(0,300);
-const hold = p.getByRole('button',{name:/^Hold to/});
-if (await hold.count()) { const box = await hold.first().boundingBox(); await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up(); await p.waitForTimeout(15000); }
-await t.snap('send3');
-return btns + '\n' + (await p.locator('body').innerText()).slice(-700);
+await p.getByRole('textbox',{name:/New address/}).fill('dEaD');
+await p.getByText(/I am not located in/).click(); await p.waitForTimeout(1500); await t.snap('send4');
+const hold = p.getByRole('button',{name:'Hold to send $12.34'}); const box = await hold.boundingBox(); await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up(); await p.waitForTimeout(25000);
+await t.snap('send5');
+return (await p.locator('body').innerText()).slice(-700);
