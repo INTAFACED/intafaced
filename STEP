@@ -1,10 +1,2 @@
-globalThis.me = await kit.openTester({ size: 'phone', shotName: (x) => `ph-${x}.webp` });
-globalThis.big = await kit.openTester({ size: 'laptop', shotName: (x) => `mac-${x}.webp` });
-for (const one of [me, big]) { one.who = kit.freshTester(); await one.page.goto('/'); }
-await big.page.setViewportSize({ width: 1710, height: 980 });
-await me.page.waitForTimeout(2500);
-await me.snap('01'); await big.snap('01');
-await big.page.setViewportSize({ width: 5120, height: 1300 }); await big.page.waitForTimeout(1500); await big.snap('01-wide');
-await big.page.setViewportSize({ width: 1710, height: 980 });
-for (const one of [me, big]) { await one.page.getByRole('button', { name: 'Buy Bitcoin' }).first().click(); await one.page.waitForTimeout(1500); await one.page.getByRole('button', { name: /^\$100/ }).first().click(); await one.page.waitForTimeout(2500); await one.snap('02'); }
-return (await me.page.locator('body').innerText()).slice(0, 900);
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":5,"start":"day","room":"/money","mood":"money","phone":false}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAxFyNFbXPfi90+q3/oL83\n9X3YDqmBPvzOhMJ4eEjgMqaMhHU4q4Y52rzYTUSlMKTpK+1EhRCBUjp3ngK+xgPv\n95uGx0vIYxknmEzeldhAlXiH2nK2aF8eYBgMwC8eXHRWQs7iAkoS172GpUlc1Ds3\nO8TuRpyjMSYU4dYsA1YjMZ34HYNc1g4BfUgS32wcSBhhLsDsgWd84yKvb3sS1O20\nTgbfWpGcJa/25v2PLCGcTBJlR9rz2y616wo26eRcHrJnDW+6XS5TtCMQRX32L+Ry\ngJyI3HjHZ11fHwXClE5vuvtRA34ZjXfHXlDwTZQ+SFV09nnEzK5Cx1stw1oGYY0V\nGqJKX+Y6KZLwTZTIDxTDDFORjNNIfl1TtJX43ciEE5A4Jdb/FgWhHBdNvxL6KaFU\nomVqC+ssyWYRM92ZZ7g9UaQY5vY/8nixsajvEcIMlhrZ8KMWtlkFwh5zZQviJYv3\nUdUGjhlP8AfsPIQHgtZ5G2uiEk/27lwLjUjP0iILQRk33nk575f5WKYw4Om7tDhz\n1/XqvJ1E+obbugEBCefZ228/e5RGz4TF34ZexCGjR6RH2K+weeaNL8X9fNdD2o75\nE+KVVxnTuMZstmZxr2er+VPsgDd38VshX8f4aeD1OYoxAglpzdpRbM9i1Lzl3Q/i\nlxv1/cEuMLbGKABK5GzF8g0CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
