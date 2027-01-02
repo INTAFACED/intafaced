@@ -1,9 +1,0 @@
-t = await open('phone'); page = t.page; page.setDefaultTimeout(5000);
-await page.goto('https://app.local-test.invalid/coin/BTC'); await kit.settlePage(page);
-await page.getByRole('button', { name: 'Make the chart large' }).tap(); await page.waitForTimeout(1500);
-const kept = () => page.evaluate(() => Object.keys(localStorage).filter(k => k.endsWith('drawings:BTC-PERP')).flatMap(k => JSON.parse(localStorage[k]).filter(d => d.id !== 'told').map(d => d.as || d.shape)));
-for (const [n, pts] of [['Fibonacci', [[90, 260], [200, 500]]], ['Pitchfork', [[80, 250], [140, 420], [190, 330]]], ['VWAP from a candle', [[150, 450]]], ['Regression trend', [[60, 300], [250, 500]]]]) try {
-  const b = page.getByRole('button', { name: n, exact: true }); if (!(await b.count())) { const d = page.getByRole('button', { name: 'Done', exact: true }).filter({ visible: true }); if (await d.count()) await d.last().tap(); await page.waitForTimeout(300); if (!(await b.count())) await page.getByRole('button', { name: 'Draw', exact: true }).filter({ visible: true }).last().tap(); await page.waitForTimeout(400); }
-  await b.tap(); for (const [x, y] of pts) { await page.touchscreen.tap(x, y); await page.waitForTimeout(350); } print(n, JSON.stringify(await kept()));
-} catch (e) { print(n, String(e).slice(0, 150)); }
-print(await t.snap('phone-drawn')); print('vwap line', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('button,span')].filter(e => /VWAP/.test(e.innerText || '') && e.checkVisibility()).map(e => e.innerText.replace(/\s+/g, ' ')))));
