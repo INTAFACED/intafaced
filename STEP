@@ -1,1 +1,4 @@
-const p = page; const h = p.getByRole('button', {name:'Hold to buy'}); await h.hover(); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(25000); await t.snap('fw-placed'); print((await p.locator('main').last().innerText()).slice(0,100)); print((await kit.pressable(p)).slice(300,900));
+t = await open('phone'); const p = t.page;
+await p.goto(new URL('/', p.url()).href); await p.waitForTimeout(5000);
+await p.getByRole('button', {name:'Your account'}).click(); await p.waitForTimeout(3000);
+await p.getByRole('button', {name:/Freeze everything/}).click(); await p.waitForTimeout(3000); print((await p.getByRole('dialog').last().innerText()).slice(0,900)); print((await kit.pressable(p)).slice(0,600));
