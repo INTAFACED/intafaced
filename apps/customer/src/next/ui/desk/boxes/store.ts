@@ -635,6 +635,19 @@ export class Store {
     this.gotUp();
     this.set({ desks: this.keep(desks, false), full: null, turned: null, said: null });
   }
+  /** A layout that was copied into what is kept while this desk was put away: it stands in the list and in front. What is here stays as it is. */
+  brings(id: string): void {
+    this.rooms.at = 'look';
+    this.kept?.look?.();
+    this.rooms.at = null;
+    const { desks } = this.now,
+      there = this.reads(val(this.kept?.read() ?? { is: 'loading' }), this.now.area.w).desks,
+      one = there.all.find((x) => x.id === id);
+    if (!one) return;
+    if (!desks.all.some((x) => x.id === id))
+      this.now = { ...this.now, desks: { ...desks, all: [...desks.all, one], links: { ...there.links, ...desks.links } } };
+    this.open(id);
+  }
   /** One press on a position: its market in front, its chart in sight, candles that show the whole trade. Nothing of it is a step to undo. */
   turn(to: MarketId, from: MarketId, step: string | null): void {
     const { desks, desk, width, turned } = this.now,

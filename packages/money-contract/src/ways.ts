@@ -45,7 +45,7 @@ const MINUTE = 60;
 const DAY = 86_400;
 
 /** A new way is its name here and its entry below. */
-export const WAY_IDS = ['shop', 'shop-sg', 'shop-th', 'shop-my', 'shop-br', 'shop-in', 'card', 'bill'] as const;
+export const WAY_IDS = ['shop', 'shop-sg', 'shop-th', 'shop-my', 'shop-br', 'shop-in', 'card', 'bill', 'pass'] as const;
 export type WayId = (typeof WAY_IDS)[number];
 /** A shop in another country, by the code at its till. The partner has the shop's own money, and pays within seconds or not at all. */
 const shopIn = (country: string, code: string, also: readonly string[]): WayToPay => ({
@@ -90,8 +90,44 @@ export const WAYS: Readonly<Record<WayId, WayToPay>> = {
     waits: 5 * DAY,
     says: SAYS,
   },
+  /** For a shop that takes nothing of ours. Whoever pays stands at its till, so a supplier that stays silent keeps the dollars for five minutes at most. */
+  pass: {
+    name: 'Buy a shop pass',
+    also: ['gift card', 'voucher', 'shop pass', 'barcode'],
+    partner: 'shop-passes',
+    currency: null,
+    most: '500',
+    waits: 5 * MINUTE,
+    says: {
+      ...SAYS,
+      held: 'Set aside for {payee}. We’re waiting for the pass.',
+      paid: 'Your pass for {payee} is ready.',
+      returned: 'No pass was made. The money is back in your wallet.',
+    },
+  },
 };
 export const isWay = (name: string): name is WayId => WAY_IDS.some((one) => one === name);
 
 /** What to say of a payment in this state. */
 export const saysOf = (id: WayId, state: SpendState, payee: string): string => WAYS[id].says[state].replaceAll('{payee}', payee);
+
+/**
+ * How a shop takes money at its till: the other side of the same counter. Cash is no way for somebody to pay out of their wallet, so it stands here and not
+ * above. A till reads its buttons from this list, and a new one is its name and its entry.
+ */
+export const TAKEN_IDS = ['code', 'card', 'cash'] as const;
+export type TakenId = (typeof TAKEN_IDS)[number];
+export interface WayToTake {
+  /** The money of the shops that can take it. */
+  readonly currencies: readonly ('USD' | 'IDR')[];
+  /** True: it arrives somewhere we can see. False: somebody wrote it down, and it is never added to what arrived. */
+  readonly arrives: boolean;
+  /** Paid from the code that the till shows for the sale, so it needs no button of its own. */
+  readonly from: 'code' | null;
+}
+export const TAKEN: Readonly<Record<TakenId, WayToTake>> = {
+  code: { currencies: ['USD', 'IDR'], arrives: true, from: null },
+  card: { currencies: ['USD'], arrives: true, from: 'code' },
+  cash: { currencies: ['USD', 'IDR'], arrives: false, from: null },
+};
+export const takenIn = (currency: 'USD' | 'IDR'): readonly TakenId[] => TAKEN_IDS.filter((one) => TAKEN[one].currencies.includes(currency));

@@ -156,10 +156,12 @@ function endFor(f: Facts, position: VenuePosition, role: Role, at: string | null
 const isAre = (amount: Scaled) => (compare(amount, dec('1')!) <= 0 ? 'is' : 'are');
 const named = (role: Role, at: string | null, trail?: Trail) =>
   trail
-    ? `${nameOf(role)} that follows by ${trailShown(trail, shown)}`
+    ? `${trailShown(trail, shown)} trailing stop`
     : at === null
-      ? `${nameOf(role)}s`
-      : `${nameOf(role)} at ${shown(at)}`;
+      ? role === 'stop_loss'
+        ? 'stop losses'
+        : 'take profits'
+      : `${role === 'stop_loss' ? 'stop loss' : 'take profit'} at ${shown(at)}`;
 function exitWords(exits: readonly Kept[], whose: 'Your' | 'its', open: Scaled): string[] {
   const stays = exits.filter((one) => one.back <= ZERO);
   const back = exits.filter((one) => one.back > ZERO);
@@ -177,7 +179,7 @@ function exitWords(exits: readonly Kept[], whose: 'Your' | 'its', open: Scaled):
 }
 
 const endWords = (ends: readonly string[]): string[] =>
-  ends.map((at) => `The target at ${shown(at)} ends with the order: its share of what filled is too small to place.`);
+  ends.map((at) => `The take profit at ${shown(at)} ends with the order: its share of the fill is below the minimum.`);
 const tooLate = (exits: readonly Kept[]): string[] => exits.flatMap((one) => (one.end === null ? [] : [pastEnd(one.end)]));
 
 /** One order whose rest is cancelled: what goes, what stays, and what protects that. */
@@ -294,7 +296,7 @@ export function keepLine(
   switch (what.is) {
     case 'covered':
       if (what.end !== null)
-        return `The ${named(role, what.by)} ${what.by === null ? 'stand' : 'stands'} on the ${shown(what.open)} you keep, but the exchange would close this trade near ${shown(what.end)}, before ${what.by === null ? 'they are all' : 'it is'} reached.`;
+        return `The ${named(role, what.by)} ${what.by === null ? 'stand' : 'stands'} on the ${shown(what.open)} you keep, but this trade would be liquidated near ${shown(what.end)}, before ${what.by === null ? 'they are all' : 'it is'} reached.`;
       return `The ${named(role, what.by)} ${what.by === null ? 'cover' : 'covers'} ${part === undefined ? `the ${shown(what.open)} you keep` : `its ${shown(what.open)}`}.`;
     case 'closed':
       return `What filled is no longer open, so its ${its} isn't needed.`;

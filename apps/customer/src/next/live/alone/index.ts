@@ -28,7 +28,7 @@ import type { Allowed } from './may-sign';
 import { asksItsTrades } from '../money/ideas';
 import { madeKey, OVER_MS } from '../money/ideas-reads';
 import { freeOf, ideaOf, nowOf, resultOf } from './shape';
-import { AGAIN_MS, createSigning, inOneTab, MOST_ROUNDS, no, type Signature } from './signing';
+import { AGAIN_MS, createSigning, hasRun, inOneTab, MOST_ROUNDS, no, type Signature } from './signing';
 
 /** The exchange behind the app, as it says itself. */
 export interface Venue {
@@ -234,7 +234,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
 
   /** One of this idea stands that they didn't see here. */
   const standsWords = (state: Listed['state']): string =>
-    `This idea ${state === 'running' ? 'trades by itself already' : 'was begun already and waits for your wallet'}: you started it in another tab or on another device. Nothing more was started.`;
+    `You already started this idea in another tab or on another device. It is ${state === 'running' ? 'trading' : 'waiting for your wallet'}. Nothing more was started.`;
   /** That they want another one beside those that stand was said with the first press, and it goes for the whole start. */
   const besideOf = (ask: AloneAsk): readonly string[] => ask.beside ?? asks().find((one) => one.id === ask.id)?.beside ?? [];
   /** Null: nothing else of this test stands, here or on another device, and this one is written down. */
@@ -244,7 +244,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
     deps.asks.look();
     if (!ask.assistant && (ask.id[14] === '8' || asks().some((one) => one.id === ask.id && one.assistant)))
       return no(
-        'You chose the limits and end time in Your AI. If you can’t continue there, choose “Take it back” beside the test in Lab.',
+        'Limits and end time were set in Your AI. If you can’t continue there, choose “Take it back” beside the test in Lab.',
         true,
       );
     const other = asks().find((one) => one.test === ask.test && one.id !== ask.id);
@@ -256,7 +256,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
     const listed = await api().call(STRATEGY_RUNS_LIST, {});
     if (changed()) return no(OTHER);
     if (!listed.ok)
-      return no(isSaid(listed) ? wordsOf(listed) : 'Nobody can say right now whether this idea trades already, so nothing was started.');
+      return no(isSaid(listed) ? wordsOf(listed) : 'We can’t check right now whether this idea is already trading. Nothing was started.');
     const ended = other?.assistant ? await clearEnded(listed.data.runs) : new Set<string>();
     if (changed()) return no(OTHER);
     if (other) {
@@ -264,7 +264,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
       deps.asks.look();
       if ((!state || state === 'waiting') && asks().some((one) => one.test === ask.test && one.id !== ask.id))
         return no(
-          'You began this in another tab already, so nothing more was started. It stands here now with the amounts from there. Go on with that one.',
+          'Already started in another tab, so nothing more was started. It shows here with the amounts from there. Continue with that one.',
           true,
         );
       // Another device finished that one, and this browser never heard of it.
@@ -286,10 +286,11 @@ export function createAlone(deps: AloneDeps): AlonePart {
         begun: asks().some((one) => one.id === ask.id),
         id: ask.id,
         money: ask.money,
-        again: 'Begin it again from its test.',
+        again: 'Start it again from its backtest.',
         first: (changed) => isOnlyOne(ask, changed),
         drop: () => drop(ask.id),
         stands: standsWords,
+        isThere: () => hasRun(api().call(STRATEGY_RUNS_LIST, {}), ask.id),
         call: (owner, signed) =>
           api().call(STRATEGY_RUNS_START, {
             runId: ask.id,
@@ -358,7 +359,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
         if (!isLost(answer)) return { ok: false, words: wordsOf(answer) };
         if (ms !== null) await wait(ms);
       }
-      return { ok: false, words: 'No answer came, so nobody can say that it stopped. Press again.' };
+      return { ok: false, words: 'No response, so we can’t confirm that it stopped. Press again.' };
     } finally {
       refresh(id);
     }
@@ -378,7 +379,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
   ): Promise<AloneAnswer> {
     const [user, owner, venue] = [userId.read(), address.read(), deps.venue()];
     if (user === null || owner === null) return { ok: false, words: 'Open your wallet first.' };
-    if (venue === null) return { ok: false, words: 'The exchange couldn’t be asked right now. Try again in a moment.' };
+    if (venue === null) return { ok: false, words: 'Exchange not responding. Try again in a moment.' };
     const changed = (): boolean => userId.read() !== user || address.read() !== owner,
       done = signing.signedBy(user);
     // What the wallet signs is held against this, so it is asked for now: a press right before it may have ended the idea.
@@ -466,7 +467,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
       },
       {
         no: (answer) =>
-          isSettling(answer) ? 'What it sent last is still being settled, so nothing was signed. Press again in a moment.' : null,
+          isSettling(answer) ? 'Its last order is still being confirmed. Nothing was signed. Press again in a moment.' : null,
         next: async (run, { amount, sign, closing, takesBack, permission: stands }) => {
           if (sign && takesBack) {
             permission = 'gone';
@@ -481,7 +482,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
             const held = await heldBy(run, closing.symbol);
             closed.add(sign.actionKey);
             if (!held || closed.size > MOST_CLOSES)
-              return { end: { ok: false, words: 'Something of its trade is still open. Press again.' } };
+              return { end: { ok: false, words: 'Part of its position is still open. Press again.' } };
             return {
               sign,
               allowed: { step: 'close', account: run.account, held, fee: deps.venue()?.fee ?? null },
@@ -506,7 +507,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
         sign && { sign, allowed: { step: 'let_it_trade', account: run.account }, so: 'it may trade no longer than before' },
       no: ({ code }, isSigned) =>
         isSigned && code === 'quant.live_request_invalid'
-          ? 'The exchange didn’t take that signature, so nothing changed. Press again for a new one.'
+          ? 'The exchange rejected that signature. Nothing changed. Press again for a new one.'
           : null,
     });
 

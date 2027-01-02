@@ -344,6 +344,55 @@ it('names the average of several limit orders as an estimated fill, never as the
   page.end();
 });
 
+// Catches: nothing about what a trade leaves until INTAFACED may set its stop, though that is asked for right there.
+it('says what a trade leaves while one permission is missing, and not while something is wrong with it', () => {
+  const draft: Draft = {
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'quote', amount: '600' },
+      kind: 'market',
+      stop: '44000',
+      target: 'none',
+    },
+    allow = { field: 'stop', words: 'Allow it first.', weight: 'stops', next: { words: 'Allow', start: async () => {} } } as const,
+    wrong = { field: 'size', words: 'Too much.', weight: 'stops' } as const,
+    said = (problems: Preview['problems']): string => {
+      const page = draw((plug) => (
+        <HouseIs.Provider
+          value={partial<House>({
+            plug: {
+              ...plug,
+              replayAt: undefined,
+              positions: still(known([])),
+              dangers: still(known([])),
+              account: still(known(partial<Account>({ equity: '10000' }))),
+              spend: partial<NonNullable<Plug['spend']>>({
+                now: still(known({ now: '500', atShop: null, stillComing: '0', bills: null, parts: [] })),
+              }),
+              preview: () =>
+                partial<Preview>({
+                  problems,
+                  effect: 'opens',
+                  ifStop: '-100',
+                  ownAt: { stop: '44000', target: null },
+                  before: unread,
+                  after: unread,
+                }),
+            } as Plug,
+          })}
+        >
+          <DraftSum draft={draft} />
+        </HouseIs.Provider>
+      ));
+      const text = box.textContent ?? '';
+      page.end();
+      return text;
+    };
+  expect(said([allow])).toContain('Est. loss if stopped out · $100. Est. balance left $10,400.');
+  expect(said([allow, wrong])).not.toContain('Est. balance left');
+});
+
 it('calls the price of a typed order by its time once it is old', () => {
   const page = draw(<DraftSum draft={partial<Draft>({ do: 'open', market: 'BTC-PERP', side: 'long' }) as Draft} />);
   expect(box.textContent).toContain('Price now');

@@ -57,6 +57,8 @@ class World {
   is: 'to_sign' | 'yours' | 'sending' | 'arrived' | 'paid' = 'to_sign';
   id = '';
   until = Math.floor(Date.now() / 1000) + 600;
+  /** What was signed gets there, and the answer never comes. */
+  hangs = false;
   /** Whom the last look pays. */
   pays: `0x${string}` = seller.address;
   readonly calls: string[] = [];
@@ -158,7 +160,10 @@ class World {
         return { purchase: this.purchase(), toSign: [await this.words()] };
       }
       if (path.endsWith('/receipt')) return { name: 'receipt-one.pdf', pdf: btoa('%PDF') };
-      if (path.endsWith('/sign')) this.is = 'yours';
+      if (path.endsWith('/sign')) {
+        this.is = 'yours';
+        if (this.hangs) return new Promise(() => undefined);
+      }
       if (path.endsWith('/send')) {
         this.is = 'sending';
         return { purchase: this.purchase(), send: { payment: this.id, chainId: 84532, to: TOKEN, data: await this.data() } };
@@ -225,7 +230,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-async function open(hash = ''): Promise<void> {
+/** A seller's link names their address. */
+async function open(hash = `#to=${seller.address}`): Promise<void> {
   history.replaceState(null, '', `/pay/${CODE}${hash}`);
   at = document.body.appendChild(document.createElement('div'));
   root = createRoot(at);
@@ -253,8 +259,9 @@ test('their wallet signs once and sends once, also after a no and a closed page,
   await open(`#to=${seller.address}`);
   await press('Foxy');
   await press('Pay $20');
-  await reads('Declined in your wallet. Nothing was sent.');
+  await reads('Rejected in your wallet. Nothing was sent.');
   await reads('Not sent yet');
+  expect([...at.querySelectorAll<HTMLElement>('.gp-steps li')].map((x) => x.dataset.is)).toEqual(['done', 'now', 'later']);
   await close();
 
   w.sends = 'yes';
@@ -326,6 +333,23 @@ test('a plain key that lends itself to a contract can pay', async () => {
   await sees(() => expect(button('Pay $20')).toBeDefined());
 });
 
+// Catches: whoever closes the page while their yes is on its way, and then reads on their own sale that somebody else is paying it.
+test('whoever signed and closed the page before the answer came back finds it here and sends it', async () => {
+  w.hangs = true;
+  await open();
+  await press('Foxy');
+  await press('Pay $20');
+  await sees(() => expect(w.is).toBe('yours'));
+  await close();
+
+  w.hangs = false;
+  w.sold = page({ shut: 'busy', busyUntil: new Date(Date.now() + 600_000).toISOString() });
+  await open();
+  await reads('You’ve signed it, and your wallet hasn’t sent it.');
+  await press('Send it from Foxy');
+  await sees(() => expect(w.out).toHaveLength(1));
+  expect(w.asked).toEqual(['sign', 'send']);
+});
 // Catches: an address that was swapped on the way, by whoever sent the link on or whoever broke into our server.
 test.each([
   ['the link names another address', `#to=${OTHER}`, null],
@@ -335,7 +359,7 @@ test.each([
   if (by !== null) w.sold = page({ signed: await signedBy(by, '20') });
   await open(hash);
   await reads('Don’t pay here');
-  expect(at.querySelectorAll('.gp-act button')).toHaveLength(0);
+  expect(at.querySelectorAll('.gp-act button, .gp-steps')).toHaveLength(0);
 });
 const signedBy = (by: typeof seller, amount: string): Promise<string> => {
   const { domain, types, primaryType, message } = offerData({ wallet: seller.address, code: CODE, title: 'Two coffees', amount, network }),
@@ -353,12 +377,26 @@ test('another price than the seller signed is no price, and the signed one is', 
   await reads('Don’t pay here');
 });
 
+// Catches: somebody who has our server and hands out their own address, signed by their own wallet, to whoever comes by a link that lost the seller's.
+test('a link without the seller’s address asks for its end, however small the sum and whatever our server says', async () => {
+  w.sold = page({ signed: await signedBy(seller, '20') });
+  await open('');
+  await press('Foxy');
+  await reads('This link has lost the seller’s address.');
+  expect(button('Pay $20')?.disabled).toBe(true);
+  expect([w.calls, w.asked]).toEqual([[], []]);
+  await close();
+  await open();
+  await press('Foxy');
+  await sees(() => expect(button('Pay $20')?.disabled).toBe(false));
+});
+
 // Catches: a step for large sums that somebody can press past.
 test('above $1,000 nothing is signed before they typed what the seller read to them, and $1,000 asks for nothing', async () => {
   w.sold = page({ amount: '1001' });
   await open();
   await press('Foxy');
-  await reads('Last 6 characters of the seller’s address');
+  await reads('Last 6 characters');
   expect(at.textContent?.toLowerCase()).not.toContain(seller.address.slice(-6).toLowerCase());
   expect(button('Pay $1,001')?.disabled).toBe(true);
   const type = (words: string): Promise<void> =>

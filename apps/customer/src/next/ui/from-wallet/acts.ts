@@ -12,7 +12,7 @@ export function useFuelPrice(): Dec | null {
     market = useKnown(plug.daily?.asset('ETH'))?.main;
   return useKnown(market ? plug.quote(market) : undefined)?.mark ?? null;
 }
-const NO_WORD = 'No answer yet. It may be there already, so look at your orders before you order it again.';
+const NO_WORD = 'No response yet. It may already be placed, so check your orders before you place it again.';
 /** The press of the review. `asks`: what the wallet is asked at this moment. */
 export function useSureWallet(ask: WalletAsk, done: (item: string) => void) {
   const it = usePlug().fromWallet!,
@@ -78,7 +78,7 @@ export function useWalletAct() {
     wait(what);
     fail(null);
     void work()
-      .catch((): Refused => ({ refused: 'next.no_answer', words: 'No answer yet. Look here again in a moment.' }))
+      .catch((): Refused => ({ refused: 'next.no_answer', words: 'No response yet. Check again in a moment.' }))
       .then((o) => {
         once.current = false;
         wait(null);
@@ -117,7 +117,7 @@ export const useWalletOrder = (id: string): WalletOrder | null | undefined => {
 export function useNothingThere(): string {
   const it = usePlug().fromWallet,
     read = useKnown(it?.permits);
-  return !it || read ? 'Nothing is ordered from your wallet, and it allows nothing.' : 'Not read right now.';
+  return !it || read ? 'No open orders or permissions.' : 'Can’t be read right now.';
 }
 /** Everything the wallet has allowed or put aside. Null: it isn't here, or nothing of it is theirs. */
 export function useWalletPlace() {

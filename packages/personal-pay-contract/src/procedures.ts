@@ -56,8 +56,12 @@ const PEOPLE = {
 const CHANGED = { 'personal_pay.name_changed': 'CONFLICT' } as const;
 const ASKING = { 'personal_pay.not_wanted': 'CONFLICT', 'personal_pay.asked_often': 'TOO_MANY_REQUESTS' } as const;
 const SIGNATURE = { 'personal_pay.signature_wrong': 'BAD_REQUEST', 'personal_pay.signatures_missing': 'BAD_REQUEST' } as const;
-/** They froze their account, or nobody can say right now whether they did. Nothing goes out on either. */
-const FREEZE = { 'personal_pay.frozen': 'CONFLICT', 'personal_pay.freeze_unknown': 'SERVICE_UNAVAILABLE' } as const;
+/** They froze their account, nobody can say right now whether they did, or payments are paused for everybody. Nothing goes out on any of them. */
+const FREEZE = {
+  'personal_pay.frozen': 'CONFLICT',
+  'personal_pay.freeze_unknown': 'SERVICE_UNAVAILABLE',
+  'personal_pay.stopped': 'SERVICE_UNAVAILABLE',
+} as const;
 const SEND = {
   ...NETWORK,
   ...FREEZE,
@@ -71,6 +75,16 @@ const SEND = {
 /** It was due while they had frozen their account, and goes only with a new yes. */
 const HELD = { 'personal_pay.held_back': 'CONFLICT' } as const;
 const STOP = { ...NETWORK, 'personal_pay.nothing_to_stop': 'CONFLICT' } as const;
+/**
+ * `from` names a wallet that they brought. It pays only while it is connected here, and never one that is a contract on this network: what a contract signs
+ * can't be told from here.
+ */
+const BROUGHT = {
+  'personal_pay.not_your_wallet': 'NOT_FOUND',
+  'personal_pay.wallet_is_contract': 'CONFLICT',
+  /** It is theirs, and another account here has paid from it: a wallet pays for one account. */
+  'personal_pay.other_account': 'CONFLICT',
+} as const;
 const LINKS_OFF = { 'personal_pay.links_unset': 'SERVICE_UNAVAILABLE' } as const;
 const LEAVES = { ...NETWORK, 'personal_pay.link_not_open': 'CONFLICT' } as const;
 
@@ -134,12 +148,17 @@ export const SENDS_CREATE = defineProcedure({
     ...FREEZE,
     'personal_pay.address_wrong': 'BAD_REQUEST',
     'personal_pay.addresses_off': 'CONFLICT',
+    ...BROUGHT,
+    ...HELD,
+    'personal_pay.other_wallet': 'CONFLICT',
     'personal_pay.not_enough': 'CONFLICT',
     'personal_pay.over': 'CONFLICT',
   },
   input: z
     .object({
       id: idSchema,
+      /** Another wallet of theirs that they connected for trading. Left out: the one the app made for them. */
+      from: addressSchema.optional(),
       to: handleSchema.or(addressSchema),
       amount: amountSchema,
       note: noteSchema,
@@ -256,15 +275,25 @@ export const PAYMENT_WORDS = defineProcedure({
     ...NETWORK,
     ...FREEZE,
     ...CHANGED,
+    ...BROUGHT,
+    ...HELD,
+    /** It stays with the wallet that signed it, or that it was made for. */
+    'personal_pay.other_wallet': 'CONFLICT',
+    'personal_pay.yourself': 'BAD_REQUEST',
     'personal_pay.over': 'CONFLICT',
     'personal_pay.not_enough': 'CONFLICT',
   },
-  /** `sawChange` of the payment, when its name had changed: the person saw it and goes on. */
-  input: z.object({ sawChange, savingsFirst }).strict().optional(),
+  /**
+   * `sawChange` of the payment, when its name had changed: the person saw it and goes on. `from`: the wallet they brought that answers a request. Left out:
+   * the one the app made for them. Once anything of it was signed it stays with the wallet that signed.
+   */
+  input: z.object({ sawChange, savingsFirst, from: addressSchema.optional() }).strict().optional(),
   output: paymentToSignSchema,
   samples: [
     { verdict: 'accept', input: {} },
     { verdict: 'accept', input: { sawChange: 'as the payment gave it' } },
+    { verdict: 'accept', input: { from: `0x${'a1'.repeat(20)}` } },
+    { verdict: 'refuse', input: { from: 'mine' } },
     { verdict: 'refuse', input: { amount: '1' } },
   ],
 });
@@ -276,7 +305,7 @@ export const PAYMENT_SIGN = defineProcedure({
   path: '/v1/payments/:id/sign',
   params: byId,
   access,
-  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...SEND, ...HELD, ...CHANGED },
+  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...SEND, ...HELD, ...CHANGED, ...BROUGHT },
   /** `payNow`: the person saw that it was kept back in a freeze, and wants it now. A first signature that comes late doesn't say so. */
   input: z.object({ signatures, payNow: z.literal(true).optional() }).strict(),
   output: paymentSchema,
@@ -508,6 +537,7 @@ export const LINK_COLLECT = defineProcedure({
     /** Its sender paused it, or nobody can say right now whether they did. Nothing was collected, and the link stays as it is. */
     'personal_pay.link_paused': 'CONFLICT',
     'personal_pay.freeze_unknown': 'SERVICE_UNAVAILABLE',
+    'personal_pay.stopped': 'SERVICE_UNAVAILABLE',
   },
   input: z.object({ signature: signatureSchema }).strict(),
   output: linkSchema,
@@ -580,9 +610,17 @@ export const REVIEW_PRESSED = defineProcedure({
   params: byId,
   access,
   refusals: CALL,
+  /** As in `OVERVIEW_READ`. */
+  input: z.object({ from: addressSchema.optional() }).strict().optional(),
   output: overviewSchema,
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'accept', input: { from: `0x${'a1'.repeat(20)}` } },
+    { verdict: 'refuse', input: { from: 'mine' } },
+  ],
 });
 
+/** `?from=<address>`: `free` is about that wallet of theirs, and `wallet` names it. Everything else is the person's, whichever wallet is open. */
 export const OVERVIEW_READ = defineProcedure({
   ...base,
   name: 'personal_pay.overview.read',

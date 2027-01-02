@@ -72,7 +72,13 @@ const use = () =>
     open: () => client,
     since: async () => null,
     vouches: { add: async () => false, of: async () => [], asking: async () => [] },
-    whileFrozen: { heldFor: async () => null, isHeld: async () => false, protects: async () => false, getsThrough: async () => false },
+    whileFrozen: {
+      heldFor: async () => null,
+      heldForTaker: async () => null,
+      isHeld: async () => false,
+      protects: async () => false,
+      getsThrough: async () => false,
+    },
     paysNobody: async () => false,
     whichWallet: whichWallet({
       open,
@@ -152,6 +158,7 @@ const REST: Readonly<Record<string, Hex>> = {
   'an heir': call('setHeir', SAFE, brought.address, 120),
   'another main key': call('setOwner', SAFE, SHOP),
   'the end of it': call('leave', SAFE, SHOP),
+  'a friend who agrees to what waits': call('agree', SAFE, `0x${'00'.repeat(32)}`, '0x', SHOP, 0n, '0x'),
 };
 
 describe('which wallet a protected account can go with', () => {

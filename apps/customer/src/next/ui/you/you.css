@@ -484,6 +484,9 @@
     white-space: normal;
   }
 }
+.you .y-told + .press {
+  margin-block-start: 10px;
+}
 .you.phone .y-told .y-row {
   padding: 5px 0;
   margin-inline: 0;
@@ -989,6 +992,7 @@
 .you .y-after {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
 }
 .you .y-other {
@@ -1058,6 +1062,10 @@
 
 /* ---- on the phone */
 .you.phone {
+  /* Its parts come one after the other: the sheet is as tall from the first as it is with all of them, so its edge doesn't climb. */
+  &.y-comes {
+    min-height: 100dvh;
+  }
   & .y-name {
     display: block;
     padding: 0 58px 14px var(--y-pad);

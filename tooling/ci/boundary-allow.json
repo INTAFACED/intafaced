@@ -36,6 +36,12 @@
       "reason": "delivery dedupe key for a verification message, derived from the code expiry stored on the target row; not a ledger key"
     },
     {
+      "rule": "M-balance",
+      "file": "services/svc-personal-pay/drizzle/20270102100000_personal_pay_passes.sql",
+      "detail": "used",
+      "reason": "a person's own note of how much of a shop's pass they have paid with at its till, never money of ours: the pass was paid in full before, the shop alone knows what is on it, and nothing is paid, promised, limited or posted from this figure (test/passes.test.ts proves that changing it moves no dollar)"
+    },
+    {
       "rule": "B-reads",
       "file": "services/svc-personal-pay/test/support/chain.ts",
       "detail": "reads svc-protocol from disk",

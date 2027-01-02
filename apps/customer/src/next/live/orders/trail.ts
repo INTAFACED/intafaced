@@ -53,11 +53,11 @@ export function beginTrail(trail: Trail, side: Side, from: Dec | null, f: Pick<F
 }
 
 /** What an added part's own stop does beside one that follows, where it can't or shouldn't. */
-export const stillWords = (guard: string): string => `That ${guard} stays there; only the one you have follows the price.`;
+export const stillWords = (guard: string): string => `This ${guard} is fixed. The existing one still trails the price.`;
 
 /** What it does, in one sentence each: how it moves, and who does it. */
 export function trailWords(trail: Trail, side: Side, coin: string): string {
   const [best, up] = side === 'long' ? ['highest', 'up'] : ['lowest', 'down'];
   const by = trail.by === 'percent' ? `${trailShown(trail, shown)} behind` : `${trailShown(trail, shown)} away from`;
-  return `It follows ${by} the ${best} price ${coin} reaches and only ever moves ${up}. The exchange moves it, so it goes on when INTAFACED is closed or down.`;
+  return `It trails ${by} the ${best} price ${coin} reaches and only moves ${up}. The exchange moves it, also when INTAFACED is closed or down.`;
 }

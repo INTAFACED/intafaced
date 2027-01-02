@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { followedStop } from '../../features/trade/risk/__fixtures__/hurt-fixture';
 import type { ProtectionView, VenueOrder, VenuePosition } from '../../features/trade/venue-api';
-import { coverOf, heldByUs, several, unsureSays } from '../base/cover';
+import { coverOf, heldByUs, knowingOurs, several, unsureSays, type Cover } from '../base/cover';
 import { exitChange, heldIn } from '../base/held';
-import { positionOf } from './account';
+import { keptSaid, positionOf } from './account';
 import { standsAt } from './figures';
 import { answerQuestion } from '../base/command/questions.ts';
 import { dangersOf, leavingOf } from './risk/dangers';
+import { walkOf } from './risk/walk';
+import { ownOf } from './risk/own.testkit';
+import { Exchange, type Held } from '../night/storm.testkit';
+import { staysWords } from '../ui/columns/alone';
 import { coverage, movable } from '../ui/desk/protection';
 import { marksOf } from '../ui/desk/chart/marks';
 
@@ -134,8 +138,8 @@ describe('a stop that our server holds', () => {
         closed: () => null,
         silent: () => false,
       } as never).words;
-    expect(words(null)).toBe('Nothing of yours waits at the exchange. Not every stop loss on BTC is read yet.');
-    expect(words([])).toBe('Nothing of yours waits at the exchange. BTC has no stop loss you can count on.');
+    expect(words(null)).toBe('No open orders at the exchange. Not every stop loss on BTC is read yet.');
+    expect(words([])).toBe('No open orders at the exchange. BTC has no stop loss you can count on.');
   });
 
   // Catches: "SOL has no stop loss" as the heading of a danger while the list of our server was still on its way.
@@ -200,6 +204,80 @@ describe('a stop that our server holds', () => {
     expect(asked(true).why).toBe('Auf den Stop-Loss für BTC ist kein Verlass: Er wartet auf unserem Server und nicht an der Börse');
     expect(asked(false, []).why).toMatch(/^Your BTC trade has no stop loss/);
     expect(asked(true, []).why).toMatch(/hat keinen Stop-Loss/);
+  });
+
+  // Catches: "Before you leave" and Money saying "Your BTC trade has no stop loss" beside a row that said "Server, at 47,000" (#22910).
+  describe('where only the exchange’s own list was read', () => {
+    const SERVER: Cover = { is: 'unsure', at: '95', why: 'server' };
+    const held = (id: string, more: Partial<Held> = {}): Held =>
+      ({ id, size: 1, mark: 100, entry: 100, leverage: 5, shared: true, own: 0, funding: 0, book: [[100, 1e12]], ...more }) as Held;
+    const walk = (covers: Record<string, Cover>, coins = ['BTC']) => {
+      const x = new Exchange('person');
+      x.hours = 24;
+      x.cash = { '': 10_000 };
+      x.held = coins.map((id) => held(id));
+      x.stops = [];
+      return walkOf(ownOf(x, { covers: new Map(Object.entries(covers)) }));
+    };
+    const OURS = 'BTC stop loss waits on our server and not at the exchange.';
+
+    it('the line before you leave names it, with the same cost, the same answer and the same repair', () => {
+      const [with_, without] = [walk({ 'BTC-PERP': SERVER }), walk({ 'BTC-PERP': { is: 'none' } })];
+      expect(without.line).toBe('Your BTC trade has no stop loss; a 10% drop would cost $10.');
+      expect(with_).toEqual({ ...without, line: `${OURS} A 10% fall would cost you $10.` });
+      expect(with_.is).toBe('not yet');
+    });
+
+    it('beside a trade that has none, each is told as it is', () => {
+      expect(walk({ 'BTC-PERP': SERVER }, ['BTC', 'ETH']).line).toBe(`Your ETH trade has no stop loss; a 10% drop would cost $10. ${OURS}`);
+      expect(walk({ 'BTC-PERP': SERVER, 'ETH-PERP': SERVER }, ['BTC', 'ETH']).line).toBe(
+        'BTC and ETH stop losses wait on our server and not at the exchange.',
+      );
+      expect(walk({ 'BTC-PERP': { is: 'unread' } }).line).toBe('Not every stop loss on BTC is read yet.');
+      const part = coverOf(told([], [ours({ quantity: '0.5' })], trade({ size: '1' })));
+      expect(walk({ 'BTC-PERP': part }).line).toBe('BTC stop loss only covers 50%. A 10% fall would cost you $5 on the rest.');
+    });
+
+    it('Money names it in the exchange’s sentence, and every amount stays', () => {
+      const none = (rest: string) => `Your BTC trade has no stop loss, so up to $1,002.14 stays behind it${rest}.`;
+      const now: Parameters<typeof keptSaid>[0] = {
+        heldBack: [
+          { what: 'trade', symbol: 'BTC-PERP', upTo: '1002.14', words: none('') },
+          { what: 'trade', symbol: 'ETH-PERP', upTo: '5', words: 'Your ETH trade has no stop loss, so up to $5.00 stays behind it.' },
+          {
+            what: 'order',
+            symbol: 'BTC-PERP',
+            upTo: '7',
+            words: 'Your waiting BTC order can open a trade, so up to $7.00 stays behind it.',
+          },
+        ],
+      };
+      const said = keptSaid(now, () => new Map([['BTC-PERP', SERVER]])).heldBack;
+      expect(said?.map(({ words }) => words)).toEqual([
+        'Your BTC trade has its stop loss on our server and not at the exchange, so up to $1,002.14 stays behind it.',
+        'Your ETH trade has no stop loss, so up to $5.00 stays behind it.',
+        'Your waiting BTC order can open a trade, so up to $7.00 stays behind it.',
+      ]);
+      expect(knowingOurs(none(' in case the price doubles'), SERVER)).toContain(
+        'on our server and not at the exchange, so up to $1,002.14',
+      );
+      expect(knowingOurs('BTC has no stop loss.', SERVER)).toBe(OURS);
+      expect(knowingOurs('The BTC stop loss covers only 1 of 2.', SERVER)).toBe(`Part of the ${OURS}`);
+      for (const cover of [undefined, { is: 'none' }, { is: 'whole', at: '90' }] as const)
+        expect(knowingOurs(none(''), cover)).toBe(none(''));
+    });
+
+    it('what stays at the exchange says it once', () => {
+      const leaving = leavingOf({
+        account: { positions: [trade()], orders: [], protections: [ours()], markets: null, mode: 'standard', crossAvailable: null },
+        equity: null,
+        fills: [],
+        closed: () => null,
+        silent: () => false,
+      } as never);
+      expect(leaving.words).toBe(`No open orders at the exchange. ${OURS}`);
+      expect(staysWords(leaving, walk({ 'BTC-PERP': SERVER }))).toBe('No open orders at the exchange.');
+    });
   });
 
   it('is never offered to be moved here, and its own price can be set at the exchange', () => {

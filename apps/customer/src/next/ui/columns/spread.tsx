@@ -61,6 +61,8 @@ export function useOverTime(plug: Plug): Known<readonly OverTime[]> {
 const Timed = later<ComponentProps<typeof import('../../base/OverTime').OverTimeRows>>(() =>
   import('../../base/OverTime').then((m) => m.OverTimeRows),
 );
+/** They hold the press that stops one, so they are here before it (`base/way-out.ts`). */
+export const timedHere = (): Promise<unknown> => Timed.prefetch();
 function TimedRows({ plug, markets }: { plug: Plug; markets?: readonly string[] | undefined }) {
   const now = useOverTime(plug);
   return ('value' in now && now.value.length > 0) || (!markets && (now.is === 'unknown' || now.is === 'old')) ? (

@@ -100,6 +100,26 @@
       "service": "bank",
       "value": "{\"custodyMode\": \"partner_holds\", \"spendFrom\": [\"USDC\", \"BTC\", \"USD\"], \"reserve\": null, \"balances\": {\"USDC\": \"30\", \"BTC\": \"0.01\", \"USD\": \"50\"}, \"figuresAsOf\": null, \"rates\": {\"in\": \"USDC\", \"perUnit\": {\"BTC\": \"50000\", \"USD\": \"1\"}}}",
       "note": "The TEST partner card adapter's switches (CUSTODY-DELTA section 4): the stand-in partner holds the crypto, spends from USDC, BTC and USD and reports TEST 30 USDC, 0.01 BTC and 50 USD spendable for every cardholder, and quotes its own TEST rates in USDC: 50000 USDC for 1 BTC and 1 USDC for 1 USD (USDC in itself is 1), each stamped with its clock at the read; any programme reserve and the partner's time for its figures are not known (null), so the app shows \"not known\". Not a partner's answers. Refused at boot outside dev/test."
+    },
+    "BANK_SHOP_RATE_SOURCE": {
+      "service": "bank",
+      "value": "fixed:18522",
+      "note": "TEST second source for what a dollar is worth in rupiah: one rate for good. A server with real partners names a public market here, by its https address; which one is not an owner decision yet."
+    },
+    "BANK_SHOP_RATE_OLD_SECONDS": {
+      "service": "bank",
+      "value": "60",
+      "note": "TEST seconds after which that rate is too old to start a payment at a shop; a proposal, not an owner decision."
+    },
+    "BANK_SHOP_RATE_APART_BP": {
+      "service": "bank",
+      "value": "50",
+      "note": "TEST hundredths of a percent the partner's own rate may be away from it; a proposal, not an owner decision."
+    },
+    "BANK_SHOP_RATE_JUMP_BP": {
+      "service": "bank",
+      "value": "200",
+      "note": "TEST hundredths of a percent within ten minutes that stop payments at shops; a proposal, not an owner decision."
     }
   }
 }

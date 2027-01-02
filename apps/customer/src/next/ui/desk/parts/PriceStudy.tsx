@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom';
 import type { Dec, Market, Side } from '../../../plug';
 import { ifClosed } from '../../../base/at-price';
 import { abs, cmp, div, sub } from '../../../base/dec';
+import { cap } from '../../../base/command/words';
 import { boxOf, roomOf } from '../../../base/size';
+import { metNoun } from '../../../base/stop-words';
 import { useBars } from '../chart';
 import { cash, gets, makes, Pair, pct, price, State, tone, useFeed, usePlug, val } from '../core';
 
@@ -101,7 +103,7 @@ export function PriceStudy({ point, m }: { point: Point; m: Market }) {
           </b>
         }
       >
-        {r?.ends ?? 'If reached'}
+        {r?.ends ? cap(metNoun(r.ends)) : 'If reached'}
       </Pair>
       {result.unsure && <p className="warn">A liquidation can’t be ruled out</p>}
       {r && (

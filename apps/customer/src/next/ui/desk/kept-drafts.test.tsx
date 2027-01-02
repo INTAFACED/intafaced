@@ -6,7 +6,22 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
 import { cell } from '../../live/cell.ts';
-import type { Account, Draft, Fill, Hold, Known, Market, Order, Plug, Position, Preview, Quote, Reviewed, Who } from '../../plug.ts';
+import type {
+  Account,
+  Draft,
+  Fill,
+  Hold,
+  Known,
+  Market,
+  Order,
+  Outcome,
+  Plug,
+  Position,
+  Preview,
+  Quote,
+  Reviewed,
+  Who,
+} from '../../plug.ts';
 import type { RunsNow } from '../../plug/runs.ts';
 import type { Unsent } from '../../plug/unsent.ts';
 import { useShell } from './core.tsx';
@@ -36,7 +51,7 @@ vi.mock('./parts/Exposure', () => ({ Exposure: ({ draft }: { draft: Draft | null
 vi.mock('./boxes/Boxes', async () => {
   const { ticket: Ticket } = await import('./parts/Views');
   const box = { show: () => {}, w: 300, h: 700, chosen: {}, choose: () => {} };
-  const store = { read: () => ({ setUp: { id: 'main' } }), watch: desk.watch };
+  const store = { read: () => ({ setUp: { id: 'main' }, desk: { boxes: {} } }), watch: desk.watch };
   return {
     useBench: () => ({ store }),
     Bench: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -109,7 +124,7 @@ vi.mock('./Review', async (own) => {
         <Own {...props} />
       ) : (
         <div data-review={JSON.stringify(props.draft)}>
-          <button type="button" data-exchange="yes" onClick={() => (props.accepted(props.draft, PRESS), props.close())} />
+          <button type="button" data-exchange="yes" onClick={() => (props.accepted(props.draft, PRESS, true), props.close())} />
           <button type="button" data-exchange="no" onClick={() => (props.refused?.(props.draft, PRESS), props.close())} />
         </div>
       ),
@@ -387,8 +402,26 @@ describe('the opening order beside a close', () => {
   // Catches: a close share or a fresh dollar proposal replacing the exact coin amount, even after a panel remount.
   it('keeps the opening terms separate from edits to a close', async () => {
     await toggle();
-    expect(field('Close')!.value).toBe('50');
-    await type('Close', '81');
+    // What somebody typed stays, in its unit: nobody closes half of a trade who wrote 0.0123 BTC.
+    expect(field('Close')!.value).toBe('0.0123');
+    expect(at('[aria-label="Close in"]')!.textContent).toBe('BTC');
+    expect(main().querySelector('.orderAction .cta')!.textContent).toContain('close 0.0123 BTC');
+    await type('Close', '2');
+    expect(main().textContent).toContain('Your position is only 1 BTC');
+    await press('ETH');
+    expect(ask()!.textContent).toContain('close 2 BTC');
+    await read();
+    await click(ask()!.querySelector('[data-start]'));
+    await click(at('[aria-label="Close in"]'));
+    await click(at('[data-unit="quote"]'));
+    // Catches: a form that breaks while nothing stands in the field.
+    expect(field('Close')!.value).toBe('');
+    expect(main().querySelector('.orderAction .cta')!.textContent).toMatch(/close\s*(Enter)?$/);
+    await type('Close', '500');
+    expect(main().querySelector('.orderAction .cta')!.textContent).toContain('close $500.00');
+    await type('Close', '81%');
+    expect(field('Close')!.value).toBe('81');
+    expect(main().querySelector('.orderAction .cta')!.textContent).toContain('close 81%');
     await press('BTC');
     expect(field('Limit price')!.value).toBe('59000');
     await click(button('market', main()));
@@ -1261,18 +1294,28 @@ describe('two tickets that go to another market together', () => {
 describe('an order that went out without an answer, and then another one', () => {
   const twin = () => at('[data-twin]')!;
   /** What the exchange says to each order in turn. */
-  let says: ('nothing' | 'no' | 'no at once' | 'yes')[] = [];
+  let says: ('nothing' | 'no' | 'no at once' | 'yes' | 'slow')[] = [];
+  let answers: (out: Outcome) => void;
   let reviews = 0;
+  /** How many they have sent before: only the first receipt is a window. */
+  let byHand = cell(known({ sent: 0 }));
   beforeEach(async () => {
     review.own = true;
     says = [];
     reviews = 0;
+    byHand = cell(known({ sent: 0 }));
+    const shelves = new Map<string, unknown>();
     await render({
       ...plug,
+      kept: ((name: string, first: unknown) => {
+        const one = shelves.get(name) ?? cell(known(first));
+        shelves.set(name, one);
+        return name === 'desk:by-hand' ? { read: byHand.read, watch: byHand.watch, set: () => {} } : one;
+      }) as NonNullable<Plug['kept']>,
       review: async (draft) =>
         partial<Reviewed>({ id: `review ${++reviews}`, draft, preview: answer, words: 'TEST', until: Date.now() + 60_000 }),
       // As the engine does it: the hold stands under the name of its review before anything leaves, and ends with a no.
-      send: async (reviewed) => {
+      send: async (reviewed, underway) => {
         const now = says.shift();
         if (!now) throw new Error('TEST: nobody asked for this order');
         if (now === 'no at once') return { result: 'refused', code: 'TEST.no', words: 'TEST no' };
@@ -1281,6 +1324,10 @@ describe('an order that went out without an answer, and then another one', () =>
           known([partial<Hold>({ market: 'BTC-PERP', since: Date.now(), words: 'Waiting', review: id, orderId: `order of ${id}` })]),
         );
         await Promise.resolve();
+        if (now === 'slow') {
+          underway?.left();
+          return new Promise((done) => (answers = done));
+        }
         if (now === 'nothing') return { result: 'unanswered', words: 'TEST no answer', presses: [id] };
         holds.set(known([]));
         if (now === 'yes') return { result: 'accepted', filled: '0', price: null, orders: ['TEST'], protected: true };
@@ -1306,8 +1353,9 @@ describe('an order that went out without an answer, and then another one', () =>
     await turn();
     expect(says).toEqual([]);
     await meanwhile?.();
-    // Not by Escape: two within 80 ms are one press to the window.
-    await click(at('dialog [aria-label="Dismiss"]'));
+    // What went wrong stands at the foot of the desk, and only a first receipt is still a window. Not by Escape: two within 80 ms are one press to it.
+    const receipt = at('dialog [aria-label="Dismiss"]');
+    if (receipt) await click(receipt);
     expect(at('dialog')).toBeNull();
   };
   const submit = (where: () => HTMLElement) => () => act(async () => where().querySelector('form')!.requestSubmit());
@@ -1348,9 +1396,67 @@ describe('an order that went out without an answer, and then another one', () =>
     await halfWritten();
     await goes(submit(main), 'nothing');
     await arrived();
+    // It may be there: its ticket is free, and the same one has to be written again.
+    expect(field('Size')!.value).toBe('');
+    await halfWritten();
     await goes(submit(main), 'no');
     await away();
     expectHalfWritten();
+  });
+
+  // Catches: a desk locked behind the review while a slow exchange thinks, or an order on its way standing there again as unsent.
+  it('goes on while the exchange is slow, and gives the order back only once that said no', async () => {
+    await act(async () => byHand.set(known({ sent: 3 })));
+    await halfWritten();
+    says.push('slow');
+    await submit(main)();
+    for (let i = 0; i < 100 && !confirm(); i++)
+      await act(async () => void (await vi.advanceTimersByTimeAsync(50), await new Promise(setImmediate)));
+    await click(confirm());
+    await act(async () => vi.advanceTimersByTimeAsync(900));
+    expect(at('dialog')).not.toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    expect(at('dialog')).toBeNull();
+    expect(at('.sentGood')!.textContent).toContain('sent, waiting for the exchange…');
+    await away();
+    expect(field('Size')!.value).not.toBe('37');
+    // Another review is open by the time it answers, and stays open.
+    await click(at('[data-close]'));
+    expect(at('dialog')).not.toBeNull();
+    holds.set(known([]));
+    await act(async () => answers({ result: 'refused', code: 'TEST.no', words: 'TEST no' }));
+    expect(at('dialog')).not.toBeNull();
+    expect(at('.sentOne[role=alert]')!.textContent).toContain('TEST no');
+    await click(at('dialog [aria-label="Close"], dialog [aria-label="Dismiss"]'));
+    await away();
+    expectHalfWritten();
+  });
+
+  // Catches: the yes to a slow order emptying the next one under somebody's hand, so that "0.05" ends up as "5", or the sent one still standing there to be sent again.
+  it.each(['accepted', 'refused'] as const)('leaves the next order alone when a slow one is %s', async (result) => {
+    await act(async () => byHand.set(known({ sent: 3 })));
+    await halfWritten();
+    says.push('slow');
+    await submit(main)();
+    for (let i = 0; i < 100 && !confirm(); i++)
+      await act(async () => void (await vi.advanceTimersByTimeAsync(50), await new Promise(setImmediate)));
+    await click(confirm());
+    await act(async () => vi.advanceTimersByTimeAsync(1100));
+    expect(at('dialog')).toBeNull();
+    expect(field('Size')!.value, 'the ticket is free as soon as the window has left').toBe('');
+    await type('Size', '0.05');
+    holds.set(known([]));
+    await act(async () =>
+      answers(
+        result === 'accepted'
+          ? { result, filled: '37', price: '100', orders: ['TEST'], protected: true }
+          : { result, code: 'TEST.no', words: 'TEST no' },
+      ),
+    );
+    await turn();
+    expect(field('Size')!.value).toBe('0.05');
+    await away();
+    expect(field('Size')!.value).toBe('0.05');
   });
 
   it('gives back a first order that is refused, whether or not it left', async () => {

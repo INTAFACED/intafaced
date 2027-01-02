@@ -2,7 +2,7 @@
    look ahead to Home. Separate paths keep unrelated insertions out of :has(). */
 .glass > .bar:has(~ main .home[data-projecting], ~ main .ft-scale b, ~ main .line[data-is='if']) .who > span:first-child,
 .glass > .door-say:has(~ main .home[data-projecting], ~ main .ft-scale b, ~ main .line[data-is='if']),
-.ph:has(.home[data-projecting], .ft-scale b, .scrub[data-is='if']) :is(.pin, .feed) {
+:where(.ph) .scene:has(.home[data-projecting], .ft-scale b, .scrub[data-is='if']) :is(.pin, .feed) {
   display: none;
 }
 .price-notice {
@@ -87,6 +87,8 @@
 }
 .ph .home[data-projecting] .ln-row.trade .ln {
   flex-basis: max(var(--ln, 80px), 90px);
+  /* Here the words go on in a second line instead. */
+  min-width: 0;
 }
 .ph .home[data-projecting] .ln-row.trade .ln small {
   white-space: normal;

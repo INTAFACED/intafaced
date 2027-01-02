@@ -14,7 +14,7 @@ import {
 import { INTERVAL_WORDS } from '../format/read-back.js';
 import { candleOf, iso, need } from '../fx.js';
 import type { NoUnseen, Tried } from '../engine/trust.js';
-import { draftFrom, draftOrOffers, whichLine, type Draft } from '../intake/intake.js';
+import { draftFrom, draftOrOffers, type Draft } from '../intake/intake.js';
 import type { Coins } from '../market/coins.js';
 import { AT_ONCE_MS, inWordsBefore, sourceById, storeCandleSet, within, type History, type Look, type Span } from '../market/history.js';
 import { Refusal } from '../refusal.js';
@@ -85,7 +85,7 @@ export function draftOf(request: DraftRequest, listed: readonly string[]): Draft
 }
 /** What stands there whatever the stop is. Null: something else is missing too, or their words speak against any stop beside them. */
 function readWithoutStop(request: DraftRequest, listed: readonly string[]): string[] | null {
-  if (request.settings?.stopPercent !== undefined || whichLine(request, listed).length > 0) return null;
+  if (request.settings?.stopPercent !== undefined) return null;
   try {
     const { readBack, notNamed } = draftFrom({ ...request, settings: { ...request.settings, stopPercent: '5' } }, listed);
     // What the lab filled in is no part of what they said. It is asked for before the yes.

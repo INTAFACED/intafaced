@@ -31,7 +31,7 @@ const GRACE_MS = 180_000;
 /** Late is only what should have been here: by its own time when that is known, else by how long its way usually takes. */
 export const isLate = (due: Time | null, usual: number | null, since: Time, now: Time): boolean =>
   due === null ? withdrawalLate(usual, new Date(since).toISOString(), now) : now > due + GRACE_MS;
-export const LATE = 'It takes longer than usual. Don’t send it again.';
+export const LATE = 'Delayed. Don’t send it again.';
 export const lands = (due: Time, now: Time): string => {
   const day = dayDate(due);
   return `Lands in trading ${day === dayDate(now) ? 'at' : `on ${day},`} ${clockTime(due)}.`;
@@ -40,7 +40,7 @@ export const lands = (due: Time, now: Time): string => {
 function ends(one: Moved): { from: End; to: End } {
   if (one.kind === 'own' && one.to !== null) {
     const out = one.legs.find((leg) => leg.amount < ZERO && leg.where !== one.to);
-    // nothing has left yet: it still lies in the place that the row names
+    // nothing sent yet: it still lies in the place that the row names
     const still = one.where !== one.to ? one.where : null;
     return { from: { where: out?.where ?? still ?? 'wallet' }, to: { where: one.to } };
   }
@@ -121,7 +121,16 @@ export function moveOf(one: Moved, now: Time): Move {
 
   const steps: MoveStep[] = [];
   if (start === null)
-    steps.push(step(one.grant ? `${one.asset === 'USDC' ? 'Dollars' : one.asset} added by INTAFACED` : 'Seen on the network', one.at));
+    steps.push(
+      step(
+        one.fromUs
+          ? `${one.asset} for network fees, from INTAFACED`
+          : one.grant
+            ? `${one.asset === 'USDC' ? 'Dollars' : one.asset} added by INTAFACED`
+            : 'Seen on the network',
+        one.at,
+      ),
+    );
   else if (asking || (spending && spending.status !== 'sent')) steps.push(step(`Leaving ${PLACE[start]}`, null, 'now'));
   else steps.push(step(`Left ${PLACE[start]}`, one.at));
   if (landing && !lost)
@@ -148,20 +157,20 @@ export function moveOf(one: Moved, now: Time): Move {
       where: there,
       words:
         there === 'somebody' || there === 'outside'
-          ? `It arrived at ${them === null ? 'the address you sent it to' : `${them}’s address`}.`
+          ? `Arrived at ${them === null ? 'the address you sent it to' : `${them}’s address`}.`
           : one.elsewhere
-            ? 'It arrived in the account you had then.'
+            ? 'Arrived in the account you had then.'
             : HOLDS[there],
     },
     moving:
       spending && spending.status !== 'sent'
         ? { where: start ?? 'not known', words: `Still in ${PLACE[start ?? 'spending']}. It is being sent.` }
         : { where: 'on its way', words: late ? LATE : due === null ? `On its way to ${name}.` : lands(due, now) },
-    asking: { where: 'not known', words: 'The exchange hasn’t confirmed it yet. We keep checking. Don’t send it again.' },
+    asking: { where: 'not known', words: 'Unconfirmed by the exchange. We keep checking. Don’t send it again.' },
     'came back': { where: start ?? 'not known', words: start ? HOLDS[start] : 'It didn’t go through.' },
-    'not credited': { where: 'outside', words: 'It lies at the exchange’s address and doesn’t come back.' },
+    'not credited': { where: 'outside', words: 'Not credited. It’s at the exchange’s address and can’t be recovered.' },
     // only a move somebody makes here can wait for them or be called back, and no list tells one of those
-    'needs you': { where: 'not known', words: 'It waits for you.' },
+    'needs you': { where: 'not known', words: 'Needs your confirmation.' },
     stopped: { where: start ?? 'not known', words: 'It never left.' },
   };
 
@@ -186,6 +195,8 @@ export function moveOf(one: Moved, now: Time): Move {
     ...(beside ? { also: { asset: beside.asset, amount: str(beside.amount) } } : {}),
     ...(beside?.asset === one.asset && start === 'wallet' && state !== 'came back' ? { left: str(add(gross, beside.amount)) } : {}),
     ...(one.handedIn ? { weSend: true as const } : {}),
+    ...(one.paid ? { paid: one.paid } : {}),
+    ...(one.fromUs ? { forFees: true as const } : {}),
     from,
     to,
     startedAt: one.at,
@@ -216,10 +227,14 @@ export const isFlying = (id: string, flying: readonly string[]): boolean =>
     .some((part) => flying.includes(part));
 const isMoney = (one: Moved) => one.kind === 'in' || one.kind === 'out' || one.kind === 'own';
 /** Open ones first, then the newest. */
-export const movesOf = (moved: readonly Moved[], now: Time, flying: readonly string[] = []): Move[] =>
+export const movesOf = (moved: readonly Moved[], now: Time, flying: readonly string[] = [], landed: readonly string[] = []): Move[] =>
   moved
     .filter(isMoney)
-    .map((one) => moveOf(one.state === 'done' && isFlying(one.id, flying) ? { ...one, state: 'on its way' } : one, now))
+    .map((one) => {
+      if (one.state === 'done' && isFlying(one.id, flying)) return moveOf({ ...one, state: 'on its way' }, now);
+      const move = moveOf(one, now);
+      return one.state === 'on its way' && isFlying(one.id, landed) ? { ...move, landed: true as const } : move;
+    })
     .sort((a, b) => Number(a.endedAt !== null) - Number(b.endedAt !== null) || b.startedAt - a.startedAt);
 
 /** Everybody money was sent to, the last one first, and then those who only have a name so far. */

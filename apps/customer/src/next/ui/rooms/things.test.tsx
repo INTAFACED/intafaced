@@ -30,7 +30,7 @@ it.each([true, false])('opens every line as a room that stands here, or as a pag
       fromWallet: partial<NonNullable<Plug['fromWallet']>>({}),
       replay: partial<NonNullable<Plug['replay']>>({}),
       protected: partial<NonNullable<Plug['protected']>>({ here: live(true), accounts: live([]) }),
-      more: { rooms: live([card]), goes: live([]), part: () => Promise.reject(new Error('the list asked for a room')) },
+      more: { rooms: live([card]), goes: live([]), holds: live([]), part: () => Promise.reject(new Error('the list asked for a room')) },
     });
   let all: readonly Things[] = [];
   const Shown = () => ((all = useThings(plug, open, phone)), null);
@@ -84,7 +84,7 @@ function listed({ rooms, isKeptHere }: { rooms: readonly MoreRoom[]; isKeptHere:
       alone: partial<NonNullable<Plug['alone']>>({}),
       replay: partial<NonNullable<Plug['replay']>>({}),
       protected: partial<NonNullable<Plug['protected']>>({ here: live(isKeptHere), accounts: live([]) }),
-      more: { rooms: live(rooms), goes: live([]), part: () => Promise.reject(new Error('the list asked for a room')) },
+      more: { rooms: live(rooms), goes: live([]), holds: live([]), part: () => Promise.reject(new Error('the list asked for a room')) },
     });
   let all: readonly Things[] = [];
   const Shown = () => ((all = useThings(plug, () => undefined, false)), null);
@@ -129,7 +129,12 @@ it.each([
       plug = partial<Plug>({
         mode: 'test',
         who: live({ as: 'person', name: null, blocked: null }) as Plug['who'],
-        more: { rooms: still(rooms), goes: live([]), part: () => Promise.reject(new Error('a room that isn’t open was asked for')) },
+        more: {
+          rooms: still(rooms),
+          goes: live([]),
+          holds: live([]),
+          part: () => Promise.reject(new Error('a room that isn’t open was asked for')),
+        },
       });
     act(() =>
       root.render(

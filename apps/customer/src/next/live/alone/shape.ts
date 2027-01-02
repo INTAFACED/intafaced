@@ -84,9 +84,8 @@ export const resultOf = (r: ResultView): AloneResult => ({
 
 /** What each part is called while it can't be read. */
 export const UNREAD = {
-  ours: 'What trades by itself on the exchange',
-  wallets: 'What your own wallet does by itself',
-  recurring_buy: 'Repeated buys',
+  ours: 'Automated trading at the exchange',
+  wallets: 'Orders in your own wallet',
   order_in_parts: 'Orders in parts',
   agent_plan: 'Plans of your agents',
   assistant: 'Assistants',

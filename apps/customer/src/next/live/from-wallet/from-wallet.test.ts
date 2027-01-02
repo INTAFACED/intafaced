@@ -73,7 +73,7 @@ import { ofUnits, unitsOf } from './steps';
 const ofRound: (() => void)[] = [];
 function standIn<A extends unknown[], R>(work: (...args: A) => Promise<R>) {
   const it = vi.fn<(...args: A) => Promise<R>>().mockImplementation(work);
-  // What is still on its way when a round is over gets no answer any more.
+  // What is still pending when a round is over gets no answer any more.
   ofRound.push(() => void it.mockReset().mockImplementation(NO_ANSWER));
   return it;
 }
@@ -309,7 +309,7 @@ function stand(
     halts?: FromWalletDeps['halts'];
     view?: WalletView;
     desk?: DeskView;
-    /** So often nobody answers for the network yet, because the wallet is still being read. */
+    /** So often nobody answers for the network yet, because the wallet is takes longer than usual. */
     opens?: number;
     /** It is the wallet that INTAFACED made, and changes its network without a window. */
     quiet?: boolean;
@@ -1091,7 +1091,7 @@ describe('before anybody signs', () => {
     expect(await file({ ...made, withoutUs: lies })).toBe(text);
     expect(await file({ ...made, withoutUs: { end: [{ ...end[0]!, to: `0x${theirs}` }], home: [] } })).toBe(text);
     // Our service being behind is when somebody wants it most.
-    expect(await file({ ...made, late: true, balances: [] })).toContain('may be missing by name');
+    expect(await file({ ...made, late: true, balances: [] })).toContain('may be missing');
   });
   it('brings money home only with the ends that were read, and only of what can’t trade any more', async () => {
     const { running } = EXAMPLES.wallet,
@@ -1211,7 +1211,7 @@ describe('sending', () => {
     after.one.set({ ok: true, data: { order: null } });
     expect(await after.it.act('item' in o ? o.item! : '', 'go on')).toMatchObject({
       ok: true,
-      words: expect.stringContaining('No answer yet'),
+      words: expect.stringContaining('No response yet'),
     });
     expect(orders(after)).toEqual(orders(s));
     expect(known(after.goings.read())[0]).not.toHaveProperty('never');
@@ -1389,13 +1389,13 @@ describe('sending', () => {
     // It never becomes right: nobody hears that all is done, and nothing else is signed.
     for (const fresh of [lower(1_000_000_000n), approve(USDC, THEIRS, 0n)])
       expect(await pressed(fresh)).toMatchObject({
-        said: { ok: true, words: expect.stringContaining('there you can take it back') },
+        said: { ok: true, words: expect.stringContaining('Revoke it here under Permissions') },
         sent: [[ends.to, ends.data]],
       });
     // Its permission is taken away, and the order itself isn't ended: that is no stop, and neither is nothing at all.
     for (const first of [[], [lower(1_000_000_000n)], [{ ...ends, data: throughAccount([removeCall(plan.id as Address)]) }]])
       expect(await pressed(lower(900_000_000n), first)).toMatchObject({
-        said: { refused: 'next.not_stopped', words: expect.stringContaining('Nothing was stopped') },
+        said: { refused: 'next.not_stopped', words: expect.stringContaining('Not cancelled') },
         sent: [],
       });
   });
@@ -1430,7 +1430,7 @@ describe('sending', () => {
       });
     s.chain.there.add(`${USDC} ${approveCall(USDC as Address, poller as Address, 1_000_000_000n).callData}`);
     s.pay.mockImplementation(async (call) => (call.to === USDC ? { is: 'lost' } : { is: 'sent', hash: '0xend' }));
-    expect(await s.it.act(plan.id, 'stop')).toMatchObject({ ok: true, words: expect.stringContaining('stopped') });
+    expect(await s.it.act(plan.id, 'stop')).toMatchObject({ ok: true, words: expect.stringContaining('Cancelled') });
     expect(again).toHaveBeenCalled();
   });
   // Catches: one person’s order or wallet shown to, or signed by, the next one on this device.
@@ -1572,7 +1572,7 @@ describe('signing out', () => {
     expect(ends()).toBe(1);
   });
   // Catches: a dozen questions in the name of somebody who has signed out, or about a wallet that isn't open any more.
-  it('asks nothing again for somebody who left while it was still being counted', async () => {
+  it('asks nothing again for somebody who left while it was still reading the amount received', async () => {
     for (const leaves of [(s: ReturnType<typeof stand>) => s.user.set(null), (s: ReturnType<typeof stand>) => s.address.set(THEIRS)])
       for (const ask of [weekly, dip]) {
         let left = 0;
@@ -1603,13 +1603,13 @@ describe('signing out', () => {
     expect('refused' in other ? other : other.open).toEqual([]);
   });
   // Catches: a second order, because the first or its permission is on its way to the network and in no list yet.
-  it('orders nothing while another one of that wallet is still on its way', async () => {
+  it('orders nothing while another one of that wallet is still pending', async () => {
     const s = stand();
     s.chain.waiting = 1;
     const no = await s.it.review(weekly);
     expect(no).toHaveProperty('refused', 'next.on_its_way');
     // Whoever signed in again finds it in no list. So it says that nothing was ordered now, what may be there, where that will stand, and when.
-    for (const words of ['Nothing was ordered just now', 'this very order', 'in Money', 'in a minute'])
+    for (const words of ['Nothing was ordered', 'this order', 'in Money', 'in a minute'])
       expect(no).toHaveProperty('words', expect.stringContaining(words));
     // So with one that is signed: what is on its way may be the permission of the very same one.
     for (const ask of [swap(), dip]) expect(await s.it.review(ask)).toHaveProperty('refused', 'next.on_its_way');
@@ -1621,7 +1621,7 @@ describe('signing out', () => {
     const nobody = stand({ opens: 99, reach: async () => null });
     expect(await nobody.it.review(weekly)).toMatchObject({
       refused: 'next.unread',
-      words: expect.stringContaining('Try it again in a minute'),
+      words: expect.stringContaining('Try again in a minute'),
     });
     // The wallet stands on another network. It is asked to go to this one, and the one that waits there is found.
     const away = stand({ opens: 99 });
@@ -1650,7 +1650,7 @@ describe('signing out', () => {
     expect(await waits.it.review(weekly)).toHaveProperty('refused', 'next.on_its_way');
   });
   // Catches: the same, in the half minute in which the first one is in a block that the service hasn’t read.
-  it('and none while the newest blocks are still being read, or when one has just come in', async () => {
+  it('and none while the newest blocks are takes longer than usual, or when one has just come in', async () => {
     const counts = stand({
       answer: (c) =>
         c.path === '/v1/plans/repeat'
@@ -1664,7 +1664,10 @@ describe('signing out', () => {
       come = stand({
         answer: (c) => (c.path === `/v1/wallets/${ME}` ? { ok: true, data: madeWallet(w.empty, { plans: [p.weekly] }) } : null),
       });
-    expect(await come.it.review(weekly)).toMatchObject({ refused: 'next.on_its_way', words: expect.stringContaining('just arrived') });
+    expect(await come.it.review(weekly)).toMatchObject({
+      refused: 'next.on_its_way',
+      words: expect.stringContaining('has arrived and is in your list'),
+    });
     // Once it stands in their list, another one is their own decision.
     come.mine.set(madeWallet(w.empty, { plans: [p.weekly] }));
     expect(await come.it.review(weekly)).not.toHaveProperty('refused');
@@ -1887,7 +1890,7 @@ describe('an order whose owner signs out before its last step', () => {
         may: ['go on', 'drop'],
         // A transaction places the first two, so it may be on its way without this page knowing of it.
         words: expect.stringContaining(
-          ask.do === 'at price' ? 'Nothing was ordered' : 'If something of your wallet is still on its way, wait for that first',
+          ask.do === 'at price' ? 'Nothing was ordered' : 'If your wallet has a pending transaction, wait for it',
         ),
       },
     ]);
@@ -1969,13 +1972,13 @@ describe('an order whose owner signs out before its last step', () => {
     back.sign.mockImplementationOnce(async () => ({ status: 'rejected' }));
     expect(await back.it.act(r.id, 'go on')).toMatchObject({
       refused: 'next.wallet_rejected',
-      words: 'You turned it down in your wallet. This page ordered nothing more.',
+      words: 'Rejected in your wallet. This page ordered nothing more.',
     });
   });
   // Catches: a swap from an hour ago that goes out at a price which nobody has seen.
   it('never goes on with a swap by itself', async () => {
     const { r, back, card } = await leaves(swap());
-    expect(card()).toMatchObject([{ id: r.id, state: 'half way', may: ['drop'], words: expect.stringContaining('order it anew') }]);
+    expect(card()).toMatchObject([{ id: r.id, state: 'half way', may: ['drop'], words: expect.stringContaining('place a new one') }]);
     expect(await back.it.act(r.id, 'go on')).toMatchObject({ refused: 'next.gone' });
   });
   // Catches: an order that goes out although nobody could be told of it, and would be lost with a sign-out.
@@ -2075,12 +2078,12 @@ describe('an order that is gone on with on another device', () => {
     on = true;
     expect(await two.it.act(r.id, 'go on')).toMatchObject({
       refused: 'onchain_desk.open_elsewhere',
-      words: expect.stringContaining('open'),
+      words: expect.stringContaining('waiting in a wallet'),
     });
     expect(two.pay).not.toHaveBeenCalled();
     // From now on it says so before anybody presses, and offers nothing else than to put it away.
     expect(known(two.it.items.read()).filter((x) => x.id === r.id)).toMatchObject([
-      { may: ['drop'], words: expect.stringContaining('still open in a wallet') },
+      { may: ['drop'], words: expect.stringContaining('still waiting in a wallet') },
     ]);
     holds(its);
     says(true);
@@ -2131,7 +2134,7 @@ describe('an order that is gone on with on another device', () => {
     expect(await back.it.act(r.id, 'go on')).toEqual({ ok: true });
     expect(b.all()).toBe(1);
   });
-  // Catches: "nothing was ordered" about one whose transaction is still on its way.
+  // Catches: "nothing was ordered" about one whose transaction is still pending.
   it('stays in the list while what went out of it can still arrive', async () => {
     const { b, r, other, opened, card } = await cut(weekly);
     await other('drop');
@@ -2140,7 +2143,7 @@ describe('an order that is gone on with on another device', () => {
     b.chain.waiting = 1;
     await back.reads();
     await vi.waitFor(() => expect(back.calls.filter((c) => c.path.endsWith('/begun'))).toHaveLength(1));
-    expect(await back.it.act(r.id, 'go on')).toMatchObject({ ok: true, words: expect.stringContaining('No answer yet') });
+    expect(await back.it.act(r.id, 'go on')).toMatchObject({ ok: true, words: expect.stringContaining('No response yet') });
     expect([back.pay.mock.calls.length, card(back).length]).toEqual([0, 1]);
     b.chain.waiting = 0;
     await back.reads();
@@ -2219,12 +2222,12 @@ describe('an order that is gone on with on another device', () => {
     expect(said).toMatchObject({ refused: 'next.put_away' });
     expect([c.b.all(), s.pay.mock.calls.length, known(s.goings.read())]).toEqual([1, 0, []]);
   });
-  const CAME = { refused: 'next.on_its_way', words: expect.stringContaining('has just arrived') };
-  const WAITS = { refused: 'next.on_its_way', words: expect.stringContaining('may be this very order') };
+  const CAME = { refused: 'next.on_its_way', words: expect.stringContaining('has arrived and is in your list') };
+  const WAITS = { refused: 'next.on_its_way', words: expect.stringContaining('may be this order') };
   // Catches: a second order, because the first one stood in front of the wallet of the other device while it was put away here, and went in after all.
   it.each([
     ['is there', CAME],
-    ['is still on its way', WAITS],
+    ['is still pending', WAITS],
   ])('looks once more for the old one before the new one goes out: it %s', async (how, no) => {
     const c = await unmarked(weekly),
       { b, r, goes, says } = c;
@@ -2285,7 +2288,7 @@ describe('an order that is gone on with on another device', () => {
   // Catches: "nothing was ordered here" beside the old one, which went in or still waits, because yet another device has its place already.
   it.each([
     ['is there', CAME],
-    ['is still on its way', WAITS],
+    ['is still pending', WAITS],
   ])('says what became of the old one where another device has its place: it %s', async (how, no) => {
     const c = await unmarked(weekly),
       { b, r, goes, says } = c;
@@ -2352,7 +2355,7 @@ describe('a transaction that never arrives', () => {
   });
   // Catches: "Nothing was sent" after a permission went out and its fee was paid.
   it('says that this page sent nothing more once something was', async () => {
-    const no = { is: 'no', refused: 'next.wallet_rejected', words: 'You turned it down in your wallet. Nothing left.' } as const;
+    const no = { is: 'no', refused: 'next.wallet_rejected', words: 'Rejected in your wallet. Nothing was sent.' } as const;
     for (const before of [0, 1]) {
       localStorage.clear();
       const s = stand(),
@@ -2360,7 +2363,7 @@ describe('a transaction that never arrives', () => {
         real = s.pay.getMockImplementation()!;
       s.pay.mockImplementation(async (...tx) => (s.pay.mock.calls.length > before ? no : real(...tx)));
       expect(await s.it.send(r, [])).toMatchObject({
-        words: `You turned it down in your wallet. ${before ? 'This page sent nothing more' : 'Nothing was sent'}.`,
+        words: `Rejected in your wallet. ${before ? 'This page sent nothing more' : 'Nothing was sent'}.`,
       });
     }
   });
@@ -2548,7 +2551,7 @@ describe('a transaction whose block can still be taken back', () => {
       return { is: 'sent', hash: `0x${'cd'.repeat(32)}` };
     });
     expect(await s.it.send(r, [])).toMatchObject({ result: 'unanswered', item: r.id });
-    expect(await s.it.act(r.id, 'go on')).toMatchObject({ ok: true, words: expect.stringContaining('No answer yet') });
+    expect(await s.it.act(r.id, 'go on')).toMatchObject({ ok: true, words: expect.stringContaining('No response yet') });
     expect(s.pay).toHaveBeenCalledTimes(2);
     s.chain.young = 0;
     expect(await s.it.act(r.id, 'go on')).toMatchObject({ refused: 'next.replaced' });
@@ -2595,7 +2598,7 @@ describe('a transaction that goes in while it is looked for', () => {
       pays = after.pay.getMockImplementation()!;
     after.pay.mockImplementation(async (sent, owner, count) =>
       count < s.chain.nonce
-        ? { is: 'no', refused: 'next.wallet_failed', words: 'Your wallet didn’t send it. Nothing left.' }
+        ? { is: 'no', refused: 'next.wallet_failed', words: 'Your wallet didn’t send it. Nothing was sent.' }
         : pays(sent, owner, count),
     );
     const said = await after.it.act(r.id, 'go on');
@@ -2654,10 +2657,10 @@ describe('a transaction that goes in while it is looked for', () => {
     );
     after.pay.mockImplementation(async () => {
       comes();
-      return { is: 'no', refused: 'next.wallet_rejected', words: 'You turned it down in your wallet. Nothing left.' };
+      return { is: 'no', refused: 'next.wallet_rejected', words: 'Rejected in your wallet. Nothing was sent.' };
     });
     const said = await after.it.act(r.id, 'go on');
-    expect(said).toMatchObject({ ok: true, words: expect.stringContaining('No answer yet') });
+    expect(said).toMatchObject({ ok: true, words: expect.stringContaining('No response yet') });
     expect(known(s.goings.read())).toMatchObject([{ id: r.id }]);
   });
   // Catches: a signed order beside a transaction that can still go in. It takes no number, so it takes the place of nothing.
@@ -2728,7 +2731,7 @@ describe('two tabs of one browser', () => {
       const said = await Promise.all([one.it.send(first, []), two.it.send(second, [])]);
       expect(said).toEqual([
         { result: 'accepted', item: first.id },
-        { result: 'refused', code: 'next.on_its_way', words: expect.stringContaining('just arrived') },
+        { result: 'refused', code: 'next.on_its_way', words: expect.stringContaining('has arrived and is in your list') },
       ]);
       expect(b.all()).toBe(1);
       expect([two.sign.mock.calls.length, two.pay.mock.calls.length]).toEqual([0, 0]);
@@ -2754,7 +2757,7 @@ describe('two tabs of one browser', () => {
         page = other.tab(1),
         seen = await reviewed(page, ask);
       other.chain.waiting = 1;
-      expect(await page.it.send(seen, []), ask.do).toMatchObject({ result: 'refused', words: expect.stringContaining('still on its way') });
+      expect(await page.it.send(seen, []), ask.do).toMatchObject({ result: 'refused', words: expect.stringContaining('still pending') });
       expect(other.all()).toBe(0);
     }
     const counts = stand({
@@ -2801,7 +2804,10 @@ describe('two tabs of one browser', () => {
     expect(await two.it.bringBack([])).toMatchObject({ refused: 'next.busy', ...busy });
     expect(two.pay).not.toHaveBeenCalled();
     // In the tab itself it is the same as ever.
-    expect(await one.it.allow('nothing')).toMatchObject({ refused: 'next.busy', words: expect.stringContaining('the thing before this') });
+    expect(await one.it.allow('nothing')).toMatchObject({
+      refused: 'next.busy',
+      words: expect.stringContaining('an earlier request open'),
+    });
     sent?.({ is: 'no', refused: 'next.wallet_rejected', words: 'no' });
     await goes;
     expect(await two.it.send(second, [])).toMatchObject({ result: 'accepted' });
@@ -3138,7 +3144,7 @@ describe('a wallet whose own node is behind ours', () => {
 
 describe('the first press on a page that has just been opened', () => {
   // Catches: "can't be reached" about a service that is well, while its answer is on the way.
-  it('waits for what is still being read, and goes on', async () => {
+  it('waits for what is takes longer than usual, and goes on', async () => {
     for (const ask of [weekly, guard, swap(), dip]) {
       let waited = 0;
       const s = stand({
@@ -3154,7 +3160,7 @@ describe('the first press on a page that has just been opened', () => {
     slow.mine.set(null);
     expect(await slow.it.review(weekly)).toMatchObject({
       refused: 'next.still_reading',
-      words: expect.stringContaining('still being read'),
+      words: expect.stringContaining('takes longer than usual'),
     });
     expect(slow.calls).toEqual([]);
     const away = stand();
@@ -3217,7 +3223,7 @@ describe('what is said of it', () => {
     // Nobody can say about this one, and that is what it says.
     expect(ahead({ state: 'cancelling', note: 'It may be trading at this moment. Only the chain can tell.' })).toMatchObject({
       may: ['rule out'],
-      words: 'It may be trading at this moment. Only the network can tell.',
+      words: 'It may be filling right now. Only the network can tell.',
     });
     // It sold, so there is nothing to stop, and until its amounts are read it says that they are still to come.
     expect(of(w.ended, p.stopSold.id)).toMatchObject({ state: 'traded', final: false, may: [], got: { amount: '1788.41' } });
@@ -3226,7 +3232,7 @@ describe('what is said of it', () => {
       state: 'traded',
       may: [],
       got: null,
-      words: expect.stringContaining('still being counted'),
+      words: expect.stringContaining('still reading the amount received'),
     });
     // What they could still do something about stands before what only has to settle.
     expect(all({ ...w.ended, orders: [o.filledNow, o.cancelled], plans: [] }).map((x) => x.state)).toEqual(['stopping', 'traded']);
@@ -3253,27 +3259,27 @@ describe('what is said of it', () => {
     expect(may).toMatchObject({ state: 'stopping', final: false, may: ['rule out'], stopping: 'transaction' });
     expect(may.turnedDown).toBe(true);
     expect(all({ ...w.running, plans: [], orders: [o.cancelled] })[0]!.turnedDown).toBeUndefined();
-    expect(may.words).toContain('turned it down: they don’t trade this coin. But they have your signature');
+    expect(may.words).toContain('rejected it: this coin isn’t supported. It has your signature');
     // One that nobody here knows is shown as it came.
     const why = (note: string | null) => one({ note }).words;
-    expect(why('CoW refused it: InsufficientValidTo')).toContain('turned it down: its time was nearly over. But they');
-    expect(why('CoW refused it: UnsupportedToken: 0x00')).toContain('turned it down: they don’t trade this coin. But they');
-    expect(why('CoW refused it: SomethingNew')).toContain('turned it down (“SomethingNew”). But they');
-    expect(why(null)).toContain('turned it down. But they');
-    expect(may.words).toContain('its money counts as needed. Make certain that it can’t trade');
+    expect(why('CoW refused it: InsufficientValidTo')).toContain('rejected it: it was about to expire. It has your signature');
+    expect(why('CoW refused it: UnsupportedToken: 0x00')).toContain('rejected it: this coin isn’t supported. It has your signature');
+    expect(why('CoW refused it: SomethingNew')).toContain('rejected it (“SomethingNew”). It has your signature');
+    expect(why(null)).toContain('rejected it. It has your signature');
+    expect(may.words).toContain('its amount stays reserved. Cancel it on the network');
     const soon = one({ mayStillTrade: false });
     expect(soon).toMatchObject({
       state: 'refused',
       final: false,
       may: [],
-      words: expect.stringContaining('in about a quarter of an hour it is certain'),
+      words: expect.stringContaining('In about 15 minutes it is certain'),
     });
     const over = one({ mayStillTrade: false, settled: true });
     expect(over).toMatchObject({
       state: 'refused',
       final: true,
       may: [],
-      words: expect.stringContaining('It didn’t trade, and your money'),
+      words: expect.stringContaining('Not filled. Your money'),
     });
   });
   // Catches: a repeated order that money is still taken for, shown as over and with nothing to press; and one said to be done while it can go on.
@@ -3285,11 +3291,11 @@ describe('what is said of it', () => {
       state: 'stopping',
       final: false,
       may: ['stop'],
-      words: expect.stringContaining('Stop it here'),
+      words: expect.stringContaining('Cancel it here'),
     });
     expect(one({ canStop: false })).toMatchObject({ state: 'stopped', final: true, may: [] });
     const last = one({ state: 'settling', settled: false, canStop: true, note: 'It traded, but not in a final block yet.' });
-    expect(last).toMatchObject({ state: 'runs', final: false, may: ['stop'], words: expect.stringContaining('still take a trade back') });
+    expect(last).toMatchObject({ state: 'runs', final: false, may: ['stop'], words: expect.stringContaining('still reverse a fill') });
   });
   // Catches: somebody who thinks that a stop protects them, or that a weekly buy goes on, while the wallet has nothing left for it.
   it('says of everything that waits what keeps it from trading, and puts that first', () => {
@@ -3336,15 +3342,12 @@ describe('what is said of it', () => {
       plan = (note: string) => all({ ...w.running, orders: [], plans: [{ ...p.stop, note }] })[0]!,
       order = (some: Partial<OrderView>) => all({ ...w.running, plans: [], orders: [{ ...o.limit, ...some }] })[0]!;
     for (const [note, says] of [
-      [
-        'Your order account no longer lets CoW take the money, so this order cannot trade. Stop it here to end it for good.',
-        'trades nothing',
-      ],
-      ['The money that was fetched for this order is no longer there, or not all of it, so it cannot trade.', 'is gone'],
-      ['CoW fetches no more money for this order. Whatever waits in your order account can still trade.', 'No more money is taken'],
+      ['Your order account no longer lets CoW take the money, so this order cannot trade. Stop it here to end it for good.', 'can’t fill'],
+      ['The money that was fetched for this order is no longer there, or not all of it, so it cannot trade.', 'is missing'],
+      ['CoW fetches no more money for this order. Whatever waits in your order account can still trade.', 'uses no more money'],
       [
         'You cancelled it on the chain, so nothing more of it can trade. CoW can still fetch its money into your order account.',
-        'Stop it here',
+        'Cancel it here',
       ],
     ] as const) {
       expect(plan(note)).toMatchObject({ stuck: { is: 'other' }, words: expect.stringContaining(says) });
@@ -3357,9 +3360,11 @@ describe('what is said of it', () => {
     // One that nobody knew when this was written.
     expect(plan('TEST something about WETH').words).toBe('TEST something about ETH');
     expect(order({ note: 'TEST something else' }).words).toBe('TEST something else');
-    expect(order({ state: 'stored', note: "CoW's order book did not answer. Trying again." }).words).toContain('hasn’t been handed over');
+    expect(order({ state: 'stored', note: "CoW's order book did not answer. Trying again." }).words).toContain(
+      'Not sent to the order book yet',
+    );
     expect(order({ state: 'stored', note: 'You froze your account, so this order waits here and is not handed over.' }).words).toContain(
-      'You froze',
+      'Your account is frozen',
     );
     expect(order({ state: 'refused', note: 'CoW refused it: TooMuch' }).words).toContain('(“TooMuch”)');
     const s = stand({
@@ -3375,7 +3380,7 @@ describe('what is said of it', () => {
     expect(notes[0]).toContain('0.5 ETH');
     expect(notes[1]).toBe('TEST a third thing');
     expect(notes[2]).toContain('Another app');
-    expect(notes[3]).toContain('0.25 ETH is put aside for an order that still runs');
+    expect(notes[3]).toContain('0.25 ETH is reserved for an active order');
   });
   // Catches: a stop that somebody relies on and that sells nothing, while the page says that it waits.
   it('says that a stop has no price young enough to go by, and afterwards from when to when that was', () => {
@@ -3422,12 +3427,12 @@ describe('what is said of it', () => {
     );
     expect(short.stop).toMatchObject({
       stuck: { is: 'other' },
-      words: expect.stringMatching(/^The price it goes by is too old right now.*Your permission isn’t enough/),
+      words: expect.stringMatching(/^Its price feed is out of date.*Your permission doesn’t cover/),
     });
     expect(short.notes).toEqual([expect.stringMatching(/^Your stop can’t sell right now/)]);
     // Catches: "It works again by itself" over a stop whose money is missing too.
-    expect(old.stop.words).toContain('works again by itself');
-    expect(short.stop.words).not.toContain('by itself');
+    expect(old.stop.words).toContain('It resumes as soon as');
+    expect(short.stop.words).not.toMatch(/resumes|ends as soon/);
     const poor = itemsOf(
       desk,
       {
@@ -3439,7 +3444,7 @@ describe('what is said of it', () => {
     )[0]!;
     expect(poor.stuck).toMatchObject({ is: 'money', has: '0' });
     expect(poor.words).toContain('sells nothing');
-    expect(poor.words).not.toContain('by itself');
+    expect(poor.words).not.toMatch(/resumes|ends as soon/);
     // Catches: "That ends by itself" above the list, over stops that lack money or permission too (#20878). Only the own page of each was right.
     const above = (more: Partial<WalletView['balances'][number]>, ...sells: { sellPerPart?: string; note?: string }[]) =>
       known(
@@ -3453,29 +3458,29 @@ describe('what is said of it', () => {
           },
         }).it.now.read(),
       ).notes![0]!;
-    expect(old.notes[0]).toContain('ends by itself');
-    expect(above({}, {}, {})).toContain('ends by itself');
+    expect(old.notes[0]).toContain('That ends as soon as');
+    expect(above({}, {}, {})).toContain('That ends as soon as');
     for (const none of [{ wallet: '0' }, { allowedForPlans: '0' }])
       for (const stops of [[{}], [{}, {}]]) {
-        expect(above(none, ...stops)).toContain('A new price alone doesn’t change that');
-        expect(above(none, ...stops)).not.toContain('by itself');
+        expect(above(none, ...stops)).toContain('A new price alone won’t fix that');
+        expect(above(none, ...stops)).not.toMatch(/resumes|ends as soon/);
       }
-    expect(short.notes[0]).not.toContain('by itself');
+    expect(short.notes[0]).not.toMatch(/resumes|ends as soon/);
     const some = above({ wallet: '1', allowedForPlans: '5' }, { sellPerPart: '1' }, { sellPerPart: '4' });
-    expect(some).toMatch(/^Your stops can’t sell right now.*brings back only 1 of them/);
-    expect(some).not.toContain('by itself');
+    expect(some).toMatch(/^Your stops can’t sell right now.*fixes only 1 of them/);
+    expect(some).not.toMatch(/resumes|ends as soon/);
     const again = of(
       'This stop works again. From 2026-12-30 09:12 UTC to 2026-12-30 11:03 UTC there was no price new enough to go by, so it could not sell.',
     );
     const minute = (when: string) => timeWords(Date.parse(when), { hour: '2-digit', minute: '2-digit' });
     expect(again.stop.stuck).toBeUndefined();
-    expect(again.stop.words).toContain('It works again');
+    expect(again.stop.words).toContain('Active again');
     for (const text of [again.stop.words, again.notes[0]])
       for (const when of ['2026-12-30T09:12Z', '2026-12-30T11:03Z']) expect(text).toContain(minute(when));
     expect(again.notes).toHaveLength(1);
     // One that lacks something else says only that, and isn't among those that work again.
     expect(above({}, { note: again.said! }, { note: 'The wallet holds only 0 WETH now, so the next part cannot trade.' })).toMatch(
-      /^1 of your 2 stops works again/,
+      /^1 of your 2 stops is active again/,
     );
     // Over midnight both days are said, within one day only once.
     expect(again.stop.words!.match(/30 Dec|Dec 30/g)).toHaveLength(1);
@@ -3500,13 +3505,13 @@ describe('what is said of it', () => {
       },
       short = { wallet: '50', neededForOrders: '900', neededForPlans: '1000', planApproval: 'short', orderApproval: 'short' } as const;
     expect(of({}).notes).toEqual([]);
-    expect(of(short).notes).toEqual([expect.stringContaining('needs $1,900 together, and your wallet holds $50')]);
+    expect(of(short).notes).toEqual([expect.stringContaining('need $1,900 in total. Your wallet holds $50')]);
     // More is allowed than all of them need. That puts no money into the wallet.
     expect(of({ ...short, planApproval: 'high', orderApproval: 'shared' }).notes).toEqual([expect.stringContaining('holds $50')]);
     expect(of({ ...short, wallet: '1900' }).notes).toEqual([]);
     const partly = of({ home: 'free', account: '150', free: '50' });
     expect(partly.aside).toEqual([{ asset: 'USDC', amount: '50' }]);
-    expect(partly.notes).toEqual([expect.stringContaining('$100 is put aside for an order that still runs')]);
+    expect(partly.notes).toEqual([expect.stringContaining('$100 is reserved for an active order')]);
   });
   // Catches: an order that ends together with money that comes home, by the rule of the service, and the page doesn't know it.
   it('knows every order that ends when money is brought back', () => {
@@ -3535,14 +3540,14 @@ describe('what is said of it', () => {
     const s = stand({ view: EXAMPLES.wallet.running }),
       sell = (give: string) => s.it.look({ do: 'now', side: 'sell', coin: 'ETH', give, opened: 1 });
     expect(sell('4')).toEqual([]);
-    expect(sell('5')).toMatchObject([{ weight: 'warns', words: expect.stringContaining('needs this ETH too') }]);
+    expect(sell('5')).toMatchObject([{ weight: 'warns', words: expect.stringContaining('need this ETH too') }]);
   });
   // Catches: advice to end a permission that a waiting order still lives on.
   it('knows which permission nothing needs, and advises nothing while it reads', () => {
     expect(permitsOf(desk, EXAMPLES.wallet.ended)).toContainEqual({ asset: 'USDC', most: '1500', needed: '1000', for: 'orders' });
     expect(permitsOf(desk, EXAMPLES.wallet.late)).toEqual([]);
     const s = stand({ view: EXAMPLES.wallet.late });
-    expect(known(s.it.now.read()).off).toContain('away');
+    expect(known(s.it.now.read()).off).toContain('down');
     expect(s.it.look(swap())).toMatchObject([{ weight: 'stops' }]);
   });
   // Catches: “nobody may take anything out of it” over permissions for thousands, while the service still reads and told none of them.
@@ -3550,7 +3555,7 @@ describe('what is said of it', () => {
     const s = stand({ view: EXAMPLES.wallet.late });
     expect(s.it.permits.read()).toMatchObject({ is: 'unknown' });
     expect(s.it.aside.read()).toMatchObject({ is: 'unknown' });
-    expect(known(s.it.now.read()).notes).toContainEqual(expect.stringContaining('Our service was away'));
+    expect(known(s.it.now.read()).notes).toContainEqual(expect.stringContaining('Our service was down'));
     expect(known(stand({ view: EXAMPLES.wallet.empty }).it.permits.read())).toEqual([]);
   });
   // Catches: an amount that passes through a floating-point number, or is silently cut.

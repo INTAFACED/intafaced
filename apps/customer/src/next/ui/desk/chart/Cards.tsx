@@ -5,6 +5,7 @@ import { atThat } from '../../../base/at-price';
 import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { aheadAt, atExit, losesAt, lossAtStop, winsAt } from '../../../base/exits.ts';
+import { metNoun } from '../../../base/stop-words.ts';
 import type { Dec, Market, Position } from '../../../plug';
 import { cash, day, makes, pct, price, time as clock, tone, units, useFeed, usePlug, val } from '../core';
 import { OneClick } from '../one-click';
@@ -143,7 +144,10 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
                   '. This is the least it costs' +
                   (r.worst ? ', at worst ' + makes(r.worst) : '') +
                   '.'
-                : 'Your ' + fired + ' closes it on the way, at ' + price(fired === 'stop' ? mine!.stop?.trigger : mine!.target?.trigger, m)}
+                : 'Your ' +
+                  metNoun(fired, mine!.side) +
+                  ' closes it on the way, at ' +
+                  price(fired === 'stop' ? mine!.stop?.trigger : mine!.target?.trigger, m)}
             </p>
           )}
           {r.unsure && <p className="warn">A liquidation on the way can’t be ruled out.</p>}
@@ -330,7 +334,7 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
   const way = side === 'short' ? 'up' : 'down';
   const far = from && card.as === 'stop' ? Math.abs(toPixel(card.price) / Number(from) - 1) : 0;
   const n = card.as === 'stop' && daily && far > 0 ? reached(daily, within, way, far, Date.now()) : null;
-  const name = card.mark.kind === 'entry' ? (card.as === 'stop' ? 'New stop' : 'New target') : card.mark.name;
+  const name = card.mark.kind === 'entry' ? (card.as === 'stop' ? 'New stop loss' : 'New take profit') : card.mark.name;
   return (
     <div className="atPointer wide" ref={at} role="status">
       <div className="first">

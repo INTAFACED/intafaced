@@ -113,7 +113,7 @@ it('shows what was understood when only the stop is missing, and adds the one th
       return text === WORDS
         ? {
             ok: false,
-            words: 'Something is still missing.',
+            words: 'Something is missing.',
             understood: ['Buy (go long) when it fell.'],
             asks: [{ line: null, about: null, why: 'say the stop' }],
             offers: [{ words: `${WORDS}. Stop at 5%.`, changed: ['Here it is 5%.'], kind: 'almost' }],
@@ -122,7 +122,7 @@ it('shows what was understood when only the stop is missing, and adds the one th
     },
   });
   await press('Review strategy');
-  expect(box.textContent).toContain('Your idea is clear. Only its stop is missing.');
+  expect(box.textContent).toContain('Only the stop loss is missing.');
   expect(box.textContent).toContain('Buy (go long) when it fell.');
   expect(box.textContent).not.toContain('None is exactly what you wrote');
   await press('10%');
@@ -160,13 +160,13 @@ it('says what the test begins with, and how to change it where nobody named it',
   let draft: LabDraft = { ...DRAFT, money: '10000.5', isMoneyNamed: true };
   await room({ read: async () => ({ ok: true, value: draft }) });
   await press('Review strategy');
-  expect(box.querySelector('.lab-facts')?.textContent).toContain('Money it begins with$10,000.50');
+  expect(box.querySelector('.lab-facts')?.textContent).toContain('Starting balance$10,000.50');
   expect(box.textContent).not.toContain('You named no money');
   await act(async () => root.unmount());
   root = createRoot(box);
   draft = DRAFT;
   await room({ read: async () => ({ ok: true, value: draft }) });
   await press('Review strategy');
-  expect(box.querySelector('.lab-facts')?.textContent).toContain('Money it begins with$1,000');
+  expect(box.querySelector('.lab-facts')?.textContent).toContain('Starting balance$1,000');
   expect(box.textContent).toContain('add “start with” and the amount to your words');
 });

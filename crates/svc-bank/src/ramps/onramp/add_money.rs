@@ -11,6 +11,7 @@ use super::{Deps, Onramp};
 use crate::automations::own_moves::wallet;
 use crate::earn::ms;
 use crate::errors::Refusal;
+use crate::partner::desks::Purchase;
 use crate::partner::refuse;
 use crate::spaces::space::{pg, with};
 
@@ -182,6 +183,21 @@ impl Request {
             wallet_address: o(18)?,
             delivered_at: t(19)?,
             delivery_tx: o(20)?,
+        })
+    }
+
+    // Credit and return identify the same purchase on the rail that opened it.
+    fn purchase(&self, onramp: &CustomerOnramp, amount: Amount) -> Option<Purchase> {
+        let paid_by = match self.method.as_str() {
+            "card" | "wallet_pay" => "card",
+            "pay_by_bank" => "bank_pull",
+            _ => return None,
+        };
+        Some(Purchase {
+            key: format!("deposit:{}:add-money:{}", onramp.partner_rail, self.id),
+            asset_id: self.asset_id.clone(),
+            amount,
+            paid_by: paid_by.to_owned(),
         })
     }
 
@@ -454,37 +470,31 @@ fn keep(
         Err(c) => ("refused", Some(*c), None),
     };
     let signature = a.wallet_address.as_ref().and(a.wallet_signature.as_deref());
-    let stored = with(d.store, |c| {
-        let rows = c
-            .query(
-                &format!(
-                    "INSERT INTO bank.add_money_requests (id, user_id, asset_id, amount, method, country, rail, status, \
-                       refusal_code, quote_id, wallet_address, wallet_signature) \
-                     VALUES ($1::text::uuid, $2, $3, $4::text::numeric, $5, $6, $7, $8, $9, $10::text::uuid, $11, $12) \
-                     ON CONFLICT (id) DO NOTHING RETURNING {}",
-                    cols()
-                ),
-                &[
-                    &a.request_id,
-                    &user_id,
-                    &a.asset_id,
-                    &format_amount(a.amount),
-                    &a.method,
-                    &a.country,
-                    &rail_for(&a.method),
-                    &status,
-                    &code,
-                    &quote,
-                    &a.wallet_address,
-                    &signature,
-                ],
-            )
-            .map_err(|e| pg(&e))?;
-        match rows.first() {
-            Some(r) => Request::from_row(r).map(Some),
-            None => row(c, &a.request_id),
-        }
-    })?;
+    let stored = update_one(
+        d,
+        &format!(
+            "INSERT INTO bank.add_money_requests (id, user_id, asset_id, amount, method, country, rail, status, \
+               refusal_code, quote_id, wallet_address, wallet_signature) \
+             VALUES ($1::text::uuid, $2, $3, $4::text::numeric, $5, $6, $7, $8, $9, $10::text::uuid, $11, $12) \
+             ON CONFLICT (id) DO NOTHING RETURNING {}",
+            cols()
+        ),
+        &[
+            &a.request_id,
+            &user_id,
+            &a.asset_id,
+            &format_amount(a.amount),
+            &a.method,
+            &a.country,
+            &rail_for(&a.method),
+            &status,
+            &code,
+            &quote,
+            &a.wallet_address,
+            &signature,
+        ],
+        &a.request_id,
+    )?;
     let stored = stored
         .ok_or_else(|| refuse("bank.ramp_conflict", "The add-money request was not stored"))?;
     same(stored, user_id, a)
@@ -516,23 +526,17 @@ fn settle(d: &Deps<'_>, o: &Onramp<'_>, r: Request) -> Result<Viewed, Refusal> {
         Ok(id) => ("opened", None, Some(id.as_str())),
         Err(c) => ("refused", Some(*c), None),
     };
-    let now = with(d.store, |c| {
-        let rows = c
-            .query(
-                &format!(
-                    "UPDATE bank.add_money_requests SET status = $1, refusal_code = $2, onramp_id = $3::text::uuid, \
-                       opened_at = CASE WHEN $1 = 'opened' THEN now() END \
-                     WHERE id = $4::text::uuid AND status = 'opening' RETURNING {}",
-                    cols()
-                ),
-                &[&status, &code, &onramp, &r.id],
-            )
-            .map_err(|e| pg(&e))?;
-        match rows.first() {
-            Some(x) => Request::from_row(x).map(Some),
-            None => row(c, &r.id),
-        }
-    })?;
+    let now = update_one(
+        d,
+        &format!(
+            "UPDATE bank.add_money_requests SET status = $1, refusal_code = $2, onramp_id = $3::text::uuid, \
+               opened_at = CASE WHEN $1 = 'opened' THEN now() END \
+             WHERE id = $4::text::uuid AND status = 'opening' RETURNING {}",
+            cols()
+        ),
+        &[&status, &code, &onramp, &r.id],
+        &r.id,
+    )?;
     one(d, now.unwrap_or(r))
 }
 
@@ -678,14 +682,6 @@ pub fn opened(d: &Deps<'_>, o: &Onramp<'_>, onramp_id: &str) -> Result<PageAnswe
     })
 }
 
-fn paid_by_for(method: &str) -> Option<&'static str> {
-    match method {
-        "card" | "wallet_pay" => Some("card"),
-        "pay_by_bank" => Some("bank_pull"),
-        _ => None,
-    }
-}
-
 fn partner_holds<'p>(d: &'p Deps<'_>, user_id: &str) -> Option<&'p crate::partner::TestPartner> {
     d.partner
         .partner
@@ -759,27 +755,19 @@ pub fn paid(d: &Deps<'_>, o: &Onramp<'_>, ask: &PaidAsk<'_>) -> Result<Viewed, R
             "The opened payment is not on the request\u{2019}s own terms",
         ));
     }
-    let key = format!("deposit:{}:add-money:{}", partner.rail(), r.id);
     let credited = format_amount(receive);
     let Some(at_partner) = partner_holds(d, &r.user_id) else {
         return Err(crate::transfers::no_partner_bank());
     };
-    let Some(paid_by) = paid_by_for(&r.method) else {
+    let Some(purchase) = r.purchase(&onramp, receive) else {
         return Err(refuse(
             "bank.ramp_conflict",
             "A bank transfer is not a purchase through the partner, so the partner credits nothing for it",
         ));
     };
-    let credit = at_partner.lock().purchase_credit(
-        &r.user_id,
-        &crate::partner::desks::Purchase {
-            key,
-            asset_id: r.asset_id.clone(),
-            amount: receive,
-            paid_by: paid_by.to_owned(),
-        },
-        d.now,
-    )?;
+    let credit = at_partner
+        .lock()
+        .purchase_credit(&r.user_id, &purchase, d.now)?;
     let next = update_one(
         d,
         &format!(
@@ -820,22 +808,15 @@ pub fn returned(d: &Deps<'_>, o: &Onramp<'_>, request_id: &str) -> Result<Viewed
         .as_deref()
         .filter(|s| !s.is_empty())
         .and_then(|_| partner_holds(d, &r.user_id));
-    let (Some(at_partner), Some(paid_by)) = (at_partner, paid_by_for(&r.method)) else {
+    let (Some(at_partner), Some(purchase)) = (at_partner, r.purchase(&onramp, amount)) else {
         return Err(refuse(
             "bank.ramp_conflict",
             "Only the partner that holds this person\u{2019}s money takes a returned payment back, and it did not credit this one. Nothing was taken",
         ));
     };
-    let back = at_partner.lock().purchase_returned(
-        &r.user_id,
-        &crate::partner::desks::Purchase {
-            key: format!("deposit:{}:add-money:{}", partner.rail(), r.id),
-            asset_id: r.asset_id.clone(),
-            amount,
-            paid_by: paid_by.to_owned(),
-        },
-        d.now,
-    )?;
+    let back = at_partner
+        .lock()
+        .purchase_returned(&r.user_id, &purchase, d.now)?;
     let next = update_one(
         d,
         &format!(

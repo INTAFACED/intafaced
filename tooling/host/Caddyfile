@@ -2,6 +2,12 @@
 # address points here; SITE_CERTIFICATE ("tls <certificate> <key>") is only for a place without the internet.
 {
 	admin off
+	# Caddy writes the whole call, address and all, into the line about one that failed. What went wrong is enough.
+	log {
+		format filter {
+			request delete
+		}
+	}
 }
 {$SITE} {
 	{$SITE_CERTIFICATE}

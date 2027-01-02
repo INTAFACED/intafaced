@@ -23,7 +23,7 @@ export interface BankPrice {
 /** What a shop gives them for the first bill they ever pay there. Cents. */
 export interface FirstBill {
  cents:string;
- /** `waiting`: theirs from `atMs` on. `came`: in their Spending since then. `none`: the sale went back, and this with it. `owed`: the shop couldn't give it yet. */
+ /** `waiting`: theirs from `atMs` on. `came`: back with them since then. `none`: the sale went back, and this with it. `owed`: the shop couldn't give it yet. */
  state:'waiting'|'came'|'none'|'owed';
  atMs:string|null;
 }
@@ -58,6 +58,21 @@ export interface BankPlan extends BankPrice,Repeat {
  /** The cents they read would come back to them. Changed meanwhile, nothing is paid. */
  back?:string;
 }
+/** What stood on the page beside the price, when a shop or a bill is paid straight from their own wallet. */
+export interface WalletRead {
+ /** Who is paid. */
+ shop:string;
+ /** A bill: the account it goes to, by its country and last four characters. Not there at a till. */
+ bill?:Pick<BankPayee,'country'|'tail'>;
+ /** Cents of the price that stay with us. */
+ ours:string;
+ /** What the page said comes out of their savings in the same step. Left out: the wallet pays all of it. */
+ savings?:string|undefined;
+ /** The address of whoever pays the shop, as the price named it. Left out only where the dollars go straight: that address comes with the payment. */
+ partner?:string|undefined;
+ /** The page said that the dollars go straight to that partner. Then it gives an address for this payment alone, and signs it. */
+ straight?:true|undefined;
+}
 export interface BankOrder extends BankPrice,Repeat {
  wait?:BillWait|undefined;
  id:string;
@@ -69,8 +84,16 @@ export interface BankOrder extends BankPrice,Repeat {
  billLabel?:string|undefined;
  /** The shop that was paid at its till. */
  shop?:string|undefined;
+ /** It went straight from their own wallet, and Spending never had it. */
+ fromWallet?:true|undefined;
+ /** Its dollars went straight to the partner that pays the shop, and only that partner can send them back. */
+ straight?:true|undefined;
+ /** At `returning`: until when the partner says that they are back in the wallet. */
+ backByMs?:string|undefined;
  /** Cents that came back after it was paid. */
  backCents?:string|undefined;
+ /** Cents that the shop gave back and that aren't with them yet, and since when. */
+ backOnWay?:{cents:string;sinceMs:string}|undefined;
  /** At a till: cents of `debit` that stayed with us. */
  ours?:string|undefined;
  newGuest?:FirstBill|undefined;
@@ -87,7 +110,7 @@ export interface BankOrder extends BankPrice,Repeat {
  missing?:string|undefined;
  why?:'day'|undefined;
  number:string;
- stage:'waiting'|'reserved'|'cancelling'|'cancelled'|'submitting'|'accepted'|'on_way'|'arrived'|'stopped'|'returned'|'review';
+ stage:'waiting'|'reserved'|'cancelling'|'cancelled'|'submitting'|'accepted'|'on_way'|'arrived'|'stopped'|'returned'|'review'|'returning'|'kept';
 }
 export interface Receiving {
  account:string;
@@ -96,6 +119,8 @@ export interface Receiving {
 }
 export interface BankHome {
  monthlyBills?:boolean|undefined;
+ /** Nothing of theirs is in Spending, so a bill is paid from their own wallet or not at all. */
+ onlyWallet?:boolean|undefined;
  unavailable?:boolean|undefined;
  receiving:Receiving|null;
  directory:(Destination&Pick<BankPayee,'name'|'currency'>)[];
@@ -140,8 +165,12 @@ receive():Promise<Receiving>;
  home():Promise<BankHome|null>;
  save(details:Destination&{id:string;name:string}):Promise<{match:'exact'|'different'|'unknown';id:string|null}>;
  /** At a shop `ours` are the cents of it that stay with us, and `free` what is left this month without them for somebody who trades here. */
- quote(payee:string,minor:string,shopCode?:string):Promise<BankPrice&{preview?:{atMs:string;perDollar:string;dayLeft:string;nowLeft:string;missing?:string|undefined;leavesMs?:string|undefined;notNow?:true|undefined;ours?:string|undefined;free?:string|undefined;back?:{cents:string;atMs:string}|undefined}|undefined}>;
+ quote(payee:string,minor:string,shopCode?:string):Promise<BankPrice&{preview?:{atMs:string;perDollar:string;dayLeft:string;nowLeft:string;missing?:string|undefined;leavesMs?:string|undefined;notNow?:true|undefined;why?:'rate'|'guest'|undefined;straight?:true|undefined;wallet?:string|undefined;ours?:string|undefined;free?:string|undefined;back?:{cents:string;atMs:string}|undefined}|undefined}>;
  schedule(plan:BankPlan):Promise<BankOrder>;
+ /** A shop or a bill, paid straight from their own wallet: it signs once, and the dollars wait in our contract until the other side has its money. Done as soon as it is signed. */
+ fromWallet(plan:BankPlan,read:WalletRead):Promise<void>;
+ /** What of such a payment came out of savings. Null: nothing did. It throws while nobody can say. */
+ savedPart(planId:string):Promise<string|null>;
  cancel(planId:string):Promise<BankOrder[]>;
  skipMonth?(planId:string,orderId:string):Promise<BankOrder[]>;
  orders():Promise<BankOrder[]>;

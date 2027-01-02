@@ -279,10 +279,14 @@
 .gr .press {
   width: 100%;
 }
+/* Two presses share a line in halves. Where the words of one need more than its half, each has a line of its own. */
 .gr-does {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+  & > .press {
+    flex: 1 1 calc(50% - 4px);
+  }
 }
 .gr-top {
   display: flex;
@@ -371,6 +375,64 @@
   & .press {
     flex: none;
     width: auto;
+  }
+}
+/* An invoice: who it is for, its lines under their three names, and the day. */
+.gr-bill {
+  display: grid;
+  gap: 14px;
+  & > label {
+    display: grid;
+    gap: 6px;
+  }
+  & > label > span:first-child,
+  & .gr-items > p {
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+}
+.gr-items {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  & > p,
+  & > .gr-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 64px 128px 28px;
+    gap: 8px;
+    width: 100%;
+  }
+  & .gr-item > .m-copy {
+    place-self: center;
+    padding: 4px 8px;
+  }
+}
+.gr-meant {
+  grid-column: 1 / -1;
+  font-size: var(--rk-small);
+  color: var(--w2);
+  &:empty {
+    display: none;
+  }
+}
+.glass .gr-qty,
+.ph .gr-items > p > span + span {
+  display: none;
+}
+.ph .gr-items {
+  & > .m-copy {
+    min-height: 44px;
+  }
+  & > .gr-item {
+    grid-template-columns: 96px minmax(0, 1fr) 44px;
+    padding-bottom: 8px;
+    & > .rk-field:first-child {
+      grid-column: 1 / -1;
+    }
+    & > .m-copy {
+      width: 44px;
+      min-height: 44px;
+    }
   }
 }
 /* The link, in its own size, with the code small beside it. */

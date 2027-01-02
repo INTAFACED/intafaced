@@ -4,11 +4,10 @@
     flex: none;
     display: flex;
     flex-wrap: wrap;
-    gap: 12px 22px;
-    height: 36px;
+    gap: 2px 22px;
+    /* Every figure stays in sight: one that has no room beside the others takes another line, and the table below scrolls. */
+    min-height: 36px;
     padding: 0 12px 4px;
-    /* A figure that has no room is left out whole: it wraps under the edge. */
-    overflow: clip;
     white-space: nowrap;
   }
   & .riskStat {
@@ -25,9 +24,9 @@
     font-weight: 520;
   }
   & .riskTotals[data-low] {
-    height: 20px;
-    gap: 6px 14px;
-    padding-bottom: 0;
+    min-height: 20px;
+    gap: 2px 14px;
+    padding-bottom: 2px;
   }
   & [data-low] .riskStat {
     display: flex;

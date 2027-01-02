@@ -9,17 +9,18 @@ import { DeskSectionSet } from '@/components/desk-section-set';
 import { KycDocumentOpen } from '@/components/kyc-document-open';
 import { KycSelfieDecide } from '@/components/kyc-selfie-decide';
 import { KycApprove } from '@/components/kyc-approve';
+import { rowCanBeSettled, ShopAlarmSettle } from '@/components/shop-alarm-settle';
 import type { Part } from '@/lib/part';
 import { fetchDesk } from '@/lib/ops-desk/browser';
 import { DESKS } from '@/lib/ops-desk/catalog';
 import { csvFilename, exportNote, listToCsv } from '@/lib/ops-desk/csv';
 import { downloadCsv } from '@/lib/ops-desk/csv-browser';
-import { displayCell, rowCountText, tableCells } from '@/lib/ops-desk/model';
+import { detailCells, displayCell, rowCountText, tableCells } from '@/lib/ops-desk/model';
 import type { Cell, DeskSection, DeskSpec, DeskView, ReadData, ReadOutcome, ReadSpec, Row } from '@/lib/ops-desk/types';
 import './desk.css';
 import { formatAsOf } from '@/lib/as-of';
 
-function Failed({
+export function ReadFailed({
   title,
   part,
   plainName,
@@ -50,6 +51,22 @@ export function CellValueView({ cell }: { cell: Cell }) {
   return <>{displayCell(cell)}</>;
 }
 
+/** A value, and small below it the numbers that belong to it. */
+function CellWithNumbers({ cell, row }: { cell: Cell; row: Row }) {
+  return (
+    <>
+      <CellValueView cell={cell} />
+      {row.cells
+        .filter((c) => c.under === cell.key && c.value !== null)
+        .map((c) => (
+          <small key={c.key} className="dk-packet dk-under" title={c.label}>
+            {displayCell(c)}
+          </small>
+        ))}
+    </>
+  );
+}
+
 function RecordFacts({ cells }: { cells: readonly Cell[] }) {
   return (
     <dl className="dk-kv" data-testid="record">
@@ -73,12 +90,13 @@ interface RowActionContext {
 function DetailPanel({ spec, row, ctx }: { spec: ReadSpec; row: Row; ctx: RowActionContext }) {
   return (
     <div className="dk-stack" data-testid="row-detail">
+      {spec.rowAction === 'bank.shop_alarm.settle' && <ShopAlarmSettle key={row.id} row={row} onChanged={ctx.onChanged} />}
       <dl className="dk-kv">
-        {row.cells.map((c) => (
+        {detailCells(spec, row).map((c) => (
           <div key={c.key} className="dk-kv-row">
             <dt>{c.label}</dt>
             <dd className={c.kind === 'text' && c.label.toLowerCase().includes('id') ? 'dk-packet' : undefined}>
-              <CellValueView cell={c} />
+              <CellWithNumbers cell={c} row={row} />
             </dd>
           </div>
         ))}
@@ -92,13 +110,15 @@ function DetailPanel({ spec, row, ctx }: { spec: ReadSpec; row: Row; ctx: RowAct
   );
 }
 
-interface ListViewProps {
+export interface ListViewProps {
   readonly spec: ReadSpec;
   readonly data: Extract<ReadData, { shape: 'list' }>;
   readonly ctx: RowActionContext;
   readonly openKey: string | null;
   readonly onOpen: (key: string | null) => void;
   readonly asOf?: string;
+  /** The row this page is about: it stays open. */
+  readonly pinned?: string;
 }
 
 function ExportCsv({ spec, data, asOf }: { spec: ReadSpec; data: Extract<ReadData, { shape: 'list' }>; asOf: string }) {
@@ -120,7 +140,7 @@ function ExportCsv({ spec, data, asOf }: { spec: ReadSpec; data: Extract<ReadDat
   );
 }
 
-function ListView({ spec, data, ctx, openKey, onOpen, asOf }: ListViewProps) {
+export function ListView({ spec, data, ctx, openKey, onOpen, asOf, pinned }: ListViewProps) {
   if (data.rows.length === 0) {
     return (
       <p className="dk-muted" data-testid="list-empty">
@@ -130,7 +150,7 @@ function ListView({ spec, data, ctx, openKey, onOpen, asOf }: ListViewProps) {
   }
   const head = tableCells(data.rows[0]!);
   const table = (
-    <div className="dk-table-wrap" role="region" aria-label={spec.title} tabIndex={0}>
+    <div className="dk-table-wrap" role="region" aria-label={spec.title} tabIndex={0} data-cards={spec.cards}>
       <table className="adm-table">
         <thead>
           <tr>
@@ -145,18 +165,26 @@ function ListView({ spec, data, ctx, openKey, onOpen, asOf }: ListViewProps) {
         <tbody>
           {data.rows.map((row) => {
             const key = `${spec.id}:${row.id}`;
-            const open = openKey === key;
+            const open = pinned === row.id || openKey === key;
+            const more = pinned !== row.id && (!spec.cards || detailCells(spec, row).length > 0 || rowCanBeSettled(row));
             return (
               <RowFragment key={row.id} columns={head.length + 1} open={open} detail={<DetailPanel spec={spec} row={row} ctx={ctx} />}>
                 {tableCells(row).map((c) => (
-                  <td key={c.key} className={c.kind === 'text' && c.label.toLowerCase().includes('id') ? 'dk-packet' : undefined}>
-                    <CellValueView cell={c} />
+                  <td
+                    key={c.key}
+                    className={c.kind === 'text' && c.label.toLowerCase().includes('id') ? 'dk-packet' : undefined}
+                    data-label={c.label}
+                    data-empty={c.value === null ? 'true' : undefined}
+                  >
+                    <CellWithNumbers cell={c} row={row} />
                   </td>
                 ))}
                 <td>
-                  <button type="button" className="adm-btn" aria-expanded={open} onClick={() => onOpen(open ? null : key)}>
-                    {open ? 'Close' : 'Open'}
-                  </button>
+                  {more && (
+                    <button type="button" className="adm-btn dk-thumb" aria-expanded={open} onClick={() => onOpen(open ? null : key)}>
+                      {open ? 'Close' : 'Open'}
+                    </button>
+                  )}
                 </td>
               </RowFragment>
             );
@@ -167,9 +195,11 @@ function ListView({ spec, data, ctx, openKey, onOpen, asOf }: ListViewProps) {
   );
   return (
     <div className="dk-stack" data-testid="list">
-      <p className="dk-muted" data-testid="list-count">
-        {rowCountText(data.rows.length, data.pageFull, spec.page, data.nextCursor !== undefined)}
-      </p>
+      {pinned === undefined && (
+        <p className="dk-muted" data-testid="list-count">
+          {rowCountText(data.rows.length, data.pageFull, spec.page, data.nextCursor !== undefined)}
+        </p>
+      )}
       {asOf !== undefined && <ExportCsv spec={spec} data={data} asOf={asOf} />}
       {spec.collapsed ? (
         <details data-testid="list-collapsed">
@@ -220,7 +250,9 @@ export function ReadBlock({ spec, outcome, ctx, openKey, onOpen }: ReadBlockProp
         <p className="dk-asof">{outcome ? `As of ${formatAsOf(outcome.asOf)} (when this console read ${spec.module})` : 'Not read yet'}</p>
       </div>
       {!outcome && <p className="dk-why">This part was not read. Nothing is shown rather than a guess.</p>}
-      {outcome?.part.kind === 'failed' && <Failed title={spec.title} part={outcome.part} plainName={spec.plainName} asOf={outcome.asOf} />}
+      {outcome?.part.kind === 'failed' && (
+        <ReadFailed title={spec.title} part={outcome.part} plainName={spec.plainName} asOf={outcome.asOf} />
+      )}
       {outcome?.part.kind === 'ok' && outcome.part.data.shape === 'record' && <RecordFacts cells={outcome.part.data.cells} />}
       {outcome?.part.kind === 'ok' && outcome.part.data.shape === 'list' && (
         <ListView spec={spec} data={outcome.part.data} ctx={ctx} openKey={openKey} onOpen={onOpen} asOf={outcome.asOf} />

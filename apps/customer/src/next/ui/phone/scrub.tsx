@@ -11,7 +11,7 @@ import { SOME, Unread, useCounted, useGap, useHad, useLeftOut, useNoLine, usePar
 import { useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
-import { totalOf } from '../../base/total.ts';
+import { hasApart, totalOf } from '../../base/total.ts';
 import type { Dec, Point } from '../../plug.ts';
 import { HouseIs, cash, pct, rough, seenOf, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { nameOf, PriceTotal, useScenario } from '../first/scenario.tsx';
@@ -531,12 +531,20 @@ export function Scrub(): JSX.Element {
     </div>
   );
 }
+const NOW_ONLY: Moment = { is: 'now' };
+/** The same figure without its line, for somebody who has no past yet. */
+export const TotalAlone = (): JSX.Element => (
+  <div className="total">
+    <Words m={NOW_ONLY} span="day" leave={() => {}} />
+  </div>
+);
 /** What stands over the line. It alone is drawn again with every price, and of the figure only the digits that changed. */
 function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JSX.Element {
   const plug = usePlug(),
     copied = useCopiedAt() !== null,
     read = usePart(seenOf(plug).account, totalOf),
     only = usePartOnly(),
+    /** What a move makes is worked out for the open wallet alone. */ apart = known(usePart(seenOf(plug).account, hasApart)) === true,
     lost = read.is === 'unknown',
     all = only ? null : known(read),
     part = known(usePart(seenOf(plug).account, (a) => a.everything === undefined)) === true && !only,
@@ -581,7 +589,9 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
             ? counted === 'unread'
               ? 'Not known'
               : gap
-            : dollars(total + change, 0),
+            : apart
+              ? gained(change)
+              : dollars(total + change, 0),
     up = (v: number): string => (v >= 0 ? 'up' : 'down'),
     /** A sentence stands under the figure and not what it made. */ says = !soon && m.is === 'now' && !!(shut || had || (why ?? out));
   const more = soon ? (
@@ -609,13 +619,14 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
     )
   ) : change !== null && total !== null ? (
     <>
-      <span className={up(change)}>{gained(change)}</span>
-      {total ? (
+      {apart ? null : <span className={up(change)}>{gained(change)}</span>}
+      {total && !apart ? (
         <span className={up(change)}>
           {change > 0 ? '+' : ''}
           {((change / total) * 100).toFixed(1).replace('-', '−')}%
         </span>
       ) : null}
+      <span>{apart ? 'before fees · open wallet only' : 'before fees'}</span>
     </>
   ) : (
     ''
@@ -680,12 +691,12 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
 
   const guard = 'stop loss';
   if (!gone.length && !i.unsure && !stops.length && !targets.length && !buys.length && !opens.length && !unsaid.length && !bare.length)
-    return `No ${guard} and no target is reached`;
+    return `No ${guard} or take profit hit`;
   return [
-    gone.length ? `${list(gone)} closed by force` : '',
-    i.unsure ? 'a forced close can’t be ruled out' : '',
+    gone.length ? `${list(gone)} would be liquidated` : '',
+    i.unsure ? 'liquidation can’t be ruled out' : '',
     stops.length ? `${stops.length} ${guard}${stops.length === 1 ? '' : 'es'} hit` : '',
-    targets.length ? `${count(targets.length, 'target')} hit` : '',
+    targets.length ? `${count(targets.length, 'take profit')} hit` : '',
     buys.length ? `${count(buys.length, 'buy')} filled` : '',
     opens.length ? `${list(opens.map((q) => `${base(q.market)} ${q.met[0]!.what}`))} filled` : '',
     unsaid.length ? `the waiting order in ${list(unsaid)} isn’t counted` : '',

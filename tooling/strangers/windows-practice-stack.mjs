@@ -98,6 +98,7 @@ const SECRET_NAMES = [
   'tradeAgentKeySeed',
   'tradePartnerDesk',
   'moneyRooms',
+  'chainPays',
 ];
 
 const waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -286,7 +287,8 @@ END $$;
     { env: pgEnv },
   );
   const schemas = ['identity', 'trade', 'protocol', 'indexer', 'notify', 'support', ...(HAS_RUST_BANK ? ['ledger', 'bank'] : [])];
-  for (const s of schemas) {
+  // What an idea trades with has no schema of its own, and svc-trade's migrations say what it may do.
+  for (const s of [...schemas, 'trade_ideas']) {
     const setupSql = `
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'svc_${s}') THEN
@@ -295,8 +297,12 @@ DO $$ BEGIN
     ALTER ROLE svc_${s} WITH PASSWORD '${secrets.pgService}';
   END IF;
 END $$;
-CREATE SCHEMA IF NOT EXISTS ${s} AUTHORIZATION svc_${s};
-GRANT USAGE, CREATE ON SCHEMA ${s} TO svc_${s};
+${
+  s === 'trade_ideas'
+    ? ''
+    : `CREATE SCHEMA IF NOT EXISTS ${s} AUTHORIZATION svc_${s};
+GRANT USAGE, CREATE ON SCHEMA ${s} TO svc_${s};`
+}
 `;
     runSyncOrThrow(
       psql,

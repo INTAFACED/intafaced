@@ -60,6 +60,7 @@ async function mine(app: App, who: Who) {
             perPayment: toAmount(card.perPayment),
             perDay: toAmount(card.perDay),
             spent: toAmount(card.spent),
+            ...(card.frees > 0n && { frees: new Date(Number(card.frees) * 1000).toISOString() }),
             sinceConfirmation: toAmount(card.sinceConfirmation),
             withoutPin: card.withoutPin,
           },
@@ -98,7 +99,7 @@ export async function changeCard(app: App, who: Who, input: WalletCardChange): P
   )
     throw changed();
   // Even a paused account may tighten the stop on an existing card, and only that.
-  if (!stop) await awake(app, who.id);
+  if (!stop) await awake(app, who.id, { pays: false });
   const data = cardTermsTypedData({ chainId, guard }, terms);
   if (
     !(await verifyTypedData({

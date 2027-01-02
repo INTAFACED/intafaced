@@ -34,9 +34,9 @@ const NAMED: readonly (readonly [words: RegExp, ids: readonly string[]])[] = [
   ],
   [
     /\b(?:help ?(?:centre|center|desk)|live chat|customer (?:service|support)|contact|write to us|complain(?:t)?|bug report|report a bug|feedback)\b/,
-    ['do:letters', 'do:write', 'do:person'],
+    ['do:letters', 'do:write'],
   ],
-  [/\b(?:outage|server status|is it down|status page|maintenance|down\?)/, ['do:status']],
+  [/\b(?:outages?|server status|is it down|status page|maintenance|down\?)/, ['place:status']],
   [
     /\b(?:inbox|telegram|push(?: notice| notification)?s?|fill notices?|email (?:me|alerts?)|mobile alerts?)\b/,
     ['do:telling', 'do:read', 'place:account'],
@@ -45,9 +45,10 @@ const NAMED: readonly (readonly [words: RegExp, ids: readonly string[]])[] = [
   [/\b(?:currency|language|time ?zone|preferences)\b/, ['place:settings', 'place:account']],
   // ---- money
   [
-    /\b(?:debit card|virtual card|(?:freeze|block|activate|order|replace|lost) (?:my |a |the )?card|apple pay|google pay|visa|mastercard|spending limit|gift ?card|shop voucher)\b/,
+    /\b(?:debit card|virtual card|(?:freeze|block|activate|order|replace|lost) (?:my |a |the )?card|apple pay|google pay|visa|mastercard|spending limit)\b/,
     ['place:my-card', 'place:money'],
   ],
+  [/\b(?:gift ?cards?|(?:shop )?vouchers?|shop pass(?:es)?|store credit)\b/, ['place:my-passes', 'place:my-card', 'place:money']],
   [
     /\b(?:invoices?|subscriptions?|checkout|payment (?:link|request)|monthly payment|membership|paid group|sell access)\b/,
     ['place:my-get-paid', 'place:people', 'place:money'],
@@ -55,7 +56,10 @@ const NAMED: readonly (readonly [words: RegExp, ids: readonly string[]])[] = [
   // "Pay yourself" is a part of Money. Pay is for paying others.
   [/\b(?:salary|allowance|payday|pay (?:myself|yourself)|weekly payout)\b|^pay me$/, ['place:money', 'place:my-pay']],
   [/\b(?:repeat payments?|standing order|schedules?)\b/, ['place:my-pay', 'place:people', 'place:money']],
-  [/\b(?:payroll|mass pay(?:ment|out)|pay (?:my )?(?:team|staff|people))\b/, ['place:next-door-payouts', 'place:people']],
+  [
+    /\b(?:payroll|mass pay(?:ment|out)|pay (?:my )?(?:team|staff|people))\b/,
+    ['place:my-payouts', 'place:next-door-payouts', 'place:people'],
+  ],
   [
     /\b(?:split (?:a |the )?(?:bill|check)|iban|sepa|wire|bank transfer)\b/,
     ['place:my-pay', 'place:people', 'place:withdraw', 'place:money'],
@@ -70,7 +74,11 @@ const NAMED: readonly (readonly [words: RegExp, ids: readonly string[]])[] = [
     ['place:kept', 'place:my-savings', 'place:money'],
   ],
   [/\b(?:fifo|lifo|hifo|lot method|cost basis|capital gains?|irs|8949|accountant|tax loss)\b/, ['place:taxes', 'do:file', 'place:money']],
-  [/\b(?:statements?|download my data|gdpr|export (?:all|my) (?:data|trades))\b/, ['do:file', 'place:activity', 'place:taxes']],
+  [
+    /\b(?:(?:download|export|take|get) (?:all )?(?:of )?my data|my personal data|gdpr|export all data)\b/,
+    ['do:data', 'do:file', 'place:account'],
+  ],
+  [/\b(?:statements?|export (?:all|my) trades)\b/, ['do:file', 'place:months', 'place:activity', 'place:taxes']],
   // ---- trading
   [
     /\b(?:copy (?:a )?trad(?:er|ers|ing)|social trading|mirror (?:a )?trad(?:er|ing)|leader ?board|top traders|whales?|smart money)\b/,
@@ -87,7 +95,7 @@ const NAMED: readonly (readonly [words: RegExp, ids: readonly string[]])[] = [
     ['place:next-door-record', 'place:activity'],
   ],
   [/\b(?:walk away|away|brb|gone for)\b/, ['place:walk', 'place:next', 'do:done']],
-  [/\b(?:kill switch|panic(?: button)?|flatten)\b/, ['place:risk', 'do:stop agents', 'place:desk']],
+  [/\b(?:kill switch|panic(?: button)?|flatten)\b/, ['place:risk', 'place:desk']],
   [/\b(?:margin call|dangers?|account health|health factor|maintenance margin)\b/, ['place:risk', 'place:trading']],
   [
     /\b(?:menu|features?|feature flags|mobile app|phone app|widgets?|tips|tutorial|welcome|get(?:ting)? started)\b/,

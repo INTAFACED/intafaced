@@ -2,13 +2,13 @@
 import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { DeskEntry } from '../../base/desk-entry';
 import { base, useFeed, usePlug, useShelf, useShell, useStored, val } from './core';
-import { chartInFocus } from './chart-focus';
+import { begins, chartInFocus } from './chart-focus';
 import { useStopMove } from './parts/StopKeys';
 import { useVisits } from './parts/TakeOver';
 import { defaults, keysOf, shortcut } from './shortcuts';
 
 /** Something lies over the desk, also while its files are still on their way: then no key belongs to the desk. */
-const OVER = '.summit dialog[open], .summit .workArea[inert], .summit :popover-open, .summit [role=menu]';
+const OVER = '.summit dialog[open], .summit .workArea[data-shut], .summit :popover-open, .summit [role=menu]';
 /** Keys after which somebody types an amount, a price or a leverage at once. */
 const AMOUNTS = new Set(['Move stop', 'Ladder', 'Leverage and margin', 'Edit margin', 'Withdraw', 'Send']);
 function editing(e: KeyboardEvent) {
@@ -31,7 +31,7 @@ function useChartInFocus(market: string, button: RefObject<HTMLButtonElement | n
     const changes = new MutationObserver(changed),
       desk = document.querySelector('.summit .workArea'),
       wakes = new MutationObserver(changed);
-    if (desk) wakes.observe(desk, { attributeFilter: ['inert'] });
+    if (desk) wakes.observe(desk, { attributeFilter: ['data-shut'] });
     function look() {
       const chart = chartInFocus();
       changes.disconnect();
@@ -41,7 +41,7 @@ function useChartInFocus(market: string, button: RefObject<HTMLButtonElement | n
       set(chart?.dataset.market ?? null);
     }
     function changed() {
-      if (!desk?.hasAttribute('inert') && (!button.current || document.activeElement !== button.current)) look();
+      if (!desk?.hasAttribute('data-shut') && (!button.current || document.activeElement !== button.current)) look();
     }
     const moved = (e: FocusEvent) => {
       // On its way to another place, which says so itself.
@@ -107,7 +107,8 @@ export function DeskKeys() {
   );
   // The keys, the market and the positions are read when a key is pressed.
   const down = useEffectEvent((e: KeyboardEvent) => {
-    if (editing(e) || !enabled) return;
+    // What is typed on a selected chart is the chart's (`chart/Typed.tsx`), and never an order or its size.
+    if (editing(e) || !enabled || (begins(e) && chartInFocus())) return;
     const chord = shortcut(e),
       action = chord && Object.keys(keys).find((k) => keys[k] === chord);
     if (!action || (action !== 'Shortcuts' && (e.ctrlKey || e.altKey || e.metaKey))) return;
@@ -167,7 +168,7 @@ export function DeskKeys() {
   const entry = useContext(DeskEntry);
   const arrive = useEffectEvent(() => {
     const action = entry?.take(keys);
-    if (action && enabled && p.mode !== 'watching' && !document.querySelector('.summit .workArea[inert]')) {
+    if (action && enabled && p.mode !== 'watching' && !document.querySelector('.summit .workArea[data-shut]')) {
       prepare({ action, market });
     }
   });
@@ -190,6 +191,14 @@ export function DeskKeys() {
     };
     // Another market, other keys or a switch lets go of a key that is held.
   }, [market, keyMap, enabled, start, stop, popup, prepare]);
+  // Which of the two has the keyboard is always in sight (`chart/chart.css`).
+  const order = enabled && p.mode !== 'watching' && !chart;
+  useLayoutEffect(() => {
+    const area = document.querySelector('.summit .workArea');
+    area?.toggleAttribute('data-order-keys', order);
+    return () => area?.removeAttribute('data-order-keys');
+  }, [order]);
+  const key = enabled && !(chart && /^(Shift\+)?[\p{L}\p{N}]$/u.test(keys['Close market']!)) ? keys['Close market'] : '';
   if (p.mode === 'watching' || (!holding && !val(positions)?.some((r) => r.market === named))) return null;
   return (
     <button
@@ -209,7 +218,7 @@ export function DeskKeys() {
         if (!e.detail) review({ do: 'close', market: named, share: '1', kind: 'market', orders: 'cancel' });
       }}
     >
-      {holding ? 'Release to cancel' : (enabled ? 'Hold ' + keys['Close market'] : 'Hold') + ' to review closing ' + base(named)}
+      {holding ? 'Release to cancel' : (key ? 'Hold ' + key : 'Hold') + ' to review closing ' + base(named)}
     </button>
   );
 }

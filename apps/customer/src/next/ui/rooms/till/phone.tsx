@@ -8,7 +8,8 @@ import { Pane } from '../../phone/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Counter } from './counter.tsx';
 import { Dollars, useSimulated } from './dollars.tsx';
-import { anyIn, Today, useToday } from './today.tsx';
+import { TillShop } from './shop.tsx';
+import { anyIn, Today, useBeside } from './today.tsx';
 
 export const Till = (props: ScreenProps<TillPart>): JSX.Element => (
   <Speaks>
@@ -19,7 +20,7 @@ function Room(props: ScreenProps<TillPart>): JSX.Element {
   const { at, engine, to } = props,
     { say } = useSpeech(),
     pays = at.startsWith('pay/'),
-    day = useToday(engine),
+    day = useBeside(props.plug, engine, at),
     open = useOpens(),
     pay = usePay(),
     simulated = useSimulated(engine),
@@ -41,15 +42,21 @@ function Room(props: ScreenProps<TillPart>): JSX.Element {
       </Pane>
     );
   return (
-    <>
-      <Pane className="till-box" label={say(pays ? 'Pay a shop' : 'Take a payment')}>
-        <Counter {...props} />
-      </Pane>
-      {day && anyIn(day) && !pays ? (
-        <Pane className="till-box">
-          <Today day={day} to={to} />
-        </Pane>
-      ) : null}
-    </>
+    <TillShop
+      {...props}
+      pane={Pane}
+      simple={(opens) => (
+        <>
+          <Pane className="till-box" label={say(pays ? 'Pay a shop' : 'Take a payment')}>
+            <Counter {...props} opens={opens} bring={(page) => open(page, -1)} />
+          </Pane>
+          {day && anyIn(day) && !pays ? (
+            <Pane className="till-box">
+              <Today day={day} to={to} />
+            </Pane>
+          ) : null}
+        </>
+      )}
+    />
   );
 }

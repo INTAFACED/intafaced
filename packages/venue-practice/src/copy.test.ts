@@ -6,6 +6,7 @@ import {
   type RealCoins,
   type RealFill,
   type RealLines,
+  type RealLoan,
   type RealFunding,
   type RealMove,
   type RealOrder,
@@ -142,6 +143,7 @@ function reads(answer: RealAccount | Error, total: Amount = ZERO) {
     volume: async () => new Map([['2026-12-20', a('6000000')]]),
     role: async (address: string) => (address === KEY ? { is: 'trading key' as const, of: PUBLIC } : { is: 'never used' as const }),
     others: async () => [{ name: 'second', address: OTHER }],
+    loans: async (): Promise<readonly RealLoan[]> => [],
     hold: () => void (held.until = new Promise((go) => (held.go = go))),
     letGo: () => held.go(),
     traders: async (): Promise<readonly string[]> => [],
@@ -190,6 +192,53 @@ const cleared = async (w: World, who: Person, { stands }: UserVenueAccountCopy, 
 const equity = async (w: World, who: Person): Promise<Amount> => (await w.venue.accountSummary(who.account)).value.equity;
 const coinsOf = async (w: World, who: Person) =>
   Object.fromEntries((await w.venue.balances(who.account)).value.map(({ asset, total }) => [asset, f(total)]));
+
+// Catches: an entry worked out from rounded dollars, which read 40.8999 for a real trade that the exchange prints at 40.9, and a liquidation price
+// by the one shared margin here, which read 1,827.53 for a real trade that the exchange closes at 1,303.31.
+it('names the entry and the liquidation price of a trade as the exchange prints them', async () => {
+  // Its value came in as 2067236.9312499999: a millionth of a dollar too little, and the price falls a whole step.
+  const silver = {
+    ...long('xyz:TSLA', '4', { from: '390', now: '400' }),
+    profit: a('40.000001'),
+    entry: a('390'),
+    liquidation: a('371.25'),
+  };
+  const { reading } = await pasted(start(reads(there({ dollars: '9000', open: [silver] }))), person('reader'));
+  expect(reading?.found?.positions.map(({ entry, liquidation }) => [f(entry), liquidation && f(liquidation)])).toEqual([['390', '371.25']]);
+  const none = { ...silver, liquidation: null };
+  const at = (await pasted(start(reads(there({ dollars: '100', open: [none] }))), person('other'))).reading;
+  expect(at?.found?.positions[0]?.liquidation).toBeNull();
+});
+
+// Catches: borrowed dollars shown as the account's own, and lent coins left out. A real account had 741 of its 5,436 dollars borrowed.
+it.each([
+  [
+    'owes dollars and lent coins',
+    { dollars: '5000' },
+    [
+      [DOLLAR, '-1000'],
+      [HYPE, '10'],
+    ],
+    '4600',
+    { dollars: '4000', HYPE: '10' },
+  ],
+  [
+    'owes more dollars than lie there',
+    { dollars: '200', coins: [{ token: HYPE, name: 'HYPE', total: a('50') }] },
+    [[DOLLAR, '-1000']],
+    '2200',
+    { dollars: '0', HYPE: '36.66666666' },
+  ],
+  ['keeps its loans among its coins already', { dollars: '5000', money: 'with loans' }, [[DOLLAR, '-1000']], '5000', { dollars: '5000' }],
+] as const)('an account that %s is worth what is its own', async (_, more, lent, worth, has) => {
+  const loans = lent.map(([token, total]) => ({ token, total: a(total) }));
+  const { reading } = await pasted(start({ ...reads(there(more)), loans: async () => loans }), person('reader'));
+  const found = reading!.found!;
+  expect(f(found.there)).toBe(worth);
+  // A coin is sold in whole smallest pieces, so up to one of them is missing here.
+  expect(Number(f(found.here))).toBeCloseTo(Number(worth), 5);
+  expect({ dollars: f(found.dollars), ...Object.fromEntries(found.coins.map(({ coin, size }) => [coin, f(size)])) }).toMatchObject(has);
+});
 
 describe('a copied account is worth here what it is worth there', () => {
   /** The same run for the same seed. */
@@ -466,6 +515,37 @@ it('is a person’s own from then on: a trade is closed and a stop moved, and it
   );
   // The trade it came with had cost 0.1 at 96,000.
   expect((await coinsOf(w, who))['USDC']).toBe(f(a('5000') + brought - a('9600')));
+});
+
+// Catches: an exit for the whole position shown with a size of 0 while its entry waits, and closing nothing when its price came (2 January 2027).
+it.each([
+  ['nothing is open yet', [], '0.02'],
+  ['something is open on that side', [long('BTC', '0.1', { from: '96000', now: '100000' })], '0.12'],
+] as const)('an exit for the whole position behind an entry closes what is open once that has filled: %s', async (_, open, size) => {
+  const entry = waits({ price: a('98000'), size: a('0.02') });
+  const exit = waits({
+    kind: 'target',
+    side: 'sell',
+    limit: false,
+    trigger: a('110000'),
+    price: a('101200'),
+    size: ZERO,
+    wholePosition: true,
+    closesOnly: true,
+    behind: entry.id,
+  });
+  const w = start(reads(there({ dollars: '5000', open: [...open], orders: [exit, entry] })));
+  const who = person(`whole ${size}`);
+  await pasted(w, who);
+  expect((await openOf(w, who)).map((o) => [o.side, f(o.amount), o.waitsForEntry === true])).toEqual([
+    ['buy', '0.02', false],
+    ['sell', size, true],
+  ]);
+  w.live('BTC', { bid: '97900', ask: '97910', mark: '97900' });
+  expect((await openOf(w, who)).map((o) => [o.side, f(o.amount), o.waitsForEntry === true])).toEqual([['sell', size, false]]);
+  expect((await positionOf(w, who))?.size).toBe(a(size));
+  w.live('BTC', { bid: '110100', ask: '110110', mark: '110100' });
+  expect(await positionOf(w, who)).toBeNull();
 });
 
 // Catches: a copy made of the first hundred orders that says nothing of the others, so that the app calls a trade unprotected (#19580).

@@ -29,10 +29,12 @@ import { Late, OneClick } from './one-click';
 import { OneClickAsk, OneClickSetting } from './one-click-go';
 import { Book } from './parts/Book';
 import { Ticket } from './parts/Ticket';
+import { SentLine } from './SentLine';
 
 vi.mock('./parts/Levels', () => ({ AtLevels: () => null, Profile: () => null }));
 vi.mock('./parts/DepthCost', () => ({ DepthCost: () => null }));
 vi.mock('./parts/Snapshot', () => ({ LastWeek: () => null, Snapshot: () => null }));
+vi.mock('./boxes/Boxes', () => ({ useBench: () => ({ store: { read: () => ({ desk: { boxes: {} } }), show: () => {}, add: () => {} } }) }));
 vi.mock('./parts/Exposure', () => ({ Exposure: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -71,6 +73,7 @@ let quotes = feed(partial<Quote>({ mark: '100', last: '100', bid: '99.95', ask: 
   says: Partial<Preview> = {},
   reads: (draft: Draft) => Promise<Partial<Reviewed> | Refused> = async () => ({}),
   answers: (reviewed: Reviewed, underway?: Underway) => Promise<Outcome>;
+let reviewed = 0;
 const sent: { draft: Draft; atOnce: boolean }[] = [];
 const rests: Outcome = { result: 'accepted', filled: '0', price: null, orders: ['a'], protected: false };
 const looked = (draft: Draft): Preview => {
@@ -110,7 +113,7 @@ const makePlug = () => {
     async review(draft) {
       const said = await reads(draft);
       if ('refused' in said) return said as Refused;
-      return { id: 'one', draft, words: 'TEST', until: Date.now() + 30_000, preview: looked(draft), ...said } as Reviewed;
+      return { id: `review ${++reviewed}`, draft, words: 'TEST', until: Date.now() + 30_000, preview: looked(draft), ...said } as Reviewed;
     },
     send(reviewed, underway) {
       sent.push({ draft: reviewed.draft, atOnce: !!underway?.atOnce });
@@ -147,7 +150,7 @@ function Desk({ tickets = 1 }: { tickets?: number }) {
           ))}
           <Book m={market} />
           <OneClick part="chart" m={market} price="98.00" />
-          <OneClick part="said" />
+          <SentLine />
         </TicketLink>
         {popped === 'oneClick' && <OneClickAsk />}
       </Shell.Provider>
@@ -171,6 +174,7 @@ beforeEach(async () => {
   quotes = feed(partial<Quote>({ mark: '100', last: '100', bid: '99.95', ask: '100.05' }));
   positions = feed<readonly Position[]>([]);
   localStorage.clear();
+  window.innerWidth = 1710;
   kept = keeper({ read: () => 'TEST', watch: () => () => {} });
   says = {};
   reads = async () => ({});
@@ -199,7 +203,11 @@ const type = (label: string, value: string) =>
   });
 const key = () => document.querySelector<HTMLButtonElement>('.orderAction .cta')!;
 const row = (price: string) => document.querySelector<HTMLButtonElement>(`.ladder [data-price="${price}"]`)!;
-const said = () => document.querySelector('.oneClickSaid span')?.textContent ?? '';
+const said = () =>
+  [...document.querySelectorAll('.sentOne .sentWords')]
+    .map((one) => (one.children.length ? [...one.children].map((part) => part.textContent).join(' · ') : one.textContent))
+    .join(' | ');
+const LOST = 'Buy 5 X: no answer from the exchange yet · It may be open. Don’t send it again.';
 async function turnOn() {
   await click(document.querySelector('.ticketPreferences button'));
   await click(button('Turn it on'));
@@ -237,7 +245,7 @@ describe('one-click trading', () => {
   it('sends from the key what stands beside it, once, and takes it back with one press', async () => {
     await ready();
     expect(key().textContent).toBe('Buy 5 X now');
-    expect(document.querySelector('.orderAction .oneClick')!.textContent).toContain('Buy 5 X at 97.00 · stop 95.06');
+    expect(document.querySelector('.orderAction .oneClick')!.textContent).toContain('Buy 5 X at 97.00 · SL 95.06');
     await click(key());
     await click(key(), 2);
     await later(100);
@@ -247,7 +255,7 @@ describe('one-click trading', () => {
       draft: { do: 'open', side: 'long', kind: 'limit', price: '97', stop: '95.06', size: { in: 'base', amount: '5' } },
     });
     expect(review).not.toHaveBeenCalled();
-    expect(said()).toBe('Placed: buy 5 X at 97.00 · stop 95.06');
+    expect(said()).toBe('Placed: Buy 5 X at 97.000 · SL 95.060 on fill');
     await click(button('Take it back'));
     await later(10);
     expect(sent[1]!.draft).toEqual({ do: 'cancel', orders: ['a'], market: 'X-PERP' });
@@ -262,7 +270,7 @@ describe('one-click trading', () => {
     await ready();
     await click(key());
     await later(10);
-    expect(said()).toContain('Bought 2 X at 97.00. The rest waits: buy 3 X at 97.00');
+    expect(said()).toContain('Bought 2 of 5 X at 97.000');
     await click(button('Take it back'));
     await later(10);
     expect(said()).toContain('2 X filled before and stays open.');
@@ -351,7 +359,7 @@ describe('one-click trading', () => {
     await click(button('Save'));
     await later(600);
     expect(key().textContent).toBe('Buy 5 X now');
-    expect(document.querySelector('.orderAction .oneClick')!.textContent).toContain('Buy 5 X at market · worst 100.55 · stop');
+    expect(document.querySelector('.orderAction .oneClick')!.textContent).toContain('Buy 5 X at market · worst 100.55 · SL');
     await click(key());
     await later(600);
     await click(key());
@@ -359,7 +367,7 @@ describe('one-click trading', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ atOnce: true, draft: { kind: 'market', price: '100.55', size: { in: 'base', amount: '5' } } });
     expect(said()).toContain('Bought 5 X at 100.06');
-    expect(said()).toMatch(/stop [\d.]+\. This press sent nothing\./);
+    expect(said()).toMatch(/This press sent nothing\.$/);
     expect(button('Take it back')).toBeUndefined();
     // Only part of it got in before the worst price: what is missing is said, and nothing of it is waiting.
     answers = async () => ({ result: 'accepted', filled: '2', price: '100.50', orders: [], protected: true });
@@ -367,7 +375,7 @@ describe('one-click trading', () => {
     await click(key());
     await later(100);
     expect(sent).toHaveLength(2);
-    expect(said()).toContain('Bought 2 X at 100.50. The rest wasn’t filled: the price went past 100.55');
+    expect(said()).toContain('Bought 2 of 5 X at 100.50 · 3 not filled: the price went past 100.55');
     expect(button('Take it back')).toBeUndefined();
   });
 
@@ -377,7 +385,7 @@ describe('one-click trading', () => {
     await ready();
     await click(key());
     await later(10);
-    expect(said()).toBe('TEST no answer yet');
+    expect(said()).toBe(LOST);
     expect(button('Try again')).toBeUndefined();
     reads = () => new Promise(() => {});
     await later(600);
@@ -395,12 +403,13 @@ describe('one-click trading', () => {
     await ready();
     await click(key());
     await later(15_000);
-    expect(said()).toBe('TEST no answer yet');
+    expect(said()).toBe(LOST);
     const other: Told = { market: market.id, at: Date.now(), review: 'other', words: 'TEST rests', reached: true };
     await act(async () => told.set([other]));
-    expect(said()).toBe('TEST no answer yet');
-    await act(async () => told.set([other, { ...other, review: 'mine' }]));
-    expect(document.querySelector('.oneClickSaid')).toBeNull();
+    expect(said()).toContain(LOST);
+    await act(async () => told.set([other, { ...other, review: 'mine', words: 'TEST mine rests', whole: true }]));
+    expect(said()).not.toContain(LOST);
+    expect(said()).toContain('TEST mine rests');
     // The next press has a line of its own again, at a price of now.
     await act(async () => quotes.set(partial<Quote>({ mark: '100', last: '100', bid: '99.95', ask: '100.05' })));
     answers = async (_, underway) => (underway?.left(), rests);

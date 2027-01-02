@@ -25,7 +25,7 @@ const MIN_SECRET_LENGTH: usize = 32;
 const V2_DOMAIN: &str = "intafaced-s2s-v2";
 const V3_DOMAIN: &str = "intafaced-s2s-v3\n";
 
-pub const SERVICE_NAMES: [&str; 27] = [
+pub const SERVICE_NAMES: [&str; 28] = [
     "svc-academy", // left the code; a deployed keyring still names it, see `service-keys.ts`
     "svc-agents",
     "svc-bank",
@@ -44,6 +44,7 @@ pub const SERVICE_NAMES: [&str; 27] = [
     "svc-p2p",
     "svc-partner-desk",
     "svc-pay",
+    "svc-payout-desk",
     "svc-personal-pay",
     "svc-protocol",
     "svc-quant",

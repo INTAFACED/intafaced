@@ -6,8 +6,8 @@ import { NOT_YET } from './known.ts';
 import { usePart } from './use-live.ts';
 
 /** Our service places nothing new for a frozen account, and allows no browser to trade. */
-export const FROZEN_NEW = 'Your account is frozen, so no new order can be sent. You can open it again in your account.',
-  FROZEN_HERE = 'Your account is frozen, so trading can’t be allowed in this browser. You can open it again in your account.',
+export const FROZEN_NEW = 'Your account is frozen, so no new order can be sent. You can unfreeze it in your account.',
+  FROZEN_HERE = 'Your account is frozen, so trading can’t be allowed in this browser. You can unfreeze it in your account.',
   FROZEN_LIMIT = 'Your account is frozen, so a trade closes only at the market.';
 
 /** Without an answer about the account the signs are asked for all the same after this long, however busy the page is. */

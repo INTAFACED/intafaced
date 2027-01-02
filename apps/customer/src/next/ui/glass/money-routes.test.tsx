@@ -61,7 +61,7 @@ async function picture(
       <HouseIs.Provider
         value={{ plug, open: (...all: unknown[]) => opened(all.find((x) => typeof x === 'object')) } as Partial<House> as House}
       >
-        <Routes plan={{ from: 'wallet', to: 'trading' } as Partial<Plan> as Plan} who={null} near={false} pull={null} people={[]} />
+        <Routes plan={{ from: 'wallet', to: 'trading' } as Partial<Plan> as Plan} who={null} near={false} pull={null} people={[]} spends />
       </HouseIs.Provider>,
     ),
   );
@@ -72,7 +72,7 @@ async function picture(
   box.remove();
   return says;
 }
-const BY_NAME = ['free by name', 'Paying somebody by name is free. To an address it costs only the network’s own fee'];
+const BY_NAME = ['free by name', 'Paying somebody by name is free. To an address you pay only the network fee'];
 
 // Catches: "network fee" on the way to somebody, over a review that says "Nothing extra".
 test('paying somebody by name is free in the picture as in its review, and an address outside costs the network’s fee', async () => {
@@ -80,7 +80,7 @@ test('paying somebody by name is free in the picture as in its review, and an ad
   // Its own way into trading does cost it.
   expect(await picture(ways, true)).toEqual([BY_NAME, ['network fee', expect.any(String)]]);
   expect(await picture(ways, false)).toEqual([
-    ['network fee', 'Sending to somebody costs only the network’s own fee'],
+    ['network fee', 'Sending to somebody costs only the network fee'],
     ['network fee', expect.any(String)],
   ]);
 });

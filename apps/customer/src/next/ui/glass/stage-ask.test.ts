@@ -5,6 +5,7 @@ import type { Asset, MarketsPart } from '../../plug/markets.ts';
 import type { Money, MoneyPreview, Somebody, Way } from '../../plug/money.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
 import type { Row } from '../../base/command/index.ts';
+import { bringManual, manual } from '../../base/manual.ts';
 import { understood } from './asked.tsx';
 import { asksMuch, fills } from '../phone/opens.ts';
 import { dealNamed, formsOf, lastNamed } from './stage-ask.ts';
@@ -27,6 +28,7 @@ const plug = (positions: readonly Position[]): Plug =>
     mode: 'test',
     who: live(partial<Who>({ as: 'person' })),
     markets: live(TWO.map((one) => market(one.main))),
+    quotes: live({}),
     positions: live(positions),
     holdings: live([]),
     daily: partial<MarketsPart>({
@@ -295,6 +297,8 @@ it('never makes one purchase of several orders over a range of prices', () => {
     'buy sol $600 between 57 and 59',
     'buy sol $600 from 59 to 57',
     'buy sol $600 in 3 tranches from 59 to 57',
+    'buy sol $600 in 3 tranches',
+    'long sol $600 and sell half at 70',
     'buy sol $200 at 59, 58 and 57',
     'buy sol $600 spread over 3 orders',
     'buy sol 3 times $200 at 59',
@@ -329,9 +333,13 @@ it('leaves ambiguous dollar amounts in Search instead of prefilling a form', () 
   ])
     expect(formsOf(mine, line), line).toEqual([]);
   // A price and a number of coins are what they say.
-  expect(formsOf(mine, 'long sol 500 at 61.234')[0]?.page).toMatchObject({ amount: '500', at: '61.234' });
+  expect(formsOf(mine, 'long sol 500 at 59.234')[0]?.page).toMatchObject({ amount: '500', at: '59.234' });
+  // Above the price the line asks whether to wait or go in now, and no form stands there without that price.
+  expect(formsOf(mine, 'long sol 500 at 61.234')).toEqual([]);
   const worth = { ...mine, preview: () => partial<Preview>({ value: '60' }) };
-  expect(formsOf(worth, 'long 1.000 sol')[0]?.page).toMatchObject({ k: 'trade', amount: '60' });
+  expect(formsOf(worth, 'long 1.00 sol')[0]?.page).toMatchObject({ k: 'trade', amount: '60' });
+  // A thousand of them they could pay for as well, so it is asked.
+  expect(formsOf(worth, 'long 1.000 sol')).toEqual([]);
   expect(formsOf({ ...plug([]), money: mine.money }, 'send $1.000 to Ana')).toEqual([]);
   for (const [size, amount] of [
     ['1', '1'],
@@ -474,7 +482,9 @@ it('takes the price a coin has to come to out of the sentence, and never for how
     expect([line, opens(line).typed['at']]).toEqual([line, undefined]);
     expect(opens(line).note).toMatch(/^A coin can only wait for a (lower|higher) price than now\.$/);
   }
-  expect(opens('buy 500 of sol at 55 stop 50').note).toBe('A coin gets its stop and its target once it is yours: this leaves them out.');
+  expect(opens('buy 500 of sol at 55 stop 50').note).toBe(
+    'Stop loss and take profit can be set once you own the coin. They’re left out here.',
+  );
 });
 
 // Catches: "sell 1000 XRP over 30 minutes TWAP" offered as a sale at a price of 30, and "TWAP 30m" opening a form that sends all of it at once.
@@ -559,8 +569,32 @@ it('says what a stop covers when the price alone was left out', () => {
   const stop = { orderId: 's', trigger: '55', open: null, result: null };
   expect(note({ fired: { trigger: '55', done: '4', left: '6' } })).toContain('still filling');
   expect(note({ stop: { ...stop, covers: '0.4' } })).toContain('55 for 40%');
-  expect(note({ stop: { ...stop, covers: '0' } })).toContain('closes by force');
+  expect(note({ stop: { ...stop, covers: '0' } })).toContain('would be liquidated before');
   expect(note({ stop, guardsRead: 'old' })).toContain('can’t be read');
+});
+
+// Catches: "Move the target of BTC" beside a take profit, and "target on sol" answered with "Enter a take profit price." instead of what stands there (#23145).
+it('calls an exit stop loss or take profit, and finds it by every word for it', () => {
+  const exit = { orderId: 'e', open: null, result: null, covers: '1' },
+    sol = partial<Position>({
+      market: 'SOL-PERP',
+      side: 'long',
+      size: '10',
+      entry: '60',
+      mark: '60',
+      guardsRead: 'known',
+      stop: null,
+      target: null,
+    }),
+    both = { ...sol, stop: { ...exit, trigger: '55' }, target: { ...exit, trigger: '70' } },
+    first = (p: Position, line: string) => formsOf(here([p]), line)[0];
+  for (const line of ['take profit', 'target', 'tp', 'target sol'])
+    expect(first(both, line)?.title, line).toBe('Move the take profit of SOL');
+  for (const line of ['stop loss', 'stop', 'sl']) expect(first(both, line)?.title, line).toBe('Move the stop loss of SOL');
+  expect(first(sol, 'target')?.title).toBe('Set the take profit of SOL');
+  expect(first({ ...both, guardsRead: 'old' }, 'stop')?.title).toBe('Check the stop loss of SOL');
+  expect(first(sol, 'target on sol')?.note).toBe('It has none yet.');
+  expect(formsOf(here([]), 'target on sol')[0]?.note).toBe('So there is nothing a take profit could end.');
 });
 
 // Catches: "stop on 20 sol at 55" opening a stop at 20, a sentence about a stop that opens the form to sell, and "short 5 sol stop 20" that only
@@ -689,7 +723,7 @@ it('never misreads stop, target or duplicate prices as a spot coin purchase amou
   const stopBuy = formsOf(mine, 'buy sol stop 50')[0];
   expect([stopBuy?.page, stopBuy?.note]).toEqual([
     { k: 'swap', id: 'SOL', way: 'buy' },
-    'A coin gets its stop and its target once it is yours: this leaves them out.',
+    'Stop loss and take profit can be set once you own the coin. They’re left out here.',
   ]);
   expect(formsOf(mine, 'buy sol target 80')[0]?.page).toEqual({ k: 'swap', id: 'SOL', way: 'buy' });
   const twoPrices = formsOf(mine, 'buy sol at 55 at 50')[0];
@@ -897,4 +931,15 @@ it('reads no market for an empty line', () => {
   expect(read).not.toHaveBeenCalled();
   expect(lastNamed(here, 'my last BTC trade')?.symbol).toBe('BTC');
   expect(read).toHaveBeenCalled();
+});
+
+// Catches: "sell at a counter" answered with "I don’t know “counter”" above the page that has that very name.
+it('takes the words of a page of the manual for no coin nobody knows', async () => {
+  await bringManual();
+  const wrong = manual
+    .heads()
+    .flatMap(({ title, asked }) => [title, ...asked])
+    .filter((words) => formsOf(plug([]), words).some(({ title }) => title.startsWith('I don’t know')));
+  expect(wrong).toEqual([]);
+  expect(formsOf(plug([]), 'sell acorn')[0]?.title).toBe('I don’t know “acorn”');
 });

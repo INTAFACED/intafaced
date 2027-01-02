@@ -93,7 +93,11 @@ export const payYourselfSummaryView = z.object({
   weekly: z.boolean().optional(),
   /** Where a payday goes: with one press into the own wallet, or to Spending. Left out by an older service: to Spending. */
   paydayTo: z.enum(['wallet', 'spending']).optional(),
+  /** Where a person's dollars lie. In the wallet: Spending takes nothing in, and is there only as long as something lies in it. Left out: in Spending. */
+  dollarsIn: z.enum(['wallet', 'spending']).optional(),
   paydayUnread: z.boolean().optional(),
+  /** What they could be paid for this week now, before its day, fee included. "0": this week made nothing new yet. Null: nothing to offer. */
+  early: z.object({ amount: z.string() }).nullable().optional(),
   paydayWallets: z.array(z.string()).optional(),
   bills: z.array(datedBill).optional(),
 });
@@ -139,6 +143,8 @@ export const BANK_PAY_YOURSELF_SET_RULE = defineProcedure({
       weekday: z.enum(WEEKDAYS),
       cap: amountString,
       skip: z.string().min(8).max(160).optional(),
+      /** Prepares this week's payday at once. Changes nothing of the rule, and everything else here has to be the rule as it is. */
+      now: z.literal('week').optional(),
       earnings: z.enum(['fixed', 'share', 'paused']).optional(),
       owner: z
         .string()

@@ -78,11 +78,33 @@ export interface TestPhoneBill {
 }
 export type WalletCardView = import('@intafaced/personal-pay-contract').WalletCardView;
 export interface WalletCard {
+  readonly first: boolean;
   read(): Promise<WalletCardView>;
   change(view: WalletCardView, settings: {perPayment: string; perDay: string; frozen: boolean}): Promise<WalletCardView>;
 }
+export type HeldCards = import('@intafaced/personal-pay-contract').HeldCards;
+export type HeldCard = HeldCards['cards'][number];
+/** Somebody else's, that they may pay with. Nothing of its owner's is in it but the name. */
+export type LentCard = HeldCards['lent'][number];
+/** A payment above the limit of a card that they shared, waiting for their yes. */
+export type CardAsk = HeldCards['asks'][number];
+/** Whom a typed name means, and whether it meant somebody else before. */
+export type Sharer = import('@intafaced/personal-pay-contract').PeopleWallet;
+/** Cards beside the everyday one that pay from the same wallet. */
+export interface MoreCards {
+  read(): Promise<HeldCards>;
+  /** For one purchase. The same `slot` again is the same card, also after an answer that never came. */
+  once(card: {slot: string; name: string; limit: string}): Promise<HeldCards>;
+  end(id: string): Promise<HeldCards>;
+  find(name: string): Promise<Sharer>;
+  /** `limit` is for any 24 hours. What is above it waits for a yes of theirs. The same `slot` again is the same card. */
+  share(card: {slot: string; name: string; limit: string; to: Sharer}): Promise<HeldCards>;
+  /** The first answer counts. No answer is a no. */
+  answer(ask: CardAsk, yes: boolean): Promise<HeldCards>;
+}
 export interface CardPart {
   walletCard?: WalletCard;
+  moreCards?: MoreCards;
   readonly approved: import('../../plug').Live<readonly { id: string; to: string; amount: string; since: string }[]>;
   passPrice?():string;
   shopPass?(cardId:string,action:'open'|'pay'|'back'|'read'):Promise<import('./pay.ts').TillBill>;

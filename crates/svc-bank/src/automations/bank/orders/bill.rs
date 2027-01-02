@@ -1,0 +1,116 @@
+//! A bill or a received invoice paid now from somebody's own wallet. Only how it is written down: every step after that is `wallet.rs`, as at a shop. One
+//! with a day to come, or every month, still goes from Spending.
+use super::{Bank, CENT, Deps, Json, RETRY_MS, Refusal, field, invalid, pg, unavailable, with};
+use crate::automations::bank::{invoice_day_valid, invoice_reads, note_invoice, same_again, text};
+use crate::{door::Ctx, spaces::space::in_tx};
+use service_kit::{money::Amount, time::Instant};
+
+/// What they don't sign in this time never goes.
+const SIGNS_S: u32 = 300;
+pub(super) const SIGNS_MS: i64 = 600_000;
+
+/// What the account gets, as the person reads it. Whole units where that money has no smaller ones.
+fn sum(currency: &str, minor: i64) -> String {
+    if currency == "IDR" {
+        return crate::automations::bank::rail::rupiah(minor);
+    }
+    format!("{currency} {}.{:02}", minor / 100, minor % 100)
+}
+
+pub(super) fn write_down(
+    bank: &Bank,
+    d: &Deps<'_>,
+    user: &str,
+    ctx: &Ctx<'_>,
+    (id, minor, debit): (&str, i64, i64),
+) -> Result<(), Refusal> {
+    let v = |k| text(&ctx.input, k);
+    let only_now = ("new", "once", "1", "now");
+    let (reference, day) = (v("reference"), v("invoiceDueDay"));
+    if (v("source"), v("cadence"), v("times"), v("firstMs")) != only_now
+        || ["billLabel", "timeZone", "nextMs", "back", "warned"]
+            .iter()
+            .any(|k| !v(k).is_empty())
+        || !invoice_reads(reference, v("previousInvoice"))
+        || (!day.is_empty() && (reference.is_empty() || !invoice_day_valid(day)))
+    {
+        return Err(invalid());
+    }
+    if d.w.spends.is_none() {
+        return Err(unavailable());
+    }
+    let price = bank.price(d, user, v("payee"), v("minor"), Some(id), "")?;
+    let preview = price.get("preview").ok_or_else(unavailable)?;
+    if field(&price, "debit")? != v("debit")
+        || field(&price, "currency")? != v("currency")
+        || field(&price, "fee")? != v("fee")
+        // So large a first one has to wait a day, and a signature can't.
+        || preview.get("leavesMs").is_some()
+    {
+        return Err(invalid());
+    }
+    let partner = field(preview, "wallet")?;
+    crate::partner::door::fits_a_day("USDC", Amount::from_scaled(i128::from(debit) * CENT))?;
+    let (name, country, tail): (String, String, String) = with(d.store(), |c| {
+        c.query_one(
+            "SELECT name,country,tail FROM bank.test_payees WHERE id=$1::text::uuid AND user_id=$2 AND NOT shop",
+            &[&v("payee"), &user],
+        )
+        .map(|r| (r.get(0), r.get(1), r.get(2)))
+        .map_err(|e| pg(&e))
+    })?;
+    let now = d.now().0;
+    let cents = super::wallet::dollars(debit);
+    let agreed = Json::obj([
+        ("to", Json::str(&name)),
+        ("country", Json::str(country)),
+        ("account", Json::str(tail)),
+        ("reference", Json::str(reference)),
+        ("currency", Json::str(v("currency"))),
+        ("minor", Json::str(minor.to_string())),
+        ("perDollar", Json::str(field(preview, "perDollar")?)),
+        ("debit", Json::str(debit.to_string())),
+    ]);
+    let paid = sum(v("currency"), minor);
+    let title = if reference.is_empty() {
+        paid
+    } else {
+        format!("{paid}, {reference}")
+    };
+    let offer = Json::obj([
+        ("id", Json::str(id)),
+        ("userId", Json::str(user)),
+        ("way", Json::str("bill")),
+        ("payee", Json::str(&name)),
+        ("title", Json::str(title)),
+        ("partner", Json::str(partner)),
+        ("amount", Json::str(cents)),
+        ("ours", Json::str("0")),
+        ("agreed", Json::str(agreed.compact())),
+        ("signWithin", Json::int(SIGNS_S.into())),
+        ("signBefore", Json::str(Instant(now + SIGNS_MS).iso())),
+    ])
+    .compact();
+    in_tx(d.store(), |tx| {
+        tx.execute(
+            "INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,'once',1,0,'new')",
+            &[&id, &user, &v("payee"), &minor, &debit],
+        )
+        .map_err(|e| pg(&e))?;
+        if !reference.is_empty() {
+            note_invoice(
+                tx,
+                (id, user, v("payee")),
+                (reference, v("previousInvoice"), day),
+            )?;
+        }
+        let bill = (user, v("payee"), minor, now);
+        let prior = same_again(tx, bill, v("previousPayment"), false)?;
+        tx.execute(
+            "INSERT INTO bank.bank_orders(id,plan,occurrence,due_ms,retry_ms,wallet,offer,repeated_from) VALUES($1::text::uuid,$1::text::uuid,0,$2,$3,true,$4,$5::text::uuid)",
+            &[&id, &now, &now.saturating_add(RETRY_MS), &offer, &prior],
+        )
+        .map(|_| ())
+        .map_err(|e| pg(&e))
+    })
+}

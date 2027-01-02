@@ -211,6 +211,7 @@ const publicAccount = {
   volume: async () => new Map(),
   role: async () => ({ is: 'never used' as const }),
   others: async () => [],
+  loans: async () => [],
   traders: async () => [],
   fills: async () => ({ fromMs: null, lines: [] }),
   fillsByTime: async () => ({ fromMs: 0, lines: [], truncated: false }),

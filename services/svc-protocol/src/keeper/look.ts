@@ -16,6 +16,7 @@ import {
   keccak256,
   numberToHex,
   pad,
+  parseAbiItem,
   zeroAddress,
   type Address,
   type Hex,
@@ -37,7 +38,14 @@ const BLOCKS = 2_000n;
 const READS = 60;
 /** Blocks younger than this may still be taken back by the network, so they are read anew each time. */
 const YOUNG = 10n;
+/**
+ * What the contract wrote down is kept for good only once it is so old, about half an hour on Base, and until then it is read anew each time. The node that
+ * tells it can be behind the one that tells the newest block, and then it says nothing of it, only less. Kept like that, a payment would be missing for good.
+ */
+const SURE = 1_000n;
 const KEPT_ACCOUNTS = 500;
+const TRANSFER = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)');
+const MOST_CAME = 50;
 const [MOST_CHANGES, MOST_PAID, MOST_WAITING, MOST_CAPS, MOST_TOKENS] = [150, 50, 30, 40, 20];
 
 const address = z.string().transform((value) => getAddress(value));
@@ -135,6 +143,12 @@ export interface KeeperEvent {
   readonly asked: { readonly id: Hex; readonly call: Hex } | null;
 }
 const askedSchema = z.object({ id: hex, call: hex });
+/** A guardian agreed to what waits under this name. */
+const agreedSchema = z.object({ id: hex, guardian: address });
+interface Agreed {
+  readonly block: bigint;
+  readonly agreed: z.output<typeof agreedSchema>;
+}
 
 /** What limits and caps the events have set so far, to tell a raise from what lowers one. */
 function limitsSoFar() {
@@ -229,10 +243,15 @@ export interface LookDeps {
   /** The first block that can hold something about this account. Null: nobody says, and then older changes may be missing. */
   readonly since: (chainId: number, account: Address) => Promise<bigint | null>;
 }
-interface Kept {
+interface Logs {
+  readonly events: readonly KeeperEvent[];
+  readonly agreed: readonly Agreed[];
+}
+interface Kept extends Logs {
   readonly from: bigint;
   to: bigint;
   events: readonly KeeperEvent[];
+  agreed: readonly Agreed[];
 }
 
 export function protectedAccountLook({ open, since }: LookDeps) {
@@ -240,18 +259,23 @@ export function protectedAccountLook({ open, since }: LookDeps) {
   const kept = new Map<string, Kept>();
   const times = new Map<string, number>();
 
-  async function logs({ client, ...at }: At, fromBlock: bigint, toBlock: bigint) {
+  async function logs({ client, ...at }: At, fromBlock: bigint, toBlock: bigint): Promise<Logs> {
     const range = { fromBlock: numberToHex(fromBlock), toBlock: numberToHex(toBlock) };
     // Every event of the contract names its account first, so the node sends only this one's.
     const topics = [null, pad(at.account, { size: 32 })];
     const found = await client.request({ method: 'eth_getLogs', params: [{ address: at.keeper, topics, ...range }] });
-    return found.flatMap((log): KeeperEvent[] => {
+    const [events, agreed]: [KeeperEvent[], Agreed[]] = [[], []];
+    for (const log of found) {
       const { eventName: name, args } = decodeEventLog({ abi, data: log.data, topics: log.topics });
       const reader = READERS.get(name ?? '');
-      if (!reader || log.blockNumber === null || log.transactionHash === null) return [];
+      if (log.blockNumber === null || log.transactionHash === null) continue;
+      const block = BigInt(log.blockNumber);
+      if (name === 'Agreed') agreed.push({ block, agreed: agreedSchema.parse(args) });
+      if (!reader) continue;
       const asked = name === 'Asked' ? askedSchema.parse(args) : null;
-      return [{ block: BigInt(log.blockNumber), tx: log.transactionHash, told: reader.parse(args), asked }];
-    });
+      events.push({ block, tx: log.transactionHash, told: reader.parse(args), asked });
+    }
+    return { events, agreed };
   }
 
   async function history(at: At, chainId: number, head: bigint) {
@@ -260,23 +284,24 @@ export function protectedAccountLook({ open, since }: LookDeps) {
     if (!mine) {
       const first = await since(chainId, at.account);
       const from = first ?? (head > BLOCKS ? head - BLOCKS : 0n);
-      mine = { from, to: from - 1n, events: [] };
+      mine = { from, to: from - 1n, events: [], agreed: [] };
       if (kept.size >= KEPT_ACCOUNTS) for (const oldest of [...kept.keys()].slice(0, 1)) kept.delete(oldest);
       kept.set(key, mine);
     }
-    const settled = head > YOUNG ? head - YOUNG : 0n;
+    const settled = head > SURE ? head - SURE : 0n;
     for (let read = 0; read < READS && mine.to < settled; read++) {
       const [from, to] = [mine.to + 1n, mine.to + BLOCKS < settled ? mine.to + BLOCKS : settled];
       const more = await logs(at, from, to);
       // Two looks at once read the same blocks: only the one that comes first counts them.
       if (mine.to + 1n !== from) continue;
-      mine.events = [...mine.events, ...more];
+      mine.events = [...mine.events, ...more.events];
+      mine.agreed = [...mine.agreed, ...more.agreed];
       mine.to = to;
     }
-    if (mine.to < settled) return { events: mine.events, whole: false };
-    const young = mine.to < head ? await logs(at, mine.to + 1n, head) : [];
-    const all = [...mine.events, ...young];
-    return { events: all, whole: all[0]?.told.what === 'made' };
+    if (mine.to < settled) return { events: mine.events, agreed: mine.agreed, whole: false };
+    const young = mine.to < head ? await logs(at, mine.to + 1n, head) : { events: [], agreed: [] };
+    const all = [...mine.events, ...young.events];
+    return { events: all, agreed: [...mine.agreed, ...young.agreed], whole: all[0]?.told.what === 'made' };
   }
 
   /** `head`: the newest block. One that can still be taken back is asked for each time, because another one with another time can take its place. */
@@ -290,7 +315,38 @@ export function protectedAccountLook({ open, since }: LookDeps) {
     return Number(timestamp);
   }
 
-  return async ({ chainId, keeper, account, known }: Looked): Promise<ProtectedAccountView> => {
+  /** What was paid in during the last blocks that one answer holds. Left out where it can't be read whole: then nobody takes silence for "nothing came". */
+  async function cameTo(
+    { client, account }: At,
+    tokens: readonly Address[],
+    chainId: number,
+    head: bigint,
+  ): Promise<Pick<ProtectedAccountView, 'came'>> {
+    const from = head >= BLOCKS ? head - BLOCKS + 1n : 0n;
+    try {
+      const [since, logs] = await Promise.all([
+        timeOf(client, { chainId, block: from, head }),
+        client.getLogs({ address: [...tokens], event: TRANSFER, args: { to: account }, fromBlock: from, toBlock: head, strict: true }),
+      ]);
+      const some = logs.filter(({ args }) => args.value > 0n && !isAddressEqual(args.from, account));
+      if (some.length > MOST_CAME) return {};
+      const all = await Promise.all(
+        some.map(async ({ address: token, args, blockNumber: block, transactionHash: tx }) => ({
+          token: getAddress(token),
+          from: args.from,
+          amount: String(args.value),
+          at: await timeOf(client, { chainId, block, head }),
+          tx,
+          block: Number(block),
+        })),
+      );
+      return { came: { since, tokens: [...tokens], all } };
+    } catch {
+      return {};
+    }
+  }
+
+  const look = async ({ chainId, keeper, account, known }: Looked): Promise<ProtectedAccountView> => {
     const client = open(chainId);
     const { number: blockNumber, timestamp } = await client.getBlock();
     const now = Number(timestamp);
@@ -299,7 +355,7 @@ export function protectedAccountLook({ open, since }: LookDeps) {
       client.readContract({ address: keeper, abi, functionName, args, blockNumber });
     const raw = accountSchema.parse(await read('accountOf', [account]));
     const given = raw.owner === zeroAddress ? [] : allowancesSchema.parse(await read('allowancesOf', [account]));
-    const { events: all, whole } = await history({ client, keeper, account }, chainId, blockNumber);
+    const { events: all, agreed, whole } = await history({ client, keeper, account }, chainId, blockNumber);
 
     const paid = all.filter((one) => one.told.what === 'paid').slice(-MOST_PAID);
     const other = all.filter((one) => one.told.what !== 'paid').slice(-MOST_CHANGES);
@@ -310,9 +366,11 @@ export function protectedAccountLook({ open, since }: LookDeps) {
           ...told,
           at: await timeOf(client, { chainId, block, head: blockNumber }),
           tx,
+          block: Number(block),
         })),
     );
-    if (raw.owner === zeroAddress) return { now, state: null, tokens: [], waiting: [], changes, whole };
+    const of = { now, block: Number(blockNumber) };
+    if (raw.owner === zeroAddress) return { ...of, state: null, tokens: [], waiting: [], changes, whole };
 
     const { heirFrom, next, nextFrom, byGuardians, overrules, frozenUntil, claims, ...state } = raw;
     const until = nextFrom + OPEN;
@@ -320,19 +378,31 @@ export function protectedAccountLook({ open, since }: LookDeps) {
       await Promise.all(
         stillAsked(all)
           .slice(-MOST_WAITING)
-          .map(async ({ asked }) => {
+          .map(async ({ asked, block }) => {
             if (!asked) return [];
             const from = Number(await read('readyAt', [asked.id]));
             // Done already, it is zero there, and that is long over.
-            return now >= from + OPEN ? [] : [{ id: asked.id, from, until: from + OPEN, call: asked.call, asked: askOf(asked.call) }];
+            if (now >= from + OPEN) return [];
+            // Asked for again later it has the same name, and a word from before that was for the one that is over.
+            const by = agreed.findLast((one) => one.agreed.id === asked.id && one.block >= block)?.agreed.guardian;
+            const since = await timeOf(client, { chainId, block, head: blockNumber });
+            const what = { id: asked.id, from, until: from + OPEN, call: asked.call, asked: askOf(asked.call), since };
+            return [by === undefined ? what : { ...what, agreedBy: by }];
           }),
       )
     ).flat();
 
     const named = all.flatMap(({ told }) => ('token' in told ? [told.token] : []));
     const every = [...new Set([zeroAddress, ...known.map((one) => getAddress(one)), ...named])];
+    const looked = every.slice(0, MOST_TOKENS);
+    const came = cameTo(
+      { client, keeper, account },
+      looked.filter((one) => one !== zeroAddress),
+      chainId,
+      blockNumber,
+    );
     const tokens = await Promise.all(
-      every.slice(0, MOST_TOKENS).map(async (token): Promise<ProtectedAccountToken> => {
+      looked.map(async (token): Promise<ProtectedAccountToken> => {
         const native = isAddressEqual(token, zeroAddress);
         const ask = { address: token, abi: erc20Abi, blockNumber } as const;
         const [holds, symbol, decimals, limit, ...spent] = await Promise.all([
@@ -371,7 +441,7 @@ export function protectedAccountLook({ open, since }: LookDeps) {
       }),
     );
     return {
-      now,
+      ...of,
       state: {
         ...state,
         heirFrom: heirFrom === 0 ? null : heirFrom,
@@ -392,6 +462,24 @@ export function protectedAccountLook({ open, since }: LookDeps) {
       waiting,
       changes,
       whole: whole && every.length <= MOST_TOKENS && paid.length + other.length === all.length,
+      ...(await came),
     };
   };
+
+  /** Every payment like this one, out of everything that the contract ever wrote down about the account. */
+  const paidBy = async ({
+    chainId,
+    keeper,
+    account,
+    of,
+  }: Omit<Looked, 'known'> & { readonly of: Readonly<Record<'by' | 'token' | 'to' | 'amount', string>> }) => {
+    const client = open(chainId);
+    const { number: head } = await client.getBlock();
+    const { events, whole } = await history({ client, keeper, account }, chainId, head);
+    const like = events.filter(
+      ({ told }) => told.what === 'paid' && told.by === of.by && told.token === of.token && told.to === of.to && told.amount === of.amount,
+    );
+    return { block: Number(head), whole, txs: [...new Set(like.map(({ tx }) => tx))].toReversed().slice(0, MOST_PAID) };
+  };
+  return { look, paidBy };
 }

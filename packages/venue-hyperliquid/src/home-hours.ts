@@ -122,7 +122,50 @@ const weekdaysBut =
   (date: string): Day =>
     isWeekend(date) || holidays.has(date) ? SHUT : { open };
 
-const KOREAN_HOLIDAYS: ReadonlySet<string> = new Set(['2026-12-25', '2026-12-31']);
+/**
+ * External, read 2 Jan 2027. The Korea Exchange's own 2027 calendar could not be read (its site refuses us), so these follow its
+ * published rule: shut on public holidays and on 31 December (article 5 of its business regulation, as the government's legal guide
+ * gives it: https://www.easylaw.go.kr/CSA/template/hwp/csm/1701/2-1-2-12/parsed/content.view.html). The public holidays, substitute
+ * days included, are the government's almanac for 2027: https://m.korea.kr/briefing/pressReleaseView.do?newsId=156768474
+ */
+const KOREAN_HOLIDAYS: ReadonlySet<string> = new Set([
+  '2026-12-25', // Christmas
+  '2026-12-31', // year-end closing
+  '2027-01-01', // New Year's Day
+  '2027-02-08', // Seollal
+  '2027-02-09', // substitute for Seollal
+  '2027-03-01', // Independence Movement Day
+  '2027-05-05', // Children's Day
+  '2027-05-13', // Buddha's Birthday
+  '2027-08-16', // substitute for Liberation Day
+  '2027-09-14', // Chuseok
+  '2027-09-15', // Chuseok
+  '2027-09-16', // Chuseok
+  '2027-10-04', // substitute for National Foundation Day
+  '2027-10-11', // substitute for Hangeul Day
+  '2027-12-27', // substitute for Christmas
+  '2027-12-31', // year-end closing
+]);
+/**
+ * The same almanac lists these two as substitutes for Labour Day and Constitution Day, public holidays only since April 2026, and the
+ * exchange has never closed on such a substitute yet. They stay unknown until its own calendar or trade.xyz's closures name them.
+ */
+const UNCONFIRMED_KOREAN_HOLIDAYS: ReadonlySet<string> = new Set(['2027-05-03', '2027-07-19']);
+/**
+ * External: the exchange's year-end notice, as https://www.koreatimes.co.kr/economy/20261230/krx-to-hold-first-trading-session-in-2027-on-jan-4
+ * reports it, read 1 Jan 2027: the first session starts at 10 AM, an hour late.
+ */
+const KOREAN_LATE_START = '2027-01-04';
+
+const KOREAN_EVENING: Span = [at(16), at(20)];
+const ordinaryKoreanDay = weekdaysBut(KOREAN_HOLIDAYS, [[at(9, 1), at(15, 20)], KOREAN_EVENING]);
+
+function koreanDay(date: string): Day {
+  if (UNCONFIRMED_KOREAN_HOLIDAYS.has(date)) return UNSURE;
+  // trade.xyz has not said when its outside price starts on the late morning.
+  if (date === KOREAN_LATE_START) return { open: [[at(10, 1), at(15, 20)], KOREAN_EVENING], unsure: [at(9, 1), at(10, 1)] };
+  return ordinaryKoreanDay(date);
+}
 
 /** External: https://www.jpx.co.jp/english/corporate/about-jpx/calendar/, the calendar trade.xyz's Japan page points to, read 22 Dec 2026. */
 const JAPANESE_HOLIDAYS: ReadonlySet<string> = new Set([
@@ -201,11 +244,8 @@ const KOREAN_STOCKS: HomeHours = {
   covers: 'stocks',
   timeZone: 'Asia/Seoul',
   words: 'Monday to Friday 9:01 AM to 3:20 PM and 4:00 to 8:00 PM Seoul time; closed on Korean market holidays',
-  until: '2026-12-31',
-  day: weekdaysBut(KOREAN_HOLIDAYS, [
-    [at(9, 1), at(15, 20)],
-    [at(16), at(20)],
-  ]),
+  until: CALENDARS_UNTIL,
+  day: koreanDay,
 };
 const JAPANESE_STOCKS: HomeHours = {
   homeMarket: 'Japanese stock market',

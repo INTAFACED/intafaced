@@ -70,7 +70,7 @@ vi.mock('./ui/door', () => ({
     back,
     turn,
   }: {
-    goOn(at: { at: 'in'; back?: string }): void;
+    goOn(at: { at: 'in'; new: boolean; back?: string }): void;
     leave(): void;
     back: string | null;
     turn(part: string): void;
@@ -79,7 +79,7 @@ vi.mock('./ui/door', () => ({
       <button type="button" onClick={() => turn('new')}>
         Create an account
       </button>
-      <button type="button" onClick={() => goOn({ at: 'in', ...(back ? { back } : {}) })}>
+      <button type="button" onClick={() => goOn({ at: 'in', new: location.pathname === '/register', ...(back ? { back } : {}) })}>
         Go on
       </button>
       <button type="button" onClick={leave}>
@@ -99,7 +99,7 @@ const plug = partial<Plug>({
 let root: Root;
 const settled = () => act(async () => vi.dynamicImportSettled());
 const press = async (words: string): Promise<void> => {
-  const all = [...document.querySelectorAll('button')].filter((b) => b.textContent === words && !b.closest('[inert]'));
+  const all = [...document.querySelectorAll('button')].filter((b) => b.textContent === words && !b.closest('[inert],[data-shut]'));
   await act(async () => all.at(-1)!.click());
   await settled();
 };
@@ -142,6 +142,15 @@ it.each(['Go on', 'Close'])('signing in from the desk keeps that desk behind the
   await press(way);
   expect(location.pathname + location.search).toBe(DESK);
   expect(stands()?.dataset).toMatchObject({ desk: '1', market: 'ETH-PERP', under: 'false' });
+});
+
+// Catches: an account made from the desk that lands on another room than the one they left.
+it('a new account from the desk goes on at that desk', async () => {
+  await open(DESK);
+  await press('Sign in');
+  await press('Create an account');
+  await press('Go on');
+  expect(location.pathname + location.search).toBe(DESK);
 });
 
 // Catches: a reload at the form that puts Home behind it, and Home's own form that suddenly stands over the desk.
@@ -238,6 +247,41 @@ it.each(['pro', 'execution', '2'])('starts only the linked chart feeds for layou
   } finally {
     vi.useRealTimers();
   }
+});
+
+// Catches: a visitor or another room asking for an account, and long lists that wait for a total that is there.
+it.each([
+  ['/home', 'signed in', true],
+  ['/home', 'a visitor', false],
+  ['/trade', 'signed in', false],
+] as const)('%s for %s asks for the total before it is drawn: %s', async (href, who, asks) => {
+  const { pageSession } = await import('../features/session/page-session'),
+    now = pageSession.getState();
+  vi.spyOn(pageSession, 'getState').mockReturnValue({
+    ...now,
+    session: who === 'signed in' ? partial<NonNullable<typeof now.session>>({ userId: 'u-1' }) : null,
+  });
+  history.replaceState(null, '', href);
+  const together = await import('../shared/together'),
+    holds = vi.spyOn(together, 'holdsLong').mockClear();
+  const { askFirstHome } = await import('./front');
+  const tells = new Set<() => void>();
+  let is: ReturnType<Plug['holdings']['read']> = { is: 'loading' };
+  const holdings: Plug['holdings'] = {
+    read: () => is,
+    watch: (tell) => (tells.add(tell), () => void tells.delete(tell)),
+  };
+  askFirstHome({ ...plug, holdings });
+  expect([tells.size > 0, holds.mock.calls.length > 0]).toEqual([asks, asks]);
+  if (!asks) return;
+  let over = false;
+  void holds.mock.calls[0]![0].then(() => (over = true));
+  await Promise.resolve();
+  expect(over).toBe(false);
+  is = { is: 'known', value: [], at: 1 };
+  for (const tell of [...tells]) tell();
+  await settled();
+  expect([over, tells.size]).toEqual([true, 0]);
 });
 
 // Catches: an arrival that a reload plays again, another desk than the film's after it, and any change for whoever comes without the film.

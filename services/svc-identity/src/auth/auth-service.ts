@@ -5,6 +5,7 @@ import { ApiVersionDefaults } from '../api-version-default.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import { deviceApprovalMessage, WITHDRAW_TOKEN_APPROVAL, type WithdrawTokenApproval } from '@intafaced/contracts/device-signature';
+import { readsAsOurs } from '@intafaced/contracts/our-names';
 import { API_KEY_CAP_WORDS, apiKeyCapRefusal, type ApiKeyCapByTier } from './api-key-cap.js';
 import { verifyHybrid } from './hybrid-signature.js';
 import { liveDeviceKeyOfSession, namesDeviceKey } from './live-device-key.js';
@@ -176,6 +177,7 @@ import {
   requestHandleRecovery,
   requestPasswordReset,
   type PasswordResetMail,
+  type MailLang,
 } from './password-reset.js';
 import type { MerchantEmailInviteClaimer } from './merchant-email-invite-claim.js';
 import { generateRecoveryCodes, generateSecret, matchTotpStep, totpUri } from './totp.js';
@@ -1202,6 +1204,7 @@ export class AuthService {
 
   async loginCodeRequest(input: {
     identifier: string;
+    lang?: MailLang | undefined;
     sourceIp?: string | undefined;
     mayJoin: NewAddressMayJoin;
   }): Promise<LoginCodeAccepted> {
@@ -1209,7 +1212,12 @@ export class AuthService {
     return requestLoginCode(this.loginCodeDeps(), input);
   }
 
-  async loginCodeResend(input: { flowId: string; sourceIp?: string | undefined; mayJoin: NewAddressMayJoin }): Promise<LoginCodeAccepted> {
+  async loginCodeResend(input: {
+    flowId: string;
+    lang?: MailLang | undefined;
+    sourceIp?: string | undefined;
+    mayJoin: NewAddressMayJoin;
+  }): Promise<LoginCodeAccepted> {
     return resendLoginCode(this.loginCodeDeps(), input);
   }
 
@@ -1433,7 +1441,9 @@ export class AuthService {
     return this.finishRegistration(userId, input);
   }
 
-  private async insertNewUser(tx: Queryable, input: RegisterInput, passwordHash: string): Promise<string> {
+  /** `ours`: a founder's or a colleague's account, made with an invitation from us. Nobody else gets a name that reads as ours. */
+  private async insertNewUser(tx: Queryable, input: RegisterInput, passwordHash: string, ours = false): Promise<string> {
+    if (!ours && readsAsOurs(input.handle)) throw new AuthError('That handle is taken', 'auth.handle_taken');
     const handleLower = input.handle.toLowerCase();
     const emailLower = input.email.toLowerCase();
     const claimKeys = [...new Set([handleLower, emailLower])].sort();
@@ -1481,7 +1491,7 @@ export class AuthService {
     let userId: string;
     try {
       userId = await transaction(this.sql, async (tx) => {
-        const id = await this.insertNewUser(tx, { handle, email: input.email, password: input.password }, passwordHash);
+        const id = await this.insertNewUser(tx, { handle, email: input.email, password: input.password }, passwordHash, true);
         await tx`UPDATE users SET email_verified_at = now() WHERE id = ${id}`;
         await claim(tx, id);
         return id;
@@ -1562,7 +1572,7 @@ export class AuthService {
           await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`founder-invite:${hash}`}, 0))`;
           if (await this.founderPairPinned(tx)) throw closed();
           if (await this.founderInviteSpent(tx, hash)) throw usedError();
-          const id = await this.insertNewUser(tx, input, passwordHash);
+          const id = await this.insertNewUser(tx, input, passwordHash, true);
           const claimed = HashRow.array().parse(
             await tx`INSERT INTO founder_invites_used (hash, user_id) VALUES (${hash}, ${id}) ON CONFLICT (hash) DO NOTHING RETURNING hash`,
           );
@@ -2467,8 +2477,8 @@ export class AuthService {
     return accountHasSecondFactor(rows[0]);
   }
 
-  async assertNotSecurityLocked(userId: string): Promise<void> {
-    await assertNotSecurityLocked(this.sql, userId);
+  async assertFactorsMayChange(userId: string): Promise<void> {
+    await assertFactorsMayChange(this.sql, userId);
   }
 
   assertTotpSecretKeyConfigured(): void {
@@ -2715,7 +2725,7 @@ export class AuthService {
     const ended = await transaction(this.sql, async (tx) => {
       const rows = WebauthnCredsRow.array().parse(await tx`SELECT webauthn_creds FROM users WHERE id = ${userId} FOR UPDATE`);
       if (!rows[0]) throw new AuthError('User not found', 'auth.not_found');
-      await assertNotSecurityLocked(tx, userId);
+      await assertFactorsMayChange(tx, userId);
       const creds = asCredentialList(rows[0].webauthn_creds);
       const next = creds.filter((c) => c.credentialId !== target);
       if (next.length === creds.length) return null;

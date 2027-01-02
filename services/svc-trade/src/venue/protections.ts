@@ -1156,10 +1156,11 @@ export class VenueProtections implements AgentUse {
     return keys;
   }
 
-  async list(principal: Principal, owner: string): Promise<readonly ProtectionView[]> {
+  /** `engine`: only what this service holds. A screen asks for that every two seconds, and it costs the exchange nothing. */
+  async list(principal: Principal, owner: string, restsOn?: 'engine'): Promise<readonly ProtectionView[]> {
     const account = await this.deps.door.account(owner);
     const out: ProtectionView[] = [];
-    for (const o of await this.deps.door.venueProtectionOrders(principal, account)) {
+    for (const o of restsOn === 'engine' ? [] : await this.deps.door.venueProtectionOrders(principal, account)) {
       const v = venueView(o);
       if (v) out.push(v);
     }

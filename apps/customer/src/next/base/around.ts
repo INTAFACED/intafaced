@@ -1,9 +1,9 @@
 /**
- * The way around: a small window over the desk that shows a new person what is here, and then becomes their desk (`ui/around/`). Here stands only who gets
- * it by itself and whether it is open; what it shows comes as a file of its own.
+ * The way around: a small window over the desk that shows what is here, and then becomes their desk (`ui/around/`). Here stands only who gets
+ * it with the page and whether it is open; what it shows comes as a file of its own.
  */
 
-import { comesNew } from '../../app/comes-new.ts';
+import { asksAround } from '../../app/asks-around.ts';
 
 /** Whoever has seen its first picture has this in their browser, however they left it. */
 export const SEEN = 'intafaced.next.around';
@@ -40,14 +40,6 @@ const inTab = {
     }
   },
 };
-const names = (): string[] => {
-  try {
-    return Object.keys(localStorage);
-  } catch {
-    // Who keeps nothing can't be told from somebody new, and would be welcomed at every visit.
-    return ['intafaced'];
-  }
-};
 
 /** `leaves`: the desk has begun to take its place, and hears the hand and the keys again. */
 export type Is = 'open' | 'leaves' | null;
@@ -71,11 +63,11 @@ export const around = {
   },
   /** The page it opens on. */
   begins: (): number => inTab.read() ?? begun,
-  /** Whether it opens by itself: for whoever is new here, or was in the middle of it when the page loaded again. The first answer holds. */
+  /** Whether it opens with the page: for a link that asks for it, or for whoever was in the middle of it when the page loaded again. The first answer holds. */
   asks(at: { pathname: string; search: string; hash: string }): boolean {
     if (asked) return asked.opens;
     const was = inTab.read(),
-      isNew = window.__ifcAround ?? comesNew(at, names());
+      isNew = window.__ifcAround ?? asksAround(at);
     begun = was ?? 0;
     asked = {
       opens: isNew || (was !== null && /^\/(?:home|trade\/futures)?$/.test(at.pathname)),

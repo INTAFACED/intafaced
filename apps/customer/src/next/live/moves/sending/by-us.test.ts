@@ -2,7 +2,7 @@ import { paymentSchema, type Payment } from '@intafaced/personal-pay-contract';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ofPayment } from '../../pay/items';
 import { byUs } from './by-us';
-import { DOLLAR, FRIEND, KNOWS, OWNER, reviewed, T0, toFriend, world } from './sending.testkit';
+import { DOLLAR, FRIEND, into, KNOWS, OWNER, reviewed, T0, TILL, toFriend, world } from './sending.testkit';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: T0 });
@@ -14,6 +14,8 @@ const says = (status: number, code: string, message: string) => ({ ok: false as 
 
 interface Row {
   readonly to: string;
+  /** The wallet it is asked to leave, where that isn't the one we made. */
+  readonly from: string | undefined;
   readonly amount: string;
   readonly until: number;
   state: Payment['state'];
@@ -94,6 +96,7 @@ function service() {
       if (state.no) return state.no;
       const row = rows.get(body['id']!) ?? {
         to: body['to']!,
+        from: body['from'],
         amount: body['amount']!,
         until: Date.now() + state.lasts,
         state: 'to_sign' as const,
@@ -152,7 +155,7 @@ it('sends dollars without the network’s own coin: asked once, handed in by our
   const made = await reviewed(tab, toFriend('wallet'));
   expect(made.preview).toMatchObject({ amount: '20', fee: '0', arrives: '20', way: { weSend: true } });
   expect(made.preview.gas ?? null).toBeNull();
-  expect(made.steps.join(' ')).toMatch(/we send it on Base Sepolia and pay the network/);
+  expect(made.steps.join(' ')).toMatch(/We send it on Base Sepolia and pay the network fee/);
   await Promise.all([tab.send(made, KNOWS), tab.send(made, KNOWS), tab.send(made, KNOWS)]);
   expect(await tab.send(made, KNOWS)).toEqual({ result: 'accepted', move: made.id });
   expect([s.state.prompts, s.rows.size, s.only()]).toMatchObject([1, 1, { to: FRIEND, amount: '20', signatures: 1 }]);
@@ -173,10 +176,15 @@ it('has arrived only once our service says that it is final', async () => {
   for (const _ of [1, 2]) {
     s.comes('arrived');
     await tab.look();
-    expect(w.row().move).toMatchObject({ state: 'moving', endedAt: null, inBlock: true, now: { words: 'In a block, not final yet.' } });
+    expect(w.row().move).toMatchObject({
+      state: 'moving',
+      endedAt: null,
+      inBlock: true,
+      now: { words: 'Arrived. The network can still reverse it for a few minutes.' },
+    });
     Object.assign(s.only(), { state: 'sending', tx: null });
     await tab.look();
-    expect(w.row().move?.now.words, 'its block was taken back').not.toMatch(/block|arrived/);
+    expect(w.row().move?.now.words, 'its block was taken back').not.toMatch(/there|arrived/);
   }
   // Or once the network itself says so, as for one that the wallet hands in.
   s.comes('arrived');
@@ -210,7 +218,7 @@ it('while nobody answers it says so, and finds out afterwards what became of it,
   expect(w.kept()[0]!.is).toBe('asking');
   vi.advanceTimersByTime(16 * MINUTE);
   await w.byUsTab(s.by).look();
-  expect(w.kept()[0]).toMatchObject({ is: 'over', ended: 'never', why: 'It never left. The money is in your wallet.' });
+  expect(w.kept()[0]).toMatchObject({ is: 'over', ended: 'never', why: 'It was never sent. The money is in your wallet.' });
 });
 
 // Catches: a payment that got stuck and stands as on its way for ever.
@@ -220,7 +228,7 @@ it('one that got stuck is over once its time is, and says that the money is in t
   await tab.send(made, KNOWS);
   Object.assign(s.only(), { state: 'missed' });
   await tab.look();
-  expect(w.kept()[0]).toMatchObject({ is: 'over', ended: 'never', tx: null, why: 'It never left. The money is in your wallet.' });
+  expect(w.kept()[0]).toMatchObject({ is: 'over', ended: 'never', tx: null, why: 'It was never sent. The money is in your wallet.' });
 });
 
 // Catches: a signature for another payment than the one that was confirmed.
@@ -260,4 +268,112 @@ it('isn’t listed a second time among payments between people', async () => {
   const [[id, row]] = [...s.rows] as [[string, Row]];
   const { toAddress: _, ...named } = s.payment(id, row);
   expect([ofPayment(s.payment(id, row)), ofPayment(named)]).toMatchObject([null, { id, way: 'out' }]);
+});
+
+/** A wallet that they brought, which would send on another network than the one its dollars lie on. */
+function brought(start: Parameters<typeof world>[0] = { wallet: '150' }) {
+  const [w, s] = [world(start), service()];
+  Object.assign(w.state, { ours: false, gas: 0n, asksWho: false });
+  const more = { onlyByUs: () => true };
+  return { w, s, tab: w.byUsTab(s.by, more), again: () => w.byUsTab(s.by, more) };
+}
+/** The exchange lists what came in by the network's own word. */
+const arrives = ({ w, s }: ReturnType<typeof brought>, status: 'confirming' | 'credited') => {
+  const row = {
+    depositRef: s.only().tx!,
+    txHash: s.only().tx!,
+    asset: 'USDC-PERP',
+    amount: s.only().amount,
+    status,
+    confirmations: 1,
+    required: 1,
+  };
+  w.seen.splice(0, w.seen.length, { ...row, reason: null, seenAt: new Date().toISOString(), explorerUrl: null } as never);
+};
+
+// Catches: dollars that can't come back from MetaMask, a payment it sends where they don't lie, one that goes twice, or "arrived" before trading has it.
+it('brings dollars back to trading from a wallet of their own: signed once, handed in by us, and there once', async () => {
+  const at = brought();
+  const { w, s, tab } = at;
+  const made = await reviewed(tab, into('150'));
+  expect(made.preview).toMatchObject({ amount: '150', fee: '0', arrives: '150', problems: [], way: { weSend: true, off: null } });
+  expect(made.preview.gas ?? null).toBeNull();
+  expect(made.steps.join(' ')).toMatch(/We send it on Base Sepolia and pay the network fee.*It arrives in trading/);
+  await Promise.all([tab.send(made), tab.send(made), at.again().send(made), tab.send(made)]);
+  expect([s.state.prompts, s.rows.size, w.chain.sent]).toEqual([1, 1, []]);
+  expect(s.only()).toMatchObject({ from: OWNER.toLowerCase(), to: w.state.door, amount: '150', signatures: 1 });
+  // Until it is through nobody can bring it back a second time.
+  expect(tab.preview(into('150')).problems).toMatchObject([{ weight: 'stops' }]);
+  s.comes('arrived');
+  await tab.look();
+  expect(w.row().move).toMatchObject({ kind: 'deposit', state: 'moving', weSend: true });
+  arrives(at, 'confirming');
+  s.comes();
+  await tab.look();
+  expect(w.row().move.state).toBe('moving');
+  arrives(at, 'credited');
+  expect(w.row()).toMatchObject({ listed: `deposit:${s.only().tx}`, move: { state: 'arrived', words: 'Moved 150 USDC to trading' } });
+  expect(s.rows.size).toBe(1);
+});
+
+it.each(['sends', 'sign', 'sign before'] as const)('an answer lost at “%s” on the way back to trading is the same payment', async (at) => {
+  const { w, s, tab, again } = brought();
+  s.state.lose = at;
+  const made = await reviewed(tab, into('150'));
+  expect(await tab.send(made)).toEqual({ result: 'accepted', move: made.id });
+  await again().look();
+  expect([s.state.prompts, s.rows.size, s.only().signatures, w.chain.sent.length]).toEqual([1, 1, 1, 0]);
+});
+
+it('leaves everything in their wallet when they turn it down', async () => {
+  const { w, s, tab } = brought();
+  s.state.wallet = 'turns down';
+  expect(await tab.send(await reviewed(tab, into('150')))).toMatchObject({ result: 'refused', code: 'next.wallet_rejected' });
+  expect([s.only().signatures, w.kept()[0]!.is]).toEqual([0, 'over']);
+});
+
+it('takes it into Spending the same way, where it has arrived once Spending says so', async () => {
+  const { w, s, tab } = brought({ wallet: '150', spending: '20' });
+  const draft = { do: 'move', asset: 'USDC', amount: '50', from: 'wallet', to: 'spending' } as const;
+  expect(tab.preview(draft)).toMatchObject({ problems: [], way: { weSend: true } });
+  await tab.send(await reviewed(tab, draft));
+  expect(s.only()).toMatchObject({ from: OWNER.toLowerCase(), to: TILL, amount: '50', signatures: 1 });
+  s.comes();
+  await tab.look();
+  expect([w.row().move.state, w.chain.sent.length]).toEqual(['moving', 0]);
+  w.fill(s.only().tx!, 50n * 10n ** 18n, 'available');
+  await tab.look();
+  expect(w.row().move).toMatchObject({ state: 'arrived', words: 'Moved 50 USDC to Spending' });
+});
+
+// Catches: money out of Spending that stays halfway, because the wallet it passes through can't pay the network.
+it('goes on from Spending to trading through their wallet, and waits for them if they turn it down', async () => {
+  const at = brought({ wallet: '0', spending: '200' });
+  const { w, s, tab } = at;
+  s.state.wallet = 'turns down';
+  const made = await reviewed(tab, { do: 'move', asset: 'USDC', amount: '80', from: 'spending', to: 'trading' });
+  await tab.send(made);
+  expect([w.kept()[0]!.kind, w.row().move.state, s.only().signatures]).toEqual(['deposit', 'needs you', 0]);
+  s.state.wallet = 'signs';
+  expect(await tab.reply(made.id, 'sign' as never)).toEqual({ ok: true });
+  expect([s.rows.size, s.only().signatures, w.chain.sent.length]).toEqual([1, 1, 0]);
+  s.comes();
+  await tab.look();
+  arrives(at, 'credited');
+  expect(w.row()).toMatchObject({ first: { listed: expect.stringMatching(/^spending:/) }, move: { state: 'arrived' } });
+});
+
+it('asks such a wallet for no payment of its own, and every other one as before', async () => {
+  const { w, s, tab } = brought();
+  w.state.gas = 10n ** 18n;
+  expect(await tab.send(await reviewed(tab, toFriend('wallet', '0.5', 'ETH')), KNOWS)).toMatchObject({ result: 'refused' });
+  expect([w.chain.sent.length, s.rows.size, w.state.prompts]).toEqual([0, 0, 0]);
+  // On every other network our service hands in nothing for it, and the one we made says itself which account its money is for.
+  for (const ours of [false, true]) {
+    const other = world({ wallet: '150' });
+    other.state.ours = ours;
+    const plain = ours ? other.byUsTab(s.by) : other.tab();
+    await plain.send(await reviewed(plain, into('150')));
+    expect([other.chain.sent.length, s.rows.size]).toEqual([1, 0]);
+  }
 });

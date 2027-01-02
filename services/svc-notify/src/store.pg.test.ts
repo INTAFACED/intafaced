@@ -379,6 +379,28 @@ describe.skipIf(!available)('telegram store on the shared test database', () => 
     expect((await store.redeemCode(ca, { chatId: chat, handle: null }, now)).ok).toBe(true);
     expect(await store.redeemCode(cb, { chatId: chat, handle: null }, now)).toEqual({ ok: false, reason: 'chat_taken' });
   });
+
+  it('a chat that no longer takes us waits for nothing, until it takes us again', async () => {
+    const user = `u-${randomUUID()}`;
+    const chatId = `c-${randomUUID()}`;
+    const code = digest(randomUUID());
+    await store.putCode(user, code, new Date(now.getTime() + 600_000));
+    await store.redeemCode(code, { chatId, handle: null }, now);
+    const alert = { userId: user, alertKey: 'rang:1', text: 'Filled', at: now };
+    expect(await store.claimAlert(alert)).toBe(true);
+    expect(await store.claimAlert(alert)).toBe(false);
+    const mine = async (since = now) => (await store.unsent(10_000, since)).filter((one) => one.userId === user);
+    expect(await mine()).toEqual([{ ...alert, chatId }]);
+    expect(await mine(new Date(now.getTime() + 1))).toEqual([]);
+    await store.setLost(chatId, now);
+    await store.setLost(chatId, new Date(now.getTime() + 60_000));
+    expect((await store.linkByUser(user))?.lostAt).toEqual(now);
+    expect(await mine()).toEqual([]);
+    await store.setLost(chatId, null);
+    expect(await mine()).toHaveLength(1);
+    await store.markSent(user, 'rang:1', now);
+    expect(await mine()).toEqual([]);
+  });
 });
 
 describe.skipIf(!available)('notify prefs on the shared test database', () => {

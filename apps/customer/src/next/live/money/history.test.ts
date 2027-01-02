@@ -74,12 +74,13 @@ function history(fills: readonly VenueFill[], only?: Parameters<typeof rowsOf>[4
 /**
  * Every figure to its last digit, wherever a field stands in its row. Why a fee isn't known names a day of the person's own clock. Which close was
  * forced came later than these digests (#20330) and is no figure: it is asked for by itself, so that they still stand for the code before.
+ * So did the fee of buying what was sold (#22574), which is in none of a line's other figures: `activity.test.ts` asks for it.
  */
 const digest = (of: unknown): string =>
   createHash('sha256')
     .update(
       JSON.stringify(of, (key, value: unknown) =>
-        key === 'liquidation'
+        key === 'liquidation' || key === 'buying'
           ? undefined
           : key === 'uncounted'
             ? value !== null
@@ -106,13 +107,13 @@ describe('the history of an account with as many trades as the exchange lists', 
       name: 'everything else',
       fills: mixed,
       only: undefined,
-      is: { moved: 'be36b6f90788d422', told: '0159aaca960d7efc', rows: '80ca888d254eca8c', all: '700f1371397382d7' },
+      is: { moved: 'be36b6f90788d422', told: '0159aaca960d7efc', rows: '80ca888d254eca8c', all: '62fb63a4983f9d98' },
     },
     {
       name: 'a copied account',
       fills: mixed,
       only: ['trading'] as const,
-      is: { moved: 'be36b6f90788d422', told: '0159aaca960d7efc', rows: 'd374451081375a5c', all: 'af06a5bc2a05c7dd' },
+      is: { moved: 'be36b6f90788d422', told: '0159aaca960d7efc', rows: 'd374451081375a5c', all: 'a481934dba9a7a22' },
     },
   ])('says the same to the last digit: $name', ({ fills, only, is }) => {
     const { moved, told, rows } = history(fills, only);

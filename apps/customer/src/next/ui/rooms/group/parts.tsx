@@ -9,12 +9,13 @@ import { money } from '../../../base/format.ts';
 import { still } from '../../../base/known.ts';
 import { useLive, usePart } from '../../../base/use-live.ts';
 import type { Dec, Known, Live, Who } from '../../../plug.ts';
-import type { Group, GroupCost, GroupPart } from '../../../plug/rooms/group.ts';
+import type { Group, GroupCost, GroupPart, LedGroup } from '../../../plug/rooms/group.ts';
 import { PickLanguage } from '../../../speech/app/pick.tsx';
 import { gets } from '../../columns/cents.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import { useSimulated } from '../../columns/simulated.tsx';
 import { known, type Page } from '../../columns/trail.ts';
+import { percentOf } from '../family.tsx';
 import type { ScreenProps } from '../screen.ts';
 import './group.css';
 
@@ -22,10 +23,6 @@ const NO_LINK: Live<Group | null> = still<Group | null>({ is: 'known', value: nu
 
 /** Every digit an amount has, and never fewer than two after the point. */
 export const exactly = (a: Dec): string => usd(a, { places: Math.max(2, places(a)) });
-export const percentOf = (share: Dec): string => {
-  const a = mul(share, '100', 'half-up');
-  return `${money(a, { places: places(a) })}%`;
-};
 export interface Costs {
   readonly exchange: Dec;
   readonly leader: Dec;
@@ -47,6 +44,10 @@ const capital = (words: string): string => words.slice(0, 1).toUpperCase() + wor
 
 export interface AtInvite {
   readonly code: string | null;
+  /** The groups they lead. Null: nobody can say yet. */
+  readonly led: readonly LedGroup[] | null;
+  /** They lead this very one. */
+  readonly leads: boolean;
   readonly said: Known<Group | null>;
   /** The group they are in, as far as anybody could say. */
   readonly mine: Known<Group | null>;
@@ -86,7 +87,8 @@ export function useInvite(
     theirs = useLive(part.mine),
     mine = known(theirs),
     kept = known(useLive(part.invited)),
-    code = at || mine?.code || kept,
+    led = known(useLive(part.led)),
+    code = at || mine?.code || kept || led?.[0]?.code || null,
     said = useLive<Group | null>(code ? part.invite(code) : NO_LINK),
     who = known(useLive(plug.who)),
     free = known(usePart(plug.account, (a) => a.free)),
@@ -106,6 +108,8 @@ export function useInvite(
   }, [part, at, real, user, isIn]);
   return {
     code,
+    led,
+    leads: led?.some((one) => one.code === code) === true,
     said,
     mine: theirs,
     group,
@@ -187,12 +191,13 @@ export function without({ cost }: Group, dollars: Dec): string {
 }
 
 const shortened = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`;
-export function Asks({ group, isIn }: { group: Group; isIn: boolean }): JSX.Element {
+/** `newer`: the leader changed the terms and this member trades on the old ones until they agree, so what stands here is what they are asked. */
+export function Asks({ group, isIn, newer }: { group: Group; isIn: boolean; newer: boolean }): JSX.Element {
   return (
     <header className="gi-asks">
       <p>{isIn ? 'You trade in' : group.ledBy ? `${group.ledBy} invites you to` : 'You are invited to'}</p>
       <h2>{group.name}</h2>
-      <p className="gi-lead">You trade for yourself, from your own wallet. {earns(group)}</p>
+      <p className="gi-lead">You trade for yourself, from your own wallet. {newer ? `New terms: ${earns(group)}` : earns(group)}</p>
       <p className="gi-who">
         Led by wallet <span title={group.leader}>{group.ledBy ? shortened(group.leader) : group.leader}</span>.
         {isIn ? null : ' INTAFACED hasn’t checked the name. Join only if you know who sent you the link.'}
@@ -202,14 +207,14 @@ export function Asks({ group, isIn }: { group: Group; isIn: boolean }): JSX.Elem
 }
 
 const SIZES: readonly Dec[] = ['100', '1000', '10000'];
-export function Costs({ group }: { group: Group }): JSX.Element {
+export function Costs({ group, newer }: { group: Group; newer: boolean }): JSX.Element {
   const [size, pick] = useState<Dec>('1000'),
     c = costsOf(group.cost, size),
     wide = (part: Dec): { flexGrow: number } => ({ flexGrow: Number(part) / Number(c.all) || 0 });
   return (
     <>
       <div className="gi-head">
-        <h2>What a trade costs</h2>
+        <h2>{newer ? 'What a trade costs on the new terms' : 'What a trade costs'}</h2>
         <div className="gi-sizes" role="radiogroup" aria-label="Size of the trade">
           {SIZES.map((s) => (
             <button key={s} type="button" role="radio" aria-checked={s === size} onClick={() => pick(s)}>
@@ -343,7 +348,7 @@ export function Join({ at }: { at: AtInvite }): JSX.Element | null {
 }
 
 /** While there is no invitation to draw: it loads, it can't be read, the link leads nowhere, or nobody invited them. */
-export function NoInvite({ at, home }: { at: AtInvite; home: () => void }): JSX.Element {
+export function NoInvite({ at, home, children }: { at: AtInvite; home: () => void; children?: ReactNode }): JSX.Element {
   const { code } = at,
     said = code ? at.said : at.mine,
     // Whose wallet is closed here can't be told a group, nor that they have none.
@@ -368,24 +373,27 @@ export function NoInvite({ at, home }: { at: AtInvite; home: () => void }): JSX.
     );
   const dead = 'value' in said;
   return (
-    <header className="gi-asks" role="status">
-      <h2>
-        {dead
-          ? code
-            ? 'This link leads to no group'
-            : 'You are in no trading group'
-          : code
-            ? 'The invitation can’t be read right now'
-            : 'Your trading group can’t be read right now'}
-      </h2>
-      <p className="gi-lead">
-        {!dead ? said.why : code ? 'Ask whoever sent it for the whole link, and open that one.' : 'A leader’s link leads into one.'}
-      </p>
-      <div className="gi-join">
-        <button type="button" className="press" onClick={dead ? home : at.again}>
-          {dead ? 'Look around' : 'Try again'}
-        </button>
-      </div>
-    </header>
+    <>
+      <header className="gi-asks" role="status">
+        <h2>
+          {dead
+            ? code
+              ? 'This link leads to no group'
+              : 'You are in no trading group'
+            : code
+              ? 'The invitation can’t be read right now'
+              : 'Your trading group can’t be read right now'}
+        </h2>
+        <p className="gi-lead">
+          {!dead ? said.why : code ? 'Ask whoever sent it for the whole link, and open that one.' : 'A leader’s link leads into one.'}
+        </p>
+        <div className="gi-join">
+          <button type="button" className="press" onClick={dead ? home : at.again}>
+            {dead ? 'Look around' : 'Try again'}
+          </button>
+        </div>
+      </header>
+      {dead && !code ? children : null}
+    </>
   );
 }

@@ -12,12 +12,14 @@ import { betweenServices, pretendKey, type Human } from '../people.js';
 import type { Station } from '../power.js';
 
 /** The parts of the app that take promises here. The judge plays them, and plays them as they have to be. */
-const ROOMS = { 'people-pay': 'svc-personal-pay', 'get-paid': 'svc-get-paid', save: 'svc-savings' } as const satisfies Record<
-  call.Room,
-  ServiceName
->;
+const ROOMS = {
+  'people-pay': 'svc-personal-pay',
+  'get-paid': 'svc-get-paid',
+  save: 'svc-savings',
+  payouts: 'svc-payout-desk',
+} as const satisfies Record<call.Room, ServiceName>;
 const PART = 'wallet-promises';
-/** Savings give money back by rules of their own, so they are a part for themselves. */
+/** Savings give money back by rules of their own, so they are a part for themselves. A payout is promised like any other payment, by the same words. */
 const PLAYED = ['people-pay', 'get-paid'] as const satisfies readonly call.Room[];
 type Service = ServiceName;
 const ANYBODY: Address = '0x00000000000000000000000000000000000a11ce';
@@ -257,6 +259,7 @@ export class WalletPromises implements Part {
     const key = `payment:${randomUUID()}`;
     const deal = this.book.add({ name: `${room} ${name}`, kind: 'pay', who, payees: [to], units, note: name, part: PART });
     deal.isBack = gives !== null;
+    deal.gives = gives?.deal ?? null;
     this.book.number(deal, { nonce: pretendKey(`${this.town.seed} ${name}`), validAfter: from ?? 0n, validBefore: dies });
     const terms: call.Terms = {
       key,
@@ -542,6 +545,27 @@ export class WalletPromises implements Part {
         unitsOf(one.refunded) <= back,
         () => `${o.deal.name} says ${one.refunded} came back, and ${usd(back)} did`,
       );
+    }
+  }
+  /** In the end, whichever part of the app it was paid in: all that came back of each payment stands beside it, and nothing else. */
+  private async cameBack(who: Human): Promise<void> {
+    const { book } = this;
+    for (let before: string | null | undefined; before !== null;) {
+      const heard = await this.front.ask(who, call.MONEY_RECEIPTS, { query: before === undefined ? {} : { before } });
+      book.must('7 settles', heard.is === 'yes', () => `${who.key} can't read what they paid in the end`);
+      if (heard.is !== 'yes') return;
+      const { receipts, next } = call.MONEY_RECEIPTS.output.parse(heard.json);
+      for (const one of receipts) {
+        const deal = book.deals.find((d) => d.who === who && d.numbers.some((number) => number === one.nonce));
+        if (deal === undefined) continue;
+        const back = book.deals.filter((d) => d.gives === deal).reduce((sum, d) => sum + (book.paidBy(d) ?? 0n), 0n);
+        book.must(
+          '4 receipts',
+          unitsOf(one.refunded) === back,
+          () => `${deal.name} says ${one.refunded} came back in the end, and ${usd(back)} did`,
+        );
+      }
+      before = next;
     }
   }
   /** What was given back of one payment is never more than it was. */
@@ -1065,6 +1089,7 @@ export class WalletPromises implements Part {
       book.must('4 receipts', right, () => `${o.deal.name} is ${promise.state} in the end, and the network says ${truth ?? 'nothing'}`);
     }
     for (const who of town.people.all) {
+      await this.cameBack(who);
       const purse = await this.purse(who);
       const has = usd(town.usdc.units(who.address, book.world.newest));
       if (purse !== null && purse.free !== has)

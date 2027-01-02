@@ -22,7 +22,7 @@
   --hl: 0.66667px;
 }
 .surfaceControls
-  :is(button, em):where(
+  :is(button, em, a:where(.press)):where(
     .who > *,
     .do > *,
     .s-do > *,
@@ -95,6 +95,7 @@
   font-style: normal;
   white-space: nowrap;
   text-align: center;
+  text-decoration: none;
   transition:
     border-color 0.08s linear,
     background-color var(--quick),
@@ -175,7 +176,7 @@
 }
 /* Not now: its own letters say why. */
 .surfaceControls
-  button:where(.press, .main-do, .m-go, .m-act, .go, .hold, .hold-it, .picks > *, .m-also, .tn-back):is(
+  button:where(.press, .main-do, .m-go, .m-act, .go, .hold, .hold-it, .picks > *, .f-chips > *, .m-also, .tn-back):is(
     [aria-disabled]:not([data-fresh]),
     :disabled
   ) {

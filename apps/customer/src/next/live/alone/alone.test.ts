@@ -238,7 +238,7 @@ it('says that everything is off only when the wallet has ended its own buys too'
   expect(now(one)?.off).toBe(false);
   // Its service falls silent: the front door names it no more, and the wallet goes on buying.
   one.rooms.set(false);
-  expect(now(one)).toMatchObject({ off: false, unread: ['What your own wallet does by itself'] });
+  expect(now(one)).toMatchObject({ off: false, unread: ['Orders in your own wallet'] });
   one.rooms.set(true);
   expect(await one.alone.endWallet(false)).toEqual({ ok: true });
   await vi.waitFor(() => expect(now(one)?.off).toBe(true));
@@ -303,12 +303,12 @@ it('names a payment that repeats and what is still being closed, and says off to
         ] as const,
     ),
     [
-      { ...OFF, isOff: false, others: [{ kind: 'recurring_buy', id: 'b', trades: false, isOnItsWay: true }] },
-      { off: false, tradesNothing: false, acts: [{ kind: 'recurring_buy', state: 'leaving' }] },
+      { ...OFF, isOff: false, others: [{ kind: 'order_in_parts', id: 'b', trades: false, isOnItsWay: true }] },
+      { off: false, tradesNothing: false, acts: [{ kind: 'order_in_parts', state: 'leaving' }] },
     ],
     [
       { ...OFF, isOff: false, tradesNothing: false, unread: ['wallet_orders'] },
-      { off: false, tradesNothing: false, unread: ['What your own wallet does by itself'] },
+      { off: false, tradesNothing: false, unread: ['Orders in your own wallet'] },
     ],
   ] as const) {
     const one = tradesOf();
@@ -428,7 +428,7 @@ it.each([
     expect(tab.alone.begun(ASK.test)).toBeNull();
     // Of an older one nobody knows here whether it goes on, so it isn't ended for them: "Take it back" stands beside it.
     if (waits && !job) {
-      expect(answer).toMatchObject({ is: 'no', begun: false, words: expect.stringContaining('waits for your wallet') });
+      expect(answer).toMatchObject({ is: 'no', begun: false, words: expect.stringContaining('waiting for your wallet') });
       expect(stops()).toEqual([]);
     } else {
       expect(answer).toEqual({ is: 'trades', id: next.id });
@@ -556,7 +556,7 @@ it('starts one when two tabs press at once, and another one only for somebody wh
   here.say.sign = (nth) => (nth === 4 ? { status: 'rejected' } : null);
   const [first, other] = await Promise.all([here.alone.start(ASK, () => undefined), there.alone.start(second, () => undefined)]);
   expect(first).toMatchObject({ is: 'no', begun: true });
-  expect(other).toMatchObject({ is: 'no', begun: true, words: expect.stringContaining('another tab') });
+  expect(other).toMatchObject({ is: 'no', begun: true, words: expect.stringContaining('Another tab is starting it') });
   expect([startsOf(there), there.signs]).toEqual([[], []]);
   expect(browser.asks.map(({ id }) => id)).toEqual([RUN]);
   // Pressed once more after the first tab let go of it for a moment: it still has the only number.
@@ -596,7 +596,7 @@ it('shows the one that stands when another device was quicker, and keeps the wis
   expect(await slower.alone.start(ASK, () => undefined)).toMatchObject({
     is: 'no',
     begun: false,
-    words: expect.stringContaining('trades by itself already'),
+    words: expect.stringContaining('already started this idea in another tab'),
   });
   expect(startsOf(slower).map(({ beside }) => beside)).toEqual([[], []]);
   expect(browser.asks).toEqual([]);
@@ -716,13 +716,13 @@ it('goes on with the same start after a refusal that lifts, and lets go of it on
   expect(await start()).toEqual({
     is: 'no',
     words:
-      'Your account is frozen, so nothing trades for you. Open it again in your account. Once that is settled, go on from here, or take it back.',
+      'Your account is frozen, so automated trading is off. Unfreeze it in your account. Once that is resolved, continue from here or take it back.',
     begun: true,
   });
   [code, message] = ['quant.strategy_refused', 'no market of that name'];
   expect(await start()).toEqual({
     is: 'no',
-    words: 'That was turned down. The reason given: No market of that name. Once that is settled, go on from here, or take it back.',
+    words: 'Rejected. The reason given: No market of that name. Once that is resolved, continue from here or take it back.',
     begun: true,
   });
   expect(one.alone.begun('test-1')).toEqual(ASK);
@@ -737,6 +737,32 @@ it('goes on with the same start after a refusal that lifts, and lets go of it on
   ended.world.answers = (path) => (path === 'strategyRuns.start' ? over : undefined);
   expect(await ended.alone.start(ASK, () => undefined)).toMatchObject({ is: 'no', begun: false });
   expect(ended.alone.begun('test-1')).toBeNull();
+});
+
+// Catches: "Trading status unknown" for good on every device, because a start that was turned down right after its account was opened passed for begun.
+it('says that nothing stands once a start is turned down with only its account opened, unless a run is there or nobody can say', async () => {
+  const words = 'Your open trades can spare up to 2239.85 USDC.',
+    // The list is asked once before the start, and again after the refusal.
+    after: readonly (readonly [boolean, ApiResult<unknown>])[] = [
+      [false, { ok: true, data: OFF }],
+      [true, { ok: true, data: { runs: [{ ...ENDED, state: 'waiting' }] } }],
+      [true, lost],
+    ];
+  for (const [begun, listed] of after) {
+    const one = tradesOf();
+    one.world.answers = (path, nth) => {
+      if (path === 'strategyRuns.list' && nth > 1) return listed;
+      const signed = one.calls.at(-1)!.input['signed'];
+      return path === 'strategyRuns.start' && signed ? { ok: false, reason: 'error', status: 400, message: words } : undefined;
+    };
+    expect(await one.alone.start(ASK, () => undefined)).toMatchObject({ is: 'no', begun, words: expect.stringContaining(words) as string });
+    expect(one.signs).toHaveLength(1);
+    expect(one.alone.begun('test-1')).toEqual(begun ? ASK : null);
+    // The same form again: its signature is still here, so the wallet isn't asked, and the answer is the same.
+    one.world.at = 0;
+    expect(await one.alone.start(ASK, () => undefined)).toMatchObject({ is: 'no', begun });
+    expect(one.signs).toHaveLength(1);
+  }
 });
 
 // Catches: one person's signature sent in the name of whoever signed in while the wallet was still open, for a start and for money on its way back.

@@ -16,6 +16,7 @@ import { Anew } from '../columns/sure.tsx';
 import { broughtFor } from '../columns/trail.ts';
 import { ENTER } from '../../base/keys.ts';
 import { Hold } from '../glass/hold.tsx';
+import { ASKED, useAsking, WalletAsking, WalletCut } from './wallet-asks.tsx';
 import { useGoing } from '../glass/stage-parts.tsx';
 import { Bar, Face } from './between.tsx';
 import {
@@ -37,7 +38,9 @@ import {
   inWords,
   noWord,
 } from './acts.ts';
-import { LINK_DAYS, MOST_TIMES, usePayForm, type PayAsked, type PayForm as Form } from './form.ts';
+import { pastedInto } from './elsewhere.ts';
+import { cutNow, LINK_DAYS, MOST_TIMES, usePayForm, type Leads, type PayAsked, type PayForm as Form } from './form.ts';
+import { useTellsRoom } from './here.ts';
 import type { PayWay } from '../../base/pay-said.ts';
 import { letThemGo } from '../../base/stopped.ts';
 import {
@@ -65,6 +68,8 @@ import {
   withOf,
 } from './words.ts';
 import { Before } from './before.tsx';
+import { LimitNear } from './limit-near.tsx';
+import { useRaise } from './limit-words.ts';
 import { MyCode } from './my-code.tsx';
 import './pay.css';
 
@@ -94,19 +99,23 @@ function Main({ off, press, step, children }: { off: boolean; press(): void; ste
 export function GlassPay({
   asked,
   address,
+  line,
   flows,
 }: {
   asked: PayAsked;
-  /** Shows the way to an address outside. */ address(): void;
+  /** Shows the way to an address outside, with the one that was put here. */ address(to?: Parameters<Leads['address']>[0]): void;
+  /** Where what is no name is read. Left out: the room that has the line. */ line?: (text: string) => void;
   /** What it would take out of the wallet, for a picture beside it. */ flows(amount: Dec | null): void;
 }): JSX.Element {
-  const f = usePayForm(asked),
+  const room = useTellsRoom(),
+    f = usePayForm(asked, { address, line: line ?? room }),
     plug = usePlug(),
     { leave } = useContext(HouseIs),
     open = useOpen(),
     wallet = useStep('wallet'),
     lack = useLack(f.short),
     onItsWay = useOnItsWay(lack),
+    raise = useRaise(f.short),
     bring = useBring(lack, (page) => open('bring', broughtFor(page, { k: 'pay', ...f.filled }))),
     [asking, wait] = useState(false),
     [refused, refuse] = useState<string | null>(null),
@@ -149,13 +158,14 @@ export function GlassPay({
       });
   };
   const stops = f.bad?.weight === 'stops',
+    cut = cutNow(f),
     off = asking || (f.way === 'pay' ? !f.draft : !f.request),
-    step = inWords(f.byThem ? letThemGo(leave) : f.way === 'pay' && !f.missing ? (wallet ?? bring) : undefined, speech),
+    step = inWords(f.byThem ? letThemGo(leave) : f.way === 'pay' && !f.missing ? (wallet ?? raise ?? bring) : undefined, speech),
     enter = (e: React.KeyboardEvent): void => {
       if (pressedEnter(e) && !off && !step) press();
     };
   return (
-    <div className="pay-mac">
+    <div className="pay-mac" onPaste={pastedInto(f.hears)}>
       <div className="pay-ways" {...(asked.supplier ? {} : { role: 'tablist', 'aria-label': 'What you want to do' })}>
         {asked.supplier ? (
           <b>{say('Pay a supplier')}</b>
@@ -166,7 +176,7 @@ export function GlassPay({
             </button>
           ))
         )}
-        <button type="button" className="pay-out" onClick={address}>
+        <button type="button" className="pay-out" onClick={() => address()}>
           {say('To an address')}
         </button>
       </div>
@@ -198,6 +208,7 @@ export function GlassPay({
       <label className="m-line">
         <span>{say(f.supplier ? 'Invoice' : 'For')}</span>
         <input
+          data-field="note"
           value={f.note}
           maxLength={120}
           placeholder={f.supplier ? say('Its number, or what it is for') : f.way === 'split' ? 'Dinner' : 'Say what it is for'}
@@ -207,32 +218,46 @@ export function GlassPay({
         />
       </label>
       {f.paidBefore ? <p className="m-warn">{f.paidBefore}</p> : null}
-      {f.way === 'pay' && !f.link && !f.supplier ? <Often f={f} /> : null}
-      {f.bad && !f.stopped && !(f.who[0]?.noWallet && f.bad.field === 'to') ? (
+      {f.way === 'pay' && !f.link && !f.supplier && f.oftens ? <Often f={f} /> : null}
+      {f.bad && !cut && !f.stopped && !(f.who[0]?.noWallet && f.bad.field === 'to') ? (
         // Where the way to bring it stands right under this, a room that shows what the wallet has over the form needn't say it again (`has`).
         <p className={`${stops && !onItsWay ? 'm-warn' : 'm-note'}${lack !== null && bring && !onItsWay ? ' has' : ''}`}>
           {onItsWay ?? f.bad.words}
         </p>
       ) : null}
+      {f.supplier && !f.stopped ? <LimitNear amount={f.amount} said={f.bad?.words} note="m-note" under /> : null}
       {refused ? (
         <p className="m-warn" role="alert">
           {refused}
         </p>
       ) : null}
-      <Main off={off} press={press} step={step}>
-        {asking ? 'Asking' : f.does}
-      </Main>
+      {cut ? (
+        <WalletCut words={cut} above />
+      ) : (
+        <Main off={off} press={press} step={step}>
+          {asking ? 'Asking' : f.does}
+        </Main>
+      )}
       <p className="m-note pay-foot">
-        {f.way !== 'pay'
-          ? `Nothing leaves your account. They can pay for ${LINK_DAYS} days, or say no.`
-          : ((f.now?.off ? speech.heard(f.now.off, 'Payments can’t go out right now.') : null) ??
-            (f.now?.most === null ? (
-              say('What you can pay with couldn’t be read right now.')
-            ) : f.now && lack === null && !f.stopped ? (
-              <span className="has">{holds(f.now, speech)}</span>
-            ) : (
-              ''
-            )))}
+        {cut
+          ? ''
+          : f.way !== 'pay'
+            ? `Nothing leaves your account. They can pay for ${LINK_DAYS} days, or say no.`
+            : ((f.now?.off ? speech.heard(f.now.off, 'Payments can’t go out right now.') : null) ??
+              (f.now?.cant ? (
+                // The form says it already, as soon as it is filled in.
+                f.bad?.field === 'account' ? (
+                  ''
+                ) : (
+                  holds(f.now, speech)
+                )
+              ) : f.now?.most === null ? (
+                say('Your available balance can’t be read right now.')
+              ) : f.now && lack === null && !f.stopped ? (
+                <span className="has">{holds(f.now, speech)}</span>
+              ) : (
+                ''
+              )))}
       </p>
       {f.way === 'ask' ? <MyCode says="Or tell them your name. They can also scan this." go={(to) => open('me', to)} /> : null}
     </div>
@@ -269,6 +294,7 @@ function Who({ f, enter }: { f: Form; enter(e: React.KeyboardEvent): void }): JS
           </button>
         ) : (
           <input
+            data-field="name"
             value={f.query}
             placeholder={many && f.who.length ? 'Add somebody' : say('Their @handle')}
             autoComplete="off"
@@ -454,6 +480,8 @@ export const GlassSurePay = (p: { draft: PayDraft }): JSX.Element => (
   </Anew>
 );
 function Sure({ draft }: { draft: PayDraft }): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const open = useOpen(),
     speech = useSpeech(),
     { say } = speech,
@@ -463,11 +491,12 @@ function Sure({ draft }: { draft: PayDraft }): JSX.Element {
       (page) => open('bring', broughtFor(page, { k: 'surepay', draft })),
     ),
     { r } = s;
+  const asks = useAsking();
   useGoing(s.state === 'sending');
   return (
     <div className="m-form review pay-mac">
       <h3>{s.title}</h3>
-      {s.no ? (
+      {s.no && !s.cut ? (
         <p className="m-warn">{s.no}</p>
       ) : s.before.length ? (
         <Before of={s.before} />
@@ -497,7 +526,9 @@ function Sure({ draft }: { draft: PayDraft }): JSX.Element {
         </label>
       ))}
       <div className="r-foot">
-        {s.before[0] ? (
+        {s.cut ? (
+          <WalletCut words={s.cut} above />
+        ) : s.before[0] ? (
           <>
             <Main off={false} press={() => open('before', { k: 'paid', id: s.before[0]!.id })}>
               {say('Check it')}
@@ -511,9 +542,25 @@ function Sure({ draft }: { draft: PayDraft }): JSX.Element {
             {null}
           </Main>
         ) : (
-          <Hold off={!s.ready || s.state !== 'read'} why={s.missing ? say('Agree to the line above first.') : undefined} go={s.go}>
-            {say(s.state !== 'read' ? GOING[s.state] : draft.do === 'link' ? 'Hold to make the link' : 'Hold to pay')}
-          </Hold>
+          <>
+            <WalletAsking />
+            <Hold
+              off={!s.ready || s.state !== 'read'}
+              unsent={s.state === 'read' && !s.missing ? unsent : undefined}
+              why={s.missing ? say('Accept the line above first.') : undefined}
+              go={s.go}
+            >
+              {say(
+                s.state === 'sending' && asks
+                  ? ASKED
+                  : s.state !== 'read'
+                    ? GOING[s.state]
+                    : draft.do === 'link'
+                      ? 'Hold to make the link'
+                      : 'Hold to pay',
+              )}
+            </Hold>
+          </>
         )}
       </div>
     </div>

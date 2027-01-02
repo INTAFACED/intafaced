@@ -7,7 +7,7 @@ import { lowerHex, Refusal } from '@intafaced/feature-kit';
 import type { Purchase, Signed, ToSign } from '@intafaced/get-paid-contract';
 import { zeroAddress, type Address } from 'viem';
 import type { App } from './app.js';
-import { fitting, takenBy, whole } from './buys.js';
+import { fitting, whole } from './buys.js';
 import { transact, type Db } from './db.js';
 import { nonceOf, ownId } from './ids.js';
 import { judge } from './judge.js';
@@ -20,6 +20,7 @@ import { freeAt, heldBy, liesNow, oneAtATime, seenNow, type At } from './purse.j
 import { caseOf, isProven, isUnfunded, termsOf, wholes, type PaymentRow } from './rows.js';
 import { settle } from './settle.js';
 import { purchaseOf } from './views.js';
+import { takenBy } from './taken.js';
 
 const notFound = () => new Refusal('get_paid.not_found', 'There is nothing here.');
 const over = (why: string) => new Refusal('get_paid.over', why);

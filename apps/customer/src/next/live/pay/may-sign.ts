@@ -24,6 +24,20 @@ const KINDS = {
     ['authorizer', 'address'],
     ['nonce', 'bytes32'],
   ],
+  FromSavings: [
+    ['payment', 'bytes32'],
+    ['person', 'address'],
+    ['pool', 'address'],
+    ['amount', 'uint256'],
+    ['mostShares', 'uint256'],
+  ],
+  Permit: [
+    ['owner', 'address'],
+    ['spender', 'address'],
+    ['value', 'uint256'],
+    ['nonce', 'uint256'],
+    ['deadline', 'uint256'],
+  ],
   TakeBack: [['link', 'bytes32']],
   Claim: [
     ['link', 'bytes32'],
@@ -67,27 +81,26 @@ export interface Paid {
   readonly when: readonly { readonly from: number | null; readonly until: number }[];
 }
 export function wrongWith(all: readonly ToSign[], of: Paid): string | null {
-  if (all.length !== of.times) return 'What has to be signed isn’t what you reviewed. Nothing was signed.';
+  if (all.length !== of.times) return 'The signature request doesn’t match what you reviewed. Nothing was signed.';
   const numbers = new Set<string>();
   for (const [i, { typedData: t }] of all.entries()) {
     const m = t.message;
     if (!is('TransferWithAuthorization', t, { chainId: of.chainId, contract: of.token }))
-      return 'What has to be signed isn’t a payment in dollars. Nothing was signed.';
-    if (m['value'] !== String(units(of.amount))) return 'What has to be signed is another amount. Nothing was signed.';
-    if (!same(m['from'], of.from))
-      return 'This is paid from another wallet than the one that is open here. Open that one, and review it again.';
-    if (!same(m['to'], of.to) || same(m['to'], of.from)) return 'What has to be signed pays somebody else. Nothing was signed.';
+      return 'The signature request isn’t a dollar payment. Nothing was signed.';
+    if (m['value'] !== String(units(of.amount))) return 'The signature request has a different amount. Nothing was signed.';
+    if (!same(m['from'], of.from)) return 'This is paid from a different wallet. Open that one, then review it again.';
+    if (!same(m['to'], of.to) || same(m['to'], of.from)) return 'The signature request pays someone else. Nothing was signed.';
     const when = of.when[i];
     if (
       !when ||
       m['validAfter'] !== (when.from === null ? '0' : String(BigInt(seconds(when.from)) - 1n)) ||
       m['validBefore'] !== seconds(when.until)
     )
-      return 'What has to be signed can be taken at another time than you read. Nothing was signed.';
-    if (!NUMBER.test(m['nonce'] ?? '')) return 'What has to be signed isn’t a payment in dollars. Nothing was signed.';
+      return 'The signature request has different payment dates. Nothing was signed.';
+    if (!NUMBER.test(m['nonce'] ?? '')) return 'The signature request isn’t a dollar payment. Nothing was signed.';
     numbers.add(m['nonce']!.toLowerCase());
   }
-  return numbers.size === all.length ? null : 'What has to be signed isn’t what you reviewed. Nothing was signed.';
+  return numbers.size === all.length ? null : 'The signature request doesn’t match what you reviewed. Nothing was signed.';
 }
 const HOUR = 3_600_000,
   DAY = 24 * HOUR,
@@ -98,9 +111,8 @@ const HOUR = 3_600_000,
 /** What is made now begins now, by the clock of this device and not by what came back. Pressed again within the hour it is still the same one. */
 function wrongStart(at: number): string | null {
   const off = at - Date.now();
-  if (off > OFF)
-    return 'It could still be taken after the time you read. Nothing was signed. If the clock of this device is wrong, set it first.';
-  return off < -HOUR - OFF ? 'This was made too long ago. Nothing was signed. Open the form again.' : null;
+  if (off > OFF) return 'It could still be paid after the time shown. Nothing was signed. If this device’s clock is wrong, set it first.';
+  return off < -HOUR - OFF ? 'This request expired. Nothing was signed. Open the form again.' : null;
 }
 /** A payment that is made now can be taken for an hour. */
 export const wrongEnd = (until: number): string | null => wrongStart(until - HOUR);
@@ -109,14 +121,12 @@ export function wrongAnswer(
   is: { readonly amount: Dec; readonly to: string | null; readonly ends: number },
   read: { readonly amount: Dec; readonly to: string | null; readonly ends: number | null; readonly asked: boolean },
 ): string | null {
-  if (dec(is.amount) !== dec(read.amount))
-    return 'It is another amount than the one you had in front of you. Nothing was signed. Look at it again.';
-  if (is.to === null || !same(is.to, read.to ?? ''))
-    return 'It is another name than the one you had in front of you. Nothing was signed. Look at it again.';
+  if (dec(is.amount) !== dec(read.amount)) return 'The amount changed since you reviewed it. Nothing was signed. Review it again.';
+  if (is.to === null || !same(is.to, read.to ?? '')) return 'The name changed since you reviewed it. Nothing was signed. Review it again.';
   if (!read.asked) return wrongEnd(is.ends);
   return (read.ends === null || read.ends === is.ends) && is.ends <= Date.now() + LONGEST_ASK + OFF
     ? null
-    : 'It could be taken at another time than you read. Nothing was signed. Look at it again.';
+    : 'The payment date changed since you reviewed it. Nothing was signed. Review it again.';
 }
 /**
  * A repeat that came back as it was typed: the first one now, each of the others a day, a week or a month after the one before, and none of them to be
@@ -132,7 +142,7 @@ export function wrongRepeat(r: Repeat, typed: { readonly every: Repeat['every'];
     starts.length === typed.times &&
     starts.slice(1).every((at, i) => at - starts[i]! >= least * DAY && at - starts[i]! <= most * DAY) &&
     lasts.every((ms) => ms > 0 && ms <= open * DAY);
-  return fits ? wrongStart(starts[0]!) : 'The days that came back are other ones than you chose. Nothing was signed.';
+  return fits ? wrongStart(starts[0]!) : 'The dates don’t match the ones you chose. Nothing was signed.';
 }
 
 export interface LinkPut {
@@ -153,24 +163,23 @@ export async function linksAt(token: string): Promise<string> {
 }
 export async function wrongWithLink(all: readonly ToSign[], of: LinkPut): Promise<string | null> {
   const [first, ...more] = all;
-  if (!first || more.length) return 'What has to be signed isn’t what you reviewed. Nothing was signed.';
+  if (!first || more.length) return 'The signature request doesn’t match what you reviewed. Nothing was signed.';
   const { typedData: t } = first,
     m = t.message,
     vault = await linksAt(of.token),
     until = BigInt(seconds(of.openUntil)),
     madeAt = until - BigInt(of.days) * 86_400n;
   if (!is('ReceiveWithAuthorization', t, { chainId: of.chainId, contract: of.token }))
-    return 'What has to be signed isn’t a payment in dollars. Nothing was signed.';
-  if (m['value'] !== String(units(of.amount))) return 'What has to be signed is another amount. Nothing was signed.';
-  if (!same(m['from'], of.from))
-    return 'This is paid from another wallet than the one that is open here. Open that one, and review it again.';
-  if (!same(m['to'], vault)) return 'What has to be signed pays somebody else. Nothing was signed.';
+    return 'The signature request isn’t a dollar payment. Nothing was signed.';
+  if (m['value'] !== String(units(of.amount))) return 'The signature request has a different amount. Nothing was signed.';
+  if (!same(m['from'], of.from)) return 'This is paid from a different wallet. Open that one, then review it again.';
+  if (!same(m['to'], vault)) return 'The signature request pays someone else. Nothing was signed.';
   // From the moment it was made its money has an hour to get into the contract.
   if (m['validAfter'] !== '0' || m['validBefore'] !== String(madeAt + BigInt(seconds(HOUR))))
-    return 'What has to be signed can be taken at another time than you read. Nothing was signed.';
+    return 'The signature request has different payment dates. Nothing was signed.';
   const late = wrongStart(Number(madeAt) * 1000);
   if (late) return late;
-  return same(m['nonce'], await numberOfLink(of)) ? null : 'What has to be signed isn’t for this link. Nothing was signed.';
+  return same(m['nonce'], await numberOfLink(of)) ? null : 'The signature request isn’t for this link. Nothing was signed.';
 }
 /** It is made of the sender, the secret of this very link, the amount and the end. So it stands for no other one. */
 export async function numberOfLink(of: Omit<LinkPut, 'days'>): Promise<string> {
@@ -191,7 +200,7 @@ export interface Undone {
   readonly chainId: number;
   readonly token: string;
 }
-const NOT_THAT = 'What has to be signed is something else than you pressed. Nothing was signed.';
+const NOT_THAT = 'The signature request doesn’t match what you pressed. Nothing was signed.';
 /**
  * Stopping takes numbers away from one's own wallet, one for each payment of it that can still be taken. The number follows from the payment, so it is
  * worked out here: under the id its payer chose, or under the one it has at the service.
@@ -227,7 +236,7 @@ export async function wrongClaim(t: Words, of: Undone): Promise<string | null> {
   const at = { chainId: of.chainId, contract: await linksAt(of.token) };
   return is('Claim', t, at) && NUMBER.test(t.message['link'] ?? '') && same(t.message['to'], of.from)
     ? null
-    : 'It would go to another wallet than yours. Nothing was collected.';
+    : 'It would go to a wallet that isn’t yours. Nothing was collected.';
 }
 
 /** A payment out of their own wallet to a partner who makes it, as it stood in front of them. */
@@ -246,13 +255,45 @@ export interface SpendSeen {
     readonly guard: string;
     readonly ours: Dec;
     readonly until: string;
+    /** The partner's signature under `partner`, where that is an address for this payment alone. */
+    readonly straight?: string | undefined;
   };
+  /** What they read that comes out of their savings, and what has to be signed for it. */
+  readonly savings?: { readonly amount: Dec; readonly part: Words; readonly shares: Words | null } | undefined;
+}
+/**
+ * The dollars go straight to the partner, and nothing calls them back. So the address has to carry a signature of a partner that this app knows, for this
+ * payment, this wallet, this amount and this end, and the number that is signed stands for every word they read.
+ */
+async function wrongStraight(typed: Words, { id, from, amount, agreed, terms }: SpendSeen, signature: string): Promise<string | null> {
+  const { isGiven, straightId, NO_GUARD } = await import('@intafaced/personal-pay-vault');
+  const m = typed.message,
+    hex = (text: string) => text as `0x${string}`,
+    { chainId, token, partner } = terms,
+    until = BigInt(terms.until),
+    place = { chainId, token: hex(token), payment: id, from: hex(from), to: hex(partner), amount: units(amount), until };
+  if (!is('TransferWithAuthorization', typed, { chainId, contract: token }))
+    return 'The signature request isn’t a dollar payment. Nothing was signed.';
+  if (m['value'] !== String(place.amount)) return 'The signature request has a different amount. Nothing was signed.';
+  if (!same(m['from'], from)) return 'This is paid from a different wallet. Open that one, then review it again.';
+  if (!same(m['to'], partner) || same(partner, from) || !(await isGiven(place, hex(signature))))
+    return 'This address isn’t confirmed by the partner that pays the shop. Nothing was signed.';
+  if (m['validAfter'] !== '0' || !/^\d{1,12}$/.test(m['validBefore'] ?? '') || BigInt(m['validBefore']!) > until)
+    return 'It could still be paid after the time shown. Nothing was signed. If this device’s clock is wrong, set it first.';
+  return same(m['nonce'], straightId(place, agreed)) && units(terms.ours) === 0n && same(terms.guard, NO_GUARD)
+    ? null
+    : 'The signature request doesn’t match what you reviewed. Nothing was signed.';
 }
 /** The dollars go into our contract and nowhere else, and the number they go under fits this payment alone: its text, its partner, our part and its end. */
-export async function wrongSpend(all: readonly ToSign[], { id, from, amount, agreed, waits, terms }: SpendSeen): Promise<string | null> {
-  const [first, ...more] = all;
-  if (!first || more.length || first.id !== id) return 'What has to be signed isn’t what you reviewed. Nothing was signed.';
-  const { payOnceAddress, purposeOf, spendId } = await import('@intafaced/personal-pay-vault');
+export async function wrongSpend(all: readonly ToSign[], seen: SpendSeen): Promise<string | null> {
+  const { id, from, amount, agreed, waits, terms, savings } = seen,
+    [first, ...more] = all;
+  if (!first || more.length || first.id !== id) return 'The signature request doesn’t match what you reviewed. Nothing was signed.';
+  if (terms.straight !== undefined)
+    return savings
+      ? 'The signature request takes a different amount from your savings. Nothing was signed.'
+      : wrongStraight(first.typedData, seen, terms.straight);
+  const { payOnceAddress, payTogetherAddress, purposeOf, spendId } = await import('@intafaced/personal-pay-vault');
   const m = first.typedData.message,
     hex = (text: string) => text as `0x${string}`,
     { chainId } = terms,
@@ -261,12 +302,12 @@ export async function wrongSpend(all: readonly ToSign[], { id, from, amount, agr
     now = BigInt(seconds(Date.now())),
     slack = BigInt(seconds(HOUR + OFF));
   if (!is('ReceiveWithAuthorization', first.typedData, { chainId, contract: terms.token }))
-    return 'What has to be signed isn’t a payment in dollars. Nothing was signed.';
-  if (m['value'] !== String(units(amount))) return 'What has to be signed is another amount. Nothing was signed.';
-  if (!same(m['from'], from)) return 'This is paid from another wallet than the one that is open here. Open that one, and review it again.';
-  if (!same(m['to'], pay)) return 'What has to be signed pays somebody else. Nothing was signed.';
+    return 'The signature request isn’t a dollar payment. Nothing was signed.';
+  if (m['value'] !== String(units(amount))) return 'The signature request has a different amount. Nothing was signed.';
+  if (!same(m['from'], from)) return 'This is paid from a different wallet. Open that one, then review it again.';
+  if (!same(m['to'], pay)) return 'The signature request pays someone else. Nothing was signed.';
   if (m['validAfter'] !== '0' || before > now + slack || until > now + BigInt(waits) + slack)
-    return 'It could still be taken after the time you read. Nothing was signed. If the clock of this device is wrong, set it first.';
+    return 'It could still be paid after the time shown. Nothing was signed. If this device’s clock is wrong, set it first.';
   const number = spendId(
     { chainId, pay },
     {
@@ -274,5 +315,27 @@ export async function wrongSpend(all: readonly ToSign[], { id, from, amount, agr
       ...{ amount: units(amount), ours: units(terms.ours), until },
     },
   );
-  return same(m['nonce'], number) ? null : 'What has to be signed isn’t what you reviewed. Nothing was signed.';
+  if (!same(m['nonce'], number)) return 'The signature request doesn’t match what you reviewed. Nothing was signed.';
+  if (!savings) return null;
+  // That contract can only be at one address too. It takes this much out of savings for this payment alone, and only it can put the payment in.
+  const together = payTogetherAddress(pay),
+    { part, shares } = savings,
+    p = part.message,
+    late = (shares?.message['deadline'] ?? '0') as string;
+  const isPart =
+    same(terms.guard, together) &&
+    is('FromSavings', part, { chainId, contract: together }) &&
+    same(p['payment'], number) &&
+    same(p['person'], from) &&
+    p['amount'] === String(units(savings.amount)) &&
+    units(savings.amount) <= units(amount);
+  const mayTake =
+    shares === null ||
+    (is('Permit', shares, { chainId, contract: p['pool'] ?? '' }) &&
+      !same(p['pool'], terms.token) &&
+      same(shares.message['owner'], from) &&
+      same(shares.message['spender'], together) &&
+      /^\d{1,12}$/.test(late) &&
+      BigInt(late) <= now + slack);
+  return isPart && mayTake ? null : 'The signature request takes a different amount from your savings. Nothing was signed.';
 }

@@ -16,6 +16,7 @@ import {
   yearsOf,
   type Row,
 } from './activity';
+import { boughtOf } from './coins';
 import { activityFile, tradesFile } from './files';
 import { ago, cost, DAY, fill, hash, month, moved, none, NOW, passed, past, price, soldOut } from './month.testkit';
 import { movedOf, namedIn, type Left } from './moved';
@@ -38,6 +39,18 @@ const rows = rowsOf(moved, price, [trade]);
 const sum = (all: readonly string[]) => str(sumOf(all.map((one) => dec(one)!)));
 const ask = (of: Parameters<typeof activityOf>[1], all: readonly Row[] = rows) => activityOf(all, of, 100, [], NOW);
 
+// Catches: what a copy closed told as a part of a trade of the account's own (#22497).
+it('a day names what ideas and copies closed, and its sums stay the same', () => {
+  const made = (id: string, market: string, net: string, fee: string) =>
+    ({ id, at: ago(2), name: 'TEST', market, copies: true, net, fee }) as const;
+  const ideas = { at: [], made: [made('1', 'STRK-PERP', '-20.1', '2.5'), made('2', 'ZEC-PERP', '-8', '1.21')] };
+  const day = (fills: readonly VenueFill[]) =>
+    daysOf(rowsOf(movedOf({ ...none, fills, ideas }), price), [], ago(2), NOW).find((one) => one.ideas !== undefined);
+  expect(day([])).toMatchObject({ closed: '-24.39', ideas: '-24.39', fees: '-3.71', booked: '-28.1', won: 0, lost: 0 });
+  expect(day([fill('BTC-PERP', 'sell', '0.01', '92000', 2, '5', '0.1')])).toMatchObject({ closed: '-19.39', ideas: '-24.39' });
+  expect(daysOf(rows, [trade], ago(30), NOW).every((one) => !('ideas' in one))).toBe(true);
+});
+
 describe('the list of what happened', () => {
   // Catches: warnings counted from just the visible page, or kept when a different reading replaces it.
   it('counts a missing amount separately from unknown coin costs across pages', () => {
@@ -55,8 +68,8 @@ describe('the list of what happened', () => {
     expect(first.lines).toHaveLength(1);
     expect(first.sums.blind).toEqual(['SOL', 'ETH']);
     expect(first.gaps).toEqual([
-      'What one line did to your total isn’t known, so the sums leave it out',
-      'What you made on the SOL, ETH you sold isn’t known: some of it wasn’t bought here. Only the fees are counted',
+      'The effect of one line on your total is unknown. The sums leave it out',
+      'Your PnL on the SOL, ETH you sold is unknown: some of it wasn’t bought here. Only the fees are counted',
     ]);
     expect(next.sums).toBe(first.sums);
     expect(next.gaps).toEqual(['Older lines', ...first.gaps]);
@@ -209,7 +222,7 @@ describe('the list of what happened', () => {
   it('keeps the price warning for an unpriced network charge', () => {
     const costs = [cost(hash('9'), '0.0002', 1)];
     const all = rowsOf(movedOf({ ...none, costs }), () => null);
-    expect(uncounted(all)).toContain('What ETH was worth');
+    expect(uncounted(all)).toContain('The price of ETH');
     expect(ask({}, all).sums.missingFees).toBeUndefined();
   });
 
@@ -275,6 +288,29 @@ describe('the list of what happened', () => {
     expect(find('>250.37')).toEqual(['larger', 'result']);
     expect(find('<1')).toEqual(['fraction']);
     expect(find('250 >250.37')).toEqual(['result']);
+  });
+
+  // Catches: $93.930772 among lines of $5.00 and $100.00 (#22797), and the $93.93 that stands there then finding nothing.
+  it('knows what went into savings or came back, and finds it by the cents its line says', () => {
+    const pool = { with: '0xpool' };
+    const all = rowsOf(
+      movedOf({
+        ...none,
+        savings: ['0xpool'],
+        passed: [
+          passed('in', 'USDC', '93.936772', 1, hash('a'), pool),
+          passed('out', 'USDC', '100', 2, hash('b'), pool),
+          passed('out', 'USDC', '93.936772', 3, hash('c')),
+        ],
+      }),
+      price,
+    );
+    expect(all.map((one) => [one.words, one.amount, one.savings])).toEqual([
+      ['USDC moved to your wallet', '93.936772', true],
+      ['USDC moved to savings', '100', true],
+      ['USDC sent', '-93.936772', undefined],
+    ]);
+    expect(ask({ text: '93.93' }, all).lines.map((one) => one.words)).toEqual(['USDC moved to your wallet']);
   });
 
   it('finds what somebody types: a coin, an amount, a day, and all of them together', () => {
@@ -380,7 +416,7 @@ describe('the list of what happened', () => {
     expect(lines.find((one) => one.asset === 'SOL')).toMatchObject({ effect: null, fee: null, amount: null, coin: '3' });
     expect(ask({ text: 'sol 3' }, all).lines).toHaveLength(1);
     expect(sums.in).toBe('5');
-    expect(gaps).toEqual(['What one line did to your total isn’t known, so the sums leave it out']);
+    expect(gaps).toEqual(['The effect of one line on your total is unknown. The sums leave it out']);
     expect(activityFile({ lines, sums, gaps, more: false })).toContain(',SOL,3,not known,not known,');
   });
 
@@ -464,16 +500,44 @@ describe('what a coin made when it was sold', () => {
     const xrp = days.flatMap((one) => one.markets!.filter(({ market }) => market === 'XRP-USDC').map((x) => x.booked));
     expect(sum(xrp)).toBe('-9.421458');
     expect(days.flatMap((one) => one.markets!.filter((x) => x.sold).map((x) => x.market))).toContain('XRP-USDC');
-    // and which of it is the fee of buying a coin, which its own gain counts as well
-    const paidBuys = day
-      .filter((one) => one.market === 'XRP-USDC' && one.words.endsWith(' bought') && one.cost !== 0n)
-      .map((one) => one.at);
-    expect(paidBuys.length).toBeGreaterThan(0);
-    const said = days.flatMap((one) => one.markets!.filter((x) => x.market === 'XRP-USDC').flatMap((x) => x.bought ?? []));
-    expect(said.at(-1)).toBe(Math.max(...paidBuys));
-    expect(days.flatMap((one) => one.markets!.filter((x) => x.market.endsWith('-PERP') && x.bought !== undefined))).toEqual([]);
+    const made = days.flatMap((one) => one.markets!.filter(({ market }) => market === 'XRP-USDC').map((x) => x.made ?? '0'));
+    expect(sum(made)).toBe('-9.421458');
     expect(coinsSold(day)).toEqual({ 'XRP-USDC': '-9.421458' });
     expect(yearsOf(day, [], NOW)).toMatchObject([{ booked: '-9.885966', sold: '2.142550425' }]);
+  });
+
+  // Catches: what somebody made on the BTC they sold falling by the fee of every purchase after it, which the held coins' gain has inside already.
+  it('counts the fee of buying a coin once: with the coin while it is held, with the sale once it is sold', () => {
+    const ETH = 'ETH-USDC';
+    const one = (side: 'buy' | 'sell', amount: string, at: string, days: number, fee: string, feeAsset: string) => ({
+      ...fill(ETH, side, amount, at, days, null, fee),
+      feeAsset,
+      builderFee: '0',
+    });
+    // 2 for 4,000 with a fee of 0.002 in the coin, $4, and half of what came sold for 2,100 with a fee of 1
+    const before = [one('buy', '2', '2000', 9, '0.002', 'ETH'), one('sell', '0.999', '2100', 5, '1', 'USDC')];
+    const later = [...before, one('buy', '1', '2000', 2, '0.001', 'ETH')];
+    const read = (fills: VenueFill[], amount: string) => {
+      const moved = movedOf({ ...none, fills });
+      const rows = rowsOf(moved, price);
+      const days = daysOf(rows, [], ago(10), NOW).flatMap((x) => x.markets!);
+      const held = boughtOf({ asset: 'ETH', where: 'trading', amount, price: '2000', value: '0', change24h: null }, moved)!;
+      return { rows, days, held };
+    };
+    const [first, second] = [read(before, '0.999'), read(later, '1.998')];
+    // 2,097.9 less the 2,000 that half of them cost with its fee, less the fee of selling
+    expect(coinsSold(first.rows)).toEqual({ [ETH]: '96.9' });
+    expect(coinsSold(second.rows)).toEqual(coinsSold(first.rows));
+    expect([first.held.cost, second.held.cost]).toEqual(['2000', '4000']);
+    // Activity tells the same by coin, over days that still have every fee on the day it was paid
+    expect(sum(second.days.map((x) => x.made ?? '0'))).toBe('96.9');
+    expect(second.days.map((x) => [x.booked, x.made])).toEqual([
+      ['-4', undefined],
+      ['98.9', '96.9'],
+      ['-2', undefined],
+    ]);
+    // what was sold and what is held, had that become worthless, are together the dollars that moved: 2,096.9 came back of 6,000
+    expect(sum([coinsSold(second.rows)[ETH]!, second.held.gain])).toBe('-3903.1');
   });
 
   it('takes the average of what was paid, and begins again once everything is sold', () => {
@@ -505,7 +569,7 @@ describe('what a coin made when it was sold', () => {
       {},
       rowsOf(movedOf({ ...none, arrivals }), () => null),
     );
-    expect(lines).toMatchObject([{ words: 'USDC added', more: 'From us. It isn’t real money', amount: '5000' }]);
+    expect(lines).toMatchObject([{ words: 'USDC added', more: 'From us. Not real money', amount: '5000' }]);
     expect(sums!.earned).toBe('0');
   });
 
@@ -523,7 +587,7 @@ describe('what a coin made when it was sold', () => {
     const first = ask({ what: 'trades', to: ago(7.5) }, all);
     expect(first.lines).toMatchObject([{ effect: null, fee: '1' }]);
     expect(first.sums).toMatchObject({ earned: '-1', blind: ['ETH'] });
-    expect(first.gaps).toEqual(['What you made on the ETH you sold isn’t known: some of it wasn’t bought here. Only the fees are counted']);
+    expect(first.gaps).toEqual(['Your PnL on the ETH you sold is unknown: some of it wasn’t bought here. Only the fees are counted']);
     // once all of it was gone, what is bought next has a price again
     expect(ask({ what: 'trades', from: ago(7.5) }, all)).toMatchObject({ gaps: [], sums: { earned: '98', sold: '100' } });
     expect(coinsSold(all)).toEqual({ 'ETH-USDC': null });
@@ -537,7 +601,7 @@ describe('what was earned', () => {
       rowsOf(movedOf({ ...none, fills: [{ ...fill(symbol, 'buy', '2', '200', 3, null, '0.01'), feeAsset: 'SOL' }] }), () => null);
     expect(uncounted(bought('SOL-USDC'))).toBeNull();
     expect(yearsOf(bought('SOL-USDC'), [], NOW)).toMatchObject([{ fees: '-4', booked: '-4' }]);
-    expect(uncounted(bought('SOL-ETH'))).toMatch(/^What SOL was worth on .+ isn’t known, so the fees can’t be added up\.$/);
+    expect(uncounted(bought('SOL-ETH'))).toMatch(/^The price of SOL on .+ is unknown, so the fees have no total\.$/);
   });
   // Catches: a withdrawal told as free, and a year added up, before the exchange says what it cost.
   it('says that a withdrawal’s cost isn’t known until it is told', () => {
@@ -545,8 +609,8 @@ describe('what was earned', () => {
     const unknown = { networkFee: { known: false } } as const;
     const flying = sent({ status: 'pending', ...unknown });
     expect(flying).toMatchObject([{ effect: null, fee: null }]);
-    expect(uncounted(flying)).toMatch(/^What it cost to move USDC on .+ isn’t known/);
-    expect(ask({}, flying).gaps).toEqual(['What one line did to your total isn’t known, so the sums leave it out']);
+    expect(uncounted(flying)).toMatch(/^The cost of moving USDC on .+ is unknown/);
+    expect(ask({}, flying).gaps).toEqual(['The effect of one line on your total is unknown. The sums leave it out']);
     // the exchange has booked nothing of one that it never answered, and one that failed cost nothing
     const lost = sent({ status: 'pending', unanswered: true, ...unknown });
     expect([lost[0]!.effect, uncounted(lost)]).toEqual([null, null]);

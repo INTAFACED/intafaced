@@ -43,6 +43,20 @@ export interface Coin {
   /** Addresses with a limit of their own. */
   readonly caps: readonly { readonly payee: Someone; readonly aDay: Dec }[];
 }
+/** What a person or an app may take without asking, out of the day's limit that everybody shares. It ends by itself. */
+export interface Allowance {
+  readonly who: Someone;
+  /** It is of one coin, and takes nothing of another. */
+  readonly asset: string;
+  readonly aDay: Dec;
+  /** What is left of it in all. */
+  readonly total: Dec;
+  /** What goes now, with everything else that holds it. */
+  readonly left: Dec;
+  readonly until: Time;
+  /** Only these are paid. None: any address. */
+  readonly only: readonly Someone[];
+}
 /** What the main key asked for, or what happened. */
 export type Deed =
   | { readonly what: 'pay'; readonly asset: string; readonly amount: Dec; readonly to: Someone }
@@ -55,26 +69,41 @@ export type Deed =
   /** Something this app doesn't know. That it is there is said all the same. */
   | { readonly what: 'unknown' };
 export type Happened =
-  | (Deed & { readonly at: Time; readonly tx: string })
+  | (Deed & { readonly at: Time; readonly tx: string; readonly block?: number })
   | {
-      readonly what: 'made' | 'stopped' | 'heir waits' | 'taken' | 'begun anew' | 'new key named' | 'asked' | 'everyday';
+      readonly what:
+        'made' | 'stopped' | 'stopped all' | 'allowed' | 'heir waits' | 'taken' | 'begun anew' | 'new key named' | 'asked' | 'everyday';
       /** `new key named`: whether the guardians did, and whether so many of them that the main key alone can't stop it. */
       readonly by?: 'guardians' | 'main key';
       readonly overrules?: boolean;
       /** `stopped`: so long the account still rests. */
       readonly until?: Time | null;
-      /** `everyday`: the wallet, null for none. */
+      /** `everyday`: the wallet, null for none. `stopped all`: the key that did it. `allowed`: whose allowance was given or ended. */
       readonly who?: string | null;
       readonly asked?: Deed;
       readonly at: Time;
       readonly tx: string;
+      /** The block it is in, where the service says it. */
+      readonly block?: number;
     };
+export interface PaidIn {
+  readonly asset: string;
+  readonly amount: Dec;
+  readonly from: string;
+  readonly at: Time;
+  readonly tx: string;
+  readonly block: number;
+}
 export interface WaitingDeed {
   readonly id: string;
   readonly deed: Deed;
   /** From then on the main key can finish it, and until then it can be stopped. */
   readonly from: Time;
   readonly until: Time;
+  /** When it was asked for. Absent: an older service, which doesn't say it. */
+  readonly since?: Time;
+  /** The friend who agreed to it, so that it can be done sooner. `from` says so already. */
+  readonly agreed?: Someone;
 }
 export interface Account {
   readonly address: string;
@@ -84,6 +113,8 @@ export interface Account {
   readonly chainId: number;
   /** The network's own clock, which every wait is counted by. */
   readonly now: Time;
+  /** The block all of this was read at. Absent: an older service, which doesn't say it. */
+  readonly block?: number;
   /**
    * What this device holds of it. `wallet`: the wallet that is open here owns it itself, as after an inheritance. `wallet, closed`: the same, but that
    * wallet isn't open. `next`: the new key that is just coming in. `other`: a main key, but not the one of this account.
@@ -92,6 +123,12 @@ export interface Account {
   /** Its everyday wallet is the one that is open here. */
   readonly everydayHere: boolean;
   readonly everyday: string | null;
+  /** Until then the everyday wallet pays. Absent: until somebody ends it. */
+  readonly everydayUntil?: Time;
+  /** With such an end it pays only these coins, and none once it is over. */
+  readonly everydayFor?: readonly string[];
+  /** Given to others, the one that ends first before the others. Also those that ran out. Null: this service can't say. */
+  readonly allowances: readonly Allowance[] | null;
   /** It is theirs, and our service doesn't watch it for them: they would hear of no claim. */
   readonly unwarned?: true;
   /** They showed our service the very key that owns it. Only then does a warning go to their devices with the app closed. */
@@ -100,6 +137,8 @@ export interface Account {
   readonly owner: string;
   /** It is open whose this account is. Until then nothing leaves and nothing is set, by any key. Null: it isn't. */
   readonly restsUntil: Time | null;
+  /** What was paid into it from `since` on, up to `block`, of these coins. Absent: the service doesn't say it. */
+  readonly came?: { readonly since: Time; readonly assets: readonly string[]; readonly all: readonly PaidIn[] };
   readonly coins: readonly Coin[];
   /** In dollars, together. Null: a part of it isn't known. */
   readonly inside: Dec | null;
@@ -130,12 +169,14 @@ export interface Account {
   readonly happened: readonly Happened[];
   readonly whole: boolean;
 }
-/** An account of somebody else that names this person's wallet, as a guardian, as the heir, or as both. */
+/** An account of somebody else that names this person's wallet: as a guardian, as the heir, or for an allowance. */
 export interface Helped {
   /** Whose it is, by the address of the account, as this person calls them. */
   readonly who: Someone;
   readonly guardian: boolean;
   readonly heir: boolean;
+  /** What a wallet of theirs may take there. */
+  readonly may: readonly Allowance[];
   readonly account: Account;
 }
 /** Before there is an account: what it would stand on. */
@@ -145,6 +186,8 @@ export interface Offer {
   /** Seconds. */
   readonly waits: {
     readonly slow: number;
+    /** The same once one friend agrees, counted from the asking. Absent: nobody makes it shorter there. */
+    readonly agreed?: number;
     readonly recovery: number;
     readonly appeal: number;
     readonly overrule: number;
@@ -231,12 +274,22 @@ export type ProtectedOrder =
   | ({ do: 'cap'; asset: string; payee: Someone; aDay: Dec } & Of)
   | ({ do: 'guardians'; guardians: readonly Someone[]; need: number; overrule: number } & Of)
   | ({ do: 'heir'; heir: Someone | null; silence: number } & Of)
-  /** Null: no wallet pays every day any more, at once. */
-  | ({ do: 'everyday'; wallet: string | null } & Of)
+  /** Null: no wallet pays every day any more, at once. `ends`: it pays this coin alone, and only until then. */
+  | ({ do: 'everyday'; wallet: string | null; ends?: { readonly asset: string; readonly until: Time } } & Of)
+  /** At once, because it shares the day's limit. One that is there already has these terms from then on. */
+  | ({ do: 'allow'; who: Someone; asset: string; aDay: Dec; total: Dec; until: Time; only: readonly Someone[] } & Of)
+  | ({ do: 'end allowance'; who: Someone; asset: string } & Of)
+  /** Out of somebody else's account, with the wallet that is open here and has an allowance there. */
+  | ({ do: 'draw'; asset: string; amount: Dec; to: string } & Of)
   /** The second time, once the wait is over. */
   | ({ do: 'finish'; id: string } & Of)
+  /** One thing that waits at a friend's account can be done sooner: with the wallet that is open here, which is one of their friends. */
+  | ({ do: 'agree'; id: string } & Of)
   /** Voids everything that waits, and ends a claim. One that overrules the main key only with the guardians who signed what `ask` made. */
   | ({ do: 'stop' } & Of)
+  /** The one stop, on the network itself: the everyday wallet and every allowance end, and all that waits is void. Either key can do it. A claim that the main key alone can't stop goes on. */
+  /** `by`: the everyday wallet signs it, also where the main key is here. It ends the same, but for a claim of friends, and asks for no face. */
+  | ({ do: 'stop all'; by?: 'everyday wallet' } & Of)
   | ({ do: 'alive' } & Of)
   /** The whole account, at its address, to a wallet of any kind. Nothing protects it after that. */
   | ({ do: 'leave'; to: string } & Of)
@@ -266,6 +319,8 @@ export interface ProtectedReviewed {
   readonly waits: number | null;
   /** Something they confirmed before hasn't gone through yet, and a stop takes its place. */
   readonly instead?: true;
+  /** The same thing was asked of a wallet that they brought, and it gave no answer. Its request can still be open there, beside this one. */
+  readonly open?: true;
   readonly until: Time;
 }
 export type ProtectedOutcome =
@@ -282,6 +337,8 @@ export interface Protected {
   readonly offer: Live<Offer>;
   /** Theirs: the one they made, and any they inherited. The one that this device can do the most with comes first. */
   readonly accounts: Live<readonly Account[]>;
+  /** Asks now which accounts there are and what lies in them. */
+  again(): void;
   /**
    * Those they said are theirs on a page that brings them back, while nothing shows it: no key, no wallet. What stands in one is public, so this says
    * nothing about whose it is. They are for those pages alone, in no list of their money and in no sum.
@@ -307,6 +364,8 @@ export interface Protected {
   review(order: ProtectedOrder): Promise<ProtectedReviewed | Refused>;
   /** The same review twice is one press. */
   send(reviewed: ProtectedReviewed, step?: (words: string) => void): Promise<ProtectedOutcome>;
+  /** True as soon as the network has what this review sends, before it is in a block: from then on the page may go. False: nobody can say that it does. */
+  out(reviewed: ProtectedReviewed): Promise<boolean>;
   /** Fills the wallet that is open here up to `walletFill` of the offer. Pressed twice it gives once. */
   fill(): Promise<true | Refused>;
   /** Read anew right before dollars are sent in: true, or why they would end with somebody else, or that nobody can say. */

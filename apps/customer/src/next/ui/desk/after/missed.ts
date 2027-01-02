@@ -1,5 +1,5 @@
 /** What happened while nobody looked, the worst first. It only sorts and names what the plug lists; it adds up nothing. */
-import type { Dec, Event, Fill, MarketId, Order, Past, Position, Time, Trade } from '../../../plug';
+import type { Dec, Event, Fill, MarketId, Order, OrderRecord, Past, Position, Time, Trade } from '../../../plug';
 import type { Away } from '../../../plug/markets';
 import { base, cash, pct, price } from '../core';
 import { cmp } from '../../../base/dec';
@@ -22,6 +22,8 @@ export interface Seen {
   past: readonly Past[];
   events: readonly Event[];
   fills: readonly Fill[];
+  /** What filled of each order, and when. Not every exchange says when an order ended, and it may have been placed long before they left. */
+  records: readonly OrderRecord[];
   orders: readonly Order[];
   positions: readonly Position[];
   away: Away | null;
@@ -34,7 +36,7 @@ export interface Seen {
 const ended: Record<Trade['ended'], [number, string]> = {
   liquidation: [100, 'liquidated'],
   stop: [80, 'stopped'],
-  target: [60, 'hit its target'],
+  target: [60, 'hit take profit'],
   'by hand': [55, 'closed'],
   unknown: [55, 'closed'],
 };
@@ -60,14 +62,22 @@ export function missed(s: Seen): Missed[] {
         trade: t,
       });
     }
-  for (const { order: o, ended, at } of s.past)
+  const went = new Map(s.records.map((r) => [r.id, r]));
+  for (const { order: o, ended, at: placed, endedAt } of s.past) {
+    const filled = ended === 'filled' ? went.get(o.id) : undefined,
+      at = filled?.at ?? endedAt ?? placed;
     if (within(at) && o.role !== 'stop' && o.role !== 'target') {
       if (ended === 'filled' && (o.kind === 'limit' || o.trigger)) {
         const fill = s.fills.find((f) => f.market === o.market && f.side === o.side && Math.abs(f.at - at) < 2_000);
         out.push({
           id: o.id,
           weight: 50,
-          words: 'Your ' + base(o.market) + (o.kind === 'limit' ? ' limit' : ' order') + ' filled at ' + price(fill?.price ?? o.price),
+          words:
+            'Your ' +
+            base(o.market) +
+            (o.kind === 'limit' ? ' limit' : ' order') +
+            ' filled at ' +
+            price(filled?.price ?? fill?.price ?? o.price),
           market: o.market,
         });
       } else if (ended === 'refused' || ended === 'failed' || ended === 'expired')
@@ -79,6 +89,8 @@ export function missed(s: Seen): Missed[] {
           tab: 'history',
         });
     }
+  }
+  for (const e of s.events) if (e.forLoan && within(e.at)) out.push({ id: e.id, weight: 95, words: e.words });
   const lost = s.events.filter((e) => e.state === 'failed' && within(e.at) && !out.some((x) => x.market === e.market && x.weight === 70)),
     one = lost[0];
   if (one)

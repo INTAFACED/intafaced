@@ -110,9 +110,35 @@ it('says before a payment to an address why it can’t go, and nothing where it 
   expect(wardSays({ ...open, left: '0', frees: [{ from: AT, amount: '500' }] }, '1', at)).toMatch(
     /^Your limit lets nothing more go now\. It lets \$500\.00 from .+\.$/,
   );
+  // Catches: "it is $32.96" after "$967.04 go now", as if the limit became less, where $32.96 more comes free.
+  const two = [
+    { from: AT, amount: '22.75' },
+    { from: new Date(Date.parse(AT) + 3_600_000).toISOString(), amount: '10.208' },
+  ];
+  expect(wardSays({ ...open, left: '967.042', frees: two }, '990', at)).toMatch(
+    /^Your limit lets \$967\.04 go now, and \$22\.75 more from .+\. By .+ it is \$1,000\.00\.$/,
+  );
+  expect(wardSays({ ...open, left: '0', frees: two }, '990', at)).toMatch(/It lets \$22\.75 from .+\. By .+ it is \$32\.95\.$/);
   for (const much of ['250', null]) expect(wardSays(open, much, at)).toBeNull();
   expect(wardSays({ ...open, day: null, left: null, frees: [] }, '9000', at)).toBeNull();
   for (const much of ['1', null]) expect(wardSays({ ...open, offSince: AT }, much, at)).toBe(OFF);
+});
+
+// Catches: a dead end for a rent of $1,500, a raise that is offered where it wouldn't help, or one that waits already offered again.
+it('says with the refusal from when a higher limit would let it go', () => {
+  const at = Date.parse(AT),
+    open = { ...ward, start: '1000', most: '5000', left: '1000', frees: [] },
+    next = (day: string) => ({ ...open, next: { day, from: new Date(at + 86_400_000).toISOString() } });
+  const asks = 'Your limit lets $1,000.00 go now. You can raise it to $5,000. That counts 24 hours after you ask.';
+  expect(wardSays(open, '1500', at)).toBe(asks);
+  expect(wardSays(open, '5000', at)).toBe(asks);
+  expect(wardSays(next('2500'), '3000', at)).toBe(asks);
+  expect(wardSays(next('5000'), '1500', at)).toMatch(/go now\. Your \$5,000 a day counts from tomorrow \d\d:\d\d\.$/);
+  const none = 'Your limit lets $1,000.00 go now.';
+  expect(wardSays(open, '5000.01', at)).toBe(none);
+  // Nobody can raise it, or an older service answers.
+  expect(wardSays({ ...open, most: '1000' }, '1500', at)).toBe(none);
+  expect(wardSays({ ...open, start: undefined }, '1500', at)).toBe(none);
 });
 
 // Catches: a line of Activity that vanishes or says something else because svc-money doesn't answer.
@@ -158,5 +184,5 @@ it('finds the transaction in the name that Activity gives a line of the wallet',
 });
 it('says that it isn’t certain when no answer came to a press', async () => {
   const { engine } = room({ '/v1/off': { ok: false, reason: 'uncertain', message: '' } });
-  expect(await engine.off()).toMatchObject({ words: expect.stringMatching(/isn’t certain/) });
+  expect(await engine.off()).toMatchObject({ words: expect.stringMatching(/isn’t confirmed/) });
 });

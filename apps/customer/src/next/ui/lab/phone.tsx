@@ -148,7 +148,7 @@ function Room({ plug, part, back, door }: { plug: Plug; part: LabPart; back: () 
       {view?.is === 'all' ? (
         <>
           <Way back={() => alone.look(null)} name="← Back">
-            What trades without you
+            Automated trading
           </Way>
           <Pane className="lab-hero">
             <Everything alone={alone} plug={plug} />
@@ -211,7 +211,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
             name="Every trade"
             more={result && result.won + result.lost > 0 ? `${result.won} of ${result.won + result.lost} made money` : null}
           >
-            <RunTrades result={result} isOver={run.state === 'over'} />
+            <RunTrades result={result} run={run} />
             <Unexplained result={result} />
           </Part>
           <Part name="Activity">

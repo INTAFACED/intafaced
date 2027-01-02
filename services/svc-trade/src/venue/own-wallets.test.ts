@@ -163,6 +163,10 @@ describe('an account belongs to the person whose wallet it is', () => {
         get(person, `/api/v1/groups/mine?owner=${kit.owner}`),
         post(person, '/api/v1/groups/mine', { owner: kit.owner, code: 'F3VgSKeCTZf1anc5', version: 1, cost }),
         post(person, '/api/v1/groups/leave', { owner: kit.owner, code: 'F3VgSKeCTZf1anc5' }),
+        get(person, `/api/v1/groups/page?owner=${kit.owner}&code=F3VgSKeCTZf1anc5`),
+        get(person, `/api/v1/groups/results?owner=${kit.owner}&code=F3VgSKeCTZf1anc5`),
+        post(person, '/api/v1/groups/page', { owner: kit.owner, code: 'F3VgSKeCTZf1anc5', version: 0, change: { results: true } }),
+        post(person, '/api/v1/groups/led', { owner: kit.owner, name: 'Night desk', ledBy: null }),
       ]);
     for (const answer of await all('B')) expect(answer).toMatchObject({ status: 412, code: NONE });
     for (const answer of await all('A')) expect(answer).toMatchObject({ status: 404, code: 'trade.group_off' });

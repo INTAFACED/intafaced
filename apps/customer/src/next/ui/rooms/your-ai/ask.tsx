@@ -7,7 +7,7 @@ import type { AlonePart, AloneStarted, AloneStep } from '../../../plug/alone.ts'
 import type { AssistantInbox, AssistantJob } from '../../../plug/person.ts';
 import type { LabPart } from '../../../plug/lab.ts';
 import type { Connector, TestIdea } from '../../../plug/rooms/ai.ts';
-import { HouseIs, day, hour, useKnown, usePlug } from '../../columns/kit.tsx';
+import { HouseIs, day, exactHour, hour, useKnown, usePlug } from '../../columns/kit.tsx';
 import { leavesOf } from '../../lab/alone/state.ts';
 import { shortOf, signWords } from '../../lab/alone/words.ts';
 import { dollars, exact, pct } from '../../lab/words.ts';
@@ -17,6 +17,8 @@ import { Bad } from './idea.tsx';
 import { allowsOf, dayWords, daysOf, uncheckable, type Limits, type Payment } from './state.ts';
 
 export const whenOf = (iso: string): string => `${day(Date.parse(iso))} at ${hour(Date.parse(iso))}`;
+/** When what they agree to ends, as exactly as it was asked for. */
+const endsOf = (iso: string): string => `${day(Date.parse(iso))} at ${exactHour(Date.parse(iso))}`;
 /** The one yes of a screen, held until it is full. */
 export type HoldTo = (p: { off: boolean; go(): void; words: string }) => ReactNode;
 
@@ -31,7 +33,7 @@ export function Allows({ idea, limits }: { idea: TestIdea; limits: Limits }): JS
       ))}
       <div>
         <dt>End time</dt>
-        <dd>{whenOf(limits.until)}</dd>
+        <dd>{endsOf(limits.until)}</dd>
       </div>
     </dl>
   );
@@ -293,7 +295,7 @@ export function AsksToPay({
           );
         leave?.({ room: 'more', part: now.page });
       },
-      'No answer came. Nothing was sent.',
+      'No response. Nothing was sent.',
     );
   const show = (): void =>
     void one.run('show', async () => {

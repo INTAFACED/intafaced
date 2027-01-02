@@ -421,6 +421,13 @@ describe('a payment that savings help with', () => {
       pageSession.clear();
     }
   });
+  it('says what savings keep in the wallet, and not while they are frozen and move nothing by themselves', () => {
+    const s = withSavings(there),
+      refills = (more: Partial<SavingsNow>) => (s.saved.set(on('5', more)), known(s.pay.now.read()).refills);
+    expect(refills({})).toEqual({ to: '200', least: '10' });
+    expect(refills({ held: 'frozen' })).toBeUndefined();
+    expect(refills({ held: 'unanswered' })).toBeUndefined();
+  });
   // Catches: savings that nobody can pay with because the network had no block for a while, and ones still counted on long after they last answered.
   it('counts on the savings by when they answered, not by when the network last had a block', () => {
     const s = withSavings(there);
@@ -776,8 +783,24 @@ describe('paying somebody', () => {
     const words = (amount: string) => s.pay.look(draft({ amount })).map((x) => x.words);
     expect(words('300')).toEqual([]);
     expect(words('300.01')).toEqual([expect.stringMatching(/^Your limit lets \$300\.00 go now, and \$700\.00 more from .*\d\d:\d\d\.$/)]);
-    // What isn't in the wallet comes first.
-    expect(words('5000.01')).toEqual(['Your wallet has $5,000.00.']);
+    // The limit comes before what isn't in the wallet: bringing more wouldn't help.
+    expect(words('5000.01')).toEqual(words('300.01'));
+    s.list.set({ ...emptyOverview, held: '0', free: '200', day });
+    expect(words('200.01')).toEqual(['Your wallet has $200.00.']);
+    const raise = { to: '5000', next: null };
+    s.list.set({ ...emptyOverview, held: '0', free: '5000', day: { ...day, raise } });
+    expect(words('1500')).toEqual([expect.stringMatching(/\. You can raise it to \$5,000\. That counts 24 hours after you ask\.$/)]);
+    expect(words('5000.01')[0]).not.toMatch(/raise/);
+    expect(known(s.pay.now.read()).today?.raise).toEqual({ to: '5000', waits: null });
+    // Catches: "$700.00 more in 72 h" under what was signed for two days, and no word on why it counts longer than the 24 hours of the limit.
+    const late = new Date(Date.now() + 72 * 3_600_000).toISOString();
+    s.list.set({ ...emptyOverview, held: '0', free: '5000', day: { ...day, limit: '1000', frees: [{ from: late, amount: '700' }] } });
+    expect(words('300.01')).toEqual([
+      expect.stringMatching(
+        /^Your limit lets \$300\.00 go now, and \$700\.00 more from \d+ .+, \d\d:\d\d\. A signed payment counts until its signature runs out, and 24 hours more\.$/,
+      ),
+    ]);
+    expect(known(s.pay.now.read()).today).toMatchObject({ left: '300', limit: '1000' });
     s.list.set({ ...emptyOverview, held: '0', free: '5000', day: { ...day, left: '0' } });
     expect(words('1')).toEqual([expect.stringMatching(/^Your limit lets nothing more go now\. It lets \$700\.00 from /)]);
     // Catches: "$9,014.90 of it can leave now" in Money beside that sentence: every screen says it in the same words.
@@ -787,6 +810,29 @@ describe('paying somebody', () => {
       expect(words('5000')).toEqual([]);
       expect(known(s.pay.now.read()).today).toBeUndefined();
     }
+  });
+
+  // Catches: an outage of some seconds told as if somebody had stopped payments, and then "You can spend now $0.00" beside a full wallet.
+  it('says apart that payments can’t be reached and that they are stopped', () => {
+    const s = stand(),
+      { standing } = emptyOverview,
+      away = () => known(s.pay.now.read()).away;
+    s.list.set({ ...emptyOverview, standing: { ...standing, service: 'on', seesNetwork: true } });
+    expect(known(s.pay.now.read()).off).toBeNull();
+    expect(away()).toBeUndefined();
+    s.runs.set(false);
+    expect(away()).toBe(true);
+    s.runs.set(true);
+    s.list.set({ ...emptyOverview, standing: { ...standing, service: 'on', seesNetwork: false } });
+    expect(away()).toBe(true);
+    s.list.set({ ...emptyOverview, standing: { ...standing, service: 'off', seesNetwork: false } });
+    expect(known(s.pay.now.read()).off).toMatch(/are stopped/);
+    expect(known(s.pay.now.read()).halted).toBeUndefined();
+    expect(away()).toBeUndefined();
+    // Paused for everybody: said before they fill anything in, and not as if it couldn't be reached.
+    s.list.set({ ...emptyOverview, standing: { ...standing, service: 'on', seesNetwork: true, stopped: true } });
+    expect(known(s.pay.now.read())).toMatchObject({ off: expect.stringMatching(/paused for everybody/), halted: true });
+    expect(away()).toBeUndefined();
   });
 
   // Catches: "Your limit lets $600 go from tomorrow" to somebody who stopped payments, or a no about the amount before it.
@@ -1753,7 +1799,7 @@ describe('paying somebody', () => {
     expect(await s.pay.ask({ from: [{ who: nina, amount: '20' }], total: '20', opened: 1 })).toEqual({
       result: 'refused',
       code: 'personal_pay.name_changed',
-      words: 'Nobody was asked yet. Look at who has this name now, then press again.',
+      words: 'Nobody was asked yet. Check who has this name now, then press again.',
     });
     expect(await s.pay.ask({ from: [{ who: now, amount: '20' }], total: '20', opened: 1 })).toMatchObject({ result: 'accepted' });
     const asks = s.calls.filter((c) => c.path === '/v1/asks');
@@ -1778,8 +1824,8 @@ describe('paying somebody', () => {
 
   // Catches: a limit that only time lifts, with words that send somebody to wait for something else, or for a day instead of a minute (#20467).
   it.each([
-    ['personal_pay.asked_often', 'You asked the same person too often in one day. You can ask them again tomorrow.'],
-    ['personal_pay.lookups_used_up', 'You looked up many names just now. Try again in a minute.'],
+    ['personal_pay.asked_often', 'Daily limit for requests to this person reached. You can ask again tomorrow.'],
+    ['personal_pay.lookups_used_up', 'Too many name searches. Try again in a minute.'],
   ])('says when it works again after %s', async (code, words) => {
     const s = stand((c) => (c.path === '/v1/asks' ? { ok: false, reason: 'error', message: '', code } : null)),
       nina = { handle: 'nina', was: null, lastPaid: null };
@@ -1967,9 +2013,9 @@ describe('what is said of it', () => {
       ['offered', ['hurry', 'stop']],
       ['asked', ['stop']],
     ]);
-    expect(meansOf(look())).toBe('Usually under a minute. It isn’t there yet.');
+    expect(meansOf(look())).toBe('Usually under a minute. Not arrived yet.');
     expect(meansOf(look('offered'))).toContain('only one can arrive');
-    expect(meansOf(look('asked'))).toContain('we are raising ours');
+    expect(meansOf(look('asked'))).toContain('we are replacing it with a higher fee');
     const s = stand((c) => (c.path.endsWith('/hurry') ? { ok: true, data: stuck('asked') } : null), {
         ...emptyOverview,
         sent: [stuck('offered')],
@@ -2198,7 +2244,7 @@ describe('a link', () => {
         s.came.set({ link: linkForMe, claim });
         expect(await s.pay.collect()).toMatchObject({ result: 'refused', code: 'personal_pay.link_not_open' });
         s.came.set({ link: back, claim: null });
-        expect(known(s.pay.came.read())).toMatchObject({ can: false, words: expect.stringContaining('can’t be collected any more') });
+        expect(known(s.pay.came.read())).toMatchObject({ can: false, words: expect.stringContaining('No longer available') });
         // It stands in no list of the service, and whoever pressed for it still reads what became of it.
         expect(known(s.pay.items.read())).toMatchObject([nobody]);
       }
@@ -2260,7 +2306,10 @@ describe('a link', () => {
         });
         expect(came({ state, arrived: true, ...mine }).words).toBe('You collected it. It is in your wallet.');
       }
-      expect(came({ state: 'collected', arrived: true })).toMatchObject({ words: expect.stringContaining('somebody has it'), over: true });
+      expect(came({ state: 'collected', arrived: true })).toMatchObject({
+        words: expect.stringContaining('it was collected or went back'),
+        over: true,
+      });
       expect(came({ state: 'returned' }).over).toBe(true);
       for (const some of [{ state: 'open', can: ['collect'] }, { state: 'sending' }, { state: 'unclear' }] as const)
         expect(came(some as Partial<Link>).over).toBeUndefined();

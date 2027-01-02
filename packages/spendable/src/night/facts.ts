@@ -2,7 +2,7 @@
  * From what the exchange shows of an account to something the sums can work with. When the forced close worked out here isn't the one
  * the exchange shows, we don't understand the margin of this account, and that is a doubt and never a small error.
  */
-import type { PublicAccount, PublicBook, PublicOrder, PublicPosition } from '@intafaced/account-reader';
+import type { PublicAccount, PublicBook, PublicOrder, PublicPosition, PublicSlicedOrder } from '@intafaced/account-reader';
 import type { Doubt, Reason } from './answer.js';
 import {
   abs,
@@ -104,7 +104,7 @@ export interface Facts {
   /** Orders that wait. Those for an outcome market count only where they take dollars from behind a position. */
   orders: readonly PublicOrder[];
   /** Orders that are worked off piece by piece and may add to a position. */
-  works: readonly { id: string; market: MarketId }[];
+  works: readonly { id: string; market: MarketId; rest?: PublicSlicedOrder['rest'] }[];
   /** So many orders wait that the exchange takes no new stop. */
   crowded: boolean;
   /** An order for a coin is paid out of the dollars behind the positions. */
@@ -396,7 +396,9 @@ export function factsOf({ until, account, look, pricedAt, book, known }: Sight):
     positions,
     fits,
     orders: account.orders.filter(({ coin, side }) => !coin.startsWith('#') || (unified && side === 'buy' && positions.length > 0)),
-    works: account.slicedOrders.filter((x) => !x.closesOnly).map(({ id, coin }) => ({ id: `sliced:${id}`, market: coin })),
+    works: account.slicedOrders
+      .filter((x) => !x.closesOnly)
+      .map(({ id, coin, rest }) => ({ id: `sliced:${id}`, market: coin, ...(rest && { rest }) })),
     crowded: account.orders.length >= MOST_ORDERS,
     shares: unified && positions.length > 0,
     spare,

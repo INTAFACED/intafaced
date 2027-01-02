@@ -83,7 +83,14 @@ updates:
   #
   # The images are pinned by digest like the actions above, so a retagged one can't slip into a build. This keeps them current.
   - package-ecosystem: 'docker'
-    directories: ['/', '/apps/customer', '/crates/svc-bank', '/crates/svc-ledger']
+    directories:
+      [
+        '/',
+        '/apps/customer',
+        '/crates/svc-bank',
+        '/crates/svc-ledger',
+        '/tooling/host',
+      ]
     schedule:
       interval: 'weekly'
       day: 'thursday'
@@ -95,5 +102,21 @@ updates:
         patterns: ['*']
     ignore:
       # Another Node or Rust is a decision, made together with the toolchain files.
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+
+  # The same for what docker-compose.yml starts: on a real server that is Redis and NATS.
+  - package-ecosystem: 'docker-compose'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+      day: 'thursday'
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: 'ci(deps)'
+    groups:
+      images:
+        patterns: ['*']
+    ignore:
       - dependency-name: '*'
         update-types: ['version-update:semver-major', 'version-update:semver-minor']

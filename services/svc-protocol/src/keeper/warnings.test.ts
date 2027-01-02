@@ -40,6 +40,7 @@ function setup() {
     logs: [] as KeeperLog[],
     down: false,
     /** Only what stands in the account can't be read. */ away: false,
+    /** From before this block the node doesn't know any more what stood in an account. */ lost: 0n,
     refuse: false,
     behind: 0n,
     /** So many blocks each round reads again. */ again: 0n,
@@ -84,7 +85,7 @@ function setup() {
     },
     madeIn: async () => 90n,
     account: async (_, account, block = world.block + 1n) => {
-      if (world.away || account === world.unread) throw new Error('away');
+      if (world.away || account === world.unread || block < world.lost) throw new Error('away');
       world.asked.push(account);
       const { state } = stood.findLast((one) => one.from <= block)!;
       if (world.others[account]) return world.others[account];
@@ -126,6 +127,8 @@ describe('what each event says', () => {
     expect(asked('setOwner', [MINE, at(6)])).toEqual({ warning: 'change_asked', from });
     expect(warningOf({ name: 'Asked', args: { from: 1_800_086_400, call: '0xdeadbeef' } })).toEqual({ warning: 'change_asked', from });
     expect(warningOf({ name: 'Paid', args: {} })).toBeNull();
+    // Catches: an owner who believes they have a week, while a friend's yes made it a day.
+    expect(warningOf({ name: 'Agreed', args: { from: 1_800_086_400, guardian: at(5) } })).toEqual({ warning: 'friend_agreed', from });
   });
 
   // Catches: friends who never hear that somebody stopped them, while the account waits for them; or an owner told to stop what the key alone can't.
@@ -157,6 +160,32 @@ describe('what each event says', () => {
     // The heir has come forward: that has its own warning.
     expect(word(101, { heirFrom: T0 + 130 * DAY })).toBeNull();
   });
+});
+
+// Catches: somebody with an allowance who loses it from their list after a round, and one who reads what its owner does there.
+it('keeps an account on the list of whoever has an allowance there, tells them nothing, and says it once when it ends', async () => {
+  const { world, store, warnings, happens } = setup();
+  world.wallets[BOB] = [at(77)];
+  const w = warnings();
+  await expect(w.follow(BOB, { chainId: CHAIN, account: MINE })).rejects.toThrow('not_in_it');
+  world.state = { ...world.state, allowed: [at(77)] };
+  world.block += 1n;
+  await w.follow(BOB, { chainId: CHAIN, account: MINE });
+  world.block += 1n;
+  happens('DailySet', { safe: MINE, daily: at(5) }, world.block);
+  happens('Asked', { safe: MINE, from: T0, call: '0xdeadbeef' }, world.block);
+  world.block += 1n;
+  await w.tick();
+  await w.tick();
+  expect([world.said, (await store.of(BOB)).length]).toEqual([[], 1]);
+  world.state = { ...world.state, allowed: [] };
+  world.block += 1n;
+  happens('StoppedAll', { safe: MINE, by: at(9) }, world.block);
+  world.block += 1n;
+  await w.tick();
+  await w.tick();
+  expect(world.said.map(({ userId, warning }) => [userId, warning])).toEqual([[BOB, 'left_out']]);
+  expect(await store.of(BOB)).toEqual([]);
 });
 
 describe('who is told', () => {
@@ -1097,4 +1126,21 @@ describe('who may hear of an account', () => {
     await warnings().tick();
     expect(await store.of(ALICE)).toEqual([]);
   });
+});
+
+// Catches: an app that may take ten dollars a day hearing that its giver asked for a payment, because the service was away and the node forgot that block.
+it('tells whoever only has an allowance nothing after a long outage, and everybody else a word too many', async () => {
+  const { world, warnings, happens } = setup(),
+    w = warnings();
+  world.wallets[BOB] = [at(77)];
+  world.state = { ...world.state, allowed: [at(77)] };
+  world.block += 1n;
+  for (const who of [ALICE, BOB]) await w.follow(who, { chainId: CHAIN, account: MINE });
+  world.block += 2n;
+  happens('Asked', { safe: MINE, from: T0, call: '0xdeadbeef' }, world.block);
+  world.lost = world.block + 50n;
+  world.block += 300n;
+  await w.tick();
+  expect(world.said.map(({ userId, warning }) => [userId, warning])).toEqual([[ALICE, 'change_asked']]);
+  expect(world.errors).toEqual([]);
 });

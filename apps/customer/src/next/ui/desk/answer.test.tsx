@@ -9,6 +9,7 @@ import type { Asset, MarketsPart } from '../../plug/markets';
 import type { Activity, Day, Line, Sums } from '../../plug/money';
 import type { Paid, Rest, Told } from '../../plug/rest';
 import { told as answered } from '../../live/rest/told';
+import { bringManual } from '../../base/manual.ts';
 import { asked } from '../glass/asked';
 import { pageAt } from '../columns/trail';
 import { Commands, useDeskReader } from './Commands';
@@ -381,7 +382,11 @@ test('"how did my ETH trades go" is answered on the desk with Home’s own sum, 
     await type('how did my ETH trades go');
     await vi.waitFor(() => expect(says()).toContain('Your past trades are still being read'), { interval: 1 });
     await act(async () => {
-      list = { is: 'known', value: [partial<Day>({ at: 0, booked: '-1.01', markets: [{ market: 'ETH-PERP', booked: '-1.01' }] })], at: 0 };
+      list = {
+        is: 'known',
+        value: [partial<Day>({ at: 0, booked: '-1.01', markets: [{ market: 'ETH-PERP', booked: '-1.01', made: '-1.01' }] })],
+        at: 0,
+      };
       for (const run of heard) run();
     });
     for (const words of ['how did my ETH trades go', 'How did my Ethereum trades go?', 'how much did I lose on ETH']) {
@@ -416,8 +421,8 @@ test('what one coin lost is never answered with the sum of all of them, also whe
     { money } = plug,
     before = told.getMockImplementation()!,
     markets = [
-      { market: 'ETH-PERP', booked: '-1.01' },
-      { market: 'BTC-PERP', booked: '-40' },
+      { market: 'ETH-PERP', booked: '-1.01', made: '-1.01' },
+      { market: 'BTC-PERP', booked: '-40', made: '-40' },
     ];
   told.mockImplementation((words) => answered(reads, words));
   Object.assign(own, { money: { ...money, days: () => live([partial<Day>({ at: day, booked: '-41.01', cents: '-41.01', markets })]) } });
@@ -484,6 +489,61 @@ test('"How was my week?" gives Home’s own sum on the desk, and a sum of only t
     await type('my trades this week');
     expect(says()).toContain('Your trade lost $1.01 this week');
     expect(says()).toContain('What trades still open have cost is left out');
+  } finally {
+    told.mockImplementation(before);
+    Object.assign(own, { money });
+  }
+});
+
+// Catches: "I can’t answer that yet" on a fresh desk for the 30 days that Home answers, and for days that only couldn't be read (#22412).
+test('a fresh desk reads what was booked for "the last 30 days", and says so while it can’t', async () => {
+  await import('../glass/stage-told');
+  const now = Date.now(),
+    day = new Date(now).setHours(0, 0, 0, 0),
+    reads = partial<Parameters<typeof answered>[0]>({
+      now: () => now,
+      reach: now - 8 * 86_400_000,
+      who: live(partial<Who>({ as: 'person', name: null, blocked: null })),
+      trades: live([partial<Trade>({ id: 'one', market: 'ETH-PERP', side: 'long', result: '-1.01', openedAt: day, closedAt: day + 1 })]),
+      untold: live([]),
+      positions: live([]),
+    }),
+    booked = partial<Day>({ at: day, closed: '7.5', funding: '0', fees: '-0.36', booked: '7.14', cents: '7.14', won: 1, lost: 0 });
+  const own = plug as { -readonly [K in keyof Plug]: Plug[K] },
+    { money } = plug,
+    before = told.getMockImplementation()!,
+    heard = new Set<() => void>(),
+    // as on the real engine: nobody reads it before somebody listens
+    feed: Live<readonly Day[]> = {
+      read: () => (heard.size ? days : { is: 'loading' }),
+      watch: (one) => (heard.add(one), () => heard.delete(one)),
+    },
+    tell = (next: Known<readonly Day[]>) =>
+      act(async () => {
+        days = next;
+        for (const one of heard) one();
+      });
+  let days: Known<readonly Day[]> = { is: 'loading' };
+  told.mockImplementation((words) => answered(reads, words));
+  Object.assign(own, { money: { ...money, days: () => feed } });
+  const MONTH = 'how much did I make in the last 30 days',
+    WEEK = 'how much did I make in the last 7 days';
+  try {
+    await type(MONTH);
+    await vi.waitFor(() => expect(says()).toContain('Your past trades are still being read'), { interval: 1 });
+    await tell({ is: 'known', value: [booked], at: now });
+    expect(says()).toContain('Your trades made $7.14 in the last 30 days, costs inside');
+    expect(asked(plug, MONTH, false)!.title).toBe('Your trades made $7.14 in the last 30 days, costs inside');
+    await type('what was my best week');
+    await vi.waitFor(() => expect(says()).toContain('was your best week, +$7.14'), { interval: 1 });
+    // and where it can't be read, both say that to both times, and no other sum stands in for it
+    await tell({ is: 'unknown', why: 'x' });
+    for (const words of [MONTH, WEEK]) {
+      await type(words);
+      await vi.waitFor(() => expect(says(), words).toContain('Your past trades can’t be read right now'), { interval: 1 });
+      expect(says(), words).not.toMatch(/\$|can’t answer/);
+      expect(asked(plug, words, false)!.title, words).toBe('Your past trades can’t be read right now');
+    }
   } finally {
     told.mockImplementation(before);
     Object.assign(own, { money });
@@ -771,4 +831,16 @@ test('"pay myself" finds the newest win that still pays, and opens the review of
   } finally {
     Object.assign(own, { mode, money, trades, spend, payPlan });
   }
+});
+
+// Catches: a page of the manual in the place of an answer, because its words are the ones somebody asks with.
+test('the desk’s own answer stands above a page of the manual with the same words', async () => {
+  await import('../glass/stage-told');
+  await bringManual();
+  await type('worst case');
+  await vi.waitFor(() => expect(says()).toContain('You have no open trade that can lose'), { interval: 1 });
+  expect(says().indexOf('Ask about your own account')).toBeGreaterThan(says().indexOf('no open trade'));
+  await type('everything you can do');
+  await vi.waitFor(() => expect(says()).toContain('Home, and what happened'), { interval: 1 });
+  expect(says()).not.toMatch(/No matches|don’t understand/);
 });

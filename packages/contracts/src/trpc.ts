@@ -616,7 +616,7 @@ function refuseDelegatedCaller(ctx: Context & { principal: Principal }): void {
   }
 }
 
-export function personProcedure(scope: Scope | null = null, guards: Omit<GuardOptions, 'person' | 'ownSession' | 'keys' | 'check'> = {}) {
+export function personProcedure(scope: Scope | null = null, guards: Omit<GuardOptions, 'person' | 'ownSession' | 'keys'> = {}) {
   return protectedProcedure.meta({ caller: 'person' }).use(async ({ ctx, next }) => {
     refuseDelegatedCaller(ctx);
     try {
@@ -627,6 +627,7 @@ export function personProcedure(scope: Scope | null = null, guards: Omit<GuardOp
     }
     if (scope) await assertLiveOwnerPayScope(ctx, scope);
     refuseJurisdiction(ctx, guards);
+    if (guards.check) await guards.check(ctx);
     return next({ ctx });
   });
 }

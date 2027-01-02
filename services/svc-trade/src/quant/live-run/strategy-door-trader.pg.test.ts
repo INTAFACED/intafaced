@@ -172,7 +172,7 @@ describe('the door to following a trader', () => {
     says.now = { is: 'may_run', shown: shownTerms() };
     const other = world();
     await expect(callerOf(w, follows, other.w.person).start(start)).rejects.toThrow(/isn’t yours to follow/);
-    await expect(callerOf(w, null).start(start)).rejects.toThrow(/nobody can be followed here yet/);
+    await expect(callerOf(w, null).start(start)).rejects.toThrow(/copying isn’t available here yet/);
     expect(await callerOf(w, null).now({})).toMatchObject({ canStart: true, canFollow: false });
     expect(await callerOf(w, follows).list({})).toEqual({ runs: [], asOf: w.now().toISOString() });
     expect(w.sent).toEqual([]);

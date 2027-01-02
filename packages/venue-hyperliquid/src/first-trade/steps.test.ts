@@ -3,8 +3,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseAmount as a } from '@intafaced/ledger-client/money';
+import type { UserVenueCircleRoute } from '@intafaced/venue-contracts';
 import { seedTestVenue, startTestVenueServer } from '@intafaced/venue-sim';
-import type { OwnerWallet } from './wallet.js';
+import type { Chain, OwnerWallet } from './wallet.js';
 import { firstTrade, type FirstTradePlan } from './steps.js';
 import { runningVenue, VenueSaidNo, type RunningVenue } from './venue.js';
 
@@ -34,18 +35,22 @@ const PLAN: FirstTradePlan = { run: 'test-1', symbol: 'BTC-PERP', usd: a('60'), 
 const run = async (
   venue: RunningVenue,
   plan: FirstTradePlan = PLAN,
-  time: { readonly clock?: () => Date; readonly wait?: (ms: number) => Promise<void> } = {},
+  more: {
+    readonly clock?: () => Date;
+    readonly wait?: (ms: number) => Promise<void>;
+    readonly chain?: Chain;
+    readonly owner?: OwnerWallet;
+  } = {},
 ) => {
   const lines: string[] = [];
-  const chain = { holds: async () => 0n, mined: async () => true };
   const ended = await firstTrade({
     venue,
     owner: wallet,
-    chain,
+    chain: { holds: async () => 0n, mined: async () => true },
     plan,
     say: (line) => lines.push(line),
     tradingKey: made(`trader ${plan.run}`),
-    ...time,
+    ...more,
   }).then(
     () => null,
     (error: unknown) => (error instanceof Error ? error.message : String(error)),
@@ -96,6 +101,33 @@ describe('the first trade', () => {
     const account = { venueId: sim.venue.id, owner, subAccount: null };
     expect((await sim.positions(account)).value).toEqual([]);
     expect((await sim.openOrders(account)).value).toEqual([]);
+  });
+
+  // Catches: a right account called wrong because Hyperliquid rounds the result it writes on a fill (-0.012775 for -0.01278), and a wrong one passed.
+  it('works out the balance from what was paid and got, never from the result on each fill, and ends on any other figure', async () => {
+    const { venue } = await exchange();
+    const rounded: RunningVenue = {
+      ...venue,
+      fills: async (...asked) => {
+        const seen = await venue.fills(...asked);
+        const off = (made: bigint | null) => (made === null ? null : made + a('0.000005'));
+        return { ...seen, value: seen.value.map((f) => ({ ...f, realisedPnl: f.side === 'sell' ? off(f.realisedPnl) : f.realisedPnl })) };
+      },
+    };
+    expect((await run(rounded, { ...PLAN, run: 'rounded' })).ended).toBeNull();
+
+    let passed = 0;
+    let looks = 0;
+    const time = { clock: () => new Date(Date.now() + passed), wait: async (ms: number) => void (passed += ms) };
+    const less: RunningVenue = {
+      ...venue,
+      balances: async (...asked) => {
+        const seen = await venue.balances(...asked);
+        const gone = (looks += 1) === 1 ? 0n : a('0.00001');
+        return { ...seen, value: seen.value.map((b) => ({ ...b, total: b.total - gone })) };
+      },
+    };
+    expect((await run(less, { ...PLAN, run: 'less' }, time)).ended).toMatch(/^the balance: we have/);
   });
 
   // Catches: a trading key that lives on because the minute had no room for its end, and an order or a second signature sent for the same reason.
@@ -155,6 +187,60 @@ describe('the first trade', () => {
       if (!lands) expect(passed).toBeGreaterThan(82_000);
       expect((await sim.positions(account)).value).toEqual([]);
       expect((await sim.openOrders(account)).value).toEqual([]);
+    }
+  });
+
+  // Catches: "the money is still in the wallet" about a deposit whose answer got lost and that had paid, so that somebody pays it a second time.
+  it('a deposit pressed twice pays once and goes on, and one that took nothing never says where the money is', async () => {
+    const { venue } = await exchange();
+    const address = (n: string) => `0x${n.repeat(40)}`;
+    const route: UserVenueCircleRoute = {
+      chainId: 42_161,
+      network: 'Arbitrum One',
+      token: address('1'),
+      tokenDecimals: 6,
+      address: address('2'),
+      asset: 'USDC-PERP',
+      minimum: '1.2',
+      confirmations: null,
+      warning: null,
+      credits: 'sender',
+      arrivalSeconds: 60,
+      circle: { fee: '0.2', domain: 19, forwarder: address('3'), tokenName: 'USD Coin', tokenVersion: '2' },
+    };
+    for (const paid of [true, false]) {
+      let held = 60_000_000n;
+      const payer: OwnerWallet = {
+        ...wallet,
+        signPermission: async (permission) =>
+          await key.signTypedData({
+            ...permission,
+            message: {
+              ...permission.message,
+              value: BigInt(permission.message.value),
+              validAfter: 0n,
+              validBefore: BigInt(permission.message.validBefore),
+            },
+          }),
+        send: async () => {
+          if (paid) held -= 50_000_000n;
+          return '0x22';
+        },
+      };
+      const arrives: RunningVenue['arrivals'] = async (...asked) => ({
+        ...(await venue.arrivals(...asked)),
+        value: [{ arrivalId: 'a', kind: 'deposit', asset: 'USDC-PERP', amount: a('49.8'), arrivedAt: new Date() }],
+      });
+      const { lines, ended } = await run(
+        { ...venue, circleDeposit: async () => route, arrivals: arrives },
+        { ...PLAN, run: `deposit-${paid}`, deposit: a('50') },
+        { owner: payer, chain: { holds: async () => held, mined: async () => false } },
+      );
+      const said = lines.join('\n');
+      if (paid) {
+        expect(ended, said).toBeNull();
+        expect(said).toMatch(/an earlier press paid, and 0x22 took nothing[^]*left the wallet: 50[^]*less the fee of 0\.2: 49\.8/);
+      } else expect(ended).toMatch(/took nothing\. An earlier try may have paid/);
     }
   });
 

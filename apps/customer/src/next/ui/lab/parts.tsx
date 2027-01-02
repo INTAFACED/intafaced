@@ -6,6 +6,7 @@ import type { LabDraft, LabIdea, LabNo, LabNumber, LabResult, LabRow, LabSetting
 import { asNamed } from '../../base/as-named.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
 import { Face } from '../columns/kit.tsx';
+import { useNumber } from '../columns/number.ts';
 import { known } from '../columns/trail.ts';
 import type { Lab } from './state.ts';
 import {
@@ -91,7 +92,7 @@ export function Say({ lab, placeholder }: { lab: Lab; placeholder: string }): JS
     };
   return (
     <label className={`lab-say${lab.pine ? ' code' : ''}`}>
-      <span className="unseen">Your idea, in your own words or as Pine code</span>
+      <span className="unseen">Your idea, in your own words or Pine Script</span>
       <textarea
         ref={field}
         value={lab.text}
@@ -129,10 +130,10 @@ export function Missing({ lab }: { lab: Lab }): JSX.Element {
     );
   return (
     <div className="lab-missing">
-      <p>Code doesn’t say these. What stands in it already can stay empty here.</p>
+      <p>The code doesn’t set these. Leave empty what it already sets.</p>
       <div className="lab-fields">
         <Market lab={lab} />
-        <span className="picks" role="group" aria-label="Length of one candle">
+        <span className="picks" role="group" aria-label="Timeframe">
           {STEPS.map((step) => (
             <button key={step} type="button" aria-pressed={s.step === step} onClick={() => lab.set({ step })}>
               {STEP[step]}
@@ -178,7 +179,8 @@ export function Amount({
   enter?: () => void;
   wrong?: boolean;
 }): JSX.Element {
-  const id = useId();
+  const id = useId(),
+    typed = useNumber(value, set, { signed: true });
   return (
     <span className={`lab-amount ${wrong ? ' wrong' : ''}`}>
       <label htmlFor={id}>{name}</label>
@@ -187,12 +189,13 @@ export function Amount({
         id={id}
         inputMode="decimal"
         autoComplete="off"
-        value={value}
+        value={typed.value}
         aria-invalid={wrong}
         aria-describedby={about}
-        style={{ width: `${Math.max(2, value.length) + 0.6}ch` }}
-        // In dollars and candles a comma parts the thousands, in a percent it is somebody's decimal point.
-        onChange={(e) => set(e.target.value.replace(/,/g, unit === '%' ? '.' : '').replace(/[^\d.-]/g, ''))}
+        style={{ width: `${Math.max(2, typed.value.length) + 0.6}ch` }}
+        // In a percent a comma is always somebody's decimal point: none goes into the thousands.
+        onChange={unit === '%' ? (e) => set(e.target.value.replace(/,/g, '.').replace(/[^\d.-]/g, '')) : typed.onChange}
+        onBlur={typed.left}
         onKeyDown={(e) => {
           if (e.key === 'Enter') enter?.();
         }}
@@ -228,7 +231,7 @@ export function Asks({ no, lab }: { no: LabNo; lab: Lab }): JSX.Element {
           <h3>
             {no.offers.every((one) => one.kind === 'to_start')
               ? 'Example strategies'
-              : 'Or take one of these. None is exactly what you wrote.'}
+              : 'Or pick one of these. None matches your text exactly.'}
           </h3>
           {no.offers.map((one) => {
             const [sign, name, why] = NEAR[one.kind];
@@ -273,7 +276,7 @@ function OnlyStop({ lab, understood }: { lab: Lab; understood: readonly string[]
     <div className="lab-asks lab-back" role="alert">
       <section>
         <h3 ref={land} tabIndex={-1}>
-          Your idea is clear. Only its stop is missing.
+          Only the stop loss is missing.
         </h3>
         <ol>
           {understood.map((one) => (
@@ -284,8 +287,8 @@ function OnlyStop({ lab, understood }: { lab: Lab; understood: readonly string[]
         </ol>
       </section>
       <section>
-        <h3>How far may the price go against you before the trade is closed?</h3>
-        <p>That is your stop. Without one a single trade could lose almost everything, so nothing is tested without it.</p>
+        <h3>Where should the stop loss be?</h3>
+        <p>Without a stop loss a single trade could lose almost everything, so a backtest needs one.</p>
         <div className="lab-fields">
           <span className="picks" role="group" aria-label="Your stop">
             {STOPS.map((one) => (
@@ -347,7 +350,7 @@ export function Loses({ lab, no, from }: { lab: Lab; no: LabNo; from?: string | 
           If you test this one {where}, {names} {isOne ? 'loses its' : 'lose their'} final check for good.
         </b>{' '}
         Your list, {isOne ? 'its' : 'their'} result and the page where you let {isOne ? 'it' : 'them'} trade will say so. If{' '}
-        {isOne ? 'it trades' : 'one of them trades'} by itself, that goes on.
+        {isOne ? 'it trades' : 'one of them trades'} automatically, that continues.
       </p>
       <p className="picks">
         <button type="button" className="press quiet" disabled={lab.busy !== null} onClick={lab.anyway}>
@@ -359,7 +362,7 @@ export function Loses({ lab, no, from }: { lab: Lab; no: LabNo; from?: string | 
           </button>
         ) : null}
       </p>
-      {costsNothing ? <p className="dim">On fewer days no idea loses its final check, but the answer has less to go by.</p> : null}
+      {costsNothing ? <p className="dim">On fewer days no idea loses its final check, but the result rests on less data.</p> : null}
     </div>
   );
 }
@@ -580,10 +583,10 @@ function Assumed({ draft, lab }: { draft: LabDraft; lab: Lab }): JSX.Element | n
   if (!shows('step') && !shows('part')) return null;
   return (
     <section className="lab-assumed">
-      <h3>{left ? 'You didn’t say this, so the lab filled it in. Is it right?' : 'You chose this.'}</h3>
+      <h3>{left ? 'You didn’t set this, so the Lab filled it in. Is it right?' : 'You chose this.'}</h3>
       {row('Each trade uses', 'part', SHARES, draft.part)}
       {row(
-        'It looks at the price every',
+        'Checks the price every',
         'step',
         STEPS.map((step) => [step, STEP[step].replace('minutes', 'min')] as const),
         draft.step,
@@ -622,7 +625,7 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
       <section>
         <h3>With what</h3>
         <dl className="lab-facts">
-          <dt>Money it begins with</dt>
+          <dt>Starting balance</dt>
           <dd>{asNamed(draft.money)}</dd>
           {draft.from ? (
             <>
@@ -645,7 +648,7 @@ export function Understood({ draft, lab, foot }: { draft: LabDraft; lab: Lab; fo
             {lab.pine ? 'set initial_capital in strategy(…)' : 'add “start with” and the amount to your words'}.
           </p>
         )}
-        <p>The last stretch of these days stays closed, for one final check.</p>
+        <p>The most recent days are reserved for one final check.</p>
       </section>
       {/* After the yes nothing is asked any more: the lines above say what they chose. */}
       {lab.waits ? null : <Assumed draft={draft} lab={lab} />}
@@ -706,7 +709,7 @@ export function Answer({
     open = openWords(r) === asked[0]?.[1] ? null : openWords(r);
   return (
     <div className="lab-answer">
-      {test.kind === 'final' ? <small>The final check, on the days nobody had looked at</small> : null}
+      {test.kind === 'final' ? <small>Final check, on unseen days</small> : null}
       {/* Over the form it is the form that was opened. */}
       <h2 ref={brief ? undefined : land} tabIndex={-1}>
         {a} <b className={resultTone(r)}>{b}</b> {c}
@@ -725,7 +728,7 @@ export function Answer({
           </div>
         ))}
       </dl>
-      {test.madeUp ? <p className="lab-heed">The prices here are made up, so this says nothing about the real {name}.</p> : null}
+      {test.madeUp ? <p className="lab-heed">These prices are simulated, so this says nothing about the real {name}.</p> : null}
     </div>
   );
 }
@@ -735,10 +738,11 @@ export function Waiting({ test, lab }: { test: LabTest | null; lab: Lab }): JSX.
     return (
       <div className="lab-answer waits" role="status">
         <h2 ref={land} tabIndex={-1}>
-          Your test is waiting.
+          Backtest queued.
         </h2>
         <p>
-          Testing isn’t answering right now. The test is written down and goes on by itself, so you can leave this page. It’s no second try.
+          Backtesting isn’t responding. Your backtest is saved and continues by itself, so you can leave this page. It doesn’t count as a
+          second try.
         </p>
         <i className="lab-runs" aria-hidden />
       </div>
@@ -746,7 +750,7 @@ export function Waiting({ test, lab }: { test: LabTest | null; lab: Lab }): JSX.
   return (
     <div className="lab-answer waits" role="status">
       <h2 ref={land} tabIndex={-1}>
-        Going through every day…
+        Running through every day…
       </h2>
       <p>
         {test
@@ -760,7 +764,7 @@ export function Waiting({ test, lab }: { test: LabTest | null; lab: Lab }): JSX.
 export const Failed = ({ words, ours, lab }: { words: string; ours: boolean; lab: Lab }): JSX.Element => (
   <div className="lab-answer" role="alert">
     <h2 ref={land} tabIndex={-1}>
-      There is no answer.
+      No result.
     </h2>
     <p>{words}</p>
     <p className="picks">
@@ -925,20 +929,20 @@ export function Hurts({ result: r }: { result: LabResult }): JSX.Element {
       <dl className="lab-facts">
         {h?.day && h.day !== 'none' ? line(`Worst day, ${day(h.day.at)}`, `${dollars(h.day.usd)} · ${pct(h.day.percent, 1, false)}`) : null}
         {line(
-          'Worst fall from its highest point',
+          'Max drawdown',
           `${r.fall ? `${dollars(r.fall)} · ` : ''}${pct(abs(r.fallPercent), 1, false)}`,
           isZero(r.fallPercent) ? '' : 'down',
         )}
-        {h?.underMs ? line('Longest under an earlier high', `${heldFor(h.underMs)}${h.stillUnder ? ' so far' : ''}`, '') : null}
-        {r.row?.trades ? line('Most losses one after another', `${r.row.trades} · ${dollars(abs(r.row.usd))}`) : null}
-        {h?.stop ? line('One trade that ends at its stop', dollars(h.stop)) : null}
-        {h?.jump ? line('If it jumps to 5 times the stop', dollars(h.jump)) : null}
+        {h?.underMs ? line('Longest drawdown', `${heldFor(h.underMs)}${h.stillUnder ? ' so far' : ''}`, '') : null}
+        {r.row?.trades ? line('Longest losing streak', `${r.row.trades} · ${dollars(abs(r.row.usd))}`) : null}
+        {h?.stop ? line('One trade stopped out', dollars(h.stop)) : null}
+        {h?.jump ? line('If price gaps to 5× the stop distance', dollars(h.jump)) : null}
         {h?.shuffled
           ? line('With its days shuffled, 1 in 20 fell', `${dollars(h.shuffled.usd)} · ${pct(h.shuffled.percent, 1, false)}`)
           : null}
-        {r.skipped.count ? line('Entries that didn’t happen', r.skipped.count, '') : null}
+        {r.skipped.count ? line('Skipped entries', r.skipped.count, '') : null}
       </dl>
-      {h ? null : <p className="words">More than that isn’t known.</p>}
+      {h ? null : <p className="words">Nothing more is known.</p>}
       {r.skipped.why ? <p className="words dim">{r.skipped.why}</p> : null}
     </>
   );
@@ -971,9 +975,7 @@ export function Kept({ lab, idea, test, row }: { lab: Lab; idea: LabIdea; test: 
     return (
       <div className="lab-seal">
         <b>Final check lost</b>
-        <span>
-          You have seen some of these days with another idea since, so they can’t show any more whether this one works on new days.
-        </span>
+        <span>You have since seen some of these days with another idea, so they can no longer serve as unseen data.</span>
       </div>
     );
   return (
@@ -1009,8 +1011,8 @@ export function Kept({ lab, idea, test, row }: { lab: Lab; idea: LabIdea; test: 
         <>
           <span>
             {lost
-              ? 'Nobody has looked at these days. Save them for a version that makes money.'
-              : 'Nobody has looked at these days. They show whether it works on what you never saw.'}
+              ? 'These days are still unseen. Save them for a version that makes money.'
+              : 'These days are still unseen. They show whether it works on new data.'}
           </span>
           <button type="button" className="press quiet" autoFocus={sure === false} onClick={() => set(true)}>
             Final check, once
@@ -1149,7 +1151,7 @@ export function Versus({ tests: [x, y], a, b }: { tests: readonly [LabTest, LabT
 // ---------------------------------------------------------------- lists
 
 export function Trades({ result: r, most = Infinity }: { result: LabResult; most?: number }): JSX.Element {
-  if (!r.list.length) return <p className="words">It never bought or sold anything.</p>;
+  if (!r.list.length) return <p className="words">It made no trades.</p>;
   const dayOf = dayAmong(r.list[0]!.inAt, r.list.at(-1)!.inAt);
   return (
     <table className="lab-trades">
@@ -1185,7 +1187,7 @@ export function Ideas({ lab, on }: { lab: Lab; on?: string | null }): JSX.Elemen
   if (!all)
     return (
       <>
-        <p className="words">{lab.isVisitor ? 'Sign in, and every idea you test stays here with how often you tried it.' : why}</p>
+        <p className="words">{lab.isVisitor ? 'Sign in to keep every idea you test here, with its number of tries.' : why}</p>
         {lab.goesOn ? <OnItsWay first /> : null}
       </>
     );
@@ -1195,7 +1197,7 @@ export function Ideas({ lab, on }: { lab: Lab; on?: string | null }): JSX.Elemen
     ) : lab.goesOn ? (
       <OnItsWay first />
     ) : (
-      <p className="words">None yet. Every idea you test stays here, with how often you tried it.</p>
+      <p className="words">No backtests yet. Ideas you test are kept here with their number of tries.</p>
     );
   return (
     <>
@@ -1219,7 +1221,7 @@ const Unfinished = ({ lab }: { lab: Lab }): JSX.Element | null =>
       <Face of={lab.unfinished.coin} />
       <span className="name">
         <span>{lab.unfinished.words}</span>
-        <small>Not tested yet. Press to go on.</small>
+        <small>Not tested yet. Press to continue.</small>
       </span>
     </button>
   ) : null;
@@ -1297,7 +1299,7 @@ export function Elsewhere({ lab, test }: { lab: Lab; test: LabTest }): JSX.Eleme
       {all && all.rows.length + all.without.length < 2 ? (
         <p className="words">
           {next.length
-            ? 'An idea that only works on one coin may just fit its past. Press one to try it there.'
+            ? 'An idea that only works on one coin may be overfitted. Press a coin to test it there.'
             : `Only tried on ${test.coin} so far.`}
         </p>
       ) : all ? (
@@ -1335,7 +1337,7 @@ export function Elsewhere({ lab, test }: { lab: Lab; test: LabTest }): JSX.Eleme
       )}
       {lab.waits && lab.busy === 'also' ? <Longer wait={lab.waits} name={lab.nameOf(asked ?? '')} /> : null}
       {next.length ? (
-        <div className="picks lab-next" role="group" aria-label="Try it on another coin">
+        <div className="picks lab-next" role="group" aria-label="Test on another coin">
           {next.map((one) => (
             <button
               key={one}

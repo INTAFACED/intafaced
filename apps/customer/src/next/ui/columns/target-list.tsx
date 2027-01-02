@@ -77,13 +77,13 @@ export function TargetList({
               <Typed name={`Take profit ${i + 1}, how much it closes`} value={percent} set={(to) => targets.set(i, { percent: to })} />
               <span>%</span>
             </label>
-            <button type="button" aria-label={`Take off target ${i + 1}`} onClick={() => targets.drop(i)}>
+            <button type="button" aria-label={`Remove take profit ${i + 1}`} onClick={() => targets.drop(i)}>
               ×
             </button>
           </div>
         );
       })}
-      {left ? <small className="targetRest">{left} has no target.</small> : null}
+      {left ? <small className="targetRest">{left} has no take profit.</small> : null}
     </div>
   );
 }
@@ -91,6 +91,6 @@ export function TargetList({
 export const MoreTargets = ({ targets, at }: { targets: Targets; at: Dec | null }): JSX.Element | null =>
   targets.offered && !targets.full && (targets.fields.length > 0 || at) ? (
     <button type="button" className="targetMore" onClick={() => targets.more(at ?? '')}>
-      + Another target
+      + Add take profit
     </button>
   ) : null;

@@ -83,7 +83,7 @@ export function nameOf(step: Step, market: string, steps: readonly Step[] = []):
   if (step.do === 'order') return `The order in ${coin}`;
   if (step.do === 'exit' || step.do === 'move' || step.do === 'keep') {
     const role = step.do === 'move' ? (step.order.trigger?.role ?? '') : step.role;
-    return `The new ${/stop/.test(role) ? 'stop' : 'target'} in ${coin} at ${shown(step.at)}`;
+    return `The new ${/stop/.test(role) ? 'stop loss' : 'take profit'} in ${coin} at ${shown(step.at)}`;
   }
   if (step.do !== 'act') return `The cancel in ${coin}`;
   const { kind } = step.intent;
@@ -98,6 +98,13 @@ export const besideWords = (name: string, since: number, undone: readonly string
   [`${name} was sent at ${clock(since)} and has no answer yet: we are asking the exchange.`, ...undone, ...before(went)].join(' ');
 /** The same words, taken apart again after a reload: a hold keeps nothing else. An order of a ladder goes by its number in it. */
 const BESIDE = /^((?:The|Order \d+ of \d+) .+?) was sent at .+? and has no answer yet: we are asking the exchange\.(.*)$/s;
+export const isBeside = (words: string): boolean => BESIDE.test(words);
+/** An entry that filled, whose stop or target can't be read back yet. */
+export const filledWords = (
+  market: string,
+  did: { readonly side: 'buy' | 'sell'; readonly filled: string; readonly price: string | null; readonly exits: string },
+): string =>
+  `${did.side === 'buy' ? 'Bought' : 'Sold'} ${shown(did.filled)} ${coinOf(market)}${did.price ? ` at ${averaged(did.price)}` : ''}. The ${did.exits} ${did.exits.includes(' and the ') ? "aren't" : "isn't"} confirmed yet: we are asking the exchange. Don't send it again.`;
 /** Of a ladder, one after its first: those before it were all taken, or it would never have left. */
 const LATER = /^Order (\d+) of \d+ /;
 /**
@@ -123,6 +130,7 @@ export type Stands =
 type Sent = NonNullable<Told['order']>;
 
 const roleOf = ({ role }: { readonly role: string }): 'stop' | 'target' => (/stop/.test(role) ? 'stop' : 'target');
+const roleSaid = (of: { readonly role: string }): string => (roleOf(of) === 'stop' ? 'stop loss' : 'take profit');
 /** The words for one that ended before all of it filled. */
 const ENDED: Readonly<Record<string, string>> = { canceled: 'was cancelled', expired: 'expired', rejected: 'was turned down' };
 
@@ -145,7 +153,7 @@ export function orderWords(market: string, sent: Pick<Sent, 'side' | 'amount' | 
     return stands.is === 'not known' ? `${says}. ${checked}` : `${says} and waits there.`;
   }
   if (sent.trigger && !sent.trigger.enters) {
-    const says = `The ${roleOf(sent.trigger)} in ${coin} at ${shown(sent.trigger.price)} did reach the exchange`;
+    const says = `The ${roleSaid(sent.trigger)} in ${coin} at ${shown(sent.trigger.price)} did reach the exchange`;
     if (stands.is === 'open') return `${says} and stands there.`;
     if (stands.is === 'over') return `${says}, and ${ended ?? 'has gone off'} since.`;
     return `${says}.${stands.is === 'gone' ? ' It no longer stands there.' : stands.is === 'not known' ? ` ${checked}` : ''}`;
@@ -203,7 +211,7 @@ export function became(
       : {};
   const old = stays?.venueClientOrderId ?? stays?.venueOrderId;
   if (!stays?.trigger || !old) return { words: says, ...kept };
-  const words = `The old ${roleOf(stays.trigger)} at ${shown(stays.trigger.price)} still rests beside it. Cancel that one if only the new one should stay.`;
+  const words = `The old ${roleSaid(stays.trigger)} at ${shown(stays.trigger.price)} is still open too. Cancel it if only the new one should stay.`;
   return { words: `${says} ${words}`, ...kept, beside: { id: old, words } };
 }
 

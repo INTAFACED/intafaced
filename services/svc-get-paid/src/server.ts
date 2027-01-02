@@ -1,7 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { overSafeLine } from '@intafaced/db';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
-import { freezeReader, walletOwnersReader } from '@intafaced/feature-kit';
+import { freezeReader, stopReader, walletOwnersReader } from '@intafaced/feature-kit';
 import type { Chat } from '@intafaced/get-paid-contract';
 import { spendDoor } from '@intafaced/personal-pay-contract/spend-door';
 import { moneyDoor } from '@intafaced/money-contract';
@@ -19,6 +19,7 @@ import { Network } from './network.js';
 import { Directory, People, whoReader } from './people.js';
 import { Practice } from './practice.js';
 import { Promises } from './promises.js';
+import { NextWallets } from './paid-into.js';
 import { moneyGate } from './real-money.js';
 import { registerRoutes } from './routes.js';
 import { ShopDoor } from './shop-door.js';
@@ -67,8 +68,8 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   if (settings.practice) {
     // Not the one that sends: two that count the same account's numbers would take one twice.
     const giver = privateKeyToAccount(generatePrivateKey());
-    await network.practise(giver.address);
-    if (relayer !== null) await network.practise(relayer.address);
+    await network.practise(giver);
+    if (relayer !== null) await network.practise(relayer);
     practice = new Practice(network, giver, env.GET_PAID_TOWN_URL ?? null);
   }
   const sql = overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX));
@@ -92,6 +93,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     network,
     directory: new Directory(settings),
     who: whoReader(settings.trust, env.SERVICE_NAME),
+    stop: stopReader({ url: settings.ledgerUrl }),
     freeze: freezeReader({ url: settings.identityUrl, service: 'svc-get-paid', secret: settings.secret, ...asService(env) }),
     wallets: walletOwnersReader({ url: settings.protocolUrl, service: 'svc-get-paid', secret: settings.secret, ...asService(env) }),
     settings: env,
@@ -106,6 +108,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   const example = new Example(app);
   const doorman = new Doorman(app);
   const shops = new ShopDoor(app);
+  const nextWallets = new NextWallets(app);
   registerRoutes(server, app, { example, arrive: (...one) => doorman.arrive(...one) });
   const alive = { status: 'ok', service: env.SERVICE_NAME };
   server.get('/health', () => alive);
@@ -128,10 +131,11 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
       doorman.start();
       example.start();
       shops.start();
+      nextWallets.start();
       app.trading?.start();
     },
     close: async () => {
-      await Promise.all([watch.stop(), doorman.stop(), example.stop(), shops.stop(), app.trading?.stop()]);
+      await Promise.all([watch.stop(), doorman.stop(), example.stop(), shops.stop(), nextWallets.stop(), app.trading?.stop()]);
       await app.promises?.stop();
       // Whoever is still being answered gets it. Their line stays open afterwards, and would be waited for until it has rested for more than a minute.
       const rests = setInterval(() => server.server.closeIdleConnections(), 50);

@@ -4,7 +4,7 @@ import { defineProcedure, type Refusals } from './procedure.js';
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'trade:read', check: 'venueTradeClear' } as const;
 /** Signed in themselves. No key of a program starts a strategy or changes what it may lose. */
-const WRITE = { caller: 'person', scope: 'trade:write', module: 'trade', plane: 'fiat' } as const;
+const WRITE = { caller: 'person', scope: 'trade:write', check: 'venueTradeClear' } as const;
 /** Stopping is never refused for where somebody is or how far they were checked. */
 const STOP = { caller: 'scope', scope: 'trade:write' } as const;
 
@@ -243,7 +243,7 @@ export const strategyRunsNowSchema = z.object({
   runs: z.array(z.object({ ...standing, isCertain: z.boolean() })),
   others: z.array(
     z.object({
-      kind: z.enum(['recurring_buy', 'order_in_parts', 'agent_plan', 'assistant', 'armed_entry']),
+      kind: z.enum(['order_in_parts', 'agent_plan', 'assistant', 'armed_entry']),
       id: z.string(),
       /** It may still open something. */
       trades: z.boolean(),

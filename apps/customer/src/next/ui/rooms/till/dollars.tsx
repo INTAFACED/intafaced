@@ -58,7 +58,7 @@ export function Dollars({ pays, opens, back }: { pays(): void; opens(id: string)
                 <span>
                   <b>{withOf(x, speech)}</b>
                   <small>
-                    {[x.note, x.state === 'arrived' ? null : stateOf(x, speech)[0]].filter(Boolean).join(' · ') || say('Arrived')}
+                    {[x.note, x.state === 'arrived' && x.final && x.note ? null : stateOf(x, speech)[0]].filter(Boolean).join(' · ')}
                   </small>
                 </span>
                 <strong className={nothingMoved(x) ? 'dim' : undefined}>{money(cash(x.amount))}</strong>

@@ -6,8 +6,11 @@ import { still } from '../../../base/still.ts';
 import type { Known, Plug } from '../../../plug.ts';
 import type { MoneyProblem, Move } from '../../../plug/money.ts';
 import type { BankOrder, BankPart, TillShop } from '../../../plug/rooms/bank.ts';
+import type { PayNow } from '../../../plug/pay.ts';
 import type { PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
 import type { SafeMoneyStatus } from '../../../plug/safe-money.ts';
+import { saidBy } from '../../../speech/app/says.ts';
+import { ALL as SPANISH } from '../../../speech/app/spanish/all.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { ShopPay, scan } from './shop-pay.tsx';
@@ -149,7 +152,9 @@ it('shows somebody without money in Spending the whole bill, and brings just wha
   expect(page.bring).toHaveBeenLastCalledWith({ k: 'shift', from: 'trading', to: 'spending', amount: '3.43' });
   expect(preview).toHaveBeenLastCalledWith(expect.objectContaining({ amount: '3.43', to: 'spending' }));
   // On its way: nobody is asked to bring it again.
-  await turn([{ id: 'm', from: { where: 'trading' }, to: { where: 'spending' }, state: 'moving', arrives: '2.43' } as Partial<Move>]);
+  await turn([
+    { id: 'm', asset: 'USDC', from: { where: 'trading' }, to: { where: 'spending' }, state: 'moving', arrives: '2.43' } as Partial<Move>,
+  ]);
   expect(page.text()).toContain('$2.43 is on its way from Trading');
   expect(page.text()).not.toContain('Move $3.43');
   // It came: back to the same bill, ready to be paid.
@@ -195,14 +200,16 @@ it('offers $50 in the same move, and nothing more once either of the two was sen
     expect(page.text()).not.toContain('Move $3.43');
   };
   for (const state of ['needs you', 'moving', 'asking'] as const) {
-    await turn([{ id: 'm', from: { where: 'trading' }, to: { where: 'spending' }, state, arrives: '50' } as Partial<Move>]);
+    await turn([{ id: 'm', asset: 'USDC', from: { where: 'trading' }, to: { where: 'spending' }, state, arrives: '50' } as Partial<Move>]);
     gone();
     expect(page.text()).toContain('View transfer');
   }
   // It landed, and the bill still stands there as it was read before: what it lacked then is offered to nobody again.
   let tell: (price: Awaited<ReturnType<BankPart['quote']>>) => void = () => undefined;
   answer = () => new Promise((done) => (tell = done));
-  await turn([{ id: 'm', from: { where: 'trading' }, to: { where: 'spending' }, state: 'arrived', arrives: '50' } as Partial<Move>]);
+  await turn([
+    { id: 'm', asset: 'USDC', from: { where: 'trading' }, to: { where: 'spending' }, state: 'arrived', arrives: '50' } as Partial<Move>,
+  ]);
   gone();
   expect(page.text()).toContain('Checking the bill…');
   expect(page.text()).not.toContain('short');
@@ -311,17 +318,60 @@ it('asks nobody to move money for a bill that couldn’t be paid with it either'
     page.end();
   }
 });
-it('says before the hold that the shop can’t be paid right now', async () => {
+it.each([
+  [{}, 'Shops can’t be paid right now. Nothing was sent. Pay another way.'],
+  [{ why: 'rate' as const }, 'There’s no fair rate for rupiah right now. Nothing was sent. Pay another way.'],
+])('says with the price why the shop can’t be paid right now', async (why, words) => {
   scan('a third code');
   const page = await draw({
     shop: async () => shop,
     quote: async (payee, minor) => {
       const price = await quote(payee, minor);
-      return { ...price, preview: { ...price.preview!, notNow: true } };
+      return { ...price, preview: { ...price.preview!, notNow: true, ...why } };
     },
   });
-  expect(page.text()).toContain('Shops can’t be paid right now. Nothing was sent. Pay another way.');
+  expect(page.text().split(words)).toHaveLength(2);
   expect(page.holds()!.disabled).toBe(true);
+  page.end();
+});
+// Catches: Spending offered as the way out while the bank pays nobody, and the same sentence twice.
+it.each([
+  ['Spending', {}],
+  ['the wallet', { wallet: { chainId: 1 } }],
+])('says once that payments are paused for everybody, whatever pays: %s', async (_, more) => {
+  scan('a paused code');
+  const now = still({ is: 'known' as const, at: 1, value: { most: '100', off: 'Paused.', links: false, halted: true as const } }),
+    page = await draw(
+      {
+        shop: async () => shop,
+        quote: async (payee, minor) => {
+          const price = await quote(payee, minor);
+          return { ...price, preview: { ...price.preview!, ...(more as object) } };
+        },
+      },
+      undefined,
+      { pay: partial<NonNullable<Plug['pay']>>({ now }) },
+    );
+  expect(page.text().match(/Payments are paused for everybody right now\./g)).toHaveLength(1);
+  expect(page.holds()!.disabled).toBe(true);
+  page.end();
+});
+// Catches: somebody who typed an amount above the most is told that shops can't be paid at all.
+it('names only the most for an amount no payment can be', async () => {
+  scan('a code with too much on it');
+  const page = await draw(
+    {
+      shop: async () => shop,
+      quote: async (payee, minor) => {
+        const price = await ownPrice(payee, minor);
+        return { ...price, debit: '360000', preview: { ...price.preview!, notNow: true, missing: undefined } };
+      },
+    },
+    undefined,
+    wallet('9000'),
+  );
+  expect(page.text()).toContain('One payment from your wallet to a shop can be $1,000.00 at most.');
+  expect(page.text()).not.toContain('Shops can’t be paid right now');
   page.end();
 });
 it('warns of a known name with another number, and pays only after the shop has confirmed it', async () => {
@@ -351,6 +401,8 @@ it('asks nobody to pay a shop it can’t pay, or a bill that is paid', async () 
   }
 });
 it('says when it was paid, each fact once, and offers no second payment while nobody knows', async () => {
+  // In another year than the payment's the app names the year too.
+  vi.setSystemTime(Date.UTC(2027, 0, 2, 12));
   for (const [stage, words, paid] of [
     ['arrived', 'Paid', true],
     ['submitting', 'Don’t pay this again', false],
@@ -365,6 +417,7 @@ it('says when it was paid, each fact once, and offers no second payment while no
     expect(page.holds()).toBeNull();
     page.end();
   }
+  vi.useRealTimers();
 });
 it('says before anybody scans that shops can’t be paid right now', async () => {
   scan(null);
@@ -505,4 +558,338 @@ it('shows both refunds on the open receipt and stops asking after the last cent 
   } finally {
     vi.useRealTimers();
   }
+});
+
+const PARTNER = `0x${'33'.repeat(20)}`;
+const wallet = (most: string, more: Partial<PayNow> = {}): Partial<Plug> => ({
+  pay: partial<NonNullable<Plug['pay']>>({ now: still({ is: 'known', at: 1, value: partial<PayNow>({ most, saved: '0', ...more }) }) }),
+});
+const ownPrice: BankPart['quote'] = async (payee, minor) => {
+  const price = await quote(payee, minor);
+  return { ...price, preview: { ...price.preview!, wallet: PARTNER, ours: '4', missing: '243' } };
+};
+const chosen = () => document.querySelector('[role=radio][aria-checked=true]')?.textContent;
+it('pays a shop from somebody’s own wallet without any Spending, for exactly the price on the page', async () => {
+  scan('a code for a wallet');
+  const fromWallet = vi.fn<BankPart['fromWallet']>().mockResolvedValue(undefined),
+    schedule = vi.fn<BankPart['schedule']>(),
+    page = await draw({ shop: async () => shop, quote: ownPrice, fromWallet, schedule }, undefined, wallet('100'));
+  expect(chosen()).toContain('Your wallet');
+  expect(page.text()).toContain('From your wallet$100.00 now, $97.57 after');
+  expect(page.text()).not.toContain('short');
+  await act(async () => page.holds()!.click());
+  const [plan, read] = fromWallet.mock.calls[0]!;
+  expect(plan).toMatchObject({ debit: '243', minor: '45000', shopCode: 'a code for a wallet' });
+  expect(read).toEqual({ shop: 'Kopi Satu', ours: '4', partner: PARTNER });
+  expect(schedule).not.toHaveBeenCalled();
+  expect(page.to).toHaveBeenCalledWith(`shop/${plan.id}`);
+  page.end();
+});
+it('says why a wallet can’t pay, and leaves the bill open when it wasn’t signed', async () => {
+  for (const [now, why] of [
+    [wallet('2', { saved: '1' }), 'Your wallet is $1.43 short.'],
+    [wallet('100', { stopped: true }), 'You stopped payments from your wallet'],
+    [wallet('100', { today: { left: '1', more: null } }), 'Your limit lets $1.00 go now.'],
+    // Too little is there as well, but more of it wouldn't help: the limit is what stands in the way.
+    [
+      wallet('2', { today: { left: '1', more: null }, keeps: { left: '1', words: 'Your limit lets $1 go now, and $20 more from 14:05.' } }),
+      'Your limit lets $1 go now, and $20 more from 14:05.',
+    ],
+  ] as const) {
+    scan('a code it can’t pay');
+    const page = await draw({ shop: async () => shop, quote: ownPrice }, undefined, now);
+    expect(chosen()).toContain('Your wallet');
+    expect(page.text()).toContain(why);
+    expect(page.holds()?.disabled ?? true).toBe(true);
+    page.end();
+  }
+  scan('a code not signed');
+  const no = Object.assign(new Error('Rejected in your wallet. Nothing was sent.'), { name: 'BankRefusal' }),
+    fromWallet = vi.fn<BankPart['fromWallet']>().mockRejectedValue(no),
+    schedule = vi.fn<BankPart['schedule']>(),
+    price: BankPart['quote'] = async (payee, minor) => {
+      const { preview, ...read } = await ownPrice(payee, minor);
+      return { ...read, preview: { ...preview!, missing: undefined } };
+    },
+    page = await draw({ shop: async () => shop, quote: price, fromWallet, schedule }, undefined, wallet('100'));
+  await act(async () => page.holds()!.click());
+  expect(page.text()).toContain('Rejected in your wallet. Nothing was sent.');
+  expect(page.to).not.toHaveBeenCalled();
+  // Then from Spending: another payment, and not the one their wallet refused.
+  await act(async () => document.querySelectorAll<HTMLButtonElement>('[role=radio]')[1]!.click());
+  await act(async () => page.holds()!.click());
+  expect(schedule).toHaveBeenCalledTimes(1);
+  expect(schedule.mock.calls[0]![0].id).not.toBe(fromWallet.mock.calls[0]![0].id);
+  expect(page.to).toHaveBeenCalledWith(`shop/${schedule.mock.calls[0]![0].id}`);
+  page.end();
+});
+// Catches: "Don't pay again" for a minute after a cut connection, and a second payment where the first may have been written down.
+it('stays open for the same payment when nobody was reached before the wallet signed', async () => {
+  scan('a code without a connection');
+  const unheard = Object.assign(new Error('The bank couldn’t be reached. Nothing was sent. Try again.'), {
+      name: 'BankRefusal',
+      unheard: true,
+    }),
+    fromWallet = vi.fn<BankPart['fromWallet']>().mockRejectedValueOnce(unheard).mockResolvedValue(undefined),
+    page = await draw({ shop: async () => shop, quote: ownPrice, fromWallet }, undefined, wallet('100'));
+  await act(async () => page.holds()!.click());
+  expect(page.text()).toContain(unheard.message);
+  expect(page.to).not.toHaveBeenCalled();
+  await act(async () => page.holds()!.click());
+  const [one, two] = fromWallet.mock.calls.map(([plan]) => plan.id);
+  expect(two).toBe(one);
+  expect(page.to).toHaveBeenCalledWith(`shop/${one}`);
+  page.end();
+});
+it('sends nothing without a connection, from Spending either, and pays once it is back', async () => {
+  scan('a code while offline');
+  const schedule = vi.fn<BankPart['schedule']>(),
+    line = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false),
+    page = await draw({ shop: async () => shop, quote, schedule });
+  await act(async () => page.holds()!.click());
+  expect(page.text()).toContain('No connection. Nothing was sent.');
+  expect(schedule).not.toHaveBeenCalled();
+  expect(page.to).not.toHaveBeenCalled();
+  line.mockRestore();
+  await act(async () => page.holds()!.click());
+  expect(schedule).toHaveBeenCalledTimes(1);
+  page.end();
+});
+// Catches: somebody whose dollars are all in Trading stands at the till with a refusal and no way on, and is asked to bring the same money twice.
+it('brings what the wallet lacks from Trading, to the wallet, once', async () => {
+  scan('a code for an empty wallet');
+  let now: Known<PayNow> = { is: 'known', at: 1, value: partial<PayNow>({ most: '1', saved: '0' }) };
+  const told = new Set<() => void>(),
+    read = (most: string, at: number) =>
+      act(async () => {
+        now = { is: 'known', at, value: partial<PayNow>({ most, saved: '0' }) };
+        for (const f of told) f();
+      }),
+    live = { read: () => now, watch: (f: () => void) => (told.add(f), () => told.delete(f)) },
+    { money, turn } = trading(),
+    page = await draw({ shop: async () => shop, quote: ownPrice }, undefined, {
+      money,
+      pay: partial<NonNullable<Plug['pay']>>({ now: live as never }),
+      spend: partial<NonNullable<Plug['spend']>>({
+        mayLeave: () => true,
+        trading: still({ is: 'loading' }),
+        now: still({ is: 'known', at: 1, value: { parts: [{ pocket: 'wallet', amount: '1' }] } }) as never,
+      }),
+    });
+  // Their dollars are in the wallet alone, so there is no Spending to choose, and none to fill.
+  expect(chosen()).toBeUndefined();
+  expect(page.text()).not.toContain('Spending');
+  expect(page.text()).toContain('Your wallet is $1.43 short.');
+  expect(page.text()).toContain('stays in your wallet after this bill.');
+  await act(async () => page.press('Bring $50 to your wallet'));
+  expect(page.bring).toHaveBeenLastCalledWith({ k: 'shift', from: 'trading', to: 'wallet', amount: '51' });
+  await act(async () => page.press('Move $2.43 from Trading'));
+  expect(page.bring).toHaveBeenLastCalledWith({ k: 'shift', from: 'trading', to: 'wallet', amount: '2.43' });
+  // A coin on its way there is no money for the bill.
+  await turn([
+    { id: 'c', asset: 'BTC', from: { where: 'trading' }, to: { where: 'wallet' }, state: 'moving', arrives: '0.5' } as Partial<Move>,
+  ]);
+  expect(page.text()).toContain('Move $2.43 from Trading');
+  expect(page.text()).not.toContain('on its way');
+  await turn([
+    { id: 'm', asset: 'USDC', from: { where: 'trading' }, to: { where: 'wallet' }, state: 'moving', arrives: '1.43' } as Partial<Move>,
+  ]);
+  expect(page.text()).toContain('$1.43 is on its way from Trading');
+  expect(page.text()).not.toContain('Move $2.43');
+  // It landed, and the wallet stands there as it was read before.
+  await turn([]);
+  expect(page.bring).toHaveBeenLastCalledWith(null);
+  expect(page.text()).toContain('Checking the bill…');
+  expect(page.text()).not.toContain('Move $2.43');
+  await read('2.43', Date.now() + 1_000);
+  expect(page.holds()!.disabled).toBe(false);
+  page.end();
+});
+it('offers no move to a wallet that couldn’t pay with it either', async () => {
+  for (const more of [{ stopped: true }, { today: { left: '2', more: null } }] as const) {
+    scan('a code more dollars don’t help with');
+    const page = await draw({ shop: async () => shop, quote: ownPrice }, undefined, { ...wallet('1', more), money: trading().money });
+    expect(page.text()).not.toContain('from Trading');
+    expect(page.holds()!.disabled).toBe(true);
+    page.end();
+  }
+});
+// Catches: "Paid" before the shop has it for good, and dollars that are said to be back before they are.
+it('takes what the wallet lacks out of savings in the same step, says both before the hold, and pays exactly that', async () => {
+  const fromWallet = vi.fn<BankPart['fromWallet']>().mockResolvedValue(undefined),
+    bank = { shop: async () => shop, quote: ownPrice, fromWallet };
+  scan('QRIS wallet and savings');
+  // 0.999999 is free: whole cents of it go, and savings pay the rest.
+  const page = await draw(bank, undefined, wallet('100.999999', { saved: '100', beside: true }));
+  for (const words of [
+    'You pay$2.43',
+    'From your wallet$0.99',
+    'From savings$1.44',
+    'all of it comes back to your wallet',
+    'Hold to pay $2.43',
+  ])
+    expect(page.text()).toContain(words);
+  expect(page.text()).not.toContain('short');
+  await act(async () => page.holds()!.click());
+  expect(fromWallet.mock.calls.map(([, read]) => read.savings)).toEqual(['1.44']);
+  page.end();
+
+  // Enough is free: savings stay where they are.
+  scan('QRIS wallet alone');
+  const free = await draw(bank, undefined, wallet('102.43', { saved: '100', beside: true }));
+  expect(free.text()).not.toContain('From savings');
+  await act(async () => free.holds()!.click());
+  expect(fromWallet.mock.calls[1]![1].savings).toBeUndefined();
+  free.end();
+
+  // Both together haven't got it, by a cent.
+  scan('QRIS too little in both');
+  const less = await draw(bank, undefined, wallet('2.42', { saved: '1.42', beside: true }));
+  expect(less.text()).toContain('Your wallet and savings are $0.01 short.');
+  expect(less.holds()?.disabled ?? true).toBe(true);
+  less.end();
+});
+
+it('says how far a payment out of the wallet is', async () => {
+  const at = async (stage: BankOrder['stage'], more: Partial<BankOrder> = {}) => {
+    const page = await draw({ orders: async () => [{ ...order(stage), fromWallet: true, ours: '4', ...more }] }, 'sent'),
+      text = page.text();
+    page.end();
+    return text;
+  };
+  for (const stage of ['waiting', 'submitting', 'cancelling'] as const) expect(await at(stage)).toContain('Rp 45,000Paying');
+  for (const stage of ['waiting', 'submitting', 'cancelling', 'returned', 'cancelled'] as const)
+    expect(await at(stage)).not.toMatch(/Rp 45,000Paid/);
+  // The bank says `on_way` once the shop has its rupiah, the same moment in which the till says "received". Only the network's last step is open.
+  expect(await at('on_way')).toMatch(/Rp 45,000Paid.*\$2\.43 left your wallet, \$0\.04 of it for us\./);
+  expect(await at('on_way', { inDoubt: true })).toContain('Paid another way too? Then you get it back.');
+  expect(await at('on_way', { elsewhere: true })).toContain('Checking');
+  // From Spending the same word means that it is still under way.
+  expect(await at('on_way', { fromWallet: undefined })).toContain('Checking');
+  // Paid, and the dollars came back all the same: it never turns into "the shop couldn't be paid".
+  expect(await at('returned', { arrivedMs: '1798776001000' })).toContain('The shop was paid. $2.43 is back in your wallet all the same.');
+  expect(await at('cancelling')).toContain('$2.43 is on its way back to your wallet.');
+  expect(await at('returned')).toContain('The shop couldn’t be paid. $2.43 is back in your wallet.');
+  expect(await at('cancelled')).toContain('Nothing left your wallet.');
+  expect(await at('arrived')).toContain('$2.43 left your wallet, $0.04 of it for us.');
+  expect(await at('arrived', { backCents: '81' })).toContain('The shop gave back $0.81, and it is in your wallet.');
+  // Catches: a guest who was told at the till that the rest went back, and reads nothing of it.
+  const since = (ms: number) => ({ cents: '162', sinceMs: String(Date.now() - ms) });
+  expect(await at('arrived', { backCents: '81', backOnWay: since(5_000) })).toContain(
+    'The shop gave back $0.81, and it is in your wallet. $1.62 is on its way to your wallet. Usually there within a minute.',
+  );
+  const late = await at('arrived', { backOnWay: since(600_000) });
+  expect(late).toContain('$1.62 is on its way to your wallet and takes longer than usual. It arrives by itself.');
+  expect(late).not.toContain('gave back');
+  // Catches: a guest who reads Spanish and finds this one line in English, because each half of it is on the list and the two together aren't.
+  for (const ms of [5_000, 600_000])
+    for (const back of [{}, { backCents: '81' }])
+      for (const fromWallet of [true, undefined] as const) {
+        const line = /\$2\.43 left .*\$1\.62 is on its way .*?(?:a minute|by itself)\./.exec(
+          await at('arrived', { ...back, fromWallet, backOnWay: since(ms) }),
+        );
+        expect(saidBy(SPANISH).whole(line![0]), line![0]).toMatch(/^\$2\.43 salieron de .*\$1\.62 en camino a tu /);
+      }
+  expect(await at('arrived', { elsewhere: true })).toContain(
+    'This reached the shop after you paid another way. $2.43 is on its way to your wallet.',
+  );
+});
+// Met at a till: one screen said "Nothing was paid", "Your wallet can't be read" and "It may have gone through".
+it('says one thing when the line drops right after the hold', async () => {
+  scan('a code as the line drops');
+  let cut = false;
+  const dropped = 'Connection lost before your wallet signed. Nothing was paid. Try again once you’re back online.',
+    fromWallet = vi.fn<BankPart['fromWallet']>().mockImplementation(async () => {
+      cut = true;
+      throw Object.assign(new Error(dropped), { name: 'BankRefusal' });
+    }),
+    page = await draw(
+      { shop: async () => shop, quote: async (...of) => (cut ? Promise.reject(new Error('offline')) : ownPrice(...of)), fromWallet },
+      undefined,
+      wallet('100'),
+    );
+  await act(async () => page.holds()!.click());
+  await act(async () => undefined);
+  expect(page.text()).toContain(dropped);
+  expect(page.text()).not.toContain('can’t be read');
+  expect(page.text().split('Nothing was paid')).toHaveLength(2);
+  expect(page.holds()?.disabled).toBe(true);
+  page.end();
+});
+
+/** The partner takes the guest's own dollars: they go straight to it, and nobody here holds them in between. */
+const straightPrice =
+  (more: Partial<NonNullable<Awaited<ReturnType<BankPart['quote']>>['preview']>> = {}): BankPart['quote'] =>
+  async (payee, minor) => {
+    const price = await quote(payee, minor);
+    // As the bank says it: this price names no address. It comes with the payment.
+    return { ...price, preview: { ...price.preview!, wallet: undefined, ours: '0', straight: true, ...more } };
+  };
+// Catches: somebody who isn't told that nobody here can call these dollars back, and Spending or savings offered for what only the wallet can pay.
+it('says before the hold that the dollars go straight to the partner, and takes them from the wallet alone', async () => {
+  scan('a code paid straight');
+  const fromWallet = vi.fn<BankPart['fromWallet']>().mockResolvedValue(undefined),
+    bank = { shop: async () => shop, quote: straightPrice(), fromWallet },
+    page = await draw(bank, undefined, wallet('100', { saved: '50', beside: true }));
+  expect(document.querySelector('[role=radio]')).toBeNull();
+  expect(page.text()).toContain('Our partNone');
+  expect(page.text()).toContain('go straight to the partner that pays the shop');
+  await act(async () => page.holds()!.click());
+  expect(fromWallet.mock.calls[0]![1]).toEqual({ shop: 'Kopi Satu', ours: '0', straight: true });
+  page.end();
+
+  // Savings would pay the rest anywhere else.
+  scan('a code paid straight with too little');
+  const less = await draw(bank, undefined, wallet('51', { saved: '50', beside: true }));
+  expect(less.text()).toContain('Your wallet is $1.43 short. $50.00 more is in Savings.');
+  expect(less.holds()?.disabled ?? true).toBe(true);
+  less.end();
+});
+it('says with the price that the partner has to know somebody first', async () => {
+  scan('a code for somebody unknown');
+  const page = await draw({ shop: async () => shop, quote: straightPrice({ notNow: true, why: 'guest' }) }, undefined, wallet('100'));
+  expect(page.text()).toContain('The partner that pays the shop doesn’t know you yet.');
+  expect(page.holds()!.disabled).toBe(true);
+  page.end();
+});
+// Catches: "set aside", "pay another way" or "you get it back" of dollars that only the partner has, and a day that has passed told as one to come.
+it('says every end of dollars that went straight to the partner', async () => {
+  const day = 86_400_000,
+    at = async (stage: BankOrder['stage'], more: Partial<BankOrder> = {}) => {
+      const page = await draw({ orders: async () => [{ ...order(stage), fromWallet: true, straight: true, ours: '0', ...more }] }, 'sent'),
+        text = page.text(),
+        other = [...document.querySelectorAll('button')].some((one) => one.textContent === 'I paid another way');
+      page.end();
+      expect(other, stage).toBe(false);
+      expect(text, stage).not.toMatch(/set aside|Pay another way\. If/);
+      if (stage !== 'arrived') expect(text, stage).not.toMatch(/Rp 45,000Paid/);
+      return text;
+    };
+  // Signed, and nobody has seen it on the network yet. Once it gets there nobody here can call it back.
+  expect(await at('waiting')).toContain('Your wallet hasn’t sent it yet. Don’t pay this again.');
+  expect(await at('waiting', { inDoubt: true })).toMatch(
+    /Checking.*It isn’t clear yet whether \$2\.43 left your wallet\. Don’t pay this again\./,
+  );
+  expect(await at('submitting')).toMatch(/Paying.*\$2\.43 is with the partner that pays the shop\. Don’t pay this again\./);
+  for (const open of [await at('submitting', { inDoubt: true }), await at('review', { inDoubt: true }), await at('review')])
+    expect(open).toMatch(/Checking.*The partner hasn’t said yet whether the shop was paid\..*Don’t pay this again\./);
+  expect(await at('arrived')).toMatch(/Rp 45,000Paid.*\$2\.43 left your wallet\. No fee\./);
+  expect(await at('returning', { backByMs: String(Date.now() + day) })).toMatch(
+    /Not paid.*The shop couldn’t be paid\. \$2\.43 is on its way back to your wallet, by .* at the latest\./,
+  );
+  expect(await at('returning')).toContain('$2.43 is on its way back to your wallet.');
+  expect(await at('returning', { backByMs: String(Date.now() - day) })).toMatch(
+    /\$2\.43 should have been back by .*\. We’re asking the partner\./,
+  );
+  expect(await at('returned')).toContain('The shop couldn’t be paid. $2.43 is back in your wallet.');
+  expect(await at('kept')).toMatch(/Not paid.*The shop couldn’t be paid\. Rp 45,000 is with the partner in your name\./);
+  // It was paid, and the partner took that back: no receipt goes on saying "Paid".
+  const was = { arrivedMs: '1798776001000' };
+  expect(await at('returning', was)).toMatch(
+    /On its way back.*It was paid, and then reversed\. \$2\.43 is on its way back to your wallet\./,
+  );
+  expect(await at('returned', was)).toMatch(
+    /Money back.*It was paid, and then reversed\. \$2\.43 is back in your wallet\. Check with the shop\./,
+  );
+  expect(await at('cancelled')).toContain('Nothing left your wallet.');
 });

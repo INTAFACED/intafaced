@@ -4,7 +4,18 @@ import { refuseKeys, type Principal } from '@intafaced/auth';
 import type { SpreadRequest } from '@intafaced/contracts/trade-spread-procedures';
 import { stopWorstPrice } from './close-slippage.js';
 import { PRACTICE_VENUE_ID, VENUE_ORDER_FINAL, venueClientOrderId, type UserVenueFill } from '@intafaced/venue-contracts';
-import { bringsItsStop, PIECE_MS, pieceKeys, spreadPlan, spreadProgress, spreadStopKey, takesSpreads, venueAlgoKey } from './spread.js';
+import {
+  bringsItsStop,
+  PIECE_MS,
+  pieceKeys,
+  pieceStops,
+  sharedStopId,
+  spreadPlan,
+  spreadProgress,
+  spreadStopKey,
+  takesSpreads,
+  venueAlgoKey,
+} from './spread.js';
 import type { PlaceUserOrderIntent, PlaceUserOrdersIntent, UserVenueAccount, UserVenueMarket } from '@intafaced/venue-contracts';
 import type { Switch } from './by-itself.js';
 import { planTwapSlices } from '../algo/schedule.js';
@@ -264,7 +275,7 @@ export class VenueAlgoOrders {
     }
     const pauses = await this.deps.pauses.snapshot();
     return {
-      orders: rows.reverse().map((row) => spreadProgress(row, fills, botOrdersHalted(pauses, row.symbol))),
+      orders: rows.reverse().map((row) => spreadProgress(row, fills, botOrdersHalted(pauses, row.symbol), this.foundNobody)),
       asOf: read.asOf.toISOString(),
     };
   }
@@ -646,6 +657,14 @@ export class VenueAlgoOrders {
     return sent !== null && sent.state !== 'not_sent';
   }
 
+  /**
+   * Nothing of this piece left. It is due again after the usual gap, under the same key, and everything is asked again first: in the meantime the stop
+   * may have got them out, or they closed the trade themselves, and a piece that still goes would buy back in.
+   */
+  private async backInLine(row: VenueAlgoOrder): Promise<void> {
+    await this.deps.store.update(row, { status: 'active' }, this.deps.now());
+  }
+
   // The time a market stood paused doesn't count: the schedule goes on where it stopped, never with the missed slices at once.
   private async sliceDue(row: VenueAlgoOrder, now: Date): Promise<boolean> {
     if (row.paused || row.nextSlice >= row.plan.length) return false;
@@ -667,6 +686,14 @@ export class VenueAlgoOrders {
     for (let row of await this.deps.store.live()) {
       try {
         if (row.status === 'sending' || row.status === 'cancelling') {
+          // Claimed before a restart and never signed: what was asked before the claim may be long over.
+          if (row.status === 'sending' && row.nextSlice > 0 && bringsItsStop(row)) {
+            const sent = await this.deps.agent.orderOf(row, venueAlgoKey(row, row.nextSlice));
+            if (sent === null || sent.state === 'not_sent') {
+              await this.backInLine(row);
+              continue;
+            }
+          }
           if ((await this.claimedSliceMayGoOn(row)) && (await this.sendSlice(row))) sent += 1;
           continue;
         }
@@ -675,7 +702,7 @@ export class VenueAlgoOrders {
         if (row.stop && row.nextSlice > 0 && !bringsItsStop(row)) {
           const venue = await this.spreadVenue();
           const account = await this.deps.door.account(row.owner);
-          const stop = (await venue.orderByClientId(account, venueClientOrderId(row.venueId, spreadStopKey(row)))).value;
+          const stop = (await venue.orderByClientId(account, sharedStopId(row))).value;
           if (!stop || stop.status !== 'open' || stop.trigger?.state !== 'waiting' || stop.trigger.price !== row.stop.trigger) {
             await this.deps.store.update(row, { status: 'cancelled', failure: 'stop-ended' }, now);
             continue;
@@ -716,11 +743,8 @@ export class VenueAlgoOrders {
   private async lastStop(row: VenueAlgoOrder): Promise<'stands' | 'ended' | 'closing'> {
     const venue = await this.spreadVenue();
     const account = await this.deps.door.account(row.owner);
-    for (let slice = row.nextSlice - 1; slice >= 0; slice -= 1) {
-      const keys = pieceKeys(row, slice);
-      const id = venueClientOrderId(row.venueId, keys.entry);
-      if (this.foundNobody.has(id)) continue;
-      const stop = (await venue.orderByClientId(account, venueClientOrderId(row.venueId, keys.stop))).value;
+    for (const { slice, id, stopId } of pieceStops(row, this.foundNobody)) {
+      const stop = (await venue.orderByClientId(account, stopId)).value;
       if (stop?.status === 'open' && stop.trigger?.state === 'waiting')
         return stop.trigger.price === row.stop?.trigger ? 'stands' : 'ended';
       if ((await venue.orderByClientId(account, id)).value?.filled !== ZERO) {
@@ -833,7 +857,12 @@ export class VenueAlgoOrders {
     };
   }
 
-  private async sendSlice(claimed: VenueAlgoOrder): Promise<boolean> {
+  /** It is an order of theirs like any other: it takes the room kept for orders, not what our own work leaves over. */
+  private sendSlice(claimed: VenueAlgoOrder): Promise<boolean> {
+    return inOrderLane(() => this.sendsSlice(claimed));
+  }
+
+  private async sendsSlice(claimed: VenueAlgoOrder): Promise<boolean> {
     const index = claimed.nextSlice;
     const practice = claimed.venueId === PRACTICE_VENUE_ID;
     const intent: PlaceUserOrderIntent = {
@@ -885,7 +914,11 @@ export class VenueAlgoOrders {
       await this.deps.store.update(claimed, { status: 'cancelled', nextSlice: index + 1 }, at);
       return true;
     }
-    if (result.kind === 'refused' || result.kind === 'not_sent') {
+    if (result.kind === 'not_sent') {
+      await this.backInLine(claimed);
+      return false;
+    }
+    if (result.kind === 'refused') {
       const saved = await this.deps.store.update(claimed, { status: 'failed', nextSlice: index + 1, failure: result.detail }, at);
       if (!saved) await this.finishIfCancelling(claimed, index + 1, at);
       return true;

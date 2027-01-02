@@ -3,7 +3,16 @@ import { hexOf } from '@intafaced/feature-kit';
 import { MONEY_DAY, MONEY_RECEIPTS } from '@intafaced/money-contract';
 import * as call from '@intafaced/personal-pay-contract';
 import { spendDoor, type SpendDoor } from '@intafaced/personal-pay-contract/spend-door';
-import { notPaidTypedData, paidCall, paidTypedData, PRACTICE_HOUSE, PAY_ONCE_ABI, type TypedData } from '@intafaced/personal-pay-vault';
+import {
+  notPaidTypedData,
+  paidCall,
+  paidTypedData,
+  PRACTICE_HOUSE,
+  PAY_ONCE_ABI,
+  refundCall,
+  refundTypedData,
+  type TypedData,
+} from '@intafaced/personal-pay-vault';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Network, TOKEN_ABI } from '../src/network.js';
@@ -95,6 +104,10 @@ it('a shop is paid: held first, then the partner’s word, then each has what is
   await bank.said({ id: one.id, said: 'made', signature: await word(payment, 'made') });
   await is(one.id, 'paid');
   expect([await at(partner.address), await at(w.app.network.pay)]).toEqual([before + usd(2.43), usd(0.04)]);
+  // What took it out of the wallet is still known after the next step, which is another transaction.
+  const later = (await w.ok(ada, call.SPEND_READ, one.press)) ?? null;
+  expect(later.moved).toEqual([{ hash: now.spend.transaction?.hash, way: 'out' }]);
+  expect(later.transaction?.hash).not.toBe(now.spend.transaction?.hash);
   // Their later "no" changes nothing.
   await expect(bank.said({ id: one.id, said: 'not_made', signature: await word(payment, 'not_made') })).rejects.toThrow('not_waiting');
 
@@ -123,6 +136,107 @@ it('a shop is paid: held first, then the partner’s word, then each has what is
   expect(await w.ok(ben, call.SPENDS_LIST)).toEqual({ spends: [] });
   expect(await at(PRACTICE_HOUSE)).toBe(0n);
 });
+
+// Catches: "refunded" said of dollars that never came back, a real refund that can't come any more after it, and one that the network showed too late and
+// that nobody looks for again, because whoever was asked stood a few blocks behind a newer refund.
+it('only our contract’s own word makes a refund arrive, and one that was handed straight to it counts like any other', async () => {
+  const lea = await w.person('lea', { dollars: 50 });
+  const one = await held(lea, { amount: '10', ours: '0' });
+  await bank.said({ id: one.id, said: 'made', signature: await word(one.payment, 'made') });
+  await is(one.id, 'paid');
+  const now = async () => (await bank.seen({ id: one.id })).spend;
+  const ask = (amount: string) => bank.refund({ id: one.id, refund: randomUUID(), amount });
+  const settled = (refund: string, state: string) =>
+    until(`the refund to be ${state}`, now, { good: (s) => s.refunds.some((r) => r.id === refund && r.state === state && r.final) });
+
+  // The partner uses its number up at the token, for a cent to somebody else.
+  const first = await ask('4');
+  const words = first.toSign?.typedData.message ?? {};
+  const terms = {
+    from: hexOf(partner.address.toLowerCase()),
+    to: hexOf(privateKeyToAccount(generatePrivateKey()).address.toLowerCase()),
+    units: usd(0.01),
+    validAfter: 0n,
+    validBefore: BigInt(String(words.validBefore)),
+    nonce: hexOf(String(words.nonce)),
+  };
+  await w.chain.stranger(USD, w.app.network.payCall(terms, await signWith(partner, w.app.network.payData(terms))));
+  await w.rounds(3);
+  expect([(await now()).refunded, await w.balance(lea)]).toEqual(['0', usd(40)]);
+  await w.chain.finish();
+  await settled(first.refund.id, 'missed');
+
+  // Another one waits for its signature, and the partner hands the next straight to our contract.
+  const waits = await ask('3');
+  const direct = { id: one.payment, partner: terms.from, amount: usd(10), ours: 0n, before: 0n, back: usd(1) };
+  const end = (await w.chain.read.getBlock()).timestamp + 3_000n;
+  const signed = await signWith(partner, refundTypedData(w.app.network.domain, w.app.network.pay, direct, end));
+  await w.chain.stranger(w.app.network.pay, refundCall(one.payment, usd(1), end, signed));
+  expect(await w.balance(lea)).toBe(usd(41));
+  await w.chain.finish();
+  await settled(waits.refund.id, 'missed');
+  await until('the receipt to say it', now, { good: (s) => s.refunded === '1' });
+
+  // Another copy of the service stays here, before the app's own one comes after it.
+  const behind = await w.another();
+  await behind.running.watch.stop();
+  const last = await ask('2');
+  await bank.refundSigned({ refund: last.refund.id, signature: await signWith(partner, last.toSign?.typedData ?? never()) });
+  await w.rounds(3);
+  await w.chain.finish();
+  await settled(last.refund.id, 'arrived');
+  expect([(await now()).refunded, await w.balance(lea)]).toEqual(['3', usd(43)]);
+
+  // What the network showed too late the first time is looked for again.
+  await w.app.sql`DELETE FROM spend_refunds WHERE units = ${usd(1).toString()} AND signature IS NULL AND outcome = 'arrived'`;
+  const there = spendDoor({ url: behind.url, service: 'svc-bank', secret: money.secret });
+  await expect(there.refund({ id: one.id, refund: randomUUID(), amount: '5' })).rejects.toThrow('not_refundable');
+  await behind.running.close();
+  await until('it to be found', now, { good: (s) => s.refunded === '3' });
+  expect((await ask('5')).toSign).not.toBeNull();
+});
+// Catches: a guest who waits minutes for the rest of their money, the same rupiah sent back under two numbers, and a second refund that gets lost when the
+// network takes back the block of the first.
+it('the next refund goes as soon as the one before it is seen, and what it is for comes back once', async () => {
+  const may = await w.person('may', { dollars: 50 });
+  const one = await held(may, { amount: '3', ours: '0' });
+  await bank.said({ id: one.id, said: 'made', signature: await word(one.payment, 'made') });
+  await is(one.id, 'paid');
+  const before = await at(partner.address);
+  const now = async () => (await bank.seen({ id: one.id })).spend;
+  const ask = (amount: string, reason?: string) =>
+    bank.refund({ id: one.id, refund: randomUUID(), amount, ...(reason !== undefined && { reason }) });
+  const sign = async ({ refund, toSign }: Awaited<ReturnType<typeof ask>>) =>
+    bank.refundSigned({ refund: refund.id, signature: await signWith(partner, toSign?.typedData ?? never()) });
+  const there = (many: number) =>
+    until(`${many} to be there`, now, { good: (s) => s.refunds.filter((r) => r.state === 'arrived').length === many });
+
+  const [part, rest] = [randomUUID(), randomUUID()];
+  const first = await ask('1', part);
+  await expect(ask('2', rest)).rejects.toThrow('not_refundable');
+  await sign(first);
+  await there(1);
+  // Nobody has made it final. For the same reason nothing goes a second time, and whoever names none waits as before.
+  await expect(ask('1', part)).rejects.toThrow('not_refundable');
+  await expect(ask('2')).rejects.toThrow('not_refundable');
+  await sign(await ask('2', rest));
+  await there(2);
+  expect((await now()).refunds.map((r) => r.final)).toEqual([false, false]);
+  expect(await w.balance(may)).toBe(usd(50));
+
+  // The network forgets both blocks. Each goes out again under its own number, and nothing else does.
+  await w.chain.replace(2);
+  await w.rounds(3);
+  const ended = async () => (await w.chain.finish(), now());
+  await until('both to be for good', ended, {
+    good: (s) => s.refunds.length === 2 && s.refunds.every((r) => r.state === 'arrived' && r.final),
+  });
+  expect([(await now()).refunded, await w.balance(may), await at(partner.address)]).toEqual(['3', usd(50), before - usd(3)]);
+  await expect(ask('1', part)).rejects.toThrow('not_refundable');
+});
+const never = (): never => {
+  throw new Error('nothing to sign');
+};
 
 it('the same offer again is the same one, and another one under its id is refused', async () => {
   const cid = await w.person('cid', { dollars: 50 });
@@ -162,6 +276,28 @@ it('where the service names the wallet, its number and its end stand at once, an
   await w.chain.finish();
   await Promise.all([input, other, short].map(({ id }) => is(id, 'missed')));
   expect([await w.balance(fay), await w.balance(gus)]).toEqual([usd(50), usd(50)]);
+});
+
+// Catches: a bill that stays taken because nobody ever signs for it, and one that was called off and is signed in the same moment.
+it('called off it can’t be signed any more, whether its person had looked at it or not, and a signed one goes on', async () => {
+  const kim = await w.person('kim', { dollars: 20 });
+  const unseen = offer(kim);
+  await bank.offer(unseen);
+  const seen = await pays(kim, { amount: '3' });
+  for (const { id } of [unseen, seen, unseen]) expect((await bank.off({ id })).spend.state).toBe('missed');
+  expect((await w.ok(kim, call.SPEND_WORDS, { at: { id: unseen.id } })).toSign).toEqual([]);
+  expect(await w.no(kim, call.SPEND_SIGN, seen.press)).toBe('409 personal_pay.over');
+  const gone = await held(kim, { amount: '4' });
+  expect((await bank.off({ id: gone.id })).spend.state).toBe('held');
+  const both = await pays(kim, { amount: '5' });
+  const [off] = await Promise.all([bank.off({ id: both.id }), w.ok(kim, call.SPEND_SIGN, both.press).catch(() => null)]);
+  await is(both.id, off.spend.state === 'missed' ? 'missed' : 'held');
+  await w.rounds(3);
+  expect(await w.balance(kim)).toBe(usd(off.spend.state === 'missed' ? 16 : 11));
+  const listed = (await w.ok(kim, call.SPENDS_LIST)).spends.map((s) => s.id);
+  expect(listed).toContain(gone.id);
+  expect(listed).not.toContain(unseen.id);
+  await expect(bank.off({ id: randomUUID() })).rejects.toThrow('not_found');
 });
 
 // Catches: dollars that stay away from their owner because nobody says anything, and a late "paid" that takes them after they went back.

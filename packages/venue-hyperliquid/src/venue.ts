@@ -455,7 +455,7 @@ async function ordersOutcome(
     readonly cloids: readonly string[];
     readonly entryFirst: boolean;
     readonly asOf: Date;
-    readonly placed: (cloid: string, line: StatusLine) => Promise<UserVenueOrder | null>;
+    readonly placed: (cloid: string, line: StatusLine, at: number) => Promise<UserVenueOrder | null>;
   },
 ): Promise<VenueSubmitOutcome> {
   let lines: StatusLine[];
@@ -479,7 +479,7 @@ async function ordersOutcome(
     lines.map(async (line, i): Promise<VenueLegOutcome> => {
       const refused = answers[i];
       if (refused?.definite) return refused;
-      const read = await placed(cloids[i] ?? '', line);
+      const read = await placed(cloids[i] ?? '', line, i);
       const order = read && waits && i > 0 ? { ...read, waitsForEntry: true, parentClientOrderId: cloids[0] ?? null } : read;
       return { definite: true, accepted: true, venueRef: venueRefOf(line), order, asOf };
     }),
@@ -1346,7 +1346,7 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
       (a): a is string => typeof a === 'string' && a !== '',
     );
     const batch = [built.action.orders, built.action.cancels].reduce<number>((n, l) => n + (Array.isArray(l) ? l.length : 0), 0);
-    this.spend(`exchange:${String(built.action.type)}`, 1 + Math.floor(batch / 40));
+    this.spendSent(String(built.action.type), 1 + Math.floor(batch / 40), this.user(prepared.account));
     const counted = await this.takeFromLock({ action: built.action, owner: prepared.account.owner, nonce: prepared.nonce });
     if (counted === 'maybe_sent') return { definite: false, reason: 'already_submitted' };
     const outcome = await this.sendAndRead(prepared, { body, accounts, type: String(built.action.type) });
@@ -1378,12 +1378,14 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
       return inTraderWords(answered, prepared.intent);
     }
     if (prepared.intent.kind === 'place_orders') {
-      const cloids = prepared.intent.orders.map((o) => venueClientOrderId(venueId, o.clientOrderKey));
+      const { orders } = prepared.intent;
+      const cloids = orders.map((o) => venueClientOrderId(venueId, o.clientOrderKey));
+      const entry = entryWithExitsOf(orders)?.entry;
       const answered = await ordersOutcome(venueId, sent.json, {
         cloids,
-        entryFirst: entryWithExitsOf(prepared.intent.orders) !== null,
+        entryFirst: entry !== undefined,
         asOf,
-        placed: (cloid, line) => this.placed(prepared.account, cloid, { line }),
+        placed: (cloid, line, at) => this.placed(prepared.account, cloid, { line, ...(at === 0 && entry ? { intent: entry } : {}) }),
       });
       return inTraderWords(answered, prepared.intent);
     }

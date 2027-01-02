@@ -1,7 +1,7 @@
 /** Get paid on the laptop: the same room in panes of glass, side by side. */
 import { useContext, type JSX } from 'react';
 import type { GetPaidPart } from '../../../plug/rooms/get-paid.ts';
-import { HouseIs, useKnown, useSomeRead } from '../../columns/kit.tsx';
+import { HouseIs, useKeepsSpending, useKnown, useSomeRead } from '../../columns/kit.tsx';
 import { Hold as Held } from '../../glass/hold.tsx';
 import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
@@ -33,6 +33,7 @@ export function GetPaid({ plug, engine, at, to, door }: ScreenProps<GetPaidPart>
       Hold={Hold}
       trade={(amount) => open('home', 0, 'shift', { k: 'shift', from: 'wallet', to: 'trading', amount })}
       money={(page) => open('home', 0, page.k, page)}
+      spends={useKeepsSpending()}
       has={(room) => rooms.some((one) => one.name === room)}
       go={(room) => leave?.({ room: 'more', part: room })}
     />

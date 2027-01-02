@@ -75,6 +75,7 @@ export class Watch {
     }
     await this.held(head.final);
     missed += await this.refunds(head.final);
+    missed += await this.cards(head);
     missed += await this.signatures(head);
     missed += await this.sends(head);
     [app.head, app.sawAt] = [head, asked];
@@ -179,18 +180,70 @@ export class Watch {
     return missed;
   }
 
+  /**
+   * What the cards may take that people shared, and what they took. What their owner signed for one ends here too, in the same go in which the card itself is
+   * written down: in between, it would count nothing.
+   */
+  private async cards(head: Head): Promise<number> {
+    const { sql, network, log } = this.app;
+    const { final } = head;
+    const open = await sql<{ id: Hex; wallet: Address; slot: Hex; looked: bigint }[]>`
+      SELECT id, wallet, slot, looked FROM cards WHERE over_at IS NULL ORDER BY looked`;
+    let missed = 0;
+    for (let i = 0; i < open.length; i += AT_ONCE) {
+      const some = open.slice(i, i + AT_ONCE);
+      try {
+        const [first] = some;
+        if (first === undefined) continue;
+        const paid = await network.paidWith(
+          some.map(({ id }) => id),
+          first.looked,
+          head,
+        );
+        const now = await Promise.all(some.map(async (card) => ({ ...card, ...(await network.cardAt(card.id, final)) })));
+        for (const { id, wallet, slot, looked, units, over } of now)
+          await sql.begin(async (tx) => {
+            // Whoever signs for it once more waits for this line, or this for them.
+            await tx`SELECT 1 FROM cards WHERE id = ${id} FOR UPDATE`;
+            const its = paid.filter((one) => one.card === id);
+            await tx`DELETE FROM card_payments WHERE card = ${id} AND NOT sure`;
+            for (const { nonce, to, units, at, sure } of its)
+              await tx`
+                INSERT INTO card_payments (card, nonce, pay_to, units, at, sure) VALUES (${id}, ${nonce}, ${to}, ${units.toString()}, ${at}, ${sure})
+                ON CONFLICT DO NOTHING`;
+            const signed = tx`wallet = ${wallet} AND nonce = ${slot} AND pay_to = ${network.cards} AND over_at IS NULL`;
+            await tx`UPDATE signatures SET over_at = now() WHERE ${signed} AND (dies_at <= ${final.time} OR ${over})`;
+            const [waits] = await tx`SELECT 1 FROM signatures WHERE ${signed} LIMIT 1`;
+            const isOver = over || (units === null && waits === undefined);
+            await tx`
+              UPDATE cards SET units = ${units?.toString() ?? null}, looked = ${final.number > looked ? final.number : looked},
+                over_at = ${isOver ? tx`now()` : null} WHERE id = ${id}`;
+          });
+      } catch (err) {
+        missed += some.length;
+        log.warn({ err }, 'what shared cards paid could not be read');
+      }
+    }
+    return missed;
+  }
+
   /** What a wallet signed for others to hand in: what really left under its number and when, or that nobody handed it in while it was good. */
   private async signatures({ newest, final }: Head): Promise<number> {
     const { sql, network, log } = this.app;
+    // A yes is none of the token's numbers. It ends with its time, or once the payment that it was for is there for good.
+    await sql`
+      UPDATE signatures s SET over_at = now() WHERE yes AND over_at IS NULL AND (dies_at <= ${final.time}
+        OR EXISTS (SELECT 1 FROM card_payments p JOIN cards c ON c.id = p.card WHERE c.wallet = s.wallet AND p.nonce = s.nonce AND p.sure))`;
     const open = await sql<{ wallet: Address; nonce: Hex; dies_at: bigint }[]>`
-      SELECT wallet, nonce, min(dies_at) AS dies_at FROM signatures WHERE over_at IS NULL AND went IS NULL GROUP BY wallet, nonce ORDER BY 3`;
+      SELECT wallet, nonce, min(dies_at) AS dies_at FROM signatures
+      WHERE over_at IS NULL AND went IS NULL AND pay_to <> ${network.cards} AND NOT yes GROUP BY wallet, nonce ORDER BY 3`;
     let missed = 0;
     for (let i = 0; i < open.length; i += AT_ONCE) {
       const some = open.slice(i, i + AT_ONCE).map((one) => ({ ...one, room: 'people-pay' as const }));
       const [taken, now] = await Promise.all([network.taken(some, final), network.taken(some, newest)]);
       await Promise.all(
         some.map(async (one) => {
-          const it = sql`wallet = ${one.wallet} AND nonce = ${one.nonce} AND over_at IS NULL AND went IS NULL`;
+          const it = sql`wallet = ${one.wallet} AND nonce = ${one.nonce} AND pay_to <> ${network.cards} AND NOT yes AND over_at IS NULL AND went IS NULL`;
           if (!taken.has(nameOf(one))) {
             const seen = now.has(nameOf(one));
             await sql`UPDATE signatures SET seen = ${seen} WHERE ${it} AND seen <> ${seen}`;

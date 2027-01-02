@@ -175,7 +175,7 @@ describe('done for now', () => {
     expect(takes.slice(1)).toEqual([
       'Cancels 2 waiting orders: buy 0.1 BTC at 45,000 and sell 0.3 BTC at 61,000.',
       'BTC long stays open, without a stop.',
-      'Stops and targets stay, and you can always close.',
+      'Stop losses and take profits stay, and you can always close.',
       'It can’t be made shorter. It covers this desk only, not the exchange’s own page.',
     ]);
     const answer = await running(rules.do({ do: 'done', until }));
@@ -341,7 +341,7 @@ describe('the most to lose in a day', () => {
 });
 
 // Catches: "Stops and targets stay, and you can always close" over a limit that sold an idea's 0.5 ZEC and ended it for good (31 Dec 2026).
-describe('what trades by itself', () => {
+describe('what trades automatically', () => {
   const idea = (some: Partial<Trades> = {}): Trades => ({
     state: 'running',
     began: T0 - HOUR,
@@ -378,7 +378,7 @@ describe('what trades by itself', () => {
     expect(says()).toMatch(
       /[Yy]our idea closes what it holds( now)? and stops for good\. Right now it holds 0\.5 ZEC\. It has lost 0\.34 USDC so far\./,
     );
-    expect(says()).not.toMatch(/(^|\. )Stops and targets stay/);
+    expect(says()).not.toMatch(/(^|\. )Stop losses and take profits stay/);
     seen.ideas = { is: 'unknown', why: '' };
     expect(says()).toMatch(/What your ideas trade can’t be read right now\. .*stops for good\./);
     seen.ideas = { is: 'loading' };
@@ -419,14 +419,14 @@ describe('what trades by itself', () => {
     service.loss = blocking('500', { loss: '600', reached: true, reachedAt: new Date(T0 - 1_000).toISOString() });
     seen.ideas = trading(idea({ began: T0 - 500, holds: [] }));
     const says = rules.before(day('400')).takes.join(' ');
-    expect(says).toMatch(/Your idea opens nothing before .* either, and goes on by itself after that\./);
+    expect(says).toMatch(/Your idea opens nothing before .* either, and continues automatically after that\./);
     expect(says).not.toMatch(/for good/);
   });
   it('is said once more when the limit is set, and only waits while they are done', async () => {
     const { service, seen, rules } = world();
     seen.ideas = trading(idea());
     expect(rules.before({ do: 'done', until }).takes.join(' ')).toMatch(
-      /Your idea opens nothing before .* either, and goes on by itself after that\./,
+      /Your idea opens nothing before .* either, and continues automatically after that\./,
     );
     service.loss = dayLoss({}, { loss: '600' });
     expect(words(await running(rules.do(day('500'))))).toMatch(

@@ -790,6 +790,8 @@ export type VenueEndReason =
 export interface UserVenueOrderRecord {
   readonly order: UserVenueOrder;
   readonly placedAt: Date;
+  /** When an order that is over reached its last status. Left out while it is open, and where the venue doesn't say. */
+  readonly endedAt?: Date;
 }
 
 /** An order the venue itself carries out in small pieces over a set time (a TWAP), while it runs or waits for its price. */
@@ -902,6 +904,8 @@ export interface UserVenueAccountSummary {
    * on that side, beside what an entry without one says.
    */
   readonly heldAt?: readonly { readonly symbol: string; readonly heldMore: Amount | null; readonly side?: 'buy' | 'sell' }[];
+  /** What the waiting orders for futures hold of `equity`, as the venue itself reckons it. Not there: its figures don't say. */
+  readonly ordersHold?: Amount;
   readonly usedMargin: Amount;
   readonly maintenanceMargin: Amount;
   readonly marginRatio: MaybeKnown<Amount>;

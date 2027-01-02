@@ -3,29 +3,38 @@ import { add, isZero, neg } from '../../base/dec.ts';
 import { coinFill, fillPrice, isUnderway } from '../../base/activity-amounts.ts';
 import { short } from '../../base/format.ts';
 import { ManualMark } from '../../base/manual-mark.tsx';
-import { useMemo, useState, type JSX, type ReactNode } from 'react';
+import { useContext, useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import type { Dec } from '../../plug.ts';
 import type { Line, Statement, Sums, Year } from '../../plug/money.ts';
-import { Face, Sign, cash, day, hour, inCoin, many, pct, plain, tone, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
-import { booked, listed } from '../columns/cents.ts';
+import {
+  Face,
+  HouseIs,
+  Sign,
+  cash,
+  day,
+  hour,
+  inCoin,
+  many,
+  pct,
+  plain,
+  tone,
+  useKnown,
+  useOpen,
+  usePlug,
+  useSize,
+  when,
+} from '../columns/kit.tsx';
+import { booked, listedLine } from '../columns/cents.ts';
 import { everywhere } from '../columns/locale.ts';
-import { paysNetwork, sumIn } from '../columns/outcome.ts';
+import { MONTH_FILE, NO_MONTH, stepsOf } from '../columns/months.tsx';
 import { keep } from '../columns/paper.tsx';
 import { stillComes } from '../columns/rest.tsx';
 import { Why, useNoMoves } from '../columns/state.tsx';
 import { NO_YEAR, YEAR_FILE, yearLacks, yearLines } from '../columns/taxes.tsx';
-import { bareName, whoseRates } from './cost-rows.ts';
-import { secs } from './money-form.tsx';
+import { END, bareName, movesOf, whoseRates } from './cost-rows.ts';
 import { Fits, Lens, Title } from './parts.tsx';
 import { Pane } from './pool.tsx';
 
-const END: Record<string, string> = {
-  trading: 'Trading',
-  wallet: 'Your wallet',
-  spending: 'Spending',
-  outside: 'Outside',
-  somebody: 'Somebody',
-};
 export const KIND: Record<string, string> = { deposit: 'in', withdrawal: 'out', transfer: 'between', fee: 'line' };
 /** Every amount here is in dollars already, so the line says what happened: "Sent", "On its way to trading". */
 const brief = (words: string): string => plain(words).replace(/^USDC (\p{L})/u, (_, x: string) => x.toUpperCase());
@@ -70,7 +79,7 @@ export function Lately(): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
     a = useKnown(plug.money?.activity({ what: 'money' })),
-    none = useNoMoves('No money has moved yet. What comes in, goes out or changes place stands here.'),
+    none = useNoMoves('No transfers yet.'),
     [box, { w, h }] = useSize<HTMLDivElement>(),
     fit = Math.max(3, Math.floor(h / 32)),
     all = a?.lines ?? [],
@@ -82,7 +91,7 @@ export function Lately(): JSX.Element {
     places = lines.length + (before > 0 ? 1 : 0),
     rows = Math.max(3, h > 340 ? Math.ceil(places / cols) : Math.min(fit, Math.max(5, Math.ceil(places / cols))));
   return (
-    <Pane className="lately" label="What moved lately">
+    <Pane className="lately" label="Recent transfers">
       <Title
         press={() => open('', { k: 'activity' })}
         more={
@@ -93,12 +102,12 @@ export function Lately(): JSX.Element {
           ) : lines.length && a?.coming?.length ? (
             // Where the total stood it says why it is gone (#19916). Without a line the list itself says so.
             <span className="dim">
-              <Fits of={stillComes(a.coming)} short="Still being read" />
+              <Fits of={stillComes(a.coming)} short="Still loading" />
             </span>
           ) : null
         }
       >
-        What moved lately
+        Recent transfers
       </Title>
       <div className="l-list" ref={box} style={{ gridTemplateRows: `repeat(${rows},minmax(0,${h > 340 ? '46px' : '1fr'}))` }}>
         {lines.map((l) => {
@@ -126,7 +135,7 @@ export function Lately(): JSX.Element {
                 )}
               </span>
               <span className={`n ${l.what === 'deposit' && l.state === 'done' ? 'up' : ''}`}>
-                {c?.usd ? cash(c.usd) : (inCoin(l) ?? (l.amount ? listed(l.what, l.amount, l.what !== 'transfer') : ''))}
+                {c?.usd ? cash(c.usd) : (inCoin(l) ?? (l.amount ? listedLine(l, l.amount, l.what !== 'transfer') : ''))}
               </span>
               <span className="n far">{when(l.at) === hour(l.at) ? hour(l.at) : day(l.at)}</span>
             </button>
@@ -176,10 +185,10 @@ export function Months({ each, taxes, ahead }: { each?: boolean; taxes?: boolean
       </header>
       <div className="mo-in" ref={box}>
         {s ? (
-          <Month key={s.id} s={s} low={h > 0 && h < LOW} taxes={!!taxes} />
+          <Month key={s.id} s={s} high={h} taxes={!!taxes} />
         ) : (
           <>
-            <Why what="Your months" of={[statements]} none="Your first month begins when money comes in." />
+            <Why what="Your months" of={[statements]} none={NO_MONTH} />
             {taxes ? (
               <div className="mo-foot">
                 <ToTaxes />
@@ -203,52 +212,33 @@ function ToTaxes(): JSX.Element | null {
 }
 /** Below this many pixels eight lines, the note and the button don't all have room. */
 const LOW = 210;
-/** A month as a bank writes it: with what it began, what came and went, and with what it ends. Every bar stands where the one above it ended. `low`: only the lines in which something happened. */
-function Month({ s, low, taxes }: { s: Statement; low?: boolean; taxes?: boolean }): JSX.Element {
+/** A line less high than this is printed over the next one. In a low box its letters stand closer. */
+const LINE = 15,
+  LOW_LINE = 13;
+/** A month as a bank writes it: with what it began, what came and went, and with what it ends. Every bar stands where the one above it ended.
+ *  `high`: the box it stands in, once it is measured. In a low one it has only the lines in which something happened. Where even those don't fit one under
+ *  the other, whatever the size of the window, they stand in two columns without their bars. */
+function Month({ s, high = 0, taxes }: { s: Statement; high?: number; taxes?: boolean }): JSX.Element {
   const plug = usePlug(),
-    [said, tell] = useState('');
-  const lines: readonly (readonly [string, Dec])[] = [
-    ['Came in', s.in],
-    ['Went out', s.out],
-    ['Your trades', s.trading],
-    ['Your coins', s.coins],
-    ...(s.savings ? [['Your savings', s.savings] as const] : []),
-    ['Funding', s.funding],
-    ['Fees', s.fees],
-    ...(s.apart ? [['Not counted here', s.apart] as const] : []),
-    ...(s.rounding ? [['Rounding', s.rounding] as const] : []),
-    ...(s.corrected ? [['Correction', s.corrected] as const] : []),
-    ...(s.unlisted ? [['Not listed yet', s.unlisted] as const] : []),
-  ];
-  // Only for drawing: where each step begins and ends.
-  let at = Number(s.start);
-  const steps = lines
-      .filter(([, v]) => !low || !isZero(v))
-      .map(([name, v]) => {
-        const a = at;
-        at += Number(v);
-        return { name, v, a, z: at };
-      }),
-    lo = Math.min(Number(s.start), ...steps.flatMap((x) => [x.a, x.z])),
-    hi = Math.max(Number(s.start), ...steps.flatMap((x) => [x.a, x.z])),
-    pad = (hi - lo) * 0.04 || 1,
-    X = (v: number): number => ((v - lo + pad) / (hi - lo + 2 * pad)) * 100;
+    [said, tell] = useState(''),
+    [foot, { h: under }] = useSize<HTMLDivElement>('before paint'),
+    low = high > 0 && high < LOW,
+    steps = stepsOf(s, low),
+    lines = steps.length + 2,
+    /** The box's own padding under the buttons. */ rest = low ? 4 : 12,
+    two = high > 0 && high - under - rest < lines * (low ? LOW_LINE : LINE);
   return (
     <>
-      <div className="mo-lines">
+      <div className={`mo-lines${two ? ' two' : ''}`} style={two ? ({ '--rows': Math.ceil(lines / 2) } as CSSProperties) : undefined}>
         <div className="mo-line last">
-          <span className="name">It began with</span>
+          <span className="name">Opening balance</span>
           <i>{everywhere(s.from)}</i>
           <span className="n">{cash(s.start)}</span>
         </div>
         {steps.map((x) => (
           <div key={x.name} className={`mo-line ${tone(x.v)}`}>
             <span className="name">{x.name}</span>
-            <i>
-              {!isZero(x.v) ? (
-                <b style={{ left: `${Math.min(X(x.a), X(x.z))}%`, width: `${Math.max(0.6, Math.abs(X(x.z) - X(x.a)))}%` }} />
-              ) : null}
-            </i>
+            <i>{!isZero(x.v) ? <b style={{ left: `${x.from}%`, width: `${x.wide}%` }} /> : null}</i>
             <span className="n">{!isZero(x.v) ? cash(x.v, true) : '–'}</span>
           </div>
         ))}
@@ -258,13 +248,13 @@ function Month({ s, low, taxes }: { s: Statement; low?: boolean; taxes?: boolean
           <span className="n">{cash(s.end)}</span>
         </div>
       </div>
-      <div className={`mo-foot${low ? ' low' : ''}`}>
+      <div className={`mo-foot${low ? ' low' : ''}`} ref={foot}>
         <p className="words" title={s.note ?? undefined}>
           {s.note}
         </p>
         {taxes ? <ToTaxes /> : null}
         <button type="button" onClick={() => void keep(plug.money!.file({ statement: s.id }), tell)}>
-          {said || 'Save it as a file'}
+          {said || MONTH_FILE}
         </button>
       </div>
     </>
@@ -355,30 +345,29 @@ function Rate({
 /** What it costs, apart from the network: moving money, and trading with it. */
 export function Costs({ under }: { under?: ReactNode } = {}): JSX.Element {
   const plug = usePlug(),
+    { leave } = useContext(HouseIs),
     fees = useKnown(plug.money?.fees),
     market = useKnown(plug.markets),
     whose = useMemo(() => whoseRates(fees?.trading ?? [], new Map(market?.map((m) => [m.id, m]))), [fees, market]),
-    ways = useKnown(plug.money?.ways) ?? [],
+    ways = useKnown(plug.money?.ways),
     [box, { h }] = useSize<HTMLDivElement>(),
-    all = ways.filter((x) => x.asset === 'USDC' && x.to !== x.from),
+    all = movesOf(ways ?? []),
     /** They stand below where every line has its height (leaving room for `under` when present), or not at all. */
     avail = under ? Math.max(0, h - 140) : h,
-    moving = avail >= ((fees?.trading.length ?? 0) + (fees?.postOnly ? 3 : 2) + all.length) * 27 + 104 ? all : [],
-    /** Two ways between the same places: then the network tells them apart. */ twice = (x: (typeof moving)[number]): boolean =>
-      moving.some((y) => y !== x && y.from === x.from && y.to === x.to),
+    moving = avail >= ((fees?.trading.length ?? 0) + (fees?.postOnly ? 4 : 3) + all.length) * 27 + 104 ? all : [],
     rate = (x: { exchange: Dec; ours: Dec }): string => pct(add(x.exchange, x.ours), 3, false);
   return (
     <div className="m-rest" ref={box}>
-      <Pane className="costs" label="What trading costs you">
+      <Pane className="costs" label="Trading fees">
         <Title
           more={
             <>
-              <span className="n">at once</span>
-              <span className="n">when it waits</span>
+              <span className="n">Taker</span>
+              <span className="n">Maker</span>
             </>
           }
         >
-          What trading costs you <ManualMark page="fees" what="a fee" />
+          Trading fees <ManualMark page="fees" what="a fee" />
         </Title>
         <div className="list">
           {fees ? null : <Why what="The fees" of={[plug.money?.fees]} />}
@@ -410,6 +399,13 @@ export function Costs({ under }: { under?: ReactNode } = {}): JSX.Element {
               <span className="n">{rate(fees.next.waits)}</span>
             </div>
           ) : null}
+          {leave ? (
+            <button type="button" className="co-line co-whose" onClick={() => leave({ room: 'more', part: 'fees' })}>
+              <span className="name">
+                <small>All fees</small>
+              </span>
+            </button>
+          ) : null}
           {moving.length ? (
             <>
               <header className="title co-two">
@@ -422,13 +418,13 @@ export function Costs({ under }: { under?: ReactNode } = {}): JSX.Element {
               {moving.map((x) => (
                 <div key={x.id} className="co-line">
                   <span className="name">
-                    {END[x.from]} to {END[x.to]!.toLowerCase()}
-                    {twice(x) && x.network ? <small>on {x.network}</small> : null}
+                    {x.name}
+                    {x.network ? <small>on {x.network}</small> : null}
                   </span>
                   <span className="n" data-open>
-                    {x.fee === null ? 'not known' : !isZero(x.fee) ? sumIn(x.asset, x.fee) : paysNetwork(x) ? 'network’s' : 'free'}
+                    {x.fee}
                   </span>
-                  <span className="n">{x.takes === null ? '–' : secs(x.takes)}</span>
+                  <span className="n">{x.takes ?? '–'}</span>
                 </div>
               ))}
             </>

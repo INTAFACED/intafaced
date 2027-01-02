@@ -143,7 +143,8 @@ test('send dollars to the checked address once and reconcile both wallets on the
   await expect(receipt.getByRole('heading', { name: `${friend.slice(0, 6)}…${friend.slice(-4)} received` })).toBeVisible({
     timeout: 60_000,
   });
-  await expect(receipt.getByText('Arrived', { exact: true }).locator('..').locator('strong')).toHaveText('$4.27');
+  // "Received" while the network could still undo it, "Paid" once it can't.
+  await expect(receipt.getByText('Paid', { exact: true }).locator('..').locator('strong')).toHaveText('$4.27', { timeout: 60_000 });
   await page.reload();
   await expectFront(page, 'next');
   expect(await balance(owner)).toBe(before - 4_270_000n);
@@ -152,7 +153,7 @@ test('send dollars to the checked address once and reconcile both wallets on the
   expect(await other(friend)).toBe(0n);
   expect(browserWallet.sends).toHaveLength(1);
 
-  // Catches: a sliver of the recent address above Spending (#18179). A clipped button still passes toBeVisible.
+  // Catches: a sliver of the recent address at the card's lower edge (#18179). A clipped button still passes toBeVisible.
   const card = page.getByRole('region', { name: 'Send money', exact: true });
   const address = new RegExp(`${friend.slice(0, 6)}…${friend.slice(-4)}`, 'i');
   const recent = card.getByRole('button', { name: address });
@@ -161,9 +162,21 @@ test('send dollars to the checked address once and reconcile both wallets on the
   const heading = card.getByRole('button', { name: 'Send money', exact: true });
   await expect(heading).toBeInViewport({ ratio: 1 });
   if (await recent.isVisible()) await expect(recent).toBeInViewport({ ratio: 1 });
-  const spending = page.getByRole('region', { name: 'Spending', exact: true });
+  // Nothing of theirs lies in Spending, so it takes no room here (#22566), and what comes next is the months.
+  await expect(page.getByRole('region', { name: 'Spending', exact: true })).toHaveCount(0);
   const { y, height } = await card.boundingBox();
-  expect(y + height).toBeLessThanOrEqual((await spending.boundingBox()).y);
+  expect(y + height).toBeLessThanOrEqual((await page.getByRole('region', { name: 'Month by month', exact: true }).boundingBox()).y);
+  // Catches: a tall sum above pushes the cards below it over Month by month (#22765). Somebody with a limit and six amounts has one.
+  const tall = await page.addStyleTag({ content: '.money .m-spend { min-height: 225px; }' });
+  const overMonths = async () => {
+    const [above, below] = [
+      await card.boundingBox(),
+      await page.getByRole('region', { name: 'Month by month', exact: true }).boundingBox(),
+    ];
+    return above.y + above.height - below.y;
+  };
+  await expect.poll(overMonths, wait).toBeLessThanOrEqual(0);
+  await tall.evaluate((style) => style.remove());
   await heading.click();
   await expect(receipt.getByRole('button', { name: address })).toBeInViewport({ ratio: 1 });
 
@@ -174,17 +187,20 @@ test('send dollars to the checked address once and reconcile both wallets on the
   await expect(amount).toBeInViewport({ ratio: 1 });
   const parts = receipt.locator('xpath=following-sibling::*');
   await expect(parts.nth(1)).toBeVisible(wait);
-  const over = await parts.evaluateAll((all) => {
-    const boxes = all.map((part) => part.getBoundingClientRect()).filter((box) => box.height);
-    return (
-      boxes.slice(1).filter((box, i) => box.top < boxes[i].bottom).length +
-      all.filter((part) => part.scrollHeight > part.clientHeight + 1).length
-    );
-  });
-  expect(over).toBe(0);
+  // A part that has just come rises 14 px into its place and lies over its neighbour meanwhile (#22631). Only where they come to rest counts.
+  const over = () =>
+    parts.evaluateAll((all) => {
+      if (all.some((part) => part.getAnimations({ subtree: true }).some((a) => a.animationName === 'rise'))) return 'still rising';
+      const boxes = all.map((part) => part.getBoundingClientRect()).filter((box) => box.height);
+      return (
+        boxes.slice(1).filter((box, i) => box.top < boxes[i].bottom).length +
+        all.filter((part) => part.scrollHeight > part.clientHeight + 1).length
+      );
+    });
+  await expect.poll(over, wait).toBe(0);
 
   // Catches: Month by month drawn over Savings and Get paid (#22221). They share one line, and this stack runs neither room, so the front door names
-  // one here. The sum above is taller than any we saw, because Spending has no buttons in this stack and leaves 40 px more.
+  // one here. The sum above is taller than any we saw, because nobody has Spending in this stack and that leaves more room.
   await page.route('**/api/rooms', (route) => route.fulfill({ json: { rooms: [{ name: 'get-paid' }], away: [] } }));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.reload();
@@ -196,5 +212,9 @@ test('send dollars to the checked address once and reconcile both wallets on the
     const [above, below] = [await place.boundingBox(), await months.boundingBox()];
     return below.y - above.y - above.height;
   };
+  await expect.poll(free, wait).toBeGreaterThanOrEqual(0);
+  // Catches: Get paid gone from Money in a laptop's lower window, where nothing else there leads to it (#23166).
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await expect(place).toBeInViewport({ ...wait, ratio: 1 });
   await expect.poll(free, wait).toBeGreaterThanOrEqual(0);
 });

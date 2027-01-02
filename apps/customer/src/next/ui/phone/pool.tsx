@@ -69,6 +69,13 @@ export function Pool({
   useEffect(() => {
     if (!held) setSeen(true);
   }, [held]);
+  // Said at the top of the page and not asked of it by `:has()`: then every sheet that came would have the whole page styled anew.
+  useLayoutEffect(() => {
+    if (bare !== 'stalled') return;
+    const { dataset } = document.documentElement;
+    dataset['stalled'] = '';
+    return () => void delete dataset['stalled'];
+  }, [bare]);
   const pool = useMemo<Pool>(() => {
     const stir = (ms = 700): void => {
       until.current = Math.max(until.current, performance.now() + ms);

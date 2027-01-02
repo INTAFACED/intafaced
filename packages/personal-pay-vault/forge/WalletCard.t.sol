@@ -99,7 +99,12 @@ contract WalletCardTest is WithUsdc {
         p = proof(4, 1, true);
         rejects(WalletCard.OverLimit.selector);
         guard.spend(bytes32(uint256(4)), SHOP, 1, p);
-        vm.warp(block.timestamp + 1 days);
+        // A second short of a day after the first of them, all of them still count.
+        vm.warp(block.timestamp + 1 days - 1);
+        p = proof(4, 1, true);
+        rejects(WalletCard.OverLimit.selector);
+        guard.spend(bytes32(uint256(4)), SHOP, 1, p);
+        vm.warp(block.timestamp + 1);
         p = proof(4, 60 * DOLLAR + 1, true);
         rejects(WalletCard.OverLimit.selector);
         guard.spend(bytes32(uint256(4)), SHOP, 60 * DOLLAR + 1, p);
@@ -142,5 +147,56 @@ contract WalletCardTest is WithUsdc {
         rejects(WalletCard.AlreadyUsed.selector);
         guard.spend(sale, SHOP, DOLLAR, p);
         require(guard.read(id).withoutPin == 1 && guard.read(id).spent == DOLLAR);
+    }
+
+    function testTheLimitHoldsAcrossMidnight() public {
+        uint256 midnight = (block.timestamp / 1 days + 1) * 1 days;
+        vm.warp(midnight - 1);
+        pay(1, 60 * DOLLAR, true);
+        pay(2, 20 * DOLLAR, true);
+        vm.warp(midnight);
+        require(guard.read(id).spent == 80 * DOLLAR && guard.read(id).frees == midnight - 1 + 1 days);
+        bytes memory p = proof(3, 1, true);
+        rejects(WalletCard.OverLimit.selector);
+        guard.spend(bytes32(uint256(3)), SHOP, 1, p);
+        vm.warp(midnight - 1 + 1 days);
+        require(guard.read(id).spent == 0 && guard.read(id).frees == 0);
+        pay(3, 60 * DOLLAR, true);
+    }
+
+    function testItCantBeMadeWhereDollarsAreWorthSomething() public {
+        vm.chainId(8453);
+        vm.expectRevert(abi.encodeWithSelector(WalletCard.OnlyTestNetworks.selector, 8453));
+        new WalletCard(address(this), 50 * DOLLAR, 5);
+    }
+
+    /// Any times, mostly around midnight and a day later, some in one block, with a limit that changes in between: what fits goes and nothing else, by a count
+    /// of our own over every payment.
+    function testFuzzNever24HoursWithMoreThanTheLimit(uint256 seed) public {
+        uint256[] memory at = new uint256[](30);
+        uint256[] memory went = new uint256[](30);
+        uint128 limit = 80 * DOLLAR;
+        vm.warp((block.timestamp / 1 days + 1) * 1 days - 2);
+        for (uint256 i; i < at.length; ++i) {
+            seed = uint256(keccak256(abi.encode(seed)));
+            vm.warp(block.timestamp + [0, 1, seed % 1 hours, seed % 12 hours, 1 days - 1, 1 days][(seed >> 128) % 6]);
+            if ((seed >> 16) % 6 == 0) {
+                limit = uint128(60 + (seed >> 24) % 40) * DOLLAR;
+                terms.perDay = limit;
+                change(false);
+            }
+            uint256 amount = (seed >> 64) % (40 * DOLLAR) + 1;
+            uint256 day;
+            for (uint256 j; j < i; ++j) if (at[j] + 1 days > block.timestamp) day += went[j];
+            require(guard.read(id).spent == day, "wrong sum");
+            if (day + amount > limit) {
+                bytes memory p = proof(i + 1, amount, true);
+                rejects(WalletCard.OverLimit.selector);
+                guard.spend(bytes32(i + 1), SHOP, amount, p);
+                continue;
+            }
+            pay(i + 1, amount, true);
+            (at[i], went[i]) = (block.timestamp, amount);
+        }
     }
 }

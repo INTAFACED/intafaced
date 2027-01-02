@@ -33,6 +33,8 @@ export const privateWrite = { config: { inventory: { access: 'private', scopes: 
 export const orderWrite = {
   config: { inventory: { access: 'private', scopes: ['trade:write'] }, venueLane: 'order' },
 } as const;
+/** It changes nothing, and is no GET only because of what it is asked with: a page asks for it again and again while somebody writes. */
+export const asksOnly = <C extends object>({ config }: { readonly config: C }) => ({ config: { ...config, venueLane: 'person' as const } });
 /** Nothing said, a key never makes a call that changes something. So a new one is the person's own until somebody says here what a key may do with it. */
 export const letsKeys = <C extends { readonly inventory: OfCallers }>(may: KeysMay, { config }: { readonly config: C }) => ({
   config: { ...config, inventory: { ...config.inventory, keys: may } },

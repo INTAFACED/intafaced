@@ -75,10 +75,10 @@ export function Rows({ answer, orders, chosen, choose, nights, clock, complete, 
               </span>
               <span>Bad night</span>
               <span>
-                <Key kind="forced" /> Forced close
+                <Key kind="forced" /> Liq. price
               </span>
               <span className="wide">{old ? 'Last funding' : <>Funding to {clock}</>}</span>
-              <span className="wide" title={`Nights with a stop loss, target or forced close`}>
+              <span className="wide" title={`Nights with a stop loss, take profit or liquidation`}>
                 Hits
               </span>
               <span />
@@ -142,7 +142,7 @@ const Row = memo(function Row({ row: r, duplicate, prices, hits, chosen, choose,
       disabled={old}
       aria-pressed={chosen}
       onClick={() => choose(r.market)}
-      aria-label={`${label} ${side}, worth ${cash(r.value)}, open profit or loss ${gain}, ${night === undefined ? '' : `a bad night could cost ${cash(night)}, `}${old ? 'last ' : ''}price ${price(r.mark)}, 24 hours ${change(r.change24h)}, ${stopNoun(r.side)} ${stop}, distance ${way(r.toStop)}, forced close ${price(r.forced)}, distance ${way(r.room)}, hits ${hits ?? 'unknown'}`}
+      aria-label={`${label} ${side}, worth ${cash(r.value)}, open profit or loss ${gain}, ${night === undefined ? '' : `a bad night could cost ${cash(night)}, `}${old ? 'last ' : ''}price ${price(r.mark)}, 24 hours ${change(r.change24h)}, ${stopNoun(r.side)} ${stop}, distance ${way(r.toStop)}, liquidation price ${price(r.forced)}, distance ${way(r.room)}, hits ${hits ?? 'unknown'}`}
     >
       <span className="pair instrument">
         <span>
@@ -183,7 +183,7 @@ const Row = memo(function Row({ row: r, duplicate, prices, hits, chosen, choose,
       </span>
       <span className="pair level-close">
         <small className="label">
-          <Key kind="forced" /> Forced close
+          <Key kind="forced" /> Liq. price
         </small>
         <b className={r.forced === null ? 'dim' : ''}>{r.forced === null ? 'Not quoted' : price(r.forced)}</b>
         <small>{way(r.room)}</small>

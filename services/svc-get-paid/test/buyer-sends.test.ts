@@ -49,6 +49,10 @@ it('their own wallet sends it, once however often they press, and it is paid onl
   await w.rounds(3);
   expect(await w.balance(seller)).toBe(0n);
 
+  // While payments are stopped for everybody their wallet isn't asked to send it either.
+  w.halted = true;
+  expect(await w.no(buyer, call.OPEN_BUY_SEND, { params: { id } })).toBe('503 get_paid.stopped');
+  w.halted = false;
   // They closed the page after the signature and come back: it is the same payment.
   const [a, b] = [await look(buyer, id), await look(buyer, id)];
   expect(a.send).toEqual(b.send);
@@ -123,14 +127,18 @@ it('whoever signed first has the sale, a second wallet reads so before it opens,
     body: { id: early, wallet: second.wallet.address, name: '@two' },
   });
   const id = await signs(first, code);
-  expect((await w.ok(null, call.PAGE_READ, { params: { code } })).shut).toBe('busy');
+  const { shut, busyUntil } = await w.ok(null, call.PAGE_READ, { params: { code } }),
+    { payments } = await w.ok(first, call.OPEN_BUY_READ, { params: { id } });
+  expect([shut, busyUntil]).toEqual(['busy', payments[0]?.payBefore]);
   expect(await w.no(second, call.OPEN_BUY_SIGN, { params: { id: early }, body: await w.signed(second.wallet, toSign) })).toBe(
     '409 get_paid.over',
   );
   expect(await w.no(second, call.OPEN_BUY_SEND, { params: { id: early } })).toBe('409 get_paid.over');
 
   await w.wait(601n);
-  await until('the sale to be free', () => w.ok(null, call.PAGE_READ, { params: { code } }), { good: (p) => p.shut === null });
+  await until('the sale to be free', () => w.ok(null, call.PAGE_READ, { params: { code } }), {
+    good: (p) => p.shut === null && p.busyUntil === null,
+  });
   expect(await w.no(first, call.OPEN_BUY_SEND, { params: { id } })).toBe('409 get_paid.over');
   await sends(second, await signs(second, code));
   await until('the second to have paid', () => sold(seller, code), { good: (s) => s.came.length === 1 });

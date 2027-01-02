@@ -8,6 +8,7 @@ import {
   hashTypedData,
   http,
   keccak256,
+  parseAbiItem,
   parseEther,
   zeroAddress,
   type Address,
@@ -47,7 +48,7 @@ const parts = JSON.parse(readFileSync(new URL('../../contracts/keeper/safe-1.4.1
 >;
 
 /** Short waits. The rules between them are the contract's own. */
-const WAITS = { slow: 60n, recovery: 90n, appeal: 70n, overrule: 150n, silence: 120n, notice: 100n };
+const WAITS = { slow: 60n, agreed: 20n, recovery: 90n, appeal: 70n, overrule: 150n, silence: 120n, notice: 100n };
 /** What a guardian's wallet shows and signs. */
 const RECOVER = {
   Recover: [
@@ -115,7 +116,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       since: (chainId, account) => store.since(chainId, account),
       vouches: memoryVouches(),
       mayHandIn: (who) => (counted.push(who), true),
-      whileFrozen: whileFrozen({ freeze: { frozen: async () => frozen }, peopleOf: async () => [] }),
+      whileFrozen: whileFrozen({ freeze: { frozen: async () => frozen }, stop: { stopped: async () => false }, peopleOf: async () => [] }),
       paysNobody: async () => false,
       whichWallet: whichWallet({ made: async () => [daily.address, ...more], all: async () => [daily.address, ...more] }),
       sends,
@@ -200,7 +201,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
 
   // Catches: the contract, the keys a wallet really has and the text a guardian signs not fitting together on a chain, which the Foundry tests can't see.
   it('is found at its address, with the waits it was given', async () => {
-    const waits = { slow: 60, recovery: 90, appeal: 70, overrule: 150, silence: 120, notice: 100 };
+    const waits = { slow: 60, agreed: 20, recovery: 90, appeal: 70, overrule: 150, silence: 120, notice: 100 };
     const look = (at: Address) => keeperPlaces({ keepers: new Map([[chain.id, at]]), nodeOf: () => rpcUrl, dollarsOn: () => new Set() })();
     expect(await look(keeper)).toEqual([{ state: 'ready', chainId: chain.id, keeper, waits, dollars: [], lets: ['heir'] }]);
     expect(await look(coin)).toEqual([{ state: 'other_code', chainId: chain.id }]);
@@ -467,6 +468,12 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect(story.state).toMatchObject({ disputedUntil: null, stand: 1, claim: '4' });
     expect(story.tokens.find((one) => one.token === coin)).toMatchObject({ perDay: '0', perPayee: '0', left: '0' });
     expect(story.waiting).toEqual([]);
+    // The app compares these with the wallet's: of one block that isn't the payment's own, money would count twice or not at all.
+    const { block } = await clients.publicClient
+      .getTransactionReceipt({ hash: story.changes[0]!.tx as Hex })
+      .then((one) => ({ block: one.blockNumber }));
+    expect(story.changes[0]!.block).toBe(Number(block));
+    expect(story.block).toBeGreaterThanOrEqual(Number(block));
     expect(story.changes.map((one) => one.what)).toEqual([
       'paid',
       'asked',
@@ -503,7 +510,19 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     expect(await handedIn(owner, call('setDaily', [safe, key.address]))).toBe('not yours');
     expect(await handedIn(fresh, call('setDaily', [safe, key.address]))).toBe('done');
     // What the everyday key has left is counted out of the contract's own memory, and what it tells one address is never more.
-    const held0 = (await look()).tokens.find((one) => one.token === coin);
+    const seen = await look();
+    const held0 = seen.tokens.find((one) => one.token === coin);
+    // Catches: a payment that lies there and isn't told, or told with another block. The app would count it twice until the exchange says that it arrived.
+    expect(seen.came).toMatchObject({ tokens: [coin] });
+    const [given] = await clients.publicClient.getLogs({
+      address: coin,
+      event: parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)'),
+      args: { from: zeroAddress, to: safe },
+      fromBlock: BigInt(story.block!) + 1n,
+    });
+    expect(seen.came!.all.at(-1)).toMatchObject({ token: coin, from: zeroAddress, amount: '1000' });
+    expect(seen.came!.all.at(-1)).toMatchObject({ tx: given!.transactionHash, block: Number(given!.blockNumber) });
+    expect(seen.came!.since).toBeLessThanOrEqual(seen.came!.all[0]!.at);
     expect(held0).toMatchObject({ symbol: 'USDT', decimals: 6, holds: '1000', perDay: '100', perPayee: '60', caps: [] });
     await later(27n * 3_600n);
     expect(await handedIn(key, call('pay', [safe, coin, shop, 61n]))).toBe('over limit 60');
@@ -535,6 +554,28 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     const after = await look();
     expect(after.waiting).toEqual([]);
     expect(after.tokens.find((one) => one.token === coin)?.caps).toEqual([{ payee: shop, perDay: '90' }]);
+    // Catches: a friend who reads another time than the contract's, or agrees to what isn't shown. Whoever follows it hears of it.
+    const big = call('paySlowly', [safe, coin, shop, 90n]);
+    expect(await handedIn(fresh, big)).toBe('done');
+    const [asked_] = (await look()).waiting;
+    expect(asked_!.from - asked_!.since!).toBe(Number(WAITS.slow));
+    expect(asked_).not.toHaveProperty('agreedBy');
+    const yes = (by: PrivateKeyAccount) =>
+      call('agree', [safe, asked_!.id, asked_!.call, by.address, BigInt(asked_!.since! + 3_600), '0x']);
+    expect(await handedIn(fresh, yes(fresh))).toBe('not yours');
+    const friend = friends[0]!;
+    await tester().setBalance({ address: friend.address, value: parseEther('1') });
+    expect(await handedIn(friend, yes(friend))).toBe('done');
+    expect(await handedIn(friends[1]!, yes(friends[1]!))).toBe('not allowed');
+    const { block: now } = await watchedChain(rpcUrl).head();
+    expect((await watchedChain(rpcUrl).logs(keeper, 0n, now)).map((one) => one.name)).toContain('Agreed');
+    expect((await look()).waiting).toEqual([
+      { ...asked_, from: asked_!.since! + Number(WAITS.agreed), until: expect.any(Number), agreedBy: friend.address },
+    ]);
+    await later(WAITS.agreed);
+    expect(await handedIn(fresh, big)).toBe('done');
+    expect((await look()).waiting).toEqual([]);
+
     // An order that waits is void once it is stopped, and is not shown any more.
     expect(await handedIn(fresh, raise)).toBe('done');
     expect(await handedIn(fresh, call('stop', [safe, 0n, [], []]))).toBe('done');

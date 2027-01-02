@@ -3,11 +3,13 @@ import * as call from '@intafaced/savings-contract';
 import { encodeFunctionData, parseAbi } from 'viem';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { USD } from './support/chain.js';
-import { beginOf, Line } from './support/line.js';
+import { beginOf, Line, only } from './support/line.js';
 import { until, usd, World, type Human, type Order } from './support/world.js';
 
 /** Each payment has its own share of what comes out of savings, and "it is there" is said about all that it needs. */
 let w: World, line: Line;
+/** Longer than the service waits before it looks again. */
+const LOOK_MS = 400;
 beforeAll(async () => {
   w = await World.create();
   line = await Line.to(w.chain.url);
@@ -27,14 +29,34 @@ const asks = async (who: Human, need: string, pays?: Order): Promise<string> => 
 /** So many payments, each with a number of its own, as the app has them before it asks for the money. */
 const orders = async <const T extends readonly unknown[]>(...of: T): Promise<{ [I in keyof T]: Order }> =>
   (await Promise.all(of.map(() => w.order()))) as { [I in keyof T]: Order };
-/** Until the service has asked the network a second time what has come for this payment, so it waits. Or until it has its answer. */
-async function looksTwice(its: Promise<unknown>): Promise<void> {
+/**
+ * Until the service has asked the network a second time what has come for this payment, so it waits. Or until it has its answer. `round`: where the rounds
+ * are made by hand, they go on as they do in life. Without one the service never hears of a block that came after the last of them, and only says again.
+ */
+async function looksTwice(its: Promise<unknown>, round?: () => Promise<void>): Promise<void> {
   for (let i = 0; i < 2; i++) {
     const look = line.stopAt('eth_call', beginOf('broughtBack'));
-    await Promise.race([look.here, its]);
+    const looked = Promise.race([look.here, its]).then(() => true);
+    let [going, asked] = [Promise.resolve(), 0];
+    const hasLooked = async (): Promise<boolean> => {
+      // One that looks at the network itself may be held up here too. So nobody waits for it before that is let go.
+      if (asked++ > 0) going = going.then(round);
+      return Promise.race([looked, going.then(() => false)]);
+    };
+    if (round === undefined) await looked;
+    else await until('it to look again', hasLooked, { good: (has) => has, everyMs: LOOK_MS });
     look.goOn();
+    await going;
   }
 }
+/** As `asks`. A machine can take longer for the rounds than an answer waits. Then it hears "try again in a moment", and asks again under the same id. */
+const keepsAsking = async (who: Human, need: string, pays?: Order): Promise<string> => {
+  const id = randomUUID();
+  const answer = () => w.ask(who, call.SAVINGS_FILL, { body: { id, need, ...(pays && { pays: pays.nonce }) } });
+  const last = await until('an answer', answer, { good: ({ json }) => !JSON.stringify(json).includes('"savings.unseen"') });
+  expect(last).toMatchObject({ status: 200 });
+  return id;
+};
 const became = (who: Human, id: string) =>
   until('it to be known what became of it', () => w.ok(who, call.SAVINGS_FILL_READ, { at: { id } }), {
     good: (one) => one.state !== 'coming',
@@ -44,7 +66,7 @@ const became = (who: Human, id: string) =>
 it('two at once: each has its own, and both can be paid', async () => {
   const ada = await w.saver(500, '0');
   const [a, b] = await orders('a', 'b');
-  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'));
+  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'), ...only(ada));
   const ids = [await asks(ada, '250', a)];
   await stop.here;
   // Whoever looks at a third one reads how much of the wallet and of what is coming isn't for them.
@@ -65,7 +87,7 @@ it('two at once: each has its own, and both can be paid', async () => {
 });
 it('two at once, and only one of them can be paid: the second is told so', async () => {
   const ben = await w.saver(350, '0');
-  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'));
+  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'), ...only(ben));
   const first = await asks(ben, '250');
   await stop.here;
   expect(await w.no(ben, call.SAVINGS_FILL, { body: { id: randomUUID(), need: '250' } })).toBe('409 savings.not_enough');
@@ -148,7 +170,7 @@ it('they let one be and begin two others that take all they have: both can be pa
 // Catches: a move for each payment where one brings enough for both.
 it('what comes back to stay ready in the wallet serves the second one, as far as it goes', async () => {
   const cid = await w.saver(1_000);
-  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'));
+  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'), ...only(cid));
   const first = await asks(cid, '300');
   await stop.here;
   const [second, third] = [await asks(cid, '150'), await asks(cid, '100')];
@@ -161,10 +183,10 @@ it('what comes back to stay ready in the wallet serves the second one, as far as
 // Catches: "you don't have enough" about money that is there, half of it on its way out already and half still to be asked for.
 it('two that need all they have together: the second gets what comes anyway and the rest, and both can be paid', async () => {
   const ron = await w.saver(1_000);
-  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'));
+  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'), ...only(ron));
   const first = await asks(ron, '500');
   await stop.here;
-  const second = asks(ron, '500');
+  const second = keepsAsking(ron, '500');
   await looksTwice(second);
   stop.goOn();
   for (const id of [first, await second]) expect(await became(ron, id)).toMatchObject({ state: 'there' });
@@ -175,7 +197,7 @@ it('two that need all they have together: the second gets what comes anyway and 
 it('switched off, and the pool has less than the payment needs: what came is theirs, and the payment is told no', async () => {
   const dan = await w.saver(500, '0');
   await w.withPool(dan, async (keeps) => {
-    const stop = line.stopAt('eth_estimateGas', beginOf('bringAll'));
+    const stop = line.stopAt('eth_estimateGas', beginOf('bringAll'), ...only(dan));
     await w.ok(dan, call.SAVINGS_OFF);
     await stop.here;
     const id = await asks(dan, '300');
@@ -192,7 +214,7 @@ it.each([
 ] as const)('the pool has enough for the payment and not for what stays ready: it is paid. Asked for %s', async (_what, dollars, name) => {
   const eva = await w.saver(Number(dollars));
   await w.withPool(eva, async (keeps) => {
-    const stop = line.stopAt('eth_estimateGas', beginOf(name));
+    const stop = line.stopAt('eth_estimateGas', beginOf(name), ...only(eva));
     const id = await asks(eva, '600');
     await stop.here;
     await keeps(490);
@@ -240,12 +262,17 @@ it('what was paid and what comes back for it land in one block, and a node’s c
 it('paid, and the block that its money came in is taken back: the next two need nearly everything, and both can be paid', async () => {
   const kim = await w.saver(1_000);
   const [a, b, c] = await orders('a', 'b', 'c');
+  const newest = async () => (await w.chain.read.getBlock()).number;
+  const before = await newest();
   expect(await w.fill(kim, '300', { pays: a })).toMatchObject({ state: 'there' });
   await w.roundsByHand(async (round) => {
+    // Or the first round puts $400 away as soon as their wait is over, and how soon that is depends on how fast this machine is.
+    await w.putsNothingAway(kim);
     await w.chain.mint(kim.wallet.address, usd(400));
     expect(await w.pay(kim, '300', a)).toBe(true);
     await round();
-    await w.chain.replace(3);
+    // All since then, the block that the money came in too. On a slow machine others lie between them.
+    await w.chain.replace(Number((await newest()) - before));
     // It goes out again only later. The payment is in a block again before that.
     await w.sendsAgainIn(kim, 60);
     await w.chain.again();
@@ -254,15 +281,19 @@ it('paid, and the block that its money came in is taken back: the next two need 
     const first = await asks(kim, '500', b);
     await round();
     await round();
-    const second = asks(kim, '590', c);
-    await looksTwice(second);
+    const second = keepsAsking(kim, '590', c);
+    await looksTwice(second, round);
     await w.sendsAgainIn(kim, -60);
     await round();
     await round();
     const id = await second;
-    await round();
-    await round();
-    for (const one of [first, id]) expect((await w.ok(kim, call.SAVINGS_FILL_READ, { at: { id: one } })).state).toMatch(/^(there|enough)$/);
+    // How many rounds it takes until the network has it and our books show it depends on the machine as well.
+    const states = async () => {
+      await round();
+      return Promise.all([first, id].map(async (one) => (await w.ok(kim, call.SAVINGS_FILL_READ, { at: { id: one } })).state));
+    };
+    const all = await until('both to have their money', states, { good: (them) => them.every((state) => state !== 'coming') });
+    for (const state of all) expect(state).toMatch(/^(there|enough)$/);
     expect([await w.pay(kim, '500', b), await w.pay(kim, '590', c)]).toEqual([true, true]);
   });
 });

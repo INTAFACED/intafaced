@@ -36,7 +36,7 @@ process.env.TMPDIR = ownTemp();
 const OLD = 'a'.repeat(40);
 const CEILING = 400;
 const settingsFor = (ceiling) =>
-  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_VENUE_LISTINGS=traded LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_HOSTS=off LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400 LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS=600 BETA_PUSH_GATEWAY=on LOCAL_STACK_ROOMS=on LOCAL_STACK_PROTECTED_ACCOUNT=on LOCAL_STACK_STRATEGY_RUNS=on LOCAL_STACK_FOLLOW_RUNS=on LOCAL_STACK_WEEKLY_PAYDAY=on LOCAL_STACK_PAYDAY_TO_WALLET=on LOCAL_STACK_MONTHLY_BILLS=on PRACTICE_VENUE_LENDS=on`;
+  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_VENUE_LISTINGS=traded LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_HOSTS=off LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400 LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS=600 BETA_PUSH_GATEWAY=on LOCAL_STACK_ROOMS=on LOCAL_STACK_PROTECTED_ACCOUNT=on LOCAL_STACK_STRATEGY_RUNS=on LOCAL_STACK_FOLLOW_RUNS=on LOCAL_STACK_WEEKLY_PAYDAY=on LOCAL_STACK_PAYDAY_TO_WALLET=on LOCAL_STACK_DOLLARS_AT_HOME=on LOCAL_STACK_MONTHLY_BILLS=on PRACTICE_VENUE_LENDS=on`;
 const SETTINGS = settingsFor(CEILING);
 const NEW = 'b'.repeat(40);
 const THIRD = 'c'.repeat(40);
@@ -743,7 +743,10 @@ test('the jobs the beta waits for exist, and the short walk runs on main on the 
   assert.ok(jobsOfParts(day).every((name) => !name.startsWith('Short walk (')));
   // Catches: a part of the day that no machine walks, or two walk, or that isn't there.
   const parts = fs.readdirSync(new URL('../walk/day/', import.meta.url)).map((file) => file.replace(/\.mjs$/, ''));
-  assert.deepEqual([...short.strategy.matrix.part, ...day.strategy.matrix.part].sort(), parts.sort());
+  // One of them walks at night, in a workflow of its own.
+  const nightly = fs.readFileSync(new URL('../../.github/workflows/bombadil-nightly.yml', import.meta.url), 'utf8');
+  const atNight = [...nightly.matchAll(/\bday: "([\w-]+)"/g)].map(([, part]) => part);
+  assert.deepEqual([...short.strategy.matrix.part, ...day.strategy.matrix.part, ...atNight].sort(), parts.sort());
   assert.deepEqual(day.steps, short.steps);
   assert.match(short.if, /^github\.ref == 'refs\/heads\/main' \|\| /);
   assert.ok(short.steps.some((s) => s.uses === './tooling/walk'));
@@ -1507,6 +1510,18 @@ esac
   };
   return { env, sh, containers, cleanup };
 }
+
+// Catches: a repair of the TEST chain that is merged and never runs, because the chain stays up when the services change.
+test('a change in the program of the TEST chain starts the chain anew, once', () => {
+  const paths = home(),
+    docker = makeFakeDocker(paths.root),
+    program = path.join(paths.checkout, 'tooling', 'scripts', 'local-test-chain-once.mjs');
+  const fresh = () => ensureAnvil(paths, docker.sh).fresh;
+  assert.deepEqual([fresh(), fresh()], [true, false]);
+  fs.mkdirSync(path.dirname(program), { recursive: true });
+  fs.writeFileSync(program, 'export const repaired = true;');
+  assert.deepEqual([fresh(), fresh()], [true, false]);
+});
 
 test('#12445: after a host kill leaves a beta TEST chain container on the slot port, the next round stops and replaces it; an unrelated process still refuses', async () => {
   const { stopLeftoverAnvils } = await import('./beta-host.mjs');

@@ -150,7 +150,8 @@ function Connected({ shop }: { shop: Shop }): JSX.Element {
 function Connect({ first }: { first: boolean }): JSX.Element {
   const { engine, Box } = useHere(),
     { busy, no, run } = useGo(),
-    [on, open] = useState(first),
+    // Null: as the list says. A shop connected on another device closes an empty form, never one somebody is writing in.
+    [on, open] = useState<true | null>(null),
     [opened, again] = useState(() => Date.now()),
     [name, setName] = useState(''),
     [site, setSite] = useState(''),
@@ -174,7 +175,7 @@ function Connect({ first }: { first: boolean }): JSX.Element {
             className="press quiet"
             onClick={() => {
               show(null);
-              open(false);
+              open(null);
               setName('');
               setSite('');
               again(Date.now());
@@ -185,7 +186,7 @@ function Connect({ first }: { first: boolean }): JSX.Element {
         </div>
       </Box>
     );
-  if (!on)
+  if (!on && !first && !name && !site)
     return (
       <Box>
         <button type="button" className="gr-row gr-way" onClick={() => open(true)}>
@@ -208,7 +209,9 @@ function Connect({ first }: { first: boolean }): JSX.Element {
           if (ready) void run(() => engine.web.connect({ opened, name: name.trim(), site })).then((done) => done && show(done));
         }}
       >
-        <p className="rk-note">Customers pay into your wallet at checkout, and the order turns to paid by itself. Prices in US dollars.</p>
+        <p className="rk-note">
+          Customers pay into your wallet at checkout, and the order is marked paid automatically. Prices in US dollars.
+        </p>
         <label className="rk-field">
           <input value={name} maxLength={60} aria-label="Shop name" placeholder="Shop name" onChange={(e) => setName(e.target.value)} />
         </label>

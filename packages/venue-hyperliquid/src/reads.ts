@@ -111,7 +111,16 @@ import {
 import { OPENING_FEE, owesOpeningFee, USDC_SYSTEM_ADDRESS, type FastWithdrawalArrival, type FastWithdrawals } from './fast-withdrawal.js';
 import { accountFeeRates, REFERRAL_TERMS } from './fee-rates.js';
 import { homeTermsAt } from './home-hours.js';
-import { freeOfSeparate, freeOfUnified, heldApart, MAIN_LIST, oneBalanceOf, type OneBalance, type Resting } from './free-margin.js';
+import {
+  freeOfSeparate,
+  freeOfUnified,
+  heldApart,
+  MAIN_LIST,
+  NON_PERP_COIN,
+  oneBalanceOf,
+  type OneBalance,
+  type Resting,
+} from './free-margin.js';
 import { heldPosition, liquidationAfterFill } from './margin.js';
 import type { HlNetwork } from './network.js';
 import { ordersMayLack } from './wire-json.js';
@@ -169,6 +178,12 @@ const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
 const LEDGER_UPDATES_SURELY_WHOLE = 500;
 const LISTED_WITHDRAWALS_KEPT = 10_000;
 const LONG_LEDGERS_KEPT = 50;
+/**
+ * An account that still owes the opening fee is looked at again this often. What it sends from here is seen at once. Until the next look only a move
+ * made elsewhere can be missed, and that can only take the fee away: nobody is charged more than they were shown.
+ */
+const OPENING_FEE_AGAIN_MS = 5 * 60_000;
+const OPENED_KEPT = 10_000;
 const ORDER_HISTORIES_KEPT = 50;
 /** Each weighs 2 of the 300 an account has a minute, and the list may be read every 15 seconds. */
 const ORDERS_ASKED_SINGLY = 20;
@@ -257,10 +272,10 @@ const HL_CANDLE_INTERVALS: ReadonlySet<VenueCandleInterval> = new Set([
 type OrdersIn = (list: string) => Promise<readonly { [key: string]: Json }[] | null>;
 /** Orders that couldn't be read count as resting. */
 function restingOf(orders: Awaited<ReturnType<OrdersIn>>): Resting {
-  if (!orders) return { futures: true, any: true };
+  if (!orders) return { futures: true, any: true, coins: true };
   const opens = orders.filter((one) => one.reduceOnly !== true);
-  // External: a coin's market reads "@107", or "PURR/USDC".
-  return { futures: opens.some((one) => !/^@|\//.test(String(one.coin))), any: opens.length > 0 };
+  const coins = opens.filter((one) => NON_PERP_COIN.test(String(one.coin))).length;
+  return { futures: opens.length > coins, any: opens.length > 0, coins: coins > 0 };
 }
 
 /** What an account whose lists each have money of their own keeps beside the main one, and what the venue said of each. */
@@ -346,6 +361,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   /** Withdrawals the venue has listed, by account and signed nonce. */
   private readonly listedWithdrawals = new Map<string, ListedWithdrawal>();
   private readonly longLedgers = new Map<string, LongLedger>();
+  /** Accounts whose one-time opening fee is paid. It never comes back, so their list of moves isn't read for it again. */
+  private readonly opened = new Set<string>();
   /** The second answer about the loans of an account is the first one of its next reading. */
   private readonly lastLoans = new Map<string, ReadonlyMap<number, HlLoan>>();
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
@@ -1307,6 +1324,9 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const live = resolved === 'open' || resolved === 'partially_filled';
     let locked = ZERO;
     let lockedAsset = m?.quote ?? PERP_QUOTE;
+    // External: a prediction ("#965531") is no market of ours, and a buy of one keeps what it costs like a buy of a coin: 48.48795 for 27 of them beside
+    // 1,599.96772 for a coin, 1,648.4557 held in all, 1 January 2027.
+    if (!m && live && side === 'buy' && coin.startsWith('#')) locked = mul(price, remaining, 'ceil');
     if (m && live) {
       if (m.kind === 'spot') {
         if (side === 'buy') locked = mul(price, remaining, 'ceil');
@@ -1457,7 +1477,12 @@ export abstract class HyperliquidReads extends HyperliquidCore {
 
   async openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>> {
     const user = this.user(account);
+    const now = this.clock();
     const raw = (await this.perDex((dex) => this.waitingOrders(user, dex))).flat();
+    // The oldest of the lists says of when it all is.
+    const trueAt = ['', ...this.perpDexs].map(
+      (dex) => this.trueAt({ type: 'frontendOpenOrders', user, ...(dex === '' ? {} : { dex }) }) ?? now,
+    );
     const lev = this.leverageLookup(account);
     const entryOf = entriesOfWaitingExits(raw);
     const list: SizedAsSent[] = [];
@@ -1470,7 +1495,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         placedAtMs: typeof open.timestamp === 'number' ? open.timestamp : null,
       });
     }
-    return this.asOf(await this.sized(account, list));
+    return this.asAsked(await this.sized(account, list), new Date(Math.min(...trueAt.map((at) => at.getTime()))));
   }
 
   /**
@@ -1611,14 +1636,17 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         return {
           order: entry === undefined ? one : { ...one, parentClientOrderId: entry },
           placedAtMs: int(order.timestamp, 'order timestamp'),
-          ...endedAt(wrapped),
+          ...(status === 'open' ? {} : endedAt(wrapped)),
         };
       }),
     );
     const orders = await this.sized(account, read);
     const list = Object.freeze(
       orders
-        .map((order, i): UserVenueOrderRecord => ({ order, placedAt: new Date(read[i]?.placedAtMs ?? 0) }))
+        .map((order, i): UserVenueOrderRecord => {
+          const { placedAtMs = 0, endedAtMs } = read[i] ?? {};
+          return { order, placedAt: new Date(placedAtMs), ...(endedAtMs === undefined ? {} : { endedAt: new Date(endedAtMs) }) };
+        })
         .sort((a, b) => b.placedAt.getTime() - a.placedAt.getTime()),
     );
     const since = this.clock().getTime() - CLOSED_SIZES_SINCE_MS;
@@ -2080,11 +2108,14 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    *
    * `askedAt`: when its newest page was asked for. What reads the list says so, or a list from before a move looks as if it knew that nothing moved.
    */
-  private async ledgerUpdates(user: string): Promise<{ readonly entries: readonly Json[]; readonly askedAt: Date }> {
+  private async ledgerUpdates(
+    user: string,
+    how: { readonly withinMs?: number } = {},
+  ): Promise<{ readonly entries: readonly Json[]; readonly askedAt: Date }> {
     const timeOf = (entry: Json) => int(obj(entry, 'ledger update').time, 'ledger update time');
     let { before, startTime } = this.longLedgers.get(user) ?? { before: [], startTime: 0 };
     for (;;) {
-      const { answer, askedAt } = await this.infoAsked({ type: 'userNonFundingLedgerUpdates', user, startTime });
+      const { answer, askedAt } = await this.infoAsked({ type: 'userNonFundingLedgerUpdates', user, startTime }, how);
       const page = arr(answer, 'ledger updates');
       if (page.length < LEDGER_UPDATES_SURELY_WHOLE) return { entries: [...before, ...page], askedAt };
       const lastTime = page.reduce<number>((last, entry) => Math.max(last, timeOf(entry)), startTime);
@@ -2228,6 +2259,16 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     };
   }
 
+  private async openingFeeOf(user: string): Promise<Amount> {
+    if (this.opened.has(user)) return ZERO;
+    const { entries } = await this.ledgerUpdates(user, { withinMs: OPENING_FEE_AGAIN_MS });
+    if (owesOpeningFee(entries, user)) return OPENING_FEE;
+    const [oldest] = this.opened;
+    if (oldest !== undefined && this.opened.size >= OPENED_KEPT) this.opened.delete(oldest);
+    this.opened.add(user);
+    return ZERO;
+  }
+
   /**
    * The fast ways out open to this account now. None while Circle has them paused, and null when any figure a person must see first can't be
    * read: either way the bridge's own withdrawal stays.
@@ -2235,10 +2276,9 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   private async fastRoutes(ways: FastWithdrawals, account: UserVenueAccount): Promise<readonly UserVenueFastWithdrawal[] | null> {
     try {
       const user = this.user(account);
-      const [open, { entries: updates }, mids] = await Promise.all([ways.open(), this.ledgerUpdates(user), this.info({ type: 'allMids' })]);
+      const [open, openingFee, mids] = await Promise.all([ways.open(), this.openingFeeOf(user), this.info({ type: 'allMids' })]);
       if (open.length === 0) return [];
       const sendFee = await ways.sendCost(amt(obj(mids, 'allMids').HYPE, 'HYPE price'));
-      const openingFee = owesOpeningFee(updates, user) ? OPENING_FEE : ZERO;
       return open.map(({ chain, networkFee, arrivalSeconds }) => ({
         chainId: chain.chainId,
         network: chain.network,
@@ -2948,13 +2988,6 @@ function fillIdOf(f: { readonly [key: string]: Json }): string {
   return `${int(f.time, 'fill time')}:${str(f.coin, 'fill coin')}:${int(f.tid, 'tid')}`;
 }
 
-/**
- * External: on Hyperliquid, spot pair coins start with `@` or contain `/` (`@107`, `PURR/USDC`), prediction markets start with `#`
- * or `+` (`#14881`), and spot fills carry `dir` `'Buy'`, `'Sell'`, or `'Spot Dust Conversion'`. Perpetual coins (main DEX like
- * `BTC`, or HIP-3 like `xyz:TSLA`) carry none of those markers and use position directions (`'Open Long'`, `'Close Long'`,
- * `'Long > Short'`, `'Liquidated ...'`, `'Auto-Deleveraging'`, `'Settlement'`).
- */
-const NON_PERP_COIN = /^[@#+]|\//;
 const SPOT_FILL_DIRS: ReadonlySet<string> = new Set(['Buy', 'Sell', 'Spot Dust Conversion']);
 
 function isPerpCoin(coin: string): boolean {

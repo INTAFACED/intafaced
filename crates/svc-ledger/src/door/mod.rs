@@ -690,6 +690,7 @@ impl LedgerDoor {
                 &self.cfg.store,
                 &self.cfg.posting,
                 &input,
+                signed_at_s,
             )),
             Ok(Parsed::Ok(input)) if route.slice == Slice::Posting => {
                 let parsed = input.to_json().unwrap_or(Json::Null);

@@ -319,7 +319,57 @@ test('the one sentence and its button have the same room in a card that asks for
   expect({ ...sold, card: '' }).toEqual({ ...warm, card: '' });
 });
 
-// Catches: "They can’t be read right now. They may still be open." for somebody whose wallet was never connected for trading, where waiting changes nothing (#21397).
+// Catches: "Long $1,0…": a trade opened at $999 had grown to $1,000, and its row kept the room of the shorter amount (#22949).
+test('gives the worth of a trade the room it needs when it grows by a digit, and never less than its letters take', async () => {
+  const { plug, times, open } = makePlug(),
+    sheet = document.head.appendChild(document.createElement('style')),
+    positions = plug.positions as ReturnType<typeof cell<readonly Position[]>>,
+    worth = (value: string) =>
+      known([
+        partial<Position>({
+          market: 'BTC-PERP',
+          side: 'long',
+          size: '0.0166',
+          leverage: '1',
+          value,
+          entry: '60000',
+          mark: '60000',
+          profit: '0',
+          share: '0',
+          margin: '999',
+          liquidation: null,
+          stop: null,
+          target: null,
+          guardsRead: 'known',
+        }),
+      ]);
+  cleanup.push(() => sheet.remove());
+  Object.assign(plug, { whatIf: () => ({ change: '0', positions: [] }) });
+  const file = `${import.meta.dirname}/phone.css`,
+    old = { transformer: 'lightningcss', lightningcss: { targets: { chrome: 100 << 16 } } } as const,
+    config = await resolveConfig({ configFile: false, css: old }, 'build');
+  sheet.textContent = (await preprocessCSS(readFileSync(file, 'utf8'), file, config)).code;
+  box.className = 'ph';
+  positions.set(worth('999'));
+  act(() => {
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, times })}>
+        <Opens.Provider value={open}>
+          <PhoneHome under={false} />
+        </Opens.Provider>
+      </HouseIs.Provider>,
+    );
+  });
+  const room = () => Number.parseFloat(box.querySelector<HTMLElement>('.trades')!.style.getPropertyValue('--ln')),
+    before = room();
+  act(() => positions.set(worth('1000')));
+  const words = box.querySelector('.ln-row.trade .ln')!;
+  expect(words.textContent).toContain('Long $1,000');
+  expect(room()).toBeGreaterThan(before);
+  expect(getComputedStyle(words).minWidth).toBe('max-content');
+});
+
+// Catches: "Positions can’t be read right now. They may still be open." for somebody whose wallet was never connected for trading, where waiting changes nothing (#21397).
 test('says why no open trade is there: not connected, or not read', () => {
   const { plug, times, open } = makePlug();
   const gaps = cell<readonly Gap[]>(known([]));
@@ -356,7 +406,7 @@ test('says why no open trade is there: not connected, or not read', () => {
       );
     });
   draw();
-  expect(box.textContent).toContain('They can’t be read right now. They may still be open.');
+  expect(box.textContent).toContain('Positions can’t be read right now. They may still be open.');
   act(() => gaps.set(known([partial<Gap>({ id: 'trading', words: 'TEST', unconnected: true })])));
   expect(box.textContent).toContain('Positions unavailable. Connect this wallet for trading.');
   expect(box.textContent).not.toContain('They may still be open');

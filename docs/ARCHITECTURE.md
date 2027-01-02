@@ -8,6 +8,7 @@
 | `apps/admin`      | Operator console (Next.js).                                  |
 | `apps/invitation` | Public join questionnaire.                                   |
 | `apps/mobile`     | Capacitor wrapper around the customer site.                  |
+| `apps/raycast`    | Raycast extension: asks about a public account, reads only.  |
 
 ## Where an order and the money go
 
@@ -17,7 +18,7 @@ We have no order book of our own: its server left the code on 23 December 2026 (
 
 ## Services
 
-One Postgres schema and role per service. Two are Rust under `crates/`: `svc-bank` and `svc-ledger` (the only balance store). The others are TypeScript under `services/`. The beta starts only the `launch-desk` profile of `tooling/scripts/local-stack-profile.mjs`.
+One Postgres schema and role per service. Two are Rust under `crates/`: `svc-bank` and `svc-ledger` (the only balance store). The others are TypeScript under `services/`. The beta starts the `launch-desk` profile of `tooling/scripts/local-stack-profile.mjs`, and beside it the rooms of `tooling/beta/beta-rooms-list.mjs`. A folder that holds only `drizzle/` or `migrations/` is a retired service: its tables' history stays, and its code waits in git (`git tag -l 'before-purge-*'`).
 
 | Service             | Owns (extend, do not copy)                                                                                                                               |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -25,7 +26,9 @@ One Postgres schema and role per service. Two are Rust under `crates/`: `svc-ban
 | `svc-edge`          | Turns a bearer token into the signed principal every service requires.                                                                                   |
 | `svc-trade`         | Listings, the order lifecycle, the door to outside venues, and fees; matches nothing.                                                                    |
 | `svc-ws`            | Public depth and trade stream, plus the authenticated private channels.                                                                                  |
-| `svc-pay`           | Merchant payments and settlement into the ledger.                                                                                                        |
+| `svc-get-paid`      | Somebody asks for money with a link, an invoice or a subscription. Holds no money: whoever pays signs each payment.                                      |
+| `svc-personal-pay`  | People pay each other from their own wallet: by name, by asking, by splitting, every week, by a link. No money, no key; test networks only.              |
+| `svc-strategy-lab`  | Reads a trading idea in words, Pine or JavaScript and plays it over past prices with every cost. Trades nothing.                                         |
 | `svc-notify`        | Bus events to inbox rows and channels; price alerts.                                                                                                     |
 | `svc-support`       | Tickets and knowledge base.                                                                                                                              |
 | `svc-payout-desk`   | A firm pays a list of people from its own wallet, each exactly once. Holds no money; Base's test network only.                                           |

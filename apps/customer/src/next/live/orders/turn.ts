@@ -3,7 +3,8 @@
  * does the other side open, its stop signed with it. So a stop that fires in between never leaves a new trade nobody asked for.
  */
 import type { ExitLeg, VenuePosition } from '../../../features/trade/plain';
-import type { Preview } from '../../plug';
+import type { Draft, Preview } from '../../plug';
+import { reviewStop, targetOf } from '../../base/exits';
 import { stopNoun } from '../../base/stop-words';
 import { add, dec, str, sub, times, ZERO } from './amounts';
 import type { Money } from './aside';
@@ -12,11 +13,12 @@ import { positionIn, withMoreFree, type Facts } from './facts';
 import { waitsToEnter } from './guards';
 import { CHANGED, first, MOVED, no, pastHalf, planClose, planOpen, settingMoved, unchanged, type Planned } from './plan';
 import { blank, judgeClose, standing, type CloseOrder } from './rules';
-import { toStep } from './so-far';
+import { nearStep, toStep } from './so-far';
 import { paidIn } from './names';
 import { cents, coinOf, shown } from './words';
 
 type Amount = bigint;
+const MAY_FAIL = 'The new position may fail to open after the close.';
 
 /** The old side's stop or target. Of several it is the one that closes the last of it: only then is all of it out. */
 const furthest = (position: VenuePosition, f: Facts, role: ExitLeg[0]): string | null =>
@@ -87,19 +89,16 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
       'next.stop_not_together',
       `Your stop is so far away that the new ${now} can't have one at the same distance. Close it first, then open a ${now} with its own stop.`,
     );
-  const opening = planOpen(
-    {
-      do: 'open',
-      market: market.symbol,
-      side: now,
-      size: { in: 'base', amount: position.size },
-      kind: 'market',
-      stop: stop ?? 'none',
-      target: target ?? 'none',
-    },
-    onceClosed(f, closing.order),
-    depth,
-  );
+  const opens: Extract<Draft, { do: 'open' }> = {
+    do: 'open',
+    market: market.symbol,
+    side: now,
+    size: { in: 'base', amount: position.size },
+    kind: 'market',
+    stop: stop ?? 'none',
+    target: target ?? 'none',
+  };
+  const opening = planOpen(opens, onceClosed(f, closing.order), depth);
   // What has to be allowed first is asked for as it is, with its step: then the same turn goes on.
   if (!opening.ok && opening.refusal.allow) return opening;
   if (!opening.ok)
@@ -122,6 +121,7 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
     feeParts: undefined,
     inAndOut: undefined,
     worst,
+    worstEntry: last.intent.price,
     // How far that is belongs to the one of the two it is the worst price of.
     slip: worst === out.plan.preview.worst ? out.plan.preview.slip : gets.slip,
     exits: { stop, target },
@@ -137,20 +137,28 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
     ],
   };
   const { order } = closing;
+  const noTarget = had.target && !target ? ['No take profit: there is no price that far away.'] : [];
   const words = [
     `Turn your ${coin} ${old} of ${shown(position.size)} into a ${now} of the same size.`,
     out.plan.words,
     `Then: ${opening.plan.words}`,
-    ...(had.target && !target ? ['It has no target: there is no price that far away.'] : []),
+    ...noTarget,
+    MAY_FAIL,
   ].join(' ');
   const closed = out.plan.preview.orderSummary;
-  const opened = gets.riskSummary?.market;
+  const opened = gets.riskSummary?.market ?? gets.riskSummary?.withTarget;
+  // The same figures as the review of any order that opens.
+  const loss = reviewStop(opens, gets);
+  const aim = targetOf(gets);
+  // Averaged over the book, so it lies between two prices: shown on the market's step.
+  const estimated = (price: string) => shown(str(nearStep(dec(price)!, market)));
+  const paid = (amount: string) => `${cents(amount)} ${paidIn(market)}`;
   const summary: Preview['orderSummary'] =
     closed &&
     opened &&
     stop &&
-    gets.ifStop != null &&
-    !had.target &&
+    loss.makes !== null &&
+    (!target || aim.makes !== null) &&
     // A reversal shows the opening order's warnings. Keep the closing spread warning in the full words.
     !out.plan.preview.problems.length &&
     out.plan.words === closed.terms &&
@@ -161,25 +169,20 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
           title: `Reverse ${shown(position.size)} ${coin} · ${old} → ${now}`,
           rows: [
             ['Close first', `${shown(position.size)} ${coin} ${old} · Market`],
-            ['Est. exit', shown(out.plan.preview.price!)],
+            ['Est. exit', estimated(out.plan.preview.price!)],
             ['Worst exit', shown(order.price)],
-            [
-              out.plan.preview.earns.whole ? 'Est. net PnL' : 'Est. PnL after close fee',
-              `${cents(out.plan.preview.earns.amount)} ${paidIn(market)}`,
-            ],
+            [out.plan.preview.earns.whole ? 'Est. net PnL' : 'Est. PnL after close fee', paid(out.plan.preview.earns.amount)],
             ['Then open', `${shown(position.size)} ${coin} ${now} · Market`],
-            ['Est. entry', shown(gets.price!)],
+            ['Est. entry', estimated(gets.price!)],
             ['Worst entry', shown(last.intent.price)],
-            [`Stop loss ${shown(stop!)} · Est. loss`, `${cents(gets.filled?.ifStop ?? gets.ifStop!)} ${paidIn(market)}`],
-            ...(gets.filled?.ifStop && gets.filled.ifStop !== gets.ifStop
-              ? [['Loss at worst entry', `${cents(gets.ifStop!)} ${paidIn(market)}`] as const]
-              : []),
-            ...(gets.stopReach?.makes
-              ? [[`If SL fills at ${shown(gets.stopReach.price)}`, `${cents(gets.stopReach.makes)} ${paidIn(market)}`] as const]
-              : []),
+            [`Stop loss ${shown(stop)} · Est. loss`, paid(loss.makes)],
+            ...(loss.other?.makes ? [['Loss at worst entry', paid(loss.other.makes)] as const] : []),
+            ...(loss.reach?.makes ? [[`If SL fills at ${shown(loss.reach.price)}`, paid(loss.reach.makes)] as const] : []),
+            ...(target ? [[`Take profit ${shown(target)} · Est. PnL`, paid(aim.makes!)] as const] : []),
+            ...(target && aim.limit ? [['PnL at worst entry', paid(aim.limit.makes)] as const] : []),
             ['Leverage', opened.leverage],
           ],
-          notes: [...closed.notes, 'The new position may fail to open after the close.', gets.riskSummary!.brief],
+          notes: [...closed.notes, MAY_FAIL, ...noTarget, gets.riskSummary!.brief],
         }
       : undefined;
   return {

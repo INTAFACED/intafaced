@@ -6,15 +6,18 @@ import { transact, type Db } from './db.js';
 import { hashOf, idFrom, newCode, ownId } from './ids.js';
 import { sumOf, toAmount, toUnits } from './money.js';
 import { signedBy } from './network.js';
-import { walletOf, type Who } from './people.js';
+import { looseFor } from './by-hand.js';
+import { isStillPaid, paidWallet } from './paid-into.js';
+import type { Who } from './people.js';
 import { oneAtATime } from './purse.js';
-import { isOnlyOnce, isUnsigned, unfunded, wholes, type GroupRow, type OfferRow } from './rows.js';
-import { cameOf, cameTo, groupOf, memberOf, offerViews, undoneOf } from './views.js';
+import { isOnlyOnce, isUnsigned, unfunded, wholes, type GroupRow, type OfferRow, notOnlyOpened } from './rows.js';
+import { takenNow } from './taken.js';
+import { cameOf, cameTo, groupOf, memberOf, iso, offerViews, undoneOf } from './views.js';
 
 const MOST_OFFERS = 200;
 const MOST_GROUPS = 20;
 /** TEST: so long a sale at a till can be paid, and so many can wait for it at once. */
-const SALE_LASTS_MS = 15 * 60_000;
+export const SALE_LASTS_MS = 15 * 60_000;
 const MOST_SALES = 100;
 export const notFound = () => new Refusal('get_paid.not_found', 'There is nothing of yours here.');
 const over = (why: string) => new Refusal('get_paid.over', why);
@@ -62,7 +65,7 @@ interface OfferInput {
 }
 export async function createOffer(app: App, who: Who, input: OfferInput): Promise<Offer> {
   // This is where the money goes for as long as the link stands, so nothing that was true a moment ago will do.
-  const me = await walletOf(app, who, true);
+  const { into } = await paidWallet(app, who, true);
   const units = positive(input.amount);
   const { id, ...rest } = input;
   const hash = hashOf(['offer', rest]);
@@ -77,6 +80,7 @@ export async function createOffer(app: App, who: Who, input: OfferInput): Promis
     await oneAtATime(tx, `leader:${who.id}`);
     const [known] = await tx<OfferRow[]>`SELECT * FROM offers WHERE given = ${id} AND owner = ${who.id}`;
     if (madeBefore(known, hash)) return;
+    if (!(await isStillPaid(tx, who.id, into))) throw over('You just changed the wallet you’re paid into. Try again.');
     const sale = input.kind === 'sale';
     const [{ n, bills } = { n: 0, bills: 0 }] = await tx<{ n: number; bills: number }[]>`
       SELECT (count(*) FILTER (WHERE state = 'open' AND (kind = 'sale') = ${sale} AND (kind <> 'sale' OR (due_at > now()
@@ -89,7 +93,7 @@ export async function createOffer(app: App, who: Who, input: OfferInput): Promis
     await tx`
       INSERT INTO offers (id, given, owner, code, kind, title, units, every, free_days, group_id, to_wallet, number, bill_to, lines, due_at, shop, request_hash)
       VALUES (${ownId(who.id, id)}, ${id}, ${who.id}, ${newCode()}, ${input.kind}, ${input.title}, ${units.toString()}, ${input.every ?? null}, ${input.freeDays},
-        ${group?.id ?? null}, ${me.wallet}, ${input.kind === 'invoice' ? `INV-${String(bills + 1).padStart(4, '0')}` : null}, ${input.to ?? null},
+        ${group?.id ?? null}, ${into}, ${input.kind === 'invoice' ? `INV-${String(bills + 1).padStart(4, '0')}` : null}, ${input.to ?? null},
         ${input.lines ? tx.json(input.lines.map((l) => ({ ...l }))) : null}, ${dueAt}, ${input.shop ?? null}, ${hash})`;
   });
   return oneOffer(app, who, id);
@@ -135,15 +139,22 @@ export async function signOffer(app: App, who: Who, { id, signature }: { id: str
 export async function readSale(app: App, who: Who, code: string): Promise<Sale> {
   const [offer] = await app.sql<OfferRow[]>`SELECT * FROM offers WHERE code = ${code} AND owner = ${who.id}`;
   if (!offer) throw notFound();
-  const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id} AND NOT ${unfunded(app.sql)}`, 5_000);
+  const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id} AND NOT ${unfunded(app.sql)} AND ${notOnlyOpened(app.sql)}`, 5_000);
   const [view] = await offerViews(app, [offer], all);
   if (!view) throw notFound();
-  return { offer: view, came: all.flatMap((w) => cameTo(w).map((line) => cameOf(app, line))), undone: undoneOf(app, all) };
+  const { refusedUntil } = await takenNow(app.sql, offer);
+  return {
+    offer: view,
+    came: all.flatMap((w) => cameTo(w).map((line) => cameOf(app, line))),
+    undone: undoneOf(app, all),
+    loose: await looseFor(app, offer),
+    refusedUntil: refusedUntil === null ? null : iso(refusedUntil),
+  };
 }
 
 export async function membersOf(app: App, who: Who, id: string): Promise<{ members: Member[] }> {
   const offer = await myOffer(app.sql, who, id);
-  const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id} AND NOT ${unfunded(app.sql)}`, 2_000);
+  const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id} AND NOT ${unfunded(app.sql)} AND ${notOnlyOpened(app.sql)}`, 2_000);
   // Somebody who only looked at what to sign is nobody's member yet.
   return { members: all.map((w) => memberOf(app, w)).filter((m) => m.brought || m.state !== 'to_sign') };
 }

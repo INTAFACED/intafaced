@@ -27,6 +27,7 @@ import { isVenueOrderFinal, isVenueOrderWorking } from './live/orders/order-stat
 import { recordsOf } from './live/orders/record';
 import { soFar } from './live/orders/so-far';
 import { EXCHANGE_AWAY, notSent, passes, readNoAnswer, refusedAs, said, scrubWords } from './live/orders/words';
+import { venueBusyWords } from '@intafaced/venue-contracts';
 import { dangersOf, leavingOf, type Around } from './live/risk/dangers';
 import { dollarFee, tradesOf, untoldOf, walked } from './live/trades-of';
 import type { Answer } from './live/store';
@@ -140,7 +141,7 @@ describe('live/money/past invariants (#17645)', () => {
       ],
       moved: [],
       drift: ZERO,
-      known: [{ from: tCut, words: 'What moved in your wallet on Arbitrum before then isn’t listed.' }],
+      known: [{ from: tCut, words: 'Earlier wallet transfers on Arbitrum aren’t listed.' }],
       price: () => null,
       only: ['trading'],
     });
@@ -405,6 +406,10 @@ describe('live/orders/words and order-status invariants (#16862, #18227)', () =>
     const venueDown = refusedAs({ ok: false, reason: 'error', code: 'trade.venue.venue_down', message: 'Upstream 502' });
     expect(venueDown.words).toBe(EXCHANGE_AWAY);
     expect(venueDown.words).not.toMatch(/venue refused/i);
+    // The minute of the exchange is used up: it is there, and the words say when it answers again (#23141).
+    const busy = venueBusyWords(34);
+    expect(refusedAs({ ok: false, reason: 'error', code: 'trade.venue.venue_down', message: busy }).words).toBe(busy);
+    expect(notSent({ kind: 'refused', code: 'trade.venue.venue_down', message: busy, beforeWallet: true })?.words).toBe(busy);
 
     expect(readNoAnswer({ ok: false, reason: 'unreachable', message: 'offline' })).toBe(true);
     expect(readNoAnswer({ ok: false, reason: 'uncertain', message: 'timed out' })).toBe(false);
@@ -414,7 +419,7 @@ describe('live/orders/words and order-status invariants (#16862, #18227)', () =>
 
     expect(notSent({ kind: 'rejected' })).toEqual({
       refused: 'next.wallet_rejected',
-      words: 'You turned it down in your wallet. Nothing was sent.',
+      words: 'Rejected in your wallet. Nothing was sent.',
     });
   });
 

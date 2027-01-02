@@ -6,6 +6,7 @@ use crate::card_ops_kit::{
 };
 use crate::support::partner_of;
 use service_kit::{json::Json, money::parse_amount};
+use std::collections::BTreeMap;
 use svc_bank::partner::Funding;
 use svc_bank::transfers::{
     Wiring,
@@ -35,12 +36,15 @@ pub fn open(bank: &PretendBank) -> Option<Kit> {
 }
 /// Each of these people has $40 in Spending.
 pub fn open_for(bank: &PretendBank, people: &[&str]) -> Option<Kit> {
+    open_with(bank.settings(), people)
+}
+pub fn open_with(settings: BTreeMap<String, String>, people: &[&str]) -> Option<Kit> {
     let opts = Opts {
         lasts: true,
         partner: Some(partner_of(people)),
         ..Opts::default()
     };
-    let mut k = with_settings(opts, bank.settings())?;
+    let mut k = with_settings(opts, settings)?;
     let wired = identity(&k, false);
     k.door = k.door.with_transfers(wired);
     // Through the book, as on the beta: a day's statement replays it.
@@ -505,4 +509,219 @@ fn what_the_shop_adds_is_in_the_price_and_a_tip_comes_only_where_the_code_asks()
     // A bill that asks for nothing is paid exactly.
     tries("Kopi Satu", &[("50000", "270", false)]);
     assert_eq!(has(&k, HOLDER), "25.15");
+}
+
+const DAY: i64 = 86_400_000;
+fn landlord(k: &Kit) -> String {
+    let id = uuid();
+    call(
+        k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.save",
+        &Json::obj([
+            ("id", Json::str(&id)),
+            ("country", Json::str("GB")),
+            ("name", Json::str("Test Return")),
+            ("account", Json::str("00000002")),
+            ("bank", Json::str("00-00-00")),
+        ]),
+    )
+    .ok();
+    id
+}
+/// A transfer to the landlord: how it stands after it was asked for.
+fn transfer(k: &Kit, to: &str, id: &str, (minor, debit): (&str, &str), due: i64) -> String {
+    let said = call(
+        k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.schedule",
+        &Json::obj([
+            ("id", Json::str(id)),
+            ("payee", Json::str(to)),
+            ("minor", Json::str(minor)),
+            ("currency", Json::str("GBP")),
+            ("debit", Json::str(debit)),
+            ("fee", Json::str("0")),
+            ("cadence", Json::str("once")),
+            ("times", Json::str("1")),
+            ("source", Json::str("new")),
+            ("firstMs", Json::str(due.to_string())),
+        ]),
+    );
+    text(&said.ok(), "stage")
+}
+fn stage_of(k: &Kit, id: &str) -> String {
+    k.db.client()
+        .query_one(
+            "SELECT stage FROM bank.bank_orders WHERE id=$1::text::uuid",
+            &[&id],
+        )
+        .unwrap()
+        .get(0)
+}
+/// Changes what the partner has in its own book.
+fn at_the_partner(bank: &PretendBank, sql: &str) {
+    let settings = bank.settings();
+    let key = settings.get("RAIL_BANK_SECRET_FILE").unwrap();
+    let book = std::path::Path::new(key).with_file_name("book.sqlite");
+    let done = std::process::Command::new("node")
+        .args([
+            "-e",
+            "new (require('node:sqlite').DatabaseSync)(process.argv[1]).exec(process.argv[2])",
+        ])
+        .arg(book)
+        .arg(sql)
+        .status()
+        .unwrap();
+    assert!(done.success());
+}
+
+// Catches: a transfer that stays unsent, or came back unnoticed, because shop bills that were paid long ago are asked about first.
+#[test]
+fn old_shop_bills_hold_up_no_transfer_and_hide_none_that_came_back() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    let round = || k.door.run_bank_orders().unwrap();
+    let sql = |what: &str| k.db.client().batch_execute(what).unwrap();
+    k.money().fund(HOLDER, None, "USDC", "100");
+    let code = code_of(&k, "Warung Dua");
+    let shop = scan(&k, HOLDER, &code);
+    for n in 0..60 {
+        let id = uuid();
+        let minor = (10_000 + n * 100).to_string();
+        let price = quote(&k, HOLDER, &shop, &minor).ok();
+        let bill = Pay {
+            id: &id,
+            code: &code,
+            minor: &minor,
+            debit: &text(&price, "debit"),
+        };
+        let paid = pay(&k, HOLDER, &shop, &bill).ok();
+        assert_eq!(text(&paid, "stage"), "arrived");
+    }
+    let spending = || parse_amount(&has(&k, HOLDER)).unwrap().scaled() / 10_i128.pow(16);
+    let start = spending();
+
+    let to = landlord(&k);
+    let now = k.door.now().0;
+    let [today, stuck, gone] = [(); 3].map(|()| uuid());
+    // Its day has come.
+    assert_eq!(
+        transfer(&k, &to, &today, ("1001", "1252"), now + DAY),
+        "reserved"
+    );
+    sql(&format!(
+        "UPDATE bank.bank_orders SET due_ms={now}-1000,retry_ms=2 WHERE id='{today}';
+         UPDATE bank.dated_bills SET due_at=now()-interval '1 second' WHERE id='{today}'"
+    ));
+    // It has left Spending, and the request never reached the partner.
+    assert_eq!(transfer(&k, &to, &stuck, ("801", "1002"), now), "accepted");
+    at_the_partner(
+        &bank,
+        &format!("DELETE FROM journal WHERE ref='{stuck}'; DELETE FROM orders WHERE ref='{stuck}'"),
+    );
+    sql(&format!(
+        "UPDATE bank.bank_orders SET stage='submitting',attempted=false,retry_ms=1 WHERE id='{stuck}';
+         UPDATE bank.bank_orders SET retry_ms=0,due_ms=due_ms-{DAY},arrived_ms=arrived_ms-{DAY} WHERE stage='arrived'"
+    ));
+    assert_eq!(spending(), start - 1252 - 1002);
+    round();
+    for id in [&today, &stuck] {
+        assert_eq!(stage_of(&k, id), "accepted");
+        assert_eq!(k.money().moves(&format!("dated-bill:{id}:pay")).len(), 1);
+    }
+    assert_eq!(spending(), start - 1252 - 1002);
+
+    // One that arrived comes back while more is under way than one round takes.
+    assert_eq!(transfer(&k, &to, &gone, ("401", "502"), now), "accepted");
+    at_the_partner(&bank, "UPDATE clock SET offset=60000");
+    tick(&k);
+    sql(&format!(
+        "UPDATE bank.bank_orders SET retry_ms=0 WHERE id='{gone}'"
+    ));
+    round();
+    assert_eq!(stage_of(&k, &gone), "arrived");
+    at_the_partner(
+        &bank,
+        &format!(
+            "UPDATE orders SET started=started-{} WHERE ref='{gone}'",
+            4 * DAY
+        ),
+    );
+    let later = i64::MAX;
+    sql(&format!(
+        "UPDATE bank.bank_orders SET retry_ms={later};
+         UPDATE bank.bank_orders SET retry_ms=1 WHERE id='{gone}';
+         UPDATE bank.bank_orders SET retry_ms=0,stage='submitting' WHERE id IN
+            (SELECT o.id FROM bank.bank_orders o JOIN bank.shop_payments s ON s.plan=o.plan ORDER BY o.id LIMIT 55)"
+    ));
+    round();
+    assert_eq!(
+        count(
+            &k,
+            "SELECT count(*) FROM bank.bank_orders WHERE stage='submitting'"
+        ),
+        7
+    );
+    assert_eq!(stage_of(&k, &gone), "returned");
+    assert_eq!(spending(), start - 1252 - 1002);
+    tick(&k);
+    assert_eq!(spending(), start - 1252 - 1002);
+}
+
+// Catches: a paid bill that is asked about for ever, or one that isn't asked about while it can still come back.
+#[test]
+fn a_paid_bill_is_asked_about_less_often_as_it_gets_older_and_then_no_more() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    let code = code_of(&k, "Kopi Satu");
+    let shop = scan(&k, HOLDER, &code);
+    let id = uuid();
+    let bill = Pay {
+        id: &id,
+        code: &code,
+        minor: "45000",
+        debit: "243",
+    };
+    assert_eq!(
+        text(&pay(&k, HOLDER, &shop, &bill).ok(), "stage"),
+        "arrived"
+    );
+    let after = |days: i64| {
+        let now = k.door.now().0;
+        k.db.client()
+            .execute(
+                "UPDATE bank.bank_orders SET retry_ms=0,arrived_ms=$1",
+                &[&(now - days * DAY)],
+            )
+            .unwrap();
+        k.door.run_bank_orders().unwrap();
+        assert_eq!(stage_of(&k, &id), "arrived");
+        let next: i64 =
+            k.db.client()
+                .query_one("SELECT retry_ms FROM bank.bank_orders", &[])
+                .unwrap()
+                .get(0);
+        if next == i64::MAX {
+            None
+        } else {
+            Some((next - now + 1_800_000) / 3_600_000)
+        }
+    };
+    for (days, hours) in [
+        (0, Some(1)),
+        (1, Some(1)),
+        (12, Some(12)),
+        (24, Some(24)),
+        (89, Some(24)),
+        (90, None),
+    ] {
+        assert_eq!(after(days), hours, "after {days} days");
+    }
+    // No answer says nothing about it, so it is asked again soon, however old it is.
+    drop(bank);
+    assert_eq!(after(89), Some(1));
+    assert_eq!(after(90), Some(1));
 }

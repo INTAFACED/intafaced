@@ -2,6 +2,8 @@
 import { act, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { connectWallet } from '../../protocol/venue-wallet/open-connection';
+import { UNCONNECTED } from '../../../shared/account-stands';
 import type { ApiResult } from '../../../shared/api';
 import { PAINT_GAP_MS, paceStartsAfresh, pacedPaint } from '../../../data/paint-pace';
 import type { AsOf, VenueMarket } from '../venue-api';
@@ -85,6 +87,52 @@ describe('a read that several panels share', () => {
     }
   });
 
+  // Catches: "This wallet is not connected to your account" in three places on Home for up to a minute after it was connected (seen with MetaMask).
+  it('says nothing of a wallet that isn’t connected from the moment it is, and asks at once, also where an older question is still open', async () => {
+    const OWNER = '0xAb00000000000000000000000000000000000001';
+    let isConnected = false;
+    const no = { ok: false, reason: 'error', code: UNCONNECTED, message: 'TEST: not connected', status: 412 } as const;
+    const late: ((answer: ApiResult<number>) => void)[] = [];
+    const told = venueRead(
+      'next-history:' + OWNER,
+      async (): Promise<ApiResult<number>> => (isConnected ? { ok: true, data: 7 } : no),
+      60_000,
+    );
+    const open = venueRead(
+      'next-day:' + OWNER,
+      () => (isConnected ? Promise.resolve({ ok: true as const, data: 8 }) : new Promise<ApiResult<number>>((go) => void late.push(go))),
+      60_000,
+    );
+    const others = vi.fn(async (): Promise<ApiResult<number>> => ({ ok: true, data: 1 }));
+    const stops = [
+      told.subscribe(() => undefined),
+      open.subscribe(() => undefined),
+      venueRead('venue-markets', others, 60_000).subscribe(() => undefined),
+    ];
+    try {
+      await flush();
+      expect(told.getSnapshot().failure).toMatchObject({ code: UNCONNECTED });
+      const answer = { ok: true, data: { challenge: 'TEST', message: 'TEST' } } as never;
+      const connecting = connectWallet(
+        { challenge: async () => answer, open: async () => ((isConnected = true), answer) },
+        OWNER,
+        async () => ({
+          status: 'signed',
+          signature: '0x1',
+        }),
+      );
+      await connecting;
+      expect(told.getSnapshot().failure).toBeNull();
+      await flush();
+      late[0]!(no);
+      await flush();
+      expect([told.getSnapshot().data, open.getSnapshot().data, open.getSnapshot().failure]).toEqual([7, 8, null]);
+      expect(others).toHaveBeenCalledTimes(1);
+    } finally {
+      for (const stop of stops) stop();
+    }
+  });
+
   // Catches: an order leaving the balance, its own prices or a failed chart behind when another market keeps its existing clock.
   it('refreshes the account and both markets of the traded coin and leaves the next chart update due on time', async () => {
     let price = '1.23000001';
@@ -129,6 +177,48 @@ describe('a read that several panels share', () => {
       expect(prices()).toEqual(reads.map(() => price));
     } finally {
       for (const off of stop) off();
+    }
+  });
+
+  // Catches: fast orders that read everything again each time and use up the exchange's minute, so that the next close is declined (intafaced#23141).
+  it('reads what an order can change after each order, and what it can’t only at its own turn or after a failure', async () => {
+    const asked = new Map<string, number>();
+    const keys = [
+      'p:0xann:true',
+      'o:0xann',
+      'b:0xann',
+      'f:0xann:origins',
+      'next-funding:0xann',
+      'next-arrivals:0xann',
+      'next-programs:0xann',
+    ];
+    const down = new Set(['next-arrivals:0xann']);
+    const stops = keys.map((key) =>
+      venueRead(
+        key,
+        async (): Promise<ApiResult<number>> => {
+          asked.set(key, (asked.get(key) ?? 0) + 1);
+          return down.has(key) ? { ok: false, reason: 'unreachable', message: 'down' } : { ok: true, data: 1 };
+        },
+        13_000,
+      ).subscribe(() => undefined),
+    );
+    const since = async (press: () => void | Promise<unknown>) => {
+      asked.clear();
+      await press();
+      await flush();
+      return keys.filter((key) => asked.has(key));
+    };
+    try {
+      await flush();
+      const order = () => reloadAfterOrder('BTC-PERP');
+      expect(await since(order)).toEqual(keys.slice(0, 6));
+      down.clear();
+      expect(await since(order)).toEqual(keys.slice(0, 6));
+      expect(await since(order)).toEqual(keys.slice(0, 5));
+      expect(await since(() => vi.advanceTimersByTimeAsync(13_000))).toEqual(keys);
+    } finally {
+      for (const stop of stops) stop();
     }
   });
 

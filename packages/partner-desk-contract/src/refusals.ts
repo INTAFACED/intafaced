@@ -30,6 +30,7 @@ export const REFUSALS = {
   'desk.name_taken': 'CONFLICT',
   'desk.name_not_yours': 'FORBIDDEN',
   'desk.name_someone_elses': 'CONFLICT',
+  'page.changed': 'CONFLICT',
   'invite.not_found': 'NOT_FOUND',
   'invite.terms_changed': 'CONFLICT',
   'member.earns_from_desk': 'FORBIDDEN',

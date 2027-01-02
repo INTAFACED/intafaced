@@ -23,7 +23,7 @@ import { readOrderHolds } from './spot/order-holds.js';
 import { createMarketMaintenanceReader } from './market-maintenance-read.js';
 import type { createRankPerksClient } from './spot/rank-perks.js';
 import type { createLedgerClient } from './ledger-client.js';
-import type { createLiveTierClient } from './recurring/live-tier.js';
+import type { createLiveTierClient } from './live-tier.js';
 import { registerClosureCheck } from './closure/closure-check.js';
 import { createTradeRouter } from './router.js';
 import { PlatformPauseDesk } from './controls/platform-pauses.js';
@@ -60,7 +60,6 @@ import { presentPairRisk } from './spot/pair-rules.js';
 import { SqlMarketLifecycleAuthority, SqlMarketLifecycleEvidenceStore } from './market-lifecycle.js';
 import { registerMarketLifecycleRoutes } from './market-lifecycle-routes.js';
 import { registerTestAgeDoor } from './test-age-door.js';
-import { ageRecurringBuy } from './recurring/store.js';
 import { ageCoolDown } from './venue/cool-down-store.js';
 import { ageDailyLossLimit } from './venue/daily-loss-limit-store.js';
 import { ageProfitLock } from './venue/profit-lock-store.js';
@@ -193,7 +192,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     feeSchedule,
   });
   const stepUp = createStepUpCheck({ service: 'svc-trade', approvals: stub('identityStepUpApprovals') });
-  const userVenueWiring = wireUserVenue({ app, sql, bus, stepUp, perks, outS2s: undefined, doorS2s: undefined });
+  const userVenueWiring = wireUserVenue({ app, sql, sender: null, bus, stepUp, perks, outS2s: undefined, doorS2s: undefined });
   registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined, venueLeft: userVenueWiring.venueLeft });
   const { userVenueDoors, userVenue, userVenueRouter, venueListings, venueDelistingNotices } = userVenueWiring;
   const { agentAccountValues, agentAccounts, agentOrders, agentActivity, agentDesk, ownAgentTrading, ownAgentRebalance } = wireVenueAgents({
@@ -358,7 +357,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     internalSecret: env.INTERNAL_SERVICE_SECRET,
     s2s: undefined,
     subjects: {
-      'recurring-buy': ageRecurringBuy(sql),
       'daily-loss-limit': ageDailyLossLimit(sql),
       'cool-down': ageCoolDown(sql),
       'trade-limit': ageTradeLimit(sql),

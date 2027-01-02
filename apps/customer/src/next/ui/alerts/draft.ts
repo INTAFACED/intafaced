@@ -2,9 +2,11 @@
 import {
   columns,
   conditionWords,
+  followedUntil,
   frameWords,
   readings,
   ringsIn,
+  sideName,
   STUDIES,
   studyOf,
   valuesOf,
@@ -22,6 +24,7 @@ import {
 } from '@intafaced/contracts/alert-watch';
 import { levelOf, onPrice, shownLevel, unitOf } from '../../base/conditions.ts';
 import { cmp, toPixel } from '../../base/dec.ts';
+import { dayDate } from '../../base/shared.ts';
 import type { Candle, Dec, MarketId, Quote } from '../../plug.ts';
 import type { Alert, AlertAsk } from '../../plug/markets.ts';
 
@@ -74,7 +77,12 @@ export const FOLLOWS: readonly { readonly name: string; readonly of: readonly Ch
 ];
 /** What it can be held against: a number, or whatever is drawn in the same place. */
 export function against({ what, than }: Draft): readonly Choice[] {
-  const line: readonly Choice[] = than.is === 'line' ? [['line', 'Your line']] : [];
+  const line: readonly Choice[] =
+    than.is === 'line'
+      ? [['line', 'Your line']]
+      : than.is === 'study' && than.id === 'avwap'
+        ? [['avwap', sideName({ ...than, line: 0 })]]
+        : [];
   if (what.is === 'fact') return [['level', 'A number']];
   if (onPrice(what))
     return [
@@ -110,7 +118,11 @@ const frameOf = (step: string): WatchFrame => WATCH_FRAMES.find((x) => x === ste
 export function onStudy(u: { readonly id: string; readonly p: readonly number[] }, step: string): Draft {
   const side = study(u.id, u.p, linesOf(study(u.id, u.p))[0]?.line),
     frame = frameOf(step);
-  return onPrice(side) ? begin({ is: 'price' }, { frame, way: 'through', than: side }) : begin(side, { frame });
+  if (!onPrice(side)) return begin(side, { frame });
+  const on = (frame: WatchFrame): Draft => begin({ is: 'price' }, { frame, way: 'through', than: side }),
+    // A VWAP from long ago can't be followed on the finest candles any more: then on the next that reach back to its start.
+    reach = WATCH_FRAMES.slice(WATCH_FRAMES.indexOf(frame)).find((x) => watchOf(on(x)) !== null);
+  return on(reach ?? frame);
 }
 /** An alert where the price meets a line that was drawn. It goes on past both ends. An end beside a candle, as past the last one, has a broken time. */
 export function onLine(at: readonly { readonly t: number; readonly p: number }[], step: string, log: boolean): Draft {
@@ -180,6 +192,11 @@ export function askOf(d: Draft, market: MarketId, mark: Dec | null): AlertAsk | 
 /** Whether no candle is asked: a price that is only reached. */
 export const onlyReached = (d: Draft): boolean => d.what.is === 'price' && d.than.is === 'level' && d.on === 'touch';
 export const saysOf = (watch: Watch): string => conditionWords(watch);
+/** The last day it can be followed: a VWAP from a candle needs every candle since, and the exchange lists only so many. */
+export function sinceOf(watch: Watch): string | null {
+  const until = followedUntil(watch);
+  return until === null ? null : dayDate(until);
+}
 /** "on the 1h close", under the condition in a list. */
 export const whenOf = (watch: Watch): string => frameWords(watch);
 

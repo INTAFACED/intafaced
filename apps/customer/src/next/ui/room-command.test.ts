@@ -7,6 +7,8 @@ import { billAsked } from '../base/bill-asked.ts';
 import { around } from '../base/around.ts';
 import { FIRST } from '../base/recorded.ts';
 import type { Account, Live, Market, Plug, Position } from '../plug.ts';
+import { createSay } from '../live/say/index.ts';
+import type { Also, AlsoIdea, AlsoRun } from '../plug/also.ts';
 import type { CopyNow, CopyPart } from '../plug/copy.ts';
 import type { Money, MoneyPreview, Somebody } from '../plug/money.ts';
 import { asked, understood } from './glass/asked.tsx';
@@ -454,7 +456,7 @@ it.each([false, true])(
   },
 );
 
-it.each([false, true])('shares Lab and Stop what trades by itself under availability and watching restrictions (phone: %s)', (phone) => {
+it.each([false, true])('shares Lab and Stop automated trading under availability and watching restrictions (phone: %s)', (phone) => {
   let rooms: ReturnType<NonNullable<Plug['nextDoor']>['read']> = { is: 'known', value: [{ name: 'lab' }], at: 0 };
   const lab = {} as NonNullable<Plug['lab']>,
     alone = {} as NonNullable<Plug['alone']>,
@@ -479,7 +481,7 @@ it.each([false, true])('shares Lab and Stop what trades by itself under availabi
   expect(c.read().rows.some((r) => r.id === 'place:lab')).toBe(false);
   c.type('stop everything');
   const aloneRow = c.read().rows[0];
-  expect(aloneRow).toMatchObject({ id: 'place:alone', title: 'Stop what trades by itself' });
+  expect(aloneRow).toMatchObject({ id: 'place:alone', title: 'Stop automated trading' });
   expect(lead(aloneRow)).toBeNull();
   expect(aloneAsked.read()).toBe(before);
   c.run(aloneRow!);
@@ -500,6 +502,60 @@ it.each([false, true])('shares Lab and Stop what trades by itself under availabi
   watching.c.type('stop everything');
   expect(watching.c.read().rows.some((r) => r.id === 'place:alone')).toBe(false);
   watching.c.close();
+});
+
+// Catches: "You have no open trade." as the answer to "stop following" while a copy runs (beta walk, 1 Jan 2027), also while nobody can say whether one does.
+it.each([false, true])('leads "stop following" to the copy that runs, and never says that nothing does (phone: %s)', (phone) => {
+  const run = (id: string, state: 'running' | 'over' = 'running') =>
+      ({ run: partial<AlsoRun>({ id, name: `Follows 0x${id}`, what: 'copy', coin: null, state, holds: [] }), most: null }) as AlsoIdea,
+    say = createSay({
+      markets: live([]),
+      quotes: live({}),
+      account: live(partial<Account>({})),
+      positions: live([]),
+      orders: live([]),
+      holdings: live([]),
+      watchlist: live([]),
+      setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
+      lastRisk: () => null,
+    } as never),
+    open = (ideas: readonly AlsoIdea[], ideasRead: Also['ideasRead'] = 'all') =>
+      boxOf('person', phone, {
+        say,
+        follow: partial<NonNullable<Plug['follow']>>({ copies: {} as never }),
+        also: live(partial<Also>({ ideas, ideasRead, ended: [], orders: [], pays: [], unread: [], coming: false })),
+      }),
+    told = ({ c }: ReturnType<typeof boxOf>): string => JSON.stringify(c.read().rows.map((r) => [r.title, r.note, r.off]));
+  const one = open([run('a')]);
+  for (const line of [
+    'stop following',
+    'stop copying',
+    'Stop following my trader',
+    'stop copying this trader',
+    'end my copy',
+    'stop copy trading',
+  ]) {
+    one.c.type(line);
+    expect(one.c.read().rows[0], line).toMatchObject({ id: 'place:copy:a', note: 'Follows 0xa' });
+    expect(told(one), line).not.toContain('no open trade');
+  }
+  one.c.run(one.c.read().rows[0]!);
+  expect(one.visit.mock.calls.at(-1)?.[0]).toEqual({ room: 'follow', part: 'copy:a' });
+
+  // Two of them: each stands there by its name.
+  const two = open([run('a'), run('b')]);
+  two.c.type('stop following');
+  expect(two.c.read().rows.map((r) => r.id)).toEqual(['place:copy:a', 'place:copy:b']);
+  for (const ideasRead of ['reading', 'unread'] as const) {
+    const dark = open([], ideasRead);
+    dark.c.type('stop following');
+    expect(dark.c.read().rows[0], ideasRead).toMatchObject({ id: 'place:copies' });
+    expect(told(dark), ideasRead).not.toContain('no open trade');
+  }
+  // Without one the same words lead to no copy.
+  const none = open([]);
+  none.c.type('stop following');
+  expect(none.c.read().rows.some((r) => r.id.startsWith('place:cop'))).toBe(false);
 });
 
 // Catches: "stop everything" + Enter opening the stop of one trade while others go on by themselves, and Protected money that only its builder can find.
@@ -626,7 +682,7 @@ it.each([false, true])('finds a later room by what people call it, and the page 
       under: 'pay',
     } as const,
     more = (rooms: Live<readonly (typeof room)[]>) => ({
-      more: { rooms, goes: live([]), part: () => Promise.reject(new Error('Search asked for a room')) },
+      more: { rooms, goes: live([]), holds: live([]), part: () => Promise.reject(new Error('Search asked for a room')) },
     });
   const { c, visit } = boxOf('person', phone, more(live([room])));
   for (const words of ['card', 'debit card', 'visa']) {
@@ -655,7 +711,7 @@ it.each([false, true])(
     const { c } = boxOf('person', phone, {
         person: partial<NonNullable<Plug['person']>>({
           me: live({ name: 'Nia', handle: 'nia', handleChanges: null, email: null, id: 'x' }) as never,
-          security: live({ ways: [], lock: { on: false }, idle: { seconds: 0 }, mailWord: null }) as never,
+          security: live({ ways: [], lock: { is: 'open' }, idle: { seconds: 0 }, mailWord: null }) as never,
           standing: live({ is: 'open', limits: [] }) as never,
           devices: live({ list: [], waiting: [] }) as never,
           keys: live({ list: [] }) as never,
@@ -736,4 +792,19 @@ it('sends nothing on for a sum that can be two amounts, and asks which', () => {
   expect(row.off).toBe('Type 1 or 1000.');
   c.run(row);
   expect([visit.mock.calls.length, billAsked.read()]).toEqual([0, null]);
+});
+
+// Catches: Enter on "open" or "chain" leaving for TradingView, because half the letters of its name fitted (#23205).
+it.each([true, false])('offers TradingView only to who types its name (phone: %s)', (phone) => {
+  const btc = partial<Market>({ id: 'BTC-PERP', base: 'BTC', name: 'Bitcoin', quote: 'USDC', kind: 'perp', group: 'crypto', open: true }),
+    { c } = boxOf('person', phone, { markets: live([btc]) }),
+    offered = (text: string): number => {
+      c.type(text);
+      return c.read().rows.findIndex((r) => r.title === 'Open in TradingView');
+    };
+  for (const text of ['chain', 'open', 'opens', 'that', 'into', 'change', 'view', 'trading', 'chart'])
+    expect([text, offered(text)]).toEqual([text, -1]);
+  for (const text of ['tradingv', 'tradingview', 'open in tradingview', 'btc in trading view'])
+    expect([text, offered(text)]).toEqual([text, 0]);
+  c.close();
 });

@@ -199,11 +199,56 @@ describe('the tax report', () => {
       year.booked,
     ]);
     for (const [, listed, rest, app] of lines) expect(add(dec(listed)!, dec(rest)!)).toBe(dec(app)!);
-    // The half of the trade that is still open at the year's end, and its fees, those of the purchases and nothing else.
+    // The half of the trade that is still open at the year's end.
     expect(lines[1]!.slice(1)).toEqual(['20', '50', '70']);
-    expect(lines[3]![2]).toBe(str(-sumOf(['1', '0.5', '0.3', '0.1'].map((one) => dec(one)!))));
+    // Paid this year: 0.3 + 0.1 for buying, 0.6 + 0.01 + 0.3 for selling, 0.4 + 0.41 for BTC, 1 + 0.5 for ETH = 3.62.
+    // In the lists, for selling and BTC: 0.91 + 0.81 = 1.72. For buying what was sold, each in "Fees paid when bought":
+    // first in, first out: HYPE 0.2 (of 2025) + 0.15 + 0.03, and half of the SOL bought here 0.05 = 0.43. Together 2.15.
+    // average: HYPE 15 of 20 and 1 of 20 of 0.5 = 0.375 + 0.025 = 0.4, and of SOL nobody knows. Together 2.12.
+    expect(lines[3]!.slice(1)).toEqual(method === 'fifo' ? ['-2.15', '-1.47', '-3.62'] : ['-2.12', '-1.5', '-3.62']);
+    expect(text).toContain('The lists also hold fees of earlier years');
     if (method === 'average') expect(lines[0]![2]).toBe('0');
     expect(added(sales(text).slice(0, -1), 'Gain before fees, USD')).toBe(lines[0]![1]);
+  });
+
+  // Catches: a fee that a list takes off and the closing table calls "Not in them", so that the table and the lists end with two net results.
+  it.each([
+    // 199.4 + 49.65 − 20.04 for the coins and 18.82 for the trade. Fees: 0.38 for buying, 0.61 for selling, 0.81 for the trade.
+    ['fifo', null, '-1.8', '247.83'],
+    ['fifo', RATES, '-1.8', '247.83'],
+    // At 25 each: 600 − 375 − 0.375 − 0.6 and 10 − 25 − 0.025 − 0.01 for the coins. Fees: 0.4, 0.61 and 0.81.
+    ['average', null, '-1.82', '227.81'],
+    ['average', RATES, '-1.82', '227.81'],
+  ] as const)('closes with the fees and the net result of its own lists (%s)', (method, rates, fees, net) => {
+    const moved = movedOf({ ...none, fills: FILLS.filter((one) => one.symbol !== 'SOL-USDC'), funding: FUNDING });
+    const year = yearsOf(
+      rowsOf(moved, () => null),
+      ended.map((one) => one.trade),
+      YEAR_END + 86_400_000,
+    ).find((one) => one.id === '2026')!;
+    const text = yearFile({ year, method, rates, moved, ended, unshared });
+    const coins = sales(text).slice(0, -1);
+    const futures = under(text, 'Futures trades that closed').slice(0, -1);
+    const sum = (...of: readonly string[]) => sumOf(of.map((one) => dec(one)!));
+    const [, , , charged, result] = together(text);
+    expect(charged![1]).toBe(
+      str(-sum(added(coins, 'Fees paid when bought, USD'), added(coins, 'Fees paid when sold, USD'), added(futures, 'Fees paid, USD'))),
+    );
+    expect(result![1]).toBe(str(sum(added(coins, 'Gain after fees, USD'), added(futures, 'Net result, USD'))));
+    expect([charged![1], result![1]]).toEqual([fees, net]);
+    expect(text).not.toContain('“not known”');
+  });
+
+  // Catches: the unknown fee of a coin that came from elsewhere left out of the sum as if it were zero, without a word.
+  it('says that a fee nobody knows isn’t in the sum', () => {
+    const text = report('fifo');
+    const coins = sales(text).slice(0, -1);
+    expect(coins.filter((row) => row['Fees paid when bought, USD'] === 'not known').map((row) => [row['Coin'], row['Amount']])).toEqual([
+      ['SOL', '2'],
+    ]);
+    expect(text).toContain('A fee that is “not known” in the lists isn’t counted');
+    // That sale's own fee, 0.24 of 0.3, is known and counts, though its gain isn't.
+    expect(text).toContain('the known gain, funding and fees of that line still count');
   });
 
   // Catches: funding inside a result without its own column, and a futures trade among the coins that were sold.
@@ -310,7 +355,7 @@ describe('the tax report', () => {
         for (const sale of salesOf(moved, method)) {
           expect(sumOf(sale.took.map((one) => one.many))).toBe(sale.many);
           const own = sub(sale.proceeds!, sumOf(sale.took.map((one) => one.cost!)));
-          if (method === 'average') expect(own).toBe(made.get(sale.id));
+          if (method === 'average') expect(own).toBe(made.get(sale.id)?.made);
           sum = add(sum, own);
         }
         return sum;

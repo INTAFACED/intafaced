@@ -33,6 +33,7 @@ function draw() {
         Hold={({ children }) => <button type="button">{children}</button>}
         trade={vi.fn()}
         money={vi.fn()}
+        spends
         has={() => false}
         go={vi.fn()}
       />,

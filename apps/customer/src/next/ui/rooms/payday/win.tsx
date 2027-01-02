@@ -8,7 +8,7 @@ export function Win({ open }: { open?: (id: string) => void }): JSX.Element | nu
   if (plug.mode !== 'practice' || plug.borrowed || !plug.payPlan || !plug.money) return null;
   return (
     <Suspense fallback={null}>
-      <Receipt plan={plug.payPlan} money={plug.money} open={open ?? ((id) => beside('', { k: 'move', id }))} />
+      <Receipt plan={plug.payPlan} money={plug.money} spend={plug.spend} open={open ?? ((id) => beside('', { k: 'move', id }))} />
     </Suspense>
   );
 }

@@ -1,0 +1,23 @@
+import type { Db } from './db.js';
+import { isOnlyOnce, type OfferRow } from './rows.js';
+
+/**
+ * Of what is paid once: whether somebody has paid it, or is paying it. An address that no money has come to keeps nobody from it. `declined`: nobody is paying
+ * it, and until the time of that payment is over nobody else can either, because its number could still be used.
+ */
+export type Taken = 'paid' | 'busy' | 'declined' | null;
+export const takenBy = async (db: Db, offer: OfferRow): Promise<Taken> => (await takenNow(db, offer)).taken;
+/** The same, and with `declined` also when that payment's time is over. */
+export async function takenNow(db: Db, offer: OfferRow): Promise<{ readonly taken: Taken; readonly refusedUntil: bigint | null }> {
+  // What came without anybody's yes here is no sale: it is the seller's to give back, and whoever stands at the till can still pay.
+  const [taken] = !isOnlyOnce(offer)
+    ? []
+    : await db<{ came: boolean; declined: boolean; valid_before: bigint }[]>`
+        SELECT outcome IS NOT DISTINCT FROM 'paid' OR seen IS NOT DISTINCT FROM 'paid' AS came, declined_at IS NOT NULL AS declined,
+          valid_before FROM payments
+        WHERE offer_id = ${offer.id} AND kind = 'pay' AND NOT waits AND (signature IS NOT NULL OR how = 'card' OR agreed)
+          AND (outcome = 'paid' OR (outcome IS NULL AND (seen = 'paid' OR dead_at IS NULL))) ORDER BY came DESC, declined, valid_before DESC LIMIT 1`;
+  if (taken === undefined) return { taken: null, refusedUntil: null };
+  if (taken.came) return { taken: 'paid', refusedUntil: null };
+  return taken.declined ? { taken: 'declined', refusedUntil: taken.valid_before } : { taken: 'busy', refusedUntil: null };
+}

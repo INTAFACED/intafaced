@@ -18,12 +18,7 @@ const ALL: readonly (readonly [RegExp, string, readonly string[], string])[] = [
     ['long {coin} '],
     'markets technicals',
   ],
-  [
-    /\b(?:news|headlines|cpi|fomc)\b|\b(?:fed|ecb) (?:meeting|decision|minutes|speech)|\b(?:rate|interest rate) (?:decision|cut|hike)s?\b/,
-    'No news here yet',
-    [],
-    'markets pulse technicals alert',
-  ],
+  [/\b(?:news|headlines)\b|\b(?:fed|ecb|fomc) (?:minutes|speech)\b/, 'No news here yet', [], 'markets pulse technicals alert'],
   [
     /^(?:please )?(?:remind|wake|ping|tell) me(?: to .{2,40})? (?:at \d{1,2}(?::\d\d)? ?(?:am|pm|o['’]?clock)?|in (?:an?|half an|\d+) (?:hours?|minutes?|mins?|h|m))(?: (?:to|that) .+)?$|^(?:set (?:an? )?)?(?:timers?|reminders?)$/,
     'No reminder at a time yet. An alert follows the price',
@@ -32,7 +27,7 @@ const ALL: readonly (readonly [RegExp, string, readonly string[], string])[] = [
   ],
   [
     /^(?:(?:place |make |use )?(?:an? )?(?:oco|bracket|one cancels (?:the )?other)(?: orders?)?)(?: (?:on|for|in))?(?: \w+)?$/,
-    'Every trade here can carry its stop and its target, and one ends the other',
+    'Every trade here can have a stop loss and a take profit. When one fills, the other is canceled',
     ['long {coin} risk $100 stop 2% target 4%'],
     'order',
   ],
@@ -55,7 +50,7 @@ const ALL: readonly (readonly [RegExp, string, readonly string[], string])[] = [
     'performance scanner',
   ],
   [
-    /^(?:show (?:me )?)?(?:the )?(?:support|resistance)(?: (?:and|&|\/) (?:support|resistance)(?: (?:levels?|lines?|zones?))?| (?:levels?|lines?|zones?))(?: (?:on|of|for) \w+)?$/,
+    /^(?:show (?:me )?)?(?:the )?(?:support|resistance)(?: (?:and|&|\/) (?:support|resistance)(?: (?:levels?|lines?|zones?))?| (?:levels?|lines?|zones?))(?: (?:(?:on|of|for|in) )?\w+)?$|^\w+ (?:support|resistance) (?:levels?|lines?|zones?)$/,
     'No levels are drawn for you yet. You can draw them',
     [],
     'draw indicators',

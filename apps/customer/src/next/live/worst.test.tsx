@@ -221,7 +221,7 @@ it('says it for a new trade too, in the sentence and in the figures', async () =
     stop: '49000',
     target: 'none',
   });
-  expect(made.words).toContain('If the price leaps past it, the exchange closes the trade near 47,500.');
+  expect(made.words).toContain('In a price gap the exchange liquidates the trade near 47,500.');
   expect(made.words).not.toContain('44,100');
   expect(made.preview.stopReach).toMatchObject({ price: '47500', forced: true });
   const most = made.preview.stopReach!.makes!;

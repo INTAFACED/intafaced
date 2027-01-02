@@ -5,6 +5,7 @@ import { bareOf, comesLate, forAll, heldByUs, several } from '../../base/cover.t
 import { add, cmp, isZero, plain, sub, mul } from '../../base/dec.ts';
 import { OVER_TIME } from '../../base/spread.ts';
 import { besideReview } from '../../base/exits.ts';
+import { targetFiredSays } from '../../base/fired.ts';
 import { noStopStatus, stopCap } from '../../base/stop-words.ts';
 import type { Dec, Exit, Guard, Order, Position, Preview } from '../../plug';
 
@@ -23,6 +24,8 @@ export interface Cover {
   lateToo?: boolean;
 }
 const partOf = (p: Position, covered: Dec): string => `Partial · ${covered} of ${p.size}`;
+/** None waits. One that fired and still fills is told by itself. */
+const noTarget = (p: Position): string => (p.targetFired ? targetFiredSays(plain(p.targetFired.left)) : 'No take profit');
 /** The existence of an exit instruction does not tell us whether it is working. */
 export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   const exit = p[kind];
@@ -42,7 +45,7 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   const unsure = kind === 'stop' && exit?.unsure ? { unsure: exit.unsure } : {};
   const trigger = orders ? whole?.trigger : exit?.trigger;
   if (p.guardsRead !== 'known') return { status: p.guardsRead === 'old' ? 'Check exits' : 'Unknown', full: false };
-  if (orders?.some((g) => g.state === 'lost')) return { status: 'Lost ' + kind, full: false };
+  if (orders?.some((g) => g.state === 'lost')) return { status: kind === 'stop' ? 'Lost stop' : 'Lost take profit', full: false };
   if (!orders && kind === 'stop' && exit && comesLate(p, exit.trigger))
     return { status: 'After liquidation', full: false, trigger: exit.trigger };
   if (!orders && exit && !forAll(exit)) {
@@ -55,7 +58,13 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
     const covers = add(...active.map((g) => g.covers));
     const late = armed!.length > inTime!.length && allAt(armed) ? { lateToo: true } : {};
     if (active.length > 1 && cmp(covers, p.size) >= 0)
-      return { status: new Set(active.map((g) => plain(g.trigger))).size + ' ' + kind + 's', full: false, all: true, ...unsure, ...late };
+      return {
+        status: new Set(active.map((g) => plain(g.trigger))).size + (kind === 'stop' ? ' stops' : ' take profits'),
+        full: false,
+        all: true,
+        ...unsure,
+        ...late,
+      };
     return {
       status: partOf(p, covers),
       uncovered: sub(p.size, covers),
@@ -67,7 +76,7 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   if (orders?.some((g) => g.state === 'asked')) return { status: 'Unconfirmed', full: false };
   if (orders?.some((g) => g.state === 'waiting')) return { status: 'Waiting', full: false };
   return {
-    status: kind === 'stop' ? (p.fired ? `${stopCap(p.side)} fired` : noStopStatus(p.side)) : 'No take profit',
+    status: kind === 'stop' ? (p.fired ? `${stopCap(p.side)} fired` : noStopStatus(p.side)) : noTarget(p),
     full: false,
     ...(kind === 'stop' && !p.fired ? { none: true } : {}),
   };
@@ -92,7 +101,7 @@ export const asRead = (p: Position, kind: Guard['kind'] = 'stop'): Cover =>
             ? p.fired
               ? `${stopCap(p.side)} fired`
               : noStopStatus(p.side)
-            : 'No take profit'
+            : noTarget(p)
           : isZero(bareOf(p[kind], p.size))
             ? 'Active'
             : partOf(p, sub(p.size, bareOf(p[kind], p.size))),

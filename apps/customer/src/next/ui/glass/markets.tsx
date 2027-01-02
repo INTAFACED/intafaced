@@ -778,7 +778,7 @@ const Row = memo(function Row({ a, f, path, mark, cols, on, hoverBus, follows, m
         className="m-star"
         aria-pressed={follows}
         aria-label={follows ? `Stop following ${a.symbol}` : `Follow ${a.symbol}`}
-        title={follows ? 'You follow it' : 'Follow it'}
+        title={follows ? 'In your watchlist' : 'Add to watchlist'}
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();

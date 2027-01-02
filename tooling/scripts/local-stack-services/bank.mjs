@@ -1,12 +1,17 @@
-import { PUBLIC_ORIGIN as TEST_SITE } from '../../beta/beta-front.mjs';
+import { PUBLIC_ORIGIN as BETA_ORIGIN } from '../../beta/beta-front.mjs';
 import { edgeRooms } from '../../beta/beta-rooms-list.mjs';
 import { loadProfile } from '../owner-settings.mjs';
 import { userVenueKind } from '../local-test-venue.mjs';
 import { NOT_ASKED_AGAIN, shortWayIn } from '../short-way-in.mjs';
 
-import { CHAIN_HOST, CHAIN_PORTS, LOCAL_TEST_SANCTIONED_ADDRESS, TEST_CHAIN_ID } from '../local-test-facts.mjs';
+import { CHAIN_HOST, CHAIN_PORTS, LOCAL_TEST_SANCTIONED_ADDRESS, TEST_CHAIN_ID, WALK_ORIGIN } from '../local-test-facts.mjs';
 
 export { LOCAL_TEST_SANCTIONED_ADDRESS };
+/**
+ * The public addresses behind which the pretend bank, card company and card sales run: the beta, and a walk of it under a name that leads nowhere.
+ * Every other address gets none of them. Test money only (project-state decision PR #6078).
+ */
+export const testSite = (origin) => origin === BETA_ORIGIN || origin === WALK_ORIGIN;
 const LOCAL_TEST_SANCTIONED_DESTINATION = `*:${LOCAL_TEST_SANCTIONED_ADDRESS}`;
 
 function testValue(name) {
@@ -14,6 +19,15 @@ function testValue(name) {
   if (!entry) throw new Error(`${name} is missing from tooling/profiles/test-owner-values/bank.json.`);
   return entry.value;
 }
+
+/** A dollar in rupiah from a source that the partner has no part in. No stack asks a market: the beta's check for outside addresses (`fundsCheck` in
+ * `beta-host.mjs`) lets no price host through, and that is the owner's to change. So the rate is one practice value, the pretend partner's own. */
+const shopRate = () => ({
+  BANK_SHOP_RATE_SOURCE: testValue('BANK_SHOP_RATE_SOURCE'),
+  BANK_SHOP_RATE_OLD_SECONDS: testValue('BANK_SHOP_RATE_OLD_SECONDS'),
+  BANK_SHOP_RATE_APART_BP: testValue('BANK_SHOP_RATE_APART_BP'),
+  BANK_SHOP_RATE_JUMP_BP: testValue('BANK_SHOP_RATE_JUMP_BP'),
+});
 
 function offrampCooling() {
   const asked = process.env.LOCAL_STACK_BANK_OFFRAMP_COOLING;
@@ -62,10 +76,12 @@ function testPayIn(chain) {
 
 /**
  * Who counts what leaves a person's wallet and Spending together. Named only where it runs, so it opens for the bank with its room. From then on no payment
- * leaves Spending without its yes.
+ * leaves Spending without its yes. Beside it who keeps the payments out of people's own wallets, which a shop can be paid from: never without that count.
  */
-function sharedDay({ moneyRooms }, { MONEY_URL } = edgeRooms()) {
-  return MONEY_URL && moneyRooms ? { BANK_MONEY_URL: MONEY_URL, BANK_MONEY_SIGNING: moneyRooms } : {};
+export function sharedDay({ moneyRooms }, { MONEY_URL, PERSONAL_PAY_URL } = edgeRooms()) {
+  if (!MONEY_URL || !moneyRooms) return {};
+  const wallet = PERSONAL_PAY_URL ? { BANK_WALLET_URL: PERSONAL_PAY_URL } : {};
+  return { BANK_MONEY_URL: MONEY_URL, BANK_MONEY_SIGNING: moneyRooms, ...wallet };
 }
 
 export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGIN, testChain }) => ({
@@ -89,7 +105,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
     BANK_SHARED_POT_PEOPLE_CAP: testValue('BANK_SHARED_POT_PEOPLE_CAP'),
     BANK_ACCOUNT_DETAILS_CURRENCIES: testValue('BANK_ACCOUNT_DETAILS_CURRENCIES'),
     BANK_CARD_ISSUER: 'card-sim',
-    ...(PUBLIC_ORIGIN === TEST_SITE && secrets.moneyRooms
+    ...(testSite(PUBLIC_ORIGIN) && secrets.moneyRooms
       ? { BANK_TEST_SALES_URL: 'http://127.0.0.1:4064', BANK_TEST_SALES_SIGNING: secrets.moneyRooms }
       : {}),
     ...sharedDay(secrets),
@@ -100,8 +116,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
     BANK_WALLET_PROOF_VALID_DAYS: '180',
     BANK_ADDRESS_APPROVAL_LINK_MINUTES: '30',
     BANK_TEST_PARTNER: 'test',
+    ...shopRate(),
     ...(process.env.LOCAL_STACK_WEEKLY_PAYDAY === 'on' ? { BANK_WEEKLY_PAYDAY: 'on' } : {}),
     ...(process.env.LOCAL_STACK_PAYDAY_TO_WALLET === 'on' ? { BANK_PAYDAY_TO: 'wallet' } : {}),
+    ...(process.env.LOCAL_STACK_DOLLARS_AT_HOME === 'on' ? { BANK_DOLLARS_IN: 'wallet' } : {}),
     ...(process.env.LOCAL_STACK_MONTHLY_BILLS === 'on' ? { BANK_MONTHLY_BILLS: 'on' } : {}),
     ...(PUBLIC_ORIGIN ? { BANK_TEST_PARTNER_WRITES: 'tools', BANK_TEST_PARTNER_LABEL: 'Partner bank' } : {}),
     ...(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'sim'

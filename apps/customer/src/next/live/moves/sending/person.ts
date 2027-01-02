@@ -25,13 +25,13 @@ const NOBODY = /^0x0{40}$/;
 /** Whom it goes to, or why that is nobody it can go to. */
 export function readTo(text: string, owner: string | null): { readonly address: string } | { readonly words: string } {
   const to = readDestination(text);
-  if (to.kind === 'empty') return { words: 'Who does it go to? Paste their address.' };
-  if (to.kind === 'name') return { words: 'A name can’t be looked up here. Paste the address instead.' };
-  if (to.kind === 'invalid') return { words: 'This isn’t an address.' };
+  if (to.kind === 'empty') return { words: 'Paste the recipient’s address.' };
+  if (to.kind === 'name') return { words: 'Names can’t be looked up here. Paste the address.' };
+  if (to.kind === 'invalid') return { words: 'Not a valid address.' };
   // an address in both cases carries a check of its own
-  if (!isAddress(to.address)) return { words: 'There is a typing mistake in this address. Copy it again.' };
+  if (!isAddress(to.address)) return { words: 'This address has a typo. Copy it again.' };
   const address = to.address.toLowerCase();
-  if (NOBODY.test(address)) return { words: 'This address belongs to nobody. What goes there is lost.' };
+  if (NOBODY.test(address)) return { words: 'Nobody owns this address. Anything sent there is lost.' };
   return address === owner?.toLowerCase() ? { words: 'This is your own wallet.' } : { address };
 }
 
@@ -55,13 +55,12 @@ export function mustOf({ address, coin, network, contract, known }: About): Must
   const before = known.to.includes(address);
   // that it is new asks for nothing of its own: whoever types the end of the address has looked at it, and a tick beside it would prove less
   const first = known.whole
-    ? 'You never sent to this address before. Type its last four characters.'
-    : 'We couldn’t read whether you sent to this address before. Check every character, then type the last four characters.';
+    ? 'New address. Type its last four characters.'
+    : 'We couldn’t check whether you have sent to this address before. Check every character, then type the last four.';
   const must: Must[] = [{ must: 'last four', words: before ? 'Type the last four characters of the address.' : first }];
   const say = (id: string, words: string) => must.push({ must: 'accept', id, words });
   const alike = before ? undefined : known.to.find((one) => ends(one) === ends(address));
-  if (alike)
-    say('alike', `This is another address than ${short(alike)}, which you sent to before. It only looks like it. Check every character.`);
+  if (alike) say('alike', `This is not ${short(alike)}, which you sent to before. It only looks similar. Check every character.`);
   const lost = `If it can’t take ${coin}${network ? ` on ${network}` : ''}, the money is lost.`;
   if (contract === true) say('contract', `This address is a contract. ${lost}`);
   if (contract === null) say('contract', `We couldn’t check whether this address is a contract. ${lost}`);
@@ -76,8 +75,8 @@ export function undone(must: readonly Must[], given: MoneyGiven, address: string
         return { refused: 'next.last_four', words: 'Those aren’t the last four characters of the address. Nothing was sent.' };
     } else if (!given.accept?.includes(one.id))
       return one.id === AGAIN
-        ? { refused: 'next.again', words: 'The same went out a moment ago. Say that you mean it once more. Nothing was sent.' }
-        : { refused: 'next.not_agreed', words: `${one.words} Say that you know this first. Nothing was sent.` };
+        ? { refused: 'next.again', words: 'You sent the same a moment ago. Confirm that you want to send it again. Nothing was sent.' }
+        : { refused: 'next.not_agreed', words: `${one.words} Confirm this first. Nothing was sent.` };
   }
   return null;
 }

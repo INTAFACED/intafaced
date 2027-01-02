@@ -11,7 +11,7 @@
  * 3. **`before` says what an order takes away, or why it can't be done.** Show it before the press, never after.
  */
 import type { AssistantInvite, AssistantDecision, AssistantJob, AssistantReply } from '@intafaced/contracts/identity-assistant-procedures';
-import type { Dec, Live, Time } from '../plug.ts';
+import type { Dec, Live, MarketId, Refused, Time } from '../plug.ts';
 import type { Letters } from './letters.ts';
 
 // ---------------------------------------------------------------- answers
@@ -65,7 +65,13 @@ export interface Ask {
 
 export type Answer =
   /** `once` holds what is shown one time. The person has to say that they kept it before you let it go. */
-  | { result: 'done'; words: string; once?: readonly Secret[]; /** The name that others see from now on. */ named?: string }
+  | {
+      result: 'done';
+      words: string;
+      once?: readonly Secret[];
+      /** The name that others see from now on. */ named?: string;
+      /** An address outside the app that they open next, by their own press. */ opens?: string;
+    }
   | { result: 'asks'; ask: Ask }
   /** Nothing changed. `field` is where to say it, `until` is when it may be tried again. */
   | { result: 'refused'; code: string; words: string; field?: Field; until?: Time }
@@ -315,6 +321,11 @@ export interface WayIn {
   /** What it is good for. `second step` also confirms changes and money out. */
   for: readonly ('sign in' | 'second step')[];
 }
+/**
+ * Whether every change to signing in is refused. `by`: whose lock it is, `us` for Support and null where nobody could say. `until`: when it ends by itself,
+ * once its owner asked for that. `unread` is never the same as `open`.
+ */
+export type SignInLock = { is: 'open' | 'loading' | 'unread' } | { is: 'locked'; by: 'you' | 'us' | null; until: Time | null };
 export interface Security {
   ways: readonly WayIn[];
   /** Null: no authenticator, so there are none. */
@@ -325,8 +336,7 @@ export interface Security {
   asksForPasskey: boolean;
   /** On: a device that was never here has to answer a mailed code first. Not every place has it on, so never say it without reading it. */
   knowsDevices: boolean;
-  /** On: nothing about sign-in can change. Ends at `until` once an unlock was asked for. */
-  lock: { on: boolean; until: Time | null };
+  lock: SignInLock;
   /** Signed out after this many seconds without use. `range` is what may be chosen. */
   idle: { seconds: number | null; range: { from: number; to: number } };
   /** A second step is being reset. If it wasn't you, stop it. */
@@ -382,13 +392,6 @@ export interface Reach {
 
 // ---------------------------------------------------------------- keys for programs and agents
 
-export interface Permission {
-  id: string;
-  words: string; // "Place and cancel orders"
-  /** Why it can't be put on a key; null when it can. Taking money out is never possible with one. */
-  never: string | null;
-  neverForAgents: string | null;
-}
 export interface Key {
   id: string;
   name: string;
@@ -417,7 +420,6 @@ export interface Keys {
   list: readonly Key[];
   /** Null: we haven't set one, and then none can be made. */
   most: number | null;
-  permissions: readonly Permission[];
 }
 /** What may place orders for this person without asking them each time, because their wallet allowed it. None of it can take money out. */
 export interface Trader {
@@ -457,6 +459,7 @@ export interface Telling {
    * `off`: we can't send this way now, and `words` says so.
    * For `push`: `here` is true only when this browser holds the active subscription; `step` is the one next step when this browser
    * cannot allow alerts yet (for example iPhone Safari before Add to Home Screen); `note` is a device caveat (for example Brave restart).
+   * For `telegram`: a `step` says that their chat is linked and no longer takes our messages.
    */
   ways: readonly {
     way: Way;
@@ -554,22 +557,24 @@ export type PersonOrder =
   | { do: 'close account' }
   | { do: 'keep account' }
   // keys
-  | { do: 'make key'; name: string; for: 'program' | 'agent'; allows: readonly string[]; addresses: readonly string[]; ends: Time | null }
-  /** The old one goes on working for `overlap` seconds. */
-  | { do: 'replace key'; id: string; overlap: number }
   | { do: 'end key'; id: string; why?: string }
   | { do: 'end all keys' }
   | { do: 'stop trading for me'; id: Trader['id'] }
   // being told, and settings
-  /** Push: `this-device` and null are this one, `others-off` ends every other one, and six digits confirm this one. */
+  /** Push: `this-device` and null are this one, `others-off` ends every other one, and six digits confirm this one. Telegram: `chat` asks for the address that links it, null ends it. */
   | { do: 'tell me by'; way: Exclude<Way, 'app'>; to: string | null }
   | { do: 'tell me about'; id: string; way: Way; on: boolean }
   | {
       do: 'set';
       settings: Partial<Pick<Settings, 'language' | 'currency' | 'hideAmounts' | 'clearColours' | 'sounds' | 'keys' | 'size' | 'calm'>>;
-    }
-  /** Everything we keep about this person, as one file on their machine. No password, key or code is in it. */
-  | { do: 'take my data' };
+    };
+
+/** A file for the person, to be saved on their device. */
+export interface DataFile {
+  name: string;
+  type: string;
+  text: string;
+}
 
 /** What closing the account would meet right now: at the exchange, in our own books, and in what still runs for them. */
 export interface Closing {
@@ -589,7 +594,7 @@ export interface LeftStanding {
   /** Orders that can still open something. `stopCannotFollow`: we were to set its stop once it fills, and can't now. */
   orders: readonly { id: string; coin: string; side: 'buy' | 'sell'; size: Dec; price: Dec; stopCannotFollow: boolean }[];
   /** Stops on a coin that go on: each was set more than a day before, and only sells that coin into dollars on the same account. */
-  keeps: readonly { id: string; coin: string; size: Dec; price: Dec }[];
+  keeps: readonly { id: string; market: MarketId; coin: string; size: Dec; price: Dec }[];
   /** An account of theirs couldn't be read, so there may be more. */
   unread: boolean;
 }
@@ -624,6 +629,11 @@ export interface Person {
   settings: Live<Settings>;
   /** What still stands in the way of closing the account, and what stays the person's own. Asked fresh each time; `no`: why nobody can say. */
   closing(): Promise<Closing | { no: string }>;
+  /**
+   * What we keep about their account, as one file: how they get in, their devices, what happened, their letters and price alerts. No password, key or code is
+   * in it. Trades and money have a file of their own (`money.file`).
+   */
+  data(): Promise<DataFile | Refused>;
   /** What their freeze left at the exchange. Asked fresh each time, and it fails where nobody can say. */
   leftStanding(): Promise<LeftStanding>;
 

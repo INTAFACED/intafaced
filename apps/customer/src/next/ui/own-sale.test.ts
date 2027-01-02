@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Draft, Holding, Live, Market, Plug, Position, Said } from '../plug.ts';
 import { Command } from '../base/command/command.ts';
+import * as breakouts from '../base/command/stop-entry.ts';
 import { readWait } from '../live/waits/read.ts';
 import { createSay, seenNow } from '../live/say/index.ts';
 import { deps, partial, plug as base } from './desk/hundred-person.testkit.ts';
@@ -168,6 +169,23 @@ const LINES = OWNED.flatMap((o, i) =>
     'sell my bags over 1 hour',
     'sell everything over 1 hour',
   ];
+
+// Catches: "wait for it, or go in now?" left out on the phone, where the coin's price stood in place of the question.
+it.each(['long btc $500 at 120 stop 2%', 'short btc $500 at 80 stop 2%'])(
+  'asks on every screen whether “%s” waits or goes in now',
+  (typed) => {
+    const plug = PEOPLE['nothing of it'];
+    for (const phone of [true, false]) {
+      const { c } = createRoomCommand({ plug, here: () => null, go: () => {}, visit: () => {}, onColours: () => {}, phone });
+      c.open();
+      c.type(typed);
+      const { rows } = c.read();
+      c.close();
+      expect(rows[0]!.off).toContain('Wait for it, or go in now?');
+      expect([asked(plug, typed, understood(rows), rows[0]), formsOf(plug, typed)]).toEqual([null, []]);
+    }
+  },
+);
 
 describe('a sale of what somebody has is never a short', () => {
   for (const [who, plug] of Object.entries(PEOPLE))
@@ -366,6 +384,49 @@ describe('a sale of what somebody has is never a short', () => {
     for (const [who, plug] of Object.entries(PEOPLE))
       for (const line of ['sell my btc if it drops to 40', 'when btc hits 200 sell half my btc', 'sell $50 of my btc if it drops to 40'])
         expect([who, line, against(plug, plug.waits!.look(line, 'BTC-PERP')?.ask?.draft)]).toEqual([who, line, false]);
+  });
+
+  // Catches: "sell my btc if it breaks below 40" read as a breakout entry, which opens a short and leaves the coin unsold.
+  it('holds for a sale that waits for a breakout, and nothing of it goes now', () => {
+    const LATER = [
+      'sell my btc if it breaks below 40',
+      'sell my btc if it breaks 40',
+      'sell half my eth when it breaks below 40',
+      'sell 0.5 of my btc if it breaks below 40',
+      'sell my btc breakout 40',
+      'sell my btc stop entry 40',
+      'if btc breaks below 40 sell my btc',
+      'vende mis btc si rompe 40',
+      'sell my position if it breaks 40',
+    ];
+    for (const [who, one] of Object.entries(PEOPLE)) {
+      const plug = { ...one, stopEntries: { ...live(true), reader: () => breakouts } } as Plug,
+        now = (line: string): string[] => {
+          const c = new Command(plug, { here: () => 'BTC-PERP', open: () => undefined });
+          c.open();
+          c.type(line);
+          const { rows } = c.read();
+          c.close();
+          const first = rows[0];
+          return first && !first.off && first.id !== 'wait' && 'draft' in (first.do ?? {}) ? [`${who}: ${line} → ${first.title}`] : [];
+        };
+      expect(LATER.flatMap((x) => [...wrongs(plug, 'desk', x, 1), ...now(x)])).toEqual([]);
+      // Without "my" a holder is asked which of the two it is, and who has none of it goes short.
+      const c = new Command(plug, { here: () => 'BTC-PERP', open: () => undefined });
+      c.open();
+      c.type('sell 0.5 btc breakout 40');
+      const first = c.read().rows[0]!;
+      if (who.startsWith('a coin in trading') && !who.endsWith('long'))
+        expect([who, first.off]).toEqual([who, expect.stringMatching(/^You have BTC\. Sell it now, or go short below 40/)]);
+      else if (!who.includes('coin')) expect(first.off ?? '').not.toContain('Sell it now');
+      c.close();
+      // Catches: the price it waits for taken as the number of coins, in a form beside the line.
+      for (const line of ['sell my btc stop entry 40', 'sell my btc breakout 40']) {
+        const { draft, problems } = plug.say(line, 'BTC-PERP');
+        expect([who, formsOf(plug, line).filter((f) => 'amount' in f.page), draft]).toEqual([who, [], null]);
+        expect([who, problems[0]?.words]).toEqual([who, expect.not.stringMatching(/not 40|Enter a stop price/)]);
+      }
+    }
   });
 
   it('leaves a short that is called one, and an order without a word of owning, as they were', () => {

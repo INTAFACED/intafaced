@@ -34,7 +34,7 @@ import { Chips, End, Fact, GoBar, Tick, Top, useTyped, within } from './forms.ts
 import { useOpens } from './opens.ts';
 import { placeOf } from './place.ts';
 import { ProBook } from './pro-book.tsx';
-import { HoldSaid, HoldSwitch, useHolds, useStanding } from './pro-hold.tsx';
+import { HoldSwitch, useHolds } from './pro-hold.tsx';
 import { Pick } from './pro-pick.tsx';
 import { ProSwitch } from './pro-switch.tsx';
 import { usePro, type ProProps } from './pro-way.ts';
@@ -125,16 +125,11 @@ export function Pro({ page, at }: ProProps): JSX.Element {
       <Shell.Provider value={shell}>
         <DeskEvents.Provider value={events}>
           <DraftKeeper />
-          <Standing />
           {m ? <Sides m={m} page={page} at={at} since={since} drafts={drafts} /> : <div className="sh-body pro" />}
         </DeskEvents.Provider>
       </Shell.Provider>
     </Engine.Provider>
   );
-}
-function Standing(): null {
-  useStanding();
-  return null;
 }
 const NONE = { read: () => ({ is: 'loading' }) as const, watch: () => () => {} };
 
@@ -196,7 +191,7 @@ const far = (price: Dec | null | undefined, from: Dec | null | undefined): strin
   price && from && valid(price) && valid(from) ? pct(sub(div(price, from, 'half-up'), '1'), 1) : '';
 const EMPTY = 'Enter a size above zero';
 
-function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Side; other(t: Plan): void }): JSX.Element {
+function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; other(t: Plan): void }): JSX.Element {
   const plug = usePlug(),
     t = usePlan(m, seatOf(seat)),
     { side, pos, quote: q, preview: v, selected } = t,
@@ -210,7 +205,7 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
     [slid, slides] = useState<Plan['unit'] | null>(null),
     door = useDoor(),
     visitor = needsAccount(useKnown(plug.who)),
-    holds = useHolds(m, t, at);
+    holds = useHolds(m, t);
   // The ticket begins on the side that is open here. This page was opened for the side that was pressed.
   const begin = useEffectEvent(() => {
     if (t.side !== seat) t.sideChange(seat);
@@ -218,12 +213,14 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
   });
   useLayoutEffect(() => begin(), []);
 
+  const past = plug.replayAt !== undefined;
   const way: Way = t.ladder ? 'ladder' : t.when !== null && !selected ? 'stop' : t.kind,
     ways = [
       ['market', 'Market'],
       ['limit', 'Limit'],
       ...(!selected && (t.breaks || t.when !== null) ? ([['stop', 'Stop']] as const) : []),
-      ...(!selected ? ([['ladder', 'Ladder']] as const) : []),
+      // A replay knows neither a book nor a ladder.
+      ...(!selected && !past ? ([['ladder', 'Ladder']] as const) : []),
     ] as const,
     to = (next: Way): void => {
       if (next === way) return;
@@ -250,9 +247,9 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
     }
     turn('price');
   };
-  const rests = !selected && t.kind === 'limit' && t.when === null,
+  const rests = t.kind === 'limit' && (!!selected || t.when === null),
     byLoss = !selected && (t.unit === 'loss' || t.unit === 'risk'),
-    byShare = !!selected || t.unit === 'percent',
+    byShare = (selected ? t.closeIn : t.unit) === 'percent',
     from = t.when ?? t.starts ?? null,
     /** Against an open trade on the other side this order makes that one smaller before it opens anything. */
     against = pos && pos.side !== side && !selected ? pos : null;
@@ -262,7 +259,13 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
     s = losesAt(t.draft, v),
     wins = winsAt(v),
     /** How far the thumb stands along the slider for an amount that was typed: only its place, no figure that is said. */
-    used = sums.margin && t.free && valid(t.free) ? (toPixel(sums.margin) / toPixel(t.free)) * 100 : 0,
+    used = selected
+      ? v?.size
+        ? (toPixel(v.size) / toPixel(selected.size)) * 100
+        : 0
+      : sums.margin && t.free && valid(t.free)
+        ? (toPixel(sums.margin) / toPixel(t.free)) * 100
+        : 0,
     empty = t.sizeText === '' && t.issue === EMPTY,
     issue = t.issue && !empty ? plain(t.issue) : null,
     targetAt = t.targets.fields.length > 0 ? null : t.targetValue || null,
@@ -396,7 +399,7 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
             </button>
           ))}
         </div>
-        <div className={`p-two${pro.left ? ' left' : ''}`}>
+        <div className={`p-two${past ? ' left alone' : pro.left ? ' left' : ''}`}>
           <div className="p-form">
             {t.ladder ? (
               <>
@@ -471,7 +474,21 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
               <div>
                 <span>{selected ? 'Close' : byLoss ? 'Loss' : 'Size'}</span>
                 {selected ? (
-                  <span className="p-unit">%</span>
+                  <Pick
+                    label="Close in"
+                    value={t.closeIn}
+                    of={[
+                      ['quote', m.quote],
+                      ['base', base],
+                      ['percent', '% of the trade'],
+                    ]}
+                    shows={t.closeIn === 'base' ? base : t.closeIn === 'percent' ? '%' : m.quote}
+                    set={(to) => {
+                      t.closeTo(to);
+                      // The same coins stay. In dollars or percent they would be rounded, and could leave a crumb open.
+                      t.sizeTo((to === 'base' && t.sizeText !== '' && v?.size) || '');
+                    }}
+                  />
                 ) : (
                   <Pick
                     label="Size in"
@@ -488,9 +505,9 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
                 )}
               </div>
               <Num
-                label={selected ? 'How much to close, in percent' : byLoss ? 'Loss' : 'Size'}
+                label={selected ? 'How much to close' : byLoss ? 'Loss' : 'Size'}
                 value={t.sizeText}
-                have={t.unit === 'base' && v?.size ? v.size : null}
+                have={(selected ? t.closeIn : t.unit) === 'base' && v?.size ? v.size : null}
                 set={(x) => {
                   if (slid && !selected) {
                     t.unitTo(slid);
@@ -501,7 +518,7 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
               />
               <small>
                 {v?.size
-                  ? t.unit === 'base' && !selected
+                  ? (selected ? t.closeIn : t.unit) === 'base'
                     ? `≈ ${cash(v.value)}`
                     : `${many(v.size, 8)} ${base}`
                   : empty || !t.sizeText
@@ -522,7 +539,8 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
                 label={selected ? 'How much of the trade' : 'How much of the most you can use'}
                 at={byShare ? (valid(t.sizeText) ? toPixel(t.sizeText) : 0) : used}
                 set={(x) => {
-                  if (!selected && t.unit !== 'percent') {
+                  if (selected) t.closeTo('percent');
+                  else if (t.unit !== 'percent') {
                     slides(t.unit);
                     t.unitTo('percent');
                   }
@@ -537,7 +555,7 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
                   Post only
                 </Tick>
               ) : null}
-              {rests && !t.ladder && t.ways?.once ? (
+              {rests && !selected && !t.ladder && t.ways?.once ? (
                 <Tick on={t.lasts === 'now or never'} set={(on) => t.lastsFor(on ? 'now or never' : 'rests')}>
                   IOC
                 </Tick>
@@ -572,17 +590,19 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
             </div>
             {selected ? null : <Lever t={t} m={m} />}
           </div>
-          <ProBook
-            m={m}
-            own={t.ladder ? null : way === 'stop' ? t.when : t.kind === 'limit' ? (t.ref ?? null) : null}
-            stops={pos && coverage(pos).trigger ? coverage(pos).trigger! : null}
-            take={take}
-            left={pro.left}
-            swap={() => {
-              tick(4);
-              pro.set({ left: !pro.left });
-            }}
-          />
+          {past ? null : (
+            <ProBook
+              m={m}
+              own={t.ladder ? null : way === 'stop' ? t.when : t.kind === 'limit' ? (t.ref ?? null) : null}
+              stops={pos && coverage(pos).trigger ? coverage(pos).trigger! : null}
+              take={take}
+              left={pro.left}
+              swap={() => {
+                tick(4);
+                pro.set({ left: !pro.left });
+              }}
+            />
+          )}
         </div>
         {edit === 'price' && (way === 'limit' || way === 'stop') ? (
           <Distances name={way === 'stop' ? 'Trigger' : 'Limit'}>
@@ -709,7 +729,6 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
         hold={holds?.button}
         beside={
           <>
-            <HoldSaid />
             {danger && !issue ? (
               <DangerWords
                 of={danger}

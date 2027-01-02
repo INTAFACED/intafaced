@@ -1,7 +1,9 @@
 /** `plug.money`: everything the money rooms read. What sends money is built apart and handed in, so that nothing here can move any. */
 import { coinName } from '@intafaced/contracts/coin-name';
-import { dec, str, sub, times, ZERO } from '../../../data/decimal';
+import type { VenuePublicFees } from '@intafaced/contracts/trade-venue-door';
+import { add, dec, str, sub, times, ZERO } from '../../../data/decimal';
 import { begins } from '../../base/begins.ts';
+import { someRead } from '../../base/known';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import type { Dec, Live, MarketId, Range, Refused, Time, Trade } from '../../plug';
 import type { Paid } from '../../plug/rest';
@@ -26,10 +28,14 @@ import { later } from '../later';
 import { feesIn } from '../rest/fees';
 import { ourWayOut, type SoFar } from '../orders/so-far';
 import { oursOn } from '../our-fee';
+import { handsIn, isHandedIn, isHandedInHome } from '../moves/sending/hands-in';
+import { ownFee } from '../moves/sending/own-fee';
 import { soonOf } from '../moves/sending/pace';
 import { ownRate } from '../moves/coin-figures';
-import { keeperOf, stays } from '../moves/sending/ways';
-import { api, owner, venueSays, venueStatus } from '../services';
+import { costOf, keeperOf, stays } from '../moves/sending/ways';
+import { asKnown } from '../market';
+import { publicFees } from '../market';
+import { answered, api, firstStep, owner, read, venueSays, venueStatus } from '../services';
 import { all, derive, has, kept, lazyLive, live, LOADING, map, perKey, perKeyLately, perObject, type Answer, type Get } from '../store';
 import { walked, type Ended, type Unshared, type Untold } from '../trades-of';
 import {
@@ -48,16 +54,18 @@ import {
 } from './activity';
 import { COPY_UNREAD, copyStands } from './copied';
 import { unexplained } from './coins';
-import { becauseOf, flying, gaps, holdings, mayLeave, places } from './index';
-import { listed, passing, type Listed } from './lists';
+import { becauseOf, flying, gaps, holdings, landed, mayLeave, places } from './index';
+import { feeCoinFrom, listed, passing, type Listed } from './lists';
 import { recalled } from './recalled';
 import { isFlying, movesOf, peopleOf } from './moves';
 import type { Moved } from './moved';
 import { call, names } from './named';
-import { cameIn, isDollar, within } from './past';
-import { depositRoute, intoSpending, spending, wallet, summary as paydaySummary } from './reads';
+import { neverThere } from './never-there';
+import { cameIn, isDollar, type Moment } from './past';
+import { depositRoute, intoSpending, spending, staysHome, wallet, summary as paydaySummary } from './reads';
 import { isHere, settled } from './settled';
 import { answer, beganBy, holdsOn, paidAt, pastFor } from './then';
+import { elsewhere, missing as missingAnywhere, pastOver, seenBy, theirs, toldOnce } from './together';
 import { unlisted, unlistedInWallet } from './unlisted';
 import { waysOf } from './ways';
 
@@ -93,7 +101,7 @@ function missing(get: Get, lists: Listed): string[] {
   const closed = lists.gaps.flatMap((one) => (one.unconnected ? [one.words] : []));
   const beside = lists.orders?.note ? [lists.orders.note] : [];
   const networks = lists.passages.flatMap(({ network, chainId, from, coins }) => [
-    ...(from === null && (chainId === main || holdsOn(get, chainId)) ? [`What moves in your wallet on ${network} isn’t listed`] : []),
+    ...(from === null && (chainId === main || holdsOn(get, chainId)) ? [`Your wallet transfers on ${network} aren’t listed`] : []),
     ...(from !== null && from > 0 ? [`Your wallet on ${network} is listed from ${dayDate(from)} on`] : []),
     ...(from !== null && coins ? [`On ${network} only ${coins.join(', ')} is listed`] : []),
   ]);
@@ -114,16 +122,13 @@ const counted = kept(({ fills, funding }: Pick<Listed, 'fills' | 'funding'>) => 
   };
 });
 /** What their picture of now still counts as on its way. */
-const flies = (get: Get): readonly string[] => {
-  const now = get(flying);
-  return 'value' in now ? now.value : [];
-};
+const flies = (get: Get): readonly string[] => [...someRead(get(flying))];
 /** Their lines say so too, for the few seconds until the wallet shows it. Without one of them the same list goes on. */
 const inFlight = (rows: readonly Row[], ids: readonly string[]): readonly Row[] =>
   rows.some((one) => one.state === 'done' && isFlying(one.id, ids))
     ? rows.map((one) => (one.state === 'done' && isFlying(one.id, ids) ? { ...one, state: 'on its way' as const } : one))
     : rows;
-const OLDER = 'What older trades paid in funding is still being read';
+const OLDER = 'Funding of older trades is still loading';
 type Lined = Pick<Listed, 'moved' | 'fills'> & { price: Parameters<typeof rowsOf>[1]; trades: readonly Trade[]; copied: boolean };
 const lined = kept(({ moved, price, trades, fills, copied }: Lined) => {
   const orders = new Map<string, string>();
@@ -193,7 +198,7 @@ const told = derive((get): Answer<Told> => {
       unshared,
       gaps: missing(get, lists.value),
       coming: [
-        ...(late ? [isHere(get, Date.now()) ? OLDER : 'Older trades are still being read'] : []),
+        ...(late ? [isHere(get, Date.now()) ? OLDER : 'Older trades are still loading'] : []),
         ...gaps.flatMap((one) => (one.unconnected ? [] : [one.words])),
       ],
       silent: isCopied ? gaps.filter((one) => one.of === 'trading') : gaps,
@@ -204,6 +209,83 @@ const told = derive((get): Answer<Told> => {
     },
   };
 });
+
+const heldNow = derive((get): Answer<readonly VenuePosition[]> => neverThere(get)?.held ?? account.heldPositions(get));
+/** Their wallets beside the open one each tell what happened in them. Every line says which one it was in, and has a name that no line of another one has. */
+const toldElsewhere = perObject((now: Told) =>
+  perKey((key): Told => {
+    const [address, name] = [key.slice(0, 42), key.slice(43)];
+    const idOf = (id: string) => `${id}@${address}`;
+    return {
+      ...now,
+      rows: now.rows.map((row): Row => {
+        const { trade: _, ...one } = row;
+        return {
+          ...one,
+          id: idOf(one.id),
+          more: one.more === null ? name : `${one.more} · ${name}`,
+          ...(one.move === undefined ? {} : { move: idOf(one.move) }),
+          ...(one.order === undefined ? {} : { order: idOf(one.order) }),
+          ...(one.parts === undefined ? {} : { parts: one.parts.map(idOf) }),
+        };
+      }),
+      trades: now.trades.map((one) => ({ ...one, id: idOf(one.id) })),
+    };
+  }),
+);
+/** The moves between two of their own wallets stand in both lists, and are one line. */
+const allTold = kept(({ key, ...all }: { key: string } & { [at: number]: Told }): Told => {
+  const names = JSON.parse(key) as readonly (string | null)[];
+  const lists = Object.values<Told>(all);
+  const crossed = toldOnce(lists.map(({ moved }) => moved));
+  const each = lists.map((one, i) => {
+    const again = crossed[i]!;
+    const once = again.size === 0 ? one : { ...one, rows: one.rows.filter(({ id }) => !again.has(id)) };
+    return names[i] == null ? once : toldElsewhere(once)(names[i]!);
+  });
+  const flat = <T>(of: (one: Told) => readonly T[]): readonly T[] => each.flatMap(of);
+  const ends = (one: { readonly trade: Trade }) => one.trade.closedAt;
+  return {
+    rows: flat((one) => one.rows).toSorted((a, b) => b.at - a.at),
+    trades: flat((one) => one.trades).toSorted((a, b) => b.closedAt - a.closedAt),
+    ended: flat((one) => one.ended).toSorted((a, b) => ends(b) - ends(a)),
+    untold: flat((one) => one.untold),
+    unshared: flat((one) => one.unshared),
+    gaps: [...new Set(flat((one) => one.gaps))],
+    coming: [...new Set(flat((one) => one.coming))],
+    silent: flat((one) => one.silent),
+    late: each.some((one) => one.late),
+    likely: each.some((one) => one.likely),
+    fills: Math.max(...each.map((one) => one.fills)),
+    moved: flat((one) => one.moved),
+  };
+});
+/** What happened in all their wallets, which is what the change of everything is made of. The trades that their habits are read from stay the open one's (`told`). */
+const toldAll = derive((get): Answer<Told> => {
+  const all = theirs(get);
+  if (all === null) return get(told);
+  const names: (string | null)[] = [];
+  const read: Told[] = [];
+  let [at, late] = [Infinity, false];
+  for (const one of all) {
+    const now = get(seenBy(one, told));
+    if (!has(now)) return now;
+    names.push(
+      one.open ? null : `${one.address} ${one.ours ? 'INTAFACED wallet' : `Wallet ${one.address.slice(0, 6)}…${one.address.slice(-4)}`}`,
+    );
+    read.push(now.value);
+    [at, late] = [Math.min(at, now.at), late || now.late === true];
+  }
+  return { value: allTold({ key: JSON.stringify(names), ...read }), at, ...(late ? { late } : {}) };
+});
+const heldAll = (get: Get): Answer<readonly VenuePosition[]> => {
+  const all_ = theirs(get);
+  if (all_ === null) return account.heldPositions(get);
+  return all(
+    all_.map((one) => get(seenBy(one, heldNow))),
+    (...rows) => rows.flat(),
+  );
+};
 
 /** External: Hyperliquid lists the newest 10,000 fills of an account and no older one. */
 const MOST_FILLS = 10_000;
@@ -233,12 +315,12 @@ const [WEEK_AGO, feesSince] = [Date.parse(account.since), kept(feesIn)];
 /** Every fee of the last days, of the same lines that Activity and `results` add up. While a list is missing that can hold one, nobody knows them. */
 export const weekFees = part((get): Answer<readonly Paid[]> => {
   if (!isHere(get, WEEK_AGO)) return LOADING;
-  const now = get(told);
+  const now = get(toldAll);
   const out = has(now) ? unbooked(now.value) : null;
   return out === null ? map(now, ({ rows }) => feesSince({ rows, since: WEEK_AGO })) : unread(out);
 });
 
-const JUST_NOW = 'What came in or went out just now is still being read';
+const JUST_NOW = 'Your latest transfers are still loading';
 /** Money came or went so lately that a list which has to tell of it doesn't yet. Both are always asked: they remember what lay there before. */
 const isJustNow = (get: Get, { likely }: Pick<Told, 'likely'>): boolean => [get(unlisted), get(unlistedInWallet), likely].some(Boolean);
 
@@ -266,7 +348,7 @@ const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> }
   );
   const lines = part((get) => {
     const count = get(shown);
-    return map(get(told), (now) => {
+    return map(get(toldAll), (now) => {
       const { rows, gaps, late } = now;
       const just = !only && isJustNow(get, now);
       const coming = just ? [...now.coming, JUST_NOW] : now.coming;
@@ -294,7 +376,8 @@ const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> }
 });
 const activity = ({ from, to, what, market, id, text }: ActivityAsk = {}) => asked(JSON.stringify({ from, to, what, market, id, text }));
 
-const everything = (range: Range) => pastFor(`${range} everything`);
+/** The two ends of a range, as the change of everything has them. */
+const everything = (range: Range) => pastOver(range);
 const LONG = { '1D': 1, '1W': 7, '1M': 30, '3M': 91, '1Y': 365, ALL: Infinity } as const;
 
 const resultsFor = perKey((range) => {
@@ -308,8 +391,8 @@ const resultsFor = perKey((range) => {
       base,
       held,
     }: {
-      first: ReturnType<typeof within>[number];
-      last: ReturnType<typeof within>[number];
+      first: Moment;
+      last: Moment;
       base: ReturnType<typeof resultsBaseOf>;
       held: readonly { symbol: string; unrealisedPnl: string }[];
     }) =>
@@ -322,24 +405,27 @@ const resultsFor = perKey((range) => {
   );
   return part((get) => {
     if (!isHere(get, beganBy(range as Range))) return LOADING;
-    const now = get(told);
+    const now = get(toldAll);
     const out = has(now) ? unbooked(now.value) : null;
     if (out !== null) return unread(out);
-    return all([answer(get(everything(range as Range))), now, account.heldPositions(get)], (past, now, held) => {
-      const moments = within(past, range as Range);
-      const first = moments[0]!;
+    return all([answer(get(everything(range as Range))), now, heldAll(get)], ({ first, last }, now, held) => {
       const base = baseFor({ since: first.t, rows: now.rows, trades: now.trades });
-      return computed({ first, last: moments.at(-1)!, base, held });
+      return computed({ first, last, base, held });
     });
   });
 });
+/**
+ * Why no calendar can be made of these lines. An unknown wallet charge affects only its own period (`Day.missingFees`); every other missing input still blocks
+ * it. One place for Activity and for Search: one old charge emptied Search for good while Activity went on (#23192).
+ */
+const uncountable = (rows: readonly Row[]): string | null => uncounted(rows.filter((one) => !one.missingFee));
 const daysFor = perKey((key) => {
   const [range, by] = key.split(' ') as [Range, 'day' | 'week' | 'month'];
   const days = kept(({ rows, trades, since, today }: Pick<Told, 'rows' | 'trades'> & { since: Time; today: Time }) =>
     daysOf(rows, trades, since, today, by),
   );
   return part((get) => {
-    const [now, past] = [get(told), answer(get(everything(range)))];
+    const [now, past] = [get(toldAll), answer(get(everything(range)))];
     if (!has(now)) return now;
     if (now.value.late || (!has(past) && past.missing === 'loading')) return LOADING;
     const out = unbooked(now.value);
@@ -351,10 +437,10 @@ const daysFor = perKey((key) => {
     for (const at of bookedOf(now.value.rows)) if (at < earliest) earliest = at;
     const first = Math.max(earliest - 1, time - LONG[range] * 86_400_000);
     // the first day is a whole one, like all the others: it says so, and every list of days then has the same sum for it
-    const since = begins(has(past) ? Math.min(first, within(past.value, range)[0]!.t) : first, by);
-    const why = uncounted(now.value.rows.filter((one) => one.at >= since));
-    if (why !== null) return { missing: 'unread', why };
+    const since = begins(has(past) ? Math.min(first, past.value.first.t) : first, by);
     const { rows, trades } = now.value;
+    const why = uncountable(rows.filter((one) => one.at >= since));
+    if (why !== null) return { missing: 'unread', why };
     return { ...now, value: days({ rows, trades, since, today: begins(time, 'day') }) };
   });
 });
@@ -366,9 +452,8 @@ const daysFor = perKey((key) => {
 const drawnOf = kept(
   ({ rows, trades, untold, gaps, today }: Pick<Told, 'rows' | 'trades' | 'untold' | 'gaps'> & { today: Time }): Drawn => {
     const { lines, more } = activityOf(rows, {}, PAGE, gaps, today);
-    // An unknown wallet charge affects only its period. Other missing inputs still block a complete reading.
-    const why = rows.find((row) => row.uncounted && !row.missingFee)?.uncounted;
-    if (why) return { days: [], weeks: [], uncounted: why, trades, untold, lines, more, gaps };
+    const why = uncountable(rows);
+    if (why !== null) return { days: [], weeks: [], uncounted: why, trades, untold, lines, more, gaps };
     let first = today;
     for (const at of bookedOf(rows)) if (at < first) first = at;
     const by = (one: 'day' | 'week') => daysOf(rows, trades, first, today, one);
@@ -376,7 +461,7 @@ const drawnOf = kept(
   },
 );
 export const drawn = part((get): Answer<Drawn> => {
-  const now = get(told);
+  const now = get(toldAll);
   if (!has(now)) return now;
   if (now.value.late) return LOADING;
   const out = unbooked(now.value);
@@ -414,13 +499,13 @@ const statements: typeof months = {
 
 const yearsKept = kept(({ rows, trades, today }: Pick<Told, 'rows' | 'trades'> & { today: Time }) => yearsOf(rows, trades, today));
 const years = part((get): Answer<readonly Year[]> => {
-  const now = get(told);
+  const now = get(toldAll);
   if (!has(now)) return now;
   const { rows, trades, silent, late, fills } = now.value;
   if (late) return LOADING;
   if (silent[0]) return unread(silent[0].words);
   if (fills >= MOST_FILLS)
-    return { missing: 'unread', why: 'The exchange no longer lists your oldest trades, so a year can’t be added up.' };
+    return { missing: 'unread', why: 'The exchange no longer lists your oldest trades, so yearly totals are unknown.' };
   const why = uncounted(rows);
   if (why !== null) return { missing: 'unread', why };
   return { ...now, value: yearsKept({ rows, trades, today: begins(Date.now(), 'day') }) };
@@ -430,14 +515,20 @@ const years = part((get): Answer<readonly Year[]> => {
 
 export const payPlan = part(paydaySummary);
 export const payFills = part((get) => map(get(listed), ({ fills }) => account.fillsOf(fills)));
-const moves = part((get): Answer<readonly Move[]> => map(get(listed), ({ moved }) => movesOf(moved, Date.now(), flies(get))));
+const moves = part((get): Answer<readonly Move[]> =>
+  map(get(listed), ({ moved }) => movesOf(moved, Date.now(), flies(get), [...someRead(get(landed))])),
+);
 /** Without the trades, which can take a while: those of the exchange's lists that say what came into trading and what left it, or nothing. */
 const crossed = part((get): Answer<readonly Move[]> =>
   map(get(passing), (rows) => movesOf(rows, Date.now()).filter((one) => one.from.where === 'trading' || one.to.where === 'trading')),
 );
-const moveOn = perKey((id): Live<Move | null> =>
-  part((get) => map(answer(get(moves)), (rows) => rows.find((one) => one.id === id) ?? null)),
-);
+const moveOn = perKey((key): Live<Move | null> => {
+  const [id, at] = key.split('@0x') as [string, string | undefined];
+  return part((get) => {
+    const one = at === undefined ? undefined : theirs(get)?.find((each) => each.address === `0x${at}`);
+    return map(answer(get(one ? seenBy(one, moves) : moves)), (rows) => rows.find((each) => each.id === (one ? id : key)) ?? null);
+  });
+});
 const people = part((get): Answer<readonly Somebody[]> => map(get(listed), ({ moved }) => peopleOf(moved, names(get))));
 
 const ways = part((get): Answer<readonly Way[]> => {
@@ -449,6 +540,8 @@ const ways = part((get): Answer<readonly Way[]> => {
   const [networks, route, bank] = [wallet(get), depositRoute(get), spending(get)];
   const terms = has(now) ? account.terms(now.value.asset)(get) : now;
   const into = bank ? intoSpending(get) : null;
+  // Not read yet, or not running: then the wallet pays its network itself, and the review asks once more.
+  const byUs = get(handsIn);
   const parts: readonly Answer<unknown>[] = [
     route,
     terms,
@@ -464,12 +557,19 @@ const ways = part((get): Answer<readonly Way[]> => {
       exchange: keeperOf(up) ?? 'the exchange',
       route,
       networks,
+      ownFee: (chainId) => {
+        const now = answered(get(ownFee(address, chainId)));
+        return has(now) ? now.value : null;
+      },
+      sentByUs: (coin) => has(byUs) && isHandedIn(byUs.value, address, coin),
+      movedByUs: (coin) => has(byUs) && isHandedInHome(byUs.value, address, coin),
       leaves: has(now) ? account.withdrawable(get, now.value) : null,
       because: has(now) ? becauseOf(now.value) : [],
       stays: stays(up),
       dollar: has(now) ? coinName(now.value.asset) : 'USDC',
       terms,
       spending: bank && has(bank) ? { label: bank.value.label, leaves: bank.value.leaves } : null,
+      staysHome: staysHome(get),
       into: into && has(into) && into.value ? { ...into.value, ...soonOf(into.value, get) } : null,
     }),
     at: read.length > 0 ? Math.min(...read.map((one) => one.at)) : Date.now(),
@@ -491,7 +591,7 @@ const said = (one: Bps | undefined) => (one?.known ? share(one.value) : null);
  * (`coins`), which the list of markets doesn't hold, and of a coin we take our part only when it is sold.
  */
 export function ratesOf(
-  markets: readonly Pick<VenueMarket, 'symbol' | 'kind' | 'makerFeeBps' | 'takerFeeBps' | 'feeTerms'>[],
+  markets: readonly (Pick<VenueMarket, 'symbol' | 'kind' | 'makerFeeBps' | 'takerFeeBps'> & Partial<Pick<VenueMarket, 'feeTerms'>>)[],
   { trade, sale }: { readonly trade: Dec; readonly sale: Dec | null },
   coins?: { readonly makerFeeBps: Bps; readonly takerFeeBps: Bps },
 ): Fees['trading'] {
@@ -515,40 +615,79 @@ export function ratesOf(
   }
   return [...groups.values()].sort((a, b) => b.markets.length - a.markets.length);
 }
+type Tiers = VenuePublicFees['value']['schedule']['tiers'];
+/** The first step down above this volume, with our part in it. Null: there is none, or the exchange doesn't say what it costs. */
+function nextTier(tiers: Tiers, volume: Dec, ours: Dec): Fees['next'] {
+  const next = (tiers ?? []).find((one) => (dec(one.fromVolume) ?? ZERO) > (dec(volume) ?? ZERO));
+  const [now, waits] = [said(next?.perpetual.takerFeeBps), said(next?.perpetual.makerFeeBps)];
+  return next && now !== null && waits !== null
+    ? { volume: next.fromVolume, now: { exchange: now, ours }, waits: { exchange: waits, ours } }
+    : null;
+}
+/** How much less of our part an order pays that can only wait. Nothing at all where it pays the same. */
+function postOnly(up: Parameters<typeof oursOn>[0], ours: Dec): Pick<Fees, 'postOnly'> {
+  const less = sub(dec(ours) ?? ZERO, dec(share(oursOn(up, 'waits'))) ?? dec(ours) ?? ZERO);
+  return less > ZERO ? { postOnly: str(less) } : {};
+}
+const OURS_UNKNOWN = { missing: 'unread', why: 'Our trading fee is unknown right now.' } as const;
+
+/** What somebody would pay who has traded nothing yet: for whoever has no account here to ask about. */
+export function feesForAnybody({ schedule, ours, markets, withdrawal }: VenuePublicFees['value']): Fees | null {
+  const up = { builder: ours && { ...ours, address: '' } };
+  const trade = ours ? share(oursOn(up, 'trade')) : '0';
+  if (trade === null) return null;
+  const leaving = withdrawal?.asset === 'USDC' ? costOf({ fees: withdrawal }) : null;
+  return {
+    trading: ratesOf(markets, { trade, sale: ours ? share(oursOn(up, 'sale')) : '0' }),
+    ...postOnly(up, trade),
+    volume: null,
+    next: nextTier(schedule.tiers, '0', trade),
+    agreed: null,
+    ...(leaving === null ? {} : { leaving: str(add(leaving.networkFee, leaving.beside)) }),
+  };
+}
+
 const fees = part((get): Answer<Fees> => {
+  if (get(firstStep)) {
+    const now = answered(get(publicFees));
+    if (!has(now)) return now;
+    const value = feesForAnybody(now.value);
+    return value ? { ...now, value } : OURS_UNKNOWN;
+  }
   const { up } = get(venueStatus);
   const costs = account.tier(get);
   if (!up) return has(costs) ? LOADING : costs;
   // no agreement at all means that we take nothing. One that can't be read is not that
   const ours = up.builder ? share(oursOn(up, 'trade')) : '0';
-  if (ours === null) return { missing: 'unread', why: 'What we take of a trade can’t be read right now.' };
+  if (ours === null) return OURS_UNKNOWN;
   return all([costs, get(account.ownListing), account.feeMost(get)], (tier, markets, most) => {
     const volume = tier.account?.volume.known ? tier.account.volume.value : null;
-    const next = (tier.schedule.tiers ?? []).find((one) => volume !== null && (dec(one.fromVolume) ?? ZERO) > (dec(volume) ?? ZERO));
-    const [now, waits] = [said(next?.perpetual.takerFeeBps), said(next?.perpetual.makerFeeBps)];
     const limit = dec(most);
     const agreed = limit === null || limit === ZERO ? undefined : most;
     // A coin is sold at no more than they agreed to, as in its review.
     const sale = up.builder ? share(ourWayOut({ status: up, feeAgreed: agreed }, 'sale')) : '0';
-    const less = sub(dec(ours) ?? ZERO, dec(share(oursOn(up, 'waits'))) ?? dec(ours) ?? ZERO);
     return {
       trading: ratesOf(markets, { trade: ours, sale }, tier.account?.spot),
-      ...(less > ZERO ? { postOnly: str(less) } : {}),
+      ...postOnly(up, ours),
       volume,
-      next:
-        next && now !== null && waits !== null
-          ? { volume: next.fromVolume, now: { exchange: now, ours }, waits: { exchange: waits, ours } }
-          : null,
+      next: volume === null ? null : nextTier(tier.schedule.tiers, volume, ours),
       agreed: agreed === undefined ? null : share(agreed),
     };
   });
 });
 
-/** Nobody is asked before there is money to trade with, or once the exchange knows who brought them. */
+/** So many trades they closed before we ask: who never traded can't know what an exchange's fee is, and this answer stands for good. */
+const TRADED = 10;
+/** Nobody is asked before they have traded for a while, without money to trade with, or once the exchange knows who brought them. */
 const referral = part((get): Answer<Referral | null> => {
-  if (!get(venueStatus).up?.referralCode) return { value: null, at: 0 };
-  return all([account.summary(get), account.referral(get)], (now, { referredBy, takesOff, pays }) =>
-    !referredBy && (dec(account.worthNow(now)) ?? ZERO) > ZERO ? { takesOff, bringsUs: pays } : null,
+  const none = { value: null, at: 0 };
+  if (!get(venueStatus).up?.referralCode) return none;
+  // Beside a copied account the trades in the lists are somebody else's.
+  const copied = copyStands(get);
+  if (!has(copied)) return copied;
+  if (copied.value) return none;
+  return all([account.summary(get), account.referral(get), asKnown(get(everyTrade))], (now, { referredBy, takesOff, pays }, { length }) =>
+    !referredBy && length >= TRADED && (dec(account.worthNow(now)) ?? ZERO) > ZERO ? { takesOff, bringsUs: pays } : null,
   );
 });
 
@@ -556,7 +695,7 @@ const referral = part((get): Answer<Referral | null> => {
 
 type Paper = { name: string; type: string; text: string };
 const CSV = 'text/csv;charset=utf-8';
-const NOT_YET: Refused = { refused: 'money.unread', words: 'It can’t be read right now. Try again in a moment.' };
+const NOT_YET: Refused = { refused: 'money.unread', words: 'This can’t be read right now. Try again in a moment.' };
 const ready = <T>(one: Live<T>): T | null => {
   const now = one.read();
   return 'value' in now ? now.value : null;
@@ -658,7 +797,10 @@ export const moneyWith = (sending: Sending = closed, taxAs?: Money['taxAs']): Mo
   places,
   mayLeave,
   gaps,
+  missing: missingAnywhere,
+  elsewhere,
   ways,
+  feeCoinFrom,
   moves,
   crossed,
   move: moveOn,

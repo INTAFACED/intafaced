@@ -102,6 +102,13 @@ it('names what nobody asks for any more, and only when it holds the others up', 
   its.letGo('asked');
   expect((await its.forsaken(new Date(500))).map((one) => one.what)).toEqual(['asked', 'left']);
 });
+// Catches: a payment whose place went to nothing between two of its tries, so that it went out once more behind that, and both cost a fee.
+it('a new try of the same thing counts for the one that lies there', async () => {
+  const line = node([{ tx: hash(1), number: 5, most: 10n }]);
+  const its = places(line, note(hash(1), 5, 'a'), note(hash(2), 5, 'a', 900), note(hash(3), 4, 'b', 900));
+  expect(await its.forsaken(new Date(500))).toEqual([]);
+  expect((await its.forsaken(new Date(950))).map((one) => one.tx)).toEqual([hash(1)]);
+});
 it('offers a tenth more of both than the one it takes the place of, and never less than what is asked now', () => {
   const there = { most: 1_000n, tip: 80n };
   const low = feesFor({ maxFeePerGas: 1n, maxPriorityFeePerGas: 1n }, there);

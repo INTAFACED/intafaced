@@ -2,7 +2,7 @@ use std::io::Write;
 
 use service_kit::migrate::Migrations;
 
-pub const FILES: [(&str, &str); 44] = [
+pub const FILES: [(&str, &str); 57] = [
     (
         "20261222090000_auto_invest_starts_at.sql",
         include_str!("../migrations/20261222090000_auto_invest_starts_at.sql"),
@@ -178,6 +178,58 @@ pub const FILES: [(&str, &str); 44] = [
     (
         "20270102030000_till_cash.sql",
         include_str!("../migrations/20270102030000_till_cash.sql"),
+    ),
+    (
+        "20270102040000_shop_from_wallet.sql",
+        include_str!("../migrations/20270102040000_shop_from_wallet.sql"),
+    ),
+    (
+        "20270102050000_till_dollars.sql",
+        include_str!("../migrations/20270102050000_till_dollars.sql"),
+    ),
+    (
+        "20270102080000_bill_from_wallet.sql",
+        include_str!("../migrations/20270102080000_bill_from_wallet.sql"),
+    ),
+    (
+        "20270102120000_till_paying.sql",
+        include_str!("../migrations/20270102120000_till_paying.sql"),
+    ),
+    (
+        "20270102130000_shop_alarm_settled.sql",
+        include_str!("../migrations/20270102130000_shop_alarm_settled.sql"),
+    ),
+    (
+        "20270102150000_shop_rates.sql",
+        include_str!("../migrations/20270102150000_shop_rates.sql"),
+    ),
+    (
+        "20270102160000_shop_doubt.sql",
+        include_str!("../migrations/20270102160000_shop_doubt.sql"),
+    ),
+    (
+        "20270102170000_till_refund_asks.sql",
+        include_str!("../migrations/20270102170000_till_refund_asks.sql"),
+    ),
+    (
+        "20270102180000_till_asks_agreed.sql",
+        include_str!("../migrations/20270102180000_till_asks_agreed.sql"),
+    ),
+    (
+        "20270102190000_shop_straight.sql",
+        include_str!("../migrations/20270102190000_shop_straight.sql"),
+    ),
+    (
+        "20270102210000_till_cash_back.sql",
+        include_str!("../migrations/20270102210000_till_cash_back.sql"),
+    ),
+    (
+        "20270103000000_refund_there.sql",
+        include_str!("../migrations/20270103000000_refund_there.sql"),
+    ),
+    (
+        "20270103010000_dollars_back.sql",
+        include_str!("../migrations/20270103010000_dollars_back.sql"),
     ),
 ];
 

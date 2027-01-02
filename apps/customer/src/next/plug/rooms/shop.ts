@@ -6,7 +6,7 @@ export interface Shop {
  city:string;
  number:string;
 }
-/** One sale in whole rupiah, and nothing of what the customer paid with. */
+/** One sale, in whole rupiah or in cents, and nothing of what the customer paid with. */
 export interface ShopSale {
  id:string;
  minor:string;
@@ -23,7 +23,12 @@ export interface ShopSale {
  split:Split|null;
  /** Called off: nobody can pay its code any more. */
  closed:boolean;
- /** Whole rupiah that went back. */
+ /** In dollars: somebody is paying it (`busy`), and then it is in and could still be taken back (`received`). */ onWay?:'busy'|'received'|null|undefined;
+ /** In dollars: a payment was refused, and until then nobody can pay this code. */ refusedUntilMs?:string|null|undefined;
+ /** In rupiah: somebody has said yes to this code. Only with `arrivedMs` it is paid. */ paying?:boolean|undefined;
+ /** In rupiah, of the last payment for it. `missed`: it never got here, and the code can be paid again. `reversed`: it was paid, and taken back later. */ unpaid?:'missed'|'reversed'|null|undefined;
+ /** Nothing of it can go back to the guest from here, so the shop gives it back in cash. Known before anybody pays. */ cashBack?:boolean|undefined;
+ /** What went back. */
  refunded:string;
  refunds:GoneBack[];
  /** Paid in cash, which never came from the partner: it is never added to what did. */ cash?:CashIs|undefined;
@@ -81,13 +86,28 @@ export interface DrawerDay {
  since:Hands[];
  last:string;
 }
-/** Rupiah of one sale that go back. `checking`: nobody has said yet, and they count as gone until then. */
+/** Rupiah of one sale that go back, and count as gone until they are refused. `checking`: the guest hasn't got it yet. `onWayMs`: since then it is sure to come. */
 export interface GoneBack {
  id:string;
  sale:string;
  minor:string;
  state:'checking'|'done'|'refused';
  atMs:string|null;
+ onWayMs?:string|undefined;
+}
+/** What a cashier wants to have given back. Only the owner gives it, with this `id` as the refund's own. `no`: they won't. `agreed`: they signed a refund in dollars that leaves once the sale is final. */
+export interface RefundAsk {
+ id:string;
+ sale:string;
+ minor:string;
+ by:string;
+ atMs:string;
+ no:boolean;
+ agreed?:boolean|undefined;
+}
+/** The same on Home, over both shops of one person. */
+export interface RefundAsked extends RefundAsk {
+ till?:'usd'|undefined;
 }
 export interface Split {
  id:string;
@@ -115,6 +135,7 @@ export interface Book {
  open:BookDay;
  /** Null: the partner doesn't say. Empty: every rupiah is explained. */
  gaps:Gap[]|null;
+ /** On its way back and in no day yet: the day waits for it. */ going?:string|null|undefined;
  days:BookDay[];
  /** All the rupiah that lie with the partner for this shop. */ held?:string|null|undefined;
 }
@@ -165,9 +186,10 @@ export interface ShopDay {
  /** All the rupiah that lie with the partner for this shop. Null: a cashier doesn't read it. */ held?:string|null|undefined;
  /** The newest hundred with a code, and the newest hundred in cash. */
  sales:ShopSale[];
+ /** What waits for the owner, the newest first. A cashier reads their own, and a no to them. */ asks?:RefundAsk[]|null|undefined;
  /** Null: none is open. Undefined: this shop's service takes no cash yet. */ drawer?:Drawer|null|undefined;
 }
-/** A shop that sells for rupiah. */
+/** A shop: one that is paid in rupiah, or one that is paid in dollars. Every `minor` is whole rupiah in the first and cents in the second. */
 export interface ShopPart {
  readonly owner: { read(): string | null; watch(onChange: () => void): () => void };
  /** Opens it, or changes what customers read. Asked again, it stays the same shop. */
@@ -188,6 +210,10 @@ export interface ShopPart {
  count(count:Counted&{sure:boolean}):Promise<boolean>;
  /** Only the owner. The same refund asked for again gives nothing back twice. */
  giveBack(refund:Pick<GoneBack,'id'|'sale'|'minor'>):Promise<GoneBack['state']>;
+ /** Only a cashier, and nothing moves. The same ask made again stays one. */
+ askBack(ask:Pick<RefundAsk,'id'|'sale'|'minor'>):Promise<void>;
+ /** The owner's no to it. */
+ sayNo(id:string):Promise<void>;
  /** The same cashier asked for again stays one. */
  hire(cashier:Cashier&{pin:string}):Promise<void>;
  /** They are out at once. */

@@ -12,8 +12,11 @@ import { bookOf } from './book.js';
 import * as address from './address.js';
 import * as buys from './buys.js';
 import * as cards from './cards.js';
+import * as counter from './counter.js';
 import { walletCardSale } from './wallet-card.js';
+import { takeByHand } from './by-hand.js';
 import * as offers from './offers.js';
+import { agree, pauseLinks, payInto, payIntoOurs, stopNext } from './paid-into.js';
 import { buyerOf, strangerOf, type Buyer } from './people.js';
 import { toSend } from './own-send.js';
 import { myReceipt, theirReceipt } from './receipt.js';
@@ -79,17 +82,25 @@ export function registerRoutes(
   };
   serve(call.TRADING_SHOW, ({ req, input }) => trading().show(app, who(req.headers), { ...input, wallet: lowerHex(input.wallet) }));
   serve(call.TRADING_HIDE, ({ req }) => trading().hide(who(req.headers).id));
+  serve(call.BY_HAND_TAKE, ({ req, params, input }) => takeByHand(app, who(req.headers), { code: codeOf(params), ...input }));
+  serve(call.PAID_INTO_SET, ({ req, input }) => payInto(app, who(req.headers), { ...input, wallet: lowerHex(input.wallet) }));
+  serve(call.PAID_INTO_OURS, ({ req, input }) => payIntoOurs(app, who(req.headers), input));
+  serve(call.PAID_INTO_AGREE, ({ req, input }) => agree(app, who(req.headers), input));
+  serve(call.PAID_INTO_STOP, ({ req, input }) => stopNext(app, who(req.headers), input.id));
+  serve(call.LINKS_PAUSE, ({ req, input }) => pauseLinks(app, who(req.headers), input.paused));
   serve(call.OFFERS_CREATE, ({ req, input }) => offers.createOffer(app, who(req.headers), input));
   serve(call.OFFER_CHANGE, ({ req, params, input }) => offers.changeOffer(app, who(req.headers), { id: idOf(params), change: input }));
   serve(call.OFFER_SIGN, ({ req, params, input }) => offers.signOffer(app, who(req.headers), { id: idOf(params), ...input }));
   serve(call.SALE_READ, ({ req, params }) => offers.readSale(app, who(req.headers), codeOf(params)));
   serve(call.BOOK_READ, ({ req, params }) => bookOf(app, who(req.headers).id, params));
-  serve(call.MOVED_READ, ({ req }) => movedOf(app, who(req.headers).id));
+  serve(call.MOVED_READ, ({ req }) => movedOf(app, who(req.headers)));
   serve(call.MEMBERS_READ, ({ req, params }) => offers.membersOf(app, who(req.headers), idOf(params)));
   serve(call.MEMBERS_BRING, ({ req, params, input }) => offers.bring(app, who(req.headers), { id: idOf(params), people: input.people }));
   serve(call.MEMBER_INVITE, ({ req, params }) => offers.inviteAgain(app, who(req.headers), idOf(params)));
   serve(call.BACKS_CREATE, ({ req, params, input }) => backs.createBack(app, who(req.headers), { payment: idOf(params), ...input }));
   serve(call.BACK_SIGN, ({ req, params, input }) => backs.signBack(app, who(req.headers), { id: idOf(params), ...input }));
+  serve(call.BACK_CANCEL, ({ req, params }) => backs.cancelBack(app, who(req.headers), idOf(params)));
+  serve(call.BACK_SEND, ({ req, params }) => backs.sendBack(app, who(req.headers), idOf(params)));
   serve(call.GROUPS_CREATE, ({ req, input }) => offers.createGroup(app, who(req.headers), input));
   serve(call.GROUP_ARRIVE, ({ req, input }) => arrive(input.chat, { ...input, owner: who(req.headers).id }));
   serve(call.OPEN_ARRIVE, ({ input }) => arrive(input.chat, { ...input, owner: null }));
@@ -166,12 +177,15 @@ export function registerRoutes(
       legacySecret: settings.INTERNAL_SERVICE_SECRET,
       bodyBindMode: 'require',
     });
-    if (service !== 'svc-bank') throw new Refusal('get_paid.service_only', 'Only whoever keeps the cards can ask this.');
+    if (service !== 'svc-bank') throw new Refusal('get_paid.service_only', 'Only whoever keeps the cards and the tills can ask this.');
   };
   // These wait for nobody by name: each takes the turn of its sale in the database.
   written(call.CARD_HOLD, async ({ req, input }) => (bank(req), cards.hold(app, input)));
   written(call.CARD_SETTLE, async ({ req, input }) => (bank(req), cards.settle(app, input)));
   written(call.CARD_BACK, async ({ req, input }) => (bank(req), cards.back(app, input)));
+  written(call.COUNTER_SELL, async ({ req, input }) => (bank(req), counter.sell(app, input)));
+  written(call.COUNTER_END, async ({ req, input }) => (bank(req), counter.end(app, input)));
+  written(call.COUNTER_READ, async ({ req, input }) => (bank(req), counter.read(app, input)));
 
   serve(call.PRACTICE_DOLLARS, ({ input }) => practice().dollars(lowerHex(input.wallet), input.amount));
   serve(call.PRACTICE_NETWORK, async ({ input }) => ({ result: await practice().asks(input.method, input.params) }));

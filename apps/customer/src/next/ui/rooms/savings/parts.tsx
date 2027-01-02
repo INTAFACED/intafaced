@@ -1,8 +1,10 @@
 /** What the Savings room is made of, the same on a laptop and on the phone: what there is, the switch, what moved, and a bad day to try out. */
 import { useState, useSyncExternalStore, type FormEvent, type JSX } from 'react';
-import { cmp, isDec } from '../../../base/dec.ts';
+import { noBetter } from '../../../base/cents.ts';
+import { dollarsIn } from '../../../base/command/numbers.ts';
+import { cmp } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
-import type { Refused } from '../../../plug.ts';
+import type { Dec, Refused } from '../../../plug.ts';
 import type { SavingsNow, SavingsPart, TryOut } from '../../../plug/rooms/savings.ts';
 import { cash, when } from '../../columns/kit.tsx';
 import { brief, canUse, Sum, useOne } from '../family.tsx';
@@ -136,8 +138,9 @@ export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; n
   const on = now.state === 'on' || now.state === 'starting',
     first = now.plan?.keep ?? now.offers.keep ?? '',
     [typed, type] = useState<string | null>(null),
-    keep = (typed ?? first).replace(/^\$/, '').replaceAll(',', '').trim(),
-    fits = isDec(keep) && !keep.startsWith('-') && (keep.split('.')[1]?.length ?? 0) <= 2,
+    read = dollarsIn(typed ?? first),
+    keep = read ?? '0',
+    fits = read !== null,
     changed = !on || (fits && now.plan !== null && cmp(keep, now.plan.keep) !== 0),
     busy = is.busy !== null,
     go = (e: FormEvent): void => {
@@ -188,6 +191,8 @@ export const State = ({ now }: { now: SavingsNow }): JSX.Element | null => {
   ) : null;
 };
 
+/** To the cent below, as the wallet says it: rounded up it would name a cent that nobody got. */
+const came = (amount: Dec): string => cash(noBetter(amount));
 export function Moves({ now }: { now: SavingsNow }): JSX.Element {
   if (!now.moves.length) return <p className="rk-note sv-none">No deposits or withdrawals yet.</p>;
   return (
@@ -200,10 +205,10 @@ export function Moves({ now }: { now: SavingsNow }): JSX.Element {
           </span>
           {one.transaction?.url ? (
             <a href={one.transaction.url} target="_blank" rel="noreferrer">
-              {cash(one.amount)}
+              {came(one.amount)}
             </a>
           ) : (
-            <b>{cash(one.amount)}</b>
+            <b>{came(one.amount)}</b>
           )}
         </li>
       ))}

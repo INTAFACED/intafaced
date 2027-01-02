@@ -42,6 +42,8 @@ export interface OfferRow {
   /** An order of a web shop. Only where it is read with its payments (`wholes`). */
   readonly web?: boolean;
   readonly signed: Hex | null;
+  /** Since when its seller is paid into another wallet than `to_wallet`. */
+  readonly moved_at: Date | null;
   readonly state: Offer['state'];
   readonly request_hash: string;
   readonly created_at: Date;
@@ -84,6 +86,17 @@ export interface PaymentRow {
   readonly n: number;
   readonly how: How;
   readonly wallet_card?: boolean;
+  /** Which one of the cards beside the everyday one. Null: that one, or none. */
+  readonly card: Hex | null;
+  /**
+   * Whose dollars it was, where whoever signed only holds the card. What goes back goes there. Once it is paid the network says it, and not
+   * what was reserved: any card of theirs fits the same number. Null: to `from_wallet`.
+   */
+  readonly back_to: Address | null;
+  /** The transfer that the seller took it from, where whoever paid sent it by themselves (`by-hand.ts`). */
+  readonly hand_tx: Hex | null;
+  /** Of a card: the payments service said that it won't be made. It keeps the sale until its time is over, and nobody is told that they are paying. */
+  readonly declined_at: Date | null;
   /** Of a card: the number that whoever keeps the cards gave it. */
   readonly ref: string | null;
   /** Null: it was paid by card. */
@@ -175,12 +188,14 @@ export const isByCard = ({ payments }: Pick<Whole, 'payments'>): boolean => paym
  * the payment service, even while the till has no receipt or local signature. */
 export const canStopHere = (w: Pick<Whole, 'payments'>): boolean => !isByCard(w) && !w.payments.some((p) => p.wallet_card);
 
+/** Why a refund never went: its seller took it back before anybody was handed it. */
+export const CANCELLED = 'back.cancelled';
 /** Paid by one, and then by nobody else. */
 export const isOnlyOnce = ({ kind }: Pick<OfferRow, 'kind'>): boolean => kind === 'invoice' || kind === 'sale';
 /** The name of a buyer who said none. */
 export const NOBODY = 'Somebody';
 /** What really came, where it came, and otherwise what was asked for. */
-export const cameUnits = (p: PaymentRow): bigint => BigInt(p.seen_units ?? p.units);
+export const cameUnits = (p: Pick<PaymentRow, 'seen_units' | 'units'>): bigint => BigInt(p.seen_units ?? p.units);
 export const isIn = (p: Pick<PaymentRow, 'outcome' | 'seen'>): boolean => p.outcome === 'paid' || (p.outcome === null && p.seen === 'paid');
 /** It came, and nobody had said yes to it here. It is the seller's to give back, and it is no sale. */
 export const isStray = (p: PaymentRow): boolean => p.kind === 'pay' && isIn(p) && !isSaid(p);
@@ -225,6 +240,7 @@ export function payingOf(p: PaymentRow, backs: readonly PaymentRow[] = []): Payi
     excused: p.excused_at !== null,
     skipped: p.skipped_at !== null,
     unsent: p.own_send && p.sent_at === null,
+    ownSend: p.own_send,
     seen: p.seen,
     outcome: p.outcome,
   };
@@ -245,6 +261,12 @@ export interface Whole {
 export const isUnfunded = ({ member }: Pick<Whole, 'member'>): boolean => member.by_address && member.funded_at === null;
 /** The wallet has shown that it is theirs: every signature that is written down was checked against it. Before that they only named it. */
 export const isProven = ({ payments }: Pick<Whole, 'payments'>): boolean => payments.some((p) => p.signature !== null);
+/**
+ * Of purchases `m`: somebody said yes to it, something of it came, or its leader brought them. Anybody can open a link without paying, as often as they
+ * like, so whatever reads only so many purchases reads these. Otherwise the opened ones would crowd out what was paid.
+ */
+export const notOnlyOpened = (db: Db) => db`(m.brought OR EXISTS (
+  SELECT 1 FROM payments p WHERE p.member_id = m.id AND p.kind = 'pay' AND (${said(db)} OR p.seen IS NOT NULL OR p.outcome = 'paid' OR p.undone_at IS NOT NULL)))`;
 export const unfunded = (db: Db) => db`(m.by_address AND m.funded_at IS NULL)`;
 /** What it costs this buyer. A lower price reaches everybody. A higher one holds for whoever comes from then on, and not for those who have signed a lower one. */
 export const priceOf = ({ offer, payments }: Pick<Whole, 'offer' | 'payments'>): bigint =>

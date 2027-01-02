@@ -29,6 +29,7 @@ export default {
           ways: [
             ['A market', '`eth`'],
             ['A question', '`show me coins down today`, `what can hurt me`'],
+            ['A date', '`fed meeting`, `cpi`, `what’s today`: when it is on your clock, and whose calendar says so.'],
             ['A trade', '`long eth risk 50 stop 3%`'],
             ['A word', '`what is funding` opens its page here.'],
           ],

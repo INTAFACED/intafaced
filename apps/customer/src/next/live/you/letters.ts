@@ -8,6 +8,8 @@ import {
   SUPPORT_CREATE,
   SUPPORT_LIST_COMMENTS,
   SUPPORT_LIST_MINE,
+  SUPPORT_RATE,
+  SUPPORT_RATING,
 } from '@intafaced/contracts/support-customer-procedures';
 import type { SupportComment, SupportTicket } from '@intafaced/contracts/support';
 import type { ApiClient } from '../../../shared/api';
@@ -26,24 +28,31 @@ const KIND = { account: 'account', trading: 'trading', money: 'deposit_withdraw'
 >;
 
 const WORDS: Readonly<Record<string, string>> = {
-  'support.comment_secret_refused': 'There is a card number or the words of a wallet in it. Take them out: nobody here ever needs them.',
-  'support.comment.terminal': 'This letter is over, so it takes no answer. Write a new one.',
-  'support.comment_cap_reached': 'That is as many answers as one letter takes. Write a new one.',
-  'support.comment_cap_unset': 'Answers can’t be taken right now. Write a new letter.',
-  'support.not_found': 'This letter isn’t on your account.',
-  'support.settle.refused': 'Somebody here is working on it, so it can’t be ended yet. Tell them in an answer.',
-  'support.transition_same_status': 'It is over already.',
-  'support.transition_illegal': 'It can’t be ended as it stands. Tell us in an answer.',
+  'support.comment_secret_refused': 'Your message contains a card number or a wallet’s recovery phrase. Remove it. We never need it.',
+  'support.comment.terminal': 'This message is closed. Write a new one.',
+  'support.comment_cap_reached': 'Reply limit reached for this message. Write a new one.',
+  'support.comment_cap_unset': 'Replies aren’t available right now. Write a new message.',
+  'support.not_found': 'This message isn’t on your account.',
+  'support.settle.refused': 'Our team is working on it, so it can’t be closed yet. Reply if it is resolved.',
+  'support.transition_same_status': 'It is already closed.',
+  'support.already_rated': 'You already told us how this went.',
+  'support.rate_status_refused': 'This message is open again. Tell us once it is resolved.',
+  'support.transition_illegal': 'It can’t be closed right now. Tell us in a reply.',
 };
 const CODE = /\bsupport(?:\.[a-z0-9_]+)+/;
 /** Nothing of theirs is thrown away after this: the page keeps the words, and says so. */
 export function notSent(one: Failed): Answer {
   if (mayHaveHappened(one))
-    return { result: 'unanswered', words: 'No answer came, so it may have arrived. Send it again: it never arrives twice.' };
+    return { result: 'unanswered', words: 'No response, so it may have arrived. Send it again. It won’t arrive twice.' };
   const code = CODE.exec(one.code ?? '')?.[0] ?? CODE.exec(one.message)?.[0];
   if (code) return refused(code, WORDS[code] ?? 'That can’t be done right now. Nothing was sent. Try again in a minute.');
   return refused('letter', wordsOf(one));
 }
+
+/** Our service counts from one to five. They are asked for a yes or a no, so the ends of it are sent, and the middle counts as a yes. */
+const SCORE = { yes: 5, no: 1, least: 3 } as const;
+type Said = 'helped' | 'did not help' | 'not said';
+const saidOf = (row: { score: number } | null): Said => (row === null ? 'not said' : row.score >= SCORE.least ? 'helped' : 'did not help');
 
 const TITLE = 80;
 /** What a letter is called: its first line, or as many whole words of it as fit. */
@@ -90,7 +99,7 @@ export const wrong = (words: string): Answer | null =>
   !words
     ? refused('empty', 'Write something first.', { field: 'reason' })
     : words.length > LETTER_MOST
-      ? refused('too_long', 'That is too long. 10,000 letters are the most.', { field: 'reason' })
+      ? refused('too_long', 'Too long. 10,000 characters maximum.', { field: 'reason' })
       : null;
 
 export function createLetters({ api, userId, own }: { api: () => ApiClient; userId: Store<string | null>; own: MakeOwn }): Letters {
@@ -99,7 +108,7 @@ export function createLetters({ api, userId, own }: { api: () => ApiClient; user
     'letters',
     (signal) => api().call(SUPPORT_LIST_MINE, { limit: MOST }, { signal, accept: (rows) => rows.every((row) => row.userId === who()) }),
     LIST_MS,
-    'Your letters can’t be read right now.',
+    'Your messages can’t be read right now.',
   );
   const reading = perKeyLately((id: string) => {
     const read = own(
@@ -111,13 +120,34 @@ export function createLetters({ api, userId, own }: { api: () => ApiClient; user
           { signal, accept: (rows) => rows.every((row) => row.ticketId === id) },
         ),
       LINES_MS,
-      'What was answered can’t be read right now.',
+      'The replies can’t be read right now.',
     );
     const lines = live<readonly LetterLine[]>(
       (get) => get(userId) ?? '',
       (get) => map(get(read.now), linesOf),
     );
     return { read: lines.read, watch: lines.watch, again: read.again };
+  });
+  const rating = perKeyLately((id: string) => {
+    const read = own<{ said: Said }>(
+      `letter-rated-${id}`,
+      async (signal) => {
+        const now = await api().call(
+          SUPPORT_RATING,
+          { ticketId: id },
+          { signal, accept: (row) => row === null || (row.ticketId === id && row.userId === who()) },
+        );
+        // An answer that is empty counts as none, so "nothing yet" has a word of its own from here on.
+        return now.ok ? { ok: true, data: { said: saidOf(now.data) } } : now;
+      },
+      LIST_MS,
+      'What you said of it can’t be read right now.',
+    );
+    const said = live<Said>(
+      (get) => get(userId) ?? '',
+      (get) => map(get(read.now), (now) => now.said),
+    );
+    return { read: said.read, watch: said.watch, again: read.again };
   });
   /** The name each text goes out under, until it has arrived. */
   const names = new Map<string, string>();
@@ -146,7 +176,7 @@ export function createLetters({ api, userId, own }: { api: () => ApiClient; user
       if (!answer.ok) return notSent(answer);
       names.delete(key);
       mine.again();
-      return { ...done(`We have it. Its number is ${numberOf(answer.data.id)}.`), id: answer.data.id };
+      return { ...done(`Received. Reference: ${numberOf(answer.data.id)}.`), id: answer.data.id };
     },
     async answer(id, typed) {
       const body = typed.trim(),
@@ -167,7 +197,18 @@ export function createLetters({ api, userId, own }: { api: () => ApiClient; user
     async settle(id) {
       const answer = await api().call(SUPPORT_CLOSE, { ticketId: id, clientRequestId: `close:${id}` }, { accept: (row) => row.id === id });
       mine.again();
-      return answer.ok ? done('Good. It is over.') : notSent(answer);
+      return answer.ok ? done('Closed.') : notSent(answer);
+    },
+    rated: (id) => rating(id),
+    async rate(id, helped) {
+      const user = who(),
+        answer = await api().call(
+          SUPPORT_RATE,
+          { ticketId: id, score: helped ? SCORE.yes : SCORE.no, clientRequestId: `rate:${id}:${helped ? 'yes' : 'no'}` },
+          { accept: (row) => row.ticketId === id && row.userId === user },
+        );
+      rating(id).again();
+      return answer.ok ? done('Sent.') : notSent(answer);
     },
   };
 }

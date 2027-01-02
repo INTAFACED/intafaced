@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
-import { flowSubjectHash, type PasswordResetMail } from './password-reset.js';
+import { flowSubjectHash, type MailLang, type PasswordResetMail } from './password-reset.js';
 import { signUpTicketHash, type SignUpTicket } from './sign-up.js';
 import { checkMailSourceCap, lockMailSource, mailSourceHash, publishedSourceRateMax, recordMailSourceAttempt } from './mail-source-cap.js';
 
@@ -147,13 +147,14 @@ async function activeAccount(sql: Sql, identifier: string): Promise<Account | un
 async function queueMail(
   tx: Queryable,
   deps: LoginCodeDeps,
-  flow: { id: string; identifier: string; mailbox: Mailbox | undefined; code: string; expiresAt: Date },
+  flow: { id: string; identifier: string; mailbox: Mailbox | undefined; code: string; expiresAt: Date; lang: MailLang | undefined },
 ): Promise<void> {
   await tx`
-    INSERT INTO mail_outbox (flow_id, purpose, recipient, code, handle, expires_at, status, created_at)
+    INSERT INTO mail_outbox (flow_id, purpose, recipient, code, handle, expires_at, status, created_at, lang)
     VALUES (
       ${flow.id}, ${flow.mailbox?.purpose ?? 'login-code'}, ${flow.mailbox?.recipient ?? flow.identifier},
-      ${flow.mailbox ? flow.code : null}, NULL, ${flow.expiresAt}, ${flow.mailbox ? 'pending' : 'suppressed'}, ${deps.now()}
+      ${flow.mailbox ? flow.code : null}, NULL, ${flow.expiresAt}, ${flow.mailbox ? 'pending' : 'suppressed'}, ${deps.now()},
+      ${flow.lang ?? null}
     )
   `;
 }
@@ -187,7 +188,7 @@ function overSourceCap(retryAfterSeconds: number): LoginCodeError {
 
 export async function requestLoginCode(
   deps: LoginCodeDeps,
-  input: { identifier: string; sourceIp?: string | undefined; mayJoin: NewAddressMayJoin },
+  input: { identifier: string; lang?: MailLang | undefined; sourceIp?: string | undefined; mayJoin: NewAddressMayJoin },
 ): Promise<LoginCodeAccepted> {
   const identifier = input.identifier.trim();
   if (!looksLikeEmail(identifier) && looksLikePhone(identifier)) {
@@ -235,7 +236,7 @@ export async function requestLoginCode(
         UPDATE auth_flows SET code_hash = ${codeHash(budget.subjectKey, id, mailbox ? code : randomBytes(16).toString('hex'))}
         WHERE id = ${id}
       `;
-      await queueMail(tx, deps, { id, identifier, mailbox, code, expiresAt });
+      await queueMail(tx, deps, { id, identifier, mailbox, code, expiresAt, lang: input.lang });
       await recordMailSourceAttempt(tx, { door: 'login_code', sourceHash, windowSeconds: budget.requestWindowSeconds, now });
       return id;
     },
@@ -276,7 +277,7 @@ const tooMany = (flow: OpenFlow, now: Date) =>
 
 export async function resendLoginCode(
   deps: LoginCodeDeps,
-  input: { flowId: string; sourceIp?: string | undefined; mayJoin: NewAddressMayJoin },
+  input: { flowId: string; lang?: MailLang | undefined; sourceIp?: string | undefined; mayJoin: NewAddressMayJoin },
 ): Promise<LoginCodeAccepted> {
   const budget = requireBudget(deps);
   const now = deps.now();
@@ -338,7 +339,7 @@ export async function resendLoginCode(
         SET code_hash = ${codeHash(budget.subjectKey, flow.id, mailbox ? code : randomBytes(16).toString('hex'))}, expires_at = ${expiresAt}
         WHERE id = ${flow.id}
       `;
-      await queueMail(tx, deps, { id: flow.id, identifier, mailbox, code, expiresAt });
+      await queueMail(tx, deps, { id: flow.id, identifier, mailbox, code, expiresAt, lang: input.lang });
       await recordMailSourceAttempt(tx, { door: 'login_code', sourceHash, windowSeconds: budget.requestWindowSeconds, now });
     },
     { isolation: 'read committed' },

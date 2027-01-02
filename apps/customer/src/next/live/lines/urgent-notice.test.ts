@@ -72,11 +72,11 @@ describe('urgent off-screen notices', () => {
     const ok = { now: NOW, allowed: true, hidden: true };
     const pForced = planUrgentNotice(forced, EMPTY_NOTICE_MEMORY, ok);
     expect(pForced.send).toBe(true);
-    if (pForced.send) expect(pForced.notice.title).toBe('Forced close is near');
+    if (pForced.send) expect(pForced.notice.title).toBe('Close to liquidation');
 
     const pUnprot = planUrgentNotice(unprotected, EMPTY_NOTICE_MEMORY, ok);
     expect(pUnprot.send).toBe(true);
-    if (pUnprot.send) expect(pUnprot.notice.title).toBe('Open trade has no protection');
+    if (pUnprot.send) expect(pUnprot.notice.title).toBe('Check your trades');
 
     expect(planUrgentNotice(day, EMPTY_NOTICE_MEMORY, ok).send).toBe(false);
     expect(planUrgentNotice(win, EMPTY_NOTICE_MEMORY, ok).send).toBe(false);

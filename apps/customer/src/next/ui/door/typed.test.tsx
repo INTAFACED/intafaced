@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cell } from '../../live/cell.ts';
-import type { Door } from '../../plug/person.ts';
+import type { Door, Proof } from '../../plug/person.ts';
 import DoorSheet, { type DoorPart } from './index.tsx';
 import { forgetTyped, typed } from './typed.ts';
 
@@ -126,4 +126,40 @@ it('says first that the account was frozen, and nothing about whose it is', asyn
   expect(words).toContain('Freezing the account signed out every device. Sign in to continue.');
   expect(words).not.toMatch(/[$@]/);
   expect(field('username').value).toBe('');
+});
+
+// Catches: an iPhone whose keyboard went away at "Send code", so that the code's field stood there without one (Safari on iOS 26).
+it('leaves the hand in the field when the address is sent', async () => {
+  await show({ at: 'name', invite: null, back: null });
+  const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+  document.querySelector('button[type="submit"]')!.dispatchEvent(press);
+  expect(press.defaultPrevented).toBe(true);
+});
+
+// Catches: our till app for Android, whose window has no passkeys, offering one on every step, where a press can only fail.
+it('offers no passkey in the till app, and says where somebody signs in who has nothing else', async () => {
+  const buttons = () => [...document.querySelectorAll('button')].map((one) => one.textContent);
+  const name: Door = { at: 'name', invite: null, back: null },
+    second = (good: readonly Proof[]) => ({ at: 'second step', good }) as Door;
+  await show(name, null);
+  expect(buttons()).toContain('Passkey');
+  await close();
+  vi.stubGlobal('intafacedTill', {});
+  await show(name, null);
+  expect(buttons()).toEqual(expect.arrayContaining(['Wallet', 'Password']));
+  expect(buttons()).not.toContain('Passkey');
+  await close();
+  await show(second(['passkey', 'authenticator', 'recovery code']), null);
+  expect(document.body.textContent).toContain('Enter the 6-digit code from your authenticator app.');
+  expect(buttons()).toContain('Recovery code');
+  expect(buttons()).not.toContain('Passkey');
+  await close();
+  await show(second(['passkey']), null);
+  expect(document.body.textContent).toContain('This app can’t use passkeys. Open INTAFACED in your browser to sign in.');
+  expect(buttons()).not.toContain('Use your passkey');
+  await close();
+  // An app whose window has learned it offers it again.
+  vi.stubGlobal('PublicKeyCredential', class {});
+  await show(name, null);
+  expect(buttons()).toContain('Passkey');
 });

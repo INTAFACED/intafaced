@@ -31,6 +31,7 @@ import { later, type Way } from '../columns/later.tsx';
 import { coinOf, known, nowherePage, pageAt, type Page } from '../columns/trail.ts';
 import { useSaid } from '../said.ts';
 import { useExample, useFirstLine } from '../first/entry.ts';
+import { followLook } from '../../base/follow-of.ts';
 import { labLeads } from '../../base/lab-of.ts';
 import { toOwnTrades } from '../replay/own-trades.ts';
 import type { FoundProps, Hands, Shown } from './found.tsx';
@@ -77,7 +78,11 @@ export function useCommand({ plug, go, room, here }: Props): { c: HeldLine } {
           } else if (v.market) to(coinOf(plug, v.market));
           else if (looking) return;
           else if (v.room === 'desk') now.current.room('desk', v.part === RECORDED ? v.part : undefined, v.deskSearch);
-          else if (v.room === 'replay' || v.room === 'follow' || v.room === 'more') now.current.room(v.room, v.part);
+          else if (v.room === 'follow') {
+            // Only the room itself knows how to open one copy, and it may stand there already.
+            followLook.set(v.part);
+            now.current.room('follow', v.part);
+          } else if (v.room === 'replay' || v.room === 'more') now.current.room(v.room, v.part);
           else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
           else if (v.room === 'account' || v.room === 'help') to(pageAt(v) ?? { k: 'account' });
           else if (v.room === 'door') now.current.room('door', v.part);

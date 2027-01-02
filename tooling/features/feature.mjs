@@ -16,7 +16,7 @@ const GUIDE = 'docs/agents/features.md';
 
 const LISTS = ['panels', 'desks', 'rooms', 'keys', 'does'];
 const WORDS = ['name', 'for', 'note'];
-const ARRAYS = ['called', 'never', 'reads', 'changes', ...LISTS, 'code', 'marks', 'proof'];
+const ARRAYS = ['called', 'never', 'reads', 'changes', ...LISTS, 'code', 'decides', 'marks', 'proof'];
 
 /** Where a person meets it on each size, or exactly this sentence. */
 const NOT_ON = { desktop: 'not on the desktop', phone: 'not on the phone' };
@@ -113,7 +113,8 @@ export async function load(root = HERE) {
   const git = (args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   // Also what isn't committed yet, and nothing that was deleted.
   const gone = new Set(git(['ls-files', '-d']).split('\n'));
-  const files = git(['ls-files', '-co', '--exclude-standard', '--deduplicate', '--', 'apps/customer/src/next', ':(glob)**/*.feature.ts'])
+  const paths = ['apps', 'services', 'crates', 'packages', ':(glob)**/*.feature.ts'];
+  const files = git(['ls-files', '-co', '--exclude-standard', '--deduplicate', '--', ...paths])
     .split('\n')
     .filter((f) => f && !gone.has(f));
   const exists = (path) => existsSync(join(root, path));
@@ -214,6 +215,21 @@ export function wrongRef({ root, exists, read }, ref) {
 
 const TESTS = /\.(test|spec)\.\w+$|\.pw\.mjs$|\/tests?\/|_db\.rs$|\.testkit\.ts$/;
 
+// A decision is named by the record. A mention in a caller, a test or a comment isn't its definition.
+function decision(world, f, name) {
+  const refs = f.code.filter((ref) => ref.endsWith(`#${name}`));
+  if (refs.length !== 1 || !/^\w+$/.test(name) || TESTS.test(refs[0]) || wrongRef(world, refs[0])) return;
+  const [path] = refs[0].split('#');
+  const definition = new RegExp(
+    `^\\s*(?:(?:export|private|public|static|async|pub|function|fn)\\s+)+${name}\\s*\\(|^\\s*(?:export\\s+)?const\\s+${name}\\s*=`,
+  );
+  const line = world
+    .read(path)
+    .split('\n')
+    .findIndex((s) => definition.test(s));
+  if (line >= 0) return { ref: refs[0], line: line + 1 };
+}
+
 /** What is wrong with where a record says it lives. A file that both draw may stand at both. */
 function wrongOn(world, { on, ...f }) {
   if (
@@ -267,6 +283,9 @@ export function check(world) {
       if (bad)
         say(f.path, `${bad}. ${f.proof.includes(ref) ? 'Name the test that guards it now, or write one' : 'Name where it lives now'}`);
     }
+    if (Array.isArray(f.decides))
+      for (const name of f.decides)
+        if (!decision(world, f, name)) say(f.path, `decides: name one definition of ${name} in code as path#${name}`);
     for (const words of wrongOn(world, f)) say(f.path, words);
     for (const ref of f.proof) if (!TESTS.test(ref.split('#')[0])) say(f.path, `${ref} is no test and no walk, so it proves nothing`);
     for (const mark of f.marks ?? []) if (!seen.has(mark)) say(f.path, `the code has no "${mark}" any more`);
@@ -372,10 +391,8 @@ export const screensOf = (world, f) => [...LISTS.flatMap((l) => f[l] ?? []), ...
 
 /** Words that say nothing about which feature is meant. */
 const EMPTY = new Set('a an the my of on in to for and or with new add at by it is how do all'.split(' '));
-const stems = (text) =>
-  plain(text)
-    .split(' ')
-    .map((w) => (w.length > 3 ? w.replace(/(?<!s)s$/, '') : w));
+const stem = (w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+const stems = (text) => plain(text).split(' ').map(stem);
 const meant = (text) => stems(text).filter((w) => w && !EMPTY.has(w));
 
 /** Its name or another name of it; else every word in one of its names; else every word somewhere in the record. */
@@ -395,16 +412,169 @@ export function find({ features }, asked, onlyNames = false) {
   return features.filter((f) => all([f.name, ...(f.called ?? []), ...LISTS.flatMap((l) => f[l] ?? []), f.for].flatMap(stems)));
 }
 
-/** When no record holds every word: the ones that hold the rarest of them. */
-function nearest({ features }, asked) {
-  const bags = features.map((f) => new Set([f.name, ...(f.called ?? []), f.for, ...(f.never ?? [])].flatMap(stems)));
-  const worth = (w) => bags.filter((b) => b.has(w)).length;
+/** Words of a question or a sentence that say nothing about its subject. Only for a guess: a name may hold them. */
+const ASKING = new Set(
+  'what when where which who whose why while there their its happens before after they them my our we you your i me this that these those be been are was were am has have had can could should would will does did if so no not but from as than then somebody someone something person people'
+    .split(' ')
+    .flatMap(stems),
+);
+/** What a question is about: each word once, however often it was said. */
+const subject = (asked) => [...new Set(meant(asked))].filter((w) => !ASKING.has(w));
+
+const MINE = new Set(['a', 'an', 'the', 'my']);
+const BEING = new Set('be been being is was has have to get gets'.split(' '));
+/** Whether `word` is this verb as people write it: move, moves, moved, moving. */
+const isVerb = (word, verb) => {
+  const root = verb.replace(/e$/, '');
+  return [verb, `${verb}s`, `${root}ed`, `${root}ing`].includes(word);
+};
+
+/** The records whose thing the question acts on: "moving my stop" is the "move a stop" of a record, whatever else the question holds.
+ * The verbs come from names like "move a stop". The thing is the longest name that stands there, so "move my stop entry" isn't about a stop. */
+function actedOn({ features }, asked) {
+  const words = plain(asked).split(' '),
+    told = words.map(stem),
+    coins = new Set((asked.match(/\b[A-Z][A-Z0-9]{1,5}\b/g) ?? []).map(plain)),
+    things = [],
+    acts = [];
+  for (const f of features)
+    for (const name of [f.name, ...(f.called ?? [])].map(plain)) {
+      things.push({ f, said: name.split(' ').map(stem) });
+      const [verb, one, ...thing] = name.split(' ');
+      if (!MINE.has(one) || !thing.length || ASKING.has(stem(verb)) || EMPTY.has(verb)) continue;
+      const said = thing.map(stem);
+      things.push({ f, said });
+      acts.push({ f, verb, said });
+    }
+  /** Who owns the thing that stands at `at`, if this word is something one does to it. */
+  const owners = (word, at) => {
+      const thing = thingAt(at),
+        does = acts.filter(({ verb }) => isVerb(word, verb)),
+        own = thing?.owners.filter((f) => does.some((act) => act.f === f)) ?? [];
+      if (own.length || !thing) return own;
+      // A stop entry is a thing of its own, also where its record doesn't say that it can be moved like a stop.
+      const name = ` ${told.slice(at, at + thing.length).join(' ')} `;
+      return does.some(({ said }) => name.includes(` ${said.join(' ')} `)) ? thing.owners : [];
+    },
+    /** "The stop of a spread" is a question about the spread. */
+    thingAt = (at) => {
+      const here = things.filter(({ said }) => said.every((w, n) => told[at + n] === w)),
+        length = Math.max(0, ...here.map(({ said }) => said.length));
+      return length && words[at + length] !== 'of'
+        ? { length, owners: here.filter((x) => x.said.length === length).map((x) => x.f) }
+        : null;
+    };
+  const after = words.flatMap((word, i) => {
+    let at = i + 1;
+    while (MINE.has(words[at])) at++;
+    // "Closed trades" says which trades, not what is done to them.
+    if (at === i + 1 && word.endsWith('ed')) return [];
+    return owners(word, coins.has(words[at]) && !thingAt(at) ? at + 1 : at);
+  });
+  if (after.length) return new Set(after);
+  // "Can my stop be moved": the verb comes after its thing.
+  return new Set(
+    words.flatMap((_, i) => {
+      const end = i + (thingAt(i)?.length ?? 0);
+      let at = end;
+      while (BEING.has(words[at])) at++;
+      return end > i && at > end && words[at] ? owners(words[at], i) : [];
+    }),
+  );
+}
+
+/** A whole name can describe a condition on another feature. Weigh it alongside the subject of the question.
+ * What the question does to a thing goes before the words around it. */
+export function nearest({ features }, asked) {
+  const words = subject(asked),
+    sentence = ` ${stems(asked).join(' ')} `,
+    acted = actedOn({ features }, asked),
+    // A record that is a question itself, like "What an order does to the rest", is asked for when all its words are there.
+    asks = (f) => stems(f.name).some((w) => ASKING.has(w)) && stems(f.name).every((w) => EMPTY.has(w) || sentence.includes(` ${w} `)),
+    named = (f) =>
+      [f.name, ...(f.called ?? [])].some((name) => subject(name).length > 1 && sentence.includes(` ${stems(name).join(' ')} `)),
+    held = features.map((f) => {
+      const has = new Set([f.name, ...(f.called ?? []), f.for, ...(f.never ?? []), f.note ?? ''].flatMap(stems));
+      return words.filter((w) => has.has(w));
+    }),
+    times = new Map();
+  for (const w of held.flat()) times.set(w, (times.get(w) ?? 0) + 1);
   return features
-    .map((f, i) => [f, meant(asked).reduce((sum, w) => sum + (bags[i].has(w) ? 1 / worth(w) : 0), 0)])
-    .filter(([, sum]) => sum >= 0.1)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 5)
-    .map(([f]) => f);
+    .map((f, i) => {
+      // An isolated word from an alias still counts, but only the title or a whole phrase earns extra weight.
+      const title = new Set(stems(f.name));
+      const whole = named(f);
+      const sum = held[i].reduce((score, w) => score + (title.has(w) ? 2 : 1) / times.get(w), 0);
+      const subjectMatch = whole || held[i].some((w) => title.has(w));
+      return {
+        f,
+        named: whole,
+        acted: acted.has(f),
+        first: acted.has(f) || (acted.size > 0 && asks(f)),
+        words: held[i],
+        sum: subjectMatch ? 2 * sum : sum,
+      };
+    })
+    .filter(({ named, first, sum }) => named || first || sum >= 0.1)
+    .sort(
+      (x, y) =>
+        Number(y.first) - Number(x.first) ||
+        Number(y.words.length > 1) - Number(x.words.length > 1) ||
+        y.sum - x.sum ||
+        Number(y.named) - Number(x.named),
+    )
+    .slice(0, 5);
+}
+
+/** Prefer a path or test title that uses the question's words. Fall back to the first surviving reference. */
+function placeFor(world, refs, words) {
+  const matches = (text) => {
+    const has = new Set(stems(text.replace(/([a-z])(?=[A-Z])/g, '$1 ')));
+    return words.filter((w) => has.has(w) || has.has(w + 'd') || has.has(w + 'ed')).length;
+  };
+  const fits = (ref) => {
+    const path = ref.split('#')[0];
+    if (!TESTS.test(path) || !world.isFile?.(path)) return matches(ref);
+    // Words from unrelated tests in a large file don't describe one case.
+    const titles = all(world.read(path), /^\s*(?:it|test|describe)\(['"](.+?)['"],/gm);
+    return Math.max(matches(ref), ...titles.map(matches));
+  };
+  return (refs ?? [])
+    .filter((ref) => !wrongRef(world, ref))
+    .map((ref) => [ref, fits(ref)])
+    .sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
+function decisions(world, f) {
+  return (f.decides ?? []).map((name) => decision(world, f, name)).filter(Boolean);
+}
+
+// Show the evidence behind a guess without claiming that a matching file owns a decision.
+function trace(world, f, named) {
+  const lines = named.length
+    ? named.map(({ ref, line }) => `decision: ${ref} (line ${line})`)
+    : ['decision: not identified in this record'];
+  const layers = new Set(named.map(({ ref }) => areaOf(ref)));
+  for (const ref of f.code ?? []) {
+    const layer = areaOf(ref);
+    if (!layer || layers.has(layer) || SCREENS.includes(layer) || !ref.includes('#') || wrongRef(world, ref)) continue;
+    layers.add(layer);
+    lines.push(`related code: ${ref}`);
+  }
+  const screens = [...new Set(Object.values(f.on ?? {}))].filter((p) => !wrongRef(world, p));
+  if (screens.length) lines.push(`screens: ${screens.join(', ')}`);
+  if (f.reads?.length) lines.push(`depends on: ${f.reads.join(', ')} (pnpm feature --state <name>)`);
+  for (const state of f.changes ?? []) {
+    if (!named.length) {
+      const places = world.states?.[state]?.places.filter((ref) => !wrongRef(world, ref)) ?? [];
+      if (places.length) lines.push(`shared ${state}: ${places.slice(0, 2).join(', ')}`);
+    }
+    const readers = world.features.filter((o) => o !== f && o.reads?.includes(state)).map((o) => o.name);
+    lines.push(
+      `changes ${state} · readers: ${readers.slice(0, 4).join(', ') || 'none recorded'}${readers.length > 4 ? ` … pnpm feature --state ${state}` : ''}`,
+    );
+  }
+  return lines;
 }
 
 /** For a file: the features that start in it, name it as proof, or hold their own words in it, and the shared states it works out. */
@@ -431,9 +601,12 @@ function fileWords(world, path) {
   list('PART OF', starts.map(full));
   list('ALSO HOLDS WORDS OF', words.map(full));
   list(
-    'PROOF FOR',
+    'PROOF FOR (suggested tests, not run by this command)',
     proof.map((f) => f.name),
   );
+  for (const f of starts)
+    for (const { ref, line } of decisions(world, f))
+      if (ref.startsWith(`${path}#`)) out.push(`DECISION for ${f.name}: ${ref} (line ${line})`);
   for (const s of states) {
     const named = (key) => world.features.filter((f) => f[key]?.includes(s)).map((f) => f.name);
     out.push(
@@ -454,6 +627,13 @@ export function answer(world, f, sha) {
   list('MUST NEVER CHANGE', f.never);
   if (f.note) list('KNOW', [f.note]);
   out.push(`ON THE DESKTOP ${short(f.on.desktop)}`, `ON THE PHONE ${short(f.on.phone)}`);
+  const named = decisions(world, f);
+  if (named.length)
+    list(
+      'DECISIONS IN THIS RECORD',
+      named.map(({ ref, line }) => `${ref} (line ${line})`),
+    );
+  else out.push('No decision function identified in this record. Check the shared states below.');
   list('START HERE', f.code);
   list('ITS PAGE IN THE MANUAL. Read it after your change, and correct what is no longer true', explained(world, f));
 
@@ -491,7 +671,10 @@ export function answer(world, f, sha) {
   for (const way of Object.values(world.waysIn))
     if (way.with?.some((s) => f.changes?.includes(s)))
       out.push(`${way.is.toUpperCase()} has to agree with these too`, ...places(world, way));
-  list('PROOF THAT EXISTS (whether it ran on your commit is another question: node tooling/ci/journey-run.mjs)', f.proof);
+  list(
+    'PROOF THAT EXISTS (suggested tests, not run by this command · node tooling/ci/journey-run.mjs)',
+    f.proof.filter((ref) => !wrongRef(world, ref)),
+  );
   out.push('IN A PLAN: name every file above that the change meets, with what changes there, or that it stays as it is and why.');
   return out.join('\n');
 }
@@ -503,20 +686,119 @@ const wayWords = (world, name, way) =>
     ...(way.with ? [] : ['  its own <name>.feature.ts']),
   ].join('\n');
 
-function none(world, asked) {
+const sourceFile = (path) =>
+  /^(apps|services|crates|packages)\/[^/]+\/(src|tests)\//.test(path) &&
+  /\.(tsx?|rs|m?js)$/.test(path) &&
+  !/\.feature\.ts$|\/laws-source\.test\.ts$|\/speech\/|\/feature-map\.ts$/.test(path);
+
+/** A record describes the feature, but can miss the file where a detail lives. Look in the code itself.
+ * BM25: repeated words count less each time, a rare word more, and long files don't win by being long. */
+function relatedSource({ files, read }, asked) {
+  const wanted = new Set(subject(asked).filter((w) => w.length >= 3));
+  if (wanted.size < 2) return [];
+  const frequency = new Map(),
+    candidates = [];
+  let total = 0,
+    count = 0;
+  for (const path of files) {
+    if (!sourceFile(path)) continue;
+    const text = read(path).replace(/([a-z])(?=[A-Z])/g, '$1 ');
+    const words = text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+    const hits = new Map();
+    for (const word of words) {
+      const key = stem(word);
+      if (wanted.has(key)) hits.set(key, (hits.get(key) ?? 0) + 1);
+    }
+    for (const key of hits.keys()) frequency.set(key, (frequency.get(key) ?? 0) + 1);
+    total += words.length;
+    count++;
+    if (hits.size >= 2) candidates.push({ path, hits, length: words.length });
+  }
+  const seen = new Set();
+  return candidates
+    .map(({ path, hits, length }) => {
+      const weight = 1.2 * (0.25 + (0.75 * length * count) / total);
+      let score = 0;
+      for (const [word, n] of hits) score += (Math.log((count + 1) / (frequency.get(word) + 0.5)) * n) / (n + weight);
+      return { path, score, words: [...hits.keys()] };
+    })
+    .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path))
+    .filter(({ path }) => {
+      const layer = TESTS.test(path) ? 'tests' : SCREENS.includes(areaOf(path)) ? 'screens' : path.split('/')[0];
+      if (seen.has(layer)) return false;
+      seen.add(layer);
+      return true;
+    })
+    .slice(0, 5);
+}
+
+function guess(world, { f, words, acted }, about, first) {
+  const named = decisions(world, f);
+  const refs = named.map(({ ref }) => ref);
+  const start = placeFor(world, refs.length ? refs : f.code, about);
+  const tests = Object.values(Object.groupBy(f.proof ?? [], (ref) => ref.split('/')[0]))
+    .map((refs) => placeFor(world, refs, about))
+    .filter(Boolean);
+  // Where the question acts on this thing, the test beside a decision says more than one whose titles share a word.
+  const beside =
+    first && acted
+      ? [start, ...refs]
+          .map((ref) => ref?.replace(/#.*$/, '').replace(/\.ts$/, '.test.ts'))
+          .find((ref) => f.proof?.includes(ref) && !wrongRef(world, ref))
+      : undefined;
+  const proof = beside || placeFor(world, tests, about);
+  const lines = [
+    `  ${f.name} (${words.join(', ')}): ${f.for}`,
+    `    start: ${start ?? 'no place that exists is recorded'}`,
+    `    proof: ${proof ?? 'none that exists is recorded'}`,
+  ];
+  if (first) {
+    lines.push(...trace(world, f, named).map((s) => `    ${s}`));
+    for (const ref of tests) if (ref !== proof) lines.push(`    also test: ${ref}`);
+    lines.push(`    full record: pnpm feature "${f.name}"`);
+  }
+  return lines;
+}
+
+export function none(world, asked) {
   const { grep } = world,
-    close = nearest(world, asked),
+    guesses = nearest(world, asked),
+    close = guesses.filter(({ words, named }) => named || words.length >= 2 || guesses[0].words.length < 2),
+    about = subject(asked),
     words = plain(asked)
       .split(' ')
       .filter((w) => w.length > 2),
     near = [words.join('_'), words.join('-'), words.join(' '), words.map((w, i) => (i ? w[0].toUpperCase() + w.slice(1) : w)).join('')],
-    hits = near[0] ? [...new Set(grep([...new Set(near)], ['-i']).map(([path]) => path))] : [];
+    hits = near[0]
+      ? [
+          ...new Set(
+            grep([...new Set(near)], ['-i'])
+              .map(([path]) => path)
+              .filter(sourceFile),
+          ),
+        ]
+      : [],
+    related =
+      close[0]?.words.length >= 2 && decisions(world, close[0].f).length
+        ? []
+        : relatedSource(world, asked).filter(({ path }) => !hits.includes(path));
   return [
     `No record is called "${asked}". That does not mean it isn’t built.`,
-    ...(close.length ? ['The nearest records:', ...close.map((f) => `  ${f.name}: ${f.for}`)] : []),
-    ...(hits.length
-      ? [`These files hold the words:`, ...hits.slice(0, 25).map((x) => `  ${short(x)}`)]
-      : ['No file holds the words together. Try another name for it.']),
+    ...(close.length
+      ? [
+          'The nearest records. Only a guess from the words in brackets. Suggested tests were not run by this command.',
+          ...close.flatMap((match, i) => guess(world, match, about, i === 0)),
+        ]
+      : []),
+    ...(hits.length ? ['Exact text only (ownership unknown, tests not run):', ...hits.slice(0, 25).map((x) => `  ${short(x)}`)] : []),
+    ...(related.length
+      ? [
+          'Possible leads from shared words only. Tests not run:',
+          ...related.map(({ path, words }) => `  ${areaOf(path)}: ${path} (${words.join(', ')})`),
+        ]
+      : hits.length || close.length
+        ? []
+        : ['No matching source found. Try another name for it.']),
     `All records: pnpm feature`,
   ].join('\n');
 }
@@ -608,8 +890,15 @@ async function main(args) {
     return;
   }
   const path = asked.replace(/^\.\//, '').replace(/#.*$/, '');
-  if (path.includes('/') && [path, `${NEXT}/${path}`].some((x) => world.isFile(x)))
-    return void console.log(fileWords(world, world.isFile(path) ? path : `${NEXT}/${path}`));
+  if (path.includes('/') || /\.[\w]+$/.test(path)) {
+    const file = !path.startsWith('/') && !path.split('/').includes('..') && [path, `${NEXT}/${path}`].find(world.isFile);
+    if (file) return void console.log(fileWords(world, file));
+    if (
+      !/\s/.test(path) &&
+      (/^(apps|packages|crates|services|tooling|live|base|ui)\//.test(path) || /\.(tsx?|rs|m?js|json|md|css)$/.test(path))
+    )
+      return void console.log(`File not found: ${path}. Check the repository path. No feature inferred.`);
+  }
   const hits = find(world, asked);
   if (!hits.length) return void console.log(none(world, asked));
   if (!find(world, asked, true).length)

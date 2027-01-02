@@ -7,8 +7,11 @@ import type { Chat, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
 import { known } from '../../columns/trail.ts';
 import { squareCode } from '../../you/qr.ts';
 import { Letter, Sum } from '../family.tsx';
+import { CameLoose } from '../loose.tsx';
 import { PaysTo } from '../pays-to.tsx';
+import { billSays, LinesOf } from './invoice.tsx';
 import { CameRow, Copy, No, useGo, useHere } from './kit.tsx';
+import { IntoSays } from './paid-into.tsx';
 import { isExample, memberSays } from './says.ts';
 
 export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Morning }): JSX.Element {
@@ -16,8 +19,11 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
     url = engine.urlOf(o),
     came = morning.came.filter((c) => c.code === o.code),
     member = o.kind === 'member',
-    open = o.state === 'open';
-  const change = o.state !== 'ended' ? <Change offer={o} /> : null;
+    open = o.state === 'open',
+    bill = o.invoice,
+    stands = bill ? billSays({ ...o, invoice: bill }, came) : null,
+    // A paid one is done: its link takes nobody, so there is nothing left to end.
+    change = o.state !== 'ended' && !bill?.paid ? <Change offer={o} /> : null;
   return (
     <div className={member ? 'gr' : 'gr two'}>
       <div className="gr-col">
@@ -28,19 +34,38 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
             </button>
           </header>
           <div className="gr-sum">
-            <h2>{o.title}</h2>
+            <h2 translate="no">{o.title}</h2>
             <Sum>{sum(o.amount)}</Sum>
             <p className="rk-note">
-              {o.every ? `${PER[o.every]} per member` : 'One-time payment'}
+              {bill ? `Invoice ${bill.number} for ${bill.to}` : o.every ? `${PER[o.every]} per member` : 'One-time payment'}
               {firstFree(o.freeDays)}
             </p>
+            {stands === null ? null : <p className="rk-note">{stands}</p>}
           </div>
+          {bill ? <LinesOf lines={bill.lines} /> : null}
           {o.state === 'ended' ? (
             <p className="rk-note">This link has ended. Nobody can join or pay, and nobody is charged any more.</p>
+          ) : bill?.paid ? (
+            <p className="rk-note">The link can’t be paid again.</p>
+          ) : o.moved ? (
+            <p className="rk-note">
+              You’re paid into another wallet now, so this link can’t be paid any more, and it says so. Create a new one and send that.
+            </p>
+          ) : stands === 'Past due' ? (
+            <>
+              <p className="rk-note">The due date has passed, so this link can’t be paid any more. Create a new invoice to ask again.</p>
+              <button type="button" className="press quiet" onClick={() => to('invoice')}>
+                New invoice
+              </button>
+            </>
           ) : (
             <>
-              <Link url={url} />
+              <Link
+                url={url}
+                {...(bill ? { says: 'Send it to your customer. Anyone with the link can read the invoice and pay it, once.' } : {})}
+              />
               <PaysTo of={o} wallet={engine.wallet} />
+              {morning.paidInto ? <IntoSays into={morning.paidInto} /> : null}
             </>
           )}
           {o.state === 'closed' ? <p className="rk-note">Closed to new members. Current members keep their access.</p> : null}
@@ -57,10 +82,11 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
               <p className="rk-note">None since yesterday. {sum(o.got)} received before that.</p>
             )}
             {came.map((c) => (
-              <CameRow key={c.id} came={c} press={() => to(`paid-${c.code}.${c.id}`)} />
+              <CameRow key={c.id} came={c} offers={morning.offers} press={() => to(`paid-${c.code}.${c.id}`)} />
             ))}
           </Box>
         ) : null}
+        {member ? null : <ByHand offer={o} />}
         {member ? null : change}
       </div>
       {member ? (
@@ -77,15 +103,32 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
     </div>
   );
 }
+function ByHand({ offer }: { offer: Offer }): JSX.Element | null {
+  const { engine, Box, to } = useHere(),
+    sale = known(useLive(engine.sale(offer.code)));
+  return sale?.loose?.length ? (
+    <Box>
+      <div className="gr-in">
+        <CameLoose of={sale} take={engine.byHand} stray={(id) => to(`paid-${offer.code}.${id}`)} />
+      </div>
+    </Box>
+  ) : null;
+}
 /** The link, as a code to scan and to copy. */
-export function Link({ url }: { url: string }): JSX.Element {
+export function Link({
+  url,
+  says = 'Share it, add it to your profile or let someone scan the code. The link never changes.',
+}: {
+  url: string;
+  says?: string;
+}): JSX.Element {
   const rows = useMemo(() => squareCode(url), [url]);
   return (
     <div className="gr-link">
       {rows ? <Square rows={rows} /> : null}
       <div>
         <code>{url.replace(/^https?:\/\//, '')}</code>
-        <p className="rk-note">Share it, add it to your profile or let someone scan the code. The link never changes.</p>
+        <p className="rk-note">{says}</p>
         <div className="gr-few">
           <Copy of={url} words="Copy link" />
           <a className="m-copy" href={url} target="_blank" rel="noreferrer">

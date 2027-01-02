@@ -67,6 +67,13 @@ export function watchAccountTurns(watcher: () => void): () => void {
   return () => void watchers.delete(watcher);
 }
 
+const askers = new Set<(owner: string) => void>();
+/** Hears that a wallet was just connected for trading: whoever was told before that it isn't says nothing of it any more, and asks again now. */
+export const asksOnceConnected = (ask: (owner: string) => void): void => void askers.add(ask);
+export function accountConnected(owner: string): void {
+  for (const ask of askers) ask(owner.toLowerCase());
+}
+
 const AGAIN_MS = 250;
 const ASKED_MOST = 5;
 /**

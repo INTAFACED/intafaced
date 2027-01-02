@@ -36,6 +36,7 @@ export interface Act {
     | 'letters'
     | 'letter'
     | 'dollars'
+    | 'my data'
     | 'protect'
     | 'key lost'
     | 'key taken'
@@ -50,6 +51,8 @@ export interface Compared {
   before: readonly Page[];
 }
 /** A payment whose money has to come over first: its form as it was filled in, or its review. */
+/** Its address alone opens it again. Every other page is a form, an answer or a choice that somebody is in the middle of. */
+export const opensAgain = (page: { readonly k: string }): boolean => page.k === 'coin' || page.k === 'deal' || page.k === 'account';
 export type Paying = ({ k: 'pay' } & PayAsked) | { k: 'surepay'; draft: PayDraft; simulated?: true };
 export type Page =
   | { k: 'home' }
@@ -59,6 +62,8 @@ export type Page =
   | { k: 'money' }
   /** Each calendar year as a tax form asks for it, with its file. */
   | { k: 'taxes' }
+  /** Each month from what it began with to what it ended with. */
+  | { k: 'months' }
   | { k: 'place'; where: Where }
   | { k: 'next' }
   | { k: 'closed'; selection: Selection }
@@ -101,7 +106,8 @@ export type Page =
   | { k: 'exit'; id: string; market: MarketId; what: 'stop' | 'target'; at?: Dec }
   /** The money behind a trade that has its own. */
   | { k: 'margin'; id: string; market: MarketId; way?: 'add' | 'take'; amount?: Dec }
-  | { k: 'alert'; id: string; market: MarketId; at?: Dec }
+  /** `since`: on the average price since this candle, as a chart of `step` has it. */
+  | { k: 'alert'; id: string; market: MarketId; at?: Dec; since?: number; step?: string }
   /** `title`: what it is about, where nothing was done. */
   /** One page for a whole morning, from what was said of it. */
   | { k: 'morning'; said: string }
@@ -115,8 +121,9 @@ export type Page =
   | { k: 'deal'; market: MarketId; id: string | null }
   | { k: 'account'; act?: Act }
   | { k: 'add' }
-  | { k: 'people'; asset?: string; amount?: string }
-  | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
+  /** `from`: where it leaves, for who chose that already, as in a withdrawal to an address. */
+  | { k: 'people'; asset?: string; amount?: string; from?: Where }
+  | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string; note?: string; from?: Where }
   /** Paying people, asking them and sharing a bill are one form; then its review, and the page of what became of it. */
   | ({ k: 'pay' } & PayAsked)
   | { k: 'surepay'; draft: PayDraft; simulated?: true }
@@ -133,11 +140,22 @@ export type Page =
   | { k: 'shift'; from: Where; to: Where; amount?: string; pays?: Paying }
   /** `said`: what was typed for it, where it came from a typed line. `beside`: the smaller size it was offered beside, after money left trading. */
   | { k: 'sure'; draft: Draft; said?: string; beside?: Dec }
+  /** "Walk away": what one press can do before they go, and the verdict once nothing is left to do. */
+  | { k: 'leave' }
   | { k: 'suremoney'; draft: MoneyDraft; pays?: Paying; shop?: true }
   | { k: 'suresell'; ask: SaleAsk }
   | { k: 'sold'; asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }
   /** `since`: when it was sent. What became of it later is told from then on. `heard`: when its answer came. Only what was read after that can know of it. */
-  | { k: 'done'; draft: Draft; out: Outcome; words: string; since?: number; heard?: number };
+  | {
+      k: 'done';
+      draft: Draft;
+      out: Outcome;
+      words: string;
+      since?: number;
+      heard?: number;
+      /** The account that sent it (`scopeOf`): another one's trades say nothing of it. */ scope?: string;
+      /** On the phone: what it says stands in the row at the foot (`phone/sent.tsx`), so it only puts away what it answers. */ quiet?: true;
+    };
 
 /**
  * The room of the house each page belongs to, or null when a page lives inside the current room without a house room of its own.
@@ -157,6 +175,7 @@ const PAGE_ROOM: Readonly<Record<Page['k'], Room | null>> = {
   exit: null,
   margin: null,
   sure: null,
+  leave: null,
   done: null,
   lost: null,
   sold: null,
@@ -176,6 +195,7 @@ const PAGE_ROOM: Readonly<Record<Page['k'], Room | null>> = {
   money: 'money',
   worth: 'money',
   taxes: 'money',
+  months: 'money',
   place: 'money',
   move: 'money',
   add: 'money',
@@ -289,7 +309,9 @@ const ACTS: Readonly<Record<string, Act>> = {
   compromised: { do: 'someone got in' },
   codes: { do: 'new recovery codes' },
   dollars: { do: 'dollars' },
+  data: { do: 'my data' },
   freeze: { do: 'freeze' },
+  break: { do: 'freeze', id: 'a break' },
   others: { do: 'sign out the others' },
 };
 /** The sentence for an address that leads nowhere. */

@@ -98,6 +98,37 @@ it('a lost answer is asked for again and the shop is paid once; one that can’t
   expect(await w.app.sql`SELECT count(*)::int AS n FROM practice_partner WHERE made AND code LIKE '%Ran Song%'`).toEqual([{ n: 1 }]);
 });
 
+// Catches: payments that nobody answers for, in front of everybody else's.
+it('twenty payments without an answer, and a partner who hangs, keep nobody else waiting', async () => {
+  const hal = await w.person('hal', { dollars: 20 });
+  const shops = w.running?.abroad?.partner;
+  if (!shops) throw new Error('nobody pays shops abroad');
+  const pay = shops.pay.bind(shops);
+  const mute = codeOf('Chai Do');
+  const asked = new Set<string>();
+  // Of these no answer comes at all, not even a no.
+  shops.pay = (order) => (order.agreed.includes(mute) ? (asked.add(order.id), new Promise(() => undefined)) : pay(order));
+  try {
+    for (let i = 0; i < 21; i++) await signs(hal, await looks(hal, mute, { amount: '10' }));
+    await until('all of them to wait', () => w.app.sql`SELECT 1 FROM spends WHERE owner = ${hal.id} AND seen = 'held'`, {
+      good: (rows) => rows.length === 21,
+    });
+    const ivy = await w.person('ivy', { dollars: 20 });
+    await is(ivy, await signs(ivy, await looks(ivy, codeOf('Chai Do'), { amount: '20' })), 'held');
+    // Somebody who pays another shop, behind all of them.
+    const jon = await w.person('jon', { dollars: 20 });
+    await is(jon, await signs(jon, await looks(jon, codeOf('Padaria Um'))), 'paid');
+    await until('everybody to have had a turn', async () => asked.size, { good: (n) => n === 22 });
+  } finally {
+    shops.pay = pay;
+  }
+  // Once the partner answers again, each is paid, and once.
+  await until('all of them to be paid', () => w.app.sql`SELECT 1 FROM spends WHERE owner = ${hal.id} AND seen = 'paid'`, {
+    good: (rows) => rows.length === 21,
+  });
+  expect(await w.balance(hal)).toBe(usd(20) - 21n * 113_402n);
+}, 120_000);
+
 // Catches: one bill paid by two people, and money that the second one never sees again.
 it('two people with one bill: one pays it, the other has their dollars back', async () => {
   const [dan, eve] = [await w.person('dan', { dollars: 20 }), await w.person('eve', { dollars: 20 })];
@@ -160,3 +191,98 @@ it('a rate that jumped stays closed, also after a restart and when the old one c
   expect(await at(1019n, 40_000).shown('BRL', first.at)).toBeNull();
   expect((await at(1000n, 40_000).take('SGD')).perDollar > 0n).toBe(true);
 });
+
+// Catches: a shop that is paid after its payer stopped everything.
+it('a freeze after the signature asks no partner, and the dollars go back once', async () => {
+  const lea = await w.person('lea', { dollars: 20 });
+  const shops = w.running?.abroad?.partner;
+  if (!shops) throw new Error('nobody pays shops abroad');
+  const pay = shops.pay.bind(shops);
+  const asked: string[] = [];
+  const buys = async () => signs(lea, await looks(lea, codeOf('Chai Do'), { amount: '10' }));
+  const turns = async (id: string) => {
+    await w.app.sql`UPDATE abroad_payments SET asked_at = NULL WHERE id = ${id}`;
+    await w.rounds(4);
+  };
+  shops.pay = () => Promise.reject(new Error('not now'));
+  try {
+    const id = await buys();
+    await is(lea, id, 'held');
+    w.frozen.add(lea.id);
+    await w.rounds(2);
+    shops.pay = (order) => (asked.push(order.id), pay(order));
+    await turns(id);
+    expect([asked, await w.balance(lea)]).toEqual([[], usd(20) - 113_402n]);
+    // What was signed before it ended needs a new yes, here as everywhere.
+    w.frozen.delete(lea.id);
+    w.thawed.set(lea.id, new Date());
+    await turns(id);
+    expect([asked, await w.balance(lea)]).toEqual([[], usd(20) - 113_402n]);
+    await w.wait(1_801n);
+    await is(lea, id, 'returned');
+    await w.rounds(3);
+    expect([asked, await w.balance(lea)]).toEqual([[], usd(20)]);
+    // The control: with a new yes the same shop is paid, once.
+    const next = await buys();
+    await is(lea, next, 'paid');
+    expect([asked, await w.balance(lea)]).toEqual([[next], usd(20) - 113_402n]);
+  } finally {
+    shops.pay = pay;
+    w.frozen.delete(lea.id);
+    w.thawed.delete(lea.id);
+  }
+});
+
+// Catches: the partner has done it, its answer got lost, and a freeze then lets the dollars go back.
+it.each(['frozen now', 'frozen and open again', 'nobody can say', 'stopped for everybody', 'past the time for asking'] as const)(
+  'what the partner did before its answer got lost stays paid, once: %s',
+  async (then) => {
+    const may = await w.person('may', { dollars: 30 });
+    const shops = w.running?.abroad?.partner ?? expect.fail('nobody pays shops abroad');
+    const [tell, found] = [shops.pay.bind(shops), shops.found.bind(shops)];
+    const told: string[] = [];
+    let isSilent = true;
+    shops.pay = async (order) => {
+      told.push(order.id);
+      await tell(order);
+      throw new Error('the answer got lost');
+    };
+    shops.found = (order) => (isSilent ? Promise.reject(new Error('not now')) : found(order));
+    const turns = async (id: string) => {
+      await w.app.sql`UPDATE abroad_payments SET asked_at = NULL WHERE id = ${id}`;
+      await w.rounds(4);
+    };
+    try {
+      const id = await signs(may, await looks(may, codeOf('Chai Do'), { amount: '10' }));
+      await until('the partner to have done it', async () => told.length, { good: (n) => n === 1 });
+      if (then === 'nobody can say') w.freezeSilent = true;
+      else if (then === 'stopped for everybody') w.halted = true;
+      else if (then !== 'past the time for asking') w.frozen.add(may.id);
+      if (then === 'frozen and open again') {
+        w.frozen.delete(may.id);
+        w.thawed.set(may.id, new Date());
+      }
+      // While they don't answer it is open, and nobody says that it is paid or back.
+      await turns(id);
+      if (then === 'past the time for asking') await w.app.sql`UPDATE spends SET open_for = open_for * 3 WHERE id = ${id}`;
+      await turns(id);
+      expect([(await w.ok(may, call.SPEND_READ, { at: { id } })).state, told]).toEqual(['held', [id]]);
+      isSilent = false;
+      await turns(id);
+      await is(may, id, 'paid');
+      await w.wait(1_801n);
+      await w.rounds(3);
+      expect([(await w.ok(may, call.SPEND_READ, { at: { id } })).state, told, await w.balance(may)]).toEqual([
+        'paid',
+        [id],
+        usd(30) - 113_402n,
+      ]);
+    } finally {
+      Object.assign(shops, { pay: tell, found });
+      w.frozen.delete(may.id);
+      w.freezeSilent = false;
+      w.halted = false;
+      w.thawed.delete(may.id);
+    }
+  },
+);

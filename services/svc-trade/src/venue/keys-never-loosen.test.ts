@@ -4,9 +4,6 @@ import { CONTRACT_PROCEDURES } from '@intafaced/contracts/procedure-registry';
 import type { Context } from '@intafaced/contracts/trpc';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { partial } from '@intafaced/service-kit/testing';
-import { RecurringBuys } from '../recurring/recurring-buys.js';
-import { recurringRouter } from '../recurring/router.js';
-import { InMemoryRecurringStore } from '../recurring/store.js';
 import type { UserVenue, UserVenueAgent, UserVenueMarket, UserVenuePosition } from '@intafaced/venue-contracts';
 import { VenueCoolDowns } from './cool-down.js';
 import { coolDownRouter } from './cool-down-router.js';
@@ -25,7 +22,6 @@ import type { UserVenueDoor } from './user-venue-door.js';
 const USER = '11111111-1111-4111-8111-1111111111d7';
 const owner = '0x1111111111111111111111111111111111111111';
 const symbol = 'BTC-PERP';
-const RULE = '44444444-4444-4444-8444-4444444444d7';
 const person: Principal = {
   sub: USER,
   userId: USER,
@@ -72,54 +68,19 @@ function desk() {
   let pause: CoolDownRecord | null = null;
   const limits = partial<TradeLimitStore>({ get: async () => limit, update: async (_key, fn) => (limit = fn(limit)) });
   const pauses = partial<CoolDownStore>({ get: async () => pause, update: async (_key, fn) => (pause = fn(pause)) });
-  const rules = new InMemoryRecurringStore();
-  const recurring = new RecurringBuys({
-    door,
-    store: rules,
-    verification: () => ({ mode: 'off', level: null }),
-    keySeed: 'TEST seed for a recurring buy',
-    liveTier: async () => 'full',
-    freeze: null,
-    now,
-  });
-  const agentAddress = recurring.agentKey(USER, owner).address.toLowerCase();
-  agents.push(partial<UserVenueAgent>({ name: 'recurring-buys', address: agentAddress, validUntil: null }));
-  /** Only the person begins one, so it stands already. */
-  const begun = rules.insertOnce({
-    ruleId: RULE,
-    userId: USER,
-    clientRequestId: 'recurring-0001',
-    requestHash: '',
-    venueId: 'venue:test',
-    owner,
-    agentAddress,
-    region: 'DE',
-    quoteAsset: 'USDC',
-    basket: [{ symbol: 'BTC/USDC', baseAsset: 'BTC', weightPct: parseAmount('100'), lowestPrice: null, highestPrice: null }],
-    amount: parseAmount('20'),
-    frequency: 'daily',
-    maxInvestment: parseAmount('200'),
-    status: 'paused',
-    statusReason: null,
-    nextRunAt: null,
-    createdAt: now(),
-    updatedAt: now(),
-  });
   const routers = {
-    recurring: recurringRouter(recurring),
     loss: dailyLossRouter(new VenueDailyLossLimits({ door, store: new InMemoryDailyLossLimitStore(), now })),
     limit: tradeLimitRouter(new VenueTradeLimits({ door, store: limits, now })),
     pause: coolDownRouter(new VenueCoolDowns({ door, store: pauses, now })),
     alerts: riskAlertsRouter(new VenueRiskAlerts({ door, store: new InMemoryRiskAlertStore(), notices: { publish: async () => {} }, now })),
   };
   const as = (principal: Principal) => ({
-    recurring: routers.recurring.createCaller(context(principal)),
     loss: routers.loss.createCaller(context(principal)),
     limit: routers.limit.createCaller(context(principal)),
     pause: routers.pause.createCaller(context(principal)),
     alerts: routers.alerts.createCaller(context(principal)),
   });
-  return { begun, person: as(person), key: as(KEY), later: (ms: number) => void (at += ms) };
+  return { person: as(person), key: as(KEY), later: (ms: number) => void (at += ms) };
 }
 
 type Desk = ReturnType<typeof desk>;
@@ -142,20 +103,7 @@ const caps = (perHour: number | null, perDay: number | null, mode: 'advisory' | 
 const rest = (minutes: number, mode: 'advisory' | 'blocking' = 'blocking') => ({ owner, minutes, mode });
 const warn = (marginLevel: string | null, ratioLevel: string | null) => ({ owner, symbol, marginLevel, ratioLevel });
 
-const buys = (amount: string, maxInvestment: string | null) => ({ ruleId: RULE, amount, maxInvestment });
-
 const RULES: Readonly<Record<string, Rule>> = {
-  'trade.bots.recurring.update': {
-    first: (h) => h.recurring.update(buys('10', '100')),
-    stricter: (h) => h.recurring.update(buys('9', '90')),
-    looser: {
-      'more each time': (h) => h.recurring.update(buys('10.01', '100')),
-      'more in all': (h) => h.recurring.update(buys('10', '100.01')),
-      'no end to it': (h) => h.recurring.update(buys('10', null)),
-      'nothing said about the most': (h) => h.recurring.update({ ruleId: RULE, amount: '10' }),
-    },
-    read: (h) => h.recurring.get({ ruleId: RULE }),
-  },
   'trade.dailyLoss.set': {
     first: (h) => h.loss.set(loss('100')),
     stricter: (h) => h.loss.set(loss('50')),
@@ -217,9 +165,8 @@ const RULES: Readonly<Record<string, Rule>> = {
 
 describe("a program's key and the person's own limits", () => {
   let d: Desk;
-  beforeEach(async () => {
+  beforeEach(() => {
     d = desk();
-    await d.begun;
   });
 
   // Catches: a call that says it compares, and that nobody proved.

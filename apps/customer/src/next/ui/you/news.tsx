@@ -55,6 +55,7 @@ function pageOf(plug: Plug, m: Message): Page | null {
 
 /** The very thing in another room that a notice is about. It goes before the page of its coin. */
 function roomOf(plug: Plug, m: Message): Visit | null {
+  if (m.place) return { room: 'more', part: m.place };
   if (plug.follow && m.look) return { room: 'follow', part: m.look };
   if (plug.follow && m.copy) return { room: 'follow', part: COPY_PART + m.copy };
   return plug.alone && m.idea ? { room: 'lab', part: m.idea } : null;
@@ -81,7 +82,7 @@ function useSeen(box: RefObject<HTMLElement | null>, inbox: Inbox | undefined, u
     const look = setInterval(() => {
       const now = Date.now();
       // In another tab, or under a sheet that lies over it, nobody reads it.
-      if (document.visibilityState !== 'visible' || box.current?.closest('[inert]')) {
+      if (document.visibilityState !== 'visible' || box.current?.closest('[inert],[data-shut]')) {
         for (const id of since.keys()) since.set(id, now);
         return;
       }
@@ -175,9 +176,7 @@ export function News({ most, open }: { most?: number; open(page: Page): void }):
         })}
         {!list.length ? (
           <p className="y-say">
-            {kind === 'all'
-              ? 'Nothing has happened yet. Every order that fills and every dollar that arrives is told here.'
-              : 'Nothing of that kind in what was read so far.'}
+            {kind === 'all' ? 'No activity yet. Fills and deposits show here.' : 'No matches in the history loaded so far.'}
           </p>
         ) : null}
         {whole && box.list.length >= PAGE && more !== 'none' ? (
@@ -192,7 +191,7 @@ export function News({ most, open }: { most?: number; open(page: Page): void }):
               );
             }}
           >
-            {more === 'busy' ? 'Reading…' : 'Look further back'}
+            {more === 'busy' ? 'Reading…' : 'Load earlier'}
           </Press>
         ) : null}
       </div>
@@ -215,7 +214,7 @@ const One = memo(function One({
   page: Page | null;
   /** The coin it is about. */ base: string | null;
   open(page: Page): void;
-  /** The answer about a trader, or the idea at work, that it tells of. */ to: Visit | null;
+  /** The answer about a trader, the idea at work, or the card, that it tells of. */ to: Visit | null;
   leave: ((to: Visit) => void) | undefined;
 }): JSX.Element {
   const inside = (

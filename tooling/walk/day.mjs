@@ -7,6 +7,7 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as kit from './kit.mjs';
+import { opened } from './steps.mjs';
 
 const { fail, here, settlePage, units, wait, why } = kit;
 export const ONE = 10n ** 18n;
@@ -42,9 +43,9 @@ export async function until(what, look, ms = 15_000) {
   return fail(`${what}. Instead: ${String(last).slice(0, 300)}`);
 }
 
-/** Opens a room by its address. Where the app was changing pages itself at that moment the browser drops the first try. */
+/** Opens a room by its address, and waits until it stands. */
 export async function visit(t, room) {
-  await t.page.goto(kit.PUBLIC + room).catch((e) => (/ERR_ABORTED/.test(e) ? t.page.goto(kit.PUBLIC + room) : Promise.reject(e)));
+  await opened(t.page, room);
   await settlePage(t.page);
 }
 /** The levels they drew on the charts of this coin, as this device keeps them. */
@@ -92,16 +93,24 @@ function person(user, lt, ph) {
       return paid;
     },
     equity: async () => signed((await read('/account-summary')).equity),
+    /** What left the exchange, as it wrote it down: what arrived, what it kept, where to, and in which transaction once it is paid. */
+    departures: async () =>
+      Promise.all(
+        (await read('/departures')).map(async (one) => ({
+          ...one,
+          txHash: (await read('/withdrawal', { nonce: one.nonce }))?.txHash ?? null,
+        })),
+      ),
   };
-  /** A page says this, wherever it stands. */
+  /** A page says this, wherever it stands. A figure that moves by itself comes as a question, asked again at every look: an hour that strikes takes funding. */
   const shows = async (t, room, words) => {
     await visit(t, room);
     const said = () => t.page.evaluate(() => document.body.innerText);
     await until(
-      `The ${t.size} shows ${words.join(' and ')} on ${room}`,
+      `The ${t.size} shows ${typeof words === 'function' ? 'what the exchange says now' : words.join(' and ')} on ${room}`,
       async () => {
-        const text = await said();
-        return words.every((w) => text.includes(w)) || `not there: ${words.filter((w) => !text.includes(w)).join(', ')}`;
+        const [text, now] = [await said(), typeof words === 'function' ? await words() : words];
+        return now.every((w) => text.includes(w)) || `not there: ${now.filter((w) => !text.includes(w)).join(', ')}`;
       },
       20_000,
     );
@@ -123,18 +132,18 @@ export async function bySentence(t, words) {
   else await t.page.keyboard.press('Enter');
   await holds(t);
 }
-/** The exchange has the order, and its answer never comes back to the page. */
-export async function losesTheAnswer(t, sent, work) {
+/** The exchange has the order, and its answer never comes back to the page. `of`: another call whose answer is lost; `sent` hears the status it had. */
+export async function losesTheAnswer(t, sent, work, of = '*/api/v1/venue/submit*') {
   const cdp = await t.ctx.newCDPSession(t.page);
   let lost = 0;
-  cdp.on('Fetch.requestPaused', async ({ requestId }) => {
-    const drop = !lost && (await sent().catch(() => false));
+  cdp.on('Fetch.requestPaused', async ({ requestId, responseStatusCode }) => {
+    const drop = !lost && (await sent(responseStatusCode).catch(() => false));
     if (drop) lost++;
     await cdp
       .send(drop ? 'Fetch.failRequest' : 'Fetch.continueRequest', { requestId, ...(drop && { errorReason: 'ConnectionReset' }) })
       .catch(() => {});
   });
-  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/venue/submit*', requestStage: 'Response' }] });
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: of, requestStage: 'Response' }] });
   const said = await work().then(() => 'the page took it as answered', why);
   await cdp.detach();
   if (!lost) fail(`no answer was lost: ${said}`);

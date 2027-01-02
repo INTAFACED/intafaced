@@ -13,6 +13,8 @@ struct Line {
     reference: String,
     kind: String,
     minor: i64,
+    /// What it moved in the balance that the partner keeps for us: the same rupiah, or dollars in their smallest unit.
+    moved: i64,
     at: i64,
 }
 struct Day {
@@ -23,6 +25,8 @@ struct Day {
     now: i64,
     opening: i64,
     closing: i64,
+    /// What that balance is kept in, where it isn't rupiah: its name.
+    unit: Option<String>,
     lines: Vec<Line>,
 }
 /// One thing that the two books say differently. `ours` or `theirs` zero: that side doesn't have it.
@@ -127,6 +131,10 @@ impl Bank {
                     reference: field(one, "ref")?.to_owned(),
                     kind: field(one, "kind")?.to_owned(),
                     minor: number(one, "minor")?,
+                    moved: match said.get("unit") {
+                        Some(_) => number(one, "moved")?,
+                        None => number(one, "minor")?,
+                    },
                     at: number(one, "atMs")?,
                 });
             }
@@ -140,6 +148,10 @@ impl Bank {
                     now: number(&said, "nowMs")?,
                     opening: number(&said, "opening")?,
                     closing: number(&said, "closing")?,
+                    unit: match said.get("unit") {
+                        Some(_) => Some(field(&said, "unit")?.to_owned()),
+                        None => None,
+                    },
                     lines,
                 });
             }
@@ -155,6 +167,22 @@ WITH ours AS (
   FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id WHERE o.stage='arrived'
   UNION ALL
   SELECT 'refund',ref::text,minor,gave_ms FROM bank.shop_refunds WHERE gave_ms IS NOT NULL
+  UNION ALL
+  -- Under way, and the partner says so: its rupiah have left it. Or it arrived, and the partner took it back later: two lines there.
+  -- Its own line has to say that. A guest's dollars can go back to their wallet while the shop keeps the rupiah, and that isn't explained.
+  SELECT x.kind,o.id::text,x.minor,NULL FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id
+    CROSS JOIN LATERAL (VALUES('paid',-p.minor),('returned',p.minor)) x(kind,minor)
+    WHERE o.stage IN ('accepted','on_way') AND x.kind='paid'
+      OR o.stage='returned' AND NOT s.straight AND EXISTS(SELECT 1 FROM bank.shop_lines b WHERE b.kind='returned' AND b.ref=o.id::text)
+  UNION ALL
+  -- A guest's own dollars that the shop never got anything for, and what came back of them or of a payment that was paid first. They are back only once the
+  -- network shows it: until then a line that says so explains nothing.
+  SELECT CASE WHEN o.stage='kept' THEN 'kept' WHEN o.arrived_ms IS NULL THEN 'taken' ELSE 'paid' END,o.id::text,-p.minor,COALESCE(o.arrived_ms,s.taken_ms)
+    FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id
+    WHERE s.straight AND o.stage IN ('returning','returned','kept')
+  UNION ALL
+  SELECT 'returned',o.id::text,p.minor,s.came_ms FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id
+    WHERE s.straight AND o.stage='returned'
 ), theirs AS (
   SELECT l.kind,l.ref,l.minor,l.at_ms,CASE WHEN EXISTS(
     SELECT 1 FROM bank.shop_lines b WHERE b.kind=l.kind AND b.ref=l.ref AND b.seq<l.seq) THEN l.seq ELSE 0 END AS again
@@ -184,22 +212,31 @@ WITH ours AS (
 )
 SELECT COALESCE(u.ref,t.ref),u.minor,t.minor FROM ours u FULL JOIN theirs t ON t.kind=u.kind AND t.ref=u.ref AND t.n=1
   WHERE u.minor IS DISTINCT FROM t.minor ORDER BY 1";
-/// Payments and refunds of the day whose dollars aren't in the book as they should be: the number, and the cents that should be there. `$2`:
+/// Payments and refunds of the day whose dollars aren't in the book as they should be (of one from a wallet the network says it, before it counts as paid
+/// or as back): the number, and the cents that should be there. `$2`:
 /// the day is over, so dollars still on their way back are missing too.
 const DOLLARS: &str = "
 SELECT l.ref,p.debit FROM bank.shop_lines l JOIN bank.bank_orders o ON o.id::text=l.ref JOIN bank.bank_plans p ON p.id=o.plan
-  WHERE l.day=$1::text::date AND l.kind='paid' AND o.stage='arrived' AND NOT EXISTS(
+  WHERE l.day=$1::text::date AND l.kind='paid' AND o.stage='arrived' AND NOT o.wallet AND NOT EXISTS(
     SELECT 1 FROM bank.partner_moves m WHERE m.key='dated-bill:'||l.ref||':pay' AND m.amount*100=p.debit)
 UNION ALL
 SELECT l.ref,f.cents FROM bank.shop_lines l JOIN bank.shop_refunds f ON f.ref::text=l.ref
   WHERE l.day=$1::text::date AND l.kind='refund' AND (f.back_ms IS NOT NULL OR $2) AND f.cents>0 AND NOT EXISTS(
+    SELECT 1 FROM bank.bank_orders o WHERE o.id=f.paid AND o.wallet AND f.back_ms IS NOT NULL) AND NOT EXISTS(
     SELECT 1 FROM bank.partner_moves m WHERE m.key='dated-bill:'||f.paid||':refund:'||l.ref AND m.amount*100=f.cents)
 ORDER BY 1";
+
+const UNDER_WAY: &str =
+    "SELECT EXISTS(SELECT 1 FROM bank.shop_lines l JOIN bank.bank_orders o ON o.id::text=l.ref
+  WHERE l.day=$1::text::date AND l.kind='paid' AND o.stage IN ('accepted','on_way'))";
 
 fn named(kind: &str, number: &str, ours: i64, theirs: i64, again: bool) -> String {
     let what = match kind {
         "paid" => format!("Payment {number}"),
         "refund" => format!("Refund {number}"),
+        "returned" => format!("Return of payment {number}"),
+        "taken" => format!("Payment {number}, which the shop never got"),
+        "kept" => format!("Payment {number}, kept in the guest’s name"),
         _ => format!("Move {number}"),
     };
     let off = rail::rupiah((ours - theirs).abs());
@@ -248,6 +285,13 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
             &[&read.day, &numbers, &kinds, &minors, &times, &places],
         )
         .map_err(broken)?;
+        // A guest's dollars that the partner sent back: whoever paid, and the shop, hear it in the next round and not when it is asked about again by itself.
+        tx.execute(
+            "UPDATE bank.bank_orders o SET retry_ms=LEAST(o.retry_ms,$2) FROM bank.shop_payments s, bank.shop_lines l
+             WHERE s.plan=o.plan AND s.straight AND o.stage IN ('arrived','returning') AND l.day=$1::text::date AND l.kind='returned' AND l.ref=o.id::text",
+            &[&read.day, &now],
+        )
+        .map_err(broken)?;
         // On a day that is over, nothing is under way any more.
         let settled = if read.ended {
             i64::MAX
@@ -272,7 +316,7 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
             })
             .collect();
         // The balance is a figure of its own: it has to follow from the lines as the partner wrote them before anybody changed one.
-        let sum: i64 = read.lines.iter().map(|l| l.minor).sum();
+        let sum: i64 = read.lines.iter().map(|l| l.moved).sum();
         let left = read.closing - read.opening - sum;
         let wrong_lines: i64 = tx
             .query(GAPS, &[&read.day, &read.since, &read.until, &i64::MAX])
@@ -280,12 +324,16 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
             .iter()
             .map(|r| r.get::<_, i64>(2) - r.get::<_, i64>(3))
             .sum();
-        if left != 0 && left != wrong_lines {
+        // Wrong lines are counted in rupiah, so they explain nothing in another balance.
+        if left != 0 && (read.unit.is_some() || left != wrong_lines) {
             gaps.push(Found {
                 about: "balance".to_owned(),
                 says: format!(
                     "The partner’s balance is off by {} against its own lines.",
-                    rail::rupiah(left.abs())
+                    match &read.unit {
+                        Some(unit) => format!("{} of the smallest part of {unit}", left.abs()),
+                        None => rail::rupiah(left.abs()),
+                    }
                 ),
                 off: left.abs(),
             });
@@ -305,7 +353,11 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
                 off: 1,
             });
         }
-        let mut waits = false;
+        // A day stays open until each of its payments has its end.
+        let mut waits = tx
+            .query_one(UNDER_WAY, &[&read.day])
+            .map_err(broken)?
+            .get::<_, bool>(0);
         for one in share::unexplained(tx, &read.day, (read.since, read.until), now - SETTLES_MS)? {
             match one {
                 Some((about, says, off)) => gaps.push(Found { about, says, off }),

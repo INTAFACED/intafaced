@@ -65,7 +65,7 @@ const WORDS: readonly Word[] = [
     'targets?|take[- ]?profits?|tp',
     /\b(target|take ?profit)s?\b/,
     'Take profit',
-    'A take profit triggers an exit at your target. The order may fill at a different price or only partly.',
+    'A take profit triggers an exit at your trigger price. The order may fill at a different price or only partly.',
   ],
   [
     'limit(?: orders?)?',
@@ -103,7 +103,7 @@ const WORDS: readonly Word[] = [
     'spot(?: trading)?',
     /\bspot\b/,
     'Spot',
-    'Buying the coin itself. It is yours, without leverage. It can have a stop loss and a target too.',
+    'Buying the coin itself. It is yours, without leverage. It can have a stop loss and a take profit too.',
   ],
   ['open interest|oi', null, 'Open interest', 'The total size of outstanding contracts, counting each long and short pair once.'],
   ['mark price', null, 'Mark price', 'The reference price used for unrealized PnL and liquidation. It can differ from the last trade.'],

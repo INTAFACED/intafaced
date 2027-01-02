@@ -616,3 +616,20 @@ it('knows the remainder of a reduced order even when its trades are unavailable'
   expect(waitingSize(shown)).toBe('0.0089');
   expect(firedOf({ symbol: stop.symbol, side: 'long', size: '0.02' }, [order])).toMatchObject({ left: '0.0089', done: null });
 });
+
+// Catches: a take profit that fired in a thin book counted neither as an exit that waits nor as one that fired (#22598), or taken for a stop.
+it('tells a take profit that still fills apart from a stop that does', () => {
+  const resting = stopOrder('ETH-PERP', 'sell', '3100', '0.1696');
+  const filling = {
+    ...resting,
+    amount: '0.2',
+    filled: '0.0304',
+    status: 'partially_filled',
+    trigger: { ...resting.trigger!, role: 'take_profit', state: 'triggered' },
+  } as const;
+  const trade = { symbol: 'ETH-PERP', side: 'long', size: '0.5696' } as const;
+  expect(firedOf(trade, [filling], 'target')).toEqual({ trigger: '3100', done: '0.0304', left: '0.1696' });
+  expect(firedOf(trade, [filling])).toBeNull();
+  const waiting = { ...filling, trigger: { ...filling.trigger, state: 'waiting' } } as const;
+  expect(firedOf(trade, [waiting], 'target')).toBeNull();
+});

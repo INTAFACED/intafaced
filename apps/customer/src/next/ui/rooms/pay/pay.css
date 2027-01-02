@@ -630,6 +630,21 @@
   height: 52px;
   & input {
     font-size: 16px;
+    /* What is typed stays at 16, or an iPhone zooms in. The hint has to be read whole beside Scan, in Spanish too. */
+    &::placeholder {
+      font-size: 14.5px;
+    }
+    @media (max-width: 380px) {
+      &::placeholder {
+        font-size: 13px;
+      }
+    }
+    /* The browser enlarges a page this narrow, so these letters are drawn at about 15 (base/larger-text.ts). */
+    @media (max-width: 300px) {
+      &::placeholder {
+        font-size: 11px;
+      }
+    }
   }
   & > button {
     width: 42px;
@@ -646,6 +661,14 @@
     font-size: 13.5px;
     font-weight: 560;
     background: rgba(var(--t3), 0.1);
+    /* As narrow as this only with enlarged letters (ui/phone/narrow.css): the sign is enough, and the hint keeps its words. */
+    @media (max-width: 330px) {
+      width: 44px;
+      padding: 0;
+      & span {
+        display: none;
+      }
+    }
   }
 }
 .ph .py-people {

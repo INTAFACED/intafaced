@@ -80,8 +80,25 @@ interface Moving {
   verified: Store<Answer<boolean>>;
   /** What can be sent out of the wallet. */
   coins: Store<readonly string[]>;
+  /** The transactions of what was paid by name or link and that the network can still undo, as the service of those payments says it. */
+  undoable?: Store<readonly string[]>;
 }
-export function withMoves(money: Money, { rows, otherDeposit, verified, coins }: Moving): Money {
+/** The list of the network has a payment as soon as it is in a block. One that can still be undone says so, as it does where it was sent. */
+const inBlock = (all: readonly string[], m: Move): Move =>
+  m.state === 'arrived' && m.proof && all.includes(m.proof.value.toLowerCase()) ? { ...m, inBlock: true } : m;
+export function withMoves(from: Money, { rows, otherDeposit, verified, coins, undoable }: Moving): Money {
+  const money: Money = !undoable
+    ? from
+    : {
+        ...from,
+        moves: live(account.whose, (get) => {
+          const all = get(undoable);
+          return map(answer(get(from.moves)), (said) => (all.length === 0 ? said : said.map((m) => inBlock(all, m))));
+        }),
+        move: perKey((id) =>
+          live<Move | null>(account.whose, (get) => map(answer(get(from.move(id))), (m) => m && inBlock(get(undoable), m))),
+        ),
+      };
   const ways = live(account.whose, (get) => {
     const [level, known] = [get(verified), get(coins)];
     return map(answer(get(money.ways)), (all) => alsoToSomebody(onlyTaken(all, known), has(level) ? level.value : null));

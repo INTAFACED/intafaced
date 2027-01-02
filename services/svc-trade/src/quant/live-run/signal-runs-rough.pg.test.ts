@@ -372,7 +372,7 @@ describe('a strategy while the exchange or the database has a bad moment', () =>
     await looks(w, 3);
     const said = async () => (await w.said(run)).join('\n');
     expect((await w.look(run.subAccount)).positions).toEqual([]);
-    expect(await said()).toContain('still waits on its account');
+    expect(await said()).toContain('is still open on its account');
     expect(await said()).not.toContain('Nothing of this run is open');
     if (how === 'fills') w.price(49_900);
     else await w.atTheExchange({ kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: order.clientOrderKey }, run.subAccount);

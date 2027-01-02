@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Draft } from '../../plug';
+import SPANISH from '../../speech/app/spanish/orders';
 import { exchange } from './exchange.testkit';
 
 // Catches: a review that names what has to be allowed first and keeps the step to itself. TEST figures.
@@ -274,7 +275,7 @@ describe('an account that agreed to nothing yet', () => {
     expect((await own())[0]).toBeCloseTo(worth * 0.0001, 6);
     expect(await tab.review(FIRST[1]![1])).toMatchObject({
       refused: 'next.fee_not_allowed',
-      words: expect.stringContaining('takes 0.01% of each order, 0.006% if it is post only and 0.09% when you sell a coin, on top of'),
+      words: expect.stringContaining('takes up to 0.01% of an order or 0.09% when you sell a coin you own.'),
     });
   });
 
@@ -331,7 +332,7 @@ describe('an account that agreed to nothing yet', () => {
     x.state.feeAgreed = '0';
     const tab = x.tab({
       offer: (what) => ({ words: what, start: async () => {} }),
-      turnedDown: () => 'You turned it down in your wallet.',
+      turnedDown: () => 'Rejected in your wallet.',
     });
     const no = await tab.review({
       do: 'open',
@@ -342,7 +343,7 @@ describe('an account that agreed to nothing yet', () => {
       stop: '48000',
       target: 'none',
     });
-    expect(no).toMatchObject({ words: expect.stringMatching(/^You turned it down in your wallet\. .*0\.01%/) });
+    expect(no).toMatchObject({ words: expect.stringMatching(/^Rejected in your wallet\. .*0\.01%/) });
   });
 });
 
@@ -522,7 +523,7 @@ describe('in a frozen account', () => {
     const tab = tabOf(x);
     const seen = await tab.review({ do: 'cancel', orders: [id] });
     if ('refused' in seen) throw new Error(seen.words);
-    expect(seen.words).toContain('no new one can be set for the part that filled');
+    expect(seen.words).toContain('the filled part can’t get a new one');
     expect(seen.words).not.toContain('put back');
     const placed = x.took.length;
     const said = await tab.send(seen);
@@ -533,9 +534,57 @@ describe('in a frozen account', () => {
   // Catches: "Allow trading", which a frozen account refuses, offered for something it can't do.
   it('offers no permission that can’t be given', async () => {
     const { x } = stand(async () => true);
+    x.state.closesFrozen = true;
     const no = await tabOf(x).review({ do: 'leverage', market: 'BTC-PERP', leverage: '2', marginMode: 'cross' });
     expect(no).toMatchObject({ refused: 'next.frozen', words: expect.stringMatching(/close a trade and take back an order/) });
     expect(no).not.toHaveProperty('next');
+  });
+  // Catches: "You can still close a trade" above a close that was just refused, and a way out promised where nobody knows of one (#22746).
+  it.each<readonly [string, Draft, string, string]>([
+    [
+      'half of a trade',
+      half,
+      'this trade couldn’t be closed here. It stays open.',
+      'esta operación no se pudo cerrar aquí. Sigue abierta.',
+    ],
+    [
+      'everything',
+      { do: 'close all' },
+      'nothing could be closed here. Your trades stay open.',
+      'no se pudo cerrar nada aquí. Tus operaciones siguen abiertas.',
+    ],
+    [
+      'a cancel',
+      { do: 'cancel', orders: 'all' },
+      'nothing could be cancelled here. Nothing was sent.',
+      'no se pudo cancelar nada aquí. No se envió nada.',
+    ],
+    [
+      'a coin that is sold',
+      { ...half, market: 'SOL-USDC' } as Draft,
+      'this coin can’t be sold here.',
+      'esta moneda no se puede vender aquí.',
+    ],
+    [
+      'another leverage',
+      { do: 'leverage', market: 'BTC-PERP', leverage: '2', marginMode: 'cross' },
+      'nothing new starts.',
+      'no empieza nada nuevo.',
+    ],
+  ])('refuses %s where a freeze leaves no way out, and says only that', async (_, draft, words, spanish) => {
+    const { x } = stand(async () => false);
+    waits(x);
+    const before = [x.held('BTC-PERP'), x.resting().length, x.state.submits];
+    const tab = x.tab({
+      offer: (what) => ({ words: what, start: async () => {} }),
+      tradingFirst: () => true,
+      closesByWallet: async () => false,
+      frozenNow: async () => true,
+    });
+    const no = await tab.review(draft);
+    expect(no).toEqual({ refused: 'next.frozen', words: `Your account is frozen, so ${words}` });
+    expect((SPANISH as Record<string, string>)[`Your account is frozen, so ${words}`]).toBe(`Tu cuenta está bloqueada, así que ${spanish}`);
+    expect([x.held('BTC-PERP'), x.resting().length, x.state.submits]).toEqual(before);
   });
   it('asks for the key as before where the account isn’t frozen', async () => {
     const { tab } = stand(async () => false, false);

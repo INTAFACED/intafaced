@@ -110,7 +110,9 @@ test('on Hyperliquid’s test network a long opens with its stop and target, the
 
   await quiet();
   await reviewedAndSent(page, closeHalf(page, SYMBOL), [half]);
-  await exchange.holds(owner, { positions: [`long ${half} ${SYMBOL}`], exits: exits(nearer) }, 'half is left, with its stop and target');
+  // The exchange leaves both as large as they were. They can only close, so they take what is left and no more.
+  const larger = exits(nearer).map((one) => `${one} for ${size}`);
+  await exchange.holds(owner, { positions: [`long ${half} ${SYMBOL}`], exits: larger }, 'half is left, with its stop and target');
   await honestPosition(page, owner, nearer);
 
   await quiet();

@@ -2,13 +2,13 @@
 import { pageForLine } from './columns/one-line.ts';
 import { Command, type Ask, type Place, type Row as Found } from '../base/command/index.ts';
 import type { Visit } from '../base/house.ts';
-import { feesPlace } from '../base/nowhere.ts';
 import { FOLLOW_ALSO, FOLLOW_CALLED, FOLLOW_TITLE, followRuns } from '../base/follow-of.ts';
 import { asTicket, marginStore, needsAccount, ticketOptions } from '../base/ticket-terms.ts';
 import { asksRealTrades, onDesk } from '../base/command/desk-things.ts';
 import { current } from '../base/command/suggestion.ts';
 import { borrowedNow } from '../base/borrowed.ts';
 import { placesNextDoor } from '../base/next-door.ts';
+import { tradingViewSaid } from '../base/tradingview.ts';
 import { FIRST as RECORDED, RECORDED_ALSO, RECORDED_TITLE, recordedOn, recordedOnPhone } from '../base/recorded.ts';
 import { labPlaces } from '../base/lab-of.ts';
 import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../base/replay-of.ts';
@@ -27,6 +27,7 @@ export function createRoomCommand({
   onColours,
   phone = false,
   chart,
+  candle,
 }: {
   plug: Plug;
   here(): MarketId | null;
@@ -37,6 +38,8 @@ export function createRoomCommand({
   phone?: boolean;
   /** What a line does to the phone's own chart. */
   chart?(text: string): { title: string; note: string; market: MarketId; off?: string; keep(): void } | null;
+  /** How long the candles on the phone's chart are. */
+  candle?(): string | null;
 }) {
   let caught: Page | null = null,
     looking = false;
@@ -80,7 +83,7 @@ export function createRoomCommand({
       'total worth money',
       { k: 'worth' },
     ],
-    ['next', 'Upcoming', ['What comes next', 'Comes next'], 'orders stops targets waiting', { k: 'next' }],
+    ['next', 'Upcoming', ['What comes next', 'Comes next'], 'orders stops targets take profit waiting', { k: 'next' }],
     ['activity', 'Activity', ['profit'], 'history trades orders journal results pnl loss what happened', { k: 'activity' }],
     ['markets', 'Markets', ['prices'], phone ? 'coins' : 'coins shares stocks', { k: 'markets' }],
     [
@@ -89,6 +92,13 @@ export function createRoomCommand({
       ['tax', 'taxes', 'tax report', 'tax form', 'for your taxes'],
       'year file csv export statement',
       { k: 'taxes' },
+    ],
+    [
+      'months',
+      'Month by month',
+      ['monthly', 'months', 'statement', 'statements', 'monthly statement', 'bank statement'],
+      'came in went out opening balance file csv export',
+      { k: 'months' },
     ],
     ['add', 'Add money', ['deposit'], 'receive fund', { k: 'add' }],
     ['people', 'Send money', ['transfer', 'pay', 'send to somebody'], '', { k: 'people' }],
@@ -143,7 +153,6 @@ export function createRoomCommand({
       onColours();
     },
   });
-  places.push(feesPlace((it) => to(nowherePage(it))));
   // The desk alone reads the signed-in person's saved scans in this browser.
   /** "My real trades", or the public address itself. The address goes to the one reader of it, and into no link. */
   const real = (text: string): Place | null => {
@@ -218,12 +227,13 @@ export function createRoomCommand({
     ...(phone
       ? {
           saidAs: 'On your phone',
-          says: (text: string) => real(text) ?? onChart(text),
+          says: (text: string) => real(text) ?? tradingViewSaid(plug, here(), text, candle) ?? onChart(text),
           elsewhere: (text: string) => (onDesk(text) && !chart?.(text) ? 'That is on the desk, on a computer. Here' : null),
         }
       : {
           says: (text: string) =>
             real(text) ??
+            tradingViewSaid(plug, here(), text) ??
             (onDesk(text)
               ? {
                   id: 'on-desk',

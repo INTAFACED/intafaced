@@ -60,6 +60,12 @@ describe('user-venue wire', () => {
     expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(wanted))))).toEqual(wanted);
   });
 
+  // Catches: the time an order ended arriving as text, so that whoever reads it as a date fails.
+  it('carries when an order was placed and when it ended as times', () => {
+    const record = { placedAt: new Date('2026-12-31T08:00:00.000Z'), endedAt: new Date('2026-12-31T08:20:00.000Z') };
+    expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(record))))).toEqual(record);
+  });
+
   // Catches: daily-aggregated funding sample counts lost or coerced across the venue wire.
   it('carries optional funding payment samples as an integer and omits it when absent', () => {
     const base = {
@@ -90,6 +96,7 @@ describe('user-venue wire', () => {
         { dex: 'xyz', free: parseAmount('12') },
         { dex: 'io', free: null },
       ],
+      ordersHold: parseAmount('247949.24'),
       heldAt: [
         { symbol: 'BTC-PERP', heldMore: parseAmount('-73.06') },
         { symbol: 'xyz:TSLA-PERP', heldMore: null },

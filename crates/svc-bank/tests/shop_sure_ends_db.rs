@@ -2,6 +2,7 @@
 //! The partner's answers get lost in every way there is. Each payment still ends as paid, not paid or money back, and nothing goes twice.
 use crate::bank_orders_db::PretendBank;
 use crate::card_ops_kit::{CUSTOMER, HOLDER, Kit, OTHER, call, count, text, uuid};
+use crate::shop_days_db::{differences, looked};
 use crate::shop_payments_db::{Pay, alarms, code_of, has, open, pay, scan, tick};
 use crate::till_db::{joins, sales, till};
 use service_kit::json::Json;
@@ -262,4 +263,112 @@ fn a_partner_that_lost_its_book_is_sent_nothing_again() {
         assert_eq!(stage(&k, &second), "review");
     }
     assert_eq!(has(&k, HOLDER), "37");
+}
+
+/// Catches: a double payment that rings for ever, because nothing ever said that the shop had given the rupiah back.
+#[test]
+fn a_payment_made_twice_is_over_once_the_shop_gave_all_of_it_back() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+    let sale = uuid();
+    let code = text(&till(&k, OTHER, &sale, "18522").ok(), "code");
+    let (shop, id) = (scan(&k, HOLDER, &code), uuid());
+    bank.rehearse(&["lose", "submit", "1"]);
+    let bill = Pay {
+        id: &id,
+        code: &code,
+        minor: "18522",
+        debit: "100",
+    };
+    let _unsure = pay(&k, HOLDER, &shop, &bill);
+    waited(&k, &id);
+    assert_eq!(text(&elsewhere(&k, &id), "stage"), "arrived");
+    let twice = || {
+        alarms(&k)
+            .iter()
+            .filter(|a| text(a, "kind") == "paid_twice")
+            .map(|a| a.get("endedAt") == Some(&Json::Null))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(twice(), [true]);
+    assert!(sales(&k, OTHER).0, "the shop reads that it was paid");
+    for (part, open) in [("10000", true), ("8522", false)] {
+        let back = Json::obj([
+            ("id", Json::str(uuid())),
+            ("sale", Json::str(&sale)),
+            ("minor", Json::str(part)),
+        ]);
+        let said = call(&k, OTHER, CUSTOMER, "bankPay.tillRefund", &back).ok();
+        assert_eq!(text(&said, "state"), "done");
+        // Each later look at the payment says the same, and raises nothing anew.
+        elsewhere(&k, &id);
+        tick(&k);
+        assert_eq!(twice(), [open]);
+    }
+}
+
+/// Catches: one doubt for every partner. Where a payment takes 68 seconds, everybody would be told to pay another way, and pay twice.
+#[test]
+fn a_slow_partner_is_doubted_only_after_its_own_time() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    bank.rehearse(&["slow", "68", "90"]);
+    let slow = pays(&k, SHOP, "50000", "270");
+    assert_eq!(stage(&k, &slow), "on_way");
+    // 21 seconds, three times.
+    waited(&k, &slow);
+    waited(&k, &slow);
+    waited(&k, &slow);
+    assert_eq!(order(&k, &slow).get("inDoubt"), None);
+    elsewhere(&k, &slow);
+    assert_eq!(order(&k, &slow).get("elsewhere"), None);
+    // Its rupiah have left the partner already, and nobody is rung for that.
+    bank.rehearse(&["clock", "61000"]);
+    looked(&k);
+    assert_eq!(differences(&k), Vec::<String>::new());
+    bank.rehearse(&["clock", "8000"]);
+    tick(&k);
+    assert_eq!(stage(&k, &slow), "arrived");
+    assert_eq!(order(&k, &slow).get("inDoubt"), None);
+
+    // The next one takes longer than it may.
+    let late = pays(&k, SHOP, "60000", "324");
+    for _ in 0..5 {
+        waited(&k, &late);
+    }
+    assert_eq!(order(&k, &late).get("inDoubt"), Some(&Json::Bool(true)));
+
+    // One that would have people wait for longer than that pays nobody.
+    bank.rehearse(&["slow", "68", "301"]);
+    let never = pays(&k, SHOP, "70000", "378");
+    assert_eq!(
+        count(
+            &k,
+            &format!("SELECT count(*) FROM bank.bank_plans WHERE id='{never}'")
+        ),
+        0
+    );
+}
+
+/// Catches: a payment that the partner takes back after the yes, and dollars that stay away or a day that never closes.
+#[test]
+fn what_comes_back_after_it_arrived_is_back_with_the_customer_and_explained() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    let id = pays(&k, SHOP, "50000", "270");
+    assert_eq!(stage(&k, &id), "arrived");
+    assert_eq!(has(&k, HOLDER), "37.3");
+    bank.rehearse(&["back", &id]);
+    k.db.client()
+        .execute("UPDATE bank.bank_orders SET retry_ms=0", &[])
+        .unwrap();
+    for _ in 0..2 {
+        tick(&k);
+        assert_eq!(stage(&k, &id), "returned");
+        assert_eq!(has(&k, HOLDER), "40");
+    }
+    bank.rehearse(&["clock", "61000"]);
+    looked(&k);
+    assert_eq!(differences(&k), Vec::<String>::new());
 }

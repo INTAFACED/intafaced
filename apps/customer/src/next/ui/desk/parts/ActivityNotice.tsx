@@ -1,10 +1,12 @@
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { newRings, rangSays, ringOf } from '../../../base/alerts';
 import { still } from '../../../base/known';
+import { staysFor } from '../../../base/renews';
 import { useUnseen } from '../../../base/use-live';
 import type { Live } from '../../../plug';
 import type { Alerts } from '../../../plug/markets.ts';
 import { base, price, useFeed, usePlug, useShell } from '../core';
-import { NEEDS_A_PRESS, ringAlerts, useAlertSound, useAlertSoundOpens } from './AlertSound';
+import { mayBeHeard, NEEDS_A_PRESS, ringAlerts, useAlertSound, useAlertSoundOpens } from './AlertSound';
 import { useTicketOptions, chime } from './Preferences';
 import type { WatchedScan } from '../../../plug/scans';
 
@@ -50,6 +52,8 @@ export function ActivityNotice() {
       ((alerts.is === 'known' && alerts.value.list.some((a) => a.state === 'watching')) ||
         (scans.is === 'known' && scans.value.some((s) => !s.paused)));
   useEffect(() => (waits ? p.daily?.alerts.listens?.() : undefined), [waits, p]);
+  // A page that renewed itself is silent until the next press, and somebody waits to hear this one. A fill is heard only in sight.
+  useEffect(() => staysFor(() => (waits && mayBeHeard()) || (options.sounds && !document.hidden)), [waits, options.sounds]);
   /** Says it, and makes it heard once: in one tab, and never twice for the same ring. */
   const ring = useEffectEvent((words: string, names: readonly string[]) => {
     tell(words);
@@ -59,29 +63,16 @@ export function ActivityNotice() {
     });
   });
   // Those that rang before this page looked are on the list already. One that rings now is said, and stays until somebody has read it.
-  const rung = useRef<Set<string> | null>(null);
+  const [rings] = useState(newRings);
   useEffect(() => {
     if (p.mode === 'watching' || alerts.is !== 'known') return;
-    const now = alerts.value.list.filter((a) => a.state === 'rang' || (a.again && a.rang)),
-      name = (a: (typeof now)[number]) => a.id + (a.again ? '@' + a.rang?.at : ''),
-      before = rung.current;
-    // One that was set again can ring again, so it is remembered only while it stands there as rung.
-    rung.current = new Set([...[...(before ?? [])].filter((one) => one.includes('@')), ...now.map(name)]);
-    const fresh = before ? now.filter((a) => !before.has(name(a))) : [];
+    const fresh = rings(alerts.value.list);
     if (!fresh.length) return;
     ring(
-      fresh
-        .map(
-          (a) =>
-            'Alert · ' +
-            (a.on
-              ? base(a.market) + ' ' + a.on.says + (a.note ? ' · ' + a.note : '')
-              : base(a.market) + (a.way === 'down' ? ' fell to ' : ' rose to ') + price(a.price) + (a.note ? ' · ' + a.note : '')),
-        )
-        .join(' · '),
-      fresh.filter((a) => !a.rang || Date.now() - a.rang.at < STILL_NOW_MS).map(name),
+      fresh.map((a) => rangSays(a, base(a.market), price(a.price))).join(' · '),
+      fresh.filter((a) => !a.rang || Date.now() - a.rang.at < STILL_NOW_MS).map(ringOf),
     );
-  }, [alerts, p.mode]);
+  }, [alerts, p.mode, rings]);
   // What a watched scan found while this page stands open is said as an alert is.
   useEffect(() => {
     if (p.mode === 'watching' || scans.is !== 'known') return;

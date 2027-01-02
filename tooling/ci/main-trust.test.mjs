@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  canReach,
   joined,
   lastThatSays,
   mergedIn,
@@ -266,7 +267,65 @@ test('a red job of CI is told once by its own name, with what failed in it', () 
     job('Gitleaks', 'Scan', 'success'),
   ];
   assert.deepEqual(redsOf(jobs), [
-    { what: 'Tests', why: 'svc-pay#test' },
+    { what: 'Tests of svc-pay', why: 'svc-pay#test', packages: ['svc-pay'] },
     { what: 'Typecheck & build', why: 'Install' },
   ]);
+  const died = job('Tests (5/14)', 'Install', 'timed_out');
+  assert.deepEqual(
+    redsOf([died, jobs[0]]).map((f) => f.what),
+    ['Tests', 'Tests of svc-pay'],
+    'one that died early is not lost behind another',
+  );
+});
+
+// Catches: 1 January 2027, #22339: a real break of svc-trade that stood unseen in the alarm of a test that had failed by chance.
+test('a test of CI is told by its own file', () => {
+  const job = (name, step) => ({ name, conclusion: 'failure', html_url: 'https://log', steps: [{ name: step, conclusion: 'success' }] });
+  const failing = redsOf([
+    job('Tests (8/118)', 'Failing: Failed:    svc-partner-desk#test; FAIL  test/e2e/fair.test.ts > a busy group is asked to wait;'),
+    job('Tests (9/118)', 'Failing: Failed:    svc-trade#test; FAIL  src/env.test.ts > one; FAIL  src/env.test.ts > two;'),
+  ]);
+  const [fair, env] = failing;
+  assert.deepEqual(env, { what: 'svc-trade › src/env.test.ts', why: 'one; two', packages: ['svc-trade'], log: 'https://log' });
+  assert.deepEqual(told([env], { known: [fair], alarms: [alarmOf(20, [fair])] }), { fresh: [env.what] });
+  const two = job('Tests (7/118)', 'Failing: Failed:    svc-a#test, svc-b#test; FAIL  src/a.test.ts > one;');
+  const names = (holds) => redsOf([two], holds).map((f) => f.what);
+  assert.deepEqual(
+    names((name) => name === 'svc-a'),
+    ['svc-a › src/a.test.ts'],
+    'the name stays when the other package is repaired',
+  );
+  assert.deepEqual(
+    names(() => false),
+    ['svc-a, svc-b › src/a.test.ts'],
+    'a file nobody has any more',
+  );
+});
+
+// Catches: a builder called away for a test their change can't reach, and a break that is theirs told to nobody.
+test('a change is named only when it can reach what fails', () => {
+  const f = { what: 'svc-savings › test/by-number.test.ts', packages: ['svc-savings'] };
+  const reached = (files) => (files.includes('pnpm-lock.yaml') ? null : files.map((file) => `@intafaced/${file.split('/')[1]}`));
+  const came = (...names) => names.map((filename) => ({ filename, status: 'modified' }));
+  const trade = came('services/svc-trade/src/a.ts');
+  assert.equal(canReach(f, trade, reached), false);
+  assert.equal(canReach(f, [...trade, ...came('services/svc-savings/src/b.ts')], reached), true);
+  for (const [why, row, files] of [
+    ['everything is tested', f, came('pnpm-lock.yaml')],
+    ['the files are unknown', f, undefined],
+    ['GitHub cut the list', f, came(...Array(300).fill('docs/a.md'))],
+    ['a file that went', f, [{ ...trade[0], status: 'removed' }]],
+    ['a file that moved', f, [{ ...trade[0], status: 'renamed' }]],
+    ['a crate, which tests read as text', f, came('crates/svc-bank/src/a.rs')],
+    ['a walk or a build', { what: 'next-a.pw.mjs › one' }, came('docs/a.md')],
+  ])
+    assert.equal(canReach(row, files, reached), true, why);
+  const broken = () => assert.fail('the packages could not be read');
+  assert.equal(canReach(f, trade, broken), true, 'a fault in here never costs the alarm');
+  const issue = repairOf({ red: run(2, 'failure'), before: run(1, 'success'), failing: [f], pulls: [], unreached: [22437], repo: 'o/r' });
+  assert.match(issue.body, /\(pull request 22437\) doesn't reach this test/);
+  assert.doesNotMatch(issue.body, /#\d{4}|gh pr revert/, 'project-state wakes the builder of every number it finds');
+  assert.deepEqual(issue.labels, [REPAIR], 'it is still an alarm');
+  const again = repairOf({ red: run(3, 'failure'), before: run(2, 'failure'), failing: [f], pulls: [], again: { number: 9 }, repo: 'o/r' });
+  assert.doesNotMatch(again.body, /No pull request came in/, 'told again, it claims no more than is known');
 });

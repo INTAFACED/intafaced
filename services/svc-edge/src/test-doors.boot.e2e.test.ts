@@ -5,32 +5,24 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bundleEntrypoint } from './test-entrypoint.js';
+import { ANY_PORT, portIn } from './test-ports.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 let entrypoint: Awaited<ReturnType<typeof bundleEntrypoint>>;
-
-async function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port } = probe.address() as AddressInfo;
-      probe.close(() => resolve(port));
-    });
-  });
-}
 
 let child: ChildProcess | null = null;
 let upstream: Server | null = null;
 let base = '';
 const reached: string[] = [];
 
-function waitForListening(proc: ChildProcess): Promise<void> {
+/** The port it listens on. */
+function waitForListening(proc: ChildProcess): Promise<number> {
   return new Promise((resolve, reject) => {
     let output = '';
     const onData = (d: Buffer) => {
       output += d.toString();
-      if (/listening/i.test(output)) resolve();
+      const port = portIn(output);
+      if (port !== null) resolve(port);
     };
     proc.stdout?.on('data', onData);
     proc.stderr?.on('data', onData);
@@ -48,8 +40,6 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => upstream!.listen(0, '127.0.0.1', resolve));
   const bankPort = (upstream.address() as AddressInfo).port;
 
-  const port = await freePort();
-  base = `http://127.0.0.1:${port}`;
   child = spawn(process.execPath, [entrypoint.file], {
     cwd: join(HERE, '..'),
     env: {
@@ -58,7 +48,7 @@ beforeAll(async () => {
       NODE_ENV: 'test',
       SERVICE_NAME: 'svc-edge',
       HTTP_HOST: '127.0.0.1',
-      HTTP_PORT: String(port),
+      HTTP_PORT: ANY_PORT,
       LOG_LEVEL: 'info',
       OTEL_ENABLED: 'false',
       JWT_ACCESS_SECRET: 'test-only-signing-secret-at-least-32-characters-long',
@@ -72,7 +62,7 @@ beforeAll(async () => {
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  await waitForListening(child);
+  base = `http://127.0.0.1:${await waitForListening(child)}`;
 }, 90_000);
 
 afterAll(async () => {

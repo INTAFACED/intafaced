@@ -203,6 +203,19 @@ export class WeightBudget {
     return Math.max(this.budget.perAccount, Math.floor(this.roomFor(lane) / reading.size));
   }
 
+  /**
+   * What goes out whatever is left: a signed order, close, cancel or stop. Hyperliquid counts it with the reads, so it stands here too, and
+   * the next read finds the room that is really there. It is never refused and never waits.
+   */
+  sent(lane: VenueLane, user: string | null, weight: number): void {
+    this.spent.push({ atMs: this.clock().getTime(), weight, user: user === null ? null : user.toLowerCase(), lane });
+  }
+
+  /** What a page of a person could still ask for in this minute. */
+  left(): number {
+    return Math.max(0, this.roomFor('person') - this.used());
+  }
+
   private roomFor(lane: VenueLane): number {
     const { limit, backgroundFloor, orderFloor, exitFloor = 0, watch = 0 } = this.budget;
     const keptFor = (other: VenueLane, floor: number) => (lane === other ? 0 : Math.max(0, floor - this.used({ lane: other })));

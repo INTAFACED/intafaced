@@ -1,6 +1,7 @@
 /** An entry that waits for a breakout, said in one line of Search. The sentence is read by the reader of every other line. TEST figures. */
 import { describe, expect, it, vi } from 'vitest';
 import { readWait } from '../../live/waits/read.ts';
+import { say } from '../../live/say/reader.ts';
 import { mul, ONE, parse } from '../../live/say/seen.ts';
 import type { Draft, Known, Live, Market, Plug, Position, Preview, Quote } from '../../plug.ts';
 import { Command } from './command.ts';
@@ -14,12 +15,12 @@ const live = <T>(value: T): Live<T> => {
   const now: Known<T> = { is: 'known', value, at: 0 };
   return { read: () => now, watch: () => () => {} };
 };
-const PRICES: Readonly<Record<string, string>> = { 'BTC-PERP': '50000', 'ETH-PERP': '2000', 'ETH-USDC': '2000' };
+const PRICES: Readonly<Record<string, string>> = { 'BTC-PERP': '50000', 'SOL-PERP': '58.88', 'ETH-PERP': '2000', 'ETH-USDC': '2000' };
 const markets = Object.keys(PRICES).map((id) =>
   partial<Market>({
     id,
     base: id.split('-')[0]!,
-    name: id.startsWith('BTC') ? 'Bitcoin' : 'Ethereum',
+    name: id.startsWith('BTC') ? 'Bitcoin' : id.startsWith('SOL') ? 'Solana' : 'Ethereum',
     quote: 'USDC',
     kind: id.endsWith('-PERP') ? 'perp' : 'spot',
     group: 'crypto',
@@ -27,7 +28,7 @@ const markets = Object.keys(PRICES).map((id) =>
     closed: null,
     maxLeverage: id.endsWith('-PERP') ? 40 : null,
     sizeStep: '0.00001',
-    priceStep: () => (id.startsWith('BTC') ? '1' : '0.1'),
+    priceStep: () => (id.startsWith('BTC') ? '1' : id.startsWith('SOL') ? '0.01' : '0.1'),
     minValue: '10',
   }),
 );
@@ -53,6 +54,17 @@ function plugOf({ offers = true, held = null as 'long' | 'short' | null } = {}):
         },
       ]
     : [];
+  const mine = {
+    pos,
+    unread: false,
+    old: false,
+    coins: [],
+    orders: [],
+    watch: [],
+    setting: () => ({ lev: ONE, mode: 'cross' }),
+    lastRisk: null,
+    money: { equity: parse('10000'), free: () => parse('10000') },
+  } as never;
   return partial<Plug>({
     mode: 'test',
     markets: live(markets),
@@ -68,23 +80,13 @@ function plugOf({ offers = true, held = null as 'long' | 'short' | null } = {}):
     who: live({ as: 'person', name: null, blocked: null }),
     quote: (id: string) => live(partial<Quote>({ mark: PRICES[id]! })),
     preview: (draft: Draft) => partial<Preview>({ problems: [], ...sized(draft) }),
-    say: () => ({ draft: null, parts: [], problems: [], next: [] }),
+    say: (text, here, how) => say(mine, look, markets, text, here, how),
     waits: {
       ...live([]),
       look: (line: string, here: string | null) =>
         readWait(
           {
-            mine: {
-              pos,
-              unread: false,
-              old: false,
-              coins: [],
-              orders: [],
-              watch: [],
-              setting: () => ({ lev: ONE, mode: 'cross' }),
-              lastRisk: null,
-              money: { equity: parse('10000'), free: () => parse('10000') },
-            } as never,
+            mine,
             look,
             all: markets,
             now: Date.parse('2026-12-13T10:20:00.000Z'),
@@ -135,8 +137,113 @@ describe('a breakout in one line of Search', () => {
   ])('“%s”', (text, side, when, size, stop) => {
     const [row] = typed(text);
     expect(row).toMatchObject({ id: 'stop-entry', off: null });
-    expect(row!.note).toContain('goes by itself, also with the app closed');
+    expect(row!.note).toContain('The exchange holds the order, also with the app closed');
     expect(asked(row)).toMatchObject({ do: 'open', side, when, size, stop, kind: 'market' });
+  });
+
+  // Catches: a breakout in the middle of a sentence left out, and the rest opened as a purchase of now.
+  it.each([
+    'long sol $1500 stop entry 60.5 stop 58',
+    'long sol $1500 stop 58 stop entry 60.5',
+    'stop 58 long sol $1500 stop entry 60.5',
+    'sol long $1500, stop entry 60.5, stop 58',
+    'sol stop entry 60.5 $1500 stop 58',
+    'long sol 1500 stop entry 60.5 stop 58',
+    'long sol $1500 buy stop 60.5 stop 58',
+    'long sol $1500 stop market 60.5 stop 58',
+    'long sol $1500 trigger 60.5 stop 58',
+    'buy sol $1500 if it breaks 60.5 stop 58',
+    'buy $1500 sol stop 58 when it breaks above 60.5',
+    'i want to long sol $1500 once it breaks 60.5 stop 58',
+    'if it breaks 60.5 long sol $1500 stop 58',
+    'if sol breaks 60.5, buy $1500 stop 58',
+    'sol breaks 60.5 long $1500 stop 58',
+    'long sol $1500 on a break of 60.5 stop 58',
+    'go long sol on a breakout above 60.5, $1500, stop 58',
+    'long the sol breakout at 60.5 with $1500 and a stop at 58',
+    'long sol $1500 breakout stop 58 60.5',
+    'sol 60.5 breakout long $1500 stop 58',
+    'sol buy above 60.5 $1500 stop 58',
+    'long sol $1500 stop 58 above 60.5',
+    'buy sol $1500 if it crosses 60.5 stop 58',
+    'compra sol $1500 si rompe 60.5 stop 58',
+    'compra $1500 de sol cuando rompa 60,5 con stop en 58',
+    'si sol rompe 60.5 compra $1500 stop 58',
+    'largo sol $1500 ruptura 60.5 stop 58',
+    'abre largo en sol con $1500 si supera 60.5 con stop en 58',
+    'comprar sol $1500 entrada stop 60.5 stop 58',
+    'orden stop de entrada sol 60.5 $1500 stop 58',
+    'compra sol $1500 por encima de 60.5 stop 58',
+  ])('“%s” waits for 60.5', (text) => {
+    const [row] = typed(text);
+    expect(row).toMatchObject({ id: 'stop-entry', off: null });
+    expect(asked(row)).toEqual({
+      do: 'open',
+      market: 'SOL-PERP',
+      side: 'long',
+      size: { in: 'quote', amount: '1500' },
+      kind: 'market',
+      when: '60.5',
+      stop: '58',
+      target: 'none',
+    });
+  });
+  it.each([
+    'short sol $1500 stop entry 57 stop 59',
+    'short sol $1500 stop 59 breakout 57',
+    'sell sol $1500 if it breaks 57 stop 59',
+    'short sol $1500 on a breakdown below 57 stop 59',
+    'vende $1500 de sol si pierde 57 con stop en 59',
+    'corto sol $1500 cuando rompa 57 stop 59',
+  ])('“%s” waits for 57', (text) => {
+    expect(asked(typed(text)[0])).toMatchObject({ market: 'SOL-PERP', side: 'short', size: { amount: '1500' }, when: '57', stop: '59' });
+  });
+  it('keeps the size, the leverage, the target and a share of the price as they were said', () => {
+    expect(asked(typed('buy sol $1500 if it breaks 60.5 stop 2%')[0])).toMatchObject({ when: '60.5', stop: '59.29' });
+    expect(asked(typed('long 10 sol 5x tp 65 stop entry 60.5 sl 58')[0])).toMatchObject({
+      size: { in: 'base', amount: '10' },
+      leverage: '5',
+      target: '65',
+      when: '60.5',
+      stop: '58',
+    });
+    expect(asked(typed('compra sol si rompe 60.5 arriesgando $100 stop 58')[0])).toMatchObject({ size: { in: 'risk', amount: '100' } });
+    expect(asked(typed('long sol $1500 stop entry 60.5 limit 60.7 stop 58')[0])).toMatchObject({
+      kind: 'limit',
+      price: '60.7',
+      when: '60.5',
+    });
+  });
+
+  // Catches: an order ready on Enter although nobody can say for sure which price it should come in at.
+  it.each([
+    ['long sol $1500 stop entry stop 58', 'At which price?'],
+    ['long sol $1500 if it breaks stop 58', 'At which price?'],
+    ['compra sol $1500 si rompe stop 58', 'At which price?'],
+    ['long sol $1500 stop limit 60.5 stop 58', 'At which limit?'],
+    ['buy stop limit sol 60.5 $1500 stop 58', 'At which limit?'],
+    ['buy sol $1500 if it breaks 57 stop 55', 'SOL is at 58.88, already above 57.00. To buy lower, use a limit order.'],
+    ['long sol $1500 at 60.5 stop 58', '60.5 is above the price. Wait for it, or go in now?'],
+    ['long sol $1500 entry 60.5 stop 58', '60.5 is above the price. Wait for it, or go in now?'],
+    ['long sol $1500 stop 58 break even at 60', 'I don’t know what “break even at 60” should do here. Leave it out.'],
+  ])('“%s” asks', (text, words) => {
+    const rows = typed(text);
+    expect(rows[0]).toMatchObject({ off: words });
+    expect(rows.map(asked).filter(Boolean)).toEqual([]);
+  });
+  it.each([
+    'long sol $1500 breakout 60.5 at 60.7 stop 58',
+    'short btc $1000 stop entry 48000 stop 49000',
+    'long sol $1500 wobble breakout 60.5 stop 58',
+  ])('“%s” is never ready', (text) => {
+    const rows = typed(text, plugOf({ held: 'long' }));
+    expect(rows[0]!.off).toBeTruthy();
+    expect(rows.map(asked).filter(Boolean)).toEqual([]);
+  });
+  it('leaves another coin’s price, a lower one and an open trade to the order that asks first', () => {
+    expect(ids(typed('if btc breaks 52000 buy eth $500 stop 2%'))).toEqual(['wait']);
+    expect(ids(typed('if btc breaks below 48000, buy $1000 stop 2%'))).toEqual(['wait']);
+    expect(ids(typed('close btc if it breaks 48000', plugOf({ held: 'long' })))).toEqual(['wait']);
   });
 
   it('takes a limit that stands beside the price it waits for', () => {
@@ -154,7 +261,7 @@ describe('a breakout in one line of Search', () => {
     const waits = typed('if btc crosses 52000, buy $1000 stop 2%');
     expect(ids(waits)).toEqual(['wait', 'stop-entry']);
     expect(waits.find((x) => x.id === 'wait')!.note).toContain('Orders require your confirmation.');
-    expect(waits.find((x) => x.id === 'stop-entry')!.note).toContain('goes by itself, also with the app closed');
+    expect(waits.find((x) => x.id === 'stop-entry')!.note).toContain('The exchange holds the order, also with the app closed');
     expect(asked(waits.find((x) => x.id === 'stop-entry'))).toMatchObject({ when: '52000', stop: '50960' });
     expect(ids(typed('buy btc above 52000 $1000 stop 2%'))).toEqual(['stop-entry', 'wait']);
     expect(ids(typed('buy stop btc 52000 $1000 stop 2%'))).toEqual(['stop-entry']);

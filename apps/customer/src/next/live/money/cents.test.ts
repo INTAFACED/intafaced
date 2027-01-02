@@ -289,7 +289,7 @@ describe('what the exchange or a partner keeps back', () => {
     ).places.find((one) => one.where === where)!;
   const lines = (place: Place) => place.stuck.map(({ words, amount }) => [words, amount]);
 
-  // Catches: "The exchange keeps it back $0.01" that comes and goes while nothing is kept back (the beta, 29 Dec 2026). What may leave is cut to six
+  // Catches: "Held back by the exchange $0.01" that comes and goes while nothing is kept back (the beta, 29 Dec 2026). What may leave is cut to six
   // decimals, so a millionth is left over, and it was given the cent that the other lines' rounding misses. The sums were right, so no test saw it.
   it('is no line while it reads as $0.00, and the cent goes to an amount that is there', () => {
     const trading = placeOf('trading', '16518.708001', '14548.554', '1970.154');
@@ -352,9 +352,9 @@ describe('what the exchange or a partner keeps back', () => {
   it('stays a line from a cent on, and a debt stays a debt', () => {
     expect(lines(placeOf('trading', '150.0205', '100.0052', '50.0051'))).toEqual([
       ['Behind your open positions', '50.01'],
-      ['The exchange keeps it back', '0.01'],
+      ['Held back by the exchange', '0.01'],
     ]);
-    expect(lines(placeOf('trading', '-0.01', '0'))).toEqual([['You owe it to the exchange', '-0.01']]);
+    expect(lines(placeOf('trading', '-0.01', '0'))).toEqual([['Owed to the exchange', '-0.01']]);
   });
   it('is never a line of nothing, in any account', () => {
     const half = dec('0.005')!;
@@ -470,5 +470,48 @@ describe('the open profit of each trade', () => {
         );
       }
     }
+  });
+});
+
+describe('what lies in savings', () => {
+  const dollars = (worth: Dec, wallet: Dec, going?: Dec) => {
+    const at = 1_000;
+    const seen: Seen = {
+      ...seenOf(0),
+      copied: false,
+      trading: { missing: 'loading' },
+      spending: null,
+      between: { value: going ? [{ id: '1', to: 'wallet', asset: 'USDC', amount: going }] : [], at },
+    };
+    return written(
+      haveOf(
+        {
+          ...seen,
+          wallet: [{ chainId: 1, name: 'One', coins: { value: [coin('USDC', wallet)], at }, unread: [], gas: 'ETH' }],
+          savings: { value: { worth }, at },
+        },
+        at,
+      ),
+    );
+  };
+  const at = (one: ReturnType<typeof written>, where: Where) => one.places.find((place) => place.where === where)?.value;
+  // Catches: "$330.41 in savings" above "Savings $330.42", and a cent in the wallet that isn't there.
+  it('is written to the cent below, and its cent never goes to an exact amount', () => {
+    const one = dollars('330.419999', '100');
+    expect([at(one, 'savings'), at(one, 'wallet')]).toEqual(['330.41', '100']);
+    expect(at(dollars('331.325665', '100'), 'savings')).toBe('331.32');
+    expect(at(dollars('330.42', '100'), 'savings')).toBe('330.42');
+    expect(dollars('331.325665', '100').holdings.find((h) => h.where === 'savings')?.cents).toBe('331.32');
+  });
+  // Catches: "On its way $50.01" beside a receipt that says $50.00.
+  it('never gives its cent to an exact transfer that is on its way', () => {
+    for (const wallet of ['100', '0']) {
+      const way = dollars('330.419999', wallet, '50').holdings.find((h) => h.onItsWay);
+      expect(way?.cents ?? way?.value).toBe('50');
+    }
+  });
+  it('leaves its cent to a place that has a part of one', () => {
+    const one = dollars('331.327', '100.004');
+    expect([at(one, 'savings'), at(one, 'wallet')]).toEqual(['331.32', '100.01']);
   });
 });

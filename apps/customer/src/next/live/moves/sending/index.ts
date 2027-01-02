@@ -2,7 +2,9 @@
 import { IDENTITY_AUTH_SELF_FREEZE_STATUS } from '@intafaced/contracts/identity-auth-procedures';
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { INDEXER_EXPLORER_ADDRESS_SUMMARY } from '@intafaced/contracts/indexer-procedures';
+import { PROTOCOL_PROTECTED_ACCOUNT_STAYS } from '@intafaced/contracts/protocol-protected-account-procedures';
 import { openSchema } from '@intafaced/money-contract/schemas';
+import { someRead } from '../../../base/known';
 import { has, type Answer, derive, type Get, live, LOADING, perKey } from '../../store';
 import { compare, dec, sub, ZERO } from '../../../../data/decimal';
 import { confirmWithStepUp } from '../../../../features/account/plain';
@@ -24,7 +26,7 @@ import { reloadAllVenueReads } from '../../../../features/trade/venue/venue-read
 import type { Dec, Live } from '../../../plug';
 import * as account from '../../account';
 import { quotes } from '../../market';
-import { flying, places } from '../../money';
+import { flying, landed as inPlace, places } from '../../money';
 import { protectedMoves } from '../../money/protected';
 import { paidElsewhere } from '../../money/copied';
 import { listed } from '../../money/lists';
@@ -36,15 +38,16 @@ import { namedBySent } from '../../money/over-circle';
 import { askTill, depositRoute, spending, till, wallet, walletReads, type WalletChainState } from '../../money/reads';
 import { refusedAs, type Refusal } from '../../orders/words';
 import { wardSays } from '../../pay/limit-says';
-import { nextDoor } from '../../next-door';
 import { answered, api, made, owner, read, userId, venueStatus, walletNow } from '../../services';
 import { sign } from '../../wallet';
 import type { Entry } from './book';
 import { books, its, mine } from './own';
+import { ownFee } from './own-fee';
 import { soonOf, type Soon } from './pace';
-import { became, landed, next, nodeFor, pay, paysItself, stays } from './pay';
+import { became, landed, looksFor, next, pay, paysItself, stays } from './pay';
 import type { Known, Purse } from './person';
 import { depositIn, rowOf, type Row } from './rows';
+import { goesThroughUs, handsIn, isHandedIn, isHandedInHome } from './hands-in';
 import { createSending, gone, networkOf, outFacts, type Passed, type SendingDeps, type Why } from './send';
 import { keeperOf, READING as BEING_READ, type InFacts, type OutFacts, type TillFacts } from './ways';
 
@@ -54,10 +57,12 @@ const hides = (chainId: number): boolean => walletHides(walletNow.read().connect
 /** Whether the wallet that is open here says itself that it is on another network than that one. */
 const isElsewhere = (get: Get, address: string | null, chainId: number): boolean => {
   const now = get(walletNow);
+  // where we read it ourselves, switching it would change nothing
+  if (address !== null && goesThroughUs(get, address, chainId) !== false) return false;
   return !!now.connected && now.address?.toLowerCase() === address?.toLowerCase() && now.chainId !== null && now.chainId !== chainId;
 };
 const AWAY = 'Your wallet can’t be read right now.';
-const UNKEPT: Why = { why: 'This browser can’t show what it sent before, so nothing can leave from here.' };
+const UNKEPT: Why = { why: 'This browser can’t show earlier transfers, so nothing can be sent from here.' };
 
 const outNow = derive((get): OutFacts | Why => {
   const [now, rows, { up }] = [account.summary(get), get(its), get(venueStatus)];
@@ -71,14 +76,14 @@ const outNow = derive((get): OutFacts | Why => {
   const open = account.heldPositions(get);
   const trades = has(open) && !open.late ? open.value : null;
   const facts = outFacts(now.value, cost.value, { waits, exchange: keeperOf(up) ?? 'The exchange', hides, trades });
-  return facts ?? { why: 'The exchange doesn’t say how much may leave, so nothing can leave right now.' };
+  return facts ?? { why: 'The exchange isn’t reporting how much you can withdraw, so withdrawals are unavailable right now.' };
 });
 const inNow = derive((get): InFacts | Why => {
   const [to, rows, { up }] = [depositRoute(get), get(mine), get(venueStatus)];
   if (!has(to)) return why(to);
   if (rows === null) return UNKEPT;
   const route = to.value;
-  if (!route) return { why: 'The exchange takes no money from a wallet right now.' };
+  if (!route) return { why: 'The exchange isn’t accepting wallet deposits right now.' };
   const [coin, network] = [depositCoin(route), networkOf(route)];
   const on = wallet(get).find((one) => one.chainId === route.chainId);
   if (!on) return READING;
@@ -90,6 +95,7 @@ const inNow = derive((get): InFacts | Why => {
     };
   }
   const gas = nativeCurrency(route.chainId)?.symbol ?? on.gas ?? 'coin';
+  const [{ address }, hands] = [get(owner), get(handsIn)];
   if (on.unread.includes(coin) || on.unread.includes(gas)) return { why: AWAY };
   const holds = (asset: string) =>
     dec(
@@ -104,6 +110,7 @@ const inNow = derive((get): InFacts | Why => {
     network,
     may: sub(holds(coin), gone(route, rows, [], Date.now())),
     gas: { coin: gas, has: holds(gas) },
+    byUs: !route.circle && address !== null && has(hands) && isHandedInHome(hands.value, address, route),
   };
 });
 
@@ -129,14 +136,14 @@ function tillFacts({ into, leaves }: Told, rows: readonly Entry[], { takes, mine
     mined,
   };
 }
-const NO_TILL: Refusal = { refused: 'next.no_route', words: 'Spending takes no money in and pays none out right now.' };
+const NO_TILL: Refusal = { refused: 'next.no_route', words: 'Spending deposits and withdrawals are unavailable right now.' };
 const tillGlance = derive((get): TillFacts | Why => {
   if (spending(get) === null) return { why: 'You have no Spending yet.' };
   const [now, rows, { address }] = [till(get), get(mine), get(owner)];
   if (!has(now)) return why(now);
   if (rows === null) return UNKEPT;
   if (now.value === null) return { why: NO_TILL.words };
-  if (address === null) return { why: 'Open your wallet first: it signs.' };
+  if (address === null) return { why: 'Open your wallet first to sign.' };
   get(venueStatus);
   return tillFacts(now.value, rows, soonOf(now.value.into, get));
 });
@@ -174,7 +181,7 @@ async function pursesNow(address: string): Promise<readonly Purse[] | Refusal> {
   const rows = await Promise.all(
     [...new Set(tokens.map((one) => one.chainId))].map(async (chainId): Promise<Purse[]> => {
       const here = tokens.filter((one) => one.chainId === chainId);
-      const node = nodeFor(address, chainId);
+      const node = looksFor(address, chainId);
       // each under its own name: two coins can be called the same
       const asked = here.map((one) => ({ address: one.token, symbol: one.token ?? 'own', decimals: one.decimals }));
       const now = node ? await readWallet(node, chainId, address, asked) : null;
@@ -209,7 +216,7 @@ export function pursesFromReads(
 /** Reuses `money/reads.ts`'s shared `next-wallet:...` RPC reads instead of running a duplicate `next-purses` poll. */
 const pursesGlance = derive((get): readonly Purse[] | Why => {
   const { address } = get(owner);
-  if (address === null) return { why: 'Open your wallet first: it signs.' };
+  if (address === null) return { why: 'Open your wallet first to sign.' };
   if (get(userId) === null) return { why: 'Sign in first.' };
   const read = walletReads(get);
   if (read === null || read.chains.some((one) => !has(one.state) && one.state.missing === 'loading')) return READING;
@@ -245,33 +252,6 @@ const level = derive((get): Answer<boolean> => {
   const user = get(userId);
   return user === null ? { missing: 'unread', why: 'Sign in first.' } : answered(get(levelOf(user)));
 });
-/**
- * What our service hands in for a wallet that we made: which dollars, on which network. Null: nothing. Asked only where People pay runs, and kept for a minute,
- * because whoever pays asks the service itself.
- */
-const handsInOf = perKey((user) =>
-  read(
-    `next-hands-in:${user}`,
-    async (signal) => {
-      const { overviewSchema } = await import('@intafaced/personal-pay-contract');
-      const now = await api.read().scopedRest('people-pay', '/v1/overview', overviewSchema, { signal });
-      if (!now.ok) return now;
-      const { addresses, service, seesNetwork, chainId, token } = now.data.standing;
-      const coin = addresses && service === 'on' && seesNetwork ? { chainId, token: token.toLowerCase() } : null;
-      return { ok: true as const, data: { value: coin, asOf: new Date().toISOString() } };
-    },
-    60_000,
-  ),
-);
-const handsIn = derive((get): Answer<{ readonly chainId: number; readonly token: string; readonly owner: string } | null> => {
-  const [user, own, rooms] = [get(userId), get(made)?.wallet?.address, get(nextDoor)];
-  if (user === null || !own || rooms.is !== 'known' || !rooms.value.some((one) => one.name === 'people-pay')) return { value: null, at: 0 };
-  const now = answered(get(handsInOf(user)));
-  return has(now) ? { ...now, value: now.value && { ...now.value, owner: own.toLowerCase() } } : now;
-});
-type HandsIn = NonNullable<Extract<ReturnType<(typeof handsIn)['read']>, { value: unknown }>['value']>;
-const isHandedIn = (one: HandsIn | null, address: string, { chainId, token }: { chainId: number; token: string | null }): boolean =>
-  one !== null && one.owner === address.toLowerCase() && one.chainId === chainId && one.token === token?.toLowerCase();
 const people = derive((get): Answer<Known> => {
   const now = get(listed);
   if (!has(now)) return now;
@@ -378,18 +358,19 @@ const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Ro
     // until it is known what another account of theirs received, nobody can say that one which no list has is still on its way
     return elsewhere === null && one.tx !== null && seen.in === undefined ? { ...seen, unread: true } : seen;
   };
-  const [called, busy, fly] = [names(get), get(atWork), get(flying)];
-  const flies = 'value' in fly ? fly.value : [];
+  const [called, busy, flies, lies] = [names(get), get(atWork), [...someRead(get(flying))], [...someRead(get(inPlace))]];
   const { at: safe } = get(protectedMoves);
   const value = now.map((one) => {
     const behind = one.kind === 'send' && one.to !== null && safe.includes(one.to.toLowerCase());
+    const number = (one.kind === 'withdraw' ? one.nonce : one.kind === 'payout' ? one.key : one.tx) ?? '';
     return rowOf(
       one,
       {
         out: outOf(one),
         ...(one.kind === 'deposit' ? paidIn(one) : {}),
         behind,
-        flying: (one.to === null || behind) && isFlying((one.kind === 'withdraw' ? one.nonce : one.tx) ?? '', flies),
+        flying: (one.to === null || behind) && isFlying(number, flies),
+        landed: one.to === null && isFlying(number, lies),
       },
       Date.now(),
       one.to === null ? null : called.get(one.to.toLowerCase()),
@@ -416,17 +397,32 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
       return has(now) ? now.value : null;
     }),
   );
+  const feeNow = (
+    (kept) => (address: string, chainId: number, to: string) =>
+      kept(`${address} ${chainId} ${to}`)
+  )(
+    perKey((key) => {
+      const [address = '', chain = '', to = ''] = key.split(' ');
+      return whileAsked(derive((get) => answered(get(ownFee(address, Number(chain), to)))));
+    }),
+  );
   const { start, preview, review, send, reply } = createSending({
     ...(payday ? { payday } : {}),
     api: () => api.read(),
     acting,
     status,
-    summary: (...asked) => venueApi(api.read()).accountSummary(...asked),
+    summary: async (...asked) => {
+      const now = await venueApi(api.read()).accountSummary(...asked);
+      return now.ok
+        ? { ...now, data: { ...now.data, value: account.keptSaid(now.data.value, () => account.covers((one) => one.read()).by) } }
+        : now;
+    },
     positions: (...asked) => venueApi(api.read()).positions(...asked),
     account: () => createVenueAccountApi(api.read()),
     allowed: (address, action) => createVenueWalletApi(api.read()).authorize(address, action),
     confirm: confirmWithStepUp,
-    node: nodeFor,
+    node: looksFor,
+    onlyByUs: (address, chainId) => goesThroughUs((one) => one.read(), address, chainId) !== false,
     elsewhere: (address, chainId) => isElsewhere((one) => one.read(), address, chainId),
     pay,
     sign,
@@ -453,6 +449,10 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
       return now.ok ? now.data.frozen : null;
     },
     limit: limitNow,
+    staysTheirs: async (chainId, address) => {
+      const now = await api.read().call(PROTOCOL_PROTECTED_ACCOUNT_STAYS, { chainId, account: address });
+      return now.ok && now.data.stays;
+    },
     passed: passedOn,
     till: async (kept) => {
       const now = await askTill();
@@ -486,6 +486,10 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
         }),
       ),
       byUs: (address, coin) => isHandedIn(handedIn(), address, coin),
+      ownFee: (address, chainId, to) => {
+        const now = feeNow(address, chainId, to)();
+        return has(now) ? now.value : now.missing === 'loading' ? undefined : null;
+      },
       places: whileAsked(
         derive((get) => {
           const now = get(places);

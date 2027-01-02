@@ -7,6 +7,7 @@ vi.mock('./front', () => ({
   begin: () => void seen.push(signInAt(location)),
   comeAlong: () => undefined,
   askFirstChart: () => undefined,
+  askFirstHome: () => undefined,
   Front: () => <p>Close position</p>,
 }));
 vi.mock('./live', () => ({ openPlug: () => ({ plug: {}, door: {} }) }));

@@ -39,10 +39,10 @@ it('says frozen only when it is, and that nobody knows when no answer came', asy
     title: 'This link doesn’t work',
   });
   expect(await link('/freeze/confirm#token=x', no('', 'uncertain')).it!.press()).toMatchObject({
-    again: expect.stringContaining('may have happened'),
+    again: expect.stringContaining('may have gone through'),
   });
   expect(await link('/confirm-email?token=x', no('auth.email_confirm_used')).it!.press()).toMatchObject({
-    title: 'This link doesn’t work any more',
+    title: 'This link is no longer valid',
   });
   expect(link('/freeze/confirm').it!.dead).not.toBeNull();
   expect(link('/home').it).toBeNull();
@@ -53,11 +53,11 @@ it('says frozen only when it is, and that nobody knows when no answer came', asy
 it('does what the links of Support and of the status mails say', async () => {
   const state = (now: string) => ({ ok: true, data: { state: now } });
   for (const [href, answer, says] of [
-    ['/status/confirm?token=TEST-c', state('active'), { title: 'You get these emails now' }],
-    ['/status/unsubscribe?token=TEST-c', state('unsubscribed'), { title: 'These emails are stopped' }],
-    ['/status/manage?token=TEST-c', state('unsubscribed'), { title: 'These emails are stopped' }],
-    ['/status/unsubscribe?token=TEST-c', no('status.subscription_link_invalid'), { title: 'This link doesn’t work any more' }],
-    ['/status/unsubscribe?token=TEST-c', no('', 'uncertain'), { again: expect.stringContaining('may have happened') }],
+    ['/status/confirm?token=TEST-c', state('active'), { title: 'Service status emails are on' }],
+    ['/status/unsubscribe?token=TEST-c', state('unsubscribed'), { title: 'Service status emails are off' }],
+    ['/status/manage?token=TEST-c', state('unsubscribed'), { title: 'Service status emails are off' }],
+    ['/status/unsubscribe?token=TEST-c', no('status.subscription_link_invalid'), { title: 'This link is no longer valid' }],
+    ['/status/unsubscribe?token=TEST-c', no('', 'uncertain'), { again: expect.stringContaining('may have gone through') }],
     ['/support/guest/verify#token=TEST-c', { ok: true, data: { access: 'id.key' } }, { opens: '/support/guest/request#access=id.key' }],
     ['/support/guest/verify#token=TEST-c', no('support.guest_link_expired'), { next: { to: '/findPwd?at=locked-out' } }],
   ] as const) {

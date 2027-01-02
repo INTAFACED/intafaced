@@ -20,9 +20,9 @@ import { same, short } from './said.ts';
 import { requestFor, Which, type Picked } from './which.tsx';
 
 export type Old = 'lost' | 'taken';
-export const DAYS: Readonly<Record<Old, { title: string; head: string; wait: keyof Offer['waits'] }>> = {
-  lost: { title: 'I lost my main key', head: 'Your friends bring you back', wait: 'recovery' },
-  taken: { title: 'Somebody else has my main key', head: 'Your friends shut them out', wait: 'overrule' },
+export const DAYS: Readonly<Record<Old, { title: string; head: string; wait: 'recovery' | 'overrule' }>> = {
+  lost: { title: 'I lost my main key', head: 'Your friends recover the account', wait: 'recovery' },
+  taken: { title: 'Somebody else has my main key', head: 'Your friends can lock them out', wait: 'overrule' },
 };
 export const at = (ms: number): string =>
   `${dateWords(ms, { weekday: 'long', day: 'numeric', month: 'long' })}, ${timeWords(ms, { hour: '2-digit', minute: '2-digit' })}`;
@@ -78,9 +78,9 @@ export function whereOf(said: Old, account: Account, offer: Offer, asked: Asked 
   };
 }
 const againstWords = (it: Where, account: Account): string =>
-  `Friends of yours named the key ${short(it.against!.key)}, and it isn’t one we know as yours. ${
-    account.now >= it.against!.from ? 'It can take the account over now' : `From ${at(it.against!.from)} it can take the account over`
-  }${it.needed > 0 ? `, unless ${it.needed} friends sign for your new key before that.` : '. You gave your main key the last word, so only that key can stop it.'}`;
+  `Your friends signed for key ${short(it.against!.key)}, which we don’t know as yours. ${
+    account.now >= it.against!.from ? 'It can take over the account now' : `From ${at(it.against!.from)} it can take over the account`
+  }${it.needed > 0 ? `, unless ${it.needed} friends sign for your new key before that.` : '. Your settings give the main key the final say, so only that key can stop it.'}`;
 /** From then on all of it can leave, if the friends haven't signed. What waits already says exactly when; else it is the whole wait, from now. */
 const lateOf = (account: Account, offer: Offer): { at: number | null; words: string } => {
   const first = account.waiting.map((one) => one.from).sort((a, b) => a - b)[0];
@@ -88,18 +88,18 @@ const lateOf = (account: Account, offer: Offer): { at: number | null; words: str
 };
 const saysOf = (it: Where, all: number): string =>
   it.against && it.signed === 0
-    ? 'Somebody else is taking your account'
+    ? 'Someone else has claimed your account'
     : it.step === 'take'
       ? 'It is yours again'
       : it.step === 'wait'
-        ? 'Nothing leaves any more'
+        ? 'Withdrawals are blocked'
         : it.step === 'hand in'
-          ? 'Enough of them signed'
+          ? 'Enough friends signed'
           : it.signed === 0
             ? it.needed === all
-              ? `All ${FEW[all]?.toLowerCase() ?? all} of your friends have to sign`
-              : `${FEW[it.needed] ?? it.needed} of your ${FEW[all]?.toLowerCase() ?? all} friends have to sign`
-            : `${FEW[it.needed - it.signed] ?? it.needed - it.signed} more ${it.needed - it.signed === 1 ? 'friend has' : 'friends have'} to sign`;
+              ? `All ${FEW[all]?.toLowerCase() ?? all} of your friends must sign`
+              : `${FEW[it.needed] ?? it.needed} of your ${FEW[all]?.toLowerCase() ?? all} friends must sign`
+            : `${FEW[it.needed - it.signed] ?? it.needed - it.signed} more ${it.needed - it.signed === 1 ? 'friend' : 'friends'} must sign`;
 
 /** Days that are over, of those in which nothing leaves. */
 const pastOf = (it: Where, now: number): number =>
@@ -137,21 +137,25 @@ export function Road({
             ? againstWords(it, account)
             : it.opens === null
               ? old === 'taken'
-                ? `Whoever has your key can take ${sum(account.byMainKey.aDay)} a day, and everything ${lateOf(account, offer).words}, unless ${it.needed} friends have signed before. From then on nothing leaves for ${long(it.waits)}, and that key can’t stop it.`
-                : `Until ${it.needed} of ${account.guardians.length} have signed, everything stays as it is. Then nothing leaves for ${long(it.waits)}, so that there is time to stop somebody who shouldn’t do this.`
-              : `By no key, not even theirs. It opens for your new key on ${at(it.opens)}.`}
+                ? `Anyone with your key can withdraw ${sum(account.byMainKey.aDay)} a day, and everything ${lateOf(account, offer).words}, unless ${it.needed} friends sign before then. Once they have, withdrawals are blocked for ${long(it.waits)}, and that key can’t stop it.`
+                : `Until ${it.needed} of ${account.guardians.length} have signed, nothing changes. Then withdrawals are blocked for ${long(it.waits)}, so there is time to stop a false claim.`
+              : `For every key, including the old one. Your new key can take over on ${at(it.opens)}.`}
         </p>
       </div>
       <div
         className="k-road"
         role="img"
-        aria-label={`First ${it.needed} friends sign, ${it.signed} have. Then nothing leaves for ${long(it.waits)}. Then it is yours.`}
+        aria-label={`First ${it.needed} friends sign, ${it.signed} have. Then withdrawals are blocked for ${long(it.waits)}. Then it is yours.`}
         style={{ '--days': days } as CSSProperties}
       >
         <div className={`k-open ${way}`}>
           <span className="k-top">
             <b>
-              {it.against ? 'Their key comes in' : old === 'taken' ? `${sum(account.byMainKey.aDay)} a day can leave` : 'Nothing changes'}
+              {it.against
+                ? 'Their key is pending'
+                : old === 'taken'
+                  ? `${sum(account.byMainKey.aDay)} a day can be withdrawn`
+                  : 'Nothing changes'}
             </b>
             <small>until your friends have signed</small>
           </span>
@@ -167,14 +171,14 @@ export function Road({
             {it.against ? (
               <span className="k-late">, theirs from {at(it.against.from)}</span>
             ) : old === 'taken' && it.opens === null ? (
-              <span className="k-late">, all of it can leave {lateOf(account, offer).words}</span>
+              <span className="k-late">, everything can be withdrawn {lateOf(account, offer).words}</span>
             ) : null}
           </span>
         </div>
         <div className={`k-shut${it.opens === null ? '' : ' on'}`}>
           <span className="k-top">
-            <b>Nothing leaves</b>
-            <small>{long(it.waits)}, by any key</small>
+            <b>Withdrawals blocked</b>
+            <small>{long(it.waits)}, for every key</small>
           </span>
           <span className="k-line">
             {Array.from({ length: days }, (_, i) => (
@@ -199,29 +203,34 @@ export function Road({
         </div>
       </div>
       <div>
-        <h2 className="k-head">Whom to call</h2>
+        <h2 className="k-head">Friends to call</h2>
         <Circle account={account} asked={asked} />
       </div>
       <ul className="k-facts">
         {(it.against
           ? [
-              ['Nothing leaves now', 'While a claim stands, no key moves anything. That holds for theirs too.'],
-              [
-                'More friends overrule it',
-                `${it.needed} of ${account.guardians.length} together count for more than the ones who signed for it.`,
-              ],
-              ['Call your friends today', 'Somebody told them it was you. Ask each of them whom they spoke to.'],
+              ['Withdrawals are blocked', 'No key can withdraw while a claim is pending. That includes theirs.'],
+              ['More friends can overrule it', `${it.needed} of ${account.guardians.length} together overrule the ones who signed for it.`],
+              ['Call your friends today', 'They may have been deceived. Ask each of them who they spoke to.'],
             ]
           : old === 'taken'
             ? [
                 [
-                  'It can’t take everything at once',
-                  `${sum(account.byMainKey.aDay)} a day is the most, and whatever is bigger waits ${long(offer.waits.slow)}.`,
+                  'The stolen key can’t withdraw everything at once',
+                  `${sum(account.byMainKey.aDay)} a day at most. Larger withdrawals wait ${long(offer.waits.slow)}.`,
                 ],
-                ['It can’t stop your friends', `Once ${it.needed} of them have signed, the key they stole has no say in it.`],
+                ...(offer.waits.agreed === undefined
+                  ? []
+                  : [
+                      [
+                        'Your friends must agree to nothing',
+                        `Once one of them agrees to what the thief requested, it waits only ${long(offer.waits.agreed)}.`,
+                      ],
+                    ]),
+                ['It can’t stop your friends', `Once ${it.needed} of them have signed, the stolen key can’t block the recovery.`],
                 [
-                  'It can’t swap your friends',
-                  `Other friends or a higher limit wait ${long(offer.waits.slow)} too, and end when yours have signed.`,
+                  'It can’t replace your friends in time',
+                  `New friends or a higher limit also wait ${long(offer.waits.slow)}, and are cancelled once your friends have signed.`,
                 ],
               ]
             : [
@@ -229,15 +238,15 @@ export function Road({
                   ? []
                   : [
                       [
-                        'Your everyday wallet goes on',
-                        `It still pays, up to ${sum(account.byMainKey.aDay)} a day, until your friends have signed.`,
+                        'Your everyday wallet still works',
+                        `It can withdraw up to ${sum(account.byMainKey.aDay)} a day until your friends have signed.`,
                       ],
                     ]),
                 [
-                  'No friend can do it alone',
-                  `It takes ${it.needed} of ${account.guardians.length}, and none of them ever sees a key of yours.`,
+                  'No friend can do this alone',
+                  `It takes ${it.needed} of ${account.guardians.length}, and none of them ever sees your keys.`,
                 ],
-                ['Did you find the old key?', 'Then that key stops this, and the account stays yours.'],
+                ['Found the old key?', 'It can stop this. The account stays yours.'],
               ]
         ).map(([name, words]) => (
           <li key={name}>
@@ -301,7 +310,7 @@ export function Rescue({
     const seen = await part!.review(order);
     return 'refused' in seen ? seen : part!.send(seen);
   };
-  if (!part || !offer) return <p className="y-say">{unread ?? 'It isn’t offered here.'}</p>;
+  if (!part || !offer) return <p className="y-say">{unread ?? 'Not available here.'}</p>;
   if (!account)
     return (
       <Unknown
@@ -351,27 +360,27 @@ function Unknown({
       {unread ? <p className="y-say">{unread}</p> : null}
       <p className="y-lead">
         {first
-          ? 'This is the account your link names. Go on if it is yours.'
-          : 'Which account is it? A friend can send you its link: it stands in their app under “People you help”.'}
+          ? 'This is the account from your link. Continue if it is yours.'
+          : 'Which account is it? A friend can send you its link from “People you help” in their app.'}
       </p>
       <input
         className="k-field"
         value={address}
         onChange={(e) => set(e.target.value)}
         placeholder="0x…"
-        aria-label="The address of your protected account"
+        aria-label="Address of your protected account"
         spellCheck={false}
       />
       {friend ? (
         <p className="y-wrong">
-          This is the account of {friend.who.name ?? 'a friend'}, whom you help. This page is for them: send them the link instead.
+          This is the account of {friend.who.name ?? 'a friend'}, whom you help. This page is for them. Send them the link instead.
         </p>
       ) : null}
       {said ? <Heard of={said} /> : null}
       <Press off={busy || !address.trim() || !!friend} press={() => void follow(address.trim())}>
-        Go on
+        Continue
       </Press>
-      <p className="y-say">Or do you still have its main key? Then nobody has to bring you back.</p>
+      <p className="y-say">Still have its main key? Connect it. No recovery needed.</p>
       <FindKey account={null} />
     </div>
   );
@@ -432,15 +441,14 @@ function Steps({
       <div className="k-set k-rescue">
         {which}
         <p className="y-lead">
-          This account has another main key now, {short(account.owner)}. The key your friends signed for had it before, and doesn’t open it
-          any more.
+          This account now has another main key, {short(account.owner)}. The key your friends signed for no longer controls it.
         </p>
-        <p className="y-say">If that was your heir or a key of yours, there is nothing to do here. If it was neither, call your friends.</p>
+        <p className="y-say">If that is your heir or your own key, nothing to do. If not, call your friends.</p>
         <Press off={busy} press={() => void work(async () => (askAnew(true), part.ask(account.address, way)))}>
           Ask my friends again
         </Press>
         <Press quiet small press={another}>
-          It is about another account
+          Choose another account
         </Press>
         {said ? <Heard of={said} /> : null}
       </div>
@@ -450,10 +458,10 @@ function Steps({
     return (
       <div className="k-set k-rescue">
         {which}
-        <p className="y-lead">Your main key is on this device, and the account listens to it. Nothing is lost.</p>
+        <p className="y-lead">Your main key is on this device and controls the account. Nothing is lost.</p>
         <Press press={() => go({ do: 'kept money', id: account.address })}>See your protected money</Press>
         <Press quiet small press={another}>
-          It is about another account
+          Choose another account
         </Press>
       </div>
     );
@@ -467,14 +475,14 @@ function Steps({
         <div className="k-warn" role="alert">
           <p>
             <b>This claim isn’t yours</b>
-            {againstWords(it, account)} If you made that key yourself on another device, go on there.
+            {againstWords(it, account)} If you created that key yourself on another device, continue there.
           </p>
           {account.key === 'main' || account.key === 'wallet' ? (
             <Press press={() => go({ do: 'kept money', id: account.address })}>
-              {it.against.overrules ? 'See how your key and a friend stop it' : 'Stop it with my main key'}
+              {it.against.overrules ? 'Stop it with my key and a friend' : 'Stop it with my main key'}
             </Press>
           ) : null}
-          {it.needed > 0 && it.signed === 0 ? <p>Whatever friends signed before this claim came in doesn’t count any more.</p> : null}
+          {it.needed > 0 && it.signed === 0 ? <p>Signatures from before this claim no longer count.</p> : null}
         </div>
       ) : old === 'taken' && it.opens === null && account.restsUntil === null ? (
         <Meanwhile
@@ -491,8 +499,8 @@ function Steps({
       ) : it.step === 'key' ? (
         <>
           <p className="y-lead">
-            {phone ? 'First a new main key on this phone.' : 'First a new main key, on the phone you have now.'} The old one stops counting
-            once your friends have brought you back.
+            {phone ? 'First create a new main key on this phone.' : 'First create a new main key on your current phone.'} The old one stops
+            working once the account is recovered.
           </p>
           {phone ? (
             <Press
@@ -505,16 +513,14 @@ function Steps({
                 )
               }
             >
-              {busy ? 'Your phone asks you…' : held && account.key !== 'main' ? 'Ask my friends' : 'Make a new main key'}
+              {busy ? 'Your phone asks you…' : held && account.key !== 'main' ? 'Ask my friends' : 'Create new main key'}
             </Press>
           ) : (
             <Square of={linkBad(old === 'lost' ? 'key lost' : 'key taken', account.address)} label="A code that opens this on your phone" />
           )}
           {held ? null : (
             <>
-              <p className="y-say">
-                Did you make one on this device already? Then go on with that one: your friends may have signed for it.
-              </p>
+              <p className="y-say">Already created one on this device? Use that one. Your friends may have signed for it.</p>
               <FindKey account={null} />
             </>
           )}
@@ -522,11 +528,11 @@ function Steps({
       ) : it.over ? (
         <>
           <p className="y-lead">
-            What you asked your friends ran out{mine ? ` on ${at(mine.until * 1000)}` : ''}, and nobody can sign it any more. Ask them
-            again: your new key stays the same, and your link is a new one.
+            Your request expired{mine ? ` on ${at(mine.until * 1000)}` : ''} and can’t be signed anymore. Ask your friends again. Your new
+            key stays the same, but the link is new.
           </p>
           <Press off={busy} press={() => void work(() => part.ask(account.address, way))}>
-            {busy ? 'One moment…' : 'Ask them again'}
+            {busy ? 'Loading…' : 'Ask them again'}
           </Press>
         </>
       ) : it.step === 'friends' && !(asked && mine) ? (
@@ -534,7 +540,7 @@ function Steps({
       ) : it.step === 'friends' && asked && mine ? (
         <>
           <p className="y-lead">
-            Call them. Each opens your link, and you read these letters to each other. If one letter differs, they mustn’t sign.
+            Call each friend. They open your link, and you read these letters to each other. If any letter differs, they must not sign.
           </p>
           <Letters of={asked.letters} />
           {phone ? <Circle account={account} asked={asked} /> : null}
@@ -546,30 +552,29 @@ function Steps({
               )
             }
           >
-            {sent ? 'Your link went out' : phone ? 'Send my link' : 'Copy my link'}
+            {sent ? 'Link shared' : phone ? 'Send my link' : 'Copy my link'}
           </Press>
-          <p className="y-say">Good until {at(mine.until * 1000)}. After that you ask them again.</p>
+          <p className="y-say">Good until {at(mine.until * 1000)}. After that, ask them again.</p>
         </>
       ) : it.step === 'hand in' ? (
         <>
           <p className="y-lead">
-            Hand it in now. From then on nothing leaves for {long(it.waits)}
+            Submit it now. Withdrawals are then blocked for {long(it.waits)}
             {way === 'taken' ? ', and the old key can’t stop it alone' : ''}.
           </p>
           {phone ? <Circle account={account} asked={asked} /> : null}
-          <Order order={{ do: 'bring back', account: account.address }} look="Hand it in" hold="Hold to hand it in" phone={phone} />
+          <Order order={{ do: 'bring back', account: account.address }} look="Submit claim" hold="Hold to submit claim" phone={phone} />
         </>
       ) : it.step === 'wait' ? (
         <p className="y-lead">
           {fresh
-            ? `You have nothing to do until ${at(it.opens!)}. Keep this device: your new main key is on it.`
+            ? `Nothing to do until ${at(it.opens!)}. Keep this device: your new main key is on it.`
             : `Open it on the phone with your new key on ${at(it.opens!)}. That key isn’t on this device.`}
         </p>
       ) : (
         <>
           <p className="y-lead">
-            It opens for your new key now. Say once more who your friends are and what may leave in a day: nothing from before counts any
-            more.
+            Your new key can take over now. Set your friends and daily limit again. Earlier settings no longer apply.
           </p>
           {fresh ? (
             <Setting
@@ -581,7 +586,7 @@ function Steps({
             />
           ) : (
             <>
-              <p className="y-say">Go on with the phone that has your new key. In this browser it isn’t known.</p>
+              <p className="y-say">Continue on the phone with your new key. This browser doesn’t know it.</p>
               <FindKey account={account} />
             </>
           )}
@@ -590,13 +595,13 @@ function Steps({
       {said ? <Heard of={said} /> : null}
       {also.length ? (
         <p className="y-say">
-          That key holds {also.map(({ name }) => name ?? 'your account').join(' and ')} too. Do the same for{' '}
-          {also.length === 1 ? 'that one' : 'each of them'}: its own friends sign.
+          That key also controls {also.map(({ name }) => name ?? 'your account').join(' and ')}. Do the same for{' '}
+          {also.length === 1 ? 'that one' : 'each of them'}, with its own friends.
         </p>
       ) : null}
       {finds || account.key === 'main' || account.key === 'next' ? null : <FindKey account={account} small />}
       <Press quiet small press={another}>
-        It is about another account
+        Choose another account
       </Press>
     </div>
   );
@@ -614,7 +619,7 @@ async function shutAll(
     if ('result' in out && out.result === 'unanswered') return out;
     if ('refused' in out || out.result !== 'done') wrong ??= out;
   }
-  return wrong ?? { result: 'done', words: 'Nothing leaves by the limit any more.' };
+  return wrong ?? { result: 'done', words: 'Daily limit set to zero. No withdrawals within the limit.' };
 }
 export const Letters = ({ of }: { of: string }): JSX.Element => (
   <p className="k-letters" aria-label={of.replaceAll('-', '').split('').join(' ')}>
@@ -640,21 +645,21 @@ function Meanwhile({
     <ul className="k-mean">
       <li className="now">
         <b>{sum(account.byMainKey.today)}</b>
-        <span>can leave today, and {sum(account.byMainKey.aDay)} every day after until your friends have signed</span>
+        <span>can be withdrawn today, and {sum(account.byMainKey.aDay)} each day after, until your friends have signed</span>
       </li>
       <li className="now">
         <b>{late.at === null ? long(offer.waits.slow) : dateWords(late.at, { day: 'numeric', month: 'short' })}</b>
         <span>
           {late.at === null
-            ? 'is all the time you have. After that everything can leave'
-            : `, ${timeWords(late.at, { hour: '2-digit', minute: '2-digit' })}: then everything can leave`}
+            ? 'left. After that everything can be withdrawn'
+            : `, ${timeWords(late.at, { hour: '2-digit', minute: '2-digit' })}: then everything can be withdrawn`}
           , unless {account.overrule} friends have signed
         </span>
       </li>
       {shut ? (
         <li>
           <Press off={off} press={shut}>
-            Let nothing out any more
+            Set daily limits to zero
           </Press>
         </li>
       ) : null}
@@ -683,7 +688,7 @@ function Tally({ it, old, account }: { it: Where; old: Old; account: Account }):
         <span>
           {it.signed} of {it.needed} signed
         </span>
-        <span>{long(it.waits)} nothing leaves</span>
+        <span>{long(it.waits)} blocked</span>
         <span>{sum(account.inside)} yours</span>
       </p>
     </div>

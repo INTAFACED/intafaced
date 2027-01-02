@@ -57,6 +57,7 @@ let root: Root, box: HTMLElement;
 const text = (): string => box.textContent ?? '';
 const show = (page: JSX.Element, more: Partial<Plug>, open?: House['open']): void => {
   const plug = partial<Plug>({
+    who: cell({ as: 'person', name: null, blocked: null }),
     markets: cell([market('SOL-PERP', 'perp'), market('SOL-USDC', 'spot')]),
     dangers: cell([]),
     holds: cell([]),
@@ -136,7 +137,7 @@ for (const [where, Page] of BOTH) {
     expect(text()).toContain('SOL-PERP has no stop');
   });
 
-  // Catches: "Your stop stands. Nothing else needs you. You can leave it alone" 25 seconds after another device had closed the trade and the exchange had
+  // Catches: "Stop loss placed. Nothing else needs you. You can leave it alone" 25 seconds after another device had closed the trade and the exchange had
   // cancelled that stop (two devices on one account, seen on the beta).
   test(`${where}: a stop stands only as long as the exchange lists it`, () => {
     const positions = cell<readonly Position[]>([short('64.67', '54.67')]);
@@ -148,7 +149,7 @@ for (const [where, Page] of BOTH) {
     expect(text()).not.toContain('Stop loss covers');
     expect(text()).not.toMatch(/stands|leave it alone|No action (?:pending|needed)/);
     act(() => positions.set([short('63', '54.67')]));
-    expect(text()).toContain('Your stop stands');
+    expect(text()).toContain('Stop loss placed');
     if (Page === Done) expect(text()).toContain(ALONE);
     act(() => positions.set([], SENT + 900));
     expect(text()).toContain('SOL is closed');
@@ -168,7 +169,7 @@ for (const [where, Page] of BOTH) {
     const positions = cell<readonly Position[]>([]);
     positions.set([short('63')]);
     show(<Page draft={protect('63')} out={accepted()} words="TEST" since={SENT} />, { positions });
-    expect(text()).toContain('Your stop stands');
+    expect(text()).toContain('Stop loss placed');
     act(() => positions.old([short('63')], SENT + 200));
     expect(text()).toContain('Your change was accepted');
     expect(text()).not.toMatch(/stands|leave it alone|No action (?:pending|needed)/);
@@ -190,7 +191,7 @@ for (const [where, Page] of BOTH) {
     const positions = cell<readonly Position[]>([]);
     positions.set([short(null)]);
     show(<Page draft={protect('none')} out={accepted()} words="TEST" since={SENT} />, { positions });
-    expect(text()).toContain('The stop is gone');
+    expect(text()).toContain('Stop loss removed');
     act(() => positions.set([short('70')], SENT + 200));
     later();
     expect(text()).toContain('A stop still stands');
@@ -205,10 +206,39 @@ for (const [where, Page] of BOTH) {
       owned = cell<readonly Owned[]>([]);
     owned.set([coin('50')]);
     show(<Page draft={protect('50', 'keep', 'SOL-USDC')} out={accepted()} words="TEST" since={SENT} />, { owned });
-    expect(text()).toContain('Your stop stands');
+    expect(text()).toContain('Stop loss placed');
     act(() => owned.set([], SENT + 200));
     expect(text()).toContain('No SOL is left here');
     expect(text()).not.toMatch(/stands|leave it alone|No action (?:pending|needed)/);
+  });
+
+  // Catches: "Your stop isn’t there. Look at SOL before you leave it alone" over a stop that has just sold the coin: the sale goes in whole steps, and the
+  // crumb that is left stays listed without a stop (#23233).
+  test(`${where}: a stop that has sold the coin says so, and never that it is missing`, () => {
+    const coin = (size: string, more: Partial<Owned>): Owned =>
+        partial<Owned>({ market: 'SOL-USDC', asset: 'SOL', size, stop: null, target: null, stopsRead: 'known', ...more }),
+      owned = cell<readonly Owned[]>([]),
+      page = (key: string) => (
+        <Page key={key} draft={protect('147', 'keep', 'SOL-USDC')} out={accepted()} words="Once SOL trades at 147" since={SENT} />
+      );
+    owned.set([coin('3.997', { stop: exit('147') })]);
+    show(page('crumb'), { owned });
+    expect(text()).toContain('Stop loss placed');
+    act(() => owned.set([coin('0.007', { sold: { orders: ['0x1'], rest: false } })], SENT + 200));
+    later();
+    expect(text()).toContain('Your stop loss sold');
+    expect(text()).toContain('The SOL left here is too little to sell.');
+    expect(text()).not.toMatch(/isn’t there|leave it alone|Once SOL trades|No action (?:pending|needed)/);
+    // The balance from before the sale is no coin without a stop yet. One that lasts is.
+    owned.set([coin('3.997', { sold: { orders: ['0x1'], rest: true } })], SENT + 200);
+    show(page('rest'), { owned });
+    expect(text()).toContain('Your stop loss sold');
+    expect(text()).not.toContain('has no stop loss');
+    later();
+    expect(text()).toContain('The SOL still here has no stop loss.');
+    // Another stop that sold says nothing about this one.
+    act(() => owned.set([coin('3.997', { sold: { orders: ['0xold'], rest: true } })], SENT + 300));
+    expect(text()).toContain('Your stop isn’t there');
   });
 
   // Catches: "SOL short is open. You can leave it alone" over a trade that another device has closed, and "closed" over one that isn't in the list yet.
@@ -307,7 +337,7 @@ for (const [where, Page] of BOTH) {
     later();
     expect(text()).toContain('Your change was accepted');
     act(() => positions.set([short('63')], SENT + 25_200));
-    expect(text()).toContain('Your stop stands');
+    expect(text()).toContain('Stop loss placed');
   });
 
   // Catches: "Every trade is closed. Nothing else needs you. You can leave it alone" over an order that can open a trade while nobody looks (beta, phone).
@@ -375,6 +405,41 @@ test('the phone promises nothing while nobody could read what needs somebody', (
     positions,
     dangers: { read: () => unread, watch: () => () => {} },
   });
-  expect(text()).toContain('Your stop stands');
+  expect(text()).toContain('Stop loss placed');
   expect(text()).not.toContain(ALONE);
+});
+
+const OPENED = { do: 'open', market: 'SOL-PERP', side: 'long', size: '1', kind: 'market', stop: 'none', target: 'none' } as never as Draft,
+  LONG = partial<Position>({ market: 'SOL-PERP', side: 'long', size: '1' }),
+  ELSEWHERE = 'Switch back to the account that placed this order to see its receipt.';
+// Catches: what the other account has in that market, read as what became of this order, because somebody switched while the page was open.
+test.each(BOTH)('%s: a receipt stays with the account that placed its order', (_, Page) => {
+  const used = cell({ used: '0xone' }),
+    more = partial<Plug>({
+      person: partial<NonNullable<Plug['person']>>({ wallets: used as never }),
+      positions: cell([LONG]),
+    });
+  show(<Page draft={OPENED} out={accepted({ filled: '1', price: '60' })} words="TEST" since={Date.now()} />, more);
+  expect(text()).toMatch(/SOL/);
+  expect(text()).not.toContain('Switch back');
+  act(() => used.set({ used: '0xtwo' }));
+  expect(text()).toBe((Page === Done ? 'Receipt' : '') + ELSEWHERE);
+  act(() => used.set({ used: '0xone' }));
+  expect(text()).toMatch(/SOL/);
+  expect(text()).not.toContain('Switch back');
+});
+
+// Catches: the same where the switch came while the answer was still on its way, so the page opened only in the other account.
+test.each(BOTH)('%s: a receipt that opens after the switch says whose it is, and a refusal stays readable', (_, Page) => {
+  const noticeScope = cell<string | null>('TEST two'),
+    page = (draft: Draft, out: Outcome): string => {
+      show(<Page draft={draft} out={out} words="TEST" since={Date.now()} scope="TEST one" />, { noticeScope, positions: cell([LONG]) });
+      return text();
+    };
+  expect(page(OPENED, accepted({ filled: '1', price: '60' }))).toContain(ELSEWHERE);
+  expect(page({ do: 'close all' }, accepted())).toContain(ELSEWHERE);
+  expect(page(OPENED, { result: 'unanswered', words: 'TEST' })).toContain('Don’t send it again. Switch back to that account');
+  expect(page(OPENED, { result: 'refused', code: 'TEST.no', words: 'TEST margin is short.' })).toContain('TEST margin is short.');
+  act(() => noticeScope.set('TEST one'));
+  expect(page(OPENED, accepted({ filled: '1', price: '60' }))).not.toContain('Switch back');
 });

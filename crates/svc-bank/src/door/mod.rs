@@ -174,7 +174,9 @@ pub struct DoorConfig {
 pub struct BankDoor {
     monthly_bills: bool,
     transfer_bank: Option<crate::automations::bank::Bank>,
+    counter: Option<crate::cards::network::SalesLine>,
     bank_configured: bool,
+    shops_off: bool,
     issuer_notices: Option<crate::cards::network::Receiver>,
     secret: Option<String>,
     services: ServiceAuth,
@@ -258,7 +260,9 @@ impl BankDoor {
                 .get("BANK_MONTHLY_BILLS")
                 .is_some_and(|s| s == "on"),
             transfer_bank: crate::automations::bank::Bank::setting(&config.env)?,
+            counter: crate::cards::network::SalesLine::setting(&config.env),
             bank_configured: crate::timers::bank_configured(&config.env),
+            shops_off: crate::timers::shops_off(&config.env),
             issuer_notices: crate::cards::network::Receiver::setting(&config.env)?,
             secret,
             services: config.services,
@@ -401,6 +405,14 @@ impl BankDoor {
         })
     }
 
+    /// Nothing looks at the partner of shops any more, so nothing else would end what rings about it.
+    pub fn end_alarms_of_closed_shops(&self) -> Result<(), crate::errors::Refusal> {
+        if !self.shops_off {
+            return Ok(());
+        }
+        self.automations_deps(self.now(), crate::automations::bank::switched_off)
+    }
+
     pub fn automations_deps<T>(
         &self,
         now: Instant,
@@ -423,6 +435,7 @@ impl BankDoor {
             monthly_bills: self.monthly_bills,
             transfer_bank_available: self.transfer_bank.is_some(),
             transfer_bank: self.transfer_bank.as_ref(),
+            counter: self.counter.as_ref(),
         })
     }
 
@@ -650,6 +663,11 @@ impl BankDoor {
                     request,
                     (self.now)(),
                 )
+            },
+            |owner, request| {
+                self.automations_deps((self.now)(), |d| {
+                    crate::automations::own_moves::home(d, owner, request)
+                })
             },
             (self.now)(),
         ) {

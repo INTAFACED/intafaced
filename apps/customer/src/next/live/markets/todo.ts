@@ -48,7 +48,7 @@ export function createTodo(reads: TodoReads): Live<readonly Todo[]> {
     {
       id: 'alert',
       title: 'Set a price alert',
-      words: 'It rings when the price gets there.',
+      words: 'Alerts you when the price is reached.',
       places: [ask(reads.alerts, (one) => one.list.length > 0)],
     },
   ];

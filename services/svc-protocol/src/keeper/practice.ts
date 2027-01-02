@@ -10,6 +10,7 @@ import {
   parseAbi,
   parseEther,
   parseUnits,
+  toHex,
   type Address,
 } from 'viem';
 import { refusal } from './warnings.js';
@@ -29,6 +30,26 @@ const DOLLAR_FILLS_A_DAY = 5;
 const GIVER = getAddress(`0x${'d0'.repeat(20)}`);
 const MINT = parseAbi(['function mint(address to, uint256 amount)']);
 const MINED_MS = 20_000;
+
+/**
+ * Coins for the network's fee, until so many lie there. They are sent like any other payment: a balance that is written over takes along what somebody
+ * is sending in that moment, and lies there without anybody having sent it. Says how many lie there then, which is never fewer than before.
+ */
+async function fillUpTo(node: string, address: Address, upTo: bigint): Promise<bigint> {
+  const client = createPublicClient({ transport: http(node), pollingInterval: 250 });
+  const has = await client.getBalance({ address });
+  if (has >= upTo) return has;
+  const giver = createTestClient({ mode: 'anvil', transport: http(node) });
+  await giver.setBalance({ address: GIVER, value: (upTo - has) * 2n + parseEther('1') });
+  await giver.impersonateAccount({ address: GIVER });
+  const hash = await client.request<{ Method: 'eth_sendTransaction'; Parameters: [object]; ReturnType: `0x${string}` }>({
+    method: 'eth_sendTransaction',
+    params: [{ from: GIVER, to: address, value: toHex(upTo - has) }],
+  });
+  const { status } = await client.waitForTransactionReceipt({ hash, timeout: MINED_MS });
+  if (status !== 'success') throw new Error('the coins for the fee didn’t arrive');
+  return upTo;
+}
 
 /** `on` takes a node on this machine only, whose coins we make ourselves. Blank: nobody gets any. */
 export function practiceFromSetting(value: 'on' | undefined, node: string): boolean {
@@ -67,7 +88,7 @@ export function practiceFees({
       await isPractice(client);
       // Counted before it is given: an answer that got lost must not make it free.
       filled.set(userId, [...today, now()]);
-      await createTestClient({ mode: 'anvil', transport: http(node) }).setBalance({ address, value: FILLED });
+      await fillUpTo(node, address, FILLED);
     }
   }
   /** One at a time for each person: whoever asks meanwhile gets the answer of the one that runs. */
@@ -101,8 +122,7 @@ export function practiceKeyFees({ node, now = Date.now }: { node: string; now?: 
     // Counted before it is given: an answer that got lost must not make it free.
     given.set(userId, [...today, now()]);
     const value = costs * 8n > FILLED ? costs * 8n : FILLED;
-    await createTestClient({ mode: 'anvil', transport: http(node) }).setBalance({ address: key, value });
-    return value;
+    return fillUpTo(node, key, value);
   }
   /** One at a time for each person, as for their wallets: a few pages that ask at once must not use up the day. */
   return (userId: string, needs: Needs): Promise<bigint | null> => {

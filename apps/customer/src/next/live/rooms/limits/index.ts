@@ -13,6 +13,7 @@ import type { ApiResult } from '../../../../shared/api';
 import type { Dec, Refused } from '../../../plug.ts';
 import type { LimitsPart, Paid, WhatFor } from '../../../plug/rooms/limits.ts';
 import type { RoomDeps } from '../index.ts';
+import { NO_RAISE } from '../../../base/stopped.ts';
 import { live, LOADING, map, perKeyLately, type Answer, type Get } from '../../store.ts';
 
 const OPEN_MS = 20_000;
@@ -116,9 +117,11 @@ export function createLimits({ api, userId, read, again }: Pick<RoomDeps, 'api' 
     return {
       refused: one.code ?? `next.${one.reason}`,
       words:
-        one.reason === 'uncertain'
-          ? 'No answer came, so it isn’t certain that this holds. Look here again in a moment.'
-          : 'This can’t be reached right now, and nothing changed. Try again in a moment.',
+        one.code === 'money.frozen'
+          ? NO_RAISE
+          : one.reason === 'uncertain'
+            ? 'No response, so this limit isn’t confirmed. Check again in a moment.'
+            : 'This can’t be reached right now, and nothing changed. Try again in a moment.',
     };
   }
   /** One transaction can carry more than one payment, and a network's list doesn't number them: the amount says which one a line is. */
@@ -150,6 +153,8 @@ export function createLimits({ api, userId, read, again }: Pick<RoomDeps, 'api' 
       map(opened(get), ({ ward }) => ({
         offSince: ward.offSince === null ? null : time(ward.offSince),
         day: ward.day,
+        // An older service names only one, and then it is both.
+        start: ward.start === undefined ? ward.most : ward.start,
         most: ward.most,
         wentOut: ward.used,
         left: ward.left,

@@ -32,6 +32,28 @@ it('requires a read to claim there is no stop and remembers a firing one', () =>
   expect(coverage(shortFiring).status).toBe('Stop loss fired');
   expect(asRead(aged(shortFiring)).status).toBe('Stop loss fired');
 });
+// Catches: "/ None" on the positions row while a take profit that fired still fills (#22598).
+it('never says there is no take profit while one that fired still fills', () => {
+  const filling = was({ guardsRead: 'known', targetFired: { trigger: '3100', done: '0.0304', left: '0.1696' } });
+  expect(coverage(filling, 'target').status).toBe('Take profit fired, 0.1696 left');
+  expect(asRead(aged(filling), 'target').status).toBe('Take profit fired, 0.1696 left');
+  expect(coverage(filling).status).toBe('No stop loss');
+  expect(coverage(was({ guardsRead: 'known' }), 'target').status).toBe('No take profit');
+});
+// Catches: an internal order kind shown as "2 targets" in Positions, or two orders at one price counted twice.
+it('names take profits by distinct price and flags a lost one', () => {
+  const tp = (orderId: string, trigger: string) =>
+    ({ orderId, trigger, kind: 'target', rests: 'exchange', state: 'armed', covers: '0.2' }) as const;
+  const a = tp('a', '3100'),
+    b = tp('b', '3100'),
+    c = tp('c', '3200');
+  const read = { guardsRead: 'known' } as const;
+  expect(coverage(was({ ...read, guards: [a, b, c] }), 'target')).toEqual({ status: '2 take profits', all: true, full: false });
+  expect(coverage(was({ ...read, guards: [a, b, { ...c, state: 'lost' }] }), 'target')).toEqual({
+    status: 'Lost take profit',
+    full: false,
+  });
+});
 const problem = { field: 'market', words: 'TEST', weight: 'warns' } as const;
 
 // Catches: "No stop loss" said of a position whose stop stands at the exchange, because the orders were never read and the position is old.

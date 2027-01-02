@@ -21,8 +21,11 @@ import { whatGoes } from '../../base/reviews.ts';
 import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
 import { oneLineOn } from '../../base/one-line.ts';
 import { sentBeside } from '../../base/use-smaller-next.ts';
-import { takeReview } from '../../base/warm-review.ts';
+import { useResized } from '../../base/use-resized.ts';
+import { openReview } from '../../base/warm-review.ts';
 import { Hold } from '../glass/hold.tsx';
+import { ANSWERS_MS, countHand, goesSmall, ON_ITS_WAY, waitsSmall } from '../sent/by-hand.ts';
+import { broughtBy, scopeOf, sentOf, sideOf } from '../sent/sent.ts';
 import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import {
@@ -48,6 +51,7 @@ import { isOut } from '../columns/can.ts';
 import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
 import { useMust } from '../columns/must.ts';
 import { takesAway } from '../columns/waiting.ts';
+import { Goes, Tells, useWalkNow } from '../columns/walk.tsx';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import {
   GOING,
@@ -55,6 +59,8 @@ import {
   arrives,
   draftTitle,
   notYet,
+  pending,
+  useShifts,
   entryReview,
   priceIs,
   sendReviewed,
@@ -70,11 +76,15 @@ import { baseOf, known } from '../columns/trail.ts';
 import { sign } from '../glass/signs.ts';
 import { lies } from '../glass/sums.tsx';
 import { feeSays, lasts, NOT_NOW, reviewSays, riskSays, stepSays, useBroughtBy } from '../pay/brought.ts';
+import { carried } from '../../base/carried.ts';
 import { feeAhead } from '../columns/outcome.ts';
 import { costs, exact, gets, makes, afterwards } from './cents.ts';
+import { InReplay } from './forms.tsx';
+import { AllFigures, useFirstReview } from '../columns/first-review.tsx';
 import { afterLift, useOpens } from './opens.ts';
 import { useStill } from '../columns/kept.ts';
 import { useMeant } from '../columns/meant.ts';
+import { useRaise } from '../pay/limit-words.ts';
 
 const fact = (name: string, value: JSX.Element | string | null): JSX.Element | null =>
   value === null ? null : (
@@ -111,6 +121,8 @@ export const PhoneSure = (p: OrderAsk): JSX.Element => (
   </Anew>
 );
 function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const plug = usePlug(),
     /** Made smaller here, so that it endangers nothing else. What was typed no longer says this order. */ [cut, cutTo] =
       useState<Draft | null>(null),
@@ -124,7 +136,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
     buys = m?.kind === 'spot' && draft.do === 'open' && draft.side === 'long';
   const [state, put] = useState<Going>('read'),
     sent = useRef<string | null>(null),
-    none = notYet(draft),
+    shifts = useShifts(plug, draft),
     {
       r,
       old,
@@ -133,29 +145,70 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
       awake,
       retired,
       step = retired ? undefined : first,
-    } = useReview<Draft, Reviewed>(draft, (d) => takeReview(plug, d) ?? plug.review(d), state !== 'read', 0, none ?? undefined),
+    } = useReview<Draft, Reviewed>(draft, (d) => openReview(plug, d), state !== 'read', 0, notYet(draft, shifts(null)) ?? undefined),
+    yet = pending(draft, shifts(r)),
     danger = useDanger(plug, draft, m, state !== 'read');
+  const size = useResized(r, b);
   useWatchBook(market);
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
     sent.current = r.id;
     put('checking');
     navigator.vibrate?.(12);
+    const scope = scopeOf(plug),
+      beforeSide = sideOf(plug, r.draft),
+      brought = broughtBy(plug, r.draft);
+    let waits: ReturnType<typeof setTimeout> | undefined,
+      moved = false;
+    /** It has left, so nothing here can change it: the wait for a slow answer goes on in the row, and the phone is free. */
+    const goesOn = (): void => {
+      if (scope === '' || scope !== scopeOf(plug) || !waitsSmall(plug, r.draft)) return;
+      moved = true;
+      const now = Date.now();
+      sentOf(plug).add({
+        id: r.id,
+        scope,
+        sealed: r,
+        out: ON_ITS_WAY,
+        since: now - ANSWERS_MS,
+        heard: now,
+        beforeSide,
+        brought,
+        waits: true,
+      });
+      open({ k: 'done', draft: r.draft, out: ON_ITS_WAY, words: title, scope, quiet: true }, at);
+    };
     sendReviewed(
       plug,
       r,
       market,
       cut ? undefined : said,
       title,
-      () => put('sending'),
+      () => {
+        put('sending');
+        waits = setTimeout(goesOn, ANSWERS_MS);
+      },
       (out, words, d, times) => {
+        clearTimeout(waits);
         put('sent');
+        const here = scope === scopeOf(plug);
         if (beside && out.result === 'accepted') sentBeside(plug, beside, d, r.preview.value);
-        afterLift(() => open({ k: 'done', draft: d, out, words, ...times }, at));
+        // In a replay it stands on the chart behind this, and nothing went anywhere that a receipt could tell of.
+        if (plug.replayAt !== undefined && out.result === 'accepted') {
+          afterLift(() => open(null, -1));
+          return;
+        }
+        // Only to the account that sent it: in another one its page says so.
+        const quiet = moved || (scope !== '' && here && goesSmall(plug, d, out));
+        if (here) countHand(plug, d, out);
+        if (quiet) sentOf(plug).add({ id: r.id, scope, sealed: r, out, ...times, beforeSide, brought });
+        if (!moved) afterLift(() => open({ k: 'done', draft: d, out, words, ...times, scope, ...(quiet ? { quiet } : {}) }, at));
       },
     );
   };
   const v = useFigures(draft, { r, no, step, retired }),
+    easy = useFirstReview(plug, draft, m, v),
+    /** What they have to allow once: no fault of this order. */ allow = easy && step ? no : null,
     sums = shownOpenSums(v),
     was = shownShort(v?.before ?? NO_SHORT),
     own = v ? marginRows(m, v) : null,
@@ -172,45 +225,11 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
     ends = endsAt(v, (x) => priced(m, x)),
     cuts = useCuts(draft, v, m?.kind === 'spot'),
     entry = entryReview(draft, m, b, cuts),
-    title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one)),
+    title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one), shifts(r)),
     red = draft.do === 'cancel' || draft.do === 'close all' || draft.do === 'close' || (draft.do === 'protect' && draft.stop === 'none');
-  return (
-    <div className="sure">
-      <div className="s-head">
-        {b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
-        <span>
-          <b>{entry?.title ?? title}</b>
-          <small>{state === 'read' ? `${none ? 'Not set yet. ' : ''}Review order` : SAYS[state]}</small>
-        </span>
-      </div>
-      {entry?.lead ? <p className="lead">{entry.lead}</p> : null}
-      {no ? (
-        <p className="lead warn">{plain(no)}</p>
-      ) : (
-        <p className="lead">{details?.title ?? summary?.title ?? (r && !old ? plain(reviewLine(r)) : waits)}</p>
-      )}
-      {r?.changed?.map((x) => (
-        <p key={x} className="note warn">
-          {x}
-        </p>
-      ))}
-      {takesAway(v) ? <p className="note warn">{takesAway(v)}</p> : null}
-      {v?.problems
-        // The refusal above has said this one already.
-        .filter((p) => !no?.includes(p.words))
-        .map((p) => (
-          <p key={p.words} className="note warn">
-            {plain(p.words)}
-          </p>
-        ))}
-      {danger ? (
-        <DangerWords
-          of={danger}
-          names={{ line: 'f-say impact', mark: 'f-mark', cut: 'f-cut' }}
-          take={state === 'read' ? cutTo : undefined}
-        />
-      ) : null}
-      <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} className="f-say" />
+  const says = easy?.title ?? title;
+  const figures = (
+    <>
       {v ? (
         <div className="facts">
           {details &&
@@ -255,7 +274,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
                 ? fact(stopSide ? stopCap(stopSide) : 'Stop loss', <span className="warn">none, all of it can go</span>)
                 : null}
           {past.stop ? fact(STOP_SAYS.since, <span className={tone(past.stop)}>{makes(past.stop)}</span>) : null}
-          {stop.other
+          {!reversal && stop.other
             ? fact(stop.other.label(priced(m, stop.other.price)), <span className={tone(stop.other.makes)}>{makes(stop.other.makes)}</span>)
             : null}
           {!reversal && stop.reach
@@ -286,13 +305,13 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>,
               )
             : null}
-          {target.at && !v.targets
+          {!reversal && target.at && !v.targets
             ? fact(
                 near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Take profit at ${priced(m, target.at)}`,
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>,
               )
             : null}
-          {target.limit
+          {!reversal && target.limit
             ? fact(
                 STOP_SAYS.limit(priced(m, target.limit.price)),
                 <span className={tone(target.limit.makes)}>{makes(target.limit.makes)}</span>,
@@ -337,21 +356,125 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
           )}
         </div>
       ) : null}
+    </>
+  );
+  return (
+    <div className="sure">
+      <div className="s-head">
+        {b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
+        <span>
+          <b>{easy?.title ?? entry?.title ?? title}</b>
+          <small>
+            <InReplay />
+            {state === 'read' ? `${yet ? `${yet}. ` : ''}Review order` : SAYS[state]}
+          </small>
+        </span>
+      </div>
+      {entry?.lead ? <p className="lead">{entry.lead}</p> : null}
+      {no && !allow ? (
+        <p className="lead warn">{plain(no)}</p>
+      ) : (
+        <p className="lead">{easy?.line ?? details?.title ?? summary?.title ?? (r && !old ? plain(reviewLine(r)) : waits)}</p>
+      )}
+      {r?.changed?.map((x) => (
+        <p key={x} className="note warn">
+          {x}
+        </p>
+      ))}
+      {size ? <p className="note">{size}</p> : null}
+      {takesAway(v) ? <p className="note warn">{takesAway(v)}</p> : null}
+      {v?.problems
+        // The refusal above has said this one already.
+        .filter((p) => !no?.includes(p.words))
+        .map((p) => (
+          <p key={p.words} className="note warn">
+            {plain(p.words)}
+          </p>
+        ))}
+      <Goes as="check" asked={asked} draft={draft} v={v ?? undefined} still={state !== 'read'} to={cutTo} />
+      {danger ? (
+        <DangerWords
+          of={danger}
+          names={{ line: 'f-say impact', mark: 'f-mark', cut: 'f-cut' }}
+          take={state === 'read' ? cutTo : undefined}
+        />
+      ) : null}
+      <Affords
+        plug={plug}
+        draft={draft}
+        v={v}
+        still={state !== 'read'}
+        beside={danger}
+        only={easy ? 'warning' : undefined}
+        className="f-say"
+      />
+      {easy && v ? (
+        <>
+          <div className="facts">
+            {v.value ? fact('Order value', cash(v.value)) : null}
+            {v.fee ? fact('Est. fee, ours and the exchange’s', costs(v.fee)) : null}
+          </div>
+          <p className="note">A fast market can make it more.</p>
+          <AllFigures>
+            <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} only="quiet" className="f-say" />
+            {figures}
+            {summary ? <p className="note">{STOP_WARNING}</p> : null}
+          </AllFigures>
+        </>
+      ) : (
+        figures
+      )}
       {details?.notes.map((line) => (
         <p className="note" key={line}>
           {plain(line)}
         </p>
       ))}
-      {summary && <p className="note">{STOP_WARNING}</p>}
+      {summary && !easy ? <p className="note">{STOP_WARNING}</p> : null}
       <div className="hold-box nodrag">
+        {allow ? <p className="first-allow">{plain(allow)}</p> : null}
         {no && step ? (
           <StepBar step={step} />
         ) : (
-          <Hold thumb off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} red={red} go={go}>
-            {state === 'read' ? `Hold to ${title.charAt(0).toLowerCase()}${title.slice(1)}` : GOING[state]}
+          <Hold
+            thumb
+            off={!r || !awake || state !== 'read'}
+            why={state === 'read' ? NOT_READY : undefined}
+            unsent={state === 'read' ? unsent : undefined}
+            red={red}
+            go={go}
+          >
+            {state === 'read' ? `Hold to ${says.charAt(0).toLowerCase()}${says.slice(1)}` : GOING[state]}
           </Hold>
         )}
       </div>
+    </div>
+  );
+}
+/** "Walk away": the review of what one press can do, as soon as the check knows it, or the verdict where nothing is left to do. */
+export function PhoneLeave({ at }: { at: number }): JSX.Element {
+  const now = useWalkNow(),
+    open = useOpens();
+  if (now.draft) return <PhoneSure draft={now.draft} at={at} />;
+  const next = now.next;
+  return (
+    <div className="sure">
+      <div className="s-head">
+        <Sign of={now.is === 'go' ? 'check' : now.is === 'reading' ? 'clock' : 'warn'} />
+        <span>
+          <b>{now.title}</b>
+          <small>For the next 24 hours</small>
+        </span>
+      </div>
+      <p className={`lead${now.is === 'go' || now.is === 'reading' ? '' : ' warn'}`} role="status">
+        {plain(now.line)}
+      </p>
+      {now.stays ? <p className="note">{plain(now.stays)}</p> : null}
+      <Tells go={now.is === 'go'} as="note" />
+      {next ? (
+        <button type="button" className="go" onClick={() => open({ k: 'sure', draft: next.draft }, at)}>
+          {next.name}
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -390,6 +513,8 @@ export const PhoneSureMoney = (p: { draft: MoneyDraft; at: number; shop?: true |
   </Anew>
 );
 function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: true | undefined }): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const plug = usePlug(),
     wallet = useStep('wallet'),
     money = plug.money!,
@@ -400,7 +525,11 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
     once = useRef(false),
     look = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
     { r, no, awake } = look,
-    step = look.retired ? look.step : wallet,
+    // Refused for their limit: the page of a higher one, where that would let it go.
+    raise = useRaise(
+      no && !r && draft.do === 'send' && draft.asset === 'USDC' && draft.from === 'wallet' && draft.amount !== 'all' ? draft.amount : null,
+    ),
+    step = look.retired ? look.step : (wallet ?? raise),
     speech = useBroughtBy(draft),
     { say, heard } = speech,
     asks = useAsked(money, draft, r);
@@ -412,7 +541,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
     { waits, retry } = waitsFor(look),
     must = useMust(draft, r),
     ready = awake && must.all,
-    first = useFirst(draft, !!no && !step && state === 'read');
+    first = useFirst(draft, !!no && !step && state === 'read', look.again);
   const who = draft.do === 'send' ? personAt(known(money.people.read()), draft.to) : null,
     title =
       draft.do === 'send'
@@ -457,7 +586,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
       },
       () => {
         put('sent');
-        fail('No answer yet. It may have gone out, so it isn’t sent again. Look under Activity.');
+        fail('No response yet. It may have gone out, so it isn’t sent again. Check Activity.');
       },
     );
   };
@@ -486,7 +615,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
       {first && !first.move ? <p className="note warn">{first.words}</p> : null}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
-          {heard(x, 'An amount changed since you looked. Look again.')}
+          {heard(x, 'An amount changed since your review. Review it again.')}
         </p>
       ))}
       {v?.problems.map((p) => (
@@ -510,7 +639,8 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
                     : say(i ? 'In your wallet' : draft.from === 'spending' ? 'In Spending' : 'Your trading account')}
                 </span>
                 <b>
-                  {sum(x.before)} → {sum(x.after)}
+                  {sum(x.before)}
+                  {x.after === null ? null : <> → {sum(x.after)}</>}
                 </b>
               </div>
             ) : null,
@@ -558,7 +688,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
             </button>
           </div>
         ) : null}
-        {r && state === 'read' && must.missing ? <p className="s-waits">{heard(must.missing, 'Agree to the line above first.')}</p> : null}
+        {r && state === 'read' && must.missing ? <p className="s-waits">{heard(must.missing, 'Accept the line above first.')}</p> : null}
         {retry && !bad && !(step && !r) ? (
           <button type="button" className="press s-again" onClick={() => void retry.start()}>
             {heard(retry.words)}
@@ -569,12 +699,18 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
             Move {exact(first.amount)} from trading first
           </button>
         ) : null}
+        {first?.step ? (
+          <button type="button" className="press s-again" onClick={() => void first.step!.start()}>
+            {first.step.words}
+          </button>
+        ) : null}
         {step && !r ? (
           <StepBar step={{ ...step, words: heard(step.words) }} />
         ) : (
           <Hold
             thumb
             off={!r || !ready || state !== 'read'}
+            unsent={state === 'read' && !must.missing ? unsent : undefined}
             red={draft.do === 'send'}
             duration={isDip ? safeDip!.holdMs : undefined}
             go={go}
@@ -584,7 +720,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
               : state === 'sent'
                 ? say('Sent')
                 : draft.do === 'send'
-                  ? `Hold to send ${amountIs(asks.amount, typed)}`
+                  ? `Hold to send ${amountIs(draft.from === 'wallet' ? carried(asks) : asks.amount, typed)}`
                   : speech.lang === 'en'
                     ? `Hold to ${isOut(draft) ? 'withdraw' : 'move'} ${amountIs(asks.amount, typed)}`
                     : asks.amount === null
@@ -617,6 +753,8 @@ export const PhoneSureSell = (p: { ask: SaleAsk; at: number }): JSX.Element => (
   </Anew>
 );
 function Sale({ ask, at }: { ask: SaleAsk; at: number }): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const plug = usePlug(),
     sale = plug.money!.sale!,
     open = useOpens(),
@@ -651,7 +789,7 @@ function Sale({ ask, at }: { ask: SaleAsk; at: number }): JSX.Element {
       },
       () => {
         put('sent');
-        fail('No answer yet. It may be sold, so it isn’t sent again. Look under Activity.');
+        fail('No response yet. It may be sold, so it isn’t sent again. Check Activity.');
       },
     );
   };
@@ -706,7 +844,13 @@ function Sale({ ask, at }: { ask: SaleAsk; at: number }): JSX.Element {
         {no && step ? (
           <StepBar step={step} />
         ) : (
-          <Hold thumb off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} go={go}>
+          <Hold
+            thumb
+            off={!r || !awake || state !== 'read'}
+            why={state === 'read' ? NOT_READY : undefined}
+            unsent={state === 'read' ? unsent : undefined}
+            go={go}
+          >
             {state === 'sending'
               ? 'Selling…'
               : state === 'sent'

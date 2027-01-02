@@ -82,30 +82,6 @@
       font-variant-numeric: tabular-nums;
     }
   }
-  & .py-sums {
-    display: grid;
-    gap: 8px;
-    margin: 0;
-    font-size: var(--rk-read);
-    line-height: 1.4;
-    & div {
-      display: flex;
-      justify-content: space-between;
-      gap: 16px;
-    }
-    & dt {
-      color: var(--w3);
-    }
-    & dd {
-      margin: 0;
-      color: var(--w1);
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-    }
-    & b {
-      font-weight: 600;
-    }
-  }
   /* When it was paid stands beside the word, a step quieter. */
   & .py-state span {
     color: var(--w3);

@@ -1,5 +1,9 @@
+import { createHash } from 'node:crypto';
 import { incomingBook } from './incoming.mjs';
-import { RUPIAH_PER_DOLLAR, fits, isClosed, readShopCode, sampleCodes, shopOf } from './shops.mjs';
+import { wordBook, wordFor } from './partner-words.mjs';
+import { fits } from './connect/code.mjs';
+import { RUPIAH_PER_DOLLAR, isClosed, readShopCode, sampleCodes, shopOf } from './shops.mjs';
+import { rateBook } from './rates.mjs';
 import { refundBook } from './refunds.mjs';
 import { dateOf, dayOf, rupiahBook } from './rupiah.mjs';
 import { tillBook } from './tills.mjs';
@@ -34,7 +38,11 @@ function quote(target, { token, minor }) {
   return { token, minor, currency: target.currency, debit: String(cents), fee: '0', simulated: true };
 }
 const DAY = 86400000;
-export function bankBook(db, clock) {
+/** The number of a paid payment in the national network, as the shop's own phone shows it. */
+const receiptOf = (ref) =>
+  String(BigInt('0x' + createHash('sha256').update(ref).digest('hex').slice(0, 12)) % 10n ** 12n).padStart(12, '0');
+/** `wallet`: the address this partner takes dollars at. Without one it takes none from a wallet. `slow`: how long a payment to a shop takes. */
+export function bankBook(db, clock, wallet, slow = () => ({ takes: 0, doubt: 20_000 })) {
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
  CREATE TABLE IF NOT EXISTS cancelled(ref TEXT PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS codes(code TEXT PRIMARY KEY,ref TEXT NOT NULL);
@@ -44,10 +52,29 @@ export function bankBook(db, clock) {
   const tills = tillBook(db);
   const rupiah = rupiahBook(db, clock);
   const refunds = refundBook(db, clock);
+  const words = wordBook(db);
+  const rates = rateBook(db);
+  /** Its word on a payment whose dollars wait for it: made, or sure never to be. Until then it says none. */
+  const withWord = (said) => {
+    const payment = said && words.of(said.ref);
+    if (!payment || !['arrived', 'stopped', 'returned', 'cancelled'].includes(said.state)) return said;
+    return { ...said, sign: wordFor(payment, said.state === 'arrived') };
+  };
   /** What it promises about our numbers: under one that it has had, nothing moves a second time, however much later it comes. */
   const promise = () => ({ numbers: 'ever', day: dateOf(dayOf(clock())) });
   const atTill = (token) => shopOf(token) ?? tills.of(token);
-  const targetOf = (token) => directory.find((x) => x.token === token) ?? atTill(token);
+  const targetOf = (token) => {
+    const target = directory.find((x) => x.token === token) ?? atTill(token);
+    return target?.currency === 'IDR' ? { ...target, perDollar: rates.perDollar() } : target;
+  };
+  /** What a payment costs that comes now: a price this partner has said holds, and so does one from before its rate could move. */
+  const costs = (q) => {
+    const target = targetOf(q.token);
+    const now = quote(target, q);
+    if (!now || now.debit === q.debit || target.currency !== 'IDR') return now;
+    const first = quote({ ...target, perDollar: RUPIAH_PER_DOLLAR }, q);
+    return rates.holds(q) || first?.debit === q.debit ? { ...now, debit: q.debit } : now;
+  };
   const readCode = (code) => readShopCode(code) ?? tills.read(code);
   const read = db.prepare('SELECT terms,started FROM orders WHERE ref=?');
   const cancelled = db.prepare('SELECT 1 FROM cancelled WHERE ref=?');
@@ -80,7 +107,7 @@ export function bankBook(db, clock) {
       if (isClosed(terms.token) || payer !== ref || terms.short || terms.late) due(0, 'stopped');
       else {
         due(0, 'on_way');
-        due(0, 'arrived');
+        due(terms.takes ?? 0, 'arrived');
       }
     } else if (terms.token === 'stopped') due(10000, 'stopped');
     else {
@@ -89,7 +116,10 @@ export function bankBook(db, clock) {
       if (terms.token === 'returned') due(3 * DAY, 'returned');
     }
     const events = history.all(ref);
-    return { ...terms, ref, state: events.at(-1).state, events };
+    const { state } = events.at(-1);
+    // How it proves that it paid: whoever asks hears it from this partner itself, with the number that the shop has too.
+    const proof = atTill(terms.token) && state === 'arrived' ? { proof: { by: 'answer', receipt: receiptOf(ref) } } : {};
+    return { ...terms, ref, state, events, ...proof };
   }
   function request(q) {
     if (q?.op === 'status') return incoming.status();
@@ -104,13 +134,17 @@ export function bankBook(db, clock) {
       return shop ? { match: 'exact', ...shop, taken: Boolean(payerOf.get(q.code)) } : { match: 'unknown' };
     }
     if (q?.op === 'rupiah') return atomic(() => rupiah.status());
+    if (q?.op === 'rate') return atomic(() => rates.hear(q.market));
     if (q?.op === 'days') return atomic(() => rupiah.days());
     if (q?.op === 'daybook') return atomic(() => rupiah.daybook(q));
     // Asked before the customer's dollars move. What is short here is never sent.
     if (q?.op === 'hold') {
       const shop = valid(q.ref) ? readCode(q.code) : null;
       if (!shop || typeof q.minor !== 'string' || !/^[1-9]\d{0,11}$/.test(q.minor) || !fits(shop, q.minor)) return null;
-      return atomic(() => rupiah.hold(q.ref, q.minor));
+      return atomic(() => {
+        const said = rupiah.hold(q.ref, q.minor);
+        return said && { ...said, doubtMs: String(slow().doubt) };
+      });
     }
     if (q?.op === 'release' && valid(q.ref))
       return atomic(() => {
@@ -134,6 +168,18 @@ export function bankBook(db, clock) {
         return said;
       });
     }
+    // Its part of the dollars goes back: for rupiah that the shop gave back, because the guest had paid another way too, or because the transfer came back.
+    if (q?.op === 'dollars') {
+      if (!valid(q.ref) || !valid(q.of) || !wallet) return null;
+      return atomic(() => {
+        const paid = lookup(q.of);
+        const gave = refunds.told(q.ref);
+        const gone = paid?.state === 'arrived' && (q.elsewhere === true || (gave.state === 'done' && gave.of === q.of));
+        // A transfer that the other bank sent back.
+        if (!gone && paid?.state !== 'returned') return null;
+        return words.back(q, { from: wallet, got: BigInt(paid.debit) * 10_000n, now: Math.floor(clock() / 1000) });
+      });
+    }
     if (q?.op === 'bill') return atomic(() => tills.write(q));
     if (q?.op === 'close') return atomic(() => tills.close(q, (code) => payerOf.get(code)));
     if (q?.op === 'received')
@@ -148,7 +194,8 @@ export function bankBook(db, clock) {
       const target = targetOf(q.token);
       const price = quote(target, q);
       if (!price || !target) return null;
-      const said = { ...price, perDollar: String(target.perDollar) };
+      if (target.currency === 'IDR') rates.said(price);
+      const said = { ...price, perDollar: String(target.perDollar), ...(wallet ? { wallet } : {}) };
       // `margin`: whether this partner lets us keep a part of what a guest pays. One that says nothing doesn't.
       return atTill(q.token) ? atomic(() => ({ ...said, enough: rupiah.enough(q.minor), margin: 'allowed' })) : said;
     }
@@ -157,17 +204,18 @@ export function bankBook(db, clock) {
         const order = lookup(q.ref);
         // How many payments this book has: one that was put back from an older copy has fewer, and then nothing is sent to it again.
         const orders = String(db.prepare('SELECT count(*) AS n FROM orders').get().n);
-        return order && { ...order, ...incoming.status(), ...promise(), orders };
+        return order && { ...withWord(order), ...incoming.status(), ...promise(), orders };
       });
     // Serialize a cancellation with even a late submission of the same reference.
     if (q?.op === 'cancel' && valid(q.ref))
       return atomic(() => {
         if (q.bookId !== undefined && q.bookId !== incoming.status().bookId) return null;
+        if (q.payment !== undefined && !words.note(q.ref, q.payment)) return { state: 'conflict', ref: q.ref };
         if (!read.get(q.ref)) {
           db.prepare('INSERT OR IGNORE INTO cancelled VALUES(?)').run(q.ref);
           rupiah.release(q.ref);
         }
-        return lookup(q.ref);
+        return withWord(lookup(q.ref));
       });
     if (q?.op === 'statement')
       return atomic(() => ({
@@ -177,7 +225,7 @@ export function bankBook(db, clock) {
           .map((x) => lookup(x.ref)),
       }));
     if (q?.op !== 'submit' || !valid(q.ref)) return null;
-    const terms = quote(targetOf(q.token), q);
+    const terms = costs(q);
     if (terms && q.reference !== undefined) {
       if (typeof q.reference !== 'string' || !/^[A-Z0-9][A-Z0-9_./-]{0,47}$/.test(q.reference)) return null;
       terms.reference = q.reference;
@@ -191,15 +239,22 @@ export function bankBook(db, clock) {
     if (!terms || terms.currency !== q.currency || terms.debit !== q.debit || terms.fee !== q.fee) return null;
     return atomic(() => {
       if (q.bookId !== undefined && q.bookId !== incoming.status().bookId) return null;
-      if (cancelled.get(q.ref)) return lookup(q.ref);
+      if (q.payment !== undefined && (!wallet || !words.note(q.ref, q.payment))) return { state: 'conflict', ref: q.ref };
+      // Paid this late, its word might not reach the network before the dollars go back, so it never pays.
+      if (q.payment !== undefined && !read.get(q.ref) && !(clock() < Date.parse(q.payment.before))) {
+        db.prepare('INSERT OR IGNORE INTO cancelled VALUES(?)').run(q.ref);
+        rupiah.release(q.ref);
+      }
+      if (cancelled.get(q.ref)) return withWord(lookup(q.ref));
       const existing = read.get(q.ref);
       if (existing) {
-        const { short: _, late: __, ...was } = JSON.parse(existing.terms);
+        const { short: _, late: __, takes: ___, ...was } = JSON.parse(existing.terms);
         if (JSON.stringify(was) !== JSON.stringify(terms)) return { state: 'conflict', ref: q.ref };
       } else {
         const now = clock();
         // The shop called the code off while this payment was on its way.
         if (shop?.closed) terms.late = true;
+        if (shop && slow().takes) terms.takes = slow().takes;
         const pays = shop && !shop.closed && !isClosed(shop.token) && !(shop.once && payerOf.get(q.code));
         if (pays && !rupiah.pay(q.ref, terms.minor, now)) terms.short = true;
         if (!pays) rupiah.release(q.ref);
@@ -207,7 +262,7 @@ export function bankBook(db, clock) {
         append.run(q.ref, now, 'accepted');
         if (shop?.once && pays && !terms.short) db.prepare('INSERT INTO codes VALUES(?,?)').run(q.code, q.ref);
       }
-      return lookup(q.ref);
+      return withWord(lookup(q.ref));
     });
   }
   return { request, leave: (minor) => atomic(() => rupiah.leave(minor)), incoming: (q) => atomic(() => incoming.recordIncoming(q)) };

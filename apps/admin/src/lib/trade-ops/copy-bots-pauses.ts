@@ -1,10 +1,7 @@
 export type PauseScopeKind = 'bot_type' | 'symbol';
 export type PauseOp = 'pause' | 'resume';
 
-export const BOT_TYPES = [
-  { value: 'twap', label: 'TWAP' },
-  { value: 'dca', label: 'Recurring buy' },
-] as const;
+export const BOT_TYPES = [{ value: 'twap', label: 'TWAP' }] as const;
 
 export const SCOPE_KIND_TEXT: Record<PauseScopeKind, string> = { bot_type: 'Bot type', symbol: 'Symbol' };
 export const OP_TEXT: Record<PauseOp, string> = { pause: 'Pause', resume: 'Resume' };

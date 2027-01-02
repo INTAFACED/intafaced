@@ -61,7 +61,7 @@ describe('createJobHost', () => {
       const host = createJobHost();
       let calls = 0;
       let idle = true;
-      host.every('trade.recurring_buy_tick', 1000, async () => {
+      host.every('trade.own_agent_plan_tick', 1000, async () => {
         calls += 1;
         if (idle) noteJobIdle(8000);
       });
@@ -80,7 +80,7 @@ describe('createJobHost', () => {
       expect(calls).toBe(4);
 
       idle = false;
-      wakeJob('trade.recurring_buy_tick');
+      wakeJob('trade.own_agent_plan_tick');
       await vi.advanceTimersByTimeAsync(0);
       expect(calls).toBe(5);
       await vi.advanceTimersByTimeAsync(1000);

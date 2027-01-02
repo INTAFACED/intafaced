@@ -32,12 +32,14 @@ function home({
   at = { is: 'now' },
   since,
   began = null,
+  here,
 }: {
   day: Dec;
   longer: Dec;
   at?: Moment;
   since?: number;
   began?: number | null;
+  /** What lies in the open wallet, where they have another one too. */ here?: Dec;
 }) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const box = document.createElement('div'),
@@ -47,7 +49,7 @@ function home({
   line.moment = at;
   const plug = partial<Plug>({
     who: live({ as: 'person', name: null, blocked: null }),
-    account: live(partial<Account>({ everything: '9997.44' })),
+    account: live(partial<Account>({ everything: '9997.44', ...(here === undefined ? {} : { here }) })),
     holdings: live([]),
     positions: live([]),
     orders: live([]),
@@ -76,7 +78,11 @@ function home({
         </HouseIs.Provider>,
       ),
     );
-    return { phone: box.querySelector('.t-more')!.textContent!, laptop: box.querySelector('[data-laptop]')!.textContent! };
+    return {
+      figure: box.querySelector('.t-fig')!.textContent!,
+      phone: box.querySelector('.t-more')!.textContent!,
+      laptop: box.querySelector('[data-laptop]')!.textContent!,
+    };
   } finally {
     act(() => root.unmount());
     vi.unstubAllGlobals();
@@ -98,9 +104,19 @@ it('says once what a new account made, as long as the last 24 hours are all ther
 // Catches: the same loss rounded away while the thumb stands on a moment of the past.
 it('counts them since a moment of the past as well, on both screens', () => {
   const at = { is: 'then', t: Date.now() - 86_400_000 } as const;
-  expect(home({ day: '0', longer: '0', at, since: -2.56 })).toEqual({
+  expect(home({ day: '0', longer: '0', at, since: -2.56 })).toMatchObject({
     phone: '−$2.56since then, and $12.50 added',
     laptop: '−$2.56 since then',
   });
   expect(home({ day: '0', longer: '0', at, since: 250.99 }).laptop).toBe('+$251 since then');
+});
+// Catches: −$588 over the line beside −$602.00 for the same stop loss in the list under it, and nothing said that the line leaves out the fee (#22978).
+it('says that what a move of every price makes is before fees', () => {
+  expect(home({ day: '0', longer: '0', at: { is: 'if', move: -0.1 } }).phone).toMatch(/before fees$/);
+});
+// Catches: the change of one wallet put onto the sum of all of them, so that what the other wallet trades stood there as unmoved (review of #23057).
+it('with several wallets, shows what the open one makes and never a sum of all of them', () => {
+  const at = { is: 'if', move: -0.1 } as const;
+  expect(home({ day: '0', longer: '0', at, here: '5000' })).toMatchObject({ figure: '$0.00', phone: 'before fees · open wallet only' });
+  expect(home({ day: '0', longer: '0', at, here: '9997.44' }).figure).toBe('$9,997');
 });

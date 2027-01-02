@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createApiClient } from '../../../shared/api';
 import { api, userId } from '../services';
 import { derive } from '../store';
-import { headAhead, partnerMemory, spending, withHead, withLast } from './reads';
+import { headAhead, partnerMemory, spending, spendingKept, staysHome, withHead, withLast } from './reads';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -126,10 +126,10 @@ it('remembers only a 403 for a minute, scoped to the user and session', async ()
   }
 });
 
+const payIn = { label: 'TEST', chainId: 1, token: '0xusdc', tokenDecimals: 6, address: '0xhers', asset: 'USDC', confirmations: 12 };
 // Catches: somebody new who is never offered the way into Spending, because the account opens only with the first money that takes it.
 it('has an empty Spending for somebody the bank names an address for, and none where it names none', async () => {
   vi.useFakeTimers();
-  const payIn = { label: 'TEST', chainId: 1, token: '0xusdc', tokenDecimals: 6, address: '0xhers', asset: 'USDC', confirmations: 12 };
   const seenBy = async (who: string, summary: () => Response) => {
     const fetch: typeof globalThis.fetch = async (at) =>
       String(at).includes('spaces.list')
@@ -153,6 +153,71 @@ it('has an empty Spending for somebody the bank names an address for, and none w
   expect(await seenBy('new', says(payIn))).toMatchObject({ value: { label: 'Partner bank', coins: [], leaves: [] } });
   expect(await seenBy('closed', says({ unset: 'bank.pay_in_unset' }))).toBeNull();
   expect(await seenBy('silent', () => Response.json({}, { status: 503 }))).toBeNull();
+});
+
+// Catches: somebody new, or whoever spent the last of it, meeting a balance at a partner where people's dollars lie in their own wallet; and money that
+// still lies there, or is just arriving, going out of sight with it.
+it('is no place any more once it is empty where dollars lie in the own wallet, and its lists stay readable', async () => {
+  vi.useFakeTimers();
+  const asOf = new Date().toISOString();
+  const primary = (balance: string): BankSpace => ({
+    id: 'primary',
+    assetId: asAssetId('USDC'),
+    kind: 'primary',
+    name: 'Spending',
+    balance,
+    goalTarget: null,
+    lockedUntil: null,
+    unlocksAt: null,
+    unlockRequestedAt: null,
+    billsPot: null,
+    ledgerAccount: null,
+    heldAt: {
+      label: 'TEST partner',
+      asOf,
+      figure: { state: 'known', source: 'partner', amount: balance, asOf, staleAfterMs: 120_000, reason: null },
+    },
+  });
+  const seenBy = async (who: string, spaces: readonly object[], more: object) => {
+    const fetch = async (at: RequestInfo | URL) =>
+      String(at).includes('spaces.list')
+        ? Response.json({ result: { data: spaces } })
+        : String(at).includes('payYourself.summary')
+          ? Response.json({
+              result: { data: { payIn, partnerFee: '0', realised: { unread: 'x' }, moves: [], credits: [], rule: null, ...more } },
+            })
+          : Response.json({ result: { data: { held: false } } });
+    vi.spyOn(api, 'read').mockReturnValue(createApiClient({ fetch }));
+    vi.spyOn(userId, 'read').mockReturnValue(who);
+    const view = derive((get) => [spending(get), spendingKept(get), staysHome(get)] as const);
+    const stop = view.watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const now = view.read();
+    stop();
+    return now;
+  };
+  const home = { dollarsIn: 'wallet' };
+  expect(await seenBy('home-new', [], home)).toMatchObject([null, { value: { coins: [] } }, true]);
+  expect(await seenBy('home-empty', [primary('0')], home)).toMatchObject([null, { value: { coins: [] } }, true]);
+  expect(await seenBy('home-some', [primary('0.01')], home)).toMatchObject([{ value: { coins: [{ amount: '0.01' }] } }, {}, true]);
+  const pot = { ...primary('5'), id: 'bill:a', kind: 'named', setAside: { for: 'bill', name: 'Rent', dueAt: asOf } };
+  expect(await seenBy('home-bill', [primary('0'), pot], home)).toMatchObject([{ value: { aside: [{ coin: { amount: '5' } }] } }, {}, true]);
+  const credits = [
+    {
+      key: 'k',
+      txHash: '0x1',
+      amount: '9',
+      from: '0x2',
+      status: 'pending',
+      held: false,
+      confirmations: 1,
+      required: 12,
+      seenAt: asOf,
+      availableAt: null,
+    },
+  ];
+  expect((await seenBy('home-coming', [primary('0')], { ...home, credits }))[0]).not.toBeNull();
+  expect(await seenBy('there', [primary('0')], {})).toMatchObject([{ value: { coins: [] } }, {}, false]);
 });
 
 // Catches: Spending staying hidden after verification finishes without a new sign-in.

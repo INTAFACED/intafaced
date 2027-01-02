@@ -16,8 +16,10 @@ import type { RankPerksSource } from '../spot/rank-perks.js';
 import { builderFeesAt } from './builder-fee-versions.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { VenueReadCallers } from './venue-read-callers.js';
+import { registerClosingApproval } from './closing-approval-door.js';
 import { registerInternalRealised } from './internal-realised.js';
 import { SqlNewOrdersStop } from './new-orders-stop.js';
+import type { OrderSender } from './who-sends.js';
 import { SqlPreparedActionStore } from './prepared-action-store.js';
 import { DailyLossGuard } from './daily-loss-limit.js';
 import { PersonDayCounter } from './person-day.js';
@@ -67,8 +69,11 @@ const VENUE_SUBMIT_TIMEOUT_MS = 12_000;
 const DAY_LINES_AT_ONCE = 2;
 export function wireUserVenue(deps: {
   stopSpreads?: import('./user-venue-door.js').UserVenueDoorDeps['stopSpreads'];
+  cameBack?: import('./user-venue-door.js').UserVenueDoorDeps['cameBack'];
   app: FastifyInstance;
   sql: Sql;
+  /** Null: what it sends carries no name, and an order whose process died is free only when its time is over. */
+  sender: Pick<OrderSender, 'id' | 'name'> | null;
   bus: Pick<EventBus, 'publish'>;
   stepUp: StepUpCheck;
   perks: RankPerksSource;
@@ -95,7 +100,7 @@ export function wireUserVenue(deps: {
       500,
     );
   }
-  const userVenueStore = new SqlPreparedActionStore(sql);
+  const userVenueStore = new SqlPreparedActionStore(sql, deps.sender);
   const testListingSeeds = userVenueUrls.map(
     () =>
       new TestListingSeed({
@@ -166,6 +171,7 @@ export function wireUserVenue(deps: {
     (url, i) =>
       new UserVenueDoor({
         stopSpreads: deps.stopSpreads,
+        cameBack: deps.cameBack,
         connect: async () => {
           const venue = await HttpUserVenue.connect({
             baseUrl: url,
@@ -197,6 +203,7 @@ export function wireUserVenue(deps: {
         appEnv: process.env.APP_ENV,
         betaPosture: process.env.INTAFACED_BETA_POSTURE,
         agentKeySeed: env.TRADE_AGENT_KEY_SEED,
+        closeWhileFrozen: env.TRADE_CLOSE_WHILE_FROZEN === 'on',
         store: userVenueStore,
         stepUp,
         builder: parseBuilderFee(env.TRADE_USER_VENUE_BUILDER_ADDRESS, env.TRADE_USER_VENUE_BUILDER_FEE_BPS, {
@@ -236,6 +243,12 @@ export function wireUserVenue(deps: {
     userVenueDoors.length > 0 ? new UserVenueRouter({ doors: userVenueDoors, store: userVenueStore, now: () => new Date() }) : null;
   registerInternalRealised(app, {
     realised: { venue: userVenue ? () => userVenue.venue() : null, store: userVenueStore, now: () => new Date() },
+    secret: env.INTERNAL_SERVICE_SECRET,
+    s2s: doorS2s,
+  });
+  registerClosingApproval(app, {
+    isClosingApproval: async (userId, asked) =>
+      (await Promise.all(userVenueDoors.map((door) => door.isClosingApproval(userId, asked)))).some((is) => is),
     secret: env.INTERNAL_SERVICE_SECRET,
     s2s: doorS2s,
   });

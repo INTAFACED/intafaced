@@ -54,6 +54,8 @@ export interface Deal {
   over: string | null;
   /** It gives back what came. That is no spending, so no day counts it. */
   isBack: boolean;
+  /** The payment of somebody that it gives back, or a part of it. */
+  gives: Deal | null;
   /** Somebody only tries it: whatever happens, it has to be refused. By what they did, and never by what a service said. So it isn't counted as meant. */
   isTry: boolean;
   /** What the service said of it last. Only for a complaint: nothing is held against it. */
@@ -86,6 +88,14 @@ export type Ending = { readonly why: string } & (
       /** So many seconds without the money, once it was due, and they are out. */ readonly by: 'short';
       readonly seconds: number;
       readonly since?: bigint;
+    }
+  | {
+      /**
+       * It cost less than they had signed for, from `since` or its first second on until its time was over, and they never signed that lower price. So at no
+       * moment anybody could take it. `costs`: every price that its seller can have had in force, by the network's seconds.
+       */ readonly by: 'price';
+      readonly since: bigint;
+      readonly costs: Setting<bigint>;
     }
   | { /** Nobody had to take it any more from this second on. */ readonly by: 'time'; readonly second: bigint }
 );
@@ -222,6 +232,7 @@ export class Book {
       held: null,
       over: null,
       isBack: false,
+      gives: null,
       isTry: false,
       said: null,
       agreed: null,
@@ -398,6 +409,10 @@ export class Book {
       .reduce((sum, d) => sum + d.units, 0n);
   }
   /** Money from nowhere. The network of the story has it at every block from then on, those that are long there included. */
+  /** All of it, to anybody. */
+  get given(): bigint {
+    return this.gifts.reduce((sum, { units }) => sum + units, 0n);
+  }
   gives(who: Human, units: bigint): void {
     this.gifts.push({ who, units, at: Date.now(), top: this.world.chain.top });
     this.usdc.give(who.address, units);
@@ -524,6 +539,12 @@ export class Book {
       }
       case 'short':
         return this.wasShort(deal, ending.since) >= ending.seconds;
+      case 'price': {
+        const begins = ending.since > deal.validAfter ? ending.since : deal.validAfter;
+        const least = lowest(deal.amounts) ?? deal.units;
+        const costs = ending.costs.between(Number(begins), Number(deal.validBefore));
+        return begins < deal.validBefore && this.isPast(deal) && costs.every((units) => units < least);
+      }
       case 'time':
         return ending.second <= this.calmAt;
     }

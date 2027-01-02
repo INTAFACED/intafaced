@@ -41,3 +41,10 @@ export function takeReview(plug: Plug, draft: Draft, along?: 'lasts'): Promise<R
   begun.delete(plug);
   return one.review;
 }
+
+/** The review somebody pressed for: the one that was begun for it, or a new one. */
+export function openReview(plug: Plug, draft: Draft, along?: 'lasts'): Promise<Reviewed | Refused> {
+  const review = takeReview(plug, draft, along) ?? plug.review(draft, along);
+  plug.tried?.(draft, review);
+  return review;
+}

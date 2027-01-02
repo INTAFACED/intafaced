@@ -16,7 +16,7 @@ export const waits = (box: Element): boolean =>
   !!box.querySelector('.pending[role=status]') ||
   [...box.querySelectorAll('.muted')].some((one) => one.textContent?.trimEnd().endsWith('…'));
 // An order that is being written stands as lines on the chart too.
-const BUSY = `${OPEN},.orderForm[data-open],.later.over,.workArea[inert],.waitReady,.stopResult,.boxBroken`,
+const BUSY = `${OPEN},.orderForm[data-open],.later.over,.workArea[data-shut],.waitReady,.stopResult,.boxBroken`,
   FLOATS = 'dialog,[popover],[role=tooltip],.notice,.foot .warn,script,style';
 
 /** What a box is. Its name says only what it once came as: every box can be changed into another one. */

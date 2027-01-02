@@ -28,7 +28,7 @@ export interface FoundTrade {
   readonly margin: Dec;
   readonly value: Dec;
   readonly result: Dec;
-  /** By the rules here. The exchange's own can differ a little for a book with several trades: call it "about". Null: at no price. */
+  /** The exchange's own, as it was read. Null: at no price. */
   readonly liquidation: Dec | null;
 }
 

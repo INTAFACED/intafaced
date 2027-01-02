@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, Fragment, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { repeats } from '@intafaced/personal-pay-contract/examples';
 import { ofRepeat } from '../../live/pay/items.ts';
 import type { Known, Live, Plug } from '../../plug.ts';
@@ -12,6 +12,7 @@ import type { Money, Move } from '../../plug/money.ts';
 import type { Me } from '../../plug/person.ts';
 import type { AskDraft, Pay, PayCame, Payee, PayItem, PayOutcome, PayReviewed } from '../../plug/pay.ts';
 import { ColIs, HouseIs, type House } from '../columns/kit.tsx';
+import { People } from '../columns/money.tsx';
 import type { Page } from '../columns/trail.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { formsOf } from '../glass/stage-ask.ts';
@@ -22,6 +23,7 @@ import { useGlassStand } from '../glass/way-back.ts';
 import type { Visit } from '../../base/house.ts';
 import { GlassCollect, GlassPaid, GlassPay, GlassSurePay } from './glass.tsx';
 import { BetweenYou } from './between.tsx';
+import { putAs } from './elsewhere.ts';
 import { MyCode } from './my-code.tsx';
 import { PayLine, PhoneAsks } from './lines.tsx';
 import { fullDay, meansOf, openSays } from './words.ts';
@@ -229,7 +231,7 @@ test.each(FACES)('a press that ends without an answer says so on %s, and can be 
   ] as const) {
     await show(plugOf(payOf({ came: live(came), collect, ask })), <Fragment key={id}>{face}</Fragment>);
     await press(words);
-    expect(box.textContent).toContain('No answer yet.');
+    expect(box.textContent).toContain('No response yet.');
     expect(opened.at(-1)).not.toEqual({ k: 'paid', id });
     await press(words);
     expect(sent).toHaveBeenCalledTimes(2);
@@ -263,7 +265,7 @@ test.each([
   await hold('Hold to pay');
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1), { timeout: 4000 });
   await act(async () => undefined);
-  expect(box.textContent).toContain('No answer yet. It may be on its way');
+  expect(box.textContent).toContain('No response yet. It may be on its way');
   expect(box.textContent).not.toMatch(/Being sent|Not sent/);
   expect(opened).toEqual([]);
 });
@@ -310,7 +312,7 @@ test.each(FACES)('whoever looks around with a link has the sign-in to press on %
 
 // Catches: a request and what it says for whoever has a friend's old name now, sent without a word about it, also in a bill.
 test.each(FACES)('who has a known name now stands in the form before anybody is asked, on %s', async (_face, form) => {
-  const SAYS = '@test_ana is somebody else now, not the one you know by that name.',
+  const SAYS = '@test_ana now belongs to someone else, not the person you know by that name.',
     now: Payee = { ...ana, other: true, saw: 'seen' };
   for (const way of ['ask', 'split'] as const) {
     const asked: AskDraft[] = [],
@@ -338,7 +340,7 @@ test.each(FACES)('who has a known name now stands in the form before anybody is 
 
 // Catches: "You asked Somebody", or the name alone, which is the wrong person's by now.
 test.each(FACES)('whoever asked reads that the name is somebody else’s now, on %s', async (_face, _form, page) => {
-  const NOW = '@test_ana belongs to somebody else now. This stays with the person who had the name before, and nobody else sees it.',
+  const NOW = '@test_ana belongs to someone else now. This stays with the previous owner of the name, and nobody else sees it.',
     gone = { way: 'out', who: null, once: 'test_ana', state: 'asked', may: ['take back'] } as const,
     all = [
       item({ ...gone, id: 'o1' }),
@@ -491,9 +493,9 @@ test.each([
 
 test('stopping says how long it usually takes, and never that it is done', () => {
   const stops = (settles?: number) => meansOf(item({ kind: 'repeat', state: 'stopping', ...(settles ? { settles } : {}) }));
-  expect(stops(6)).toBe('Usually settled within 6 minutes. Until the network confirms the stop, it can still be paid.');
-  expect(stops(1)).toBe('Usually settled within a minute. Until the network confirms the stop, it can still be paid.');
-  expect(stops()).toBe('Until the network confirms the stop, it can still be paid.');
+  expect(stops(6)).toBe('Usually settled within 6 minutes. Until the network confirms the stop, it can still go out.');
+  expect(stops(1)).toBe('Usually settled within a minute. Until the network confirms the stop, it can still go out.');
+  expect(stops()).toBe('Until the network confirms the stop, it can still go out.');
 });
 
 // Catches: "aside for whoever opens the link first" over the money that a friend asked for.
@@ -586,7 +588,7 @@ test.each([
       until: Date.now() + 60_000,
     });
   await show(plugOf(payOf({ review: async () => r })), <Sure draft={draft} at={0} />);
-  await vi.waitFor(() => expect(box.querySelector('[role=alert]')?.textContent).toMatch(/^\$5\.00 to @test_ana may still go out, until /));
+  await vi.waitFor(() => expect(box.querySelector('[role=alert]')?.textContent).toMatch(/^\$5\.00 to @test_ana can still go out until /));
   const says = (): string[] => [...box.querySelectorAll('button')].map((b) => b.textContent ?? '');
   expect(says().map((w) => w.replace(/Enter$/, ''))).toEqual(['Check it', 'Pay again anyway']);
   await act(async () => button('Pay again anyway').click());
@@ -596,8 +598,8 @@ test.each([
 
 // Catches: "it didn't get through, try that one again" about a repeat whose payment is on its way or has just arrived.
 test.each([
-  ['on its way', '$20.00 to @test_ana is on its way already. It is what you pay them every week.'],
-  ['unsure', '$20.00 to @test_ana may be on its way. Nobody can say yet. It is what you pay them every week.'],
+  ['on its way', '$20.00 to @test_ana is already on its way. It is what you pay them every week.'],
+  ['unsure', '$20.00 to @test_ana may be on its way. Not confirmed yet. It is what you pay them every week.'],
   ['arrived', '$20.00 reached @test_ana just now. It is what you pay them every week.'],
 ] as const)('a time of a repeat that is %s is told as what it is before the same person is paid again', (state, words) => {
   const [now, week] = [Date.now(), 7 * 86_400_000];
@@ -726,8 +728,8 @@ test.each([
       until: Date.now() + 60_000,
     });
   await show(plugOf(payOf({ review: async () => r })), <Sure draft={draft} at={0} />);
-  const after = more ? `The next one goes by itself on ${fullDay(next)}.` : 'No other one follows.';
-  await vi.waitFor(() => expect(box.textContent).toContain(`This is the payment of ${fullDay(missed)} that wasn’t made. ${after}`));
+  const after = more ? `The next one goes out automatically on ${fullDay(next)}.` : 'No other one follows.';
+  await vi.waitFor(() => expect(box.textContent).toContain(`This is the missed payment of ${fullDay(missed)}. ${after}`));
   expect(box.textContent).not.toContain('on top of that');
 });
 
@@ -742,16 +744,16 @@ test.each([
     weekly = item({ ...loose, id: 'r3', kind: 'repeat', every: 'week', each: [], may: ['drop'] });
   await show(plugOf(payOf({ items: live([paid, link]) })), <Paid id="p1" at={0} />);
   expect(box.textContent).toMatch(
-    /opened in another tab, on another device, or here before you signed out.* until .* Finish this one instead of a new one.* Or leave it, and it never goes\./,
+    /opened in another tab, on another device, or here before you signed out.* until .* Finish this one instead of starting a new one.* Or leave it, and it never goes out\./,
   );
   await show(plugOf(payOf({ items: live([paid, link]) })), <Paid id="l2" at={0} />);
-  expect(box.textContent).toMatch(/may still go out, until .* Leave it, and it never goes\./);
+  expect(box.textContent).toMatch(/can still go out until .* Leave it, and it never goes out\./);
   expect(box.textContent).not.toMatch(/try it again|Finish/);
   // One that repeats and was never confirmed says so, and can be put away.
   const act_ = vi.fn(async () => ({ ok: true as const }));
   await show(plugOf(payOf({ items: live([weekly]), act: act_ })), <Paid id="r3" at={0} />);
   expect(box.textContent).toContain('Hasn’t started yet');
-  expect(box.textContent).toMatch(/may still go out, until .* Leave it, and it never goes\./);
+  expect(box.textContent).toMatch(/can still go out until .* Leave it, and it never goes out\./);
   await press('Leave it');
   expect(act_).toHaveBeenCalledWith('r3', 'drop');
 });
@@ -798,7 +800,7 @@ test.each([
   expect(box.textContent).toContain(`Last${fullDay(days[1]!)}`);
   const over = item({ id: 'l1', kind: 'link', state: 'ended', note: null, may: [] });
   await show(plugOf(payOf({ items: live([over]) })), <Paid id="l1" at={0} />);
-  expect(box.textContent).toContain('It can’t be collected any more: somebody else has it, or it went back to @test_ana.');
+  expect(box.textContent).toContain('No longer available: someone else collected it, or it went back to @test_ana.');
   expect(box.textContent).not.toMatch(/Back with you|on its way/);
 });
 
@@ -851,7 +853,7 @@ test.each([
 // Catches: a shop says "press Scan in Pay", and the Pay a guest finds in Money can't scan.
 test('Pay on the phone opens the room with the scanner, and asking stays the form', async () => {
   const leave = vi.fn(),
-    plug = { ...plugOf(payOf({})), more: { rooms: live([{ name: 'pay' }]) } as never };
+    plug = { ...plugOf(payOf({})), more: { rooms: live([{ name: 'pay' }]), holds: live([]) } as never };
   await act(async () =>
     root.render(
       <HouseIs.Provider value={partial<House>({ plug, leave })}>
@@ -998,6 +1000,46 @@ test.each([
     await press('Bring $70 from Spending first');
     expect(opened).toMatchObject([{ k: 'shift', from: 'spending', to: 'wallet', amount: '70' }]);
   });
+});
+
+// Catches: "$0.00 in your wallet" under the form while the wallet they brought holds dollars, and the reason said twice once the form is filled in.
+test.each([
+  ['the phone', (asked: object) => <PhonePay asked={asked} at={0} />],
+  ['the Mac', (asked: object) => <GlassPay asked={asked} address={() => undefined} flows={() => undefined} />],
+] as const)('a wallet they brought is named as the reason, once, on %s', async (_face, form) => {
+  const why = 'Pay only uses your INTAFACED wallet, and MetaMask is open.',
+    times = () => box.textContent!.split(why).length - 1,
+    plug = (most: string | null, problems: ReturnType<Pay['look']> = []) =>
+      plugOf(
+        payOf({ now: live({ most, off: null, links: true, brought: 'MetaMask', cant: why }), look: () => problems, find: async () => ana }),
+      );
+  for (const most of ['0', null]) {
+    await show(plug(most), <Fragment key={String(most)}>{form({})}</Fragment>);
+    expect(times()).toBe(1);
+    expect(box.textContent).not.toContain('in your wallet');
+    expect(box.textContent).not.toContain('read right now');
+  }
+  await show(
+    plug('0', [{ field: 'account', words: why, weight: 'stops' }]),
+    <Fragment key="filled in">{form({ who: [ana], amount: '20' })}</Fragment>,
+  );
+  await vi.waitFor(() => expect(box.textContent).toContain(why));
+  expect(times()).toBe(1);
+  expect(box.textContent).not.toContain('Bring $');
+});
+
+// Catches: the wallet we made named over dollars that leave MetaMask, and a repeat offered that MetaMask can't sign.
+test.each([
+  ['the phone', (asked: object) => <PhonePay asked={asked} at={0} />],
+  ['the Mac', (asked: object) => <GlassPay asked={asked} address={() => undefined} flows={() => undefined} />],
+] as const)('a wallet they brought that pays says what lies in it, on %s', async (_face, form) => {
+  const plug = (more: object) =>
+    plugOf(payOf({ now: live({ most: '50', off: null, links: false, brought: 'MetaMask', ...more }), find: async () => ana }));
+  await show(plug({}), form({}));
+  expect(box.textContent).toContain('$50.00 in MetaMask');
+  expect(box.textContent).not.toContain('Every week');
+  await show(plug({ connects: true }), <Fragment key="first">{form({})}</Fragment>);
+  expect(box.textContent).toContain('$50.00 in MetaMask. MetaMask asks twice the first time: to connect it, and to pay.');
 });
 
 // Catches: a fee for bringing money over, for a payment to somebody who can't be found by that name.
@@ -1173,6 +1215,42 @@ test('whoever can’t be found yet reads it as far in as the title of the card, 
   }
 });
 
+// Catches: "@trader_0123456789ab, every we…": the words that say what a row is stand behind the name, and every new account has a long one (#23010).
+test('a row on the phone goes on under a long name instead of cutting off what it is', async () => {
+  const look = document.head.appendChild(document.createElement('style'));
+  // The phone's rows stay on one line. What the payments say of their own comes after it.
+  look.textContent = `.ph .ln-row { white-space: nowrap; }\n${
+    readFileSync(join(import.meta.dirname, 'lines.css'), 'utf8')
+      .match(/^\.ph \.pay-line:not[^{}]*\{[^{}]*\}/gm)
+      ?.join('\n') ?? ''
+  }`;
+  const who: Payee = { handle: 'trader_0123456789ab', was: null, lastPaid: 1 },
+    lineOf = async (some: Partial<PayItem>): Promise<HTMLElement> => {
+      await show(
+        plugOf(payOf({})),
+        <div className="ph">
+          <PayLine x={item({ who, way: 'out', may: [], note: null, ...some })} />
+        </div>,
+      );
+      return box.querySelector<HTMLElement>('.ln b')!;
+    };
+  try {
+    for (const [some, words, wraps] of [
+      [{ kind: 'repeat', state: 'runs', every: 'week' }, '@trader_0123456789ab, every week', 'normal'],
+      [{ kind: 'link', state: 'collected' }, '@trader_0123456789ab collected your link', 'normal'],
+      [{ way: 'in', may: ['yes'] }, '@trader_0123456789ab asks you', 'normal'],
+      // A bill is called by a note of any length, so it stays on one line.
+      [{ kind: 'bill', who: null, note: 'Dinner', parts: [] }, 'Dinner', 'nowrap'],
+    ] as const) {
+      const line = await lineOf(some as Partial<PayItem>);
+      expect(line.textContent).toBe(words);
+      expect(getComputedStyle(line).whiteSpace, words).toBe(wraps);
+    }
+  } finally {
+    look.remove();
+  }
+});
+
 // Catches: "Your wallet has $0, and this needs $10" over a payment whose $10 the wallet keeps for it.
 test('what the wallet keeps for a payment is enough for that one', async () => {
   const review = partial<PayReviewed>({
@@ -1241,4 +1319,111 @@ test.each(FACES)('a second try without an answer says so on %s', async (_face, _
   await hold('Hold to try it again');
   await vi.waitFor(() => expect(again).toHaveBeenCalledTimes(1), 5000);
   await vi.waitFor(() => expect(box.textContent).toContain('TEST don’t pay it a second time'));
+});
+
+// Catches: "Say who" for a wallet address, a code or a link in the field for a name, and an amount that is lost or asked for twice on the way (a cold walk of the beta, 1 Jan 2027).
+describe('there is no wrong field', () => {
+  const address = '0x52908400098527886E0F7030069857D2E4169EE7',
+    went = vi.fn(),
+    line = vi.fn();
+  beforeEach(() => (went.mockClear(), line.mockClear()));
+  const paste = (at: string, text: string): Promise<void> =>
+    act(async () => {
+      const field = box.querySelector<HTMLInputElement>(at)!,
+        e = Object.assign(new Event('paste', { bubbles: true, cancelable: true }), { clipboardData: { getData: () => text } });
+      if (!field.dispatchEvent(e)) return;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+      field.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    });
+  const NAME = '[data-field="name"]';
+  test.each([
+    ['the phone', (asked: object) => <PhonePay asked={asked} at={0} />, () => opened.at(-1)],
+    [
+      'the Mac',
+      (asked: object) => <GlassPay asked={asked} address={went} line={line} flows={() => undefined} />,
+      () => went.mock.calls.at(-1)?.[0],
+    ],
+  ] as const)('an address goes on with the amount and the note, on %s', async (_face, form, led) => {
+    await show(plugOf(payOf({})), form({ way: 'pay', amount: '25', note: 'Dinner' }));
+    await paste(NAME, ` ${address} `);
+    expect(led()).toMatchObject({ to: address, amount: '25', note: 'Dinner' });
+    expect(box.querySelector<HTMLInputElement>(NAME)!.value).toBe('');
+  });
+  test('an address isn’t asked for money, and a repeat isn’t dropped in silence', async () => {
+    const form = (asked: object) => (
+      <GlassPay key={JSON.stringify(asked)} asked={asked} address={went} line={line} flows={() => undefined} />
+    );
+    await show(plugOf(payOf({})), form({ way: 'ask', amount: '25' }));
+    await paste(NAME, address);
+    expect(box.textContent).toContain('can’t be asked for money');
+    await show(plugOf(payOf({})), form({ way: 'pay', amount: '25', every: 'week' }));
+    await paste(NAME, address);
+    expect(box.textContent).toContain('is paid once');
+    expect(went).not.toHaveBeenCalled();
+    await show(plugOf(payOf({})), form({ way: 'pay', amount: '26' }));
+    await paste(NAME, address.slice(0, -1));
+    expect(box.textContent).toContain('This one has 41');
+    expect(went).not.toHaveBeenCalled();
+  });
+  test('their own link is the person, and a code, a link or an account goes to the line that reads it', async () => {
+    const find = vi.fn(async () => null);
+    await show(plugOf(payOf({ find })), <GlassPay asked={{}} address={went} line={line} flows={() => undefined} />);
+    for (const text of [
+      '00020101021126370009TEST5303702540550.005802TH6304ABCD',
+      'https://elsewhere.test/pay/1',
+      'DE89 3704 0044 0532 0130 00',
+      'Pay to: A\nIBAN: B',
+    ])
+      await paste(NAME, text);
+    expect(line.mock.calls.map(([x]) => x)).toEqual([
+      '00020101021126370009TEST5303702540550.005802TH6304ABCD',
+      'https://elsewhere.test/pay/1',
+      'DE89 3704 0044 0532 0130 00',
+      'Pay to: A\nIBAN: B',
+    ]);
+    // An amount is no code, however many digits it has.
+    for (const sum of ['123456.00', '$1,250,000', 'IDR 1.250.000']) expect(putAs(sum)).toBe(null);
+    // What something is for may say anything.
+    await paste('[data-field="note"]', 'https://elsewhere.test/pay/1');
+    expect(line).toHaveBeenCalledTimes(4);
+    await paste(NAME, `${location.origin}/my/pay/to/test_zoe`);
+    expect(box.querySelector<HTMLInputElement>(NAME)!.value).toBe('test_zoe');
+    await vi.waitFor(() => expect(find).toHaveBeenCalledWith('test_zoe'));
+  });
+  // Catches: "Say who" under a name that is typed whole and found (a cold walk of the beta, 1 Jan 2027), and the wrong one of two that are called nearly the same.
+  test.each([
+    ['the phone', (asked: object) => <PhonePay asked={asked} at={0} />],
+    ['the Mac', (asked: object) => <GlassPay asked={asked} address={went} line={line} flows={() => undefined} />],
+  ] as const)('a whole name is who it goes to, and of two that are nearly the same they choose, on %s', async (_face, form) => {
+    const zoe = { ...ana, handle: 'test_zoe' },
+      known = (people: readonly (typeof ana)[]) =>
+        plugOf(payOf({ people: live(people), find: async (handle) => (handle === zoe.handle ? zoe : null) }));
+    const asks = { way: 'pay', amount: '25' };
+    await show(known([ana]), form(asks));
+    await paste(NAME, '@test_zoe');
+    await vi.waitFor(() => expect(box.textContent).not.toContain('Say who'), 3000);
+    expect(box.textContent).toContain('Review');
+    await paste(NAME, '@test_zo');
+    expect(box.textContent).toContain('Say who');
+    // Somebody they know is called nearly that.
+    await show(known([{ ...ana, handle: 'test_zoe_2' }]), form(asks));
+    await paste(NAME, '@test_zoe');
+    await vi.waitFor(() => expect(box.querySelectorAll('.pay-found button, .pay-hits button')).toHaveLength(2), 3000);
+    expect(box.textContent).toContain('Say who');
+  });
+  // Catches: 0.5 ETH that becomes $0.50, or 500 of a cheap coin that becomes $500, because a name was written where an address is asked for.
+  test.each([
+    [undefined, { amount: '0.5' }],
+    ['USDC', { amount: '0.5' }],
+    ['ETH', {}],
+  ])('a name in the field for an address is paid in dollars, and %s brings along %o', async (asset, brings) => {
+    await show(plugOf(payOf({})), <People {...(asset ? { asset } : {})} amount="0.5" />);
+    const to = box.querySelector<HTMLInputElement>('input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(to, '@test_ana');
+      to.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    });
+    await press('Pay @test_ana');
+    expect(opened.at(-1)).toEqual({ k: 'pay', names: ['test_ana'], ...brings });
+  });
 });

@@ -18,6 +18,7 @@ import {
   type SecurityRecord,
 } from '../../../features/account/security-guards';
 import { callAs, type ApiClient, type ApiResult } from '../../../shared/api';
+import { isAppWithoutPasskeys } from '../../../shared/passkeys-here';
 import type { Answer } from '../../plug/person';
 import { noAnswer } from '../orders/words';
 import { failed, refused, UNANSWERED } from './parts';
@@ -29,11 +30,8 @@ export interface Approved {
 /** An answer, or the order needs a proof first and nothing was changed. */
 export type OrProof<T = Answer> = T | 'proof';
 
-const STORAGE = refused('storage', 'This browser can’t keep a note of it, so nothing was sent. Private windows often can’t.');
-const STILL_OPEN = refused(
-  'still_open',
-  'An earlier change got no answer, and we don’t know yet whether it went through. Reload the page in a minute.',
-);
+const STORAGE = refused('storage', 'This browser can’t save data, so nothing was sent. Private windows often can’t.');
+const STILL_OPEN = refused('still_open', 'An earlier change is still unconfirmed. Reload the page in a minute.');
 
 const record = (owner: string, kind: SecurityKind, more: Partial<SecurityRecord> = {}): SecurityRecord => ({
   owner,
@@ -45,9 +43,9 @@ const record = (owner: string, kind: SecurityKind, more: Partial<SecurityRecord>
 });
 /** Only one tab changes how this person gets in. */
 export async function alone<T extends Answer | object | 'proof'>(owner: string, work: () => Promise<T>): Promise<T | Answer> {
-  if (!navigator.locks) return refused('no_locks', 'This browser can’t do it safely. Try Chrome, Safari or Firefox.');
+  if (!navigator.locks) return refused('no_locks', 'This browser doesn’t support this securely. Use Chrome, Safari or Firefox.');
   return navigator.locks.request(securitySessionLock(owner), { ifAvailable: true }, async (lock) =>
-    lock ? work() : refused('other_tab', 'Another tab is changing how you get in. Finish it there first.'),
+    lock ? work() : refused('other_tab', 'Another tab is changing your sign-in. Finish there first.'),
   );
 }
 export const needsProof = (answer: ApiResult<unknown>): boolean => !answer.ok && answer.code === 'identity.step_up_required';
@@ -76,25 +74,30 @@ export function settle(owner: string, passkeys: ReadonlySet<string>, authenticat
 
 export async function addPasskey(api: ApiClient, owner: string, label: string, proof: Approved | null): Promise<OrProof> {
   if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials?.create)
-    return refused('no_passkeys', 'This browser can’t make a passkey here.');
+    return refused(
+      'no_passkeys',
+      isAppWithoutPasskeys()
+        ? 'This app can’t use passkeys. Open INTAFACED in your browser to add one.'
+        : 'This browser can’t create a passkey here.',
+    );
   const before = readSecurity(owner);
   if (before.failed) return STORAGE;
   if (actionBlocked(before, 'register')) return STILL_OPEN;
   const mine = { label, ...proof };
   const options = await callAs(api, IDENTITY_WEBAUTHN_REGISTER_OPTIONS, mine, registrationFor(owner));
   if (needsProof(options) && !proof) return 'proof';
-  if (!options.ok) return noAnswer(options) ? refused('no_answer', 'No answer came. Nothing changed, so try again.') : failed(options);
+  if (!options.ok) return noAnswer(options) ? refused('no_answer', 'No response. Nothing changed. Try again.') : failed(options);
   let made: ReturnType<typeof registrationPayload>;
   try {
     made = registrationPayload(await navigator.credentials.create(nativeRegistration(options.data, new AbortController().signal)));
   } catch (error) {
     const name = error instanceof DOMException ? error.name : '';
-    if (name === 'InvalidStateError') return refused('passkey_here', 'This device has a passkey for your account already.');
+    if (name === 'InvalidStateError') return refused('passkey_here', 'This device already has a passkey for your account.');
     return name === 'NotAllowedError' || name === 'AbortError'
-      ? refused('passkey_stopped', 'No passkey was made, so nothing changed.')
-      : refused('passkey_failed', 'This device couldn’t make a passkey. Nothing changed.');
+      ? refused('passkey_stopped', 'No passkey was created. Nothing changed.')
+      : refused('passkey_failed', 'This device couldn’t create a passkey. Nothing changed.');
   }
-  if (!made) return refused('passkey_failed', 'This device couldn’t make a passkey. Nothing changed.');
+  if (!made) return refused('passkey_failed', 'This device couldn’t create a passkey. Nothing changed.');
   const note = record(owner, 'register', { credential: made.rawId });
   if (!saveSecurity(note)) return STORAGE;
   const { rawId } = made;
@@ -143,7 +146,7 @@ export async function startAuthenticator(api: ApiClient, owner: string, proof: A
         const latest = readSecurity(owner);
         if (latest.failed) return STORAGE;
         if (!latest.records.some((one) => one.requestId === prepared.requestId && one.state === 'prepared'))
-          return refused('setup_changed', 'It was set up again somewhere else, so this key is no longer the one. Start again.');
+          return refused('setup_changed', 'It was set up again elsewhere, so this key is no longer valid. Start again.');
         const sent = record(owner, 'confirm', { setupRequest: prepared.requestId });
         if (!saveSecurity(sent)) return STORAGE;
         const said = await callAs(api, IDENTITY_TOTP_CONFIRM, { secret, code, ...held }, totpConfirmedSchema, {

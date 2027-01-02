@@ -167,6 +167,7 @@ async function showTicket(
   next?: Who['next'],
   previewChanges?: Live<number>,
   ownRules?: Live<Rules>,
+  more?: Partial<Plug>,
 ) {
   const m = { ...market, ...rules };
   const now = set;
@@ -185,6 +186,7 @@ async function showTicket(
     ...(now ? { setting: () => now } : {}),
     stopEntries: live(true),
     ...left,
+    ...more,
     kept: keeps as NonNullable<Plug['kept']>,
     send: sendToExchange,
     preview: (draft: Draft) => {
@@ -248,6 +250,7 @@ test.each(['12', ''])('a fresh ticket offers a spread under Details with loss "%
     account: live({ ...account, hasPlacedOrder: false }),
   };
   await showTicket();
+  await slideTo('Loss');
   expect(sizeIn().textContent).toBe('Loss');
   await press('Details');
   const field = document.querySelector<HTMLInputElement>('.field:has(.unitNow) input')!;
@@ -267,6 +270,27 @@ test.each(['12', ''])('a fresh ticket offers a spread under Details with loss "%
   expect(review).not.toHaveBeenCalled();
 });
 
+// Catches: "% of equity" over buttons that are dollars, and dollars promised over percentages where the account's worth isn't known.
+test.each([
+  ['10000', 'Risk amount', ['$50.00', '$100.00', '$200.00']],
+  [null, 'Risk · % of equity', ['0.5%', '1%', '2%']],
+] as const)('the heading over the quick losses says what they are, with equity %s', async (equity, heading, choices) => {
+  document.getElementById('root')!.dataset.moneyMode = 'test';
+  left = {
+    mode: 'practice',
+    book: () => NOT_YET,
+    quote: () => live({ ...quote, high24h: '104', low24h: '96' }),
+    account: live({ ...account, equity, hasPlacedOrder: false }),
+  };
+  await showTicket();
+  await slideTo('Loss');
+  expect(sizeIn().textContent).toBe('Loss');
+  await press('Details');
+  const chips = document.querySelector('[data-size-chips]')!;
+  expect([...chips.querySelectorAll('button')].slice(0, 3).map((one) => one.textContent)).toEqual(choices);
+  expect(chips.previousElementSibling?.textContent).toBe(heading);
+});
+
 // Catches: an order that pays more to the book than in fees, with the one thing that helps hidden under Details, and a line that flickers with the book.
 test('a ticket says what the whole order slips at once, beside the spread, where that is more than its fee', async () => {
   document.getElementById('root')!.dataset.moneyMode = 'test';
@@ -278,6 +302,7 @@ test('a ticket says what the whole order slips at once, beside the spread, where
     account: live({ ...account, hasPlacedOrder: false }),
   };
   await showTicket();
+  await slideTo('Loss');
   const field = document.querySelector<HTMLInputElement>('.field:has(.unitNow) input')!,
     said = () => document.querySelector('.spreadField')?.textContent;
   act(() => field.focus());
@@ -348,10 +373,10 @@ test('a fresh practice ticket waits for a size after the first order and remembe
     expect(review).not.toHaveBeenCalled();
   };
   await page(false);
-  expect(pair()).toEqual(['Loss', '']);
+  expect(pair()).toEqual(['Dollars', '']);
   await type('2');
   const render = await page(false);
-  expect(pair()).toEqual(['Loss', '']);
+  expect(pair()).toEqual(['Dollars', '']);
   await type('2');
   await render({
     accepted: {
@@ -364,7 +389,7 @@ test('a fresh practice ticket waits for a size after the first order and remembe
       target: 'none',
     },
   });
-  expect(pair()).toEqual(['Loss', '2']);
+  expect(pair()).toEqual(['Dollars', '2']);
   await page(true);
   expect(pair()).toEqual(['USDC', '']);
   await empty();
@@ -514,6 +539,20 @@ test('a personal rule taking hold disables an enabled Review immediately without
   expect(action().disabled).toBe(true);
   expect(status()).toContain(words);
   await send();
+  expect(review).not.toHaveBeenCalled();
+});
+
+// Catches: an order that their own limit holds back going to its review, and a press on it that nobody hears.
+test('a button that their own day limit holds stays off and only takes note of the press', async () => {
+  const tried = vi.fn();
+  const code = 'trade.daily_loss_limit_reached';
+  says = { problems: [{ field: 'account', weight: 'stops', words: 'Your own limit is $50.', code }] };
+  await showTicket([], [], undefined, undefined, undefined, { tried });
+  const action = document.querySelector<HTMLButtonElement>('.orderAction button[type=submit]')!;
+  expect(action.getAttribute('aria-disabled')).toBe('true');
+  await act(async () => action.click());
+  expect(tried).toHaveBeenCalledTimes(1);
+  expect(tried.mock.calls[0]![0]).toMatchObject({ do: 'open', market: market.id });
   expect(review).not.toHaveBeenCalled();
 });
 
@@ -1547,6 +1586,22 @@ test('Post only stands beside Stop and Take profit on a limit order, and is what
   expect(tick('Post only')).toBeUndefined();
 });
 
+// Catches: a close with Post only that goes out without it, or one at the market that still carries it.
+test('Post only goes with Reduce only, and stands with a price alone', async () => {
+  await showTicket([partial<Position>({ market: market.id, side: 'long', size: '1', guardsRead: 'known', entry: '100', mark: '100' })]);
+  await press('limit');
+  await act(async () => tick('Post only')!.click());
+  await act(async () => tick('Reduce only')!.click());
+  expect(tick('Post only')!.checked).toBe(true);
+  await send();
+  expect(review.mock.lastCall?.[0]).toMatchObject({ do: 'close', kind: 'limit', lasts: 'maker only' });
+  await act(async () => tick('Post only')!.click());
+  await send();
+  expect(review.mock.lastCall?.[0]).not.toHaveProperty('lasts');
+  await press('market');
+  expect(tick('Post only')).toBeUndefined();
+});
+
 // Catches: Enter on the checkbox missing Review or opening it twice. Submitting the form directly skips the key handler.
 test('Enter on Post only opens one review with the maker-only order', async () => {
   await showTicket();
@@ -1924,6 +1979,12 @@ test('a frozen account hears why nothing can be sent before any press, and still
     expect(await who('Still looking for your wallet.', { noWalletYet: true })).toEqual([true, 'Still looking for your wallet.']);
     await who('Your wallet is not open in this tab yet.', { next: { words: 'Open your wallet', wallet: true, start } });
     expect(action().textContent).toContain('Open your wallet');
+    // Before it is open no trade is known, and the desk has no other way to open it.
+    await showTicket([]);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    expect(line()).toContain('no new order can be sent');
+    expect(action().textContent).toContain('Open your wallet');
+    expect(action().disabled).toBe(false);
     expect(start).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
@@ -2017,7 +2078,7 @@ describe('several targets', () => {
     await typeIntoFocus('500');
     press1('+ Take profit');
     await write(field('Take profit price'), '104');
-    press1('+ Another target');
+    press1('+ Add take profit');
     expect([field('Take profit 1').value, field('Take profit 2').value]).toEqual(['104', '108']);
     await send();
     expect(reviewed()).toMatchObject({
@@ -2027,11 +2088,11 @@ describe('several targets', () => {
         { at: '108', share: '0.5' },
       ],
     });
-    press1('+ Another target');
+    press1('+ Add take profit');
     expect([0, 1, 2].map((i) => field('Closes', i).value)).toEqual(['34', '33', '33']);
     await write(field('Closes', 0), '20');
-    expect(document.body.textContent).toContain('14% has no target');
-    press1('+ Another target');
+    expect(document.body.textContent).toContain('14% has no take profit');
+    press1('+ Add take profit');
     // Somebody chose a share, so the new one takes what was left and moves nobody else's.
     expect([0, 1, 2, 3].map((i) => field('Closes', i).value)).toEqual(['20', '33', '33', '14']);
     press1('− Take profit');
@@ -2042,7 +2103,7 @@ describe('several targets', () => {
   test('are no choice where the exchange takes one', async () => {
     await showTicket();
     press1('+ Take profit');
-    expect([...document.querySelectorAll('button')].some((one) => one.textContent === '+ Another target')).toBe(false);
+    expect([...document.querySelectorAll('button')].some((one) => one.textContent === '+ Add take profit')).toBe(false);
   });
 });
 
@@ -2060,7 +2121,7 @@ test('a stop entry waits past the price of now, turns with the side, and can hav
   const trigger = () => document.querySelector<HTMLInputElement>('[data-label="Trigger price"] input')!;
   expect(trigger().value).toBe('101');
   expect(document.querySelector('.whenNote')!.textContent).toContain(
-    'Buys by itself once the price rises there, also with this page closed.',
+    'Buys once the mark price rises to the trigger. The exchange holds the order, also with this page closed.',
   );
   await act(async () => box().focus());
   await typeIntoFocus('1000');

@@ -103,7 +103,13 @@ describe('what a trade may lose', () => {
   // One BTC from 40,000 to 39,000 loses 1,000 and two fees of 0.055%: 22 and 21.45. 1,000 is 1,005.02 and 995.02 USDH: 0.963 and 0.953 BTC.
   // Catches: 0.958 BTC at 1.005, which loses $1,004.64 where $1,000 was typed.
   it('is at most the dollars that were typed', async () => {
-    const made = await Promise.all(RATES.map((rate) => desk(rate).seal(buy({ in: 'risk', amount: '1000' }))));
+    const made = await Promise.all(
+      RATES.map((rate) => {
+        const { x, seal } = desk(rate);
+        x.alone('BTC-PERP', '10000');
+        return seal(buy({ in: 'risk', amount: '1000' }));
+      }),
+    );
     expect(made.map(({ preview }) => preview.size)).toEqual(['0.958', '0.963', '0.953']);
     for (const { preview } of made) expect(cmp(preview.ifStop!, '-1000')).toBe(1);
   });
@@ -154,7 +160,7 @@ describe('the ticket before its review', () => {
     const words = async (rate: Dec) => {
       const { tab, seal } = desk(rate);
       await seal(buy(size));
-      return tab.preview(buy({ in: 'risk', amount: '0.5', atReach: false })).problems.map((one) => one.words);
+      return tab.preview(buy({ in: 'risk', amount: '0.5' })).problems.map((one) => one.words);
     };
     expect(await words('0.995')).toContain('Enter at least $1.04 to cover the smallest order at this stop.');
     expect(await words('1.005')).toContain('Enter at least $1.05 to cover the smallest order at this stop.');

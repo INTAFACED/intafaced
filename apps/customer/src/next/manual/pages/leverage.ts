@@ -47,7 +47,7 @@ export default {
   ],
   about: ['Leverage and margin'],
   opens:
-    'Leverage lets a small amount of your money carry a larger trade. Liquidation is the price at which that money no longer covers the loss, and the exchange closes the trade by force.',
+    'Leverage opens a larger position with a small margin. At the liquidation price that margin no longer covers the loss, and the exchange closes the position.',
   parts: [
     {
       title: 'What leverage changes',

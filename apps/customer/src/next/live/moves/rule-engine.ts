@@ -7,7 +7,7 @@ import { compare, dec, ZERO } from '../../../data/decimal';
 import { inMarket, type Acting } from '../../../features/trade/plain';
 import type { ApiResult } from '../../../shared/api';
 import type { Draft, Outcome, Preview, Problem, Refused, Reviewed, Underway } from '../../plug';
-import { noAnswer, staleReview, type Refusal } from '../orders/words';
+import { brokeUnsent, noAnswer, staleReview, type Refusal } from '../orders/words';
 import { refusal } from './coin-figures';
 
 const REVIEW_MS = 30_000;
@@ -35,8 +35,7 @@ export const isRefusal = <T extends object>(one: T | Refusal): one is Refusal =>
 export const refused = (why: Refusal): Outcome => ({ result: 'refused', code: why.refused, words: why.words });
 export const sameAmount = (a: string | null, b: string): boolean => compare(dec(a) ?? ZERO, dec(b) ?? ZERO) === 0;
 
-const WALLET_FIRST = refusal('next.no_wallet', 'Connect the wallet you trade with first.');
-const FAILED = refusal('next.failed', 'That went wrong before anything was sent.');
+const WALLET_FIRST = refusal('next.no_wallet', 'Connect your trading wallet first.');
 
 type AnsweredFn = <T>(ask: () => Promise<ApiResult<T>>) => Promise<ApiResult<T>>;
 type UncertainFn = <T>(ask: () => Promise<ApiResult<T>>) => Promise<{ readonly last: ApiResult<T>; readonly doubt: boolean }>;
@@ -151,7 +150,7 @@ export function createRuleEngine<
           return stale ? refused(stale) : result;
         });
       mine.sending = sendOnce()
-        .catch((): Outcome => (left ? spec.unheard(draft) : refused(FAILED)))
+        .catch((why: unknown): Outcome => (left ? spec.unheard(draft) : refused(brokeUnsent(why))))
         .finally(() => moved?.());
     }
     return mine.sending;

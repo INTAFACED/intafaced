@@ -16,6 +16,8 @@ export interface SavingsPart {
   readonly now: Live<SavingsNow>;
   /** Switches it on, or changes what stays in the wallet. Null: done. */
   on(how: { readonly keep: Dec; readonly most: Dec }): Promise<Refused | null>;
+  /** So much lies free in the wallet then, and what it lacks comes out of savings. Nothing is paid by it. Null: it is there. */
+  bring(need: Dec): Promise<Refused | null>;
   /** Off at once, also when the wallet then signs nothing. */
   off(): Promise<Refused | null>;
   attempt(what: TryOut): Promise<Refused | null>;

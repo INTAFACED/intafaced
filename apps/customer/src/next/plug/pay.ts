@@ -57,6 +57,8 @@ export interface PayReviewed {
   readonly once?: string;
   /** Of one payment, exactly what leaves and what arrives. */
   readonly amount: Dec;
+  /** The name of the wallet they brought that pays it, and that asks for their yes itself. Left out: the one we made. */
+  readonly from?: string;
   readonly note: string | null;
   /** Null: nobody knows it, and the screen says so. */
   readonly fee: Dec | null;
@@ -157,6 +159,8 @@ export interface PayItem {
   slow?: 'offered' | 'asked';
   /** It didn't go because their account was frozen, whatever became of it since. */
   heldBack?: true;
+  /** With `heldBack`: it wasn't a freeze. The wallet that signed it was disconnected before it went, so this one never goes, and a new payment takes its place. */
+  heldFor?: 'wallet';
   /** Its amount is already kept in the wallet for it: what there is to pay with leaves it out, and paying this one needs nothing beside it. */
   setAside?: true;
   /** Why it was turned down after they had confirmed it. Nothing of it was sent, and it never goes by itself. */
@@ -177,22 +181,51 @@ export interface PayItem {
   got?: Dec;
   every?: Every;
   /** For a repeat: each time, in order. One that a freeze kept back is an item of its own as well, with this `id`. */
-  each?: readonly { id: string; at: Time; state: PayState; waits?: 'frozen'; heldBack?: true }[];
+  each?: readonly { id: string; at: Time; state: PayState; final?: boolean; waits?: 'frozen'; heldBack?: true }[];
   /** For a link that can still be collected, in the browser it was made in. Null: it was made in another one, and only that one has it. */
   url?: string | null;
 }
 
+/** How far they can raise their limit for 24 hours, a day after they ask, and the one that waits already. `waits.day` null: none at all. */
+export interface Raise {
+  to: Dec;
+  waits: { day: Dec | null; from: Time } | null;
+}
 export interface PayNow {
   /** In dollars, what can go now. Null: it couldn't be read. */
   most: Dec | null;
   /** So much of it lies in their savings, and is back in the wallet before the payment goes. Left out: none. Null: some, and nobody can say how much of it can come, so `most` is without it. */
   saved?: Dec | null;
+  /** A shop or a bill can take what the wallet lacks out of `saved` in the very step that pays it. Left out: it has to be back in the wallet first. */
+  beside?: true;
+  /** `on`: they take in what comes into the wallet above what it keeps, so a part of it may lie in `saved` a moment later. `reading`: nobody has said yet whether there are any. Left out: there are none. */
+  savings?: 'on' | 'reading';
+  /** Savings bring the wallet back up to `to` by themselves once it has less than half of that, and never move less than `least`. Left out: they don't, or nobody has said so. */
+  refills?: { to: Dec; least: Dec };
   /** Signed away in links and payments that are due, and still in the wallet. `most` is without it. Left out: nothing is. */
   promised?: Dec;
-  /** What their limit for 24 hours lets go now, whatever the wallet has, and when more of it fits. Left out: nobody has said that there is one. */
-  today?: { left: Dec; more: { from: Time; amount: Dec } | null };
+  /** What their limit for 24 hours lets go now, whatever the wallet has, and when more of it fits. `limit`: the whole of it, where the service says it. `later`: what fits after `more`, each how much more; left out, nothing does. Left out: nobody has said that there is one. */
+  today?: {
+    left: Dec;
+    limit?: Dec;
+    more: { from: Time; amount: Dec } | null;
+    later?: readonly { from: Time; amount: Dec }[];
+    raise?: Raise;
+  };
   /** They stopped payments from their wallet, so nothing goes before they let them go again. Left out: nobody has said so. */
   stopped?: true;
+  /** The name of the open wallet, where it is one they brought: `most` is what lies in it, and it signs what is paid by name. Left out: it is ours, or none is open. */
+  brought?: string;
+  /** That one isn't connected any more, or it is locked: `cant` says so, and both ways on are the steps of `Who.next`. Left out: it is open, or ours pays. */
+  shut?: true;
+  /** Why that one pays nobody, said before they start. Left out: it can. */
+  cant?: string;
+  /** That one isn't connected to their account yet, so the first payment asks it for that first: one signature more. */
+  connects?: true;
+  /** With `brought`: what the wallet we made could pay, once it is the open one. Left out: nobody can say. */
+  ours?: Dec;
+  /** Payments are paused for everybody: not one of a shop, a bill or a pass goes before that is over, whatever pays it. Left out: nobody has said so. */
+  halted?: true;
   /**
    * What holds money back from everybody else, in the words the form uses: that limit, or that stop. No more than `left` goes to others. Between their own
    * places it moves all the same: that is counted by nothing and stopped by neither. Left out: nothing does.
@@ -204,6 +237,8 @@ export interface PayNow {
   addresses?: true;
   /** Why nothing can go now. Null: it can. */
   off: string | null;
+  /** That is because it can't be reached, and nobody stopped it: what there is may go again in a moment. Left out: it isn't. */
+  away?: true;
   /** Its links aren't switched on, so the screen doesn't offer one. */
   links: boolean;
 }
@@ -217,7 +252,14 @@ export interface PayCame {
   /** Nothing is left to do with it here, so it is shown once: `Pay.shown`. */
   over?: true;
 }
+/** A wallet they brought shows a question and waits for their yes. `older`: one that nobody here waits for any more stands before it. */
+export interface PayAsking {
+  readonly name: string;
+  readonly older: boolean;
+}
 export interface Pay {
+  /** Null: no wallet of theirs is asked for anything. */
+  asking?: Live<PayAsking | null>;
   /** Whether its service runs. Until it does a screen looks complete without it: no empty place, no press that leads nowhere. */
   here: Live<boolean>;
   now: Live<PayNow>;
@@ -232,6 +274,8 @@ export interface Pay {
    * at it. A list shows it too: whoever confirmed it and got no answer would otherwise find nothing and pay again.
    */
   elsewhere: Live<readonly PayItem[]>;
+  /** The transactions of what is there and could still be undone by the network, for whoever tells of the same money from another list. */
+  undoable?: Live<readonly string[]>;
   /** What is wrong with it from what is known this moment. Cheap: ask on every key press. */
   look(draft: PayDraft): readonly PayProblem[];
   review(draft: PayDraft): Promise<PayReviewed | Refused>;
@@ -249,4 +293,6 @@ export interface Pay {
   forget(): void;
   /** It was read, and nothing is left to do with it: it stays for this page, and another page load doesn't open it again. */
   shown(): void;
+  /** Money that came from another place of theirs is in the wallet: asks for `now` at once, and not at its next turn. */
+  reread(): void;
 }

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 /** What only a developer's machine or the beta needs. The alarm (tooling/alarm) looks for itself, so nothing here waits for a dashboard. */
-const NEVER = new Set(['evm', 'evm-reorg', 'seed', 'grafana', 'tempo', 'otel-collector', 'prometheus', 'pg-backup']);
+export const NEVER = new Set(['evm', 'evm-reorg', 'seed', 'grafana', 'tempo', 'otel-collector', 'prometheus', 'pg-backup']);
 export const WRITTEN = `${ROOT}/.env.d/host.json`;
 /** What this machine is: `{ as, site, commit, files }`. Null: nothing was made here yet. */
 export const host = () => (existsSync(WRITTEN) ? JSON.parse(readFileSync(WRITTEN, 'utf8')) : null);
