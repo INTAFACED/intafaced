@@ -68,7 +68,7 @@ function build() {
     must(
       `ip netns add ${name} && ip link add v-${name} type veth peer name eth0 netns ${name} && ip link set v-${name} master br77 up && ip -n ${name} addr add ${ip}/24 dev eth0 && ip -n ${name} link set eth0 up && ip -n ${name} link set lo up`,
     );
-    if (name !== 'trade') must(`useradd -m -s /bin/bash ${name}_mac`);
+    if (name !== 'trade') must(`mkdir -p /srv/laptops && useradd -m -d /srv/laptops/${name} -s /bin/bash ${name}_mac`);
   }
   // The rented computers, as Amazon gives them: one user, no password, keys only. Each has a list of keys of its own.
   must(
@@ -122,7 +122,9 @@ async function keysFirst(c) {
   c.ok(nino.line !== phantom.line, 'each makes a key with Enter three times, and reads its public line');
   writeFileSync('/home/ubuntu/.ssh/authorized_keys', `${nino.line}\n`); // what Amazon does with the renter's line
   c.ok(/Permission denied/.test(await enters(c, phantom.w, DAY)), 'without their key on it Phantom reads “Permission denied”');
-  c.ok(!/Permission denied/.test(await enters(c, nino.w, DAY)), 'Nino, who rented it, signs in and sees a line that ends in $');
+  const his = await enters(c, nino.w, DAY);
+  if (/Permission denied/.test(his)) c.say(his);
+  c.ok(!/Permission denied/.test(his), 'Nino, who rented it, signs in and sees a line that ends in $');
   nino.w.type(`echo '${phantom.line}' >> ~/.ssh/authorized_keys`);
   await nino.w.see(PROMPT);
   c.ok(
