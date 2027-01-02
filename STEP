@@ -1,4 +1,4 @@
 const p = mm.t.page;
-await p.keyboard.press('Enter'); await kit.wait(2500);
-print(p.url(), (await p.locator('[role=dialog], body').last().innerText()).slice(0,1200));
+const body = await p.locator('body').innerText(); print(body.slice(0,700));
+const b = p.getByRole('button', { name: /MetaMask/i }); print(await b.count(), await b.allInnerTexts());
 await mm.t.snap('pick');
