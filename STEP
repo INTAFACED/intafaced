@@ -1,4 +1,2 @@
 globalThis.say = print;
-const rep = async () => { await p.getByLabel('Repay').first().fill('50').catch(async()=>p.locator('.bo-back input').first().fill('50')); await kit.wait(1000); out.length = 0; await p.getByRole('button',{name:/^Repay \$/}).click(); await kit.wait(4500); say('ASK', ((await mm.asks())||'none').slice(130,330)); };
-await rep(); await mm.t.snap('r-asked'); await home(); await yesAll('LATE',60); await kit.wait(6000); say('calls', sent()); await owed('after late repay');
-await rep(); await yesAll('yes',60); await kit.wait(5000); say('calls', sent()); await owed('after repay');
+await owed('start'); await borrow(); say(p.url()); await home(); say(p.url()); await mm.t.snap('left-b'); await text(p,200); say('no', (await mm.no?.())?.slice(0,80));
