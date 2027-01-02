@@ -1,5 +1,8 @@
-const p=o.page;
-await p.getByRole('button',{name:'Review Enter'}).click(); await p.waitForTimeout(2500); await o.snap('o-taken-review');
-const r=(await kit.pressable(p)).toString(); 
-await p.keyboard.press('Enter'); await p.waitForTimeout(12000); await o.snap('o-taken');
-return (await p.locator('body').innerText()).slice(0,900);
+const p=o.page; const out=[];
+await p.waitForTimeout(8000);
+await p.goto(new URL('/money',p.url()).href); await p.waitForTimeout(5000); out.push((await p.locator('body').innerText()).slice(100,300));
+await p.goto(new URL('/my/card',p.url()).href); await p.waitForTimeout(7000); await o.snap('o-card-wallet');
+out.push((await p.locator('body').innerText()).slice(60,700));
+await p.goto(new URL('/my/pay',p.url()).href); await p.waitForTimeout(7000); await o.snap('o-pay-wallet');
+out.push((await p.locator('body').innerText()).slice(-300));
+return out.join('\n====\n');
