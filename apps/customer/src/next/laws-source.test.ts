@@ -5140,6 +5140,7 @@ live/rooms/index.ts
   fees .title → fees
   group .goes → waits
   passes .goes → left
+  payouts .goes → waits
   savings .title → savings
 live/rooms/limits/index.ts
   .amount → fact.amount | amount ×3
@@ -12151,6 +12152,7 @@ ui/pay/glass.tsx
   pay . → filled
   value=<Share → shares.each | shares
   value=<input → value
+  words=<WalletCut → cut
   …of # is in# They ask for this → got | amount
 ui/pay/here.ts
   useAsksMe() filter#0 → cut
@@ -12182,6 +12184,7 @@ ui/pay/phone.tsx
   onChange=<input → target.value ×3 | target ×5
   paid .id → before
   press=<Hit → add#0:p
+  words=<WalletCut → cut
   …of # is in# They ask for this → got | amount
 ui/pay/shares.ts
   .mine → add#0:one | add#1:over
@@ -12191,6 +12194,9 @@ ui/pay/shares.ts
   =typed → add#0:n
   sameFor() → each
   sharesOf() set#1 → add#0:one | add#1:CENT
+ui/pay/wallet-asks.tsx
+  WalletCut() → shut.other
+  onClick=<button → shut.other
 ui/pay/words.ts
   # of → got
   .amount → amount ×3
@@ -15746,7 +15752,7 @@ live/waits/keep.ts → 5 | 2
 live/waits/plan.ts → 2 | 2
 live/waits/read.ts → 1 | 2
 live/waits/words.ts → 4 | 0
-live/wallet-shut.ts → 0 | 1
+live/wallet-shut.ts → 0 | 2
 live/wallet.ts → 5 | 5
 live/you/account.feature.ts → 0 | 1
 live/you/acts.ts → 1 | 0
@@ -16034,7 +16040,7 @@ ui/night/missing.tsx → 0 | 5
 ui/night/picture.tsx → 0 | 2
 ui/night/rows.tsx → 0 | 6
 ui/night/verdict.tsx → 2 | 4
-ui/pay/acts.ts → 8 | 11
+ui/pay/acts.ts → 8 | 12
 ui/pay/all-between.ts → 1 | 0
 ui/pay/between.tsx → 1 | 2
 ui/pay/brought.ts → 1 | 4
