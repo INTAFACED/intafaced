@@ -1,7 +1,5 @@
-globalThis.me = await kit.openTester({ size: 'phone', shotName: (x) => `me-${x}.webp` });
-await me.page.addInitScript(() => { const on = () => document.documentElement.style.setProperty('font-size', '130%'); document.documentElement ? on() : 0; addEventListener('DOMContentLoaded', on); });
-me.who = kit.freshTester();
-await me.page.goto('/');
-await me.page.waitForTimeout(1500);
-await me.snap('01');
-return me.who.email + ' ' + me.who.password + ' ' + JSON.stringify(me.page.viewportSize()) + await me.page.evaluate(() => getComputedStyle(document.documentElement).fontSize);
+const s = Date.now();
+await me.page.getByText('Watch the tour').click({ timeout: 8000 });
+const t=[Date.now()-s];
+for (let i=0;i<7;i++){ await me.page.waitForTimeout(2500); await me.snap('02'+'abcdefg'[i]); t.push(Date.now()-s);}
+return t;
