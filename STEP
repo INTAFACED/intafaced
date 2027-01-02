@@ -1,6 +1,11 @@
 t = await open('phone');
 const p = t.page;
-await p.getByText('USDC',{exact:true}).last().click();
+await p.getByRole('button',{name:'Allow trading'}).click();
+await p.waitForTimeout(3000);
+await p.locator('select:has(option[value="quote"])').selectOption({label:'BTC'});
+await p.getByRole('button',{name:/^Bid /}).nth(7).click();
+await p.getByRole('textbox',{name:'Size',exact:true}).fill('0.05');
+await p.getByRole('textbox',{name:'Post only'}).click();
 await p.waitForTimeout(800);
-await t.snap('09-phone-sizein');
-return { press: (await kit.pressable(p)).slice(0,800) };
+await t.snap('10-phone-limit-coins-postonly');
+return { press: (await kit.pressable(p)).slice(0,300), buttons: (await p.getByRole('button').allInnerTexts()).slice(-5) };
