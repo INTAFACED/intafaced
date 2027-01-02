@@ -6541,6 +6541,7 @@ Limit price, a price: # @ phone swap → 149.69 | 152.71
 At stop loss, after fees @ phone pro → −$0.25 | −$0.26
 At take profit, # → −4.5% | +$39.31
 Available after @ phone pro → −$11.57 | −$11.90
+B @ glass home → 50,250
 BTC @ phone pro → 50,254 | 120 | 50,253 | 90 | 50,252 | 60 | 50,251 | 30 | 50,250
 Bitcoin never rose # or more from the daily open in the last ~. @ phone there → 3.5%
 Bitcoin never rose # or more from the daily open in the last ~. @ phone trade → 1.9%

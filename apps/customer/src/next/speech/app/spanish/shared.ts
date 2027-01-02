@@ -16,6 +16,21 @@ export default {
     'Vende {size} {coin}. Si {coin2} sube a {a} vende con una pérdida de unos {replace}, comisiones incluidas.',
   'Sells {size} {coin}. If {coin2} rises to {a} it buys back for a loss of about {replace}, fees included.':
     'Vende {size} {coin}. Si {coin2} sube a {a} recompra con una pérdida de unos {replace}, comisiones incluidas.',
+  'One account to trade, hold and spend': 'Una cuenta para operar, guardar y gastar',
+  'I’m new': 'Soy nuevo aquí',
+  'All figures': 'Todas las cifras',
+  'A fast market can make it more.': 'En un mercado rápido puede ser más.',
+  'Buy Bitcoin from {LEAST}. If the price falls {falls}, it sells by itself. You see what that costs before you buy.':
+    'Compra Bitcoin desde {LEAST}. Si el precio baja {falls}, se vende solo. Ves cuánto cuesta eso antes de comprar.',
+  'Buy Bitcoin': 'Comprar Bitcoin',
+  'I trade already': 'Ya opero',
+  'Charts, order book and your own layout on the desk. Or copy your positions from Hyperliquid.':
+    'Gráficos, libro de órdenes y tu propia disposición en la mesa. O copia tus posiciones de Hyperliquid.',
+  'Charts, order book and your own layout on the desk.': 'Gráficos, libro de órdenes y tu propia disposición en la mesa.',
+  'Every market with its chart, and the order book under Pro in an order. Or copy your positions from Hyperliquid.':
+    'Cada mercado con su gráfico, y el libro de órdenes en Pro dentro de una orden. O copia tus posiciones de Hyperliquid.',
+  'Every market with its chart, and the order book under Pro in an order.':
+    'Cada mercado con su gráfico, y el libro de órdenes en Pro dentro de una orden.',
   'Buy {a}': 'Comprar {a}',
   'Short {a}': 'Short {a}',
   '{stopCap} {priced}. It closes the trade by itself there.': '{stopCap} {priced}. Ahí cierra la operación por sí solo.',

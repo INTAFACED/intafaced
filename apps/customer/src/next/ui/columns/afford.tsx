@@ -76,6 +76,7 @@ export function Affords({
   v,
   still,
   beside,
+  only,
   className = '',
 }: {
   plug: Plug;
@@ -84,9 +85,13 @@ export function Affords({
   still?: boolean;
   /** The warning on the same screen, where there is one. */
   beside?: OrderDanger | null;
+  /** A first order says its loss in a sentence of its own: there this stands in view only if it warns, and `quiet` is the rest of it, under All figures. */
+  only?: 'warning' | 'quiet' | undefined;
   className?: string;
 }): JSX.Element | null {
   const a = useAfford(plug, draft, v, still, !!beside?.bill),
     hidden = useSyncExternalStore(veil.watch, veil.on);
-  return a ? <p className={`${className}${a.short ? ' warn' : ''}`}>{hidden ? cover(a.words) : a.words}</p> : null;
+  return a && (!only || a.short === (only === 'warning')) ? (
+    <p className={`${className}${a.short ? ' warn' : ''}`}>{hidden ? cover(a.words) : a.words}</p>
+  ) : null;
 }

@@ -4,17 +4,21 @@ export default {
   id: 'volume',
   title: 'Volume on the chart',
   part: 'Find a trade',
-  asked: ['volume profile', 'point of control', 'value area', 'anchored vwap', 'vwap'],
+  asked: ['volume profile', 'session volume', 'london session', 'asia session', 'point of control', 'value area', 'anchored vwap', 'vwap'],
   about: ['VWAP from a candle'],
   opens: 'Two tools show where the trading was done: how much at each price, and the average price paid since a candle you pick.',
   parts: [
     {
       title: 'Volume at each price',
       has: [
-        'On a chart, open **Indicators** and choose **Volume profile**: of what is on the screen, or of each day. For a range of your own, take it from **Draw** and pull from the first candle to the last.',
+        'On a chart, open **Indicators** and choose **Volume profile**: of what is on the screen, of each day, or of Asia, London and New York. On the phone it is **Volume by session**. For a range of your own, take it from **Draw** and pull from the first candle to the last.',
         {
           facts: [
             ['POC', 'the price at which most was traded.'],
+            [
+              'Sessions',
+              'the hours of the stock exchanges: Tokyo 09:00–15:30, London 08:00–16:30, New York 09:30–16:00. By each city’s clock, every day, weekends too. One the candles don’t reach isn’t drawn.',
+            ],
             ['VAH and VAL', 'the top and the bottom of the value area, which holds 70% of the volume.'],
             [
               '5m candles',
@@ -22,6 +26,7 @@ export default {
             ],
           ],
         },
+        'Right-click one of its lines, or open its name, for an alert at exactly that price. On the phone, tap the line.',
       ],
     },
     {

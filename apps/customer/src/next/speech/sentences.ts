@@ -899,6 +899,19 @@ export const SENTENCES = {
     'Keep it': 'Mejor no',
     'This wasn’t given back. Nothing has moved.': 'Esto no se devolvió. No se movió nada.',
     'Given back': 'Devuelto',
+    'Ask the owner for a refund': 'Pedirle la devolución al dueño',
+    'Ask for {amount} back': 'Pedir que se devuelvan {amount}',
+    'Asking…': 'Pidiendo…',
+    'The owner was asked to give {amount} back. Nothing has gone back yet.':
+      'Le pedimos al dueño que devuelva {amount}. Todavía no se devolvió nada.',
+    'The owner said no to giving {amount} back.': 'El dueño dijo que no a devolver {amount}.',
+    'The owner wasn’t asked. Nothing has moved.': 'No se le pidió al dueño. No se movió nada.',
+    'Not asked yet. Press again: the owner is asked once.': 'Todavía no se pidió. Apretá de nuevo: al dueño se le pide una sola vez.',
+    'The owner has been asked already.': 'Al dueño ya se le pidió.',
+    '{who} asks to give {amount} back.': '{who} pide devolver {amount}.',
+    'Don’t give it back': 'No devolverlo',
+    'Your no isn’t saved yet. Press again.': 'Tu no todavía no se guardó. Apretá de nuevo.',
+    'refund asked for': 'devolución pedida',
     '{amount} that we wrote down as paid isn’t in your wallet any more. Receipt …{end}':
       '{amount} que anotamos como pagados ya no están en tu billetera. Comprobante …{end}',
     'Day {n}, closed': 'Día {n}, cerrado',
@@ -1192,6 +1205,10 @@ export const REFUSED = {
   'personal_pay.wallet_is_contract': [
     'Pay can’t take the signature of a smart account. Nothing was sent. Open your INTAFACED wallet to pay.',
     'Pay no acepta la firma de una cuenta inteligente. No se envió nada. Para pagar, abrí tu billetera de INTAFACED.',
+  ],
+  'personal_pay.other_account': [
+    'Another account here pays from this wallet. Nothing was sent. Open your INTAFACED wallet to pay.',
+    'Otra cuenta de acá paga con esta billetera. No se envió nada. Para pagar, abrí tu billetera de INTAFACED.',
   ],
   'personal_pay.addresses_off': [
     'Only people can be paid here. Nothing was sent.',
