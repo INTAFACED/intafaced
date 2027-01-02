@@ -17393,6 +17393,7 @@ ui/rooms/shop/shop.tsx → 2 | 7
 ui/rooms/shop/staff.tsx → 0 | 1
 ui/rooms/till-sound.tsx → 1 | 0
 ui/rooms/till/again.tsx → 1 | 0
+ui/rooms/till/asks.tsx → 0 | 1
 ui/rooms/till/counter.tsx → 3 | 1
 ui/rooms/till/dollars.tsx → 0 | 2
 ui/rooms/till/fill.tsx → 0 | 2
