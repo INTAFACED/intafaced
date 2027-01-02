@@ -1,7 +1,7 @@
+await page.goto(kit.PUBLIC + '/trade/futures'); await page.waitForTimeout(3000);
+await t.ask('walk away'); const r = page.getByText('I’m leaving').first(); print('has leaving row', await r.count());
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+await t.snap('13-walk-away-after-sweep'); print('LEAVE', (await page.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,900));
 await page.keyboard.press('Escape');
-await page.goto(kit.PUBLIC + '/money'); await page.waitForTimeout(4000);
-const txt = (await page.locator('body').innerText()).replace(/\s+/g,' '); print('MONEY', txt.slice(0,900));
-await t.snap('11-money-with-trade');
-const m = /From Trading \$([\d,]+\.\d\d)/.exec(txt); print('may leave', m && m[1]);
-if (m) { const t0=Date.now(); print('OUT', await t.out(Math.floor(Number(m[1].replace(/,/g,'')))-5).catch(e=>'ERR '+e.message.slice(0,400))); print('sec', (Date.now()-t0)/1000); }
-await t.snap('12-after-sweep'); print('BOOK', await t.book());
+let t0=Date.now(); print('BACK', await t.back('all').catch(e=>'ERR '+e.message.slice(0,400))); print('sec', (Date.now()-t0)/1000);
+print('BOOK', await t.book());
