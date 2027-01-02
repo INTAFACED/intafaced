@@ -24,7 +24,7 @@ import { askPassages, coinsReadAt, departsOn, landedIn, leftWallet, listed, pass
 import type { Moved } from './moved';
 import { type InIdeas, inIdeas, waysOfIdeas } from './ideas';
 import { doorIn } from '../../../features/protocol/plain';
-import { createOnce, type Lying, type Way } from './once';
+import { asksNext, createOnce, type Lying, type Way } from './once';
 import { inOrders, type InOrders } from './orders-wallet';
 import { cameIn, isDollar } from './past';
 import { inSavings, waysOfSavings, type InSavings } from './savings';
@@ -497,10 +497,9 @@ function pricesOf(prices: Answer<Readonly<Record<string, Quote>>>): Pick<Seen, '
 
 const once = createOnce();
 /** While nobody can tell whether something has arrived yet, the lists and places that tell are asked again, and not at their next turn. */
-const ASKS_EVERY_MS = 2_500;
 let askedAt = 0;
-function asksAgain(get: Get) {
-  if (Date.now() - askedAt >= ASKS_EVERY_MS) {
+function asksAgain(get: Get, from?: Time) {
+  if (Date.now() >= asksNext(askedAt, from)) {
     askedAt = Date.now();
     const whose = owner.read().address;
     queueMicrotask(() => {
@@ -510,7 +509,7 @@ function asksAgain(get: Get) {
       if (whose !== null) reloadVenueReads(`next-withdrawals:${whose}`, `next-deposits:${whose}`);
     });
   }
-  get(reached(askedAt + ASKS_EVERY_MS));
+  get(reached(asksNext(askedAt, from)));
 }
 let whole: { readonly whose: string; readonly seen: Answer<Seen> } | null = null;
 /** While only one of trading's two reads has a move, the sum of the moment before stands: it was right, and in a second or two it is again. */
@@ -526,7 +525,7 @@ function seenNow(get: Get): Answer<Seen> {
     coins.map((one) => one.chainId),
   );
   const moving = once(whose, lyingNow(get, coins, bank, { behind, ideas, savings }), between(get));
-  if (moving.asks) asksAgain(get);
+  if (moving.asks) asksAgain(get, moving.asksFrom);
   const seen = seenOf(get, coins, bank, { behind, ideas, savings, orders }, moving);
   if (moving.apart && has(seen)) {
     if (whole?.whose === whose && has(whole.seen)) return whole.seen;

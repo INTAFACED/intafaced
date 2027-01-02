@@ -140,12 +140,14 @@ it('takes whole rupiah as they are written there, and a second press stays one s
 it('shows the code, then the rupiah that came, and never a dollar or a coin', async () => {
   for (const [sale, words] of [
     [open, ['Waiting for payment', 'Rp 45,000', 'not paid yet']],
+    // Somebody has said yes, which is no payment yet.
+    [{ ...open, paying: true }, ['Waiting for payment', 'Somebody is paying this right now.', 'not paid yet']],
     [paid, ['Rp 45,000 received', '1 sale', 'Take another payment']],
   ] as const) {
     const { host, close } = await draw(id, till([sale]));
     for (const each of [...words, 'Simulated money. Not a real payment.', 'Two coffees']) expect(host.textContent).toContain(each);
     expect(host.textContent).not.toMatch(/\$|USD|dollar|crypto/i);
-    expect(!!host.querySelector('svg[aria-label="Scan in Pay"]')).toBe(sale === open);
+    expect(!!host.querySelector('svg[aria-label="Scan in Pay"]')).toBe(sale !== paid);
     await close();
   }
 });

@@ -112,6 +112,7 @@ export const SENTENCES = {
       'Vas a poder devolverlo en unos minutos, cuando el pago esté confirmado del todo.',
     'Checking…': 'Revisando…',
     'Keep holding until it is full': 'Seguí apretando hasta que se llene',
+    'Not sent.': 'No se envió.',
     'Card returns aren’t available.': 'Ahora no se puede devolver a una tarjeta.',
     'No response yet. Hold again to check: it goes back only once.':
       'Todavía no hay respuesta. Mantené apretado de nuevo para revisar: se devuelve una sola vez.',
