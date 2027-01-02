@@ -1,3 +1,8 @@
 const s = globalThis.seller, p = s.page;
-await p.getByRole('button',{name:'Refund',exact:true}).click(); await p.waitForTimeout(2000); await s.snap('refund-form');
-return (await p.locator('main').last().innerText()).slice(0,700)+'\n'+await p.locator('input:visible').evaluateAll(a=>a.map(i=>i.placeholder+'/'+(i.labels?.[0]?.innerText||i.getAttribute('aria-label'))+'='+i.value));
+await p.locator('main').last().locator('input:visible').last().fill('2.34'); await p.waitForTimeout(500);
+const h = p.getByRole('button',{name:/Hold to refund/}); const label = await h.innerText();
+await h.hover(); await p.mouse.down(); await p.waitForTimeout(2200); await p.mouse.up();
+await p.waitForTimeout(9000); await s.snap('refunded');
+const dl = async () => { const [d] = await Promise.all([p.waitForEvent('download',{timeout:15000}).catch(()=>null), p.getByRole('button',{name:'Save receipt (PDF)'}).click({timeout:5000})]).catch(()=>[null]); if(!d) return 'no pdf'; const path = '/tmp/v6140/gh-pics/receipt-seller.pdf'; await d.saveAs(path); return 'pdf saved'; };
+const text=(await p.locator('main').last().innerText()).slice(0,700);
+return label+'\n'+text+'\n'+await dl();
