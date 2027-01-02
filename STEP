@@ -1,9 +1,5 @@
 const s = Date.now();
-await me.page.getByRole('button', { name: 'Create account' }).first().click({ timeout: 8000 });
-globalThis.paid = kit.getFunded(me).catch((e) => String(e));
+await me.page.getByRole('button', { name: 'Buy Bitcoin' }).first().click({ timeout: 8000 });
 await me.page.waitForTimeout(700);
-await me.snap('10');
-const a = Date.now() - s;
-await me.page.waitForTimeout(2500);
-await me.snap('10b');
-return a;
+await me.snap('11');
+return Date.now() - s;
