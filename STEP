@@ -1,9 +1,7 @@
-const n = kit.phone().filter(x=>x.kind==='notify.channel.verify').length;
-await page.getByRole('button', {name: 'Tell me on this computer'}).click();
-for (let i=0;i<30 && kit.phone().filter(x=>x.kind==='notify.channel.verify').length===n;i++) await page.waitForTimeout(500);
-const v = kit.phone().filter(x=>x.kind==='notify.channel.verify').at(-1);
-for (let i=0;i<3;i++){ await page.waitForTimeout(1500); await page.evaluate((body)=>navigator.serviceWorker.dispatchEvent(new MessageEvent('message',{data:{type:'intafaced:push-verify', body}})), v.body); }
-await page.waitForTimeout(6000);
-print((await kit.squash(page.locator('body'))).match(/You can go.{0,300}/g));
-print(await t.snap('n4-on'));
-print(kit.phone().map(x=>x.kind+' | '+x.title));
+await kit.depth('SOL', 50);
+await kit.price('SOL', 144);
+print(kit.bookLine(await kit.venueBook(user)));
+const t0=Date.now();
+while (Date.now()-t0 < 420000 && !kit.phone().some(x=>x.kind!=='notify.channel.verify')) await page.waitForTimeout(5000);
+print(Math.round((Date.now()-t0)/1000)+' s', kit.phone().filter(x=>x.kind!=='notify.channel.verify'));
+print(kit.bookLine(await kit.venueBook(user)));
