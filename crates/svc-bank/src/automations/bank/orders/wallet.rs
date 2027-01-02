@@ -392,13 +392,9 @@ impl Order {
             self.save_at(d, "arrived", now.saturating_add(pause))?;
             return Ok(Next::Later);
         }
-        self.note_taken_back(d, when(&answer, "returned").unwrap_or(now))?;
+        let left = self.left_to_return(d, when(&answer, "returned").unwrap_or(now))?;
         // Whoever had paid another way has all of it back already.
-        let left = if self.elsewhere {
-            0
-        } else {
-            self.left_to_return(d)?
-        };
+        let left = if self.elsewhere { 0 } else { left };
         if left > 0 && !bank.dollars_back(d, &self.id, &another(&self.id, 1), left, false)? {
             self.rests(d, SETTLES_MS)?;
             return Ok(Next::Later);
@@ -407,17 +403,6 @@ impl Order {
         rail::alarm(d, "paid_twice", &self.plan, None)?;
         self.save(d, "returned")?;
         Ok(Next::Again)
-    }
-    /// Written down before any dollars move: from here on the shop has nothing of it to give back, and the guest can't say any more that they paid another way.
-    fn note_taken_back(&self, d: &Deps<'_>, at: i64) -> Result<(), Refusal> {
-        with(d.store(), |c| {
-            c.execute(
-                "UPDATE bank.shop_payments SET came_ms=COALESCE(came_ms,$2) WHERE plan=$1::text::uuid",
-                &[&self.plan, &at],
-            )
-            .map(|_| ())
-            .map_err(|e| pg(&e))
-        })
     }
     fn step(&mut self, bank: &Bank, d: &Deps<'_>, waits: bool) -> Result<Next, Refusal> {
         if self.straight {

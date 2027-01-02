@@ -221,7 +221,8 @@ pub fn settle(c: &mut Client, id: &str, said: &Said<'_>) -> Result<postgres::Row
 }
 /// What became of a refund that the partner says nothing about, said once. It is written down where the partner's own answer would stand, and whichever comes
 /// first counts: then nobody asks any more, and what follows is the same as after that answer. So the customer gets these dollars once at most, and none
-/// where all of their payment came back already. Nothing of this hides a mistake: the partner's statement is still compared with it.
+/// where all of their payment came back already. Nothing of this hides a mistake: the partner's statement is still compared with it, and a no
+/// that it contradicts later is taken back by itself (`found_late` in `days.rs`).
 fn answer(c: &mut Client, number: i64, said: &Said<'_>) -> Result<(), Refusal> {
     let unclear = |why: &str| Err(refuse("bank.shop_refund_unclear", why));
     let mut tx = c.transaction().map_err(|e| pg(&e))?;

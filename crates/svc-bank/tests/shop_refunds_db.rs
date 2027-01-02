@@ -371,3 +371,76 @@ fn a_refund_without_an_answer_is_settled_once_by_somebody_who_read_the_statement
         assert_eq!(differences(&k), Vec::<String>::new());
     }
 }
+
+/// Catches: a wrong "no" about a refund that nobody can take back, so the shop's rupiah are gone and the guest never gets their dollars; or gets them twice.
+#[test]
+fn a_no_that_the_statement_contradicts_later_is_taken_back_once() {
+    for then in [
+        "nothing",
+        "the rest is given back",
+        "the sale is taken back",
+    ] {
+        let bank = PretendBank::start();
+        let Some(k) = open(&bank) else { return };
+        joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+        let (sale, paid, part) = (uuid(), uuid(), uuid());
+        let code = text(&till(&k, OTHER, &sale, "300000").ok(), "code");
+        let bill = Pay {
+            id: &paid,
+            code: &code,
+            minor: "300000",
+            debit: "1620",
+        };
+        pay(&k, HOLDER, &scan(&k, HOLDER, &code), &bill).ok();
+        assert!(sales(&k, OTHER).0);
+        bank.rehearse(&["lose", "refund", "1"]);
+        refund(&k, OTHER, &part, &sale, "100000").ok();
+        bank.rehearse(&["deaf", "refund_lookup", "1000"]);
+        let sql = |text: &str| k.db.client().batch_execute(text).unwrap();
+        sql("UPDATE bank.shop_refunds SET made_ms=made_ms-3600001,retry_ms=0");
+        let _no_answer = k.door.run_bank_orders();
+        assert_eq!(kinds(&k), ["refund_open"]);
+        // The statement is late: nothing of it is there yet when somebody reads it.
+        sql("DELETE FROM bank.shop_lines; UPDATE bank.shop_days SET checked_ms=9000000000000");
+        let said = Json::obj([
+            ("id", Json::str(&rings(&k).first().unwrap().0)),
+            ("settled", Json::Bool(true)),
+            (
+                "reason",
+                Json::str("Read in the partner's statement of today."),
+            ),
+            ("gave", Json::Bool(false)),
+        ]);
+        call(&k, HOLDER, &["admin:write"], "ops.settleShopAlarm", &said).ok();
+        bank.rehearse(&["deaf", "refund_lookup", "0"]);
+        match then {
+            "the rest is given back" => {
+                refund(&k, OTHER, &uuid(), &sale, "200000").ok();
+            }
+            "the sale is taken back" => bank.rehearse(&["back", &paid]),
+            _ => {}
+        }
+        tick(&k);
+        let (before, after) = match then {
+            "the rest is given back" => ("34.6", "40"),
+            "the sale is taken back" => ("40", "40"),
+            _ => ("23.8", "29.2"),
+        };
+        assert_eq!(has(&k, HOLDER), before, "{then}");
+        bank.rehearse(&["clock", "61000"]);
+        for _ in 0..3 {
+            looked(&k);
+            sql("UPDATE bank.shop_refunds SET retry_ms=0");
+            tick(&k);
+        }
+        assert_eq!(has(&k, HOLDER), after, "{then}");
+        assert_eq!(
+            text(&refund(&k, OTHER, &part, &sale, "100000").ok(), "state"),
+            "done"
+        );
+        looked(&k);
+        assert_eq!(differences(&k), Vec::<String>::new(), "{then}");
+        assert_eq!(kinds(&k), Vec::<String>::new(), "{then}");
+        assert_eq!(unexplained(&k), [], "{then}");
+    }
+}

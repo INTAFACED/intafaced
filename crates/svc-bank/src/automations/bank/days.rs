@@ -259,6 +259,53 @@ fn named(kind: &str, number: &str, ours: i64, theirs: i64, again: bool) -> Strin
     )
 }
 
+/// Somebody here said of a refund without an answer that it wasn't given back, and now the partner's statement has it. So it was, and whoever paid gets its
+/// dollars after all, as far as they don't have them already: because all of the payment came back, or because they had paid another way.
+fn found_late(tx: &mut postgres::Transaction<'_>, day: &str) -> Result<(), Refusal> {
+    let found = tx
+        .query(
+            "SELECT f.ref::text,f.paid::text,l.at_ms,a.id FROM bank.shop_lines l JOIN bank.shop_refunds f ON f.ref::text=l.ref AND f.minor=l.minor
+               JOIN bank.shop_alarms a ON a.kind='refund_open' AND a.ref=f.paid||'/'||f.ref AND a.settled_by IS NOT NULL
+             WHERE l.day=$1::text::date AND l.kind='refund' AND f.refused_ms IS NOT NULL ORDER BY f.ref",
+            &[&day],
+        )
+        .map_err(|e| pg(&e))?;
+    for row in found {
+        let (number, paid): (String, String) = (row.get(0), row.get(1));
+        let (at, alarm): (i64, i64) = (row.get(2), row.get(3));
+        // Another refund of it, its return and "paid another way" wait for this row too.
+        tx.execute(
+            "SELECT 1 FROM bank.shop_payments s JOIN bank.bank_orders o ON o.plan=s.plan WHERE o.id=$1::text::uuid FOR UPDATE OF s",
+            &[&paid],
+        )
+        .map_err(|e| pg(&e))?;
+        let changed = tx
+            .execute(
+                "UPDATE bank.shop_refunds f SET refused_ms=NULL,gave_ms=$2,retry_ms=0,cents=x.cents,
+                   ours=CASE WHEN f.new_guest THEN f.ours ELSE LEAST(f.ours,x.cents,x.ours) END
+                 FROM (SELECT CASE WHEN s.elsewhere_ms IS NOT NULL OR s.came_ms IS NOT NULL THEN 0
+                       ELSE GREATEST(0,LEAST(r.cents,p.debit-g.cents)) END AS cents,GREATEST(0,s.ours-g.ours) AS ours
+                     FROM bank.shop_refunds r JOIN bank.bank_orders o ON o.id=r.paid JOIN bank.bank_plans p ON p.id=o.plan
+                       JOIN bank.shop_payments s ON s.plan=o.plan
+                       CROSS JOIN LATERAL (SELECT COALESCE(sum(b.cents),0)::int8 AS cents,
+                         COALESCE(sum(b.ours) FILTER (WHERE NOT b.new_guest),0)::int8 AS ours
+                         FROM bank.shop_refunds b WHERE b.paid=r.paid AND b.refused_ms IS NULL) g
+                     WHERE r.ref=$1::text::uuid) x
+                 WHERE f.ref=$1::text::uuid AND f.refused_ms IS NOT NULL",
+                &[&number, &at],
+            )
+            .map_err(|e| pg(&e))?;
+        if changed == 1 {
+            tx.execute(
+                "UPDATE bank.shop_alarms SET settled_why=settled_why||' Later the partner’s statement had it, so it was given back.' WHERE id=$1",
+                &[&alarm],
+            )
+            .map_err(|e| pg(&e))?;
+        }
+    }
+    Ok(())
+}
+
 fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
     let now = d.now().0;
     let (numbers, kinds): (Vec<&str>, Vec<&str>) = read
@@ -295,6 +342,7 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
             &[&read.day, &now],
         )
         .map_err(broken)?;
+        found_late(tx, &read.day)?;
         // On a day that is over, nothing is under way any more.
         let settled = if read.ended {
             i64::MAX

@@ -899,8 +899,15 @@ impl Order {
     /// What the shop gave back of it already went to the guest by itself. A refund that is still open at the partner moves nothing any more: all of the
     /// payment is back, so its dollars go to the guest now, with the rest. Whichever is written first, this or that the partner gave it (`settle` in
     /// `refund.rs`), the other one sees it. Asked again, this says the same.
-    fn left_to_return(&self, d: &Deps<'_>) -> Result<i64, Refusal> {
+    /// `at`: when it came back. Written down first: from here on the shop has nothing of it to give back, the guest can't say any more that they paid
+    /// another way, and a refund that is found late brings nothing (`found_late` in `days.rs`).
+    fn left_to_return(&self, d: &Deps<'_>, at: i64) -> Result<i64, Refusal> {
         let gone: i64 = super::in_tx(d.store(), |tx| {
+            tx.execute(
+                "UPDATE bank.shop_payments SET came_ms=COALESCE(came_ms,$2) WHERE plan=$1::text::uuid",
+                &[&self.plan, &at],
+            )
+            .map_err(|e| pg(&e))?;
             tx.execute(
                 "UPDATE bank.shop_refunds SET cents=0,ours=CASE WHEN new_guest THEN ours ELSE 0 END
                  WHERE paid=$1::text::uuid AND refused_ms IS NULL AND gave_ms IS NULL AND cents>0",
@@ -934,7 +941,7 @@ impl Order {
         }
         self.note_times(&answer);
         if cancelled || matches!(next, "returned" | "stopped") {
-            let left = Amount::from_scaled(i128::from(self.left_to_return(d)?) * CENT);
+            let left = Amount::from_scaled(i128::from(self.left_to_return(d, d.now().0)?) * CENT);
             let back = MoveRequest {
                 amount: left,
                 ..self.leg(
