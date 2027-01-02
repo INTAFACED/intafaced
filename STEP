@@ -1,11 +1,2 @@
-await page.goto('https://app.local-test.invalid/my/notifications'); await kit.wait(2500);
-const t1 = await page.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.innerText.replace(/\s+/g,' ')));
-print(t1.filter((x)=>/notif|telegram|push|device|email|tell/i.test(x)));
-await page.goto('https://app.local-test.invalid/my/limits'); await kit.wait(2500);
-await page.getByRole('button', { name: 'Keep $1,000' }).click(); await kit.wait(2500);
-const s = await page.evaluate(() => document.body.innerText);
-print(s.slice(s.indexOf('In one day'), s.indexOf('In one day') + 260));
-await globalThis.ph.page.reload(); await kit.wait(3000);
-const p = await globalThis.ph.page.evaluate(() => document.body.innerText); print(p.slice(0, 260));
-await page.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1500);
-print((await page.evaluate(() => [...document.querySelectorAll('[role=dialog],[role=menu],aside')].map((x)=>x.innerText).join('|'))).slice(0, 900));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["dollars on their way that stand nowhere"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAtjL1FQFKz39xyTwhwZ2/\n2hYOy1NccubTh7FpS03QKSrIT52syUX8wVhFwqE/IZQ37uSqsNHt3cXFcJsqkBuJ\nHdeEzg31nrAuqh8cd2+UggTB81cT4GqiJlrmnpnuoREpqR3U4ib4TZ+2YW/rShws\nTeB3m8FmyvOFXyeBmOMNS5jnDFW0vQslZZOu/zF1au7FHVssgbmgApl9xILYi3TU\nZJ9y++oEy7naK2gIy94H0Cjt4WDScyIukyZyHXPFfyPUKFNWpMB0GN8PaCWpTawx\nb7Dsh1hMEZcwQvI+u93Zq7bINXCxXgOG8pDl0eIQbByi4NF2KAYAAD7dgapWLh0H\nfgQpmZh3lRAYOEZ35EC6Ph4k5YXfgG+/OBC0qZpGbNXC00QLy2ArmgTYTiOqPMQ7\nlKlwbxeZTa4C9rE4vOKFEaUO3HSqggK5NjNUQA5mp3C+lYjb6/JG/C38UlTSyzDm\nWoQZBwlGQoi1glu+VDE08fOX6fvJDzbFxrKqMk7TCC3bdY18QpvzMrYVrIyC9b9V\nWnGwEWhUP50n+0y2SFZIm5MT3KY9dqdn9iNHLOyqktPkpcQyaPkBAvfWvL1Lx56D\n9Lg0Xyfm9cPgcu1NRU0+ourzaD4H76N/fpyc8b6ALj1akQi6b7Z0j1mlW8F7wm4Y\niql2KHBKdiSf56g2Xfal4zMCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
