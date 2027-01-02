@@ -1,6 +1,5 @@
-const out = [];
-const read = async (p, n) => out.push(n + ': ' + (await p.locator('body').innerText()).match(/holds back.{0,60}\d\d:\d\d/)?.[0]);
-await t.go('/money'); await page.waitForTimeout(2000); await read(page, 'laptop');
-const ph = await open('phone'); await ph.go('/money'); await ph.page.waitForTimeout(2000); await read(ph.page, 'phone');
-await t.ask('what can i spend'); await page.waitForTimeout(1500); await read(page, 'laptop search');
-return out.join('\n');
+t = await open('laptop'); await t.go('/');
+const a = await t.long('BTC', 100, { stop: 44000 });
+await t.ask('move my btc stop to 45000'); await page.waitForTimeout(1500); await t.snap('l-move-list');
+await page.keyboard.press('Enter'); await page.waitForTimeout(3500); await t.snap('l-move-review');
+return JSON.stringify(a).slice(0,600) + '\n' + (await page.locator('body').innerText()).match(/(Review|Move BTC|Set BTC|Move stop|Set stop)[\s\S]{0,600}/)?.[0];
