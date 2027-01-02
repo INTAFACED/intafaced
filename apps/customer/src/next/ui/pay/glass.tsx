@@ -531,7 +531,7 @@ function Sure({ draft }: { draft: PayDraft }): JSX.Element {
         ) : (
           <Hold
             off={!s.ready || s.state !== 'read'}
-            unsent={s.state === 'read' ? unsent : undefined}
+            unsent={s.state === 'read' && !s.missing ? unsent : undefined}
             why={s.missing ? say('Accept the line above first.') : undefined}
             go={s.go}
           >

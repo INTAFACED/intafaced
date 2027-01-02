@@ -12,7 +12,7 @@ import type { Time } from '../../plug';
 import * as account from '../account';
 import { answered, api, owner, read, userId, venueSays } from '../services';
 import { later } from '../later';
-import { all, derive, has, kept, LOADING, map, perKey, perObject, type Answer, type Get, type Store } from '../store';
+import { all, derive, has, kept, live, LOADING, map, perKey, perObject, type Answer, type Get, type Store } from '../store';
 import { mayHaveOthers, paidElsewhere } from './copied';
 import { ordersTraded } from './orders-wallet';
 import { between } from '../pay/whose-payment';
@@ -20,6 +20,7 @@ import {
   betweenIn,
   calledWallet,
   handedTo,
+  isFromUs,
   movedOf,
   namedIn,
   type Apart,
@@ -38,9 +39,10 @@ import { withPlace } from './place-dollars';
 import { asksWhere, protectedMoves } from './protected';
 import { savingsAt } from './savings';
 import type { Arrival } from './once';
+import { dec, sumOf } from '../../../data/decimal';
 import { createTold } from './told';
 import type { Names } from './names';
-import { asOpen, credits, depositRoute, intoSpending, mine, spendingKept, takenName, theirWallets } from './reads';
+import { asOpen, credits, depositRoute, intoSpending, mine, spendingKept, takenName, theirWallets, wallet } from './reads';
 
 const BEGINNING = new Date(0).toISOString();
 /** Years of trades are many pages, so the whole list is read again seldom. The last week of it comes in by a read of its own. */
@@ -222,6 +224,32 @@ export function passages(get: Get): { name: string; chainId: number; now: Answer
     now: map(answered(get(passageOn(key))), (one) => toldOn(key)(account.whose(get), one)),
   }));
 }
+/**
+ * Where a network's own coin comes from that we put into a wallet for its fees: the address of our own exchange, which sends that coin to nobody for
+ * another reason (`startChainDeposits` in `packages/venue-sim`). Nobody does it at an exchange that isn't ours.
+ */
+function weGive(get: Get): { readonly feesFrom?: string; readonly feesOn?: string } {
+  const says = get(venueSays);
+  const up = has(says) ? says.value : null;
+  return up?.venue.practice && up.deposit ? { feesFrom: low(up.deposit.address), feesOn: networkLabel(up.deposit.chainId).name } : {};
+}
+/**
+ * Who put the coin into the wallet that pays its network's fees. `us`: all that lies there, and nothing of it came from anybody else. `unknown`: the
+ * wallet's list can't be read, so nobody can say. Null: somebody else sent some of it, or the list hasn't told it yet.
+ */
+export const feeCoinFrom = live(account.whose, (get): Answer<'us' | 'unknown' | null> => {
+  const gives = weGive(get);
+  const at = Date.now();
+  if (gives.feesFrom === undefined) return { value: null, at };
+  const reads = passages(get).map(({ chainId, now }) => ({ now, coin: nativeCurrency(chainId)?.symbol ?? '' }));
+  if (reads.some(({ now }) => !has(now) && now.missing === 'loading')) return LOADING;
+  if (reads.some(({ now, coin }) => typeof wholeOf(now, coin) !== 'number')) return { value: 'unknown', at };
+  const came = reads.flatMap(({ now }) => (has(now) ? now.value.rows : [])).filter((one) => one.way === 'in' && !one.failed && !one.token);
+  const lies = wallet(get).flatMap(({ coins }) => (has(coins) ? coins.value.filter((one) => one.token === null) : []));
+  const sum = (all: readonly { readonly amount: string }[]) => sumOf(all.map((one) => dec(one.amount) ?? 0n));
+  const isOurs = came.length > 0 && came.every((one) => isFromUs(one, gives)) && sum(lies) <= sum(came);
+  return { value: isOurs ? 'us' : null, at };
+});
 /** Asks what moved in the wallet now, and not at its next turn. */
 export const askPassages = (): void => reloadVenueReads(...passageKeys((one) => one.read()).map(({ key }) => `next-passage:${key}`));
 
@@ -513,6 +541,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
     spent: spent?.rows ?? NONE,
     ordered: ordered && has(ordered) ? ordered.value.rows : NONE,
     door: door?.address ?? null,
+    ...weGive(get),
     till: into?.address ?? null,
     credits: filled && has(filled) ? filled.value : NONE,
     protected: get(protectedMoves),

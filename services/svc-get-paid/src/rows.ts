@@ -42,6 +42,8 @@ export interface OfferRow {
   /** An order of a web shop. Only where it is read with its payments (`wholes`). */
   readonly web?: boolean;
   readonly signed: Hex | null;
+  /** Since when its seller is paid into another wallet than `to_wallet`. */
+  readonly moved_at: Date | null;
   readonly state: Offer['state'];
   readonly request_hash: string;
   readonly created_at: Date;

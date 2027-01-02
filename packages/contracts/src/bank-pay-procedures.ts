@@ -200,6 +200,8 @@ const tillSale = z.object({
   onWay: z.enum(['busy', 'received']).nullish(),
   // In dollars: a payment was refused, and until then nobody can pay this code.
   refusedUntilMs: z.string().nullish(),
+  // In rupiah: somebody has said yes to this code, and nobody knows yet whether the shop gets it. It says nothing of who or with what.
+  paying: z.boolean().optional(),
   // Whole rupiah that have gone back. A refund still under way isn't in it, but counts for what can go back.
   refunded: z.string().regex(/^\d{1,12}$/),
   refunds: z.array(tillRefund),
