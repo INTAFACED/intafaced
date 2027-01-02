@@ -1,5 +1,5 @@
 import { Refusal } from '@intafaced/feature-kit';
-import type { Back, Signed, ToSend, ToSign } from '@intafaced/get-paid-contract';
+import type { Back, BackWaits, Signed, ToSend, ToSign } from '@intafaced/get-paid-contract';
 import type { App } from './app.js';
 import { fitting } from './buys.js';
 import { transact, type Db } from './db.js';
@@ -14,7 +14,7 @@ import { early, saidNo, unseen } from './promises.js';
 import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
 import { CANCELLED, cameUnits, isGone, isIn, isOurs, isToSend, termsOf, type PaymentRow } from './rows.js';
 import { stir } from './shop-door.js';
-import { backOf, sellerSends } from './views.js';
+import { backOf, iso, sellerSends } from './views.js';
 
 const CENT = toUnits('0.01');
 const over = (why: string) => new Refusal('get_paid.over', why);
@@ -179,6 +179,26 @@ export async function sendBack(app: App, who: Who, id: string): Promise<{ back: 
       cannot: 'These dollars don’t take a refund from this kind of wallet. Nothing was sent.',
     }),
   );
+}
+
+/** More than these are never named at once. The next ones come as soon as the first have left. */
+const MOST_WAITING = 50;
+/** What they signed and their wallet hasn't sent. What we send ourselves needs nobody, so it isn't here. Once handed to their wallet it is being sent for a minute. */
+export async function waitingBacks(app: App, who: Who): Promise<BackWaits[]> {
+  const rows = await app.sql<(PaymentRow & { code: string; is_final: boolean })[]>`
+    SELECT b.*, o.code, pay.outcome IS NOT NULL AS is_final FROM payments b JOIN payments pay ON pay.id = b.back_of JOIN offers o ON o.id = b.offer_id
+    WHERE b.owner = ${who.id} AND b.kind = 'back' AND b.own_send AND b.signature IS NOT NULL AND b.outcome IS NULL AND b.seen IS NULL
+      AND b.dead_at IS NULL AND b.valid_before > ${seenNow(app).time} AND NOT (b.was_sent AND b.sent_at > now() - interval '1 minute')
+    ORDER BY b.valid_before, b.id LIMIT ${MOST_WAITING}`;
+  return rows.filter(isToSend).map((b) => ({
+    back: b.given ?? b.id,
+    payment: b.back_of ?? b.id,
+    code: b.code,
+    amount: toAmount(BigInt(b.units)),
+    until: iso(b.valid_before),
+    final: b.is_final,
+    from: termsOf(b).from,
+  }));
 }
 
 /**

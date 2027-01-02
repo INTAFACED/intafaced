@@ -339,6 +339,11 @@ export default {
   '{who} asks for {amount}': '{who} pide {amount}',
   '{who} asks to give {amount} back': '{who} pide devolver {amount}',
   '{who} asks for a refund': '{who} pide una devolución',
+  'A refund isn’t sent yet': 'Un reembolso aún no se ha enviado',
+  'Refund of {amount} not sent yet': 'Reembolso de {amount} sin enviar',
+  'Sends while the app is open, until {time}': 'Se envía con la app abierta, hasta las {time}',
+  'Send it from your wallet until {time}': 'Envíalo desde tu billetera hasta las {time}',
+  'Send it once the sale is confirmed, until {time}': 'Envíalo cuando la venta esté confirmada, hasta las {time}',
   'Only you can give it back': 'Solo tú puedes devolverlo',
   'A cashier asks for a refund': 'Un cajero pide una devolución',
   '{who} asks to give {amount} of a sale back. Only you can do it. Nothing has gone back yet.':

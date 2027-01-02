@@ -203,6 +203,37 @@ it('a sale that is taken back is never refunded, and one that comes again is ref
   expect(await wentBack(sold)).toEqual([usd(20)]);
 });
 
+// Catches: a seller who closed the app before it left and reads nowhere that it still waits, one behind many newer sales, and somebody else's that is named.
+it('what waits is named with its end until it has left, to its seller alone', async () => {
+  const sold = await received('grocer');
+  const { seller, pay, code, final } = sold;
+  const waits = async (who = seller) => (await w.ok(who, call.BACKS_WAITING)).waiting;
+  expect(await waits()).toEqual([]);
+  const id = await signs(sold, '12.5', '20');
+  const [one, ...others] = await waits();
+  const from = seller.wallet.address.toLowerCase();
+  expect(one).toEqual({ back: id, payment: pay.id, code, amount: '12.5', final: false, from, until: one?.until });
+  expect(others).toEqual([]);
+  // Twelve hours from when they signed, and it can't be sent after that.
+  const hours = (Date.parse(one?.until ?? '') - Date.parse((await w.ok(seller, call.MORNING_READ)).asOf ?? '')) / 3_600_000;
+  expect(hours).toBeGreaterThan(11.9);
+  expect(hours).toBeLessThanOrEqual(12);
+  expect(await waits(await w.person('grocers-rival'))).toEqual([]);
+  expect(await w.no(null, call.BACKS_WAITING)).toMatch(/^401 /);
+  await final();
+  expect(await waits()).toMatchObject([{ back: id, final: true }]);
+  await sends(w, seller, await handed(sold, id));
+  // Their wallet has it, so nobody reads that it still waits.
+  expect(await waits()).toEqual([]);
+  await until('the refund', sold.came, { good: (now) => now?.back === '12.5' });
+  expect(await waits()).toEqual([]);
+  const second = await signs(sold, '1', '7.5');
+  expect(await waits()).toMatchObject([{ back: second, final: true }]);
+  // Its time ran out.
+  await w.app.sql`UPDATE payments SET valid_before = 1 WHERE given::text = ${second}`;
+  expect(await waits()).toEqual([]);
+});
+
 // Catches: a refund that is forgotten, or handed out early, because our service began anew while it waited.
 it('survives a restart while it waits', async () => {
   const world = await create();
