@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:'Markets',exact:true}).last().click().catch(()=>page.getByRole('tab',{name:'Markets'}).click()); await page.waitForTimeout(3000);
-await t.snap('m-phone-markets');
-print(page.url().split('.invalid')[1]); print((await kit.pressable(page)).slice(0,1200));
+await page.getByRole('option',{name:/^Ethereum ETH/}).first().click(); await page.waitForTimeout(2500);
+print((await kit.pressable(page)).slice(0,900));
+await page.getByRole('button',{name:'Long',exact:true}).click(); await page.waitForTimeout(2000);
+await t.snap('m-phone-sheet'); print((await kit.pressable(page)).slice(0,1200));
