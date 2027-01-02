@@ -242,6 +242,18 @@ describe('the box venue weight budget', () => {
     expect((await b.admit('order', '0xa', { weight: 2 })).ok).toBe(true);
   });
 
+  // Catches: newcomers who all come at once using up the minute, so that nobody else's balance can be read for the rest of it.
+  it('newcomers leave room for what changes on the screens of those who are there', async () => {
+    const { b } = setup({ limit: 1_000, backgroundFloor: 0, background: 10, perAccount: 1_000, waitMs: 0 });
+    const asks = async (key: string, weight: number, isShown: boolean) =>
+      (await b.admit('person', `0x${key}`, { weight, place: { key, sinceMs: NOW, isLater: false, isShown } })).ok;
+    for (let i = 0; i < 20; i += 1) expect(await asks(`here${i}`, 4, true)).toBe(true);
+    let came = 0;
+    while (await asks(`new${came}`, 20, false)) came += 1;
+    expect(came).toBe(44);
+    for (let i = 0; i < 10; i += 1) expect(await asks(`here${i}`, 4, true)).toBe(true);
+  });
+
   // Catches: the margin watch refused because page reads or other jobs spent its room, so a warning near liquidation comes
   // hours late (#17180), or the watch taking more than its own; types see one more number, and the cases above have no watch.
   it('the margin watch has its own room while everybody else has spent theirs, and no more than that', async () => {

@@ -68,6 +68,8 @@ const LEARNED = {
   exit: { forMs: 600_000, least: 0 },
   order: { forMs: 600_000, least: 0 },
   page: { forMs: 120_000, least: 0.06 },
+  /** The money of somebody whose figures are on their screen, before anything a newcomer needs. */
+  shown: { forMs: 600_000, least: 0.04 },
 } as const;
 const AHEAD = 0.25;
 type Learned = keyof typeof LEARNED;
@@ -82,16 +84,18 @@ export interface Spent {
   readonly user: string | null;
   readonly lane: VenueLane;
   readonly isLater?: boolean;
+  readonly isShown?: boolean;
 }
 
 /**
  * Where a read of a page stands in the queue. Whoever asked longest goes first, and `isLater`, what somebody did and what hardly ever changes, after
- * everybody else. `key` is what it asks for, so that one that was refused and is asked for again keeps its place.
+ * everybody else. `isShown` is what changed of figures that stand on a screen: newcomers leave room for it. `key` is what it asks for, so that one that was refused and is asked for again keeps its place.
  */
 export interface Place {
   readonly key: string;
   readonly sinceMs: number;
   readonly isLater: boolean;
+  readonly isShown?: boolean;
 }
 /** So long after it last asked a place is kept. */
 const PLACE_KEPT_MS = 5_000;
@@ -109,7 +113,7 @@ const ownJob = (lane: VenueLane): lane is 'background' | 'watch' => lane === 'ba
 export class WeightBudget {
   private readonly spent: Spent[] = [];
   /** What `spent` adds up to in each lane, and what of the pages' is for later: asked many times a second while a hundred people wait. */
-  private readonly sums = new Map<VenueLane | 'later', number>();
+  private readonly sums = new Map<VenueLane | 'later' | 'shown', number>();
   private readonly waiting = new Map<string, number>();
   private readonly queue = new Map<string, Place & { readonly weight: number; readonly askedMs: number }>();
   /** When an order last found no room, if none has got any since. */
@@ -151,12 +155,13 @@ export class WeightBudget {
     return lane === undefined ? LANES.reduce((sum, one) => sum + this.sumOf(one), 0) : this.sumOf(lane);
   }
 
-  private sumOf(what: VenueLane | 'later'): number {
+  private sumOf(what: VenueLane | 'later' | 'shown'): number {
     return this.sums.get(what) ?? 0;
   }
-  private adds({ lane, isLater }: Spent, weight: number): void {
+  private adds({ lane, isLater, isShown }: Spent, weight: number): void {
     this.sums.set(lane, this.sumOf(lane) + weight);
     if (lane === 'person' && isLater === true) this.sums.set('later', this.sumOf('later') + weight);
+    if (lane === 'person' && isShown === true) this.sums.set('shown', this.sumOf('shown') + weight);
   }
   private push(entry: Spent): void {
     this.spent.push(entry);
@@ -191,9 +196,11 @@ export class WeightBudget {
             user: who,
             lane,
             ...(place?.isLater === true ? { isLater: true } : {}),
+            ...(place?.isShown === true ? { isShown: true } : {}),
           };
           this.push(entry);
           if (place?.isLater !== true) this.learn(lane);
+          if (lane === 'person' && place?.isShown === true) this.learns('shown');
           return { ok: true, entry };
         }
         lastRefusal = refusal;
@@ -284,12 +291,14 @@ export class WeightBudget {
   }
 
   private needed(of: Learned): number {
+    if (of === 'shown') return this.sumOf('shown');
     return of === 'page' ? this.used({ lane: 'person' }) - this.sumOf('later') : this.used({ lane: of });
   }
 
   private learn(lane: VenueLane): void {
-    if (ownJob(lane)) return;
-    const of = lane === 'person' ? 'page' : lane;
+    if (!ownJob(lane)) this.learns(lane === 'person' ? 'page' : lane);
+  }
+  private learns(of: Learned): void {
     const [nowMs, weight, known] = [this.clock().getTime(), this.needed(of), this.busiest.get(of)];
     if (known === undefined || weight >= known.weight || nowMs - known.atMs >= LEARNED[of].forMs)
       this.busiest.set(of, { weight, atMs: nowMs });
@@ -354,13 +363,14 @@ export class WeightBudget {
     if (lane !== 'person') return 0;
     const nowMs = this.clock().getTime();
     if (this.orderWaitedMs !== null && nowMs - this.orderWaitedMs < PLACE_KEPT_MS) return this.budget.limit;
-    const { key, sinceMs, isLater } = place ?? { key: null, sinceMs: nowMs, isLater: false };
+    const { key, sinceMs, isLater, isShown } = place ?? { key: null, sinceMs: nowMs, isLater: false, isShown: true };
     let front = 0;
     for (const [one, { askedMs, ...other }] of this.queue) {
       if (nowMs - askedMs >= PLACE_KEPT_MS) this.queue.delete(one);
       else if (one !== key && (other.isLater === isLater ? other.sinceMs < sinceMs : isLater)) front += other.weight;
     }
-    return isLater ? front + this.stillFor('page') : Math.min(front, LEFT_FOR_FRONT);
+    if (isLater) return front + this.stillFor('page');
+    return Math.min(front, LEFT_FOR_FRONT) + (isShown === true ? 0 : this.stillFor('shown'));
   }
 
   private check(lane: VenueLane, user: string | null, weight: number, place?: Place): BudgetRefusal | null {
