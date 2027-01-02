@@ -1,5 +1,6 @@
-const r = await t.long('BTC', 70000, { leverage: 10, stop: false });
-print(r);
-await t.go('/'); await page.waitForTimeout(6000);
-print(await page.locator('body').innerText());
-await t.snap('01-home-first');
+await t.go('/trade'); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0,3500));
+await t.snap('02-desk');
+await t.ask('am I safe'); await page.waitForTimeout(2500);
+await t.snap('03-ask-safe');
+print((await page.locator('body').innerText()).slice(-1500));
