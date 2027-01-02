@@ -1,10 +1,7 @@
-t = await home('laptop'); const pg = t.page || page;
-await t.close('BTC').catch(e=>{});
-const h = await t.holdBack('protection-agent', { fail: 503 });
-await pg.reload(); await t.draws(30); await new Promise(r=>setTimeout(r,6000));
-await t.ask('daily loss limit $50'); await new Promise(r=>setTimeout(r,3000)); await t.draws(30);
-await t.snap('l-daylimit-ask');
-const a = (await pg.locator('body').innerText()).replace(/\s+/g,' ');
-const i = a.search(/loss limit|Orders|limit/i);
-const btns = await pg.$$eval('button, [role=option]', els => els.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.innerText||'').trim().replace(/\s+/g,' ').slice(0,60)).filter(x=>/limit|loss|\$50/i.test(x)).join(' | '));
-return JSON.stringify({btns, a: a.slice(Math.max(0,i-200), i+700)});
+const pg = t.page || page;
+await pg.keyboard.press('Enter'); await new Promise(r=>setTimeout(r,3000)); await t.draws(30);
+await t.snap('l-daylimit-review');
+const grab = async () => { const a = (await pg.locator('body').innerText()).replace(/\s+/g,' '); const i = a.search(/Orders (that|placed)|Day limit|loss limit/); return a.slice(Math.max(0,i-200), i+500); };
+const a = await grab();
+await pg.keyboard.press('Escape'); await t.draws(20);
+return a;
