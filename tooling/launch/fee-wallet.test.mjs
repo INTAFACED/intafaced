@@ -211,6 +211,15 @@ test('a booking that was wrong and was taken back leaves nothing behind', () => 
   assert.deepEqual([state, why], ['agree', []]);
 });
 
+test('a transfer taken back by mistake and put back counts once', () => {
+  const put = (again) => (all) => {
+    const first = takenBack('r', all.books.entries.slice(4), 8);
+    all.books.entries.push(...first, ...takenBack('p', first, 9), ...(again ? takenBack('q', first, 10) : []));
+  };
+  assert.deepEqual([after(put(false)).state, after(put(false)).why], ['agree', []]);
+  assert.equal(after(put(true)).state, 'differ');
+});
+
 test('a transfer still on its way is out of the exchange and in nobody’s wallet yet', () => {
   const going = ({ venue }) => {
     venue.withdrawals.push(sent('3', undefined, 8, { status: 'pending', amount: '0.5', fee: known('0.25') }));

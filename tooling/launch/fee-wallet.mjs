@@ -109,6 +109,8 @@ export function compareFeeWallet({ start, wallet, venue, books }) {
   if (!place) unknown.push('our books name no wallet');
   const entries = list(books?.entries, 'our books');
   const moves = new Map(entries.filter((one) => one.reason === MOVED).map((one) => [one.id, one]));
+  // A reversal made by mistake is taken back by another one, so what an entry is about can lie several steps back. They come in the order they were booked.
+  for (const one of entries) if (one.reason === TAKEN_BACK && moves.has(one.reverses)) moves.set(one.id, moves.get(one.reverses));
   const booked = new Map();
   for (const one of entries) {
     const what = `the entry ${one.id}`;
@@ -193,11 +195,11 @@ export function readBooks(sql, walletId, planted = '') {
   if (!/^[a-z0-9:_-]+$/.test(place)) throw new Error(`${place} is no name of a wallet`);
   const rows = sql(`BEGIN ISOLATION LEVEL REPEATABLE READ;
 ${planted}
-WITH ours AS (
+WITH RECURSIVE ours AS (
   SELECT t.id FROM ledger.ledger_tx t WHERE t.reason = '${MOVED}'
   UNION SELECT e.tx_id FROM ledger.ledger_entries e JOIN ledger.accounts a ON a.id = e.account_id WHERE a.owner_id = '${place}'
 ), all_of_it AS (
-  SELECT id FROM ours UNION SELECT r.id FROM ledger.ledger_tx r JOIN ours ON r.reason = '${TAKEN_BACK}' AND r.meta->>'reverses' = ours.id::text
+  SELECT id FROM ours UNION SELECT r.id FROM ledger.ledger_tx r JOIN all_of_it o ON r.reason = '${TAKEN_BACK}' AND r.meta->>'reverses' = o.id::text
 )
 SELECT 'entry', t.id, t.reason, t.meta->>'reference', t.meta->>'reverses', to_char(t.posted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
        a.owner_id, e.asset_id, e.direction, e.amount
