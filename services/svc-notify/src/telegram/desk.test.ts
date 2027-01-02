@@ -162,8 +162,9 @@ describe('a chat ends when the person takes their account back', () => {
     expect(r.sent.map((m) => m.text)).toEqual([expect.stringContaining('account is frozen'), 'SOL is near a forced close']);
     expect(r.reads).toEqual([]);
     r.takenBack(null);
+    r.news.push({ key: 'fill-2', text: 'A later order filled', at: T0 });
     await r.service.sweep();
-    expect(r.sent.map((m) => m.text).slice(2)).toEqual(['Another order filled']);
+    expect(r.sent.map((m) => m.text).slice(2)).toEqual(['A later order filled']);
   });
 
   it('while nobody can say, it shows no figures and keeps the news for later', async () => {

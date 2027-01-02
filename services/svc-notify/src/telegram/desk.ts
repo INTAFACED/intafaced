@@ -268,10 +268,8 @@ export class TelegramDesk {
     let raised = 0;
     let unread = 0;
     for (const link of links) {
-      const hears = !link.lostAt && (await this.looksRight(link));
-      if (!hears) continue;
-      raised += await this.raiseNews(link, hears === 'danger');
-      if (hears === 'danger') continue;
+      if (link.lostAt || !(await this.looksRight(link))) continue;
+      raised += await this.raiseNews(link);
       // Only the profit target needs the exchange. Everything else stands in the inbox already.
       const target = await this.deps.store.profitTarget(link.userId);
       if (target === null) continue;
@@ -292,26 +290,22 @@ export class TelegramDesk {
     return false;
   }
 
-  private async looksRight({ userId, chatId, linkedAt }: TelegramLink): Promise<boolean | 'danger'> {
+  private async looksRight({ userId, chatId, linkedAt }: TelegramLink): Promise<boolean> {
     const now = this.now().getTime();
     if (now - (this.looked.get(userId) ?? -Infinity) < LOOK_AGAIN_MS) return true;
     const stands = await this.stands(userId, linkedAt);
     if (stands === true) this.looked.set(userId, now);
     if (stands === false) await this.deps.transport?.send(chatId, ENDED_REPLY).catch(() => undefined);
-    return stands === 'danger' ? stands : stands !== false;
+    return stands !== false;
   }
 
   /** Once each: its notice gives the key. */
-  private async raiseNews({ userId, linkedAt }: TelegramLink, onlyDanger: boolean): Promise<number> {
+  private async raiseNews({ userId, linkedAt }: TelegramLink): Promise<number> {
     if (!this.deps.news) return 0;
     const since = new Date(Math.max(linkedAt.getTime(), this.now().getTime() - NEWS_MS));
     let raised = 0;
     for (const { key, text, at, danger } of await this.deps.news(userId, since))
-      if (
-        (danger || !onlyDanger) &&
-        (await this.deps.store.claimAlert({ userId, alertKey: `${danger ? DANGER : 'rang:'}${key}`, text, at }))
-      )
-        raised += 1;
+      if (await this.deps.store.claimAlert({ userId, alertKey: `${danger ? DANGER : 'rang:'}${key}`, text, at })) raised += 1;
     return raised;
   }
 
@@ -335,7 +329,11 @@ export class TelegramDesk {
       if (gone.has(chatId)) continue;
       const link = links.get(userId);
       const stands = sure.has(chatId) || (link?.chatId === chatId ? await this.stands(userId, link.linkedAt) : 'unknown');
-      if (stands === 'danger' && !alertKey.startsWith(DANGER)) continue;
+      if (stands === 'danger' && !alertKey.startsWith(DANGER)) {
+        // It stands in the app. Left waiting here it would hold up what others are told.
+        await store.markSent(userId, alertKey, now);
+        continue;
+      }
       if (stands === true) sure.add(chatId);
       else if (stands !== 'danger') {
         gone.add(chatId);
