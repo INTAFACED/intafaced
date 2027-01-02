@@ -1,2 +1,10 @@
-const os=await import('node:os'); const cp=await import('node:child_process');
-print(process.cwd(), os.cpus().length, os.cpus()[0].model, os.loadavg().join(' '), cp.execSync('uname -a; git log -1 --format=%h; ls | head -30; ls ~/.cache/ms-playwright 2>/dev/null').toString());
+const pg=t.page; for(let i=0;i<3;i++){await pg.keyboard.press('Escape');await pg.waitForTimeout(200)}
+if(!(await pg.locator('.workArea .chart canvas').first().isVisible().catch(()=>false))) await pg.getByText('Desk',{exact:true}).first().click({timeout:8000});
+await pg.waitForTimeout(2500); await pg.setViewportSize({width:1710,height:1107}); await pg.waitForTimeout(800);
+const b=await pg.locator('.workArea .chart canvas').first().boundingBox();
+await pg.locator('.workArea').getByRole('button',{name:'Draw',exact:true}).first().click({timeout:3000});
+await pg.locator('button').filter({hasText:/^Text/}).last().click({timeout:3000});
+await pg.mouse.click(b.x+300,b.y+480); await pg.waitForTimeout(400);
+print(await pg.evaluate(()=>{const a=document.activeElement;return a.tagName+' '+a.className+' '+a.getAttribute('aria-label')}));
+await pg.keyboard.type('breakout 15',{delay:30}); await pg.keyboard.press('Enter'); await pg.waitForTimeout(500); print(await t.snap('text-1'));
+print(await pg.evaluate(()=>{const o=[];for(let i=0;i<localStorage.length;i++){const v=localStorage.getItem(localStorage.key(i))||'';const m=v.match(/"words":"[^"]*"/g);if(m)o.push(...m)}return o.join()}));
