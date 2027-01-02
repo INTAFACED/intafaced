@@ -1241,7 +1241,7 @@ describe('whom one helps', () => {
       }),
       offer = is(partial<Offer>({ waits: { ...waits, slow: 7 * DAY, agreed: DAY } })),
       say = (account_: Partial<Account>, as = { guardian: true, heir: false }) =>
-        show({ helps: friend(account_, as), offer, review: review as unknown as Protected['review'] }, 'helped'),
+        show({ helps: friend(account_, as), offer, review }, 'helped'),
       asks = () => [...document.querySelectorAll('button')].find((x) => x.textContent === 'I called, and they want this');
     const said = await say({ waiting: one() });
     expect(said).toContain(`Withdraw 12,000.5 USDC to ${to}`);

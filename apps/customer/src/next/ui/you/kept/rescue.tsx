@@ -20,7 +20,7 @@ import { same, short } from './said.ts';
 import { requestFor, Which, type Picked } from './which.tsx';
 
 export type Old = 'lost' | 'taken';
-export const DAYS: Readonly<Record<Old, { title: string; head: string; wait: keyof Offer['waits'] }>> = {
+export const DAYS: Readonly<Record<Old, { title: string; head: string; wait: 'recovery' | 'overrule' }>> = {
   lost: { title: 'I lost my main key', head: 'Your friends recover the account', wait: 'recovery' },
   taken: { title: 'Somebody else has my main key', head: 'Your friends can lock them out', wait: 'overrule' },
 };
