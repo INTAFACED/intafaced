@@ -1,5 +1,10 @@
-await page.getByRole('button',{name:'Hold to withdraw $5.50'}).click({delay:2500}); await page.waitForTimeout(25000);
-await t.snap('78-back-to-sale');
+await page.getByRole('button',{name:'Hold to pay $104.50'}).click({delay:2500}); await page.waitForTimeout(25000);
+await t.snap('79-paid');
 const text = (await page.locator('body').innerText()).slice(60,700);
-const press = (await kit.pressable(page)).split('Open the desk"')[1]?.slice(0,600);
-return { press, text };
+const s = await kit.another('laptop','seller'); const q = s.page;
+await q.goto(new URL('/money', q.url()).href); await q.waitForTimeout(9000);
+await s.snap('80-seller-money');
+const money = (await q.locator('body').innerText()).slice(60,600);
+await q.goto(new URL('/my/till', q.url()).href); await q.waitForTimeout(8000);
+await s.snap('81-seller-till-sold');
+return { text, money, till: (await q.locator('body').innerText()).slice(60,800), press: (await kit.pressable(q)).split('Open the desk"')[1]?.slice(0,900) };
