@@ -1,0 +1,25 @@
+const B = 'https://app.local-test.invalid';
+print(await t.out(1500));
+const f = globalThis.friend = await kit.another('laptop', 'friend');
+await f.page.goto(B + '/money');
+await f.page.getByRole('tab', { name: 'People', exact: true }).click(); await kit.wait(1500);
+await f.page.getByRole('button', { name: 'Let others find me' }).first().click(); await kit.wait(2500);
+const who = /You are @(\w+)/.exec(await f.page.evaluate(() => document.body.innerText))?.[1];
+const limit = async () => { await page.goto(B + '/my/limits'); await kit.wait(3500); const s = await page.evaluate(() => document.body.innerText); return s.slice(s.indexOf('In one day'), s.indexOf('It counts the dollars')).replace(/\n+/g, ' | ').slice(0, 230); };
+const form = async () => {
+  await page.goto(B + '/money'); await kit.wait(5000);
+  await page.getByRole('button', { name: 'Pay somebody' }).first().click(); await kit.wait(1200);
+  await page.getByRole('textbox', { name: /Pay to|To|name/i }).last().fill(who); await kit.wait(1800);
+  await page.getByRole('button', { name: new RegExp(who) }).last().click(); await kit.wait(800);
+  await page.getByRole('textbox', { name: 'They get $' }).fill('1500'); await kit.wait(2500);
+  return (await page.evaluate(() => document.body.innerText)).match(/Your limit lets.*/)?.[0] ?? 'no limit in the way';
+};
+print(await form());
+await limit();
+await page.getByRole('button', { name: '$5,000, the most' }).click(); await kit.wait(500);
+await page.getByRole('button', { name: 'Raise to $5,000 a day' }).click(); await kit.wait(6000);
+const asked = Date.now();
+print(new Date().toISOString(), await limit());
+await kit.clock(new Date(asked + 86400000 - 180000)); await kit.wait(8000);
+print(new Date().toISOString(), await limit());
+globalThis.go = { limit, form, asked, f };
