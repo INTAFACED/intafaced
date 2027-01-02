@@ -1,11 +1,2 @@
-const out=[];
-t = await home('phone'); page = t.page;
-await page.goto(new URL('/my/shop',page.url()).href); await page.waitForTimeout(5000);
-await page.locator('main.rm').getByRole('button',{name:'Bahasa Indonesia'}).click(); await page.waitForTimeout(6000);
-await t.snap('HDR-after-switch');
-const head=async()=>(await page.locator('body').innerText()).split('\n').filter(Boolean).slice(0,5).join(' | ');
-out.push('after switch: '+await head());
-await page.reload(); await page.waitForTimeout(7000);
-await t.snap('HDR-after-reload');
-out.push('after reload: '+await head());
-return out;
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"room":"/money","mood":"money","phone":false,"from":8}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAucX4URulrZe2has+sdzO\n9GEjMfhJdOcCjfErbwkozxFy15dw+OQHhU1fM+GTdWAp0QFnIRlieRmKMnhSiOKw\nsdVmCOe0RkHyb1naLth7CtBS8++S1c2QVJRzA+/5mfCJGFZ0w+aD2cr7INtnE2N+\n0Bfh8DK+KzZu/EtT6aa9PS+YUN2YF89JWaXisauhMwgSxjXcuHe64pSACJUuPzMW\njU+tMo/U1yMZanb0OrXwk6tQKmdspkeV3/2NKXx5C7ObDUwWFqwhkdcbW1v7YzhH\n/062wOON8bUpxYILySCX6Zr2KaxZscvkS8lgrILp/hnVIBKyW132rf0FzcjUBHLd\nuQ520Q/n6y30I07rS0wjAMvTqJr7jV+w+/e3u8xKlxFkumirTTTVhSvyjkUaeH8V\n7z/GlJctTYipOlDwMcbEen2DAVsEJk8RD4s6ZR3PyR/op+drjog2iRdLxlvus6E0\ndiCbJmVseGA6P9x6fGb9KFtJcriogMhWup+kX71btkxwaQAMnRLei7eVuBZ45BoT\nF16C7c1skuW/lwZRUjJLO9WfbQDzyP0JC2j8wijwxK6U2TKLxd8fh+I16Z48DIyQ\ndvIWcly2HBLFz/LaDJY2ox2UMVhLP/dAyKCIjZShMfTEKoCSse9T6MeJtI+8EPMc\ndkrX0qAf9JPLyaK6SFYzwCUCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
