@@ -1,15 +1,2 @@
-await page.setViewportSize({ width: 1280, height: 800 });
-await page.getByText('Open the desk', { exact: true }).click();
-const add = page.getByRole('button', { name: 'Add a box', exact: true }), d = page.getByRole('dialog', { name: 'Add a box' });
-await add.waitFor({ timeout: 30000 }); await page.waitForTimeout(3000);
-await add.click(); await d.getByRole('button', { name: /^Alerts/ }).hover(); await page.waitForTimeout(600); await t.snap('n1280');
-await page.keyboard.press('Escape'); await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForTimeout(1200);
-await add.click(); await d.getByRole('button', { name: /^Trade flow/ }).hover(); await page.waitForTimeout(600); await t.snap('n1024');
-await page.keyboard.press('Escape'); await page.setViewportSize({ width: 1710, height: 980 }); await page.waitForTimeout(1200);
-await add.click(); await d.getByRole('button', { name: /^Market bar/ }).hover(); await page.waitForTimeout(600); await t.snap('bar');
-// every kind: has places, no error, picture drawn
-const out = [];
-for (const b of await d.getByRole('button').all()) { await b.focus(); await page.waitForTimeout(60); out.push((await b.locator('b').innerText()) + ': ' + await page.evaluate(() => document.querySelector('.addWhere [role=status]').innerText + ' / ' + document.querySelectorAll('.addPlaces > i').length)); }
-print(out.join('\n'));
-await page.emulateMedia({ reducedMotion: 'reduce' });
-print('reduced', await page.evaluate(() => getComputedStyle(document.querySelector('.addPlaces .landing')).transitionDuration + ' ' + (document.querySelector('.gives') && getComputedStyle(document.querySelector('.gives')).animationName)));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"mood":"two devices","phone":true,"from":0}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAjqF4ezjFv2YYrH6gTeH/\ntO7LN+Ln8UowYeAr8/LLFA9WXZBlouC1LmCcYs+jG8Mw3aXx0W6MkNWXTOJtMuqz\nmfZk9zctqyb43jJJS8BnTNOVbCG/XaXiREacz18Jo8V5vllbTWjvH3cCgVSXooq6\nQ4eJRBJ5hk04swUHbO0EQVQnR715kLgdLQ+bbkQXKHr4CPevNov3pY1gPnD+3Vwp\nFKvF8Nmh+P2j03DpeU1J3De1Dzis8bK6OkvTaJA/mlGum4glUKYOWR3FdPti9oih\n7aYKXL7SAlv/mGfdDxUKzU7oXxzvh07YyY8EDrdW/8hlxHTBpZzcc+va+/qCRtpH\nqmCv+G0kEbPfqMzNUKszluwerXbMr+tBRJB5rJi0gNgHJXD1CjolLFKlT7OWPKOM\nduW7GH/Jf5tzcZgL/OfYY1dwL5DbGwIVLcO8CCLQW+yMuTPTH/foOPEE3ikGespE\nT8C9zPiFrfP/0Vye+FMt1yT4nOj32KhEpgjJ+tb3J6kNjAQnez1T+56afqDSPehI\n0C37VEB9/YOzmnC3mDM3nbXPWDHOHiqnGoQ90fygHXeavICoKmfSHGh4iRguVX3T\nIQfeFoBdufWqq3fM3FYEYpRUg7ffAAj639HucOICawF8p07z5DgmOSa/D2vLy/a8\nXxDj3dPUN67/MeXXUDkP+rkCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
