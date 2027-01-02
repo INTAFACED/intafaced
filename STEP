@@ -1,1 +1,0 @@
-print(((await (async()=>{await GO(E,'/my/limits',/can leave/,12); await E.waitForTimeout(2000); return S(E,220,60);})()))); await K.goto(B+'/my/shop'); await UN(K,/Today/,10); await K.getByRole('button',{name:/Lunch C/}).first().click().catch(()=>{}); await K.waitForTimeout(2000); print((await S(K,330,60)));
