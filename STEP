@@ -1,3 +1,4 @@
-await page.getByRole('radio',{name:/B573/}).click({timeout:3000}).catch(e=>e.message);
-await page.waitForTimeout(800); await t.snap('pay-frozen');
-return (await page.locator('[role=radio]:visible,button:visible').evaluateAll(a=>a.map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')+(b.getAttribute('aria-disabled')?' (aria-off)':'')+(b.getAttribute('aria-checked')?' checked='+b.getAttribute('aria-checked'):'')))).slice(-4).join(' | ');
+const b = page.getByRole('button',{name:/Hold to pay/});
+await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(6000); await t.snap('pay-frozen-held');
+return (await page.locator('main').last().innerText()).slice(0,600)+'\nALERT '+(await page.locator('[role=alert]').allInnerTexts()).join(' / ');
