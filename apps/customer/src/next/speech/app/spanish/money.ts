@@ -1282,8 +1282,8 @@ export default {
   'Set aside until due day': 'Apartado hasta el día de vencimiento',
   'Set aside, so it’s already out of what you can spend. You can cancel until it leaves.':
     'Apartado, así que ya está fuera de lo que puedes gastar. Puedes cancelar hasta que salga.',
-  'Set aside. New recipient, so it can leave from about {day}. Not you? Cancel it.':
-    'Apartado. Destinatario nuevo, así que puede salir desde alrededor del {day}. ¿No fuiste tú? Cancélalo.',
+  'Set aside. New recipient or larger amount, so it can leave from about {day}. Not you? Cancel it.':
+    'Apartado. Destinatario nuevo o importe mayor, así que puede salir desde alrededor del {day}. ¿No fuiste tú? Cancélalo.',
   'Set my Friday': 'Fijar mi viernes',
   'Set up this bill and Friday': 'Preparar esta factura y el viernes',
   'Share (%){a}': 'Parte (%){a}',
@@ -1505,8 +1505,8 @@ export default {
   'This link has ended': 'Este enlace terminó',
   'This link was already used, or the seller made you a new one. Ask them for it. Nothing was charged.':
     'Este enlace ya se usó, o quien vende te creó uno nuevo. Pídeselo. No se cobró nada.',
-  'This may miss its due time because the recipient is new. It could leave from about {day}.':
-    'Puede no salir a tiempo porque el destinatario es nuevo. Podría salir desde alrededor del {day}.',
+  'This may miss its due time because the recipient is new or the amount is larger. It could leave from about {day}.':
+    'Puede no salir a tiempo porque el destinatario es nuevo o el importe es mayor. Podría salir desde alrededor del {day}.',
   'This month isn’t paid: your account was frozen when it was due. It won’t be charged automatically. You have access until {day}.':
     'Este mes no está pagado: tu cuenta estaba congelada cuando vencía. No se cobrará automáticamente. Tienes acceso hasta el {day}.',
   'This much can’t safely leave trading right now. Check your open trades.':

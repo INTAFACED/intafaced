@@ -90,7 +90,7 @@ fn a_payee_becomes_known_only_after_a_day_of_unfrozen_time() {
     let now = k.door.now().0;
     let hour = 3_600_000;
     let earlier = uuid();
-    k.db.client().execute("INSERT INTO bank.dated_bills (id,user_id,label,amount,due_at,stage,retry_at,receipt,sent_at,payee) VALUES ($1::text::uuid,$2,'Earlier',10,now(),'paid',now(),'earlier',timestamptz 'epoch'+$3::bigint*interval '1 millisecond','returned')",&[&earlier,&HOLDER,&(now-25*hour)]).unwrap();
+    k.db.client().execute("INSERT INTO bank.dated_bills (id,user_id,label,amount,due_at,stage,retry_at,receipt,sent_at,payee,waited) VALUES ($1::text::uuid,$2,'Earlier',1200,now(),'paid',now(),'earlier',timestamptz 'epoch'+$3::bigint*interval '1 millisecond','returned',true)",&[&earlier,&HOLDER,&(now-25*hour)]).unwrap();
     let price = |k: &Kit| {
         call(
             k,

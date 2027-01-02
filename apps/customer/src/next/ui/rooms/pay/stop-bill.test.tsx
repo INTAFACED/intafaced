@@ -68,7 +68,7 @@ it('names a bill at the bank, its sum and who gets it, and one press stops exact
   const page = await open('one', [order(), order({ id: 'other', plan: 'other', debit: '100' })], []);
   expect(page.text()).toContain('$5,000.00');
   expect(page.text()).toContain('Test Apartment · •••• 0001');
-  expect(page.text()).toContain('New recipient, so it can leave from about');
+  expect(page.text()).toContain('New recipient or larger amount, so it can leave from about');
   await page.press('Cancel bill');
   expect(page.cancel.mock.calls).toEqual([['its-plan']]);
   expect(page.text()).toContain('Cancelled. Nothing leaves.');

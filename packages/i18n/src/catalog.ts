@@ -579,11 +579,11 @@ export const en = {
   'notify.money.guard.links_paused.body': 'Nobody can pay you by them until you resume them. If this wasn’t you, freeze your account.',
   'notify.bank.bill_new_payee.title': 'New bill of {amount} {assetId}',
   'notify.bank.bill_new_payee.body':
-    '“{name}” is set up, and you’ve never paid them before. The money leaves on {leavesAt} (UTC) at the earliest. If this wasn’t you, cancel the bill and freeze your account.',
+    '“{name}” is set up, to a new recipient or for a larger amount. The money leaves on {leavesAt} (UTC) at the earliest. If this wasn’t you, cancel the bill and freeze your account.',
   // A name doesn't stand on a locked screen.
   'notify.bank.bill_new_payee.phone.title': 'New bill of {amount} {assetId}',
   'notify.bank.bill_new_payee.phone.body':
-    'You’ve never paid them before. It leaves on {leavesAt} (UTC) at the earliest. If this wasn’t you, cancel it and freeze your account.',
+    'New recipient or larger amount. It leaves on {leavesAt} (UTC) at the earliest. If this wasn’t you, cancel it and freeze your account.',
   'notify.bank.shop_other_number.title': 'Look at the code at your till',
   'notify.bank.shop_other_number.body':
     'Somebody scanned a code that says “{name}” and pays a number ending in {number}. Yours ends in {yours}. If it stands at your till, take it away.',

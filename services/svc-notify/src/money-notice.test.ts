@@ -305,7 +305,7 @@ it('tells only the owner of a bill to somebody new, whatever was muted or switch
   expect(one?.quiet?.title).toBe('New bill of •••• USDC');
   const { items } = await store.list({ userId: ALICE, limit: 50, unreadOnly: false });
   expect(items).toHaveLength(1);
-  expect(toldOnTelegram(items[0]!)?.text).toContain('“Made-up landlord” is set up, and you’ve never paid them before.');
+  expect(toldOnTelegram(items[0]!)?.text).toContain('“Made-up landlord” is set up, to a new recipient or for a larger amount.');
   // The chat gets the page that stops it, and the address of no page where nobody said where the app is.
   expect(toldOnTelegram(items[0]!, 'https://app.example')?.text.endsWith(`\nhttps://app.example/my/pay/stop/${billId}`)).toBe(true);
   expect(toldOnTelegram(items[0]!)?.text).not.toContain('/my/pay');
