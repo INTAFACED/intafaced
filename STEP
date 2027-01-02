@@ -1,9 +1,5 @@
-await page.getByRole('button', { name: 'Pay $4.17 Enter' }).click(); await kit.wait(6000);
-await t.snap('ask-pay-review');
-print(JSON.stringify(await kit.pressable(page)).slice(-400));
-const b = page.getByRole('button', { name: 'Hold to pay' });
-if (await b.count()) { const r = await b.boundingBox(); await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); await kit.wait(15000); }
-await t.snap('ask-paid');
-print((await kit.squash(page.locator('body'))).match(/[^.]{0,80}4\.17[^.]{0,80}/g)?.slice(0,3).join(' | '));
-const o = globalThis.__b; await o.go('/money'); await kit.wait(6000); await o.snap('ask-answered');
-print((await kit.squash(o.page.locator('body'))).match(/[^.]{0,80}4\.17[^.]{0,80}/g)?.slice(0,3).join(' | '));
+await page.getByRole('button', { name: 'Close' }).click().catch(()=>{});
+await t.go('/money'); await kit.wait(3000);
+await page.getByRole('tab', { name: 'People' }).click(); await page.getByRole('tab', { name: 'Split' }).click(); await kit.wait(1500);
+await t.snap('split-form');
+print(JSON.stringify(await kit.pressable(page)).slice(-600));
