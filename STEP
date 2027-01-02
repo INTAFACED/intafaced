@@ -1,3 +1,5 @@
 const q=(await open('laptop')).page;
-print(await kit.pressable(q));
-await (await open('laptop')).snap('send-review');
+await q.getByRole('textbox',{name:/last four/}).fill('dEaD');
+const sec=q.getByRole('textbox',{name:/I am not located/}); print(await sec.getAttribute('placeholder')); 
+const t2=await q.getByRole('dialog').first().innerText(); print(t2.split('Type its last four characters.')[1]?.slice(0,300));
+print((await q.getByRole('dialog').first().innerHTML()).match(/I am not located[^<]{0,200}/)?.[0]);
