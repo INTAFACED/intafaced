@@ -1,17 +1,12 @@
 const cp = process.getBuiltinModule('child_process'); cp.execSync('kill -STOP 3181');
 const paused = async (x) => (await x.page.locator('body').innerText()).match(/[^\n]*paused for[^\n]*/g);
-try {
-  const q = globalThis.p.page;
-  await Promise.all([t.go('/money'), q.reload()]); await kit.wait(9000);
-  for (const [x, pg] of [[t, t.page], [globalThis.p, q]]) {
-    try {
-      if (pg === q) { await q.getByRole('tab',{name:'Money',exact:true}).or(q.getByRole('button',{name:'Money',exact:true})).first().click({timeout:4000}).catch(()=>{}); await kit.wait(2000); }
-      await pg.getByRole('button',{name:'Pay',exact:true}).first().click({timeout:6000}); await kit.wait(2500);
-      await x.snap('1-empty'); print(x.size, 'empty', JSON.stringify(await paused(x)));
-      print(JSON.stringify(await pg.evaluate(()=>[...document.querySelectorAll('input')].filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder))));
-      const pressed = pg.getByRole('textbox',{name:'They get'});
-      if (await pressed.count()) { await pg.getByRole('textbox',{name:'To'}).last().fill(globalThis.fname); await pressed.fill('10'); await kit.wait(4000); await x.snap('2-filled-typing'); print(x.size, 'filled', JSON.stringify(await paused(x)));
-        await pg.evaluate(()=>document.activeElement?.blur()); await kit.wait(1500); await x.snap('3-filled'); print(x.size, 'at rest', JSON.stringify(await paused(x))); }
-    } catch (e) { print(x.size, e.message.slice(0,300)); await x.snap('err'); }
-  }
-} finally { cp.execSync('kill -CONT 3181'); }
+const one = async (x) => { const pg = x.page; try {
+  if (x === t) { await pg.goto(kit.PUBLIC + '/my/pay'); await kit.wait(7000); }
+  await pg.getByRole('textbox',{name:'Pay to'}).first().fill(globalThis.fname + ' 10'); await kit.wait(2500);
+  await x.snap('1-line');
+  await pg.locator('.py-hit').first().click({timeout:6000}); await kit.wait(4000);
+  await x.snap('2-form'); print(x.size, 'form', JSON.stringify(await paused(x)));
+  const a = pg.locator('input[inputmode=decimal]:visible').first(); await a.click(); await a.fill('10'); await kit.wait(1500);
+  await x.snap('3-typing'); print(x.size, 'typing', JSON.stringify(await paused(x)));
+} catch (e) { print(x.size, e.message.slice(0,300)); await x.snap('err'); } };
+try { await Promise.all([one(t), one(globalThis.p)]); } finally { cp.execSync('kill -CONT 3181'); }
