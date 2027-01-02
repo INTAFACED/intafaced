@@ -1,5 +1,8 @@
 const pg = p.page;
-await pg.getByRole('button',{name:'Create main key'}).click(); await kit.wait(12000);
-await p.snap('b7-phone-key');
+for (const a of ['0x1111111111111111111111111111111111111111','0x2222222222222222222222222222222222222222','0x3333333333333333333333333333333333333333']) {
+  await pg.getByRole('textbox',{name:/A friend/}).fill(a); await pg.getByRole('button',{name:'Add',exact:true}).first().click(); await kit.wait(1200);
+}
+await pg.getByRole('button',{name:'Review'}).click(); await kit.wait(6000);
+await p.snap('b8-review');
 print((await pg.locator('body').innerText()).slice(-900));
-print(JSON.stringify(await kit.pressable(pg)).slice(0,800));
+print(JSON.stringify(await kit.pressable(pg)).slice(0,600));
