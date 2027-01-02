@@ -550,7 +550,7 @@ it('shows the shop’s dollars and what its suppliers were paid, in Spanish', as
   isSpanish('none yet');
 });
 it('keeps supplier mode when paying a supplier again and translates wallet prompts and card checkout refusals', async () => {
-  await shop(<Speaks>{<GlassPaid id="p1" />}</Speaks>, { items: live([item({ supplier: true })]) });
+  await shop(<Speaks>{<GlassPaid id="p1" leave={() => undefined} />}</Speaks>, { items: live([item({ supplier: true })]) });
   await act(async () => button('Pagarle de nuevo a @frio_sur').click());
   expect(opened.at(-1)).toMatchObject({ k: 'pay', who: [supplier], supplier: 'real' });
 
