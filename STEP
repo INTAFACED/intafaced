@@ -1,2 +1,3 @@
-await t.go('/home'); await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await page.waitForTimeout(2000); await t.snap('pay-0');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(80,900)+'\n inputs '+await page.locator('input:visible,textarea:visible').evaluateAll(a=>a.map(i=>i.placeholder));
+await t.snap('pay-1');
+await page.goto(globalThis.link); await page.waitForTimeout(5000); await t.snap('pay-link');
+return page.url().replace(/#.*/,'').replace(/\/pay\/.*/,'/pay/…')+'\n'+(await page.locator('body').innerText()).slice(0,1200)+'\n'+(await page.locator('button:visible,[role=radio]:visible').allInnerTexts()).join(' | ');
