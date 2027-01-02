@@ -19,6 +19,15 @@ const isWait = (action) => action === null || action === 'Wait' || WAITS.test(ac
 /** What somebody did up to a state, without the waits: playing it again waits by itself, for as long as it takes. */
 export const pressed = (states, upTo) => states.filter((s) => s.index <= upTo && !isWait(s.metadata.action)).map((s) => s.metadata.action);
 
+const DOES = /^(review|confirm|close|half|hold|reverse|cancel|buy|sell|long|short|market|limit|change|move|set|withdraw|send|pay)\b/i;
+/** Weather, whole orders and the buttons of a trade. Typing, scrolling and looking around rarely matter. */
+export const likely = (list) =>
+  list.filter((action) => {
+    const [[kind, it]] = typeof action === 'string' ? [[action, null]] : Object.entries(action);
+    if (kind === 'Click' || kind === 'DoubleClick') return DOES.test(it.fingerprint.accessible_name ?? it.fingerprint.text_content ?? '');
+    return kind === 'Custom' || kind === 'MouseDrag';
+  });
+
 /**
  * The state in which a fault began: a rule with a clock is broken seconds after the press that did it, and whatever was pressed in between has nothing to
  * do with it. `wrong(state)` says whether what the rule judges is wrong already.
@@ -32,9 +41,10 @@ export function beganAt(states, at, wrong) {
 /**
  * Most faults come from the last few presses, and a long list goes another way more easily than a short one. So the end alone is played first, then more and
  * more of it, until the fault is there. Then parts of it are left out, smaller and smaller ones, for as long as it stays. `play(list)` answers with the
- * presses that were really made until the fault was there, or null. `left()` says whether there is time for one more.
+ * presses that were really made until the fault was there, or null. `left()` says whether there is time for one more. `guess` leaves out at once what
+ * probably has nothing to do with it, and counts only if the fault is still there.
  */
-export async function shorten(list, play, left) {
+export async function shorten(list, play, left, guess = (some) => some) {
   let best = null;
   const sizes = [...new Set([0, 4, 10, 25, 60, list.length].filter((n) => n <= list.length))];
   for (const n of [...sizes, list.length]) {
@@ -43,6 +53,8 @@ export async function shorten(list, play, left) {
     if (best) break;
   }
   if (!best) return null;
+  const guessed = guess(best);
+  if (guessed.length < best.length && left()) best = (await play(guessed)) ?? best;
   for (let size = Math.ceil(best.length / 2); best.length;) {
     let less = false;
     // From the front: what made the fault stands at the end.

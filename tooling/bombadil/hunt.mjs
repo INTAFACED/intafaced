@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { play } from './play.mjs';
-import { beganAt, pressed, shorten } from './shorten.mjs';
+import { beganAt, likely, pressed, shorten } from './shorten.mjs';
 import { belongs, RULES, shortStory, story } from './tested.mjs';
 
 const statesOf = (run) =>
@@ -44,11 +44,13 @@ async function shortest({ kit, rule, states, at, minutes, how }) {
   const wrong = wrongIn(rule);
   // An order is judged within a moment. An error can be the answer to something that was asked some seconds ago.
   const quiet = RULES[rule]?.private === false ? 8000 : 3000;
-  let [best, failed, tries] = [null, null, 0];
+  let [best, failed] = [null, null];
+  const tries = [];
   const tried = async (list) => {
-    tries++;
+    const began = Date.now();
     const one = { list, rule, as: RULES[rule]?.as ?? null, quiet };
     const run = await play({ kit, ...how, minutes: Math.min(2, left()), again: one }).catch((e) => void (failed = kit.why(e)));
+    tries.push(`${list.length} presses: ${run?.broken[rule] ? 'there' : 'not there'}, ${Math.round((Date.now() - began) / 1000)} s`);
     if (!run?.broken[rule]) return null;
     const now = statesOf(run);
     const end = run.broken[rule].at;
@@ -58,8 +60,8 @@ async function shortest({ kit, rule, states, at, minutes, how }) {
     if (!best || made.length < best.list.length) best = { run, list: made, seconds: (time(end) - time(from)) / 1e6 };
     return made;
   };
-  await shorten(pressed(states, beganAt(states, at, wrong)), tried, () => left() > 0.4);
-  return { ...best, tries, failed: best ? null : (failed ?? (tries ? 'it did not come again' : 'no time')) };
+  await shorten(pressed(states, beganAt(states, at, wrong)), tried, () => left() > 0.4, likely);
+  return { ...best, tries, failed: best ? null : (failed ?? (tries.length ? 'it did not come again' : 'no time')) };
 }
 const sum = (all) => {
   const total = {};

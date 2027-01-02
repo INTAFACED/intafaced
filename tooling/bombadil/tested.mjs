@@ -148,6 +148,8 @@ export function step(action) {
 }
 /** A list that was played again, as somebody does it by hand, and for how long they then have to look. */
 export const shortStory = (actions, seconds) =>
-  [...actions.map(step), ...(seconds >= 2 ? [`wait ${Math.round(seconds)} seconds`] : [])].map((words, i) => `${i + 1}. ${words}`);
+  [...(actions.length ? actions.map(step) : ['Open the page']), ...(seconds >= 2 ? [`wait ${Math.round(seconds)} seconds`] : [])].map(
+    (words, i) => `${i + 1}. ${words}`,
+  );
 export const story = (states, upTo = Infinity) =>
   states.filter((s) => s.index <= upTo).map((s) => `${s.index}. ${step(s.metadata.action)}`);

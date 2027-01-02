@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { asked, beganAt, pressed, shorten } from './shorten.mjs';
+import { asked, beganAt, likely, pressed, shorten } from './shorten.mjs';
 import { RULES, shortStory } from './tested.mjs';
 
 const state = (index, action, soon = false) => ({ index, metadata: { action }, soon });
@@ -15,6 +15,20 @@ test('only what the fault takes is left, in its order', async () => {
     const play = async (some) => (tries++, needs.every((n) => some.includes(n)) ? some : null);
     assert.deepEqual(await shorten(list, play, () => true), needs);
     assert.ok(tries < 70, `${needs}: ${tries}`);
+  }
+});
+test('a guess that loses the fault is forgotten, and one that keeps it counts', async () => {
+  const list = [{ TypeText: { text: '5' } }, 'Reload', click('Zoom in'), click('Review · long'), click('Confirm buy BTC')];
+  assert.deepEqual(likely(list), list.slice(3));
+  for (const needs of [
+    [3, 4],
+    [0, 4],
+  ]) {
+    const play = async (some) => (needs.every((n) => some.includes(list[n])) ? some : null);
+    assert.deepEqual(
+      await shorten(list, play, () => true, likely),
+      needs.map((n) => list[n]),
+    );
   }
 });
 test('what never comes again is said, and when time is up the best so far counts', async () => {
@@ -59,6 +73,7 @@ test('an action of a trace is asked for again as it was', () => {
   assert.equal(asked('Reload'), 'Reload');
 });
 test('the list says for how long to look, and each rule with a clock is known by its name', () => {
+  assert.deepEqual(shortStory([], 0), ['1. Open the page']);
   assert.deepEqual(shortStory([click('Confirm')], 10.2), ['1. Press "Confirm"', '2. wait 10 seconds']);
   const clocks = [
     ...readFileSync(new URL('./rules.ts', import.meta.url), 'utf8').matchAll(/export const (\w+) = within\([\d]+, '(\w+)'\)/g),
