@@ -8,7 +8,7 @@ import type { AbroadPaid, PayPart } from '../../../plug/rooms/pay.ts';
 import type { PayItem } from '../../../plug/pay.ts';
 import { dayOf, sum } from '../../pay/words.ts';
 import { fromMinor, useAsked } from '../family.tsx';
-import { cameBack, placeOf, STATE } from './abroad.tsx';
+import { cameBack, placeOf, STATE, stateOf } from './abroad.tsx';
 
 export interface ShopPaid {
   readonly id: string;
@@ -42,7 +42,7 @@ const saysOfSpend = (one: AbroadPaid): string => {
   const { way, state, shop, total, sharedBy } = one;
   return (
     [
-      state === 'paid' ? backSays(one) : STATE[state],
+      state === 'paid' ? backSays(one) : stateOf(one),
       (way === 'card' || way === 'till') && total === shop ? '' : total,
       sharedBy ? `@${sharedBy}’s card` : '',
     ]

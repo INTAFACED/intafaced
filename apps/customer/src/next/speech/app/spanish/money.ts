@@ -1897,4 +1897,40 @@ export default {
   'broke even': 'sin ganancia ni pérdida',
   ' and could have set aside {a} in 1 payday.': ' y se habrían podido apartar {a} en 1 cobro.',
   ' and could have set aside {a} in {n} paydays.': ' y se habrían podido apartar {a} en {n} cobros.',
+  // Dollars that go straight from the wallet to the partner that pays the shop.
+  'The partner that pays the shop doesn’t know you yet. Nothing was sent. Pay another way.':
+    'El socio que paga a la tienda todavía no te conoce. No se envió nada. Paga de otra forma.',
+  'Your dollars go straight to the partner that pays the shop. If the shop can’t be paid, the partner sends them back.':
+    'Tus dólares van directo al socio que paga a la tienda. Si no se puede pagar a la tienda, el socio los devuelve.',
+  '{cash} is with the partner that pays the shop. Don’t pay this again.':
+    '{cash} están con el socio que paga a la tienda. No pagues esto de nuevo.',
+  'It isn’t clear yet whether {cash} left your wallet. Don’t pay this again.':
+    'Todavía no está claro si {cash} salió de tu billetera. No pagues esto otra vez.',
+  'The partner hasn’t said yet whether the shop was paid. {cash} left your wallet. Don’t pay this again.':
+    'El socio aún no ha dicho si la tienda cobró. {cash} salieron de tu billetera. No pagues esto de nuevo.',
+  'The shop couldn’t be paid. {cash} is on its way back to your wallet.':
+    'No se pudo pagar a la tienda. {cash} van de vuelta a tu billetera.',
+  'The shop couldn’t be paid. {cash} is on its way back to your wallet, by {billTime} at the latest.':
+    'No se pudo pagar a la tienda. {cash} van de vuelta a tu billetera y llegan a más tardar el {billTime}.',
+  'The shop couldn’t be paid. {cash} should have been back by {billTime}. We’re asking the partner.':
+    'No se pudo pagar a la tienda. {cash} debían estar de vuelta el {billTime}. Estamos preguntando al socio.',
+  'The shop couldn’t be paid. {a} is with the partner in your name. Write to us with the receipt number to get it. Pay the shop another way.':
+    'No se pudo pagar a la tienda. {a} están con el socio a tu nombre. Escríbenos con el número de recibo para recibirlas. Paga a la tienda de otra forma.',
+  'It was paid, and then reversed. {cash} is on its way back to your wallet.':
+    'Se pagó y después se revirtió. {cash} van de vuelta a tu billetera.',
+  'It was paid, and then reversed. {cash} is on its way back to your wallet, by {billTime} at the latest.':
+    'Se pagó y después se revirtió. {cash} van de vuelta a tu billetera y llegan a más tardar el {billTime}.',
+  'It was paid, and then reversed. {cash} should have been back by {billTime}. We’re asking the partner.':
+    'Se pagó y después se revirtió. {cash} debían estar de vuelta el {billTime}. Estamos preguntando al socio.',
+  'It was paid, and then reversed. {cash} is back in your wallet. Check with the shop.':
+    'Se pagó y después se revirtió. {cash} están de vuelta en tu billetera. Consulta con la tienda.',
+  'Not paid. The shop’s money is with the partner in your name.': 'No se pagó. El dinero de la tienda está con el socio a tu nombre.',
+  'Sent straight to the partner that pays the shop. It hasn’t said yet whether the shop was paid.':
+    'Enviado directo al socio que paga a la tienda. Aún no ha dicho si la tienda cobró.',
+  'Not paid. The partner is sending it back to your wallet.': 'No se pagó. El socio lo está devolviendo a tu billetera.',
+  'Not paid. The partner is sending it back to your wallet, by {billTime} at the latest.':
+    'No se pagó. El socio lo está devolviendo a tu billetera y llega a más tardar el {billTime}.',
+  'This address isn’t confirmed by the partner that pays the shop. Nothing was signed.':
+    'El socio que paga a la tienda no confirmó esta dirección. No se firmó nada.',
+  'The signature request isn’t what you reviewed. Nothing was signed.': 'La solicitud de firma no es lo que revisaste. No se firmó nada.',
 };
