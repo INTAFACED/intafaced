@@ -89,7 +89,7 @@ export function keyCallReport(input: {
 export async function reportKeyCall(options: {
   readonly identityUrl: string;
   readonly identityOwnershipSecret: string;
-  readonly s2s?: EdgeS2s | undefined;
+  readonly s2s: EdgeS2s | undefined;
   readonly fetch?: typeof globalThis.fetch;
   readonly report: ApiKeyCallRecordInput;
 }): Promise<boolean> {
@@ -121,7 +121,7 @@ export async function reportKeyCall(options: {
 export interface KeyCallLogOptions {
   readonly identityUrl: string;
   readonly identityOwnershipSecret: string | undefined;
-  readonly s2s?: EdgeS2s | undefined;
+  readonly s2s: EdgeS2s | undefined;
   readonly maxInFlight?: number;
   readonly reportCall?: typeof reportKeyCall;
   readonly now?: () => Date;

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { testS2sEnv } from '@intafaced/contracts/service-keys-testkit';
 import { NETWORK } from '@intafaced/onchain-desk-contract';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readSettings } from './env.js';
@@ -11,7 +12,7 @@ const SET = {
   IDENTITY_URL: 'http://identity.internal:4002',
   INTERNAL_SERVICE_SECRET: 'x'.repeat(32),
   INTERNAL_SERVICE_BODY_BIND: 'require',
-  S2S_AUTH_MODE: 'keypair',
+  ...testS2sEnv('svc-onchain-desk'),
   ONCHAIN_DESK_RPC_URL: 'https://ethereum-sepolia-rpc.publicnode.com',
   ONCHAIN_DESK_ORDER_BOOK_URL: 'https://api.cow.fi/sepolia',
   ONCHAIN_DESK_FEE_BPS: '0',
@@ -43,7 +44,11 @@ describe('what stands on this machine', () => {
 describe('whether an account is frozen', () => {
   // Catches: a service that starts without anybody to ask, and so either orders nothing at all or goes on for somebody who froze everything.
   it('can be asked, or nothing starts', () => {
-    expect(settings({}).identity.url).toBe(SET.IDENTITY_URL);
+    const { identity } = settings({});
+    expect(identity.url).toBe(SET.IDENTITY_URL);
+    // With a key of its own, since svc-identity takes nothing else on a server.
+    expect(identity.s2s).toMatchObject({ mode: 'keypair', signer: { service: 'svc-onchain-desk' } });
+    expect(() => settings({ S2S_SIGNING_KID: '', S2S_SIGNING_KEY: '' })).toThrow('S2S_SIGNING_KID');
     for (const blank of ['IDENTITY_URL', 'INTERNAL_SERVICE_SECRET'])
       expect(() => settings({ [blank]: '' })).toThrow('onchain_desk.identity_unset');
   });

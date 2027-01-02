@@ -33,7 +33,7 @@ export interface LoadApiKeyOwnershipOptions {
   readonly apiKeyId: string;
   readonly userId: string;
   readonly identityOwnershipSecret: string;
-  readonly s2s?: EdgeS2s | undefined;
+  readonly s2s: EdgeS2s | undefined;
   readonly fetch?: typeof globalThis.fetch;
 }
 
