@@ -161,7 +161,7 @@ const isDependent = (e: ChainEvent): e is Dependent => e.kind === 'revoked' || e
 const WHOLE = new Set(['block', 'time', 'units', 'sold', 'bought']);
 const written = (e: Dependent): string => JSON.stringify(e, (_, value: unknown) => (typeof value === 'bigint' ? value.toString() : value));
 const readBack = (text: string): Dependent =>
-  JSON.parse(text, (key, value: unknown) => (WHOLE.has(key) && typeof value === 'string' ? BigInt(value) : value)) as Dependent;
+  JSON.parse(text, (key, value: unknown) => (WHOLE.has(key) && typeof value === 'string' ? BigInt(value) : value));
 
 /**
  * Writes down what happened. What depends on an order is kept beside it as long as an older block is in doubt, because its order may stand in there. So
