@@ -1,1 +1,1 @@
-console.log("hello2", page.url());
+return (await page.locator('body').innerText()).slice(0, 3000);
