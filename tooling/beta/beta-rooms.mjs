@@ -24,10 +24,11 @@ import path from 'node:path';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { edgeTrust } from '../scripts/edge-public-key.mjs';
+import { chainGapPath, readGap } from '../scripts/local-test-chain-missing.mjs';
 import { slotPorts } from '../scripts/local-test-facts.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { ANVIL_IMAGE, betaUserVenue, outsideAddresses } from './beta-host.mjs';
-import { PARTS, ROOMS, onBeta } from './beta-rooms-list.mjs';
+import { PARTS, ROOMS, onBeta, readsOurChain } from './beta-rooms-list.mjs';
 import { build, clearStands, headOf, makeStand, modulesOf, newestStand, standAt } from './beta-rooms-stand.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -42,6 +43,7 @@ export const roomPaths = (root = path.join(os.homedir(), '.intafaced', 'beta')) 
   stands: path.join(root, 'rooms-stands'),
   status: path.join(root, 'status.json'),
   stackSecrets: path.join(root, 'state', 'secrets.json'),
+  chainGap: chainGapPath(path.join(root, 'state')),
   userVenue: path.join(root, 'user-venue'),
   stackSettings: path.join(root, 'stack-settings'),
 });
@@ -462,13 +464,19 @@ export function keep(
     state.last = line;
   };
   const off = () => JSON.stringify(offIn(room, paths));
+  /**
+   * Another word each time the TEST chain went on from a copy and lost more than a moment. A room remembers the last block it held for final and refuses
+   * every other one, as it has to on a real network, so it begins again once the stack has put its tables right (#23600).
+   */
+  const chainWord = () => (readsOurChain(room) ? (readGap(paths.chainGap)?.anew ?? null) : null);
   /** All it would be started on now. */
   const aim = (stand) => {
     const about = stand.rooms[room.name];
     if (about === undefined) throw new Error('this version has no such room');
     if (about.why) throw new Error(about.why);
     const env = envOf(room, { paths, dbPort });
-    return { stand, about, env, off: off(), key: JSON.stringify([about.version, about.network, env]) };
+    const anew = chainWord();
+    return { stand, about, env, off: off(), key: JSON.stringify([about.version, about.network, env, ...(anew === null ? [] : [anew])]) };
   };
   /** Told once: a second word would cut off what it is still finishing. */
   const end = (one, afterMs) =>
@@ -597,11 +605,11 @@ export function keep(
   return {
     state,
     done,
-    /** After a new version of the beta stands, or when the box's settings changed. */
+    /** After a new version of the beta stands, when the box's settings changed, or when the TEST chain went back. */
     look: () => {
       const stand = stands.now();
       if (stand === null || leaving) return;
-      const glance = `${boxSettings(room, paths)}\0${off()}\0${stand.dir}`;
+      const glance = `${boxSettings(room, paths)}\0${off()}\0${stand.dir}\0${chainWord()}`;
       if (glance === seen) return;
       seen = glance;
       asked = true;
@@ -639,7 +647,13 @@ export const HANDS = 1;
 /** What decides how the rooms are kept. The same in the next version: this copy goes on. */
 const MINE = [
   ...['beta-rooms.mjs', 'beta-rooms-list.mjs', 'beta-rooms-parts.mjs', 'beta-rooms-stand.mjs'].map((name) => `beta/${name}`),
-  ...['scripts/local-test-facts.mjs', 'scripts/stack-rule.mjs', 'scripts/stack-slots.json', 'scripts/edge-public-key.mjs'],
+  ...[
+    'scripts/local-test-facts.mjs',
+    'scripts/stack-rule.mjs',
+    'scripts/stack-slots.json',
+    'scripts/edge-public-key.mjs',
+    'scripts/local-test-chain-missing.mjs',
+  ],
   'profiles/test-owner-values/trade.json',
   'profiles/test-owner-values/lab.json',
 ];
