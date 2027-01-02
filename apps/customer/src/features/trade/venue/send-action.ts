@@ -393,9 +393,11 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     return memory.leaving(leave, proof, () => around(send, proof));
   };
 
-  /** Whoever pressed hears what broke from the press itself. Here it is only written down, as with any fault of the app. */
-  const ended = (key: string, job: Promise<ActionResult>): void =>
-    void job.finally(() => inFlight.delete(key)).catch((why: unknown) => globalThis.reportError?.(why));
+  /** Whoever pressed hears what broke from the press itself. Here it is only written down, as with any fault of the app. That they stopped it is none. */
+  const ended = (key: string, job: Promise<ActionResult>, givenUp?: AbortSignal): void =>
+    void job
+      .finally(() => inFlight.delete(key))
+      .catch((why: unknown) => (givenUp?.aborted && why === givenUp.reason ? undefined : globalThis.reportError?.(why)));
 
   const run: RunAction = (intent, opts = {}) => {
     const key = keyOf(intent, opts.actionKey);
@@ -507,7 +509,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       },
     );
     inFlight.set(key, job);
-    ended(key, job);
+    ended(key, job, opts.givenUp);
     return job;
   };
 

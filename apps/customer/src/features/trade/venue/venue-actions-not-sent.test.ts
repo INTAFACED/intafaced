@@ -251,6 +251,34 @@ describe('an answer of our own that nobody could read (#16862)', () => {
     expect(actions.keptSignature('order:aborted-sign')).toBeUndefined();
   });
 
+  // Catches: a person's own Stop written down as a crash of the app, so that the crashes that are real drown in it.
+  it.each([
+    ['a stop is no fault of the app', true],
+    ['what else breaks in the moment of a stop is one', false],
+  ])('%s', async (_is, isTheirs) => {
+    const told = vi.fn();
+    vi.stubGlobal('reportError', told);
+    try {
+      const controller = new AbortController();
+      const stopped = { refused: 'next.stopped' };
+      const why = isTheirs ? stopped : new Error('the memory is full');
+      const pressed = actions.run(order('order:stopped'), {
+        givenUp: controller.signal,
+        onSigned: () => {
+          controller.abort(stopped);
+          throw why;
+        },
+      });
+      await expect(pressed).rejects.toBe(why);
+      // The report is written a few turns after the press has its answer.
+      for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+      expect(told.mock.calls).toEqual(isTheirs ? [] : [[why]]);
+      expect(venue.submit).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   // Catches: resend() with a reloaded signature returning unknown on unreadable prepare without recording lost state or keeping the signature.
   it('after reload, resend() with a kept signature keeps unknown state and signature when prepare fails (project-state#5683)', async () => {
     const keptSig = { digest: `0x${'cd'.repeat(32)}`, signature: '0xreloaded', signedBy: OWNER };
