@@ -1,0 +1,21 @@
+for (const [size, one] of [['laptop', t], ['phone', await open('phone')]]) {
+  await one.go('/home');
+  const p = one.page;
+  for (const [i, words] of ['pay from metamask', 'pay from my own wallet', 'volume by session'].entries()) {
+    print(size, words, '=>', await one.ask(words));
+    await one.snap(`${size}-search-${i}`);
+    await p.keyboard.press('Escape');
+    await one.go('/home');
+  }
+  for (const id of ['pay-from-your-own', 'first-trade', 'volume']) {
+    await one.go(`/manual/${id}`);
+    await one.snap(`${size}-${id}`);
+    const all = (await p.locator('body').innerText()).replace(/\s+/g, ' ');
+    print(size, id, all.slice(0, 5000));
+  }
+  await p.goto('/manual/first-trade');
+  await p.getByText('Stop away by').first().scrollIntoViewIfNeeded();
+  await one.snap(`${size}-table`);
+  await one.go('/home');
+  for (const s of ['1%', '2%', '5%']) print(size, s, await one.ask(`long btc risk 20 stop ${s}`));
+}
