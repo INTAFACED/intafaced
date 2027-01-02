@@ -7,8 +7,9 @@ import { isNobodys, OUR_CONTRACTS, STANDS } from './nobodys.js';
 const token: Address = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
 /** These stand in the folders and hold no place of their own that a service could know. */
 const NO_PLACE = [
-  // A library: its code is part of the contracts that use it.
+  // Libraries: their code is part of the contracts that use them.
   'SignedBy',
+  'AnyDay',
   // One for each borrower, and only on a practice network.
   'PracticePool',
 ];
