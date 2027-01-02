@@ -1,4 +1,1 @@
-const m = me.page.mouse;
-const shots = (async () => { await me.page.waitForTimeout(3500); await me.snap('19a'); })();
-const r = await trace(async () => { await m.move(585 * W(), 2406 * W()); await m.down(); await me.page.waitForTimeout(1500); await m.up(); }, '19', 25000);
-await shots; return r;
+return await watch(at(1065, 987), '20');
