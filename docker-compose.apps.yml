@@ -732,6 +732,7 @@ services:
       # Portfolio values read svc-trade public REST. env.ts defaults to
       # http://localhost:4004, which is unreachable inside compose.
       TRADE_URL: http://svc-trade:4004
+      NOTIFY_URL: http://svc-notify:4015
       TOKEN_ASSET_ID: ${TOKEN_ASSET_ID:-IFC}
       # `none` means this deployment has NO CARD PROGRAMME, and every card
       # procedure refuses `bank.no_card_issuer` by name. The only other value is

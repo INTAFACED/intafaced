@@ -13,6 +13,8 @@ mod bank_receipts;
 mod bill_wait;
 #[path = "automations_pay_yourself_db/friday.rs"]
 mod friday;
+#[path = "automations_pay_yourself_db/heard.rs"]
+mod heard;
 #[path = "automations_pay_yourself_db/monthly.rs"]
 mod monthly;
 #[path = "automations_pay_yourself_db/this_week.rs"]

@@ -283,7 +283,7 @@ fn transfers_wiring(env: &BankEnv, bus: &Arc<JetStream>) -> Result<transfers::Wi
         producer: env.str("SERVICE_NAME").unwrap_or("svc-bank").to_owned(),
     };
     let bus: Box<dyn transfers::ports::Bus> = Box::new(JetStreamBus(bus.clone()));
-    let hears = env.str("BANK_NOTIFY_URL").map(|url| {
+    let hears = env.str("NOTIFY_URL").map(|url| {
         let signer = CallSigner::new("svc-bank", "svc-notify", &secret, keyed.clone());
         Box::new(transfers::hears::NotifyHttp::new(
             url,
@@ -717,10 +717,10 @@ fn serve(env: &BankEnv, log: &Logger, telemetry: &Telemetry) -> Result<(), Strin
             "IDENTITY_URL is unset: svc-bank cannot check whether a recipient is frozen or closed, so every payment to ANOTHER user refuses (bank.recipient_check_unset). Moves between your own spaces still work.",
         );
     }
-    if env.str("BANK_NOTIFY_URL").is_none() {
+    if env.str("NOTIFY_URL").is_none() {
         log.warn(
             Vec::new(),
-            "BANK_NOTIFY_URL is unset: svc-bank cannot ask since when an owner could hear of a larger bill, so its day runs from when the notice was handed on.",
+            "NOTIFY_URL is unset: svc-bank cannot ask since when an owner could hear of a larger bill, so its day runs from when the notice was handed on.",
         );
     }
     if str_of("BANK_STEP_UP_MONEY_OUT") == "required" && env.str("IDENTITY_URL").is_none() {
