@@ -1,5 +1,7 @@
-const f = o.page;
+await o.snap('older-bill-laptop');
+globalThis.op = await kit.sameAt('phone', o, o.who, {shotName:(x)=>`older-phone-${x}.webp`});
+const f = op.page;
+await f.goto(new URL('/my/pay', o.page.url()).href); await f.waitForTimeout(8000);
 await f.getByRole('button', {name:'Pay $1,100'}).click(); await f.waitForTimeout(8000);
-await o.snap('older-bill');
-print((await f.locator('body').innerText()).replace(/\n+/g,' · ').slice(100,900));
-print((await f.locator('button:visible').allInnerTexts()).slice(6,16).join(' | ').replace(/\n/g,' '));
+await op.snap('older-bill');
+print((await f.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,700));
