@@ -1,0 +1,9 @@
+const at = (f) => import(`${process.cwd()}/tooling/life/${f}.mjs`);
+const { live } = await at('life');
+const { LIFE } = await at('parts');
+const { tool, transferBank } = await at('world');
+const only = ['the landlord gets a bank transfer', 'another bank sends their transfer back', 'a client pays by bank'];
+const money = { name: '300 come into Spending', async run({ me }) { await tool('/fund', { owner: me.id, fundId: 'life:bank', assetId: 'USDC', amount: '300' }); }, after: (s) => s.spending >= 300_000_000n };
+const { faults, missing } = await live({ t, kit, print, steps: [money, ...LIFE.filter((s) => only.includes(s.name))], looks: false });
+for (const x of (await transferBank()).transfers) print('THE BANK SAYS ' + JSON.stringify({ state: x.state, minor: x.minor, currency: x.currency, debit: x.debit, fee: x.fee, events: x.events.map((e) => e.state) }));
+print('faults ' + faults.length + ', not seen ' + missing.length);
