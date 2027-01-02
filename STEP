@@ -1,0 +1,27 @@
+const old = await kit.another('laptop', 'older', { older: true });
+const cases = { new: [[1440,900,260],[1440,900,330],[1440,800,0]], older: [[1440,900,260],[1440,900,290],[1440,720,0],[1280,720,0]], pays: [[1440,900,260],[1440,900,285],[1280,720,0]] };
+for (const [name, x] of [['new', t], ['older', old], ['pays', old]]) {
+  const p = x.page ?? page;
+  await p.setViewportSize({ width: 1440, height: 900 });
+  if (name !== 'pays') { await x.go('/money'); await p.getByRole('region', { name: 'Get paid', exact: true }).waitFor(); await p.waitForTimeout(3000); }
+  if (name === 'pays') await p.evaluate(() => document.querySelector('.f-right').classList.add('pays'));
+  for (const [w, h, sum] of cases[name]) {
+    await p.setViewportSize({ width: w, height: h });
+    const s = await p.addStyleTag({ content: '.money .m-spend { min-height: ' + sum + 'px; }' });
+    await p.waitForTimeout(900);
+    print(name, w, h, sum, await p.evaluate(() => {
+      const b = (q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r?.height ? [Math.round(r.top), Math.round(r.height)] : null; };
+      const cards = ['.outside', '.vessel.wallet', '.f-right .people', '.vessel.spending', '.vessel.sells'].map(b), seen = cards.filter(Boolean), last = seen.at(-1);
+      return JSON.stringify({ places: b('.f-right')[1], cards, savings: !!b('.vessel.savings'), gapToMonths: b('.money > .months')[0] - last[0] - last[1], over: seen.slice(1).some((c, i) => c[0] < seen[i][0] + seen[i][1]) });
+    }));
+    if (name === 'new' && sum === 260) {
+      for (const room of ['Get paid', 'Savings']) {
+        await p.getByRole('region', { name: room, exact: true }).getByRole('button').first().click();
+        await p.waitForTimeout(1200);
+        print('pressed', room, new URL(p.url()).pathname, await p.getByRole('heading').first().innerText().catch(() => ''));
+        await x.go('/money'); await p.waitForTimeout(1200);
+      }
+    }
+    await s.evaluate((e) => e.remove()).catch(() => {});
+  }
+}
