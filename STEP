@@ -1,8 +1,2 @@
 const mm = globalThis.mm, p=mm.t.page;
-const measure=()=>p.evaluate(()=>{ const find=(s)=>[...document.querySelectorAll('body *')].filter(e=>e.checkVisibility()&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.includes(s))).at(-1);
- const a=find('MetaMask is on another network'), b=find('One account to trade'); if(!a||!b) return 'missing'; const r=document.createRange(); r.selectNodeContents(a); const ar=r.getBoundingClientRect(), br=b.getBoundingClientRect(); return {sentenceBottom:Math.round(ar.bottom), headingTop:Math.round(br.top)}; });
-await p.setViewportSize({width:1710,height:980}); await p.waitForTimeout(2000); print('1710', JSON.stringify(await measure())); await mm.t.snap('m-mm-net-1710');
-await p.setViewportSize({width:1440,height:900}); await p.reload(); await p.waitForTimeout(6000);
-await p.getByRole('button',{name:'Allow trading',exact:true}).click(); await p.waitForTimeout(4000);
-for (let i=0;i<5;i++){ const q=await mm.asks(); print('ask',i, q&&q.slice(0,60)); if(!q) break; if (/Add Base Sepolia|^Switch/.test(q)) { await mm.no(); await p.bringToFront(); await p.waitForTimeout(5000); break; } await mm.yes(); await p.bringToFront(); await p.waitForTimeout(4000); }
-print('SECOND', JSON.stringify(await measure())); await mm.t.snap('m-mm-net-2');
+await mm.t.snap('m-mm-net-2'); print((await kit.squash(p.locator('body'))).slice(0,500));
