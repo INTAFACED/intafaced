@@ -105,7 +105,6 @@ interface RowLine {
   px: HTMLElement;
   sz: HTMLElement;
   tot: HTMLElement;
-  shown: RowWords;
 }
 function barScale(fraction: number): string {
   return 'scaleX(' + Math.round(fraction * 10000) / 10000 + ')';
@@ -143,14 +142,13 @@ function rowWords(
   return { price: l.price, px, sz, tot, scale, title };
 }
 function writeRow(line: RowLine, next: RowWords): void {
-  const was = line.shown;
-  if (was.price !== next.price) line.btn.dataset.price = next.price;
-  if (was.scale !== next.scale) line.bar.style.transform = 'scaleX(' + next.scale + ')';
-  if (was.px !== next.px) line.px.textContent = next.px;
-  if (was.sz !== next.sz) line.sz.textContent = next.sz;
-  if (was.tot !== next.tot) line.tot.textContent = next.tot;
-  if (was.title !== next.title) line.btn.title = next.title;
-  line.shown = next;
+  const nextScale = 'scaleX(' + next.scale + ')';
+  if (line.btn.dataset.price !== next.price) line.btn.dataset.price = next.price;
+  if (line.bar.style.transform !== nextScale) line.bar.style.transform = nextScale;
+  if (line.px.textContent !== next.px) line.px.textContent = next.px;
+  if (line.sz.textContent !== next.sz) line.sz.textContent = next.sz;
+  if (line.tot.textContent !== next.tot) line.tot.textContent = next.tot;
+  if (line.btn.title !== next.title) line.btn.title = next.title;
 }
 function curvePath(rows: Depth, side: 0 | 1, max: number): string {
   const xy = rows
@@ -208,7 +206,7 @@ const Ladder = memo(function Ladder({
                 }
                 const [bar, px, sz, tot] = btn.children;
                 if (bar instanceof HTMLElement && px instanceof HTMLElement && sz instanceof HTMLElement && tot instanceof HTMLElement) {
-                  lines.current[i] = { btn, bar, px, sz, tot, shown };
+                  lines.current[i] = { btn, bar, px, sz, tot };
                 }
               }}
               disabled={watching}
@@ -475,9 +473,9 @@ export function Book({ m }: { m: Market }) {
     return quoteWatch(writeMid);
   }, [quoteStore, quoteWatch, m, shownQuote.is]);
   useLayoutEffect(() => {
-    if (frozen || lines === 0) return;
+    if (lines === 0) return;
     const writeBook = () => {
-      const cur = bookStore.read(),
+      const cur = frozen ?? bookStore.read(),
         av = val(cur);
       if (!av) return;
       seenAt.current = av.seen;
@@ -540,7 +538,7 @@ export function Book({ m }: { m: Market }) {
       }
     };
     writeBook();
-    return bookWatch(writeBook);
+    return frozen ? undefined : bookWatch(writeBook);
   }, [
     bookStore,
     bookWatch,

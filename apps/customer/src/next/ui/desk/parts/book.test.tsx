@@ -340,4 +340,40 @@ test('live book updates reuse row nodes, scale depth bars by transform, click th
   await act(async () => stairs.dispatchEvent(new PointerEvent('pointerout', { bubbles: true })));
   expect(document.querySelector<HTMLButtonElement>('.asks .level')!.dataset.price).toBe('1580.0');
   expect(document.querySelector('.mid small')!.textContent).toBe('Spread 0.1');
+
+  // Return to React's last rendered price (1580.0) while changing level count after a direct-DOM update to 1581.0
+  // (P -> Q -> P + level-count change): React skips patching ask[0] because its last rendered props already held P,
+  // so writeRow must compare against the live DOM and restore P.
+  depth = partial<Depth>({
+    asks: [
+      { price: '1581.0', size: '12' },
+      { price: '1581.1', size: '8' },
+    ],
+    bids: [
+      { price: '1580.9', size: '10' },
+      { price: '1580.8', size: '10' },
+    ],
+  });
+  await act(async () => bookWatchers.forEach((f) => f()));
+  expect(document.querySelector<HTMLButtonElement>('.asks .level')!.dataset.price).toBe('1581.0');
+
+  depth = partial<Depth>({
+    asks: [
+      { price: '1580.0', size: '10' },
+      { price: '1580.1', size: '10' },
+      { price: '1580.2', size: '30' },
+    ],
+    bids: [
+      { price: '1579.9', size: '10' },
+      { price: '1579.8', size: '10' },
+    ],
+  });
+  await act(async () => bookWatchers.forEach((f) => f()));
+  const ask0 = document.querySelector<HTMLButtonElement>('.asks .level')!;
+  expect(ask0.dataset.price).toBe('1580.0');
+  expect([...ask0.querySelectorAll('span')].map((s) => s.textContent)).toEqual(['1,580.0', '10.0000', '10.000']);
+  expect(ask0.querySelector<HTMLElement>('i')!.style.transform).toBe('scaleX(0.2)');
+  picked.length = 0;
+  await act(async () => ask0.click());
+  expect(picked).toEqual([['1580.0', 'ETH-PERP']]);
 });
