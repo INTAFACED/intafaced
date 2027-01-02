@@ -1,4 +1,10 @@
-t = await open('phone'); const p = t.page;
-await t.go('/'); await p.waitForTimeout(1000);
-await p.getByRole('button', { name: 'Pay', exact: true }).first().click(); await p.waitForTimeout(4000); await t.snap('k-pay');
-return (await p.locator('body').innerText()).match(/You can[\s\S]{0,300}/)?.[0] || (await p.locator('body').innerText()).slice(-600);
+const out = [];
+const read = async (p, n) => out.push(n + ': ' + (await p.locator('body').innerText()).match(/holds back[^.]*\./)?.[0]);
+t = await open('laptop'); await read(page, 'laptop as it stands');
+await t.go('/'); await t.go('/money'); await page.waitForTimeout(3000); await read(page, 'laptop walked again');
+await page.reload(); await page.waitForTimeout(8000); await read(page, 'laptop reloaded');
+out.push('sent row: ' + (await page.locator('body').innerText()).match(/Sent[\s\S]{0,80}/)?.[0]);
+out.push(await page.evaluate(() => new Date().toISOString() + ' ' + Intl.DateTimeFormat().resolvedOptions().timeZone));
+const ph = await open('phone'); await ph.go('/'); await ph.go('/money'); await ph.page.waitForTimeout(3000); await read(ph.page, 'phone');
+out.push(await ph.page.evaluate(() => new Date().toISOString() + ' ' + Intl.DateTimeFormat().resolvedOptions().timeZone));
+return out.join('\n');
