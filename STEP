@@ -1,1 +1,1 @@
-print(now(),'holder',(await S(H,420)).slice(50)); print('btn',(await BT(H)).slice(130)); print('shop',(await S(K,230)).slice(50)); 
+await kit.clock('2027-01-17T08:24:00Z'); await H.waitForTimeout(12000); print(now(),'holder',(await S(H,420)).slice(50)); print('shop',(await S(K,230)).slice(50)); await kit.clock('2027-01-24T09:00:00Z'); await X.waitForTimeout(9000); await X.goto('https://app.local-test.invalid/my/pay'); await X.waitForTimeout(3500); print('24 Jan',(await S(X,620)).slice(20));
