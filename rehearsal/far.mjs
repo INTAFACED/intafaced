@@ -36,6 +36,11 @@ let deaf = null;
 let hold = false;
 /** How far the exchange's clock is from this computer's. */
 let clock = 0;
+/** From the next order that buys on, the exchange takes what it gets and nobody hears a word of it, until the walk lets it speak. */
+let mute = null;
+/** What every price is taken times, the moment something was bought. */
+let moves = null;
+const times = (coin, by) => venue.marks({ [coin]: String(Math.round(Number(venue.ask({ type: 'allMids' })[coin]) * by)) });
 const heldBack = [];
 
 // ---- the two networks ----
@@ -161,7 +166,14 @@ async function wallets(c, q) {
       };
     }
     case 'eth_getBlockByNumber':
-      return { ...chain(c, q), baseFeePerGas: hex(GWEI), gasLimit: hex(30_000_000), gasUsed: '0x1', miner: viem.zeroAddress, transactions: [] };
+      return {
+        ...chain(c, q),
+        baseFeePerGas: hex(GWEI),
+        gasLimit: hex(30_000_000),
+        gasUsed: '0x1',
+        miner: viem.zeroAddress,
+        transactions: [],
+      };
     case 'eth_sendRawTransaction': {
       const tx = viem.parseTransaction(params[0]);
       const from = low(await viem.recoverTransactionAddress({ serializedTransaction: params[0] }));
@@ -300,6 +312,7 @@ async function exchange(pathname, text, res, req) {
   const say = (body, status = 200) =>
     void res.writeHead(status, { 'content-type': 'application/json' }).end(typeof body === 'string' ? body : JSON.stringify(body));
   const body = JSON.parse(text);
+  if (mute?.now) return void mute.waiting.push(() => req.socket.destroy());
   const fault = deaf && (deaf.what === body.action?.type || deaf.what === body.type) ? deaf : null;
   if (fault && (fault.times -= 1) <= 0) deaf = null;
   if (pathname === '/exchange' && ['withdraw3', 'sendToEvmWithData'].includes(body.action.type)) {
@@ -319,10 +332,22 @@ async function exchange(pathname, text, res, req) {
     got = { status: got.status, text: await got.text() };
   } catch {
     if (pathname === '/exchange') acted.push({ what: body.action.type, orders: cloidsOf(body.action), nonce: body.nonce, answer: 'lost' });
+    if (mute && pathname === '/exchange' && body.action.type === 'order') {
+      mute.now = true;
+      return void mute.waiting.push(() => req.socket.destroy());
+    }
     return void req.socket.destroy();
   }
   if (pathname === '/exchange')
     acted.push({ what: body.action.type, orders: cloidsOf(body.action), nonce: body.nonce, answer: got.text.slice(0, 300) });
+  if (mute && pathname === '/exchange' && body.action.type === 'order') {
+    mute.now = true;
+    return void mute.waiting.push(() => req.socket.destroy());
+  }
+  if (moves !== null && pathname === '/exchange' && body.action.type === 'order') {
+    times('BTC', moves);
+    moves = null;
+  }
   if (fault) return void req.socket.destroy();
   if (got.status === 200 && pathname === '/info') {
     const answer = JSON.parse(got.text);
@@ -355,7 +380,13 @@ const front = https.createServer({ key: fs.readFileSync(`${TLS}/key.pem`), cert:
     const c = C.chains.find((one) => new URL(one.rpcUrl).host === host);
     const infura = host === 'arbitrum-mainnet.infura.io' ? ARB : /^[a-z-]+\.infura\.io$/.test(host) ? { chainId: 1, token: '0x' } : null;
     if (!c && !infura && !text.includes('"jsonrpc"') && host !== new URL(C.hyperEvmRpcUrl).host) return void res.writeHead(404).end();
-    const on = infura ? (q) => wallets(infura, q) : c ? (q) => (process.env.MM ? wallets(c, q) : chain(c, q)) : host === new URL(C.hyperEvmRpcUrl).host ? beside : null;
+    const on = infura
+      ? (q) => wallets(infura, q)
+      : c
+        ? (q) => (process.env.MM ? wallets(c, q) : chain(c, q))
+        : host === new URL(C.hyperEvmRpcUrl).host
+          ? beside
+          : null;
     if (on === null) throw new Error(`nobody answers for ${host}`);
     const q = JSON.parse(text);
     const one = async (x) => {
@@ -365,7 +396,9 @@ const front = https.createServer({ key: fs.readFileSync(`${TLS}/key.pem`), cert:
         return { jsonrpc: '2.0', id: x.id, error: { code: -32601, message: e.message } };
       }
     };
-    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(await (Array.isArray(q) ? Promise.all(q.map(one)) : one(q))));
+    res
+      .writeHead(200, { 'content-type': 'application/json' })
+      .end(JSON.stringify(await (Array.isArray(q) ? Promise.all(q.map(one)) : one(q))));
   } catch (error) {
     console.error('far:', error);
     if (!res.headersSent) res.writeHead(599).end(String(error));
@@ -403,6 +436,8 @@ http
           deaf = null;
           hold = false;
           clock = 0;
+          mute = null;
+          moves = null;
           for (const go of heldBack.splice(0)) go();
           venue.calm();
           return say();
@@ -433,14 +468,19 @@ http
         case '/hand':
           venue.byHand(q.user, { coin: q.coin, size: q.size });
           return say();
+        case '/mute':
+          for (const end of mute?.waiting ?? []) end();
+          mute = q.on ? { now: false, waiting: [] } : null;
+          return say();
         case '/clock':
           clock = q.ms;
           return say();
-        case '/times': {
-          const now = Number(venue.ask({ type: 'allMids' })[q.coin]);
-          venue.marks({ [q.coin]: String(Math.round(now * q.by)) });
-          return say({ now });
-        }
+        case '/times':
+          times(q.coin, q.by);
+          return say();
+        case '/moves':
+          moves = q.by;
+          return say();
         case '/marks':
           venue.marks(q);
           return say();
