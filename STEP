@@ -1,0 +1,54 @@
+// Issue 23074: which style rules of equal strength decide by their order alone, for a comparison of two versions.
+const { writeFileSync } = await import('node:fs');
+await t.long('ETH', 500).then(print);
+const look = () => {
+  const spec = (s) => { // strength of one plain selector, taken roughly: ids, classes, names; :where counts nothing, :is/:not/:has count their strongest
+    let out = [0, 0, 0], i = 0; const add = (o) => (out = out.map((v, k) => v + o[k]));
+    const most = (list) => list.map(spec).sort((a, b) => b[0] - a[0] || b[1] - a[1] || b[2] - a[2])[0] ?? [0, 0, 0];
+    while (i < s.length) {
+      const r = s.slice(i); let m;
+      if ((m = /^:(is|not|has|where|nth-child|nth-last-child)\(/.exec(r))) { let d = 1, j = i + m[0].length; const b = j; while (d && j < s.length) { if (s[j] === '(') d++; if (s[j] === ')') d--; j++; } const inner = s.slice(b, j - 1); if (/^nth/.test(m[1])) add([0, 1, 0]); else if (m[1] !== 'where') add(most(split(inner))); i = j; }
+      else if ((m = /^::[\w-]+(\([^)]*\))?/.exec(r))) { add([0, 0, 1]); i += m[0].length; }
+      else if ((m = /^:[\w-]+(\([^)]*\))?/.exec(r)) || (m = /^\.(?:\\.|[\w-]|[^\x00-\x7f])+/.exec(r)) || (m = /^\[[^\]]*\]/.exec(r))) { add([0, 1, 0]); i += m[0].length; }
+      else if ((m = /^#[\w-]+/.exec(r))) { add([1, 0, 0]); i += m[0].length; }
+      else if ((m = /^[a-zA-Z][\w-]*/.exec(r))) { add([0, 0, 1]); i += m[0].length; }
+      else i++;
+    }
+    return out;
+  };
+  const split = (s) => { const o = []; let d = 0, c = ''; for (const ch of s) { if ('(['.includes(ch)) d++; if (')]'.includes(ch)) d--; if (ch === ',' && !d) { o.push(c.trim()); c = ''; } else c += ch; } o.push(c.trim()); return o; };
+  const rules = [];
+  const into = (list, parent) => { for (const r of list) {
+    if (r.media && !matchMedia(r.media.mediaText).matches) continue;
+    if (r instanceof CSSSupportsRule && !CSS.supports(r.conditionText)) continue;
+    if (/Keyframes|FontFace|Property/.test(r.constructor.name)) continue;
+    let sel = parent;
+    if (r.selectorText) { const mine = split(r.selectorText); sel = parent ? mine.map((x) => (x.includes('&') ? x.replaceAll('&', `:is(${parent})`) : `:is(${parent}) ${x}`)).join(', ') : r.selectorText; }
+    if (r.style?.length && sel) rules.push({ sel, style: r.style });
+    if (r.cssRules) into(r.cssRules, sel);
+  } };
+  for (const s of document.styleSheets) { try { into(s.cssRules, null); } catch {} }
+  const by = new Map();
+  for (const [n, r] of rules.entries()) for (const one of split(r.sel)) {
+    const pseudo = /::?(before|after|placeholder|-webkit-[\w-]+|marker|selection|backdrop)/.exec(one)?.[1] ?? '';
+    let els; try { els = document.querySelectorAll(one.replace(/::?(before|after|placeholder|-webkit-[\w-]+|marker|selection|backdrop)/g, '').replace(/[>+~ ]\s*$/, '$& *') || '*'); } catch { continue; }
+    if (!els.length) continue;
+    const k = spec(one).join();
+    for (const el of els) { let m = by.get(el); if (!m) by.set(el, (m = new Map())); for (const p0 of r.style) { const p = p0.replace('block-start','top').replace('block-end','bottom').replace('inline-start','left').replace('inline-end','right').replace('inline-size','width').replace('block-size','height'); const key = p + '|' + pseudo + '|' + r.style.getPropertyPriority(p0) + '|' + k; const v = r.style.getPropertyValue(p0); let l = m.get(key); if (!l) m.set(key, (l = [])); l.push([n, one, v]); } }
+  }
+  const pairs = new Set();
+  for (const m of by.values()) for (const [key, l] of m) { const u = new Map(l.map((x) => [x[1], x])); const a = [...u.values()]; for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) if (a[i][2] !== a[j][2]) pairs.add(key + ' ## ' + a[i][1] + ' ## ' + a[j][1]); }
+  return [...pairs];
+};
+const all = {};
+const rooms = { laptop: ['/home', '/trade', '/money', '/my/get-paid', '/money/activity', '/money/move?do=withdraw', '/my', '/uc/account', '/deal/ETH-PERP', '/trade/futures'], phone: ['/home', '/trade', '/money', '/my/get-paid', '/money/activity', '/money/move?do=withdraw', '/my', '/uc/account', '/deal/ETH-PERP'] };
+await Promise.all(['laptop', 'phone'].map(async (size) => {
+  const at = await open(size);
+  for (const room of rooms[size]) {
+    await at.page.goto(`${kit.PUBLIC}${room}`); await kit.wait(3000);
+    all[`${size} ${room}`] = await at.page.evaluate(look).catch((e) => String(e).slice(0, 200));
+    await at.snap('order' + room.replace(/\W+/g, '-'));
+  }
+}));
+writeFileSync(`${kit.here.out}/order.json`, JSON.stringify(all));
+print(Object.entries(all).map(([k, v]) => `${k}: ${v.length}`).join('\n'));
