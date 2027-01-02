@@ -609,7 +609,7 @@ export default {
   'Its stop doesn’t stand yet.': 'Su stop aún no está puesto.',
   'Closed the requested part.': 'La parte pedida está cerrada.',
   'Everything is closed.': 'Todo está cerrado.',
-  'Turned around.': 'Se dio la vuelta.',
+  'Reversed.': 'Se dio la vuelta.',
   'The margin is in.': 'El margen entró.',
   'The margin is out.': 'El margen salió.',
   'Accepted. It is on its way out.': 'Aceptado. Va en camino.',
