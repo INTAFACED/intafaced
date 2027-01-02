@@ -69,7 +69,7 @@ export function ShopAlarmSettle({ row, onChanged }: { row: Row; onChanged: () =>
         </label>
         <textarea
           id={`${uid}reason`}
-          className="adm-textarea"
+          className="adm-textarea dk-typed"
           rows={2}
           value={reason}
           maxLength={REASON_MAX}
@@ -78,7 +78,7 @@ export function ShopAlarmSettle({ row, onChanged }: { row: Row; onChanged: () =>
         />
       </div>
       <div className="dk-row">
-        <button type="submit" className="adm-btn" data-tone="primary" disabled={!ready || busy}>
+        <button type="submit" className="adm-btn dk-thumb" data-tone="primary" disabled={!ready || busy}>
           {busy ? 'Sending…' : copy.press}
         </button>
       </div>

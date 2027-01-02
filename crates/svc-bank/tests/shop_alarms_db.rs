@@ -115,12 +115,25 @@ fn a_double_payment_that_somebody_settled_is_quiet_and_every_other_one_still_rin
     );
     assert_eq!(rings(&k).len(), 2);
 
+    // It is found by its shop, its amounts and its time. The number stands beside that.
+    let one_says = one(&k, &ids[0]);
+    let says_it = text(&one_says, "says");
+    assert!(
+        says_it.starts_with("The payment of Rp 50,000 ($2.70) to Warung Dua on "),
+        "{says_it}"
+    );
+    assert!(says_it.ends_with(" UTC reached its shop after the customer had paid another way. They have their dollars back."), "{says_it}");
+    assert!(!says_it.contains(&first) && !text(&one_says, "payment").is_empty());
+    assert!(text(&one_says, "todo").contains("Settled"));
+
     let said = settles(&k, &ids[0]);
     assert_eq!(
         ["settledBy", "settledWhy", "ends"].map(|n| text(&said, n)),
         [STAFF, WHY, "open"]
     );
     assert_ne!(said.get("endedAt"), Some(&Json::Null));
+    assert_eq!(said.get("todo"), Some(&Json::Null));
+    assert_eq!(text(&said, "settledByName"), "the-staff");
     for _ in 0..3 {
         elsewhere(&k, &first);
         elsewhere(&k, &second);
