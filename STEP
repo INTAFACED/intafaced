@@ -1,10 +1,3 @@
-t = await open('phone'); const p = t.page ?? page;
-await p.getByRole('button', {name:'Change it'}).click(); await p.waitForTimeout(3000);
-const tab = p.getByRole('tab', {name:/Take out/}).or(p.getByRole('button', {name:/Take out|Take margin out/})).or(p.getByRole('radio', {name:/Take out/})); if (await tab.count()) await tab.first().click(); await p.waitForTimeout(800);
-const box = p.getByRole('textbox', {name:/Take out|Amount/}).last(); await box.fill('50'); await p.waitForTimeout(2000);
-print((await kit.pressable(p)).slice(0,600)); await t.snap('m-ph-take');
-const btn = p.getByRole('button', {name:/^Review/}).last(); print('before off=' + await btn.isDisabled());
-let off=0,n=0; const notes=new Set();
-for (let c=0;c<4;c++) { const h = await t.holdBack('positions'); for (let i=0;i<13;i++) { await p.waitForTimeout(1000); n++; if (await btn.isDisabled()) off++; notes.add((await p.getByRole('dialog').last().innerText()).split('\n').filter(x=>/Checking|can come out|reached/.test(x)).join(' / ').replace(/[\d,.]+/g,'#')); } if (c===1) await t.snap('m-ph-slow'); await h.letGo(); await p.waitForTimeout(1500); }
-print('looks '+n+' off '+off); print([...notes]);
-await box.fill('1000'); await p.waitForTimeout(1500); print('1000 off=' + await btn.isDisabled()); await t.snap('m-ph-much');
+t = await open('phone'); const p = t.page ?? page; const s = new Set();
+for (let i=0;i<20;i++) { const x = await p.getByRole('dialog').last().innerText(); const a = x.match(/Minimum margin\s*\$([\d,.]+)/)?.[1], b = x.match(/wants \$([\d,.]+) kept/)?.[1]; s.add(a+' vs '+b); await p.waitForTimeout(900); }
+print([...s]);
