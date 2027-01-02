@@ -1,8 +1,7 @@
 const l = await open('laptop');
-await kit.signIn(l, t.who).catch(e => e.message.slice(0,300));
-await l.page.waitForTimeout(8000);
-await l.page.getByRole('button',{name:'Your account'}).click().catch(()=>{});
-await l.page.waitForTimeout(6000);
-await l.snap('frozen-page-laptop');
+await l.page.getByRole('link',{name:'Your security'}).click().catch(()=>l.page.getByRole('button',{name:'Your account'}).click());
+await l.page.waitForTimeout(9000);
+await l.snap('frozen-page2-laptop');
 const txt = (await l.page.locator('body').innerText()).replace(/\n+/g,' | ').replaceAll(t.who.email,'[email]');
-return [txt.slice(0,1500), (await kit.pressable(l.page)).slice(0,1500)];
+const i = txt.indexOf('frozen');
+return [txt.slice(Math.max(0,i-200), i+1300), (await kit.pressable(l.page)).slice(0,700)];
