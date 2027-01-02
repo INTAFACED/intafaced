@@ -23,7 +23,19 @@ import { localAmount } from './local-amount.ts';
 import { PASSES } from './passes-in.ts';
 import { ASKED, useAsking, WalletAsking, WalletCut } from '../../pay/wallet-asks.tsx';
 import type { HoldOf } from './shop-pay.tsx';
-import { BACK_TO_WALLET, bringFor, FromBoth, fromSays, limitNo, partsOf, savingsFirst, shortOf, shortSays, thenSays } from './pay-from.tsx';
+import {
+  BACK_TO_WALLET,
+  bringFor,
+  FromBoth,
+  fromSays,
+  limitNo,
+  partsOf,
+  RaiseLimit,
+  savingsFirst,
+  shortOf,
+  shortSays,
+  thenSays,
+} from './pay-from.tsx';
 import { Top } from './shop-top.tsx';
 import { codeSays } from './state.ts';
 
@@ -235,6 +247,7 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
       {stops && stops !== cut ? <p className="rk-warn">{stops}</p> : null}
       {over ? <p className="rk-warn">One payment to a shop can be {dollars(most)} at most.</p> : null}
       {limit && !stops ? <p className="rk-warn">{limit}</p> : null}
+      {price && !stops && !over ? <RaiseLimit costs={price.amount} /> : null}
       {bad ? (
         <p className="rk-warn" role="alert">
           {bad}

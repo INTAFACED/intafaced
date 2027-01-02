@@ -153,7 +153,7 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
       const face =
         is === 'desk'
           ? new FontFace('Inter', `url(${letters})`, { weight: '400 900' })
-          : new FontFace('Glass', `url(${letters})`, { weight: '200 900', stretch: '100% 104%' });
+          : new FontFace('Glass', `url(${letters})`, { weight: '400 900', stretch: '100% 104%' });
       document.fonts.add(face);
       all.push(face.loaded.then(() => (word.remove(), host.classList.add('named'))));
       if (begun && room < 0) shade.append(word);
@@ -332,8 +332,8 @@ export default function first({ page: is = 'desk', sheets, letters, rest, last, 
     } else if (!desk || frame.touched || (room < 0 ? whole(desk) : inRoom() !== room)) return leave(desk);
     // In front of the page it is never for long.
     if (!frame.over) soon ??= setTimeout(() => leave(desk), WHOLE_MS[frame.shown ? 'desk' : is]);
-    // The question to a visitor on the phone comes a moment after the rest of the page. Without one that page has all of this frame at once.
-    if (room < 0 || (is === 'phone' && shade.querySelector('strong') && !root.querySelector('.ft-visitor'))) return;
+    // The doors of a visitor on the phone come a moment after the rest of the page. Without one that page has all of this frame at once.
+    if (room < 0 || (is === 'phone' && shade.querySelector('strong') && !root.querySelector('.ft-stranger'))) return;
     // An empty canvas would be black, and until the chip is done the page's next picture waits for it, also behind their last one.
     if (!veil) host.append((veil = h('style', '', '.pool{visibility:hidden}')));
     if (frame.shown && !flat) {

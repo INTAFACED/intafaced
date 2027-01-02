@@ -8,7 +8,7 @@ import { browserHost, readPermission } from '../../features/notifications/screen
 import { pageSession } from '../../features/session/page-session';
 import { onLookAgain, reloadAccountReads, reloadAfterOrder, reloadVenueReads, speaksForNow } from '../../features/trade/venue/shared-read';
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
-import { venueApi } from '../../features/trade/venue-api';
+import { sumDecimals, venueApi } from '../../features/trade/venue-api';
 import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
@@ -16,13 +16,14 @@ import { hrefOf, visitAt } from '../places';
 import { rateOf } from '../base/aside';
 import type { Visit } from '../base/house';
 import { manual } from '../base/manual';
-import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Slippage, UsualKept, Who } from '../plug';
+import type { Dec, Draft, Known, Live, MarketId, Plug, Preview, Problem, Range, Refused, Setting, Slippage, UsualKept, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
 import { toldAtTheDoor } from '../base/ended-by-freeze';
 import { oneLineOn } from '../base/one-line';
 import { mul, sign as signOf } from '../base/dec';
 import { NO_SLIPS, slipsIn, type OwnSlips } from '../base/slippage';
-import { defaults, usualTerms, type OPTIONS, type PICKED, type Picks } from '../base/ticket-terms';
+import type { OPTIONS, PICKED, Picks } from '../base/ticket-terms';
+import { defaults, usualTerms } from '../base/ticket-begins';
 import { askedNext, createAccess, mayCancelAway, partsOf, type Allow, type Offered } from './access';
 import { createAlertReads } from './alert-reads';
 import { daily } from './around-later';
@@ -52,8 +53,9 @@ import { accountScope, keeper, noticeScope } from './kept';
 import { setupSoon } from './setup/soon';
 import { createLists, readLists } from './lists';
 import { createSaid } from './lines/said';
-import { createSafeMoneyPart, createSafeMoneyRemote } from './lines/safe';
+import { CLEAR_MOVE, intoTrading, unreadMove } from './lines/safe/move';
 import { safeMoneyKey, safeMoneyReading } from './lines/safe/reading';
+import { createSafeMoneyRemote } from './lines/safe/remote';
 import * as market from './market';
 import { longAgo } from './past';
 import * as money from './money';
@@ -77,16 +79,10 @@ import * as together from './money/together';
 import type { Going } from './from-wallet';
 import { fromWalletLater } from './from-wallet/later';
 import { createLasts, type Counted } from './lasts';
-import {
-  createHeldBack,
-  createLines,
-  createLoanLine,
-  createSoldLine,
-  createStopSold,
-  EMPTY_NOTICE_MEMORY,
-  type HeldBack,
-  type NoticeMemory,
-} from './lines';
+import type { HeldBack, NoticeMemory } from './lines';
+import type { Lines } from '../plug/lines';
+import type { SafeMoneyPart } from '../plug/safe-money';
+import { still } from '../base/still';
 import { bigDates } from './big-dates';
 import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
@@ -99,6 +95,8 @@ import { alone } from './moves/sending/alone';
 import { depositUnanswered, pendingElsewhere } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
+import { asStranger } from './orders/stranger';
+
 import { createUnsent } from './orders/unsent';
 import { bothFirst, coinOf, feeAgreedTo, NO_ROOM, notLoaded, roomWords } from './orders/words';
 import { mostOfOurs } from './our-fee';
@@ -475,6 +473,34 @@ const who: Live<Who> = derive((get): Known<Who> => {
   };
 });
 
+/** Read for as long as a stranger has an order in front of them. */
+let feesRead: (() => void) | null = null;
+/** What one fill of a new account costs in a market, the exchange's part and ours. Null: it isn't read yet. */
+function newcomersFee(symbol: string): Dec | null {
+  feesRead ??= market.publicFees.watch(() => {});
+  const fees = market.publicFees.read().data?.value,
+    venues = fees?.markets.find((one) => one.symbol === symbol)?.takerFeeBps;
+  return fees && venues?.known ? sumDecimals([venues.value, fees.ours?.feeBps ?? '0']) : null;
+}
+/** What anybody may read says what an order would buy and lose, so a stranger sees that before they make an account. */
+const withoutAccount = (draft: Draft, said: Preview): Preview => {
+  const now = who.read();
+  if (!('value' in now) || now.value.as !== 'visitor') {
+    feesRead?.();
+    feesRead = null;
+    return said;
+  }
+  if (draft.do !== 'open') return said;
+  const quote = market.quote(draft.market).read();
+  return asStranger(
+    draft,
+    said,
+    market.publicState(draft.market).read(),
+    'value' in quote ? quote.value : null,
+    market.publicSlippage.read(),
+    newcomersFee(draft.market),
+  );
+};
 const opensFirst = <T extends { readonly problems: readonly Problem[] }>(said: T): T => walletFirst(said, who.read());
 
 // ---------------------------------------------------------------- the contract
@@ -1048,35 +1074,6 @@ const tradingWithdrawable = (get: Get): Dec | null => {
   const sum = account.orNull(account.summary(get));
   return sum ? account.withdrawable(get, sum) : null;
 };
-const safeMoney = createSafeMoneyPart({
-  mode: () => (practice() ? 'practice' : 'test'),
-  who: account.who,
-  store: safeMoneyStore,
-  bills,
-  have: money.have,
-  risked: (get) => account.orNull(get(account.risked)),
-  venueMarkets: (get) => account.orNull(get(account.ownListing)),
-  tradingWithdrawable,
-  tradingStays: (get) => stays(get(venueStatus).up),
-  tradingComing: (get) =>
-    [get(account.risked), get(account.ownListing), account.summary(get), account.mode(get)].some(
-      (one) => 'missing' in one && one.missing === 'loading',
-    ),
-  ways: liveMoney.ways,
-  moves: liveMoney.moves,
-  leftRead,
-  explained: derive((get) => {
-    const explained = get(then.explained);
-    if (explained !== true || !practice() || get(safeMoneyUser) === null) return explained;
-    return dailyWinPrompt(get(payPlan));
-  }),
-  trades,
-  platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
-  moneyPreview: (draft) => liveMoney.preview(draft),
-  goesWithout: risk.goesWithout,
-  saveError: safeMoneyRemote.saveError,
-  retry: safeMoneyRemote.retry,
-});
 const spend = later(() =>
   import('./spend').then(({ createSpend }) =>
     createSpend({
@@ -1294,55 +1291,151 @@ const lineKept = keeper(riskScope, { visitor: false });
 /** What their orders usually came to, from the moment money left trading. */
 const usualSize = lineKept<UsualKept | null>('usual-size', null);
 const soldFrom = { fills: account.readFills, quote: market.quote, markets: market.markets };
-/** What only their own daily limit or "done" kept from leaving, for the sentence about it on Home. */
-const heldBack = createHeldBack({
-  ...soldFrom,
-  kept: lineKept<HeldBack | null>('held-back', null),
-  preview: (draft) => plug.preview(draft, 'comparison'),
-  rules() {
-    const [loss, pause, count] = [keptRules.loss.read(), keptRules.pause.read(), keptRules.count.read()];
-    return has(loss) && has(pause) && has(count) ? { loss: loss.value, pause: pause.value, count: count.value } : null;
+const lineOn = oneLineOn();
+/**
+ * What the one sentence on Home, the desk and the phone is told from. It comes in a file of its own right behind the first picture, which keeps the
+ * sentence's place until then.
+ */
+const sentences = later(async () => {
+  const { createHeldBack, createLines, createLoanLine, createSafeMoneyPart, createSoldLine, createStopSold, EMPTY_NOTICE_MEMORY } =
+    await import('./lines/sentences');
+  const safeMoney = createSafeMoneyPart({
+    mode: () => (practice() ? 'practice' : 'test'),
+    who: account.who,
+    store: safeMoneyStore,
+    bills,
+    have: money.have,
+    risked: (get) => account.orNull(get(account.risked)),
+    venueMarkets: (get) => account.orNull(get(account.ownListing)),
+    tradingWithdrawable,
+    tradingStays: (get) => stays(get(venueStatus).up),
+    tradingComing: (get) =>
+      [get(account.risked), get(account.ownListing), account.summary(get), account.mode(get)].some(
+        (one) => 'missing' in one && one.missing === 'loading',
+      ),
+    ways: liveMoney.ways,
+    moves: liveMoney.moves,
+    leftRead,
+    explained: derive((get) => {
+      const explained = get(then.explained);
+      if (explained !== true || !practice() || get(safeMoneyUser) === null) return explained;
+      return dailyWinPrompt(get(payPlan));
+    }),
+    trades,
+    platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
+    moneyPreview: (draft) => liveMoney.preview(draft),
+    goesWithout: risk.goesWithout,
+    saveError: safeMoneyRemote.saveError,
+    retry: safeMoneyRemote.retry,
+  });
+  /** What only their own daily limit or "done" kept from leaving, for the sentence about it on Home. */
+  const heldBack = createHeldBack({
+    ...soldFrom,
+    kept: lineKept<HeldBack | null>('held-back', null),
+    preview: (draft) => plug.preview(draft, 'comparison'),
+    rules() {
+      const [loss, pause, count] = [keptRules.loss.read(), keptRules.pause.read(), keptRules.count.read()];
+      return has(loss) && has(pause) && has(count) ? { loss: loss.value, pause: pause.value, count: count.value } : null;
+    },
+    whose: riskScope.read,
+  });
+  const loanNear = createLoanLine({
+    owes: (get) => {
+      const rows = account.balances(get);
+      return !has(rows) && rows.missing === 'unread' ? null : signOf(dollarsAt(get)?.owed ?? '0') > 0;
+    },
+    loan: account.loan,
+    whose: account.whose,
+  });
+  const oneLine = createLines({
+    on: lineOn,
+    mode: () => (practice() ? 'practice' : 'test'),
+    whose: account.whose,
+    account: money.ownAccount,
+    positions: account.positions,
+    orders: account.orders,
+    markets: market.markets,
+    quotes: market.quotes,
+    dangers: liveDangers,
+    bills,
+    holds: orders.holds,
+    trades,
+    fills: account.fills,
+    usualStop,
+    places: liveMoney.places,
+    gaps: money.gaps,
+    rules: ownRules.rules,
+    leaving,
+    worstDay: liveWorstDay,
+    stops: risk.sharedStops,
+    silence: safeMoneyStore.silence,
+    dayOffered: safeMoneyStore.dayOffered,
+    noticed: lineKept<NoticeMemory>('one-line-noticed', EMPTY_NOTICE_MEMORY),
+    noticeWays: devicePushWays,
+    permission: () => readPermission(browserHost()),
+    extraLines: [loanNear, safeMoney.line, createSoldLine(soldFrom), heldBack.line],
+  });
+  return { safeMoney, heldBack, ...oneLine, stopSold: createStopSold(soldFrom) };
+});
+/** What they set is there at once. What it comes to is worked out with the sentences. */
+const safeMoney: SafeMoneyPart = {
+  setting: safeMoneyStore,
+  status: sentences.live((part) => part.safeMoney.status),
+  line: sentences.live((part) => part.safeMoney.line),
+  setTarget: (amount) => safeMoneyStore.setTarget(amount, Date.now()),
+  checkMove(draft) {
+    const here = sentences.here();
+    if (here) return here.safeMoney.checkMove(draft);
+    const into =
+      draft && safeMoneyUser.read() !== null
+        ? intoTrading({ ...draft, amount: draft.amount === 'all' ? liveMoney.preview(draft).amount : draft.amount })
+        : null;
+    return into === null ? CLEAR_MOVE : unreadMove('target', into, false, 'Your safe money and bills are still loading.');
   },
-  whose: riskScope.read,
-});
-const loanNear = createLoanLine({
-  owes: (get) => {
-    const rows = account.balances(get);
-    return !has(rows) && rows.missing === 'unread' ? null : signOf(dollarsAt(get)?.owed ?? '0') > 0;
-  },
-  loan: account.loan,
-  whose: account.whose,
-});
-const oneLine = createLines({
-  mode: () => (practice() ? 'practice' : 'test'),
-  whose: account.whose,
-  account: money.ownAccount,
-  positions: account.positions,
-  orders: account.orders,
-  markets: market.markets,
-  quotes: market.quotes,
-  dangers: liveDangers,
-  bills,
-  holds: orders.holds,
-  trades,
-  fills: account.fills,
-  usualStop,
-  places: liveMoney.places,
-  gaps: money.gaps,
-  rules: ownRules.rules,
-  leaving,
-  worstDay: liveWorstDay,
-  stops: risk.sharedStops,
-  silence: safeMoneyStore.silence,
-  dayOffered: safeMoneyStore.dayOffered,
-  noticed: lineKept<NoticeMemory>('one-line-noticed', EMPTY_NOTICE_MEMORY),
-  noticeWays: devicePushWays,
-  permission: () => readPermission(browserHost()),
-  extraLines: [loanNear, safeMoney.line, createSoldLine(soldFrom), heldBack.line],
-});
+  spare: () => sentences.here()?.safeMoney.spare?.() ?? null,
+  dismiss: (line) => safeMoneyStore.dismiss(line, Date.now()),
+  markWinHandled: (at) => safeMoneyStore.markWinHandled(at ?? Date.now()),
+  saveError: safeMoneyRemote.saveError,
+  retry: safeMoneyRemote.retry,
+};
+const lines: Lines = lineOn
+  ? {
+      on: true,
+      now: sentences.live((part) => part.lines.now),
+      soon: sentences.live((part) => part.lines.soon!),
+      worstDay: liveWorstDay,
+      stops: risk.sharedStops,
+      withDraft: (draft, preview) => sentences.here()?.lines.withDraft?.(draft, preview) ?? null,
+      ignore: (line) => sentences.here()?.lines.ignore(line),
+      dismiss: (line) => sentences.here()?.lines.dismiss(line),
+    }
+  : { on: false, now: still({ is: 'known', value: null, at: 0 }), withDraft: () => null, ignore: () => {}, dismiss: () => {} };
+
+/** Nobody has to look at a sentence for the notice of a trade near liquidation to go out. A file that didn't come is asked for again. */
+const SENTENCES_AGAIN_MS = 20_000;
+function startSentences(): () => void {
+  let over = false;
+  let stop = (): void => {};
+  const go = (): void =>
+    void sentences.get().then(
+      (part) => {
+        if (!over) stop = part.start();
+      },
+      () => {
+        if (over) return;
+        const again = setTimeout(go, SENTENCES_AGAIN_MS);
+        stop = () => clearTimeout(again);
+      },
+    );
+  go();
+  return () => {
+    over = true;
+    stop();
+  };
+}
 
 /** Whether it had something to say, for the place that is kept for it at the next visit. */
-const said = remembered('said', createSaid(oneLine.lines, safeMoney.status));
+const said = remembered('said', createSaid(lines, safeMoney.status));
 
 const goingTests = kept<readonly LabGoing[]>('lab-going', []);
 const tradeNotes = later(() => import('./notes').then(({ notes }) => notes));
@@ -1516,13 +1609,11 @@ const plug: Plug = {
   walkAway,
   async watchAway() {
     const { address } = owner.read();
-    const copy = ownCopy.now.read();
-    // A copy to practise on is no account anybody leaves alone.
-    if (!address || ('value' in copy && copy.value.at === 'copied')) return null;
+    if (!address) return null;
     return import('./risk/away').then(({ watchAway }) => watchAway(api.read(), address)).catch(() => null);
   },
-  lines: oneLine.lines,
-  stopSold: createStopSold(soldFrom),
+  lines,
+  stopSold: sentences.live((part) => part.stopSold),
   shared,
   pay,
   fromWallet: { ...fromWallet, sends: derive((get): Known<boolean> => ({ is: 'known', value: get(walletSends), at: 0 })) },
@@ -1543,7 +1634,13 @@ const plug: Plug = {
   marginFor: orders.marginFor,
   lasts: lasting.lasts,
   warmLasts: lasting.shown,
-  tried: heldBack.tried,
+  tried(draft, answer) {
+    const whose = riskScope.read();
+    void sentences.get().then(
+      ({ heldBack }) => riskScope.read() === whose && heldBack.tried(draft, answer),
+      () => undefined,
+    );
+  },
   usualStop,
   usualSize,
   unsent,
@@ -1587,6 +1684,18 @@ const plug: Plug = {
     }),
   ),
   cardAsks: lazyLive(() => import('./rooms/card/asks').then((m) => m.cardAsks({ api: () => api.read(), userId, read, running: nextDoor }))),
+  backsWait: lazyLive(() =>
+    import('./rooms/get-paid/waits').then((m) =>
+      m.backsWait({
+        api: () => api.read(),
+        userId,
+        address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+        quiet: paysItself,
+        read,
+        running: nextDoor,
+      }),
+    ),
+  ),
   shopAsks: lazyLive(() => import('./rooms/shop/asks').then((m) => m.shopAsks({ api: () => api.read(), userId, read }))),
   more: {
     rooms: rooms.live((now) => now.rooms),
@@ -1599,7 +1708,7 @@ const plug: Plug = {
     preview(draft, detail) {
       if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
       const isCoin = coins.isMine(draft);
-      const then = opensFirst(isCoin ? coins.preview(draft) : orders.reckoned(draft));
+      const then = opensFirst(isCoin ? coins.preview(draft) : withoutAccount(draft, orders.reckoned(draft)));
       const whole = detail === 'comparison' ? then : risk.withImpact(draft, then);
       return isCoin ? whole : orders.asRead(draft, whole);
     },
@@ -1628,7 +1737,8 @@ const plug: Plug = {
             riskScope.read() === sentFor
           )
             lastRisk.set(draft.size.amount);
-          if (answer.result === 'refused' && sentFor !== null && riskScope.read() === sentFor) heldBack.refused(draft, answer.code);
+          if (answer.result === 'refused' && sentFor !== null && riskScope.read() === sentFor)
+            sentences.here()?.heldBack.refused(draft, answer.code);
           return answer;
         });
       }),
@@ -1698,7 +1808,7 @@ export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): v
     reader.start(),
     () => noting?.(),
     sending.start(),
-    oneLine.start(),
+    startSentences(),
     startPushOwnerGuard(),
     lastPicture.follow(),
     keepWayOut(userId),

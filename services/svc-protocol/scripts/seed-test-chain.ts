@@ -28,12 +28,11 @@ import {
   type Hex,
 } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
+import { deployedCodeMatches, loadArtifact } from '../src/chain/artifacts.js';
 import { renewKeeper } from '../src/chain/keeper-in-place.js';
 import { ensureNewestDollars } from '../src/chain/test-dollars.js';
 
 const PUBLIC_ANVIL_DEV_MNEMONIC = 'test test test test test test test test test test test junk';
-// LOCAL TEST the two support judges: anvil's public dev accounts 1 and 2.
-const TEST_ESCROW_JUDGES = [1, 2].map((addressIndex) => mnemonicToAccount(PUBLIC_ANVIL_DEV_MNEMONIC, { addressIndex }).address);
 
 export const TEST_TOKENS = {
   A: { address: '0x00000000000000000000000000000000000a11ce', name: 'TEST Token A', symbol: 'TESTA', decimals: 6 },
@@ -181,8 +180,6 @@ async function seed(out: string) {
       if (accounts) console.log(`smart accounts: factory ${accounts.accountFactory}`);
       const venue = await ensureVenueParts(clients(), out);
       if (venue) console.log(`trading venue: ${venue}`);
-      const p2pEscrow = await ensureP2pEscrow(clients(), out);
-      if (p2pEscrow) console.log(`P2P escrow: ${p2pEscrow}`);
       const pqFactory = await ensurePqFactory(clients(), out);
       if (pqFactory) console.log(`post-quantum account factory: ${pqFactory}`);
       const accountKeeper = await ensureAccountKeeper(clients(), out);
@@ -343,7 +340,6 @@ async function seed(out: string) {
   writeFileSync(out, `${JSON.stringify(record, null, 2)}\n`);
   await ensureAccountParts(all, out);
   await ensureVenueParts(all, out);
-  await ensureP2pEscrow(all, out);
   await ensureResetTokenParts(all, out, factory);
   await ensureDollarCoinParts(all, out, factory);
   await ensureSwapPaymasterParts(all, out);
@@ -373,25 +369,6 @@ async function ensureAccountParts(
   const accountFactory = await deployed('AccountFactory', [accountImplementation]);
   writeFileSync(out, `${JSON.stringify({ ...record, accountFactory, accountImplementation }, null, 2)}\n`);
   return { accountFactory, accountImplementation };
-}
-
-async function ensureP2pEscrow({ publicClient, walletClient }: Clients, out: string): Promise<Address | null> {
-  const escrowArtifact = artifact('SovereignEscrow');
-  const record = JSON.parse(readFileSync(out, 'utf8')) as { p2pEscrow?: Address; p2pEscrowJudge?: Address };
-  const coded = async (address: Address | undefined) => (address ? ((await publicClient.getCode({ address })) ?? '0x') : '0x');
-  if ((await coded(record.p2pEscrow)) === escrowArtifact.deployedBytecode && (await coded(record.p2pEscrowJudge)) !== '0x') return null;
-  const deployed = async (a: Artifact, args: unknown[]) => {
-    const hash = await walletClient.deployContract({ abi: a.abi, bytecode: a.bytecode, args });
-    const receipt = await publicClient.waitForTransactionReceipt({ hash });
-    if (receipt.status !== 'success' || !receipt.contractAddress) throw new Error(`P2P escrow deploy failed: ${hash}`);
-    return receipt.contractAddress;
-  };
-  const p2pEscrow = await deployed(escrowArtifact, []);
-  const p2pEscrowJudge = await deployed(artifact('EscrowJudge'), [p2pEscrow, TEST_ESCROW_JUDGES]);
-  for (const judge of TEST_ESCROW_JUDGES)
-    await publicClient.request({ method: 'anvil_setBalance', params: [judge, toHex(parseUnits('10', 18))] } as never);
-  writeFileSync(out, `${JSON.stringify({ ...JSON.parse(readFileSync(out, 'utf8')), p2pEscrow, p2pEscrowJudge }, null, 2)}\n`);
-  return p2pEscrow;
 }
 
 export const CORE_WRITER = '0x3333333333333333333333333333333333333333' as Address;
@@ -460,8 +437,8 @@ async function ensureAccountKeeper({ publicClient, walletClient }: Clients, out:
   const { abi, bytecode } = artifact('AccountKeeper');
   const code = keccak256(bytecode);
   if (record.accountKeeper && record.accountKeeperCode === code) {
-    const there = await publicClient.getCode({ address: record.accountKeeper });
-    if (there && there !== '0x') return null;
+    // The chain is asked, not the record: one that went back to an earlier copy runs the code from before.
+    if (deployedCodeMatches(loadArtifact('AccountKeeper'), await publicClient.getCode({ address: record.accountKeeper }))) return null;
   }
   // Safe's own code at its own addresses, as the public networks have it.
   const safe = JSON.parse(readFileSync(new URL('../contracts/keeper/safe-1.4.1.json', import.meta.url), 'utf8')) as Record<

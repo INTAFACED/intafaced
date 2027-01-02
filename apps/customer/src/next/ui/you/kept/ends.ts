@@ -2,7 +2,7 @@
 import { round } from '../../../base/dec.ts';
 import { long } from '../../../base/protected-said.ts';
 import type { Dec } from '../../../plug.ts';
-import type { Account, Offer, Request } from '../../../plug/protected.ts';
+import type { Account, Offer, Request, Someone, WaitingDeed } from '../../../plug/protected.ts';
 import type { MarkOf } from '../bits.tsx';
 
 export { long };
@@ -54,6 +54,24 @@ export function friendsWords(friends: number): string {
 /** Said to whoever has three. It keeps nobody from going on. */
 export const ONE_MORE = 'With a fourth, one can be unavailable if your key is stolen.';
 
+/** Friends who can agree to what waits. The heir gains by it, so that one never does, as a friend neither. */
+export const canAgree = ({ guardians, heir }: Pick<Account, 'guardians' | 'heir'>): readonly Someone[] =>
+  guardians.filter((one) => one.address.toLowerCase() !== heir?.who.address.toLowerCase());
+/** From when it could be done if a friend agreed now. Null: nobody makes it sooner, or one of them did. */
+export function soonest(account: Account, one: WaitingDeed, { agreed }: Offer['waits']): number | null {
+  if (agreed === undefined || one.since === undefined || one.agreed || account.restsUntil !== null || !canAgree(account).length)
+    return null;
+  const from = Math.max(one.since + agreed * 1000, account.now);
+  return from < one.from ? from : null;
+}
+/** Beside everything that waits the long time. Empty where nobody makes it shorter. */
+export const soonerWords = (account: Account, { agreed }: Offer['waits']): string =>
+  agreed === undefined
+    ? ''
+    : canAgree(account).length
+      ? `If one of your friends agrees, it takes ${long(agreed)}.`
+      : 'With friends on this account, one of them could make it shorter.';
+
 export function endsOf({ friends, need, overrule, everyday = true }: Choice, waits: Offer['waits']): readonly End[] {
   const stand = friends - overrule + 1;
   return [
@@ -86,7 +104,7 @@ export function endsOf({ friends, need, overrule, everyday = true }: Choice, wai
       mark: 'alarm',
       name: 'Your main key is stolen',
       who: overrule
-        ? `${overrule === friends ? `All ${friends}` : `${overrule} of your ${friends}`} friends sign within ${long(waits.slow)}`
+        ? `${overrule === friends ? `All ${friends}` : `${overrule} of your ${friends}`} friends sign within ${long(waits.slow)}${waits.agreed === undefined ? '' : ', and none agrees to what the thief requests'}`
         : 'Nobody can stop the thief',
       leaks: true,
       all: waits.slow,

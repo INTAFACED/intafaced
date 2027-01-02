@@ -53,3 +53,18 @@ export function quietFastifyLogController<Controller extends FastifyLogControlle
   });
   return controller;
 }
+
+interface LoggedRequest {
+  readonly method: string;
+  readonly url: string;
+  readonly routeOptions?: { readonly url?: string | undefined } | undefined;
+}
+
+/**
+ * For the `req` of every line Fastify writes. Left to itself it writes the whole address and who called, and an address holds whom somebody
+ * looked up, or the code that opens something. The route says enough, and a tRPC call names itself in the path.
+ */
+export function loggedRequest(req: LoggedRequest): { method: string; route: string | undefined } {
+  const route = req.routeOptions?.url;
+  return { method: req.method, route: route?.startsWith('/trpc') ? req.url.split('?', 1)[0] : route };
+}

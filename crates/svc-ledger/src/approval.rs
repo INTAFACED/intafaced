@@ -44,7 +44,14 @@ impl Identity {
         fetch: Arc<dyn Fetch>,
         now: fn() -> i64,
     ) -> Identity {
-        Identity(IdentityClient::new(TARGET_SERVICE, base_url, secret, fetch, now).with_key(s2s))
+        Identity(IdentityClient::new(
+            TARGET_SERVICE,
+            base_url,
+            secret,
+            s2s,
+            fetch,
+            now,
+        ))
     }
 }
 

@@ -26,6 +26,7 @@ const abi = parseAbi([
   'function take(address safe, Start s)',
   'function accept(address safe)',
   'function inherit(address safe)',
+  'function agree(address safe, bytes32 id, bytes call, address guardian, uint256 deadline, bytes signature)',
 ]);
 
 const NOBODY = '0x0000000000000000000000000000000000000000';
@@ -81,6 +82,16 @@ export type KeeperCall =
   | { readonly do: 'owner'; readonly safe: string; readonly owner: string }
   | { readonly do: 'leave'; readonly safe: string; readonly to: string }
   | { readonly do: 'alive' | 'accept' | 'inherit'; readonly safe: string }
+  /** A guardian agrees to what waits under this name, with the whole call in it. They send it themselves, so it needs no signature beside that. */
+  | {
+      readonly do: 'agree';
+      readonly safe: string;
+      readonly id: string;
+      readonly call: string;
+      readonly guardian: string;
+      /** The contract takes it until then and no later. In seconds. */
+      readonly deadline: number;
+    }
   /** Ends the everyday wallet, every allowance and all that waits. The owner and the everyday wallet itself can do it. */
   | { readonly do: 'stop all'; readonly safe: string }
   /** The words of guardians count only against a claim that overrules the main key. Otherwise it takes none, and no deadline. */
@@ -160,6 +171,10 @@ export function callData(call: KeeperCall): `0x${string}` {
     case 'accept':
     case 'inherit':
       return encodeFunctionData({ abi, functionName: call.do, args: [at(call.safe)] });
+    case 'agree': {
+      const args = [at(call.safe), hexOf(call.id), hexOf(call.call), at(call.guardian), BigInt(call.deadline), '0x'] as const;
+      return encodeFunctionData({ abi, functionName: 'agree', args });
+    }
     case 'stop all':
       return encodeFunctionData({ abi, functionName: 'stopAll', args: [at(call.safe)] });
     case 'recover': {

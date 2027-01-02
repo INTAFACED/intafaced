@@ -50,6 +50,22 @@ it('only free Spending can be spent, even when the owned total never changes', (
     expect(amounts()).toEqual(['950.99', '0.01']);
     act(() => now.set(fresh(pay('951'))));
     expect(amounts()).toEqual(['951']);
+    // Catches: the cent that the total was rounded up by, told as set aside (#23265). A real reserve stands beside the same fraction, the smallest too.
+    const fraction = [{ ...rows[0]!, value: '105.509999', cents: '105.51' }];
+    act(() => {
+      held.set(fresh(fraction));
+      now.set(fresh(pay('105.5')));
+    });
+    expect(shown).toEqual([{ where: 'spending' }]);
+    for (const [free, aside] of [
+      ['105.49', '0.02'],
+      ['95.5', '10.01'],
+      ['0', '105.51'],
+    ] as const) {
+      act(() => now.set(fresh(pay(free))));
+      expect(amounts()).toEqual([free, aside]);
+    }
+    act(() => held.set(fresh(rows)));
     for (const missing of [fresh(pay(null)), fresh(pay('952')), { is: 'old', value: pay('951'), at: 1 } as const]) {
       act(() => now.set(missing));
       expect(shown).toEqual([{ where: 'spending' }]);

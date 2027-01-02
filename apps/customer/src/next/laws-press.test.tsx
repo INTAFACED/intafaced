@@ -7,7 +7,7 @@ import * as React from 'react';
 import { useMemo, useState, type JSX, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { cell } from './live/cell.ts';
 import type { Account, Bill, Draft, Known, Market, Order, Plug, Position, Quote, Reviewed, Trade, Holding, Dec } from './plug.ts';
 import type { Asset, Figures, SwapAsk } from './plug/markets.ts';
@@ -40,6 +40,7 @@ import { MoneyRoom as PhoneMoney } from './ui/phone/room-money.tsx';
 import { ActivityRoom as PhoneActivity } from './ui/phone/room-activity.tsx';
 import { Opens, type Any } from './ui/phone/opens.ts';
 import { SheetIs } from './ui/phone/sheet.tsx';
+import { ProForm } from './ui/phone/pro-way.ts';
 import { There, ThereActs, makeSpot } from './ui/phone/there.tsx';
 import { Line as Through, momentAt, rangeOf, spanOf } from './ui/sheet/moment.ts';
 import Glass from './ui/glass/index.tsx';
@@ -51,7 +52,7 @@ import { LastOrders, LastPositions } from './ui/desk/parts/LastVisit.tsx';
 import { Flow } from './ui/desk/parts/Book.tsx';
 import { Lists } from './ui/desk/parts/Lists.tsx';
 import Desktop from './ui/desk/index.tsx';
-import { Head } from './ui/columns/kit.tsx';
+import { Head } from './ui/columns/pieces.tsx';
 import { parts } from './ui/desk/parts/index.ts';
 import { Guard } from './ui/columns/guard.tsx';
 import { Waits } from './ui/columns/later.tsx';
@@ -1813,6 +1814,20 @@ const copier = but(() => ({
     read: async (x: object) => (calls.push(`read ${JSON.stringify(x)}`), null),
   }) as never,
 }));
+/** The same once an address was asked for and nothing came: the field stands there, and the market of today beside it. */
+const importing = but(() => ({
+  copy: partial({
+    now: live({
+      at: 'failed' as const,
+      why: 'no answer' as const,
+      words: 'Hyperliquid did not answer. Try again.',
+      others: [],
+      made: null,
+    }),
+    read: async (x: object) => (calls.push(`read ${JSON.stringify(x)}`), null),
+    clear: async () => void calls.push('clear copy'),
+  }) as never,
+}));
 /** Who isn't signed in and is offered the recorded trade, or has done it already. */
 const guest = (p: Plug, done = false): Plug => {
   sessionStorage.setItem('intafaced:switch:ten-minutes-offer', '1');
@@ -2217,6 +2232,7 @@ const SCREENS: Screen[] = [
   ['columns head', null, (p) => mac(<Head name="Bitcoin" press={() => void opened.push({ k: 'coin', id: 'BTC' })} />, p)],
   ['phone home', null, (p) => mac(<PhoneHome under={false} />, p)],
   ['mac home of a visitor', null, (p) => mac(<GlassHome dock={null} under={false} />, visitor(p))],
+  ['mac home of a visitor who imports', null, (p) => mac(<GlassHome dock={null} under={false} />, importing(visitor(p)))],
   ['phone home of a visitor', null, (p) => mac(<PhoneHome under={false} />, visitor(p))],
   ['mac activity without moves', null, (p) => mac(<ActivityRoom trail={[]} {...way0} />, idle(p))],
   ['phone activity without moves', null, (p) => mac(<PhoneActivity />, idle(p))],
@@ -3300,7 +3316,7 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         f.getAttribute('role') !== 'combobox' &&
         !/search|filter|find|any other/i.test(`${f.getAttribute('aria-label')} ${f.placeholder}`)
       )
-        await typeIn(f, /^0x|public address/i.test(f.placeholder) ? '0x' + '3'.repeat(40) : '50');
+        await typeIn(f, isAddress(f) ? ADDRESS : '50');
     wakes();
   };
   const count = (): [number, number, number] => [
@@ -3351,6 +3367,9 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
       }
       // One that leads to the field finds the keyboard elsewhere.
       if (says.startsWith('Use my own trades')) act(() => (document.activeElement as HTMLElement).blur());
+      // A price out of the book that stands in its field already is the chosen one.
+      const price = b.getAttribute('data-price'),
+        taken = price !== null && texts().some((f) => f.value !== '' && Number(f.value) === Number(price));
       // A press that puts the keyboard somewhere did something too.
       const from = document.activeElement as HTMLElement,
         went = (): boolean =>
@@ -3483,8 +3502,13 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
       const send = SENDS.find(([w]) => w.test(says));
       if (send && opened.length && !calls.length && !says.startsWith('Go on')) wrong.push(`“${says}” only opens ${JSON.stringify(opened)}`);
       if (send) for (const c of calls) if (!send[1].test(c)) wrong.push(`“${says}” does “${c}”`);
+      // One-click trading asks first, and only the yes turns it on.
+      const once = here('.p-switch')[0],
+        asks = b === once && here('button').some((x) => wordsOf(x) === 'Turn it on');
+      if (says === 'Turn it on' && (!once || chosenOf(once) !== 'true')) wrong.push(`“${says}” leaves it off`);
       // One that can be chosen is chosen after its press.
       if (
+        !asks &&
         chosen === 'false' &&
         !opened.length &&
         !calls.length &&
@@ -3512,7 +3536,8 @@ async function pressAll(page: string | null, screen: string, anew?: () => Promis
         wordsOf(b) === says
       )
         wrong.push(`“${says}” leaves it on`);
-      if (!opened.length && !calls.length && !changed && chosen !== 'true' && !QUIET.test(says)) wrong.push(`“${says}” does nothing`);
+      if (!opened.length && !calls.length && !changed && chosen !== 'true' && !taken && !QUIET.test(says))
+        wrong.push(`“${says}” does nothing`);
     }
   };
   await walk();
@@ -3781,19 +3806,11 @@ async function sets(): Promise<string[]> {
         Object.getOwnPropertyDescriptor(of.prototype, 'value')!.set!.call(f, v);
         f.dispatchEvent(new Event(f instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
       });
-  for (const what of ['select', 'input[type=range]', 'input[type=checkbox]'])
+  for (const what of ['select', 'input[type=range]'])
     for (let i = 0; i < here(what).length; i++) {
       const it = (): HTMLInputElement => here(what)[i] as HTMLInputElement,
         says = it().getAttribute('aria-label') ?? wordsOf(it().closest('label') ?? it());
       met.sets++;
-      if (what.includes('checkbox')) {
-        for (const want of [!it().checked, it().checked]) {
-          await act(async () => it().click());
-          pressable('');
-          if (it() && it().checked !== want) out.push(`“${says}” stays ${want ? 'off' : 'on'}`);
-        }
-        continue;
-      }
       const all =
         what === 'select'
           ? [...it().querySelectorAll('option')].filter((o) => !o.disabled).map((o) => o.value)
@@ -3820,6 +3837,34 @@ async function sets(): Promise<string[]> {
         }
       }
     }
+  // One tick can take another off the form, as “Reduce only” does: each is found by its name, never by its place.
+  const ticks = (): Map<string, HTMLInputElement> => {
+    const all = new Map<string, HTMLInputElement>();
+    for (const f of here('input[type=checkbox]') as HTMLInputElement[]) {
+      const says = f.getAttribute('aria-label') ?? wordsOf(f.closest('label') ?? f);
+      let name = says;
+      for (let n = 2; all.has(name); n++) name = `${says} (${n})`;
+      all.set(name, f);
+    }
+    return all;
+  };
+  const ticked = new Set<string>();
+  for (let says; (says = [...ticks().keys()].find((x) => !ticked.has(x))) !== undefined;) {
+    ticked.add(says);
+    met.sets++;
+    const was = ticks().get(says)!.checked;
+    for (const want of [!was, was]) {
+      const it = ticks().get(says);
+      if (!it) {
+        out.push(`“${says}” goes away under the hand`);
+        break;
+      }
+      await act(async () => it.click());
+      pressable('');
+      const now = ticks().get(says);
+      if (now && now.checked !== want) out.push(`“${says}” stays ${want ? 'off' : 'on'}`);
+    }
+  }
   // Colours are kept for the next visit.
   const back = here('button').find((b) => /^Reset$/.test(wordsOf(b)));
   if (back) await press(back);
@@ -3922,6 +3967,9 @@ async function keys(): Promise<string[]> {
   return out;
 }
 
+/** A field that takes a public address and nothing else, and one for it. */
+const ADDRESS = '0x' + '3'.repeat(40);
+const isAddress = (f: HTMLInputElement): boolean => /^0x|public address/i.test(f.placeholder);
 /** The fields that stood as before after something was typed. */
 const deaf = new Set<string>();
 const typeIn = async (field: HTMLInputElement, words: string): Promise<void> => {
@@ -4095,7 +4143,7 @@ async function fields(): Promise<string[]> {
       if (new Set(at).size > 1 && !(at[1]! > at[0]! && at[2]! < at[1]! && at[3]! < at[2]!))
         out.push(`the arrows in “${field.getAttribute('aria-label') ?? field.placeholder}” make ${at.join(', ')}`);
     }
-    await typeIn(field, code ? '123456' : field.max && Number(field.max) < 50 ? field.max : '50');
+    await typeIn(field, code ? '123456' : isAddress(field) ? ADDRESS : field.max && Number(field.max) < 50 ? field.max : '50');
     await settle();
     pressable('');
     const b = main();
@@ -4183,6 +4231,8 @@ const controls = (): string[] =>
       `${x.localName} ${x.getAttribute('role') ?? ''} ${x.className} ${/input|select|textarea/.test(x.localName) ? `${wordsOf(x)} ${x.closest('label')?.textContent} ${x.getAttribute('aria-label')} ${x.textContent} ${x.parentElement!.className}` : plainly(wordsOf(x))}`,
   );
 const held = new Map<string, Set<string>>();
+// Pro's files come when it is switched on, sooner or later: with them here every run looks at the same page.
+beforeAll(() => ProForm.prefetch());
 it.each(SCREENS)(
   '%s: what came late or was another before leads where it says, and no button is dead',
   async (_name, page, draw, before) => {
@@ -4573,6 +4623,9 @@ it('the desk: what the chart offers at a price happens at that price, and its li
     };
   await ask(260);
   await take('Draw a level');
+  // The bar's files come with the first drawing.
+  await act(async () => void (await import('./ui/desk/chart/Drawn')));
+  await settle();
   if ((await draws()) !== 1) wrong.push('no level was drawn');
   for (const ink of ['sky', 'rose']) {
     await press(button(ink, bar()!));
@@ -5186,6 +5239,8 @@ it('the desk: what stands beside a row under a resting hand goes with Escape', a
     row.dispatchEvent(Object.assign(new MouseEvent('pointerover', { bubbles: true }), { pointerType: 'mouse' }));
     vi.advanceTimersByTime(300);
   });
+  // Its files come with the first hand that rests on a row.
+  await act(async () => void (await import('./ui/desk/parts/PeekCard')));
   await settle();
   const seen = n();
   await key(document.body, 'Escape');

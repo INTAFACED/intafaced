@@ -7,7 +7,8 @@ import type { Dec, Market } from '../../../plug';
 import { later } from '../../columns/later';
 import { Icon, pct, price, Tool, useFeed, usePlug, useShell, val } from '../core';
 import { useHands } from '../parts';
-import { type ChartChoice, Glyph, label, PROFILES, useHorizon } from './Chart';
+import { useHorizon } from './Band';
+import { type ChartChoice, Glyph, label, PROFILES } from './Chart';
 import { type Drawing, kindOf, SHAPES } from './drawings';
 import type { Mark } from './marks';
 import { isFormula, OwnLines, TYPED, useOwnLines } from './OwnLine';
@@ -15,9 +16,10 @@ import { pressed } from './chart-sets';
 import type { SetsProps } from './Sets';
 import type { Stage } from './stage';
 import { replayFrom } from '../past/now.ts';
-import { INKS, STUDIES } from './studies';
+import { INKS, STUDIES } from './own-studies';
 
 export { Beside } from './Cards';
+export { DrawMenu, IntervalList, StudySettings, StyleList } from './Drops';
 
 const Sets = later<SetsProps>(() => import('./Sets.tsx').then((it) => it.Sets));
 /** Comes with the first opening of the list, which doesn't wait for it. */

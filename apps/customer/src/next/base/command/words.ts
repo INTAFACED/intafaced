@@ -4,7 +4,8 @@ import type { Aim, Dec, Draft, Market, MarketId, Outcome, Size, Trail } from '..
 import { abs, cmp, isDec, mul, plain as short, round, sign } from '../dec.ts';
 import { assertNever } from '../exhaustive.ts';
 import { percent, price, size } from '../format.ts';
-import { plainly } from './numbers.ts';
+import { plainly } from './number-read.ts';
+import { cap } from './cap.ts';
 
 export const comma = (a: Dec): string => {
   const [w = '', f] = short(a).split('.');
@@ -16,7 +17,6 @@ export const cash = (a: Dec, plus = false, most = 2): string => {
     t = comma(abs(r));
   return `${sign(r) < 0 ? '−' : plus && sign(r) > 0 ? '+' : ''}${most !== 2 ? t : /\.\d$/.test(t) ? `${t}0` : t.includes('.') ? t : `${t}.00`}`;
 };
-export const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 function sizeWords(s: Size, m: Market | undefined): string {
   switch (s.in) {

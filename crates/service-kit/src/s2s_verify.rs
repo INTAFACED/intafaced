@@ -212,15 +212,25 @@ impl ServiceVerifier {
         if ts < now - S2S_PAST_SECONDS || ts > now + S2S_FUTURE_SECONDS || ts < self.boot_second {
             return reject("stale");
         }
-        let header = |name: &str| match req.single(name) {
-            Some(Ok(v)) => Some(v.to_owned()),
-            _ => None,
+        // Said twice, it is signed as one thing and read as another.
+        let header = |name: &str| {
+            req.single(name)
+                .transpose()
+                .map(|one| one.map(ToOwned::to_owned))
+        };
+        let (Ok(principal), Ok(principal_signature), Ok(region), Ok(content_type)) = (
+            header("x-intafaced-principal"),
+            header("x-intafaced-principal-sig"),
+            header("x-intafaced-region"),
+            header("content-type"),
+        ) else {
+            return reject("malformed");
         };
         let ctx = SignedContext {
-            principal: header("x-intafaced-principal"),
-            principal_signature: header("x-intafaced-principal-sig"),
-            region: header("x-intafaced-region"),
-            content_type: header("content-type"),
+            principal,
+            principal_signature,
+            region,
+            content_type,
         };
         let preimage = format!(
             "{V3_DOMAIN}{}",
@@ -596,6 +606,16 @@ mod tests {
         assert_eq!(
             fresh.verify(&incoming(&forged, "{}")),
             V3Outcome::Rejected("bad-signature")
+        );
+        // Catches: a region or a name said twice, which is signed as none and read as the first one.
+        let twice: Vec<(String, String)> = headers
+            .iter()
+            .cloned()
+            .chain(["DE", "FR"].map(|one| ("x-intafaced-region".to_owned(), one.to_owned())))
+            .collect();
+        assert_eq!(
+            fresh.verify(&incoming(&twice, "{}")),
+            V3Outcome::Rejected("malformed")
         );
         let partial = vec![(S2S_KID_HEADER.to_owned(), "svc-token.k1".to_owned())];
         assert_eq!(

@@ -170,14 +170,22 @@ describe('claimOwnFees', () => {
       assetId: 'USDC',
       amount: a(await heldByUs()),
     });
-    await ledger.post(
-      operatorReverse({ originalTxId: booked.id, entries: first.entries, ordinal: '1', why: 'TEST mistake', caseRef: 'TEST-1' }),
-    );
+    const mistake = operatorReverse({
+      ...{ originalTxId: booked.id, entries: first.entries, ordinal: '1', why: 'TEST mistake', caseRef: 'TEST-1' },
+    });
+    const taken = await ledger.post(mistake);
     const second = await earn(2, '0.2');
     await claim();
     for (let run = 0; run < 2; run += 1)
       expect(await collect()).toMatchObject({ posted: 1, refused: [{ code: 'ledger.posting_reversed' }] });
     expect(await heldByUs()).toBe(second);
+
+    // The reversal was the mistake: once it is taken back the claim is in our books again, and no later run adds it a second time.
+    await ledger.post(
+      operatorReverse({ originalTxId: taken.id, entries: mistake.entries, ordinal: '1', why: 'TEST put right', caseRef: 'TEST-2' }),
+    );
+    for (let run = 0; run < 2; run += 1) expect(await collect()).toMatchObject({ posted: 2, refused: [] });
+    expect(a(await heldByUs())).toBe(a(second) + first.entries[0]!.amount);
   });
 
   // Catches: a claim signed by a key that isn't the address's own, or a silence where somebody has to sign.

@@ -35,7 +35,8 @@ import type { Deal, DealOrder } from '../../plug/deal.ts';
 import type { Leaving } from '../../plug/waits.ts';
 import type { Activity, Day, Line, Money, Move } from '../../plug/money.ts';
 import { Story } from './activity-story.tsx';
-import { Brings, MadeOf, soon, type Soon } from '../columns/home.tsx';
+import { Brings, soon, type Soon } from '../columns/home.tsx';
+import { MadeOf } from '../columns/home-rows.tsx';
 import { HouseIs, usePlug, type House, type Step } from '../columns/kit.tsx';
 import { LateHere } from '../columns/late-here.tsx';
 import { leftFor } from '../columns/left.ts';
@@ -95,6 +96,7 @@ const show = (draft: Draft, out: Outcome, more?: Partial<Plug>): void =>
   draw(<Receipt draft={draft} out={out} words="TEST" since={SENT} />, more);
 const draw = (page: JSX.Element, more: Partial<Plug> = {}, house: Partial<House> = {}): void => {
   const plug = partial<Plug>({
+    who: cell({ as: 'person', name: null, blocked: null }),
     noticeScope,
     told,
     holds,

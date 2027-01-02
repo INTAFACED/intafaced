@@ -61,7 +61,7 @@ runs:
         if [ "${EVM_ENABLED:-false}" = 'true' ]; then
           # Throwaway EVM for svc-protocol (§13 socket.evm-rpc) and svc-indexer's adapter suite.
           (
-            docker run -d --name intafaced-ci-evm -p 8545:8545 ghcr.io/foundry-rs/foundry:v1.5.1 \
+            docker run -d --name intafaced-ci-evm -p 8545:8545 ghcr.io/foundry-rs/foundry:v1.5.1@sha256:3a70bfa9bd2c732a767bb60d12c8770b40e8f9b6cca28efc4b12b1be81c7f28e \
               "anvil --host 0.0.0.0 --port 8545 --chain-id 31337 --accounts 10 --balance 10000 --block-base-fee-per-gas 0 --silent" >/dev/null
             for _ in $(seq 1 150); do
               if curl -sf -X POST -H 'content-type: application/json' \
@@ -81,7 +81,7 @@ runs:
           # A SECOND throwaway EVM for svc-indexer's reorg suite only. It really reorgs, and `evm_snapshot`/`evm_revert`
           # rewind the whole node, so sharing 8545 would rewind svc-protocol's deployed factory under its live tests.
           (
-            docker run -d --name intafaced-ci-evm-reorg -p 8546:8545 ghcr.io/foundry-rs/foundry:v1.5.1 \
+            docker run -d --name intafaced-ci-evm-reorg -p 8546:8545 ghcr.io/foundry-rs/foundry:v1.5.1@sha256:3a70bfa9bd2c732a767bb60d12c8770b40e8f9b6cca28efc4b12b1be81c7f28e \
               "anvil --host 0.0.0.0 --port 8545 --chain-id 31337 --accounts 10 --balance 10000 --block-base-fee-per-gas 0 --silent" >/dev/null
             for _ in $(seq 1 150); do
               if curl -sf -X POST -H 'content-type: application/json' \

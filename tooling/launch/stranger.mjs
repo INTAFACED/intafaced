@@ -16,15 +16,9 @@ const wait = { timeout: 30_000 };
 
 async function signUp(page, person) {
   await page.goto(`${SITE}/`);
-  // Whoever is new meets the welcome over the desk first. This walk is about their account, so they skip it.
-  await page.getByRole('button', { name: 'Skip', exact: true }).first().click(wait);
-  const join = page
-    .getByRole('button', { name: /create (an |your )?account|join|sign up/i })
-    .or(page.getByRole('link', { name: /create (an |your )?account|join|sign up/i }));
-  await join
-    .first()
-    .click({ timeout: 15_000 })
-    .catch(() => page.goto(`${SITE}/register`));
+  // Whoever is new finds two doors, and both let them look first. This walk is about their account.
+  await page.getByText('I’m new', { exact: true }).first().waitFor(wait);
+  await page.goto(`${SITE}/register`);
   await page.getByLabel('Email', { exact: true }).fill(person.email, wait);
   await page.getByRole('button', { name: 'Send code', exact: true }).click();
   await page.getByLabel('6-digit code', { exact: true }).fill((await post(person.email)).code, wait);

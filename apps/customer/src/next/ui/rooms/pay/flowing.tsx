@@ -7,7 +7,7 @@ import { HouseIs, useKnown, usePlug, type House } from '../../columns/kit.tsx';
 import { canUse } from '../family.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { MoveCard, Review } from '../../glass/money-form.tsx';
-import { tellLine } from '../../pay/elsewhere.ts';
+import { tellLine } from '../../pay/tells-line.ts';
 import type { PayAsked } from '../../pay/form.ts';
 import { GlassPaid, GlassPay, GlassSurePay } from '../../pay/glass.tsx';
 import { CanSend, sendsNow } from './parts.tsx';

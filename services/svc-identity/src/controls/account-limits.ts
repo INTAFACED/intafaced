@@ -2,7 +2,7 @@ import type { Queryable } from '@intafaced/db';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
-import { compare, parseAmount } from '@intafaced/ledger-client';
+import { compare, parseAmount } from '@intafaced/ledger-client/money';
 import type {
   AccountLimitCeiling,
   AccountLimitOverride,

@@ -4,7 +4,7 @@ import { label } from '../../../base/command/markets';
 import type { Plug } from '../../../plug';
 import { charts as chartIds } from '../boxes/desks';
 import type { Store } from '../boxes/store';
-import { nameOf } from '../chart/studies';
+import { nameOf } from '../chart/own-studies';
 import { settingsHere } from './scan-charts';
 import { rsisOf, scannerFeed } from './scanner-feed';
 import { BTC, rowsOf } from './scanner-rules';

@@ -1538,6 +1538,22 @@ fn refuses_a_wallet_that_is_not_an_address_before_keeping_anything() {
 }
 
 #[test]
+fn nothing_is_bought_for_a_wallet_on_the_fraud_list() {
+    let Some(b) = bank() else { return };
+    let door = b.door(stack());
+    b.sql(&format!(
+        "INSERT INTO bank.destination_fraud_list(network,address_key,listed,revision,reason,approved_by) \
+         VALUES('base','{}',true,1,'TEST listed for a test','TEST')",
+        WALLET.to_lowercase()
+    ));
+    let id = uuid();
+    let sig = personal_sign(&add_money::wallet_delivery_message(&id, WALLET), KEY);
+    let asked = wallet_start(&door, ADA, &id, Some(sig), None);
+    assert_eq!(asked.cause(), "bank.destination_fraud_listed");
+    assert_eq!(b.count("SELECT count(*) FROM bank.add_money_requests"), 0);
+}
+
+#[test]
 fn paid_in_another_amount_or_currency_than_the_payment_opened_credits_nothing() {
     let Some(b) = bank() else { return };
     let door = b.door(stack());

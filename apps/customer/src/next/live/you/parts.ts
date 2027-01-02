@@ -84,6 +84,7 @@ const WORDS: Readonly<Record<string, string>> = {
   'identity.close_founder_forbidden': 'This account can’t be closed.',
   'identity.close_restricted':
     'Trading on this account is restricted by us. It can’t be closed until that ends. Ask Support for the reason.',
+  'identity.close_under_review': 'We are still checking your identity. It can be closed once that is done. Support can tell you more.',
   'identity.close_delegated': 'Sign in yourself to do this. A program or a sub-account can’t.',
   'identity.close_blocked': 'Something is still open since you last checked. Go back and check again.',
   'identity.close_check_unavailable': 'We can’t read what is still open. Nothing was requested. Try again in a minute.',

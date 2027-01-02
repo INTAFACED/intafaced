@@ -6,7 +6,7 @@ import { short } from '../../base/format.ts';
 import type { Dec, Market, Plug, Quote } from '../../plug.ts';
 import type { Asset, Board, Moved, Paths } from '../../plug/markets.ts';
 import { logo } from '../app/logos.ts';
-import { pct, priced } from '../columns/kit.tsx';
+import { pct, priced } from '../columns/figure.ts';
 import { known } from '../columns/trail.ts';
 import { apart } from '../phone/place.ts';
 import { dayMove, furthest, oddOf, saysOf, unusualFirst } from '../phone/unusual.ts';

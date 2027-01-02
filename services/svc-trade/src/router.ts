@@ -307,7 +307,7 @@ export function createTradeRouter(
     journal: tradeJournalRouter(journal),
     dailyLoss: dailyLossRouter(dailyLoss),
     coolDown: coolDownRouter(coolDowns),
-    accountCopy: accountCopyRouter(venueDoor, copies),
+    accountCopy: accountCopyRouter(venueDoor, copies, walkAways ? (who) => walkAways.cameBack(who) : undefined),
     practiceRuns: practiceRunsRouter(venueDoor, practiceRuns, copies),
     strategyRuns: strategyRunsRouter(strategyRuns),
     accountLook: accountLookRouter(venueDoor),

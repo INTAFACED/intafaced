@@ -20,8 +20,8 @@
     seen('.sh.on').findLast((e) => e.querySelector('.hold-box')) ??
     seen('[role=dialog], dialog[open]').at(-1) ??
     null;
-  const say = (how, words, instead = null) => {
-    const review = instead === null ? open() : null;
+  const say = (how, words, instead = null, from = null) => {
+    const review = instead === null ? (from ?? open()) : null;
     const said = {
       how,
       words: clean(words).slice(0, 80),
@@ -35,6 +35,7 @@
   const HELD = 450;
   // On the phone nothing but a hold sends (HOLD in base/use-hold.ts), a little less than it takes.
   const THUMB = 600;
+  const HOLDS = 650;
   let holding = 0;
   const wordsOf = (e) => {
     const button = e.target?.closest?.('button, [role=button]');
@@ -45,9 +46,16 @@
     const words = wordsOf(e);
     // The button of a hold also speaks of the hold before it ("Not sent.", "Keep holding until it is full"). What it is for stands on it while it is held.
     const hold = e.target?.closest?.('button.hold:not([aria-disabled=true])');
-    if (hold)
-      holding = setTimeout(() => say('hold', /Hold to\b.*/.exec(clean(hold.querySelector('span')?.innerText))?.[0] ?? words), THUMB);
-    else if (/^Confirm\b/.test(words)) say('press', words);
+    if (hold) {
+      const full = () =>
+        say('hold', /Hold to\b.*/.exec(clean(hold.querySelector('span')?.innerText))?.[0] ?? words, null, hold.closest('.m-form.review'));
+      // After a question of the app it takes longer than that, and the button fills as slowly.
+      holding = setTimeout(() => {
+        const more = (parseFloat(hold.querySelector('i')?.style.transitionDuration) || 0) - HOLDS;
+        if (more > 0) holding = setTimeout(full, more);
+        else full();
+      }, THUMB);
+    } else if (/^Confirm\b/.test(words)) say('press', words);
     else if (/^(Close|Half|Hold|Reverse)\b/.test(words)) holding = setTimeout(() => say('hold', words), HELD);
   };
   addEventListener('pointerdown', pressed, true);
@@ -71,6 +79,9 @@
           ? key
           : null;
       const [order, way, coin] = ORDER.exec(clean(sends?.innerText)) ?? [];
+      // A transfer that waited for the person goes on with a press of its own.
+      const waits = e.target?.closest?.('.m-wait .m-act:not([aria-disabled=true])');
+      if (waits) say('press', waits.innerText, null, waits.closest('.m-wait'));
       if (order) say('once', `${line ? 'One row' : 'One press'}: ${order}`, line ? `${way} ${coin}` : order);
     },
     true,

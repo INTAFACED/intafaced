@@ -4,7 +4,7 @@ import { useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Act } from '../../columns/trail.ts';
 import type { Account, Offer } from '../../../plug/protected.ts';
 import { Press } from '../bits.tsx';
-import { addressIn, long } from './ends.ts';
+import { addressIn, long, soonerWords } from './ends.ts';
 import { FindKey } from './main-key.tsx';
 import { Warnings } from './money.tsx';
 import { Order } from './order.tsx';
@@ -82,6 +82,7 @@ function One({
             The account moves to main key {short(to)}. Your new phone must show the same one. You confirm it in {long(offer.waits.slow)}.
             Until then you can stop it.
           </p>
+          {offer.waits.agreed === undefined ? null : <p className="y-say">{soonerWords(account, offer.waits)}</p>}
           <p className="y-wrong">
             Continue only if you created that key yourself on your own new phone. If someone sent you this link, they would get everything
             in the account.

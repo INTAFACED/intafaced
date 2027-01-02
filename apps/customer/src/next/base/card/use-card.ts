@@ -10,7 +10,8 @@ import type { Shape } from './sizes.ts';
 export type Card = { is: 'drawing' } | { is: 'none'; why: string } | { is: 'ready'; canvas: HTMLCanvasElement; url: string; name: string };
 let letters: Promise<unknown> | null = null;
 /** A canvas doesn't wait for our letters by itself. */
-const ready = () => (letters ??= Promise.all([450, 480, 520, 560, 640].map((w) => document.fonts.load(`${w} 40px Inter`))).catch(() => {}));
+const ready = () =>
+  (letters ??= Promise.all([450, 480, 520, 560, 640].map((w) => document.fonts.load(`${w} 40px 'Inter Large', Inter`))).catch(() => {}));
 
 const next = (t: Trade, step: Step): Step | null => {
   const [to, ms] = STEPS[STEPS.findIndex(([s]) => s === step) - 1] ?? [];

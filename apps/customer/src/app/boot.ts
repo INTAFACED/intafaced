@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import type { Plugin, Rolldown } from 'vite';
 import { askEarly } from '../shared/early-question';
 import { askAhead } from './ask-ahead';
+import { asksAround } from './asks-around';
 import { watchFiles } from './late-files';
-import { comesNew } from './comes-new';
 import { MANUAL, NARROW, NEXT_PATHS, OPEN_PAGES, pageAt, type NextPage } from './next-paths';
 
 /** The files that each page of the app starts with, beside those that every page needs. */
@@ -99,11 +99,11 @@ export const bootScript = (
   var path = location.pathname.replace(/(.)\\/+$/, '$1');
   if (${MANUAL}.test(path) || ${OPEN_PAGES}.test(path)) return;
   var page = ${JSON.stringify(PAGES)}[path] || 'home';
-  // Somebody new is shown around first, over the desk that this ends at. What this visit keeps from now on says nothing about that any more.
+  // Whoever asks for it is shown around first, over the desk that this ends at.
   // A phone gets its own (\`next/ui/phone-around/\`), and the film's link leads it elsewhere.
   var isNew = false, shows = narrow ? ${JSON.stringify(aroundPhone ?? '')} : ${JSON.stringify(around[0] ?? '')};
   if (shows && !(narrow && /[?&]from=film(&|$)/.test(location.search))) try {
-    isNew = window.__ifcAround = (${comesNew})(location, Object.keys(localStorage));
+    isNew = window.__ifcAround = (${asksAround})(location);
     // It begins at the beginning, also where this tab was in the middle of it.
     if (isNew) sessionStorage.removeItem('intafaced.next.around.at');
     isNew = isNew || ((narrow ? /^[/](home|trade([/]futures)?)?$/ : /^[/](home|trade[/]futures)?$/).test(path) && sessionStorage.getItem('intafaced.next.around.at') !== null);
@@ -221,7 +221,7 @@ export const bootScript = (
     });
     document.head.append(first);
     // Its words wait for the desk's own letters, so they never change their shape.
-    if (letters) try { document.fonts.add(new FontFace(narrow ? 'Glass' : 'Inter', 'url(' + letters + ')', narrow ? { weight: '200 900', stretch: '100% 104%', display: 'swap' } : { weight: '400 900' })); } catch (e) {}
+    if (letters) try { document.fonts.add(new FontFace(narrow ? 'Glass' : 'Inter', 'url(' + letters + ')', narrow ? { weight: '400 900', stretch: '100% 104%', display: 'swap' } : { weight: '400 900' })); } catch (e) {}
   }
   if (is !== 'door' && !held && !isNew) try {
     ${frame}
@@ -288,7 +288,7 @@ const NEXT_PAGE: Readonly<Record<NextPage, RegExp>> = {
 const REST = /\/src\/next\/frame\/run\.ts$/;
 /** What shows somebody their own last picture. Only where one is kept, so a first visit never loads it. */
 const LAST = /\/src\/next\/frame\/last-run\.ts$/;
-/** The welcome to somebody new. Nobody else ever loads it. */
+/** The way around, for whoever asks for it. Nobody else ever loads it. */
 const AROUND = /\/src\/next\/ui\/around\/first-run\.ts$/;
 const AROUND_PHONE = /\/src\/next\/ui\/phone-around\/run\.ts$/;
 /** What says those in Spanish. Only whoever chose it loads this file. */
@@ -296,10 +296,10 @@ const SPANISH = /\/src\/next\/speech\/app\/spanish\/ahead\.ts$/;
 
 /** The letters each page writes with. Until they are there it shows no figure, and by itself a browser asks for them only once the first word is laid out. */
 const LETTERS: Readonly<Record<NextPage, readonly string[]>> = {
-  desk: ['src/next/base/fonts/inter.woff2'],
-  home: ['src/next/ui/glass/glass.woff2', 'src/next/base/fonts/geist.woff2'],
-  phone: ['src/next/ui/glass/glass.woff2'],
-  door: ['src/next/ui/glass/glass.woff2'],
+  desk: ['src/next/base/fonts/inter-first.woff2'],
+  home: ['src/next/ui/glass/glass-first.woff2', 'src/next/base/fonts/geist-first.woff2'],
+  phone: ['src/next/ui/glass/glass-first.woff2'],
+  door: ['src/next/ui/glass/glass-first.woff2'],
 };
 
 /** What a part of the app loads at its start: its sheets, and its scripts with those they import. */
@@ -427,8 +427,10 @@ function partsOf(id: string, ctx: Rolldown.ChunkingContext): Parts | null {
   return { page: reach(page), door: reach(door), start: reach(app), pages, more };
 }
 
-/** More than the parts that the app fetches later. */
-const RANKS = 21;
+/** More than the parts that one module is shared by. */
+const SETS = 21;
+/** For one page that begins with a module, for two, three and four, and above them the files of the start. */
+const RANKS = 4 * SETS + 4;
 
 /**
  * One file for what says that another one didn't come, one for the door that asks who this is, and one for what every page of the app starts with. The
@@ -456,9 +458,10 @@ export function appChunks(): Rolldown.CodeSplittingGroup[] {
       if (one.owners && [...one.owners].every((p) => eagerSet.has(p))) continue;
       by.add(one.name);
     }
-    return { name: `page-${[...by].sort().join('-')}`, rank: Math.min(by.size, RANKS - 5) };
+    return { name: `page-${[...by].sort().join('-')}`, rank: (eager.length - 1) * SETS + Math.min(by.size, SETS - 1) };
   };
-  // A group takes along what its modules import. Whatever more parts lean on is therefore taken first, into its own file.
+  // A group takes along what its modules import. Whatever more pages begin with, and then more parts lean on, is therefore taken first, into its own file.
+  // By the parts alone two sets were as long, and the desk began with all of Home's kit for the sake of three small files it shares with it.
   return Array.from({ length: RANKS }, (_, rank) => ({
     name: (id, ctx) => {
       const file = fileOf(id, ctx);

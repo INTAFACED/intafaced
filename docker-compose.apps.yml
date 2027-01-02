@@ -33,7 +33,7 @@ x-logs: &logs
   options: { max-size: 100m, max-file: '20', compress: 'true' }
 
 x-app: &app
-  # One image for every service and both apps — see the Dockerfile header for
+  # One image for every service — see the Dockerfile header for
   # why. All of them declare the same build so `up` works from a clean clone
   # with no image present; BuildKit deduplicates them into one build.
   image: intafaced/app:dev
@@ -166,6 +166,7 @@ services:
     command: ['node', 'tooling/infra/migrate-all.mjs']
     environment:
       NODE_ENV: production
+      APP_ENV: ${APP_ENV:?APP_ENV must be set to dev, test, staging or prod}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: '5432'
       POSTGRES_DB: intafaced
@@ -1463,6 +1464,13 @@ services:
   # the incident it exists for. Both pages render `unreachable` and say why.
   admin:
     <<: *app
+    # The services' image and the console's own build, whose keys no service holds.
+    image: intafaced/console:dev
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: console
+      args: { BUILT_FROM: '${BUILT_FROM:-}' }
     container_name: intafaced-admin
     # 3100 comes from the package's own start script (`next start --port 3100`).
     command: ['pnpm', '--filter', '@intafaced/admin', 'start']

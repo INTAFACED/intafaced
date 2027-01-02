@@ -33,7 +33,10 @@ export default {
       has: [
         {
           facts: [
-            ['No pass comes:', 'your dollars go back to your wallet after about five minutes, and a late code is never shown.'],
+            [
+              'No pass comes:',
+              'your dollars go back to your wallet as soon as its maker says so, usually within minutes, and after a day at the latest. A late code is never shown.',
+            ],
             ['A pass works only in its shop.', 'Once it is ready it isn’t paid back.'],
             ['Without a connection', 'a code you have opened stays while the app is open.'],
             ['While your account is frozen', 'no code is shown.'],

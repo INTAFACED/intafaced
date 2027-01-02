@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { Dec } from '../../plug.ts';
 import type { Money, MoneyDraft, MoneyPreview, MoneyReviewed } from '../../plug/money.ts';
 import type { SavingsPart } from '../../plug/rooms/savings.ts';
-import { firstFor } from './can.ts';
+import { firstFor } from './can-pay.ts';
 import { useKnown, usePlug, type Step } from './kit.tsx';
 import { useKept } from './kept.ts';
 import type { useReview } from './sure.tsx';

@@ -1,4 +1,4 @@
-import { formatAmount, mul, MoneyError, parseAmount } from '@intafaced/ledger-client';
+import { formatAmount, mul, MoneyError, parseAmount } from '@intafaced/ledger-client/money';
 import { ancestors, DEFAULT_MAX_REFERRAL_DEPTH } from './referral-tree.js';
 import { defaultTierCatalogBoardCard } from './commission-tier-honesty.js';
 
