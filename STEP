@@ -1,5 +1,3 @@
-const p=page;
-await p.goto(new URL('/my/till',p.url()).href); await p.waitForTimeout(5000);
-const m=p.locator('main.rm');
-await t.snap('D-till-first');
-return [(await m.innerText()).slice(0,500), await p.locator('main.rm input:visible, main.rm button:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||e.type).slice(0,40)))];
+const p=page, m=p.locator('main.rm');
+await m.getByRole('button',{name:'Not now'}).click(); await p.waitForTimeout(3000);
+return [(await m.innerText()).slice(0,400), await p.locator('main.rm input:visible, main.rm button:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||e.type).slice(0,40)))];
