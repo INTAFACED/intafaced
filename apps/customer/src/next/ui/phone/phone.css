@@ -328,6 +328,11 @@ body {
 .ph .sh {
   box-shadow: 0 14px 40px -6px rgba(0, 0, 0, 0.62);
 }
+.ph .in-replay {
+  margin-inline-end: 6px;
+  font-style: normal;
+  color: var(--down);
+}
 
 /* ---- the first lines */
 .ph .top {
@@ -1051,6 +1056,15 @@ body {
   column-gap: 7px;
   & em {
     margin-left: 0;
+  }
+}
+/* "@trader_0123456789ab received $9.10": the amount stands behind a name of any length, so the line goes on under it. */
+.ph .moved .thin {
+  padding-block: 4px;
+  & .ln b {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
   }
 }
 .ph .coins .thin .lb b {

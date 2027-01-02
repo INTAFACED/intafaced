@@ -4,6 +4,7 @@ import {
   fromSavingsTypedData,
   NO_GUARD,
   approveCardTypedData,
+  heldCardConfirmationTypedData,
   heldCardPaymentTypedData,
   isGiven,
   heldCardProof,
@@ -43,7 +44,7 @@ import { sees } from './app.js';
 import { transact, type Db } from './db.js';
 import { awake, isOverdue, pauseNow, walletGone } from './freeze.js';
 import type { CardRow } from './held-cards.js';
-import { cardOver, isShared, mayPayWith, paysItself, spentToday } from './held-cards.js';
+import { cardOver, isShared, mayPayWith, paysItself, spentLately } from './held-cards.js';
 import { hashOf } from './ids.js';
 import { toAmount, toUnits } from './money.js';
 import { signedBy, type Terms } from './network.js';
@@ -165,8 +166,9 @@ export interface RefundRow {
   readonly problem: string | null;
 }
 
-export const spendTermsOf = (s: Fixed): SpendTerms => ({
-  payer: s.from_wallet,
+export const spendTermsOf = (s: Omit<Fixed, 'spend_id' | 'put_in_before'>): SpendTerms => ({
+  // With a shared card its contract pays, so whatever comes back of it goes there, and from there to the card's owner.
+  payer: s.card_owner === null ? s.from_wallet : s.guard,
   partner: s.partner,
   guard: s.guard,
   amount: BigInt(s.units),
@@ -352,7 +354,7 @@ export async function offer(app: App, input: z.output<(typeof SPEND_OFFER)['inpu
     const [there] = await app.sql`SELECT 1 FROM spends WHERE id = ${input.id}`;
     if (!there) {
       const card = await mayPayWith(app.sql, { card: input.card, holder: input.userId, units });
-      // Nothing may wait in the contract with somebody else's dollars: what came back from there would come back to whoever signed.
+      // Nothing may wait in the contract with somebody else's dollars.
       if (isShared(card)) {
         if (openFor !== 0 || payer !== card.holder_wallet) throw cardOver();
         lent = card;
@@ -508,7 +510,7 @@ export async function refund(app: App, input: z.output<(typeof SPEND_REFUND)['in
     }
     const all = await refundsOf(tx, row.id);
     const cannot = (why: string) => new Refusal('personal_pay.not_refundable', why);
-    // The contract gives back to whoever signed, and these were the card owner's dollars. The shop sends them to that owner itself.
+    // The shop sends these to the card's owner itself. Whatever somebody hands to the contract gets there too, by way of the one for shared cards.
     if (row.card_owner !== null) throw cannot('This was paid with a shared card. It goes back to the card’s owner from the shop’s wallet.');
     if (isStraight(row)) throw cannot('Its dollars went straight to the partner, and only the partner gives them back.');
     if (!isFixed(row) || (row.seen !== 'paid' && row.outcome !== 'paid')) throw cannot('It isn’t paid, so nothing of it can come back.');
@@ -586,11 +588,17 @@ export async function readSpend(app: App, who: Who, id: string): Promise<Spend> 
   return spendOf(app, { ...row, shared_by: card?.owner_handle ?? null }, await refundsOf(app.sql, row.id));
 }
 
+/** Whoever pays with a shared card signs for the card alone. The dollars aren't theirs, so they never sign for any. */
 const words = (app: App, s: Fixed) => ({
   id: s.id,
   typedData: isStraight(s)
     ? straightTypedData(app.network.domain, straightOf(app, s, s.from_wallet), s.agreed, s.put_in_before)
-    : spendTypedData(app.network.domain, app.network.pay, { terms: spendTermsOf(s), validBefore: s.put_in_before }),
+    : s.card === null || s.card_owner === null
+      ? spendTypedData(app.network.domain, app.network.pay, { terms: spendTermsOf(s), validBefore: s.put_in_before })
+      : heldCardPaymentTypedData(cardPlace(app), {
+          ...{ cardId: s.card, paymentId: s.spend_id, to: s.partner, amount: BigInt(s.units) },
+          deadline: s.put_in_before,
+        }),
 });
 /** What they sign beside it, so that a part comes out of their savings: that part for this payment, and where our contract may not yet, that it may take shares. */
 function savingsWords(app: App, s: Fixed) {
@@ -625,10 +633,9 @@ async function fix(app: App, row: SpendRow, { wallet, brought, since, part }: Fr
   if (before <= time) throw tooLate();
   // Its guard is the contract that brings the part, so nobody can put it in without that.
   const guard = part !== null ? app.network.together : row.from_savings !== null ? NO_GUARD : row.guard;
-  const terms = { payer: wallet, partner: row.partner, guard, amount: BigInt(row.units), ours: BigInt(row.ours) };
   const number = isStraight(row)
     ? straightId(straightOf(app, row, wallet), row.agreed)
-    : spendId(place(app), { ...terms, purpose: purposeOf(row.id, row.agreed), until });
+    : spendId(place(app), spendTermsOf({ ...row, from_wallet: wallet, guard, until }));
   await app.sql`
     UPDATE spends SET from_wallet = ${wallet}, brought = ${brought}, brought_since = ${since}, spend_id = ${number}, put_in_before = ${before}, until = ${until}, guard = ${guard},
       from_savings = ${part?.units.toString() ?? null}, savings_pool = ${part?.pool ?? null}, savings_pool_name = ${part?.name ?? null},
@@ -761,9 +768,14 @@ const cardPlace = (app: App) => ({ chainId: app.network.at.chainId, guard: app.n
 async function provenBy(app: App, row: Fixed, proof: Hex) {
   const its = readCardProof(proof);
   if (row.card === null || its === null || its.cardId !== row.card || its.deadline <= seenNow(app).time) throw wrongSignature();
+  // Of a shared one nothing else ends the payment, so a later end could pay what is over by then.
+  if (row.card_owner !== null && its.deadline !== row.put_in_before) throw wrongSignature();
   const pays = { cardId: its.cardId, paymentId: row.spend_id, to: row.partner, amount: BigInt(row.units), deadline: its.deadline };
   if (!(await signedBy(row.from_wallet, heldCardPaymentTypedData(cardPlace(app), pays), its.signature))) throw wrongSignature();
-  return { pays, signature: its.signature, approval: its.approval };
+  const { confirmation } = its;
+  const second = () => signedBy(row.from_wallet, heldCardConfirmationTypedData(cardPlace(app), pays), confirmation);
+  if (confirmation !== '0x' && !(await second())) throw wrongSignature();
+  return { pays, signature: its.signature, approval: its.approval, isConfirmed: confirmation !== '0x' };
 }
 async function writeDown(
   app: App,
@@ -790,11 +802,9 @@ async function writeDown(
     if (from === undefined) throw tooLate();
     if (isAnew(row, (await payerOf(app, from.who, row.from_wallet)).since)) throw tooLate();
   }
-  if (row.card !== null) {
-    const { approval } = await provenBy(app, row, proof);
-    if ((approval !== '0x') !== approved) throw wrongSignature();
-  }
-  const spent = row.card === null || row.card_owner === null || approved ? null : await spentToday(app, row.card);
+  const its = row.card === null ? null : await provenBy(app, row, proof);
+  if (its !== null && (its.approval !== '0x') !== approved) throw wrongSignature();
+  const spent = row.card === null || row.card_owner === null || approved ? null : await spentLately(app, row.card);
   const part = from === undefined ? null : await keepPart(app, from.who, row, from.savings);
   const { promises } = app;
   return withMoney(app, payer, async (tx, enough) => {
@@ -811,7 +821,8 @@ async function writeDown(
     const units = BigInt(row.units);
     if (row.card !== null) {
       const card = await mayPayWith(tx, { card: row.card, holder: row.owner, units }, row.id);
-      if (isShared(card) && spent !== null) await paysItself(tx, card, { units, spent, spend: row.id });
+      if (isShared(card) && spent !== null)
+        await paysItself(tx, card, { units, spent, spend: row.id, isConfirmed: its?.isConfirmed === true });
     }
     await enough(fromWallet(row));
     const ours = promises === null ? null : await promises.next(tx);
@@ -856,7 +867,7 @@ export async function sayYes(app: App, row: SpendRow, signature: Hex): Promise<v
     if (row.held_at !== null || row.outcome !== null || row.put_in_before <= seenNow(app).time) throw tooLate();
     const { pays, signature: theirs } = await provenBy(app, row, row.proof);
     if (!(await signedBy(payerOfSpend(row).wallet, approveCardTypedData(cardPlace(app), pays), signature))) throw wrongSignature();
-    const proof = heldCardProof(pays, theirs, signature);
+    const proof = heldCardProof(pays, theirs, { approval: signature });
     no = await writeDown(app, { row, given, proof, approved: true }).catch(async (err: unknown) => {
       if (!(err instanceof Refusal)) throw err;
       const now = await spendById(app.sql, row.id);

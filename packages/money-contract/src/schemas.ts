@@ -170,6 +170,8 @@ export const dayLeftSchema = z.object({
   frees: z.array(z.object({ from: z.string().datetime(), amount: sumSchema })),
   /** Their owner stopped payments from the wallet, so none of `left` goes out of it. Left out: they didn’t. */
   off: z.boolean().optional(),
+  /** How far they can raise the limit, which then counts a day after they ask, and the one that waits already. Left out: they can't. */
+  raise: z.object({ to: sumSchema, next: z.object({ day: sumSchema.nullable(), from: z.string().datetime() }).nullable() }).optional(),
 });
 export const purseSchema = z.object({
   asOf: secondSchema.nullable(),
@@ -318,6 +320,8 @@ export const wardSchema = z.object({
   offSince: z.string().datetime().nullable(),
   /** The most that may leave in 24 hours: theirs or the app's, whichever is lower. What gives money back isn't counted. Null: there is none. */
   day: sumSchema.nullable(),
+  /** What everybody has who has said nothing. Left out: an older service, and then it is `most`. */
+  start: sumSchema.nullable().optional(),
   /** The app's own, which nobody gets above. */
   most: sumSchema.nullable(),
   /** What went in the last 24 hours together with what can still go beside it: what `left` is short of the limit by. */
@@ -326,7 +330,7 @@ export const wardSchema = z.object({
   left: sumSchema.nullable(),
   /** When more fits again, the first one first, and how much more than before. */
   frees: dayLeftSchema.shape.frees,
-  /** A higher one, or none at all, that was asked for and doesn't hold yet. */
+  /** A higher one, or none at all, that was asked for and doesn't hold yet. A freeze ends it. */
   next: z.object({ day: sumSchema.nullable(), from: z.string().datetime() }).nullable(),
 });
 export type Ward = z.infer<typeof wardSchema>;

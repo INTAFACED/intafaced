@@ -18,3 +18,6 @@ export const walletName = (name: string): string => name.trim().slice(0, SHOWN) 
 export const shutWords = (name: string): string => `${name} is closed, so your balance can’t be read.`;
 /** Everywhere else that waits for that wallet. */
 export const openWords = (name: string): string => `Open ${name} to see it.`;
+/** It was asked to sign and nobody answered there. The question stays open in it, and a page can't take it back. */
+export const lateWords = (name: string): string =>
+  `${name} didn’t answer in time. Nothing was sent. The question may still be open there, and a yes to it now does nothing. Reject it, then try again.`;

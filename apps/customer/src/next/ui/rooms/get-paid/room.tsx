@@ -18,7 +18,7 @@ import { Buying, Mine } from './buying.tsx';
 import { CameRow, HereIs, No, useGo, useHere, type Here } from './kit.tsx';
 import { billFor, InvoicePage } from './invoice.tsx';
 import { Month } from './month.tsx';
-import { PaidIntoPage, PaidIntoRow } from './paid-into.tsx';
+import { IntoNeeds, PaidIntoPage, PaidIntoRow } from './paid-into.tsx';
 import { TheySee } from './they-see.tsx';
 import { TradingPage } from './trading.tsx';
 import { WebPage } from './web.tsx';
@@ -123,13 +123,13 @@ function FromDiscord({ given }: { given: string }): JSX.Element {
 }
 function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Element {
   const { engine, Box, to } = useHere(),
-    { offers, came, buys, needs, short, ahead } = morning,
+    { offers, came, buys, needs, short, ahead, paidInto } = morning,
     sells = offers.length > 0 || came.length > 0,
     [line, type] = useState(''),
     [reading, read] = useState<Chosen>(null),
     asks = useRef<HTMLInputElement>(null),
     way = useWays(morning),
-    calls = needs.length + short.length > 0,
+    calls = needs.length + short.length > 0 || paidInto?.next !== undefined || paidInto?.pausedAt !== undefined,
     // Nothing came and nobody waits: two panes, as tall as what is in them, instead of an empty third.
     still = came.length === 0 && !calls,
     // The newest that takes anybody. An invoice is one client's own, and a made-up one stands here only while there is no other.
@@ -557,10 +557,11 @@ const Tries = ({ press }: { press(line: string): void }): JSX.Element => (
   </div>
 );
 
-function Needs({ morning: { needs, short, came, offers } }: { morning: Morning }): JSX.Element {
+function Needs({ morning: { needs, short, came, offers, paidInto } }: { morning: Morning }): JSX.Element {
   const { Box, to } = useHere();
   return (
     <Box title="Action needed" className="gr-list">
+      {paidInto ? <IntoNeeds into={paidInto} press={() => to('into')} /> : null}
       {needs.map((n) => {
         const pay = came.find((c) => c.id === n.payment),
           offer = offers.find((o) => (n.offer === undefined ? o.group !== null && o.group.id === n.group : o.id === n.offer)),

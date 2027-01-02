@@ -451,7 +451,7 @@ export default {
   '{title}, {amount}: not paid.': '{title}, {amount}: sin pagar.',
   'Limit {limit} · Closes after this payment': 'Límite {limit} · Se cierra después de este pago',
   'Your wallet: {balance}': 'Tu billetera: {balance}',
-  'More than the {left} left today. @{owner} is asked first.': 'Más de los {left} que quedan hoy. Primero se pregunta a @{owner}.',
+  'More than the {left} left. @{owner} is asked first.': 'Más de los {left} que quedan. Primero se pregunta a @{owner}.',
   'Nothing is paid before they say yes.': 'No se paga nada antes de que acepte.',
   'No answer within 5 minutes is a no.': 'Sin respuesta en 5 minutos, es un no.',
   '@{owner} didn’t say yes.': '@{owner} no aceptó.',

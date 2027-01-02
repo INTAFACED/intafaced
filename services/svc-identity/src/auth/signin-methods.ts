@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { transaction, type Queryable } from '@intafaced/db';
-import type { Sql } from 'postgres';
+import type { Sql, TransactionSql } from 'postgres';
 import type { Hex } from 'viem';
 import { getAddress, recoverMessageAddress } from 'viem/utils';
 import { createSiweMessage, generateSiweNonce, parseSiweMessage } from 'viem/siwe';
@@ -13,6 +13,7 @@ import {
   hashToken,
   WeakPasswordError,
 } from './passwords.js';
+import { recordFactorChange } from './factor-changed-notice.js';
 import { assertNotSecurityLocked } from './security-lock.js';
 import { recordPasswordChange } from './password-changed-notice.js';
 import type { SmsTransport } from './local-sms.js';
@@ -72,6 +73,16 @@ export type SigninMethods = {
   providers: string[];
   phone: string | null;
 };
+
+/** Its owner hears of a new or a lost way in by mail, in the app and in the account's log, in the same step as the change. */
+export async function recordWayIn(
+  tx: Sql | TransactionSql,
+  userId: string,
+  change: 'signin_method_added' | 'signin_method_removed',
+  now: Date,
+): Promise<void> {
+  await recordFactorChange(tx, { userId, change, signIns: { endNone: 'owner_changed_ways_in' }, now });
+}
 
 type UserRow = {
   status: string;
@@ -183,6 +194,7 @@ export async function unlinkSigninMethod(sql: Sql, userId: string, method: Signi
     } else {
       await tx`DELETE FROM wallet_identities WHERE user_id = ${userId} AND address = ${method.slice('wallet_siwe:'.length)}`;
     }
+    if (method !== 'password') await recordWayIn(tx, userId, 'signin_method_removed', new Date());
     return methodsOf(tx, userId, await readUser(tx, userId, false));
   });
 }
@@ -230,7 +242,10 @@ export async function linkEmailCode(sql: Sql, userId: string): Promise<SigninMet
     if (user.status !== 'active') throw new SigninMethodError('auth.account_frozen', `Account is ${user.status}`);
     await assertNotSecurityLocked(tx, userId);
     if (user.email === null || user.email_verified_at === null) throw new SigninMethodError('identity.method_unverified');
-    await tx`UPDATE users SET email_code_signin = true, updated_at = now() WHERE id = ${userId}`;
+    if (!user.email_code_signin) {
+      await tx`UPDATE users SET email_code_signin = true, updated_at = now() WHERE id = ${userId}`;
+      await recordWayIn(tx, userId, 'signin_method_added', new Date());
+    }
     return methodsOf(tx, userId, await readUser(tx, userId, false));
   });
 }
@@ -334,6 +349,7 @@ export async function linkPhone(sql: Sql, config: PhoneConfig, userId: string, p
       INSERT INTO signin_phones (user_id, phone, linked_at) VALUES (${userId}, ${phone}, ${now})
       ON CONFLICT (user_id) DO UPDATE SET phone = EXCLUDED.phone, linked_at = EXCLUDED.linked_at`;
     await tx`UPDATE users SET updated_at = now() WHERE id = ${userId}`;
+    await recordWayIn(tx, userId, 'signin_method_added', now);
     return methodsOf(tx, userId, await readUser(tx, userId, false));
   });
   if (outcome instanceof SigninMethodError) throw outcome;
@@ -463,7 +479,7 @@ export async function linkWallet(sql: Sql, config: WalletConfig, userId: string,
     if (inserted.length === 0) {
       const [owner] = await tx<Array<{ user_id: string }>>`SELECT user_id FROM wallet_identities WHERE address = ${address}`;
       if (owner?.user_id !== userId) throw new SigninMethodError('identity.method_taken');
-    }
+    } else await recordWayIn(tx, userId, 'signin_method_added', config.now?.() ?? new Date());
     return methodsOf(tx, userId, await readUser(tx, userId, false));
   });
 }

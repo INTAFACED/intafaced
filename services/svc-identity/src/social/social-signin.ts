@@ -1,7 +1,8 @@
 import { transaction } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { generateToken, hashToken } from '../auth/passwords.js';
-import { assertLeavesAWayIn, lockedSigninMethods, SigninMethodError } from '../auth/signin-methods.js';
+import { assertNotSecurityLocked } from '../auth/security-lock.js';
+import { assertLeavesAWayIn, lockedSigninMethods, recordWayIn, SigninMethodError } from '../auth/signin-methods.js';
 
 const IDP_SOCIAL = 'idp.social' as const;
 
@@ -108,18 +109,22 @@ export class SocialSignin {
   }
 
   async link(userId: string, provider: string, profile: SocialProfile): Promise<void> {
-    const inserted = await this.sql`
-      INSERT INTO social_identities (provider, subject, user_id, relay_email)
-      VALUES (${provider}, ${profile.subject}, ${userId}, ${profile.relayEmail ?? null})
-      ON CONFLICT DO NOTHING
-      RETURNING provider
-    `;
-    if (inserted.length === 0) {
-      const [mine] = await this.sql`
+    await transaction(this.sql, async (tx) => {
+      const [user] = await tx<Array<{ status: string }>>`SELECT status FROM users WHERE id = ${userId} FOR UPDATE`;
+      if (user?.status !== 'active') throw new SigninMethodError('auth.account_frozen');
+      await assertNotSecurityLocked(tx, userId);
+      const inserted = await tx`
+        INSERT INTO social_identities (provider, subject, user_id, relay_email)
+        VALUES (${provider}, ${profile.subject}, ${userId}, ${profile.relayEmail ?? null})
+        ON CONFLICT DO NOTHING
+        RETURNING provider
+      `;
+      if (inserted.length > 0) return recordWayIn(tx, userId, 'signin_method_added', this.deps.now?.() ?? new Date());
+      const [mine] = await tx`
         SELECT 1 FROM social_identities WHERE provider = ${provider} AND subject = ${profile.subject} AND user_id = ${userId}
       `;
       if (!mine) throw new SocialError('That provider account is already linked', 'identity.provider_taken');
-    }
+    });
   }
 
   async unlink(userId: string, provider: string): Promise<void> {
@@ -135,6 +140,7 @@ export class SocialSignin {
         throw err;
       }
       await tx`DELETE FROM social_identities WHERE user_id = ${userId} AND provider = ${provider}`;
+      await recordWayIn(tx, userId, 'signin_method_removed', this.deps.now?.() ?? new Date());
     });
   }
 }

@@ -130,6 +130,17 @@ export default {
   'The bank refused this payment. Nothing was sent.': 'Bank menolak pembayaran ini. Tidak ada uang yang dikirim.',
   'Open your wallet first. Nothing was signed.': 'Buka dompet Anda dulu. Belum ada yang ditandatangani.',
   'Rejected in your wallet. Nothing was sent.': 'Ditolak di dompet Anda. Tidak ada uang yang dikirim.',
+  // The wallet they brought.
+  'Waiting for {name}. Confirm there.': 'Menunggu {name}. Setujui di sana.',
+  'Not sent yet': 'Belum dikirim',
+  '{name} still shows an older question. Reject that one, then confirm this.':
+    '{name} masih menampilkan permintaan lama. Tolak yang itu, lalu setujui yang ini.',
+  '{name} didn’t answer in time. Nothing was sent. The question may still be open there, and a yes to it now does nothing. Reject it, then try again.':
+    '{name} tidak menjawab tepat waktu. Belum ada yang dikirim. Permintaannya mungkin masih terbuka di sana, dan menyetujuinya sekarang tidak berpengaruh. Tolak, lalu coba lagi.',
+  '{name} isn’t connected any more.': '{name} sudah tidak terhubung.',
+  '{name} isn’t connected any more. Nothing was sent.': '{name} sudah tidak terhubung. Belum ada yang dikirim.',
+  'Connect again': 'Hubungkan lagi',
+  'Pay from your INTAFACED wallet': 'Bayar dari dompet INTAFACED Anda',
   'Connection lost before your wallet signed. Nothing was paid. Try again once you’re back online.':
     'Koneksi terputus sebelum dompet menandatangani. Belum ada yang dibayar. Coba lagi setelah tersambung.',
   'Your wallet’s answer never came. Nothing was paid. Try again.': 'Dompet Anda tidak menjawab. Belum ada yang dibayar. Coba lagi.',

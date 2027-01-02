@@ -66,6 +66,7 @@ it('a member in their free days pays by what they signed, also after the seller 
   const typedData = call.paidIntoData({ wallet: own.address, seller: maya.handle, at, network });
   const { signatures } = await w.signed(own, [{ id, typedData }]);
   await w.ok(maya, call.PAID_INTO_SET, { body: { wallet: own.address, at, signature: signatures[0]?.signature } });
+  await w.nextWalletCounts(maya);
   await w.wait(7n * DAY + 1_000n);
   await w.until('the first week', sam, id, (p) => p.payments[0]?.state === 'arrived');
   expect([await w.balance(maya), await w.balance({ wallet: own })]).toEqual([usd(50), 0n]);
