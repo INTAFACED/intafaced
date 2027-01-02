@@ -1,0 +1,15 @@
+await page.setViewportSize({width:1710,height:980});
+await t.long('BTC', 3000, {stop:false});
+await t.long('ETH', 1000, {limit:2800, stop:false});
+await t.long('SOL', 800, {limit:130, stop:false});
+print(await t.book());
+// Search: close all and cancel all
+print('ASK1', (await t.ask('close all and cancel all')).slice(0,500));
+await t.snap('search-flat');
+await page.keyboard.press('Escape');await page.keyboard.press('Escape');
+print('ASK2', (await t.ask('walk away')).slice(0,500));
+await t.snap('search-walk');
+await page.keyboard.press('Enter');
+await page.waitForTimeout(6000);
+await t.snap('after-search-walk');
+print(page.url().replace(/^https?:\/\/[^/]+/,''), (await page.locator('body').innerText()).match(/Before you walk away[\s\S]{0,500}/)?.[0]);
