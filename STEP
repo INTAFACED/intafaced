@@ -1,8 +1,18 @@
-const t = await home('laptop'), p = t.page; await p.setViewportSize({ width: 1710, height: 980 });
-await p.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await t.settle(); await kit.wait(2500);
-const mark = +(await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').match(/Mark ([\d,.]+) Index/)[1].replace(/,/g, '');
-const up = Math.round(mark * 1.025), s = `long eth $3000 if it breaks above ${up} stop ${Math.round(up * 0.98)}`;
-print('mark', mark, '>', s); print('search:', (await t.ask(s)).slice(0, 700)); await t.snap('after-search');
-await p.keyboard.press('ArrowDown'); await kit.wait(500); print('second choice:', (await kit.squash(p.locator('.waitDoes'))).slice(0, 500)); await p.keyboard.press('ArrowUp'); await kit.wait(300);
-await p.keyboard.press('Enter'); await kit.wait(2000); const al = p.getByRole('button', { name: /^Allow stops/ }).filter({ visible: true }).last(); if (await kit.vis(al)) { await al.click(); await kit.wait(3500); } print('review:', (await kit.squash(p.locator('dialog.review'))).slice(0, 900)); await t.snap('after-review');
-const yes = p.locator('dialog.review').getByRole('button', { name: /^Confirm/ }).last(); await yes.click(); await kit.wait(3000); const b = await kit.venueBook(t.madeWallet().address.toLowerCase()); print('exchange', JSON.stringify(b.orders.map((o) => [o.symbol, o.side, o.remaining, o.price, o.trigger?.price])), 'positions', b.positions.length);
+const { readFileSync } = await import('node:fs');
+const src = readFileSync(process.cwd() + '/tooling/bombadil/moves.ts', 'utf8');
+const k = "const draft = ownStep('write an order', "; const a = src.indexOf(k) + k.length; const body = src.slice(a, src.indexOf('\n});\n', a) + 2);
+const t = await kit.another();
+await t.long('ETH', 200);
+await t.page.goto(kit.PUBLIC + '/trade/futures'); await t.settle(); await kit.wait(3000);
+await t.page.evaluate('window.__step = ' + body + '; 0');
+const seen = await t.page.evaluate(async () => {
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const form = document.querySelector('form[aria-label^="Order for"]');
+  const b = (name) => [...form.querySelectorAll('button')].find((e) => e.textContent.trim() === name);
+  const state = () => [...form.querySelectorAll('.field[data-label]')].map((f) => f.dataset.label + '=' + (f.querySelector('input')?.value ?? '')).join(' ') + ' ladder=' + !!b('− Ladder');
+  b('limit').click(); await wait(300); b('+ Ladder')?.click(); await wait(500);
+  const before = state(); let error = null;
+  try { await window.__step(document, window, 'short', 'limit', '1000', 2); } catch (e) { error = e.message; }
+  await wait(500); return { before, error, after: state() };
+});
+print('SEEN ' + JSON.stringify(seen));
