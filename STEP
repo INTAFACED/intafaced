@@ -1,2 +1,12 @@
-print(typeof A, typeof B, typeof step);
+globalThis.say = print;
+globalThis.step = async (m, method, params) => { const r = ask(m, m.t.page, method, params); let yes = []; for (let i = 0; i < 3; i++) { await kit.wait(1800); const done = await Promise.race([r, kit.wait(50).then(() => null)]); if (done) break; const a = await m.yes(); if (!a) break; yes.push(a.slice(0, 90)); } const out = await Promise.race([r, kit.wait(6000).then(() => 'STILL OPEN')]); say(method, 'yeses', yes.length, yes, JSON.stringify(out)?.slice(0, 200)); return out; };
 await step(A, 'eth_requestAccounts', []); await step(A, 'personal_sign', ['0x68656c6c6f', aa]);
+await B.close().catch(() => {});
+globalThis.B = await kit.metamask(); await B.t.page.goto(kit.PUBLIC + '/home'); await kit.wait(2000);
+await step(B, 'wallet_switchEthereumChain', [{ chainId: '0x14a34' }]);
+await step(B, 'wallet_addEthereumChain', [chain]);
+await step(B, 'eth_chainId', []);
+const b = (await step(B, 'eth_requestAccounts', [])).ok?.[0];
+await step(B, 'eth_chainId', []);
+await step(B, 'wallet_switchEthereumChain', [{ chainId: '0x14a34' }]);
+await step(B, 'personal_sign', ['0x68656c6c6f', b]); globalThis.bb = b;
