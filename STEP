@@ -1,5 +1,2 @@
 globalThis.say = print;
-await p.addInitScript(() => { window.addEventListener('eip6963:announceProvider', (e) => { const q = e.detail?.provider; if (!q || e.detail.info.rdns !== 'io.metamask' || q.__code) return; const was = q.request.bind(q); q.request = async (x) => x.method === 'eth_getCode' ? '0x6001' : was(x); q.__code = true; }, true); });
-await p.goto(kit.PUBLIC + '/my/till/sale/' + code); await kit.wait(6000); await till('before');
-const cancels = () => p.getByRole('button', { name: 'Cancel', exact: true }).count();
-for (let i = 0; i < 2; i++) { await hold(p, /Hold to (send|refund)/); await kit.wait(6000); const a = (await mm.asks()) || 'none'; say(i, 'ASK', a.slice(0, 260), 'cancels', await cancels()); await till('now'); await mm.t.snap('till-own-' + i); if (/Signature request/.test(a)) { await mm.yes(); await kit.wait(7000); say('then ASK', ((await mm.asks()) || 'none').slice(0, 260), 'cancels', await cancels()); await till('sends itself'); await mm.t.snap('till-own-sends'); } break; }
+await mm.no(); await kit.wait(4000); await till('after No'); say('shop', await usdc(addr));
