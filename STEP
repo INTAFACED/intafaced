@@ -1,9 +1,5 @@
 const s = Date.now();
-await me.page.mouse.click(720, 631);
-globalThis.paid = kit.getFunded(me).catch((e) => String(e));
+await me.page.mouse.click(266, 356);
 await me.page.waitForTimeout(700);
-await me.snap('08');
-const a = Date.now() - s;
-await me.page.waitForTimeout(2500);
-await me.snap('08b');
-return [a, Date.now() - s];
+await me.snap('09');
+return Date.now() - s;
