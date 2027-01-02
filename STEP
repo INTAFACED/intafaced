@@ -1,0 +1,8 @@
+// Issue 23074: which candles the desk and Home ask for in a fresh visit.
+for (const room of ['/trade/futures', '/home']) {
+  const at = await open('laptop'); const p = at.page; const began = Date.now(); const all = []; let n = 0;
+  p.on('request', (r) => { const u = decodeURIComponent(decodeURIComponent(r.url().replace(/%(?![0-9A-Fa-f]{2})/g, '%25'))); if (/\/api\//.test(u)) n++; for (const m of u.matchAll(/(?:venue\/candles\?|facts\.pastPrices\?input=)([^]*?)(?=&ask=|&bars|&inm|$)/g)) all.push(Math.round((Date.now() - began) / 1000) + 's ' + m[1].slice(0, 110)); });
+  await p.goto(`${kit.PUBLIC}${room}`, { waitUntil: 'commit' }); await kit.wait(15000);
+  print(room, 'api requests', n, 'candle asks', all.length); for (const a of all) print('  ', a);
+  await p.close();
+}
