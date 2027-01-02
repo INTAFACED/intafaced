@@ -1,3 +1,6 @@
-t = await open('laptop'); await t.page.unrouteAll({ behavior: 'ignoreErrors' }); await t.page.goto(new URL('/home', t.page.url()).href); await t.page.waitForTimeout(5000);
-await t.ask('your ai'); await t.page.waitForTimeout(1200); await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(5000); await t.snap('q-ai');
-return (await t.page.locator('body').innerText()).slice(0,1500) + '\n' + JSON.stringify(await kit.pressable(t.page)).slice(0,900);
+const f = await kit.another('laptop', 'friend');
+await f.go('/money'); await f.page.waitForTimeout(3000);
+const b = f.page.getByText('Let others find me'); if (await b.count()) await b.first().click();
+await f.page.waitForTimeout(3000);
+const handle = /@(trader_\w+)/.exec(await f.page.locator('body').innerText())?.[1];
+return JSON.stringify({ handle, here: Object.keys(kit.here || {}), kit: Object.keys(kit) }) + '\n' + JSON.stringify(await kit.pressable(f.page)).slice(0,600);
