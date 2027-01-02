@@ -1,3 +1,7 @@
 const text = async (x, n = 1500) => (await x.locator('body').innerText()).replace(/\n+/g, ' · ').slice(190, n);
-await S.a.bringToFront(); S.seen = []; S.a.on('response', async (r) => { if (/open\/buys\//.test(r.url())) S.seen.push(r.url().slice(-60) + ' ' + (await r.text().catch(() => '')).slice(0, 1800)); });
-await S.a.reload(); await kit.wait(3000); print(S.seen.join('\n')); await S.ta.snap('12-again'); print('A', await text(S.a, 700));
+const { randomBytes, randomUUID } = await import('node:crypto'); const code = S.pay.match(/pay\/([^#]+)/)[1];
+await S.b.bringToFront(); const many = Array.from({ length: 400 }, () => ({ id: randomUUID(), key2: randomBytes(32).toString('base64url') }));
+print('400 openings', JSON.stringify(await S.b.evaluate(async ({ code, many, wallet }) => { const out = {}; let first = ''; const one = async (m) => { const a = await fetch(`/api/get-paid/v1/open/pages/${code}/buys`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-get-paid-key': m.key2 }, body: JSON.stringify({ id: m.id, wallet }) }); out[a.status] = (out[a.status] ?? 0) + 1; if (!a.ok && !first) first = await a.text(); }; while (many.length) await Promise.all(many.splice(0, 20).map(one)); return { out, first }; }, { code, many, wallet: '0x7986A89f1cD54E5f785fB89EB6599862720523CF' })).slice(0, 400));
+await S.b.reload(); await kit.wait(1000); await S.b.getByRole('button', { name: /new wallet with/ }).click(); await kit.wait(3500);
+await S.press(S.b, /Pay \$40/); await kit.wait(6000); await S.tb.snap('13-paid'); print('B', await text(S.b, 1000));
+await t.page.bringToFront(); await t.go('/my/get-paid'); await kit.wait(2500); await t.snap('14-seller-paid'); print('SELLER', (await t.page.locator('body').innerText()).replace(/\n+/g, ' · ').slice(60, 900));
