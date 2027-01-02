@@ -70,6 +70,7 @@ export const FINAL_IN_ROOMS = Object.freeze([
   {
     room: 'Promised dollars',
     table: 'money.promises',
+    // This service has no key and no way to send: it asks the chain what left a wallet. So `went` is what it read there, and without it, it reads again.
     sql: `SELECT room || ' ' || key AS id, seen_tx AS tx FROM money.promises WHERE ended = 'final' AND seen_block > $1`,
     reopen: `WITH its AS (
       UPDATE money.promises SET ended = NULL, seen = NULL, seen_tx = NULL, seen_log = NULL, seen_units = NULL, seen_block = NULL, seen_block_hash = NULL,

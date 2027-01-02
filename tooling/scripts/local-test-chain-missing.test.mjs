@@ -338,6 +338,18 @@ test('what the chain lost counts as paid no longer, nothing signed is left to se
   assert.equal((await readFromKept({ block: 9, ask, write: run })).ahead, 0, 'a room that has read less is left where it is');
 });
 
+// Catches: dollars that go out twice, should the service that keeps the promises ever send by itself: then what it read on the chain can't be opened again.
+test('the keeper of promises only reads the chain, so what is opened again there sends nothing', () => {
+  const dir = path.join(REPO, 'services/svc-money/src');
+  const files = fs.readdirSync(dir, { recursive: true }).filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'));
+  assert.ok(files.includes('watch.ts') && files.includes('network.ts'));
+  const sends = /WalletClient|writeContract|send(Raw)?Transaction|privateKeyToAccount|signTransaction|eth_send/i;
+  assert.deepEqual(
+    files.filter((file) => sends.test(fs.readFileSync(path.join(dir, file), 'utf8'))),
+    [],
+  );
+});
+
 // Catches: a start that dies in the middle, after which nobody ever puts right what was lost.
 test('a gap stays open until it is put right, and two that follow each other are one', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chain-gap-'));
