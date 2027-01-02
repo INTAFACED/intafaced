@@ -25,6 +25,7 @@ import {
   venueExitFailed,
   venueUrgentNotice,
   venueUnwatched,
+  venueWalkAwayBroken,
   venueLoanNear,
   venueLoanSold,
   venueOrderStays,
@@ -715,6 +716,7 @@ export async function subscribeNotificationEvents(
           venueExitFailed,
           venueUrgentNotice,
           venueUnwatched,
+          venueWalkAwayBroken,
           venueLoanNear,
           venueLoanSold,
           venueOrderStays,
@@ -952,6 +954,36 @@ export async function subscribeNotificationEvents(
           href: payload.loan ? LOAN_PAGE : '/trade/futures',
           severity: 'action',
           sourceSubject: venueUnwatched.subject,
+          sourceIdempotencyKey: payload.noticeKey,
+          outOfApp: true,
+          askedChannels: ['push'],
+          onlyAsked: true,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'venueWalkAwayBroken', venueWalkAwayBroken.subject, 'notify-venue-walk-away', async (payload) => {
+      const { what, symbol, coin, side, coins, coveredShare, more, leftAt } = payload;
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.urgent.walk_away',
+          titleKey: `notify.trade.urgent.walk_away.${what}.title${coveredShare === null ? '' : '_part'}`,
+          bodyKey: `notify.trade.urgent.walk_away.${what}.body${coveredShare === null ? '' : '_part'}`,
+          params: {
+            symbol,
+            coin,
+            side,
+            coins: coins.join(', '),
+            leftAt,
+            ...(coveredShare === null ? {} : { coveredShare }),
+            ...(more === null ? {} : { cost: more }),
+          },
+          href: what === 'opened' || what === 'stop_gone' ? `/trade/futures?symbol=${encodeURIComponent(symbol)}&stop=1` : '/trade/futures',
+          severity: 'action',
+          sourceSubject: venueWalkAwayBroken.subject,
           sourceIdempotencyKey: payload.noticeKey,
           outOfApp: true,
           askedChannels: ['push'],

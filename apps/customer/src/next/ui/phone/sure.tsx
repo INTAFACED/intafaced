@@ -49,7 +49,7 @@ import { isOut } from '../columns/can.ts';
 import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
 import { useMust } from '../columns/must.ts';
 import { takesAway } from '../columns/waiting.ts';
-import { Goes, useWalkNow } from '../columns/walk.tsx';
+import { Goes, Tells, useWalkNow } from '../columns/walk.tsx';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import {
   GOING,
@@ -424,6 +424,7 @@ export function PhoneLeave({ at }: { at: number }): JSX.Element {
         {plain(now.line)}
       </p>
       {now.stays ? <p className="note">{plain(now.stays)}</p> : null}
+      <Tells go={now.is === 'go'} as="note" />
       {next ? (
         <button type="button" className="go" onClick={() => open({ k: 'sure', draft: next.draft }, at)}>
           {next.name}

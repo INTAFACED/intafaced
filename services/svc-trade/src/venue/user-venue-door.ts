@@ -403,6 +403,10 @@ export interface DoorCaller {
 const decisionOf = (caller: DoorCaller | undefined): Decision | null =>
   caller?.sentBy === undefined || caller.sentBy === 'hand' ? null : caller.sentBy;
 
+/** Somebody sits there and pressed: no stop of ours, no idea that trades by itself, no agent and no program's key. */
+const isOwnPress = (principal: Principal, caller: DoorCaller | undefined): boolean =>
+  isInteractive(principal) && !caller?.protectionEngine && !caller?.liveRun && !caller?.agentAccount && decisionOf(caller) === null;
+
 const LIVE_RUN_KEY_PREFIX = 'algo:';
 
 function assertLiveRunKey(key: string, caller: DoorCaller | undefined): void {
@@ -945,6 +949,8 @@ export type ConnectedUserVenue = UserVenue & {
 };
 
 export interface UserVenueDoorDeps {
+  /** They sent something themselves, so they aren't away any more (`walk-away.ts`). */
+  readonly cameBack?: (who: UserVenueAccount & { readonly userId: string }, at: Date) => Promise<void>;
   readonly stopSpreads?:
     | ((exit: { userId: string; account: UserVenueAccount; symbol: string; at: Date; whole: () => Promise<boolean> }) => Promise<void>)
     | undefined;
@@ -5040,6 +5046,13 @@ export class UserVenueDoor {
     }
   }
 
+  /** An order never waits for it. If it gets lost, they hear one message too many. */
+  private backAtTheDesk(userId: string, account: UserVenueAccount): void {
+    this.deps.cameBack?.({ ...account, userId }, this.deps.now()).catch((error: unknown) => {
+      process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.walk_away.came_back_failed', message: String(error) })}\n`);
+    });
+  }
+
   async submit(principal: Principal, actionKey: string, signature: VenueSignature, caller?: DoorCaller): Promise<SubmitAnswer> {
     const deadlineAt = parseRequestDeadline(caller?.requestDeadline);
     const key = (actionKey ?? '').trim();
@@ -5054,6 +5067,7 @@ export class UserVenueDoor {
     assertInteractive(principal, row.prepared.intent.kind);
     const here = this.connectedVenueId;
     this.forgetOrderHistory(principal.userId, row.prepared.account);
+    if (isOwnPress(principal, caller)) this.backAtTheDesk(principal.userId, row.prepared.account);
     if (here !== null && row.prepared.venueId !== here) {
       throw new UserVenueDoorError(
         `${key} was prepared for ${row.prepared.venueId}, not ${here}; it is sent only to the venue it was prepared for`,

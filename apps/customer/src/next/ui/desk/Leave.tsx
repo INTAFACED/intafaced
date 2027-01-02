@@ -1,9 +1,11 @@
 /** "Walk away" on the desk: the one press, the lines of its review that can each be taken out, and what the exchange shows once it is done. */
 import { useEffect, useEffectEvent, useState } from 'react';
 import { answerTo } from '../../base/answer-to.ts';
+import { useAway, type AwayNow } from '../../base/away.ts';
 import { dollars } from '../../base/dollars';
 import { ENTER } from '../../base/keys';
 import { afterSays, alsoCancel, alsoWaits, goesLines, useWalked, type SeenLines } from '../../base/walked.ts';
+import { TellInside } from '../alerts/later.ts';
 import { staysWords } from '../columns/alone.ts';
 import { toldOf } from './told';
 import type { Draft, Outcome, Reviewed, Time } from '../../plug';
@@ -32,7 +34,8 @@ function Leaves() {
     { review } = useShell(),
     w = useWalked(p, cash),
     leaving = val(useFeed<Leaving>(p.walkAway ?? NOT_YET)),
-    ready = p.mode === 'watching' ? null : w.ready;
+    ready = p.mode === 'watching' ? null : w.ready,
+    away = useAway(p, w.is === 'go');
   const open = useEffectEvent(() => ready && review({ do: 'leave', orders: ready.orders, stops: ready.stops }));
   useEffect(() => {
     if (ready) open();
@@ -49,9 +52,23 @@ function Leaves() {
         </p>
         {w.is !== 'reading' && !!leaving?.words && <p className="muted">{staysWords(leaving, leaving.walk)}</p>}
         {!!leaving?.walk?.ahead && <p className="muted">{leaving.walk.ahead}</p>}
+        <Tells away={away} />
         {p.mode !== 'watching' && w.is !== 'go' && <WalkFix w={leaving?.walk} fix={w.fix} then={review} />}
       </div>
     </Card>
+  );
+}
+
+/** Whether they hear of it when that changes. This computer is offered only where nothing else of theirs takes our messages: they are leaving it. */
+function Tells({ away }: { away: AwayNow | null }) {
+  const p = usePlug();
+  return (
+    away && (
+      <>
+        <p className={away.warn ? 'warn' : 'muted'}>{away.words}</p>
+        {away.warn && away.ask && <TellInside plug={p} moment="leave" />}
+      </>
+    )
   );
 }
 
@@ -128,7 +145,8 @@ export function WalkedAway({ out, close }: { out: Accepted; close: () => void })
     since: Time = Math.max(heard, ...ends.map((one) => one.at)),
     w = useWalked(p, cash, since),
     walk = val(useFeed<Leaving>(p.walkAway ?? NOT_YET))?.walk,
-    go = w.is === 'go' && !lost.length;
+    go = w.is === 'go' && !lost.length,
+    away = useAway(p, go);
   useHeard(p, ends);
   const then = (draft: Draft) => {
     close();
@@ -146,6 +164,7 @@ export function WalkedAway({ out, close }: { out: Accepted; close: () => void })
         <p className={go || w.is === 'reading' ? undefined : 'warn'}>{dollars(w.line)}</p>
       )}
       {!!walk?.ahead && <p>{walk.ahead}</p>}
+      <Tells away={away} />
       <div className="facts">
         {parts.map((one, i) =>
           one.state === 'done' ? (
