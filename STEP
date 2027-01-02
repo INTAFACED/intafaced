@@ -1,5 +1,7 @@
-await kit.depth('SOL', 1); await kit.price('SOL', 130); await page.waitForTimeout(20000);
+await page.waitForTimeout(75000);
 print('book', kit.bookLine(await kit.venueBook(user)));
-await t.go('/home'); await page.waitForTimeout(1500); await page.getByRole('button',{name:/Your account/}).first().click(); await page.waitForTimeout(5000);
+await t.go('/home'); await page.waitForTimeout(3000); const h=await page.evaluate(()=>document.body.innerText); print('HOME', h.replace(/\n+/g,' | ').slice(0,700));
+await t.snap('stop-home2');
+await page.getByRole('button',{name:/Your account/}).first().click(); await page.waitForTimeout(5000);
 let b=await page.evaluate(()=>document.body.innerText); print('ACC', (b.match(/What happened[\s\S]{0,800}/)?.[0]||'').replace(/\n+/g,' | '));
-print('phone', JSON.stringify(kit.phone().slice(-6).map(x=>[x.kind,x.title,x.body]))); await t.snap('stop-account2');
+print('phone', JSON.stringify(kit.phone().slice(-6).map(x=>[x.kind,x.title,x.body]))); await t.snap('stop-account3');
