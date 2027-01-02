@@ -1,6 +1,1 @@
-await t.go('/money');
-await page.locator('.money .offers').getByRole('button', { name: /Buy/ }).first().click();
-await kit.wait(1500);
-print(await t.snap('buy'));
-print(page.url());
-print((await page.evaluate(() => document.querySelector('.hand')?.innerText ?? document.body.innerText)).slice(0, 1200));
+print(page.url()); print(await page.evaluate(() => [...document.querySelectorAll('button,input')].filter(e=>e.offsetWidth).map(e => e.tagName[0]+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\s+/g,' ').slice(0,50)).join(' | ')));
