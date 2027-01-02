@@ -225,9 +225,9 @@ it('tells only the owner that a cashier asks for a refund, once, and opens that 
   for (const _ of [1, 2]) await bus.publish('shopRefundAsked', ask, { idempotencyKey: crypto.randomUUID() });
   const { items } = await store.list({ userId: ALICE, limit: 50, unreadOnly: false });
   expect(items.map((one) => [renderInboxCopy(one, 'en').body, one.href, one.severity])).toEqual([
-    ['Ketut asks to give Rp 405,000 of a sale back. Only you can do it. Nothing has gone back yet.', `/my/shop/${saleId}`, 'action'],
+    ['Ketut asks to give Rp 405,000 of a sale back. Nothing has gone back yet.', `/my/shop/${saleId}`, 'action'],
   ]);
-  expect(renderQuiet(items[0]!, 'en')?.body).toBe('Ketut asks to give •••• of a sale back. Only you can do it. Nothing has gone back yet.');
+  expect(renderQuiet(items[0]!, 'en')?.body).toBe('Ketut asks to give •••• of a sale back. Nothing has gone back yet.');
   expect(isPushAlwaysKind(items[0]!.kind)).toBe(true);
   await bus.publish('shopRefundAsked', { ...ask, askId: crypto.randomUUID(), dollars: true }, { idempotencyKey: crypto.randomUUID() });
   expect((await store.list({ userId: ALICE, limit: 50, unreadOnly: false })).items.map(({ href }) => href)).toContain(`/my/till/${saleId}`);
