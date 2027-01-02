@@ -1,9 +1,8 @@
-await me.page.mouse.click(195, 437);
-await me.page.keyboard.type('TEST Walk Person');
-await me.page.mouse.click(100, 493);
-await me.page.keyboard.type('01051990');
-const s = Date.now();
-await me.page.mouse.click(280, 493);
+await me.page.keyboard.press('Escape');
+await me.page.getByLabel('Nationality').selectOption({ label: 'Kenya' }, { timeout: 8000 });
+await me.page.getByLabel('Country of residence').selectOption({ label: 'Kenya' }, { timeout: 8000 });
+await me.page.getByText('No', { exact: true }).click({ timeout: 8000 });
+await me.page.mouse.click(160, 661);
+await me.page.keyboard.type(me.who.password);
 await me.page.waitForTimeout(700);
-await me.snap('09');
-return Date.now() - s;
+await me.snap('10');
