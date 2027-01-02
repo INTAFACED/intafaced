@@ -1,3 +1,4 @@
 const s = globalThis.seller, p = s.page;
-await p.locator('input[placeholder^="Product and price"]').fill('Lesson 23.45'); await p.keyboard.press('Enter'); await p.waitForTimeout(3000); await s.snap('link-draft');
-return (await p.locator('main').last().innerText()).slice(0,900)+'\n'+(await p.locator('main').last().locator('button:visible').allInnerTexts()).join(' | ');
+await p.getByRole('button',{name:/\$23\.45 one-time/}).first().click(); await p.waitForTimeout(3000); await s.snap('link-made');
+await p.evaluate(()=>{ navigator.clipboard.writeText = async (x)=>{ window.__copied = x; }; });
+return p.url()+'\n'+(await p.locator('main').last().innerText()).slice(0,900)+'\n'+(await p.locator('main').last().locator('button:visible').allInnerTexts()).join(' | ');
