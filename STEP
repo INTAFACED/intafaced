@@ -1,8 +1,5 @@
-await page.getByRole('button',{name:/^Review · long/}).click(); await page.waitForTimeout(2500);
-const d = page.locator('[role=dialog]:visible, dialog[open]').last(); 
-await d.getByText('Order details').click().catch(()=>{}); await page.waitForTimeout(500);
-print('review:', await kit.squash(d)); await t.snap('m-risk-review'); await page.keyboard.press('Escape');
-await page.waitForTimeout(500);
-t = await home('phone'); page = t.page; await page.waitForTimeout(1500);
-await t.snap('m-phone-home');
-print((await kit.pressable(page)).slice(0,1500));
+await t.go('/markets'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/Ethereum/}).first().click(); await page.waitForTimeout(2000);
+print(page.url().split('.invalid')[1]); print((await kit.pressable(page)).slice(0,1200));
+await page.getByRole('button',{name:'Long',exact:true}).click(); await page.waitForTimeout(2000);
+await t.snap('m-phone-sheet'); print((await kit.pressable(page)).slice(0,1200));
