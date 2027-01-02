@@ -1,0 +1,13 @@
+t = await home('laptop'); page = t.page; page.setDefaultTimeout(8000); await page.setViewportSize({ width: 1710, height: 980 });
+page.on('console', (m) => m.type() === 'error' && print('console', m.text().slice(0, 200))); page.on('pageerror', (e) => print('pageerror', e.message.slice(0, 300)));
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(3000);
+const px = Number((await page.locator('body').innerText()).match(/Mark\s+([\d,]{5,7})/)?.[1].replace(',', '') || 0); print('mark', px);
+print(await t.long('BTC', 1000, { stop: String(Math.round(px * 0.97)) }).then(() => 'ok').catch((e) => 'long: ' + e.message.slice(0, 200)));
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Replay', exact: true }).first().click(); await page.waitForTimeout(300); print(await t.snap('menu'));
+await page.getByRole('button', { name: /From a candle/ }).click(); await page.waitForTimeout(300);
+const c = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox(); print(JSON.stringify(c));
+await page.mouse.move(c.x + c.width * 0.45, c.y + c.height * 0.5, { steps: 4 }); await page.waitForTimeout(300);
+await page.screenshot({ path: '/tmp/x.png' }).catch(() => {}); 
+await page.mouse.click(c.x + c.width * 0.45, c.y + c.height * 0.5); await page.waitForTimeout(3500); print(await t.snap('past'));
+print((await page.locator('.pastBar').innerText().catch((e) => 'no bar')).replace(/\n+/g, ' ; '));
