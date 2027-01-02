@@ -13,4 +13,5 @@ export type {
   RealMarket,
   RealPrices,
   RealTrade,
+  TradeListener,
 } from './types.js';

@@ -99,6 +99,7 @@ describe('silent post-confirmation trade stream stalls', () => {
   }) => {
     const sockets: ControlledSocket[] = [];
     const warnings: string[] = [];
+    const taped: string[] = [];
     const tradesHeard: { coin: string; trades: readonly RealTrade[] }[] = [];
     const initVol = opts.initVol ?? '50';
     let candleCalls = 0;
@@ -129,6 +130,11 @@ describe('silent post-confirmation trade stream stalls', () => {
       },
       fetch,
       unpaced: true,
+      tape: {
+        onEach: (coin, trades) => taped.push(`${coin} ${trades.map((t) => t.id).join(' ')}`),
+        onHears: (coin) => taped.push(`${coin} heard`),
+        onLost: (coin, silently) => taped.push(`${coin} ${silently ? 'silent' : 'cut'}`),
+      },
       warn: (m) => warnings.push(m),
       events: {
         onBook: () => {},
@@ -151,6 +157,7 @@ describe('silent post-confirmation trade stream stalls', () => {
       sock,
       sockets,
       warnings,
+      taped,
       tradesHeard,
       candleCalls: () => candleCalls,
       oneMinCandleCalls: () => oneMinCandleCalls,
@@ -352,7 +359,7 @@ describe('silent post-confirmation trade stream stalls', () => {
     const exchangeBars: { t: number; o: string; h: string; l: string; c: string; v: string }[] = [
       { t: min0, o: '100', h: '100', l: '100', c: '100', v: '2' },
     ];
-    const { reader, sock, tradesHeard } = await boot({
+    const { reader, sock, tradesHeard, taped } = await boot({
       coins: ['BTC'],
       initVol: '50',
       candles: () => exchangeBars,
@@ -401,6 +408,8 @@ describe('silent post-confirmation trade stream stalls', () => {
     // Historical snapshot trades (1, 2, 3) MUST NOT be re-emitted; ONLY fresh trade 4 is emitted!
     const newlyHeard = tradesHeard.flatMap((e) => e.trades).slice(heardBefore);
     expect(newlyHeard.map((t) => t.id)).toEqual(['4']);
+    // Whoever writes the trades down hears that some were missing, and then gets those as well.
+    expect(taped).toEqual(['BTC heard', 'BTC 1', 'BTC silent', 'BTC heard', 'BTC 1 2 3 4']);
 
     // Exchange candleSnapshot now includes all trades in min1 up to resubMs (v=5), and live trade 4 adds 2 -> exact v=7 (never 10 or 12)!
     await vi.advanceTimersByTimeAsync(1_000);

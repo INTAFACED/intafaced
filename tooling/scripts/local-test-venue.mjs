@@ -337,6 +337,8 @@ const PRACTICE_START = '10000';
 export const practiceAccountsFile = (state) => path.join(state, 'practice-accounts.sqlite');
 /** Written whole every hour by the venue itself; the beta's backup takes this one, never the file in use. */
 export const PRACTICE_ACCOUNTS_COPY = 'practice-accounts.copy.sqlite';
+/** Every public trade of the real market, day by day. It stays on this machine: no backup takes it. */
+export const REAL_TRADES = 'real-trades';
 
 async function atTestProvider(address) {
   const reply = await fetch(`${stackUrl('test-wallet-provider')}/server/test-wallet`, {
@@ -404,6 +406,7 @@ async function servePracticeVenue({ host, port, appEnv, betaPosture, file, route
     copy: path.join(path.dirname(file), PRACTICE_ACCOUNTS_COPY),
     candles: path.join(path.dirname(file), 'real-candles.sqlite'),
     interest: path.join(path.dirname(file), 'real-open-interest.sqlite'),
+    tape: path.join(path.dirname(file), REAL_TRADES),
     start: PRACTICE_START,
     coins: null,
     dexs: HL_TESTNET_PERP_DEXS,

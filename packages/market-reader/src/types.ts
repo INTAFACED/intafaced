@@ -32,6 +32,16 @@ export interface RealTrade {
   readonly timeMs: number;
 }
 
+/** Who writes down every trade is told each one, and for which markets that is surely all of them. */
+export interface TradeListener {
+  /** All trades of one message in the exchange's order. The first after `onHears` goes back to before it, so some may have been heard already. */
+  onEach(coin: string, trades: readonly RealTrade[]): void;
+  /** From then on every trade of this market comes. */
+  onHears(coin: string, sinceMs: number): void;
+  /** They come no longer. `silently`: they stopped some time after the last one that came, and only now it shows. */
+  onLost(coin: string, silently: boolean): void;
+}
+
 export interface RealPrices {
   readonly coin: string;
   readonly mark: string;

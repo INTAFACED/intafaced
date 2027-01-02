@@ -21,7 +21,7 @@ import { RETENTION_MS, REWIND_SETTINGS, hostRecords, hourKeyOf, keptBuilds, prun
 import { APP_REPO, JUDGES, jobsBy, judgesOf, mainRuns, newestFirst, ofMain, passedAll } from '../ci/passed-all.mjs';
 import { building } from '../ci/phase.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
-import { HL_TESTNET_BALANCE_NODE, HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
+import { HL_TESTNET_BALANCE_NODE, HL_TESTNET_WALLET_NODE, REAL_TRADES } from '../scripts/local-test-venue.mjs';
 import { processRecordMatches, readKernelStart, readProcessIdentity } from '../scripts/local-test-state.mjs';
 import { voiceAssetsFastReady } from '../voice/prepare-assets.mjs';
 
@@ -982,6 +982,25 @@ export function statusLine(s) {
     parts.push(`new wallets at ${PROVIDER_WORDS[s.walletProvider] ?? s.walletProvider}`);
     if (invitesRefused(s.walletProvider)) parts.push('invites refused');
   }
+  return parts.join('; ');
+}
+
+/** How the record of the real market's trades stands (packages/venue-practice/src/tape). It says so itself twice a minute. */
+export function tradesLine(t, now = Date.now()) {
+  if (!t) return 'trades: none are written down yet';
+  const mb = (bytes) => `${(bytes / 1e6).toFixed(0)} MB`;
+  const behind = t.heardToMs === null ? Infinity : now - t.heardToMs;
+  const parts = [
+    now - t.atMs > 120_000
+      ? `trades: NOT recording since ${new Date(t.atMs).toISOString()}`
+      : behind > 120_000
+        ? `trades: NOT heard${t.heardToMs === null ? ' yet' : ` since ${new Date(t.heardToMs).toISOString()}`}`
+        : `trades: recording ${t.markets} markets, whole up to ${Math.round(behind / 1000)} s ago`,
+    `${mb(t.bytes)} since ${t.firstDay ?? 'today'}`,
+  ];
+  if (t.droppedDays > 0) parts.push(`${t.droppedDays} oldest days deleted at the limit`);
+  if (t.lost > 0) parts.push(`${t.lost} trades given up since it started`);
+  if (t.problem) parts.push(t.problem);
   return parts.join('; ');
 }
 
@@ -2754,6 +2773,7 @@ async function main(argv) {
     console.log(`${limitsLine(limits)}\n${limitsReport(limits)}`);
     const waits = waitLine(paths);
     if (waits) console.log(waits);
+    console.log(tradesLine(readJson(path.join(paths.state, REAL_TRADES, 'status.json'))));
     console.log(s ? `${statusLine(s)}\n${JSON.stringify(s, null, 2)}` : `no round yet (${paths.status})`);
     return;
   }
