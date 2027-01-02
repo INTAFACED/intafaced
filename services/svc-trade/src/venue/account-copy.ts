@@ -258,13 +258,19 @@ export class CopiesSeen {
  * A public account of the real exchange as play money. The practice exchange does all of it and keeps the address: this service only hands
  * the wish on and never writes the address down. Whose account it is, the guard on every `owner` has already asked.
  */
-export function accountCopyRouter(door: AccountCopyDoor | null | undefined, seen: CopiesSeen = new CopiesSeen(null)) {
+export function accountCopyRouter(
+  door: AccountCopyDoor | null | undefined,
+  seen: CopiesSeen = new CopiesSeen(null),
+  cameBack?: (who: UserVenueAccount & { readonly userId: string }) => Promise<void>,
+) {
   const guards = { refusalOf, checks: venueChecks };
   type Ask = (venue: ConnectedUserVenue, account: UserVenueAccount) => Promise<AsOf<UserVenueAccountCopy>> | undefined;
   const told = async ({ userId, owner }: { userId: string; owner: string }, ask: Ask, mayLeave = false) => {
     const venue = await connected(door);
     const account = await (door ?? unavailable(venue)).account(owner);
     if (mayLeave && !seen.has(account)) await seen.look(userId, account, venue);
+    // Other trades take the place of those they walked away from, by their own press. That is no stop that is gone.
+    if (mayLeave) await cameBack?.({ ...account, userId });
     const now = (await ask(venue, account)) ?? unavailable(venue);
     await seen.saw(userId, account, now.value);
     return viewOf(now);
