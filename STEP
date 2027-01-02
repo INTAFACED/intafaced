@@ -1,5 +1,3 @@
-const p = globalThis.op;
-print('url ' + p.url()); print((await p.getByText(/[Bb]ill/).allInnerTexts()).slice(0, 12).join(' | ').slice(0, 900));
-await p.screenshot({ path: 'x.webp' }).catch(() => {});
-await p.keyboard.press('Meta+k').catch(() => {}); const s = p.getByRole('combobox', { name: /Search/ }).first(); await s.click(); await s.fill('set aside a bill'); await p.waitForTimeout(2500);
-print('search: ' + (await p.locator('[role=option], [role=listbox]').allInnerTexts()).join(' | ').slice(0, 900));
+const p = globalThis.op; const d = p.locator('dialog.pd-sheet');
+await d.getByText('Set aside a bill', { exact: true }).first().click(); await p.waitForTimeout(1500);
+print((await d.locator('input,select,button').evaluateAll((a) => a.filter((x) => x.offsetParent).map((x) => `${x.tagName} ${x.type} ${x.getAttribute('aria-label') ?? x.closest('label')?.innerText ?? x.innerText} ${x.placeholder ?? ''}`.replace(/\n/g, ' ')))).join(' | ').slice(0, 1500));
