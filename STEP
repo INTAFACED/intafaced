@@ -5,6 +5,17 @@ const till = async (p) => (await kit.squash(p.locator('.py-till'))).slice(0, 700
 const until = async (p, what, s = 75) => { let now = ''; for (const end = Date.now() + s * 1000; Date.now() < end; await kit.wait(200)) { now = await till(p).catch(() => ''); if (what.test(now)) return now; } return kit.fail(`never ${what}: ${now}`); };
 const ready = async (p) => { const b = p.getByRole('button', { name: /^Hold to pay/ }); await b.waitFor(); for (const end = Date.now() + 20000; (await b.isDisabled()) || (await b.getAttribute('aria-disabled')) === 'true'; await kit.wait(200)) if (Date.now() > end) kit.fail('the hold stays off: ' + (await till(p))); return b; };
 const pays = async (p, name) => { await p.goto(`${kit.PUBLIC}/my/pay/shop`); await p.locator('.py-tries .py-hit').first().waitFor(); await p.locator('.py-tries .py-hit', { hasText: name }).first().click(); return ready(p); };
-const x = await page.context().newPage(); await x.goto(`${kit.PUBLIC}/my/pay`); await kit.wait(5000);
-print('wallet units', String(await has(user))); print((await x.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 900)); await x.close();
-print('open page:', (await kit.squash(page.locator('body'))).slice(0, 300)); print('others', Object.keys(kit.here).join(' '));
+const one = (async () => {
+  const b = await pays(page, 'Warung Delapan'); print('LAPTOP review', await till(page)); await t.snap('review');
+  const had = await has(user); await b.click({ delay: 1800 });
+  print('LAPTOP', await until(page, /\bPaid\b/), 'units', String(had - (await has(user)))); await t.snap('paid');
+  const c = await pays(page, 'Kopi Satu'); print('US review', await till(page)); await t.snap('usual-review');
+  const was = await has(user); await c.click({ delay: 1800 });
+  print('US', await until(page, /\bPaid\b/), 'units', String(was - (await has(user)))); await t.snap('usual-paid');
+})();
+const two = (async () => {
+  const phone = await kit.another('phone', 'guest'); const a = await pays(phone.page, 'Toko Sembilan');
+  print('PHONE review', await till(phone.page)); await phone.snap('review-phone'); await a.click({ delay: 1800 });
+  print('PHONE', await until(phone.page, /is back in your wallet/, 150)); await phone.snap('back-phone');
+})();
+await Promise.all([one, two]);
