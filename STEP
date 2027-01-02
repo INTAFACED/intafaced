@@ -1,9 +1,7 @@
-await kit.clock('2027-01-02T02:58:00Z'); await page.waitForTimeout(45000);
-print('now', await page.evaluate(()=>new Date().toISOString()));
-await page.reload(); await page.waitForTimeout(10000);
-await page.getByRole('tab',{name:'Home'}).click(); await page.waitForTimeout(2000);
-await page.getByRole('tab',{name:'Money'}).click(); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:'Home',exact:true}).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('tab',{name:'Money'}).click(); await page.waitForTimeout(6000);
 const x = (await page.locator('body').innerText()).replace(/\n/g,' · ');
-print((x.match(/.{0,150}(of 4|From your wallet|Buy ETH|permission).{0,200}/g)||[]).join(' || '));
-print((await kit.pressable(page)).match(/[^,]*(order|ETH|wallet)[^,]*/gi)?.join(','));
+print((x.match(/.{0,200}(of 4|From your wallet|Buy ETH|weekly|every week).{0,200}/gi)||[]).join(' || '));
+print((await kit.pressable(page)).match(/[^,]*(order|Buy ETH|From your wallet|Recent)[^,]*/gi)?.join(','));
 await t.snap('after-first-buy');
+print('now', await page.evaluate(()=>new Date().toISOString()));
