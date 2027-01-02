@@ -1,6 +1,5 @@
-const page = o.page
-await page.getByRole('button',{name:'Transfer from Trading'}).click()
-await page.waitForTimeout(1500)
-await o.snap('o-from-trading')
-const x = await page.locator('body').innerText()
-return x.slice(x.indexOf('Add money'), x.indexOf('Trading fees'))
+await o.ask('move $200 from trading to spending')
+await o.page.waitForTimeout(2000)
+await o.snap('o-ask-spending')
+const x = await o.page.locator('body').innerText()
+return x.slice(0,600) + '\n...\n' + x.slice(-1500)
