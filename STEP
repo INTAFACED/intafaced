@@ -1,1 +1,2 @@
-for (const [n, who] of [['heir', H], ['friend', F]]) { const p = who.page; const x = await p.locator('body').innerText(); const i = x.search(/heir|friend of|You are|back in|claim/i); print('== '+n); print(x.split('\n').filter(l=>/heir|claim|back in|role|lost their|their key|You can|you /i.test(l)).slice(0,14).join('\n')); }
+for (const [n, who] of [['heir', H], ['friend', F]]) { const p = who.page; await p.getByRole('textbox', {name:/Name them/}).or(p.getByPlaceholder('Name them')).first().fill('Test Person'); await p.getByRole('button', {name:'Save'}).click(); await p.waitForTimeout(6000);
+  await p.screenshot({path:'/tmp/beta-look/g/'+n+'-page2.webp', timeout:20000}).catch(()=>print('no shot')); }
