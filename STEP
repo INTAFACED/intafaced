@@ -1,5 +1,7 @@
-for (const n of ['Sei SEI','Chainlink LINK','Cosmos ATOM','Ondo ONDO','Dogecoin DOGE','Celestia TIA','Worldcoin WLD','Optimism OP','Solana SOL','Sui SUI','XRP','Avalanche AVAX','Curve CRV','Aptos APT','Jupiter JUP']) {
-  await page.getByRole('option', { name: new RegExp('^' + n + ' ') }).first().click({ timeout: 5000 }); await page.waitForTimeout(1200);
+for (const n of ['SOL','XRP','DOGE','ADA','AVAX','LINK','SUI','APT','ARB','OP','INJ','TIA','WLD','DOT','ATOM','ETC','CRV','LDO','ONDO','JUP']) {
+  const o = page.getByRole('option', { name: new RegExp(' ' + n + ' [0-9]|^' + n + ' [0-9]') }).first();
+  if (!(await o.count())) { print(n, 'no row'); continue; }
+  await o.click({ timeout: 5000 }); await page.waitForTimeout(900);
   const s = await page.locator('body').innerText();
   const m = s.match(/Worst day, to its low\s*\n([^\n]*)\n([^\n]*)/);
   print(n, m ? m[1] + ' ' + m[2] : null);
