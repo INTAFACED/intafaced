@@ -1,6 +1,3 @@
-const sleep = (n) => new Promise((r) => setTimeout(r, n)); const a = globalThis.a, b = globalThis.b.page, desk = a.url();
-print('links', JSON.stringify(await a.locator('.po-main a').evaluateAll((x) => x.map((y) => y.textContent + ' ' + y.href)))); print('paid lines with a warning', await a.locator('.po-people .rk-warn').count());
-print('buttons left', JSON.stringify(await a.locator('.po-main button').evaluateAll((x) => x.map((y) => y.textContent))));
-await a.goto(`${kit.PUBLIC}/my/money`); await sleep(4000); print('owner money', (await kit.squash(a.locator('main, body').first())).slice(0, 900)); await t.snap('p5-money');
-await a.goto(`${kit.PUBLIC}/my/activity`); await sleep(3000); const act = await kit.squash(a.locator('body')); print('activity', act.slice(0, 500), 'times', act.split('595.02').length - 1);
-await b.goto(`${kit.PUBLIC}/my/money`); await sleep(3000); print('second money', (await kit.squash(b.locator('body'))).slice(0, 400));
+const sleep = (n) => new Promise((r) => setTimeout(r, n)); const a = globalThis.a;
+const see = async (path, w) => { await a.goto(`${kit.PUBLIC}${path}`); await sleep(3500); const s = await kit.squash(a.locator('body')); for (const m of w) { const i = s.indexOf(m); print(path, m, i < 0 ? 'none' : s.slice(Math.max(0, i - 120), i + 160)); } };
+await see('/money', ['404.98', 'Paid 400', '595.02']); await t.snap('p6-money'); await see('/activity', ['Paid 400', '595.02']); print(a.url());
