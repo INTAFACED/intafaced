@@ -1,1 +1,4 @@
-const all = await kit.pressable(page); const i = all.indexOf('tab "Order'); print(i, all.length); print(all.slice(Math.max(0,i), i+1800));
+await page.getByRole('textbox',{name:/Size/}).first().fill('2000'); 
+await page.getByRole('checkbox',{name:/Trailing/}).first().check(); await page.waitForTimeout(1500); await t.snap('tr-trail');
+await page.getByRole('button',{name:/Review/}).first().click(); await page.waitForTimeout(3000); await t.snap('tr-review');
+print((await page.evaluate(()=>document.body.innerText)).match(/(Confirm|Trail)[^\n]*/g)?.slice(0,8).join(' | '));
