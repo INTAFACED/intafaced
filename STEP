@@ -1,41 +1,10 @@
-const fs = await import('node:fs'), cp = await import('node:child_process'), { pathToFileURL } = await import('node:url'), path = await import('node:path');
-const { heldAtMost } = await import(pathToFileURL(path.resolve('tooling/beta/beta-front.mjs')).href);
-const PAUSE = '/tmp/rehearsal-pause', T0 = Date.now(), at = () => ((Date.now() - T0) / 1000).toFixed(1).padStart(5), out = [];
-const say = (...a) => { const l = `${at()} ${a.join(' ')}`; out.push(l); print(l); };
-// What the beta's front does while the door is shut: a page and its files wait, a call waits at most `heldAtMost`, then "not sent".
-const held = { waited: 0, turned: [], longest: 0 };
-const frontLike = async (ctx) => ctx.route('**/*', async (route) => {
-  const url = new URL(route.request().url()), p = url.pathname + url.search, s = Date.now();
-  while (fs.existsSync(PAUSE)) {
-    if (Date.now() - s >= heldAtMost(p)) { held.turned.push(`${route.request().method()} ${url.pathname}`); return route.fulfill({ status: 503, headers: { 'retry-after': '5' }, contentType: 'application/json', body: JSON.stringify({ code: 'edge.not_sent', message: 'A new version is just starting, so this was not sent. Try again in a moment.', sent: false }) }).catch(() => {}); }
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  if (Date.now() - s > 100) { held.waited++; held.longest = Math.max(held.longest, Date.now() - s); }
-  return route.continue().catch(() => {});
-});
-// The same switch as the beta's, with these parts new. Resolves when the door is open again.
-const move = async (what = ['trade', 'identity', 'protocol', 'venue'], { onShut } = {}) => {
-  for (const w of what) { const f = w === 'venue' ? 'packages/venue-practice/dist/index.js' : `services/svc-${w}/dist/index.js`; fs.appendFileSync(f, `\n// rehearsal ${Date.now()}\n`); }
-  fs.rmSync(PAUSE, { force: true }); say('MOVE begins:', what.join(', '));
-  const c = cp.spawn(process.execPath, ['tooling/scripts/local-test-stack.mjs', 'switch', '--pause', PAUSE], { stdio: ['ignore', 'pipe', 'pipe'] });
-  let said = ''; for (const s of [c.stdout, c.stderr]) s.on('data', (d) => (said += d));
-  const done = new Promise((r) => c.on('close', r)); let shutAt = null;
-  (async () => { while (shutAt === null && c.exitCode === null) { if (fs.existsSync(PAUSE)) { shutAt = Date.now(); say('DOOR SHUT'); await onShut?.(); } await new Promise((r) => setTimeout(r, 20)); } })().catch((e) => say('onShut failed', String(e.message).slice(0, 300)));
-  const code = await done, t1 = Date.now(); let n = 0;
-  while (Date.now() - t1 < 4000) { n = await fetch(`${kit.here.exchange}/tickers`).then((r) => r.json()).then((x) => (Array.isArray(x) ? x.length : Object.keys(x).length)).catch(() => 0); if (n) break; await new Promise((r) => setTimeout(r, 100)); }
-  fs.rmSync(PAUSE, { force: true });
-  say('DOOR OPEN after', shutAt ? ((Date.now() - shutAt) / 1000).toFixed(1) + ' s' : 'never shut', 'exit', code, '·', said.split('\n').filter((l) => /switch:/.test(l)).join(' ').trim().slice(0, 300), '· prices', n);
-};
-const shape = (p) => p.evaluate(() => [...new Set(document.body.innerText.split('\n').map((x) => x.replace(/\d[\d.,]*/g, '#').trim()).filter((x) => x.length > 3))]).catch(() => null);
-const eye = (p, name, ms = 150) => { let was = null, on = true; const go = (async () => { while (on) { const now = await shape(p); if (now && was) { const a = now.filter((x) => !was.includes(x)).slice(0, 5), b = was.filter((x) => !now.includes(x)).slice(0, 4); if (a.length || b.length) say(name, a.length ? `+ ${a.join(' | ').slice(0, 240)}` : '', b.length ? `- ${b.join(' | ').slice(0, 160)}` : ''); } was = now ?? was; await new Promise((r) => setTimeout(r, ms)); } })(); return () => { on = false; return go; }; };
-const wires = (p, n) => { const posts = []; p.on('request', (r) => { if (r.method() === 'POST' && /\/api\/v1\/|submit|order|pay/.test(r.url())) { posts.push(new URL(r.url()).pathname); say(n, 'sends', new URL(r.url()).pathname); } }); p.on('response', (r) => { if (r.request().method() === 'POST' && /\/api\/v1\/|submit|order|pay/.test(r.url())) say(n, 'answer', r.status(), new URL(r.url()).pathname); else if (r.status() >= 500) say(n, r.status(), new URL(r.url()).pathname); }); p.on('framenavigated', (f) => f === p.mainFrame() && say(n, 'PAGE LOADED', new URL(f.url()).pathname)); return posts; };
-// Somebody new: everything they type and press for signing up, with a move that takes sign-in with it in the middle.
-const n = await kit.openTester({ size: 'laptop', invited: kit.freshTester() }); const p = n.page;
-await frontLike(p.context()); wires(p, 'new'); await p.goto(kit.PUBLIC + '/trade/futures', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(3500);
-say('at', new URL(p.url()).pathname); const stop = eye(p, 'screen', 200);
-const size = p.getByRole('textbox', { name: /^(Size|Worth|Amount)/ }).first(); await size.fill('321').catch((e) => say('no size field', String(e.message).slice(0, 120)));
-const first = p.getByRole('button', { name: /^Sign in to trade/ }).filter({ visible: true }).first();
-await move(['identity', 'trade'], { onShut: async () => { await first.click({ timeout: 2500 }).catch((e) => say('press failed', String(e.message).slice(0, 160))); say('pressed with the door shut'); await p.waitForTimeout(500); await p.screenshot({ path: '/tmp/s5-shut.png' }); } });
-await p.waitForTimeout(20000); await stop();
-say('at', new URL(p.url()).pathname, 'typed', await size.inputValue().catch(() => 'field gone'), 'held', JSON.stringify(held).slice(0, 250));
-await p.screenshot({ path: '/tmp/s5-after.png' }); await n.browser.close();
+const seen = (p) => p.evaluate(() => [...document.querySelectorAll('[role=dialog]')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').map((e) => e.getAttribute('aria-label') ?? e.innerText.slice(0, 40)));
+await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+print('all dialogs in the page', await page.locator('[role=dialog]').count(), 'in sight at rest', JSON.stringify(await seen(page)));
+await t.long('SOL', 300, { stop: 145, send: false }); print('in sight with a review', JSON.stringify(await seen(page))); await page.keyboard.press('Escape');
+// Somebody new, never reloaded: does their money show by itself?
+const n = await kit.openTester({ size: 'laptop', invited: kit.freshTester() }), p = n.page, t0 = Date.now(); let loads = 0;
+await p.goto(kit.PUBLIC + '/trade/futures', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(3000); p.on('domcontentloaded', () => loads++);
+await p.getByRole('button', { name: /^Sign in to trade/ }).filter({ visible: true }).first().click();
+let was = ''; while (Date.now() - t0 < 50_000) { const now = await p.evaluate(() => (/(?:Trading|Available|For futures)\s*\$[\d,.]+/.exec(document.body.innerText) ?? ['no figure'])[0].replace(/\s+/g, ' ')).catch(() => was); if (now !== was) print(((Date.now() - t0) / 1000).toFixed(1), now, 'loads', loads); was = now; await p.waitForTimeout(300); }
+await p.evaluate(() => 0); await p.goto(kit.PUBLIC + '/money'); await p.waitForTimeout(6000); print('money room', (await p.evaluate(() => document.body.innerText.replace(/\s+/g, ' '))).slice(0, 420)); await n.browser.close();
