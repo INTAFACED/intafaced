@@ -1,0 +1,24 @@
+await kit.price('ETH', 1528);
+const read = (p) => p.evaluate(() => {
+  const all = (q) => [...document.querySelectorAll(q)].map((x) => x.innerText.replace(/\s+/g, ' ').trim());
+  return { total: all('.m-all'), legend: all('.m-keys button'), cards: all('.vessel .v-head') };
+});
+await t.go('/money');
+await page.waitForTimeout(6000);
+print('all read', JSON.stringify(await read(page)));
+await t.snap('laptop-all-read');
+const h = await t.holdBack('balances');
+await page.reload();
+await t.go('/money');
+await page.waitForTimeout(12000);
+print('trading held back', JSON.stringify(await read(page)));
+await t.snap('laptop-trading-unread');
+print(await h.letGo());
+const phone = await open('phone');
+const hp = await phone.holdBack('balances');
+await phone.page.reload();
+await phone.go('/money');
+await phone.page.waitForTimeout(12000);
+print('phone', (await phone.page.evaluate(() => document.querySelector('.money')?.innerText ?? document.body.innerText)).slice(0, 900));
+await phone.snap('phone-trading-unread');
+print(await hp.letGo());
