@@ -283,6 +283,7 @@ test.each([
     account: live({ ...account, equity, hasPlacedOrder: false }),
   };
   await showTicket();
+  await slideTo('Loss');
   expect(sizeIn().textContent).toBe('Loss');
   await press('Details');
   const chips = document.querySelector('[data-size-chips]')!;
