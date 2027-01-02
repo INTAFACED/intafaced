@@ -1,0 +1,16 @@
+// The review of adding to a trade: with the same stop loss, on laptop and phone, in both languages.
+const words = async (p) => kit.squash(p.locator('body')).then((x) => x.slice(0, 200));
+await t.long('ETH', 1000, { stop: 2800 });
+print('same stop, laptop: ' + (await t.long('ETH', 500, { stop: 2800, send: false })));
+await t.snap('add-same-stop');
+await page.keyboard.press('Escape');
+print('search: ' + (await t.ask('reverse')));
+await t.snap('search-reverse');
+await page.keyboard.press('Escape');
+const phone = await open('phone');
+try { print('same stop, phone: ' + (await phone.long('ETH', 500, { stop: 2800, send: false }))); } catch (e) { print('phone: ' + e.message); }
+await phone.snap('add-same-stop');
+await t.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await t.page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP');
+await t.settle();
+await t.snap('desk-es');
