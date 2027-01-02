@@ -71,6 +71,16 @@ const look = extract((state) => {
   const free = pair('Available');
   const tallies = { positions: count('Positions'), orders: count('Open orders') };
 
+  // The app reads the wallet every ten seconds, and here dollars come and go faster than that. So what it held at any moment of the last fifteen is no wrong
+  // figure, only an old one: [what it held, until when].
+  const held = JSON.parse(window.sessionStorage.getItem('bombadil purse') ?? '[]').filter(([, until]) => until > Date.now() - 15_000);
+  if (truth?.wallet) {
+    if (held.at(-1)?.[0] === truth.wallet.dollars) held.at(-1)[1] = Date.now();
+    else held.push([truth.wallet.dollars, Date.now()]);
+    window.sessionStorage.setItem('bombadil purse', JSON.stringify(held));
+  }
+  const purse = held.map(([dollars]) => Number(dollars));
+
   // Each fact the desk shows beside the exchange's: true, false, or null where neither can be seen right now.
   const plain = (n) => (n === null ? null : String(Number(n)));
   const same = (one, other) => JSON.stringify([...one].sort()) === JSON.stringify([...other].sort());
@@ -152,16 +162,16 @@ const look = extract((state) => {
     // What the account is worth, with what the open trades would make now.
     worth: !hidden && equity !== null && truth?.total ? near(equity, Number(truth.total) + profit, 0.002) : null,
     wallet:
-      !hidden && walletDollars !== null && truth?.wallet ? Math.abs(Number(walletDollars) - Number(truth.wallet.dollars)) <= 0.011 : null,
+      !hidden && walletDollars !== null && truth?.wallet
+        ? purse.some((dollars) => Math.abs(Number(walletDollars) - dollars) <= 0.011)
+        : null,
     everything:
       !hidden && everything !== null && truth?.wallet
-        ? near(
-            everything,
-            Number(truth.total) + profit + Number(truth.wallet.dollars) + Number(truth.wallet.eth) * truth.prices.ETH,
-            0.0005,
+        ? purse.some((dollars) =>
+            near(everything, Number(truth.total) + profit + dollars + Number(truth.wallet.eth) * truth.prices.ETH, 0.0005),
           )
         : null,
-    spend: !hidden && canSpend !== null && truth?.wallet ? Number(canSpend) <= Number(truth.wallet.dollars) + 0.011 : null,
+    spend: !hidden && canSpend !== null && truth?.wallet ? Number(canSpend) <= Math.max(...purse) + 0.011 : null,
     exits: truth ? !truth.wrong.some((one) => one.rule === 'noExitWithoutTrade') : null,
     filled: !(body.length < 20 && window.location.pathname !== '/__world/begin'),
     width: wide <= 2,
