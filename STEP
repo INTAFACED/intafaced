@@ -1,8 +1,8 @@
 const pg = mm.t.page;
-await pg.getByRole('textbox', { name: 'Email' }).fill('mm.walk@local-test.invalid');
-await pg.getByRole('button', { name: 'Send code' }).click();
 const code = await mm.t.mailedCode('mm.walk@local-test.invalid', 'signup-code');
-await pg.waitForTimeout(1500);
-await mm.t.snap('mm-08-code');
-const boxes = await pg.locator('input:visible').count();
-return { boxes, press: (await kit.pressable(pg)).slice(0,700), len: code.length };
+await pg.getByRole('textbox', { name: '6-digit code' }).fill(code);
+const b = pg.getByRole('button', { name: 'Verify email' });
+if (await b.isEnabled().catch(()=>false)) await b.click();
+await pg.waitForTimeout(4000);
+await mm.t.snap('mm-09-verified');
+return { url: pg.url(), press: (await kit.pressable(pg)).slice(0,900), text: (await pg.locator('body').innerText()).slice(0,600) };
