@@ -1,11 +1,3 @@
-const body = async()=>{const tx = await page.locator('body').innerText(); const a=tx.indexOf('Simulated money'); const b=tx.indexOf('Payment options'); return tx.slice(a<0?0:a, b<0?a+1500:b).replace(/\n+/g,' | ');};
-const holdIt = async(re)=>{ const h = page.getByRole('button', { name: re }).first(); await h.scrollIntoViewIfNeeded(); const x = await h.boundingBox(); await page.mouse.move(x.x+x.width/2, x.y+x.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); };
-const pick = async(shop)=>{ if(!page.url().includes('/my/pay/shop')){ await page.goto(new URL('/my/pay/shop', page.url()).href); await page.waitForTimeout(3500);} 
-  const done = page.getByRole('button', { name: /^(Done|Cancel)$/ }); const all=page.getByRole('button', { name: /^Show all/ });
-  let b = page.getByRole('button', { name: new RegExp(shop) }).filter({ hasNotText: 'Show code' }).first();
-  if(!(await b.count()) && await all.count()) { await all.click(); await page.waitForTimeout(500);} 
-  await b.click(); await page.waitForTimeout(4000); };
-const b = page.getByRole('button', { name: /Stall Three · SGD 12.00/ }).first(); await b.scrollIntoViewIfNeeded(); await b.click(); await page.waitForTimeout(3000);
-print('REOPEN', await body()); await t.snap('p25-reopen-stall');
-await t.go('/activity'); await page.waitForTimeout(6000); await t.snap('p26-activity');
-const tx = await page.locator('body').innerText(); print(tx.slice(0,2200).replace(/\n+/g,' | '));
+await page.getByRole('button', { name: 'Close', exact: true }).first().click().catch(()=>{});
+await page.getByRole('link', { name: 'Activity' }).or(page.getByRole('button', { name: 'Activity', exact: true })).first().click(); await page.waitForTimeout(6000); print(page.url()); await t.snap('p27-activity');
+const tx = await page.locator('body').innerText(); print(tx.slice(0,2500).replace(/\n+/g,' | '));
