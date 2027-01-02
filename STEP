@@ -1,3 +1,4 @@
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(3500);
-await page.getByText('Orden desde tu propia billetera').filter({ visible: true }).first().click(); await page.waitForTimeout(4000);
+await page.getByRole('button', { name: 'Cerrar' }).filter({ visible: true }).first().click(); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /Orden desde tu propia billetera/ }).filter({ visible: true }).first().click({ timeout: 8000 }).catch(async () => { await page.keyboard.press('Escape'); await page.getByText('Orden desde tu propia billetera').filter({ visible: true }).first().click({ timeout: 8000 }); });
+await page.waitForTimeout(4000);
 const s = (await page.locator('body').innerText()).replace(/\s*\n\s*/g, ' | '); print('WALLET ' + page.url() + ' ' + ((s.match(/.{0,80}(Un cuarto|Un trimestre|A quarter).{0,80}/g) || ['none: ' + s.slice(-900)]).join('\n'))); await t.snap('es-quarter');
