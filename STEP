@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:'Close'}).first().click();
+await page.getByRole('button',{name:'Close',exact:true}).last().click();
+await page.waitForTimeout(800);
 await page.getByText('Desk',{exact:true}).last().click();
 await page.waitForTimeout(3000); await t.snap('desk');
 return page.url();
