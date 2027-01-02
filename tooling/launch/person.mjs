@@ -101,8 +101,11 @@ export class Person {
         if (value.length >= 16) keep(`the cookie ${name}`, value);
       }
       if (res.status === 401 && again && this.cookies.ifc_rt && !path.endsWith('auth.refresh')) {
-        const fresh = await this.call('POST', '/api/identity/trpc/auth.refresh', {}, false);
-        this.token = fresh.body?.result?.data?.accessToken ?? this.token;
+        // Many reads at once find out together that it has run out. As in the app one of them gets the new one: used twice, it ends the sign-in.
+        this.refreshing ??= this.call('POST', '/api/identity/trpc/auth.refresh', {}, false)
+          .then((fresh) => void (this.token = fresh.body?.result?.data?.accessToken ?? this.token))
+          .finally(() => void (this.refreshing = null));
+        await this.refreshing;
         return this.call(method, path, body, false);
       }
       return { status: res.status, body: text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text };

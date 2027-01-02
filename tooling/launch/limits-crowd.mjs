@@ -261,6 +261,8 @@ parentPort.on('message', async (ask) => {
     while (pressing > 0) await pause(200);
     return tell({ stopped: true });
   }
+  if (ask === 'new')
+    return tell({ isNew: here.filter(({ of }) => Object.values(FIGURES).some((figure) => of[figure] === undefined)).length });
   if (ask === 'report')
     tell({
       report: {
