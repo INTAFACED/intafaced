@@ -1,5 +1,6 @@
 /** The pretend partner, broken on purpose in one way. Each way has to fail the exam, or the exam proves nothing. */
 import { randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { TERMS } from '../terms.mjs';
 import { ANSWERS, open as openGood } from './pretend.mjs';
 import { NoAnswer } from './wire.mjs';
@@ -127,6 +128,17 @@ export const WAYS = {
     breaks: (ask, { rehearse }) => {
       rehearse('slow', 68, 20);
       return ask;
+    },
+  },
+  queue: {
+    about: 'says how long a payment takes, and not how long an order waits for its turn before that',
+    breaks: (ask, { rehearse }) => {
+      rehearse('slow', 18, 20);
+      let turn = Promise.resolve();
+      return async (q) => {
+        if (q.op === 'submit') await (turn = turn.then(() => sleep(200)));
+        return ask(q);
+      };
     },
   },
   margin: {
