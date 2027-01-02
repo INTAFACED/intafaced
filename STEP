@@ -1,0 +1,30 @@
+let ago = 40;
+const old = () => ({ hash: '0x' + 'd1'.repeat(32), blockHash: '0x' + 'd2'.repeat(32), blockHeight: 1, index: 0, timestamp: Math.floor(Date.now() / 1000) - ago * 86400, to: '0x' + 'ab'.repeat(20), status: 'success', revertReason: null, transfers: [], native: [] });
+let put = 0;
+const add = (x, input) => {
+  if (Array.isArray(x)) return x.forEach((y) => add(y, input));
+  if (!x || typeof x !== 'object') return;
+  if (Array.isArray(x.rows) && 'nextCursor' in x && 'asOfHeight' in x) {
+    x.rows.push({ ...old(), chainId: input.chainId, from: input.address });
+    put++;
+  } else Object.values(x).forEach((y) => add(y, input));
+};
+const find = (x) => (x && typeof x === 'object' ? (x.address && x.chainId ? x : Object.values(x).map(find).find(Boolean)) : null);
+await t.long('BTC', 1000);
+await t.close('BTC');
+await page.route(/explorer\.address\.txs/, async (route) => {
+  const req = route.request();
+  const input = find(JSON.parse(new URL(req.url()).searchParams.get('input') || req.postData() || '{}'));
+  const got = await kit.askedFor(req);
+  if (got.status !== 200 || !input) return route.fulfill(got);
+  const json = JSON.parse(got.body);
+  add(json, input);
+  return route.fulfill({ ...got, body: JSON.stringify(json) });
+});
+ago = 3;
+await t.go('/home'); await page.reload(); await kit.wait(4000);
+await page.getByRole('tab', { name: 'Activity', exact: true }).click(); await kit.wait(4000);
+print('address: ' + page.url()); await t.snap('activity');
+print('activity: ' + (await kit.squash(page.getByRole('region', { name: 'Your trades and fees' }))));
+await t.go('/trade/futures'); await page.reload(); await kit.wait(5000);
+print('desk week: ' + await t.ask('how did I do this week')); await t.snap('desk-week');
