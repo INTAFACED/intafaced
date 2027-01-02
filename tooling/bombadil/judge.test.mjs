@@ -357,7 +357,7 @@ test('the other side of a reversal opens when the old one is closed, with the st
   assert.deepEqual(told({ ...bare, yes: [says] }), [], 'and where the old one had none, the review says so');
 });
 const sets = (triggerPrice, at = 1500, name = 'protect:a') => sent({ kind: 'stop_loss', symbol: 'BTC-PERP', triggerPrice }, at, name);
-const moves = press('Confirm move BTC stop to 59,000', 'Review · Move BTC stop to 59,000 Mark trigger 58,000 → 59,000');
+const moves = press('Move BTC stop to 59,000 Enter', 'Review · Move BTC stop to 59,000 Mark trigger 58,000 → 59,000');
 test('a stop is set or moved, and an order cancelled, only after a yes that names it', () => {
   assert.deepEqual(told({ yes: [moves], sent: [sets('59000')] }), []);
   assert.deepEqual(told({ yes: [], sent: [sets('59000')] }), ['changesOnlyAfterYes']);
@@ -365,6 +365,10 @@ test('a stop is set or moved, and an order cancelled, only after a yes that name
   assert.deepEqual(told({ yes: [buys], sent: [sets('59000')] }), ['changesOnlyAfterYes'], 'an order just before it is no yes to it');
   assert.deepEqual(told({ yes: [moves], sent: [sets('59000', 60_000)] }), ['changesOnlyAfterYes'], 'nor one of a minute ago');
   assert.deepEqual(told({ yes: [moves], sent: [sets('59000'), sets('59000', 60_000)] }), [], 'the same one asked about again');
+  const thumb = { ...press('Hold to move stop loss', 'Move stop loss · BTC short Mark trigger 58,000 → 59,000'), how: 'hold', label: null };
+  assert.deepEqual(told({ yes: [thumb], sent: [sets('59000')] }), [], 'the phone calls it moving, as it does with dollars');
+  for (const yes of [moves, thumb, { ...moves, how: 'key', words: 'Confirm by Enter' }])
+    assert.deepEqual(told({ yes: [yes], sent: [sent(order())] }), ['sentOnlyAfterYes'], 'it opens nothing');
   const cancels = sent({ kind: 'cancel_orders', orders: [{ symbol: 'ETH-PERP', venueClientOrderId: 'x' }] });
   assert.deepEqual(told({ yes: [moves], sent: [cancels] }), ['changesOnlyAfterYes'], 'a yes for another market');
   const all = press('Confirm cancel all orders', 'Review · Cancel all orders Cancel 4 orders');
@@ -384,7 +388,7 @@ test('whoever moves a stop has the new one first, and whoever takes it off wants
   const cancels = (bares) => ({ ...sent({ kind: 'cancel_orders', orders: [{ symbol: 'BTC-PERP', venueClientOrderId: 'x' }] }), bares });
   assert.deepEqual(told({ yes: [moves], sent: [cancels([])] }), []);
   assert.deepEqual(told({ yes: [moves], sent: [cancels(['BTC-PERP'])] }), ['movedStopStands']);
-  const removes = press('Confirm remove BTC stop', 'Review · Remove BTC stop Your position then has no stop loss.');
+  const removes = press('Remove BTC stop Enter', 'Review · Remove BTC stop Your position then has no stop loss.');
   assert.deepEqual(told({ yes: [removes], sent: [cancels(['BTC-PERP'])] }), []);
 });
 test('beside the one-click key stand the worst price of a market order, and its stop or that it has none', () => {

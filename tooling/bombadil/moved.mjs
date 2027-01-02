@@ -9,9 +9,9 @@ const shown = (units) => `$${units / 1_000_000n}.${String(units % 1_000_000n).pa
 
 /** `out`: trading to their wallet. `in`: their wallet to trading. `pay`: their wallet to somebody. */
 const WAY = { withdraw: 'out', move: 'in', send: 'pay', pay: 'pay' };
-/** The way a yes lets dollars go. `any`: a transfer that waited for them goes on. Null: it is no yes to a transfer. */
+/** The way a yes lets dollars go. `any`: a transfer that waited for them goes on. Null: it is no yes to a transfer. "Hold to move stop loss" moves no dollars. */
 export const wayOfYes = ({ words }) =>
-  /^(Sign it|Go on)$/.test(words) ? 'any' : (WAY[/^Hold to (withdraw|move|send|pay)\b/.exec(words)?.[1]] ?? null);
+  /^(Sign it|Go on)$/.test(words) ? 'any' : (WAY[/^Hold to (withdraw|send|pay|move(?=$| [$\d]| all of it))\b/.exec(words)?.[1]] ?? null);
 
 /** Listens to one browser. `parse` reads a signed transaction, `door` is where the exchange takes dollars, `dollar` the coin. */
 export function hearsMoves({ parse, door, dollar }) {

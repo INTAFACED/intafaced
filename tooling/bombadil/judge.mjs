@@ -54,6 +54,13 @@ function allows({ words, label }) {
   const about = `${words} ${label ?? ''}`;
   // Dollars that go somewhere are no order (moved.mjs). "Confirm close and cancel all" closes too.
   if ((/cancel/i.test(words) && !/close/i.test(words)) || wayOfYes({ words })) return { in: 0, out: 0 };
+  // A stop, a target or the leverage that is set or moved opens nothing and closes nothing.
+  if (
+    /^(?:Hold to |Review · )?(?:set|move|change|remove)\b.*\b(?:stops?|take profits?|trailing|leverage|margin)\b/i.test(
+      words.startsWith('Confirm by') ? (label ?? '') : words,
+    )
+  )
+    return { in: 0, out: 0 };
   // One-click trading: one press is one order, and the way it goes stands in it.
   if (/^One (press|row): /.test(words)) return /: Close/.test(words) ? { in: 0, out: 1 } : { in: 1, out: 0 };
   if (turnsAround({ words, label })) return { in: 1, out: 1 };

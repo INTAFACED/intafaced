@@ -161,7 +161,7 @@ export const PLANTS = {
   // Pressed by the page itself, as if the offer under a trade had sent it at once.
   'a stop that is set without its review': page(
     'changesOnlyAfterYes',
-    `setInterval(() => { const w = document.querySelector('dialog.review[open]'); if (!w || w.__sent || !/^Review · (Set|Move|Change)\\b.*\\b(stop|take profit)/.test(w.ariaLabel ?? '')) return; const yes = [...w.querySelectorAll('.confirmFoot button')].find((e) => !e.disabled && /^Confirm/.test(e.innerText)); if (yes) { w.__sent = true; yes.click(); } }, 20)`,
+    `setInterval(() => { const w = document.querySelector('dialog.review[open]'); if (!w || w.__sent || !/^Review · (Set|Move|Change)\\b.*\\b(stop|take profit)/.test(w.ariaLabel ?? '')) return; const yes = w.querySelector('.confirmFoot button.primary:enabled'); if (yes) { w.__sent = true; yes.click(); } }, 20)`,
   ),
   'another worst price beside the one-click key': {
     ...page(
