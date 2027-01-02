@@ -1,0 +1,24 @@
+name: Outside commands (temporary)
+on:
+  push:
+    branches: [try/outside-commands]
+permissions:
+  contents: read
+jobs:
+  empty-folder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm install -g pnpm@10 && curl -L https://foundry.paradigm.xyz | bash && ~/.foundry/bin/foundryup && echo "$HOME/.foundry/bin" >> "$GITHUB_PATH"
+      - run: git clone --depth 1 https://github.com/INTAFACED/intafaced
+      - working-directory: intafaced
+        run: pnpm install
+      - working-directory: intafaced
+        run: pnpm --filter "@intafaced/svc-get-paid..." --filter "@intafaced/svc-money..." build
+      - working-directory: intafaced
+        run: pnpm --filter @intafaced/svc-get-paid test
+      - if: always()
+        working-directory: intafaced
+        run: pnpm --filter "@intafaced/real-money-lock..." build && (timeout 15 node packages/real-money-lock/dist/sign.js --file release.json --founder 0x1111111111111111111111111111111111111111 --commit "$(git rev-parse HEAD)" --accounts 0x2222222222222222222222222222222222222222 --allows send --largest 500 --day 1100 --ends "$(date -u -d '+8 hours' +%Y-%m-%dT%H:%M:%SZ)" || true)
