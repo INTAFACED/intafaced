@@ -1,0 +1,10 @@
+const p=page; await p.setViewportSize({width:1440,height:900});
+await p.evaluate(() => localStorage.setItem('if.speech','es')); await p.reload(); await p.waitForTimeout(4000);
+if(!(await p.locator('.ticket').first().isVisible().catch(()=>false))) await p.getByRole('button',{name:/^Abrir (la mesa|gráficos)/}).first().click({timeout:5000}).catch(()=>{});
+await p.waitForTimeout(6000);
+const s=p.locator('.ticket').getByLabel(/^Tamaño/).first();
+await s.click(); await s.fill('1.000'); await p.waitForTimeout(900);
+print(await p.evaluate(()=>{const r=e=>{const b=e.getBoundingClientRect();return [b.x,b.y,b.width,b.height].map(Math.round)}; const q=document.querySelector('.ticket .which-number'); return {ticket:r(document.querySelector('.ticket')),field:r(q.previousElementSibling),input:r(q.previousElementSibling.querySelector('input')),question:r(q),buttons:[...q.querySelectorAll('button')].map(r),text:q.innerText}}));
+await t.snap('narrow');
+await p.locator('.ticket .which-number button').last().click(); await p.waitForTimeout(900); print(await s.inputValue());
+await t.snap('narrow-chosen');
