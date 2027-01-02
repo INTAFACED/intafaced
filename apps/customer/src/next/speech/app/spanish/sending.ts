@@ -398,6 +398,14 @@ export default {
   'Open orders could not be read.': 'Las órdenes abiertas no se pudieron leer.',
   'You can go': 'Puedes irte',
   'Reading this trade from the exchange’s record.': 'Leyendo esta operación del registro del exchange.',
+  'The app has a newer version. Nothing was sent.': 'La app tiene una versión más nueva. No se envió nada.',
+  'The app is up to date. Nothing was sent.': 'La app está al día. No se envió nada.',
+  'A part of the app didn’t load. Nothing was sent.': 'Una parte de la app no cargó. No se envió nada.',
+  'Our server isn’t answering. Nothing was sent.': 'Nuestro servidor no responde. No se envió nada.',
+  'A part of the app didn’t load, so the rest wasn’t sent. Reload the page and review it again.':
+    'Una parte de la app no cargó, así que lo demás no se envió. Recarga la página y revísala de nuevo.',
+  'Load it and go on': 'Cargarla y seguir',
+  'Load again and go on': 'Volver a cargar y seguir',
   'A part of the app didn’t load, so there is nothing to review. Reload the page and try again.':
     'Una parte de la app no cargó, así que no hay nada que revisar. Recarga la página e inténtalo de nuevo.',
   'This isn’t the trade on record. The link was changed or cut short. Ask for a new one.':

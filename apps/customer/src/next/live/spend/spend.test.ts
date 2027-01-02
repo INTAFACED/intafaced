@@ -691,3 +691,24 @@ it('says what there is in the cents that Home writes, and never lets a cent more
   // A part of it is signed away: that is another amount than the one on Home.
   expect(at('3676.506294', '1000', '3600.006').goes.says(usd)).toContain('$3,600.00 is there in all.');
 });
+
+// Catches: a place that pays alone promised a cent it doesn't have, because the words under "You can spend" needed it to come to the sum (#23110).
+it('shares a whole cent out in the words alone, and never in what one place can pay', () => {
+  const at = (spending: string, wallet: string) =>
+      pocketsOf(
+        { places: [place('spending', spending), place('wallet', wallet)], holdings: [coin('USDC', wallet, { where: 'wallet' })] },
+        pays(wallet),
+      )!,
+    of = (spending: string, wallet: string) => [
+      { pocket: 'spending', amount: spending },
+      { pocket: 'wallet', amount: wallet },
+    ];
+  const one = at('105.509999', '70.254999');
+  expect([one.now, one.atShop, one.parts, one.split]).toEqual(['175.76', '105.5', of('105.5', '70.25'), of('105.51', '70.25')]);
+  expect(goesNow(one, null, false).parts).toEqual(of('105.51', '70.25'));
+  // No whole cent is missing: nothing is shared out.
+  expect(at('105.501', '70.254').split).toBeUndefined();
+  // What is owed in Spending is no rounding, and the wallet says what lies in it.
+  const owes = at('-5.001', '70.254999');
+  expect([owes.now, owes.parts, owes.split]).toEqual(['65.25', of('0', '70.25'), undefined]);
+});

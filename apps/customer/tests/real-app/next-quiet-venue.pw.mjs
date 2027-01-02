@@ -87,6 +87,8 @@ const stopGone = (owner, privateKey) => [
     await expect.poll(stops, wait).toEqual([]);
   },
 ];
+/** What ten orders and their pages read of the exchange. With less left of its minute it turns one of them down (#23141). */
+const TEN_ORDERS = 16_000;
 /** What the exchange lets us read in a minute, and what of it is spent. */
 const spent = async () => (await testVenue('/test/switches', {})).body.appWeightMinute;
 
@@ -118,6 +120,7 @@ test('ten orders go out as fast as somebody types, and what went wrong afterward
     await page.keyboard.press('Enter');
     await expect(window, 'nothing stands over the desk').toHaveCount(0, wait);
   };
+  await testVenueMinuteHasRoom(TEN_ORDERS);
   const before = await entries(owner);
   const began = Date.now(),
     had = await spent();
@@ -194,6 +197,7 @@ test('on the phone the next order can begin at once, and what went wrong is stil
     if (first) await button(page, 'Close this page').last().tap();
   };
   await order('600', { first: true });
+  await testVenueMinuteHasRoom(TEN_ORDERS);
   const before = await entries(owner);
   for (let i = 0; i < 10; i++) await order('600');
   await expect.poll(() => entries(owner), wait).toBe(before + 10);

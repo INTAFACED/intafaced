@@ -131,29 +131,43 @@ export async function givesBack(app: App, { userId, wallet, nonce, to, amount, d
  * Dollars that lay in a contract of ours and went back to the wallet they came from. Whoever keeps that contract says in which transactions, and how much it
  * was says only the network: what that very contract sent to that very wallet for this payment. Said again, it is the same; what the network took back is gone.
  */
-export async function cameBack(app: App, room: Room, { userId, wallet, key, transactions }: CameBack): Promise<{ sure: boolean }> {
+export async function cameBack(
+  app: App,
+  room: Room,
+  { userId, wallet, key, transactions, straight }: CameBack,
+): Promise<{ sure: boolean }> {
   const [row] = await app.sql<PromiseRow[]>`
     SELECT * FROM promises WHERE room = ${room} AND key = ${key} AND user_id = ${userId} AND wallet = ${wallet}`;
   if (row === undefined) throw new Refusal('money.not_found', 'There is no such promise of yours.');
-  const { came, final } = await shownBack(app, row, [...new Set(transactions)]);
+  const { came, final } = await shownBack(app, row, [...new Set(transactions)], straight === true);
   const all = came.map(({ units, block, tx, log }) => ({
     ...{ room, key, tx, log, units: units.toString(), at: block.time.toString(), sure: block.number <= final },
   }));
   await app.sql.begin(async (tx) => {
     await onePerson(tx, userId);
     await tx`DELETE FROM came_back WHERE room = ${room} AND key = ${key} AND NOT sure`;
+    // One transfer gives back one payment, whoever asks for it twice.
+    if (straight)
+      for (const one of all) {
+        await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`came-back:${one.tx}`}, 0))`;
+        const [other] = await tx`SELECT 1 FROM came_back WHERE tx = ${one.tx} AND log = ${one.log} AND (room, key) <> (${room}, ${key})`;
+        if (other) throw new Refusal('money.not_found', 'That brought something else back.');
+      }
     if (all.length > 0) await tx`INSERT INTO came_back ${tx(all)} ON CONFLICT DO NOTHING`;
   });
   return { sure: came.length > 0 && all.every((one) => one.sure) };
 }
-async function shownBack(app: App, row: PromiseRow, transactions: readonly string[]) {
+async function shownBack(app: App, row: PromiseRow, transactions: readonly string[], straight: boolean) {
   try {
     const known = await proven(app.sql);
     if (known === null) throw new Error('nobody has seen the network yet');
     const came = await app.network.asOfNewest(async (block) => {
       if (!(await app.network.under(known.final, block)))
         throw new Error('a node shows a block that isn’t on the branch of the last final one');
-      return app.network.sentBack({ from: row.pay_to, to: row.wallet, number: row.nonce }, transactions.map(lowerHex), block);
+      const all = transactions.map(lowerHex);
+      return straight
+        ? app.network.paidBack({ to: row.wallet, units: BigInt(row.units) }, all, block)
+        : app.network.sentBack({ from: row.pay_to, to: row.wallet, number: row.nonce }, all, block);
     });
     return { came, final: known.final.number };
   } catch (err) {

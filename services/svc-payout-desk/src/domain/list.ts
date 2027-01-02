@@ -2,7 +2,7 @@ import type { LineInput, ListInput, Problem, ProblemCode } from '@intafaced/payo
 import { formatAmount, parseAmount, sum, type Amount } from '@intafaced/money-math';
 import { getAddress, type Address, type Hex } from 'viem';
 import { listHash } from '../chain/desk.js';
-import { TOKEN, TOKEN_DECIMALS } from '../chain/network.js';
+import { TOKEN_DECIMALS } from '../chain/network.js';
 import { Refusal } from '../errors.js';
 import { toTokenUnits } from '../money.js';
 import { sure, lowerHex } from '@intafaced/feature-kit';
@@ -42,6 +42,8 @@ interface Paid {
 
 export interface Known {
   readonly firmWallet: Address;
+  /** The dollars themselves. */
+  readonly token: Address;
   readonly contract: Address;
   readonly maxPeople: number;
   readonly maxPerPerson: Amount;
@@ -416,7 +418,7 @@ export function checkList(lines: readonly ReadLine[], known: Known): CheckedList
     }
     if (l.address === null) return error(...whyNotAddress(l.addressText));
     if (/^0x0{40}$/.test(l.address)) error('address_nobody', 'This address belongs to nobody. Money sent there is lost.');
-    else if (l.address === TOKEN) error('address_is_the_token', 'This is the address of USDC itself. Money sent there is lost.');
+    else if (l.address === known.token) error('address_is_the_token', 'This is the address of USDC itself. Money sent there is lost.');
     else if (l.address === known.contract) error('address_is_the_desk', 'This is the address of the payout contract, not of a person.');
     else if (l.address === known.firmWallet) error('address_is_the_firm', 'This is the wallet that pays.');
     else if (known.blocked.has(l.address)) error('address_blocked', 'USDC refuses transfers to this address.');

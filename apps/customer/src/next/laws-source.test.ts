@@ -3909,6 +3909,13 @@ live/orders/turn.ts
 live/orders/unsent.ts
   .watch → add#0:run
   =value → value
+live/past.ts
+  .c → closePrice
+  .h → highPrice
+  .l → lowPrice
+  .o → openPrice
+  .page → data.value
+  .v → baseVolume
 live/pay/index.ts
   , who was called @#. → was
   .after → sub#0:before | sub#1:need
@@ -7566,6 +7573,7 @@ ui/desk/chart/Chart.tsx
   =waits → waits
   Alert at # is set → price
   Alert at # → price
+  Go on where you were → from
   Legends() find#0 → used
   Legends() row#0 → used
   Long Short → size | result
@@ -7618,6 +7626,15 @@ ui/desk/chart/PointActions.tsx
   Est. after fees → all.makes
   Your waiting buys sells add → half.makes
   add → more
+ui/desk/chart/Replay.tsx
+  .entry → entry
+  .p → price | entry | exit
+  =move → entry
+  =step → min·1
+  Its candles aren’t here yet → result | move
+  Trade played back → size
+  className=<b → result
+  onChange=Moment → target.value | target
 ui/desk/chart/Sets.tsx
   onChange=Name for the indicators on this chart → target.value | target
 ui/desk/chart/Traded.tsx
@@ -7780,12 +7797,12 @@ ui/desk/chart/stage.ts
   () aimed#2 → before ×2
   () arc#2 → min·1.7
   () bodies#2 → min#0:to
-  () clip#3 → add#0:id ×2
+  () clip#3 → others | add#0:id ×2
   () cross#4 → price
   () exact#0 → value | v | best | to
   () exp#0 → max#1:min·140 | min#1:dy
   () fillRect#1 → min#0:at | min#1:zero | min#0:from ×2 | min#1:y ×2
-  () fillRect#2 → max·1
+  () fillRect#2 → max·1 | max·0
   () fillRect#3 → max·1 | max#0:one | max#0:hair
   () fillText#1 → left
   () floor#0 → min·104 | min#2:max·44
@@ -7813,7 +7830,7 @@ ui/desk/chart/stage.ts
   () toPixel#0 → price ×2
   () value#0 → min#1:y
   () zoom#1 → min#0:x | min#1:X
-  () → fonts.ready | anchor ×8 | picked ×9 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | min·300 | was | left ×3 | fall | max·0 ×2 | min#0:X | min#1:x | min#1:y | moved | free ×2 | drag.moved | drag.to | to | plug.waits ×2
+  () → fonts.ready | others ×6 | anchor ×8 | picked ×9 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | min·300 | was | left ×3 | fall | max·0 ×2 | min#0:X | min#1:x | min#1:y | moved | free ×2 | drag.moved | drag.to | to | plug.waits ×2
   .as → quote.mark
   .at → min#0:bottom | max#0:top | max#1:y | max·6 | v | p
   .cash → v
@@ -7847,6 +7864,7 @@ ui/desk/chart/stage.ts
   =base → max·0
   =busy → moved
   =by → used | max#0:step
+  =c → max·0
   =color → used | fall | up
   =copied → picked
   =count → max·24
@@ -8627,7 +8645,6 @@ ui/desk/parts/Scanner.tsx
   .since → interest
   .which → target.value | target
   .width → least
-  : #. The price went → interest
   =Line → basis.from ×2 | basis.covers ×2
   =days → days.value
   =noted → interest
@@ -8648,9 +8665,10 @@ ui/desk/parts/Scanner.tsx
   onScroll=<div → min#0:length
   t be checked yet#None of # markets matches # now# thisall ## → each
   title=# # bitcoin #. It moved # itself.# behind ahead of → pct·2 | abs#0:strength
+  title=Contracts open since #: #. ## The price in that time isn’t k → interest
   to # → high
   v=# # every #. A year at this rate, not compounded.# Shorts pa → funding
-  v=Contracts open since #: #. The price went # in that time: #. → interest
+  v=Contracts open since #: #. ## The price in that time isn’t k → interest
   · # unknown → unknown
   …of match · # unknown# → sign
 ui/desk/parts/Shared.tsx
@@ -8743,6 +8761,7 @@ ui/desk/parts/Ticket.tsx
   =ifTarget → makes ×2
   =linkKey → size | price | worst | ifStop | ifTarget | ownIfStop | ownIfTarget | aheadIfStop | aheadIfTarget | liquidation | effect | average
   =loss → makes
+  =more → lev
   =none → stop
   =of → noBetter#0:mul·floor | mul#0:equity | mul#1:share
   =own → ownIfStop
@@ -8969,6 +8988,10 @@ ui/desk/parts/portfolio-risk-sums.ts
   =value → abs#0:value | add#0:value | add#1:mul·half-up | mul#0:left | mul#1:at
   byDanger() cmp#0 → p.room | abs#0:p.value
   byDanger() cmp#1 → p.room | abs#0:p.value
+ui/desk/parts/scan-matches.ts
+  .since → interest
+  =slots → min#0:length | min#1:length
+  charts .now → unknown
 ui/desk/parts/scanner-feed.ts
   .watch → add#0:f
   =tick → value | quotes.value
@@ -9024,6 +9047,119 @@ ui/desk/parts/tape-from.ts
   =rows → value
   =same → from
   =worth → mul·floor | mul#0:price | mul#1:size
+ui/desk/past/Past.tsx
+  =at → target
+  =next → target.value | target
+  =whose → value ×2
+  Result → result | free
+  className=<b → result
+  onChange=Candles a second → target.value | target
+  onChange=How far one step goes → next
+ui/desk/past/Switch.tsx
+  =wants → open
+  from=< → from
+  key=< → from ×3
+ui/desk/past/account.ts
+  () String#0 → div#1:leverage
+  () fill#2 → size ×2 | add#0:size | add#1:size | min#0:size | min#1:size
+  () guard#1 → sub#0:size ×2 | sub#1:before ×2 | size
+  () guard#2 → stopPrice | stop
+  () guard#3 → targetPrice | target
+  () isZero#0 → abs#0:result
+  () moved#1 → size
+  () moved#2 → entry
+  () reduce#0 → add#0:sum ×2
+  () → cash ×3 | entry ×2 | div·ceil | div#0:mul·ceil | mul#0:size | add#0:cash | add#1:profit | sub#0:equity ×2 | sub#1:used | made ×2 | fees ×2 | size ×2 | most | leverage ×2 | add#0:id | sub#1:START
+  .brings → sub#0:profit | sub#1:took
+  .entry → entry
+  .entryPrice → entry
+  .fees → sub#1:fees
+  .leverage → leverage ×4 | min·10 | min#1:maxLeverage
+  .markPrice → symbol
+  .price → price ×2
+  .result → sub#0:made | sub#1:fees
+  .size → size | most
+  .stop → stopPrice
+  .stopPrice → stopPrice
+  .target → targetPrice
+  .targetPrice → targetPrice
+  =all → add#0:size | add#1:left
+  =at → div·ceil | sub#0:value | sub#1:others | div#1:mul·floor | mul#0:size ×2 | sub#1:keep | div·floor | add#0:value | add#1:others | div#1:mul·ceil | add#1:keep
+  =at_ → entry
+  =before → size ×2
+  =better → price ×3
+  =bps → maker | taker
+  =cash → cash | sub#0:cash | sub#1:took | add#0:cash | add#1:profit
+  =closing → min#0:size | min#1:size
+  =entry → div·half-up | add#0:mul·half-up | mul#0:size | mul#1:entry | add#1:mul·half-up | mul#0:left | mul#1:price | div#1:all
+  =fee → toStep#0:div·half-up | div#0:mul·half-up | mul#0:value | mul#1:bps
+  =fees → add#0:fees ×2 | add#1:paid
+  =jumped → price ×2
+  =keeps → div·ceil
+  =left → sub#0:size | sub#1:closing
+  =leverage → leverage ×4
+  =lot → lot
+  =made → add#0:made | add#1:profit
+  =mine → triggerPrice
+  =most → max#0:most | max#1:all
+  =one → triggerPrice ×3
+  =others → cash | add#0:others | sub#1:mul·ceil | mul#0:mul·ceil | mul#0:size
+  =paid → sub#0:took
+  =price → price
+  =profit → entry
+  =share → toStep·floor | toStep#0:div·half-up | div#0:mul·half-up | mul#0:took | mul#1:part | div#1:size
+  =size → sub#0:size | sub#1:closing | min#0:size ×2 | min#1:size ×2 | size ×3 | max#0:lot | max#1:toStep·floor | toStep#0:mul·floor | mul#0:size | mul#1:share | toStep#1:lot
+  =stop → triggerPrice ×3
+  =took → mul·half-up | mul#0:size | mul#1:price | maker | costs
+  =trigger → triggerPrice
+  =value → mul·half-up | mul#0:size | mul#1:entry
+  stop → stopPrice
+  target → targetPrice
+ui/desk/past/past-plug.ts
+  () → add#0:hear
+  .after → liquidationPrice
+  .before → liquidationPrice
+  .candles → add#0:id | id
+  .change24h → div·half-up | sub#0:mark | sub#1:from | div#1:from
+  .equity → equity
+  .free → free ×2
+  .inTrading → equity
+  .leverage → round#0:leverage
+  .lot → sizeStep
+  .lotSize → sizeStep
+  .makerFeeBps → maker
+  .marginUsed → used ×2
+  .openProfit → profit ×2
+  .send → by
+  .size → size
+  .startCash → cash
+  .startEquity → equity
+  .takerFeeBps → taker
+  .volume24h → toFixed·0
+  .watch → add#0:hear ×2
+  =far → toStep·floor | toStep#0:low
+  =low → mul·floor | mul#0:value.mark | mul#0:value
+  =mark → id
+  =mine → value
+  =price → id ×2
+  =rate → hundredths·half-up | hundredths#0:div·half-up | div#0:mul·half-up | mul#0:fee | div#1:mul·half-up | mul#0:size | mul#1:at
+  =steps → value
+  =stop → stop.trigger | stop
+  =traded → value | volume24h ×3
+  =value → value
+  =valueOf → value
+ui/desk/past/tape.ts
+  () closes#1 → finest
+  () fill#1 → finest
+  () strip#1 → finest
+  () take#1 → finest
+  () → finest ×3 | add#0:hear | max#0:wanted
+  =fine → finest
+  =mine → finest
+  =one → finest
+  =rows → finest
+  =until → min#0:to ×2 | min#1:now | min#1:finest
+  =v → add#0:v | add#1:v
 ui/desk/protection.ts
   .full → size
   .less → sub#0:was | sub#1:result ×3 | sub#0:previous | sub#0:makes
@@ -11066,17 +11202,15 @@ ui/glass/stage-sure.tsx
   LeaveIs() → plain#0:stays
   Leaves your wallet → many·8 | amount
   Lost() → plain#0:words
-  Nothing changed → plain#0:words
   ReceiptOf() cash#0 → result
   ReceiptOf() map#0 → plain#0:words
-  ReceiptOf() → plain#0:words
+  ReceiptOf() → plain#0:words ×2
   Reserved → marginUsed | marginUsedAfter
   Size → many·8 | size
   Stop → makes
   Take profit → makes
   The whole trade → whole
   WalkedAway() → plain#0:stays
-  Worst price → worst
   Worst price → worst ×2
   Worth → value ×2
   You get about You get → arrives
@@ -13546,7 +13680,7 @@ ui/replay/replay-plug.ts
   =dist → sub#0:refPrice | sub#1:stop
   =equityDelta → add#0:equityDelta ×2 | add#1:posDelta ×2
   =excess → add#0:margin | add#1:unrealisedPnl | sub#1:keeps
-  =fee → div·half-up | div#0:mul·half-up | mul#0:value | mul#1:bps | mul·half-up | mul#0:size ×2 | mul#1:trigger ×2 | add#0:sum | add#1:mul·half-up | add#1:rate
+  =fee → div·half-up | div#0:mul·half-up | mul#0:value | mul#1:bps | mul·half-up | mul#0:size ×2 | mul#1:trigger ×2 | add#0:sum | add#1:mul·half-up | add#1:rate | taker ×2
   =fits → add#0:mul·floor | mul#0:fitsBase | mul#1:px ×2 | add#1:mul·floor | mul#0:size
   =fitsBase → toStep·floor | toStep#0:div·floor | div#0:fitsNotional | div#1:px | toStep#1:lot
   =freeDelta → add#0:freeDelta ×2 | add#1:posDelta ×2
@@ -13583,10 +13717,12 @@ ui/replay/replay-plug.ts
   =removable → toStep·floor | toStep#0:raw
   =room → div·half-up | sub#0:markPrice | sub#1:liquidationPrice | div#1:markPrice
   =size → size
+  =stopInfo → taker
   =stopPx → entryPrice | stop
   =sz → size | max#0:lotSize | max#1:toStep·floor | toStep#0:mul·floor | mul#0:size ×2 | mul#1:share | toStep#1:lotSize | mul·floor
   =ta → triggerPrice
   =take → min#0:remaining | min#1:size
+  =targetInfo → taker
   =targetPx → target
   =tb → triggerPrice
   =total → add#0:sum | add#1:size
@@ -15736,6 +15872,7 @@ ui/desk/chart/Chart.tsx → 8 | 7
 ui/desk/chart/Lines.tsx → 0 | 1
 ui/desk/chart/Menus.tsx → 0 | 2
 ui/desk/chart/PointActions.tsx → 1 | 0
+ui/desk/chart/Replay.tsx → 0 | 2
 ui/desk/chart/Traded.tsx → 0 | 1
 ui/desk/chart/chart-sets.feature.ts → 0 | 1
 ui/desk/chart/chart-sets.ts → 2 | 0
@@ -15779,7 +15916,7 @@ ui/desk/parts/PriceStudy.tsx → 5 | 2
 ui/desk/parts/RecordedTrade.tsx → 1 | 2
 ui/desk/parts/Results.tsx → 1 | 4
 ui/desk/parts/ScanMenu.tsx → 0 | 4
-ui/desk/parts/Scanner.tsx → 9 | 17
+ui/desk/parts/Scanner.tsx → 10 | 21
 ui/desk/parts/Shared.tsx → 11 | 14
 ui/desk/parts/Snapshot.tsx → 0 | 2
 ui/desk/parts/StopKeys.tsx → 2 | 4
@@ -15790,10 +15927,15 @@ ui/desk/parts/flow-tools.ts → 2 | 1
 ui/desk/parts/history.feature.ts → 0 | 1
 ui/desk/parts/plan.ts → 11 | 5
 ui/desk/parts/portfolio-risk-sums.ts → 20 | 3
+ui/desk/parts/scan-matches.ts → 0 | 9
 ui/desk/parts/scanner-feed.ts → 1 | 0
 ui/desk/parts/scanner-rules.ts → 2 | 0
 ui/desk/parts/scans.ts → 9 | 9
 ui/desk/parts/tape-from.ts → 1 | 0
+ui/desk/past/Past.tsx → 0 | 2
+ui/desk/past/account.ts → 3 | 0
+ui/desk/past/past-plug.ts → 3 | 3
+ui/desk/past/tape.ts → 0 | 5
 ui/desk/protection.ts → 4 | 2
 ui/desk/shortcuts.ts → 1 | 0
 ui/desk/slippage.tsx → 0 | 2
@@ -15834,7 +15976,7 @@ ui/glass/candles.tsx → 3 | 1
 ui/glass/cost-rows.ts → 3 | 1
 ui/glass/deal-chart.tsx → 1 | 3
 ui/glass/door.tsx → 1 | 1
-ui/glass/found.tsx → 24 | 5
+ui/glass/found.tsx → 25 | 5
 ui/glass/hero-ink.ts → 2 | 0
 ui/glass/hero.tsx → 14 | 6
 ui/glass/home-detail.tsx → 0 | 1
@@ -15860,7 +16002,7 @@ ui/glass/stage-forms.tsx → 18 | 13
 ui/glass/stage-lists.tsx → 3 | 18
 ui/glass/stage-money.tsx → 3 | 0
 ui/glass/stage-own.tsx → 21 | 10
-ui/glass/stage-sure.tsx → 5 | 26
+ui/glass/stage-sure.tsx → 5 | 29
 ui/glass/stage-taken.tsx → 1 | 6
 ui/glass/stage-told.ts → 78 | 114
 ui/glass/stage.tsx → 1 | 4

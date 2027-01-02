@@ -1580,6 +1580,11 @@
   &:has(.brief) {
     height: 210px;
   }
+  /* A cancel: its sentence and what it frees, now and after, stand whole above the button. A warning makes it taller. */
+  &:has(.cancels) {
+    height: auto;
+    min-height: 310px;
+  }
   &:has(.m-form .r-foot) {
     height: 600px;
   }

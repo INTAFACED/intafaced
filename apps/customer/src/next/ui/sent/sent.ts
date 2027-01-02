@@ -45,6 +45,8 @@ export const LATE: ReadonlySet<string> = new Set([
   'next.account_unread',
   'next.turn_passed',
   'next.busy',
+  'next.not_loaded',
+  'next.broke_part_way',
 ]);
 /** What a line says. `rank`: the lower, the sooner somebody has to act. */
 export interface Line {

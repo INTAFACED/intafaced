@@ -55,6 +55,7 @@ import { afterNextPicture } from '../../../base/free';
 import { builtBehind, whenLaidOut } from '../../../base/rest';
 import { way } from '../../../base/way';
 import { useAskAtHand } from '../../../base/ask-ahead';
+import { usePast } from '../past/now';
 
 function MarketBar({ market }: { market: string }) {
   const preview = usePreviewMarket(),
@@ -104,14 +105,17 @@ export function Bench({ children, bolder, keys }: { children: ReactNode; bolder?
     size = useContext(DeskSize),
     seat = p.borrowed ? null : came,
     { market } = useShell(),
+    past = usePast(),
     front = useRef(market);
   front.current = market;
   const begins = useRef(!!bolder),
     opens = useRef(size);
   const bench = useMemo<Bench>(() => {
     const top = () => {
-      const all = val(p.markets.read()),
-        quotes = val(p.quotes.read());
+      // In a replay the prices come one after another. Lined up by those, each small chart would show the first market again.
+      const lists = past?.real ?? p,
+        all = val(lists.markets.read()),
+        quotes = val(lists.quotes.read());
       // What is open comes first, the largest in front; then what the film showed them; then the most traded.
       const held = [...(val(p.positions.read()) ?? [])].sort((a, b) => Number(b.value) - Number(a.value)).map((x) => x.market),
         traded = (all ?? [])
@@ -170,7 +174,7 @@ export function Bench({ children, bolder, keys }: { children: ReactNode; bolder?
     // A desk that is built behind Home draws its boxes for this market at once, and not all of them again in the press that opens it.
     main.store.face(front.current, !!p.borrowed);
     return main;
-  }, [p, seat]);
+  }, [p, seat, past]);
   // The small charts are drawn one picture after the rest and would ask for their candles only then. They stood last, in a wide window half a second.
   useAskAtHand(p, () =>
     bench.store
