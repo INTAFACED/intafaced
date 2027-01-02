@@ -1,4 +1,0 @@
-const sleep = (n) => new Promise((r) => setTimeout(r, n)); const p = t.page;
-await t.go('/trade/futures'); await sleep(2500); print('lang', await p.evaluate(() => document.documentElement.lang));
-let why = ''; try { await t.long('BTC', 1000, { send: false }); } catch (e) { why = String(e.message).slice(0, 400); } print('step:', why || 'ok');
-await sleep(1500); print('list', await kit.squash(p.locator('.ck'))); await p.keyboard.press('1'); await p.keyboard.press('2'); await sleep(400); await t.snap('d-two');
