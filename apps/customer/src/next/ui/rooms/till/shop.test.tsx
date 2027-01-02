@@ -216,7 +216,9 @@ it('says what the network says of a code', async () => {
       'Waiting for payment',
     ],
     [{ onWay: 'busy' }, 'Not paid yetSomebody is paying this right now.', 'Cancel this code'],
-    [{ onWay: 'received' }, '$4.50 receivedFor a few more minutes the network could still undo it.', 'Give money back'],
+    [{ onWay: 'received' }, '$4.50 receivedFor a few more minutes the network could still undo it.', 'Waiting for payment'],
+    // Given back at once: on the sale's own page the owner signs it, and it leaves once the sale is final.
+    [{ onWay: 'received' }, 'Give money back', 'Cancel this code'],
     [paid, 'Give money back', 'could still undo'],
     [{ closed: true }, 'Nobody can pay this code any more.', 'Waiting'],
   ] as const) {
@@ -232,17 +234,22 @@ it('says what the network says of a code', async () => {
     await page.close();
   }
 });
-// Catches: "just paid" on a sale whose card owner is still being asked, and the Book counting it as money that came.
+// Catches: "received" on a sale whose card owner is still being asked, and the Book counting it as money that came.
 it('calls nothing paid that nobody has paid yet', async () => {
   const day2 = async () => ({ ...day, sales: [sale(2, '450', { onWay: 'busy' })] }),
     till = await draw('', { day: day2 });
   expect(till.text()).toContain('not confirmed yet');
-  expect(till.text()).not.toContain('just paid');
+  expect(till.text()).not.toContain('received');
   await till.close();
+  // The sale itself says "received" from that moment on, and the list beside it has no other word.
+  const there = await draw('', { day: async () => ({ ...day, sales: [sale(2, '450', { onWay: 'received' })] }) });
+  expect(there.text()).toContain('received');
+  expect(there.text()).not.toMatch(/just paid|not confirmed yet/);
+  await there.close();
   const open = { no: null, closedMs: null, sales: '0', gross: '0', fee: '0', back: '0', net: '0' },
     book = await draw('book', { day: day2, book: async () => ({ open, gaps: [], going: '0', days: [] }) });
   expect(book.text()).toContain('Nothing has come in since.');
-  expect(book.text()).not.toContain('just paid');
+  expect(book.text()).not.toContain('received');
   await book.close();
 });
 // Catches: a shop's code that names no wallet, so that each buyer is stopped, and a cashier's that names their own.
@@ -312,16 +319,16 @@ it('says what is still going back, and closes no day before it is there', async 
   await done.close();
 });
 // Catches: $8.20 paid a moment ago that stands in no day, and a Book that says nothing of it or even that nothing came.
-it('says in the Book what was just paid and is in no day yet', async () => {
+it('says in the Book what was received and is in no day yet', async () => {
   const none = { no: null, closedMs: null, sales: '0', gross: '0', fee: '0', back: '0', net: '0' },
     day1 = async () => ({ ...day, sales: [sale(2, '820', { onWay: 'received' }), sale(3, '450', { onWay: 'busy' })] }),
     open = { ...none, sales: '1', gross: '1260', net: '1260' },
     book = await draw('book', { day: day1, book: async () => ({ open, gaps: [], going: '0', days: [] }) });
-  expect(book.text()).toContain('$8.20 was just paid and isn’t confirmed yet.');
+  expect(book.text()).toContain('$8.20 received and not confirmed yet.');
   expect(book.button('Close the day').disabled).toBe(false);
   await book.close();
   const empty = await draw('book', { day: day1, book: async () => ({ open: none, gaps: [], going: '0', days: [] }) });
-  expect(empty.text()).toContain('$8.20 was just paid. It counts once it’s confirmed.');
+  expect(empty.text()).toContain('$8.20 received. It counts once it’s confirmed.');
   expect(empty.text()).not.toContain('Nothing has come in since.');
   await empty.close();
 });

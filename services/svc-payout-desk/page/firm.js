@@ -277,7 +277,7 @@ export function Side(on) {
           ? null
           : // What practice gives at the first sign-in is in the next block.
             S.config.practice && S.payouts.length === 0 && D.of(S.firm.holds) === 0n
-            ? KV('10,000.00 USDC', 'on the way')
+            ? KV(usdc(S.config.practicePurse), 'on the way')
             : KV('It holds', usdc(S.firm.holds)),
         Small('We never hold the money. ', NEVER_SEND),
         h('p.small.quietly', null, NO_VALUE(S.config.network, S.config.practice)),

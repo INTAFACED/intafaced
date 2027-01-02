@@ -101,6 +101,13 @@ const LENT = {
 } as const;
 const base = { service: 'svc-personal-pay', transport: 'http' } as const;
 const byId = z.object({ id: z.string() });
+/** As in a payment: a wallet that they brought pays only while it is connected here, and never one that is a contract. */
+const BROUGHT = {
+  'personal_pay.not_your_wallet': 'NOT_FOUND',
+  'personal_pay.wallet_is_contract': 'CONFLICT',
+  /** It is theirs, and another account here has paid from it: a wallet pays for one account. */
+  'personal_pay.other_account': 'CONFLICT',
+} as const;
 const INVALID = { 'personal_pay.input_invalid': 'BAD_REQUEST' } as const;
 const SERVICE = { ...INVALID, 'personal_pay.service_only': 'UNAUTHORIZED' } as const;
 const NOT_FOUND = { 'personal_pay.not_found': 'NOT_FOUND' } as const;
@@ -312,14 +319,18 @@ export const SPEND_WORDS = defineProcedure({
     ...NETWORK,
     'personal_pay.no_wallet': 'PRECONDITION_FAILED',
     'personal_pay.yourself': 'BAD_REQUEST',
+    ...BROUGHT,
     'personal_pay.spends_unset': 'SERVICE_UNAVAILABLE',
     /** The service made it for a wallet that they don't have any more. */
     'personal_pay.over': 'CONFLICT',
     /** Savings can't pay this part now, or the wallet hasn't the rest. Nothing was sent. */
     'personal_pay.parts_changed': 'CONFLICT',
   },
-  /** `fromSavings`: the part that they read comes out of their savings. The wallet pays the rest. Left out: the wallet pays all of it. */
-  input: z.object({ fromSavings: amountSchema.optional() }).strict().optional(),
+  /**
+   * `fromSavings`: the part that they read comes out of their savings. The wallet pays the rest. Left out: the wallet pays all of it. `from`: a wallet they
+   * brought pays, and then all of it. Left out: the one the app made for them. What comes back goes to the wallet that paid.
+   */
+  input: z.object({ fromSavings: amountSchema.optional(), from: addressSchema.optional() }).strict().optional(),
   output: z.object({
     spend: spendSchema,
     toSign: z.array(toSignSchema),
@@ -330,6 +341,7 @@ export const SPEND_WORDS = defineProcedure({
   samples: [
     { verdict: 'accept', input: {} },
     { verdict: 'accept', input: { fromSavings: '25' } },
+    { verdict: 'accept', input: { from: `0x${'a1'.repeat(20)}` } },
     { verdict: 'refuse', input: { fromSavings: 25 } },
   ],
 });
@@ -354,6 +366,7 @@ export const SPEND_SIGN = defineProcedure({
     'personal_pay.wallet_off': 'CONFLICT',
     'personal_pay.over_day': 'CONFLICT',
     'personal_pay.parts_changed': 'CONFLICT',
+    ...BROUGHT,
     ...CARD,
     ...LENT,
   },

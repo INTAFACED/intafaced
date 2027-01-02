@@ -559,6 +559,7 @@ function Total(): JSX.Element {
             </p>
           ))}
       </div>
+      {spend?.whole ? <GlassSpend said={spend} /> : null}
       {slices.length ? (
         <div className="m-lies" style={{ '--parts': slices.length } as CSSProperties}>
           <div className="m-tube" aria-hidden>
@@ -597,10 +598,14 @@ function Total(): JSX.Element {
     </>
   );
   return (
-    <Pane className={`m-total${spend ? ' spends' : ''}`} edge={20} label={spend ? 'You can spend' : 'Everything you have'}>
-      {spend ? <GlassSpend said={spend} /> : null}
+    <Pane
+      className={`m-total${!spend ? '' : spend.whole ? ' spends whole' : ' spends'}`}
+      edge={20}
+      label={spend && !spend.whole ? 'You can spend' : 'Everything you have'}
+    >
+      {spend && !spend.whole ? <GlassSpend said={spend} /> : null}
       {/* What everything comes to keeps its own name for whoever listens to the page. */}
-      {spend ? (
+      {spend && !spend.whole ? (
         <section className="m-whole" aria-label="Everything you have">
           {parts}
         </section>

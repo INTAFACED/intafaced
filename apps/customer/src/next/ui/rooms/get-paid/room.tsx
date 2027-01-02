@@ -6,6 +6,7 @@ import { freeSaid, type FreeSaid } from '../../../get-paid/free-said.ts';
 import { sellSaid, type Reading } from '../../../get-paid/sell-said.ts';
 import { dayOf, PER, sum } from '../../../get-paid/words.ts';
 import { useLive } from '../../../base/use-live.ts';
+import { Leaves } from '../leaves.tsx';
 import type { Ahead, Arrived as Let, Morning, MyTrading, Offer } from '../../../plug/rooms/get-paid.ts';
 import { Sign } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
@@ -33,7 +34,10 @@ export function Room({ at, ...here }: Here & Pick<ScreenProps, 'at'>): JSX.Eleme
     clearBack(at);
   }, [at]);
   return (
-    <HereIs.Provider value={here}>{who === null ? <Outside buys={at.startsWith('buy-')} /> : <Yours key={who} at={at} />}</HereIs.Provider>
+    <HereIs.Provider value={here}>
+      {who === null ? null : <Leaves key={who} sales={here.engine} />}
+      {who === null ? <Outside buys={at.startsWith('buy-')} /> : <Yours key={who} at={at} />}
+    </HereIs.Provider>
   );
 }
 function Yours({ at }: { at: string }): JSX.Element {
@@ -559,18 +563,18 @@ function Needs({ morning: { needs, short, came, offers } }: { morning: Morning }
     <Box title="Action needed" className="gr-list">
       {needs.map((n) => {
         const pay = came.find((c) => c.id === n.payment),
-          offer = offers.find((o) => o.group !== null && o.group.id === n.group),
+          offer = offers.find((o) => (n.offer === undefined ? o.group !== null && o.group.id === n.group : o.id === n.offer)),
           press = pay ? () => to(`paid-${pay.code}.${pay.id}`) : offer ? () => to(`link-${offer.id}`) : null;
         return (
           <button
-            key={`${n.what} ${n.payment ?? n.group ?? ''}`}
+            key={`${n.what} ${n.payment ?? n.group ?? n.offer ?? ''}`}
             type="button"
             className="gr-row"
             disabled={press === null}
             onClick={() => press?.()}
           >
             <i className="rk-dot" aria-hidden>
-              <Sign of={n.what === 'twice' || n.what === 'stray' || n.what === 'back' ? 'in' : 'people'} />
+              <Sign of={n.what === 'twice' || n.what === 'stray' || n.what === 'back' || n.what === 'by_hand' ? 'in' : 'people'} />
             </i>
             <span>
               <b className="wraps">{n.words}</b>

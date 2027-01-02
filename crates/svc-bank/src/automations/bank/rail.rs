@@ -15,7 +15,7 @@ pub(super) fn whole(said: &Json, name: &str) -> Result<i64, Refusal> {
         .filter(|n: &i64| *n >= 0)
         .ok_or_else(invalid)
 }
-pub(super) fn rupiah(minor: i64) -> String {
+pub(crate) fn rupiah(minor: i64) -> String {
     let digits = minor.to_string();
     let mut out = String::from("Rp ");
     for (n, c) in digits.chars().enumerate() {
@@ -38,7 +38,7 @@ pub(super) fn alarm(
         match says {
             Some(says) => c.execute(
                 "INSERT INTO bank.shop_alarms(kind,ref,says,at_ms) SELECT $1::text,$2::text,$3::text,$4::int8
-                 WHERE NOT COALESCE((SELECT a.settled_by IS NOT NULL AND a.says=$3 FROM bank.shop_alarms a
+                 WHERE NOT COALESCE((SELECT a.settled_by IS NOT NULL FROM bank.shop_alarms a
                    WHERE a.kind=$1 AND a.ref=$2 ORDER BY a.id DESC LIMIT 1),false) ON CONFLICT DO NOTHING",
                 &[&kind, &about, &says, &now],
             ),
@@ -124,7 +124,7 @@ pub(super) fn paid_twice(d: &Deps<'_>, plan: &str) -> Result<(), Refusal> {
     })?;
     let says = (!gave_all).then(|| {
         format!(
-            "Payment {plan} reached its shop after the customer had paid another way. They have their dollars back; ask the shop for the rupiah."
+            "Payment {plan} reached its shop after the customer had paid another way. They have their dollars back."
         )
     });
     alarm(d, "paid_twice", plan, says.as_deref())?;
@@ -156,6 +156,9 @@ pub(super) fn gave_back(d: &Deps<'_>, paid: &str) -> Result<(), Refusal> {
     })?;
     done.map_or(Ok(()), |plan| alarm(d, "paid_twice", &plan, None))
 }
+
+/// A doubt that comes sooner makes people pay twice, and nobody waits longer than that at a till.
+const DOUBTS: std::ops::RangeInclusive<i64> = 20_000..=300_000;
 
 impl Bank {
     /// How many payments the partner has and which day it is there, before this one goes there for the first time.
@@ -197,14 +200,15 @@ impl Bank {
         alarm(d, "rupiah_low", "", says.as_deref())
     }
 
-    /// The rupiah for one payment, set aside under its number before any dollars move. Asked again, it stays the same rupiah.
+    /// The rupiah for one payment, set aside under its number before any dollars move. Asked again, it stays the same rupiah. Gives how long
+    /// this partner may take before whoever stands at the till is told to pay another way: its exam measured that.
     pub(super) fn set_aside(
         &self,
         d: &Deps<'_>,
         id: &str,
         code: &str,
         minor: &str,
-    ) -> Result<(), Refusal> {
+    ) -> Result<i64, Refusal> {
         if stopped(d)? {
             return Err(not_now());
         }
@@ -219,7 +223,14 @@ impl Bank {
             .map_err(|_| not_now())?;
         Self::note_rupiah(d, &said)?;
         if field(&said, "state")? == "held" {
-            return Ok(());
+            // One that doesn't say how long it takes isn't paid through: nobody would know when to doubt.
+            return whole(&said, "doubtMs")
+                .ok()
+                .filter(|ms| DOUBTS.contains(ms))
+                .ok_or_else(|| {
+                    self.give_back(&id);
+                    not_now()
+                });
         }
         let says = format!(
             "A payment of {} was refused: the partner has too few rupiah. Nothing left the customer.",
@@ -239,6 +250,7 @@ impl Bank {
 
     /// Twice no answer: phones say that shops can't be paid before anybody scans. It is over once the partner answers and every open payment has its end.
     pub(super) fn watch(&self, d: &Deps<'_>) -> Result<(), Refusal> {
+        self.watch_rate(d)?;
         let ask = || self.ask(Json::obj([("op", Json::str("rupiah"))]));
         let Ok(said) = ask().or_else(|_| ask()) else {
             return alarm(d, "silence", "", Some(SILENCE));

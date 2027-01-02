@@ -19,7 +19,7 @@ export interface TillPart {
   readonly owner: { read(): string | null; watch(onChange: () => void): () => void };
   /** The same till with cashiers, a drawer and days, for whoever opens one. Missing: its service doesn't run. */
   readonly shop?: ShopPart | undefined;
-  readonly sales: Pick<GetPaidPart, 'sale' | 'receipt' | 'wallet' | 'morning' | 'page' | 'urlOf' | 'make' | 'buy' | 'giveBack' | 'sendBack' | 'change' | 'doing'> & {
+  readonly sales: Pick<GetPaidPart, 'sale' | 'receipt' | 'wallet' | 'morning' | 'page' | 'urlOf' | 'make' | 'buy' | 'giveBack' | 'sendBack' | 'byHand' | 'cancelBack' | 'follow' | 'leaving' | 'leavesByItself' | 'change' | 'doing'> & {
     cards?: TillCards;
   };
 }

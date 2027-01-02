@@ -71,6 +71,8 @@ import {
   became,
   before,
   besideWords,
+  filledWords,
+  isBeside,
   BOTH_MAY_REST,
   closesAll,
   doesOf,
@@ -92,6 +94,7 @@ import { judgeMargin, marginTo } from './margin';
 import { asTheyStand, wordsNow, type Lists } from './as-it-stands';
 import { isVenueOrderFinal, isVenueOrderWorking } from './order-status';
 import { reviewMemory } from './moved';
+import { FILLED, opened, stoodIn, unseen, withReadBack, type Stood } from './read-back';
 import { soonFrom } from './soon';
 import {
   batches,
@@ -270,6 +273,8 @@ interface Press {
   readonly each: readonly Made[];
   /** Several markets in one press: what became of each is told. */
   readonly wide: boolean;
+  /** How large each trade was at the review, where orders are cancelled that could fill first (`read-back.ts`). */
+  readonly stood?: Stood;
   sending?: Promise<Outcome>;
 }
 type First = () => Promise<Refusal | null>;
@@ -290,8 +295,8 @@ export type Sent =
       readonly parts?: readonly Part[];
     }
   | { readonly is: 'refused'; readonly refusal: Refusal }
-  /** `beside`: what else may stand until the answer comes. */
-  | { readonly is: 'unanswered'; readonly beside?: string };
+  /** `beside`: what else may stand until the answer comes. `known`: what is known by now, said in place of "no answer yet". */
+  | { readonly is: 'unanswered'; readonly beside?: string; readonly known?: string };
 
 const refused = ({ refused: code, words }: Refusal): Outcome => ({ result: 'refused', code, words });
 const nothingSent = (why: Refusal): Outcome => refused({ ...why, words: `${why.words} Nothing was sent.` });
@@ -307,6 +312,7 @@ const ABOUT_OPEN = new Set<Draft['do']>([
   'cancel',
   'close all',
   'protect all',
+  'leave',
 ]);
 /** What needs to know what the open trade made or lost so far. */
 const SUMMED = new Set<Draft['do']>(['close', 'protect', 'flip']);
@@ -860,7 +866,7 @@ export function createOrders(deps: OrdersDeps) {
   }
   /** These are live while the preview is open. Never wait on an extra request to get out. */
   function localSpreads(owner: string | null, draft: Draft): Schedules['spreads'] {
-    if (!['protect', 'close', 'flip', 'close all', 'protect all', 'cancel', 'change order'].includes(draft.do)) return undefined;
+    if (!['protect', 'close', 'flip', 'close all', 'protect all', 'cancel', 'leave', 'change order'].includes(draft.do)) return undefined;
     if (!owner || !deps.spreads || !status()?.spreads) return undefined;
     const { current, doubt } = spreadsIn(deps.spreads.read());
     return { rows: current.filter((one) => one.spread.owner === owner), doubt };
@@ -933,6 +939,13 @@ export function createOrders(deps: OrdersDeps) {
     const last = newest();
     const there = whole?.() ?? (last && { positions: last.positions, orders: last.orders, listed: null });
     if (!there) return unread();
+    if (isRarer(draft) && !rarerNow()) {
+      void bringRarer().then(
+        () => looks.set({ is: 'known', value: Date.now(), at: Date.now() }),
+        () => undefined,
+      );
+      return unread();
+    }
     const now = { ...there, overTime: overTime?.shown(), spreads: localSpreads(acting().owner, draft) };
     const ones = onesOf(draft, now);
     if ('refused' in ones) return stopped(unread(), ones);
@@ -1248,7 +1261,7 @@ export function createOrders(deps: OrdersDeps) {
   function seal(
     draft: Draft,
     each: readonly Ready[],
-    { preview, words, wide, turned }: { preview: Preview; words: string; wide: boolean; turned?: readonly Turned[] },
+    { preview, words, wide, turned, stood }: { preview: Preview; words: string; wide: boolean; turned?: readonly Turned[]; stood?: Stood },
   ): Reviewed {
     const changed = lastReviews.since(draft, each, turned);
     const from = each.reduce<number | null>(
@@ -1274,6 +1287,7 @@ export function createOrders(deps: OrdersDeps) {
     }) as Reviewed;
     made.set(reviewed, {
       wide,
+      ...(stood ? { stood } : {}),
       each: each.map((one) => ({
         ...one.made,
         ...(wide ? { id: `${name}.${one.made.plan.market}` } : { id: name, words: said }),
@@ -1398,7 +1412,14 @@ export function createOrders(deps: OrdersDeps) {
     );
     if ('refused' in said) return said;
     const isBare = draft.do === 'close all' && acting().session()?.closesByWallet === true;
-    return seal(draft, ready, { ...said, ...(isBare ? { words: `${said.words} ${onlyThis()}` } : {}), wide: true, turned });
+    return seal(draft, ready, {
+      ...said,
+      ...(isBare ? { words: `${said.words} ${onlyThis()}` } : {}),
+      wide: true,
+      turned,
+      // What was open then has to be known, else every trade would look like a new one.
+      ...(now.positions ? { stood: stoodIn(now.positions) } : {}),
+    });
   }
 
   /** A close waits for one that has no answer, for as long as that is about to be found out. Nothing else stands in the way of closing everything. */
@@ -1450,7 +1471,7 @@ export function createOrders(deps: OrdersDeps) {
 
   async function sendPress(
     reviewed: Reviewed,
-    { each, wide }: Press,
+    { each, wide, stood }: Press,
     first?: First,
     leaves?: Leaves,
     underway?: Underway,
@@ -1485,11 +1506,35 @@ export function createOrders(deps: OrdersDeps) {
             WAITS_MS,
           )
         : null;
-    return answered(
-      each.map((one) => one.plan),
-      answers,
-      results,
-    );
+    const plans = each.map((one) => one.plan);
+    const all = answered(plans, answers, results);
+    const back = stood && each[0] ? await readBack(each[0].owner, plans, answers, stood) : [];
+    return withReadBack(all, back);
+  }
+
+  /**
+   * An order can fill in the moment before its cancel arrives. So wherever this press cancelled some, what is open there is read once more from the exchange
+   * before anybody hears that it is done. A market whose answer was lost says so itself and is still asked about.
+   */
+  async function readBack(owner: string, plans: readonly Plan[], answers: readonly Outcome[], stood: Stood) {
+    const meant = new Map<MarketId, bigint>();
+    let filled = false;
+    for (const [i, plan] of plans.entries()) {
+      const answer = answers[i]!;
+      const cancels = plan.steps.some((step) => (step.do === 'act' && step.asked) || (step.do === 'sweep' && step.without));
+      if (!cancels || answer.result === 'unanswered') continue;
+      if (plan.closes && !(answer.result === 'accepted' && closedAll(plan, answer))) continue;
+      meant.set(plan.market, plan.closes ? ZERO : (stood.get(plan.market) ?? ZERO));
+      filled ||= answer.result === 'refused' || !!answer.parts?.some((part) => part.state === 'refused');
+    }
+    if (meant.size === 0) return [];
+    // Where the exchange said that an order was gone already, its list can run a moment behind that.
+    for (let look = 0; ; look += 1) {
+      const [positions, orders] = await Promise.all([venue().positions(owner), venue().openOrders(owner)]);
+      const found = opened(positions.ok ? positions.data.value : null, orders.ok ? orders.data.value : null, meant);
+      if (found?.length || look === 3 || (found && !filled)) return found ?? [unseen([...meant.keys()][0]!)];
+      await pause();
+    }
   }
 
   /** Several markets are one press: once the first has left, none of the others can be stopped any more. */
@@ -1793,7 +1838,10 @@ export function createOrders(deps: OrdersDeps) {
       const [all, filled] = [step.do === 'exit' && step.ofFilled ? dec(step.size) : null, dec(main?.filled)];
       return step.do === 'exit' && all !== null && filled !== null ? { ...step, size: str(least(all, filled)) } : step;
     };
+    /** What rested on a step that was turned down doesn't go. What stands by itself still does (`Step.apart`). */
+    let passes = 0;
     for (const [i, step] of steps.entries()) {
+      if (i < passes) continue;
       const { moves } = step;
       if (step.do === 'keep' && (moves ? moves !== filled : !gone)) continue;
       if (moves && moves === over && step.do !== 'keep') continue;
@@ -1838,7 +1886,8 @@ export function createOrders(deps: OrdersDeps) {
       if (sent.is === 'unanswered') {
         // What was still to come never goes out by itself, so the person hears what isn't there.
         const left = [...(sent.beside ? [sent.beside] : []), ...leftUndone(steps, i, market)].filter((one) => !hold.words.includes(one));
-        hold = { ...hold, words: [hold.words, ...left].join(' '), lost: true };
+        const words = sent.known && !isBeside(hold.words) ? sent.known : hold.words;
+        hold = { ...hold, words: [words, ...left].join(' '), lost: true };
         try {
           holdsHere.put(hold);
         } catch {
@@ -1868,16 +1917,23 @@ export function createOrders(deps: OrdersDeps) {
         // One cancel that was asked for never waits for another. Everything else rests on what came before it.
         if (sent.refusal.refused === 'next.no_such_order' && step.do === 'act' && step.asked) gone = true;
         if (sent.refusal.refused === 'next.filled_meanwhile') gone = true;
+        const apart = steps.findIndex((one, j) => j > i && one.apart);
         const goesOn =
           next?.do === 'keep' ? step.do === 'keep' || gone : step.do === 'act' && step.asked && next?.do === 'act' && next.asked;
         const words =
           goesOn && step.do !== 'order'
             ? sent.refusal.words
-            : [sent.refusal.words, ...(step.without && step.do !== 'keep' ? [step.without] : []), ...undone(steps.slice(i + 1))].join(' ');
+            : [
+                sent.refusal.words,
+                ...(step.without && step.do !== 'keep' ? [step.without] : []),
+                ...undone(steps.slice(i + 1, apart < 0 ? undefined : apart)),
+              ].join(' ');
         stopped ??= { ...sent.refusal, words };
         parts.push({ market, words, state: 'refused' });
         if (goesOn) continue;
-        break;
+        if (apart < 0) break;
+        passes = apart;
+        continue;
       }
       // Answered: only what follows can still be open. An earlier step that is asked about again would only confirm itself.
       hold = { ...hold, sent: [], asked: [] };
@@ -2102,7 +2158,7 @@ export function createOrders(deps: OrdersDeps) {
     const single = kinds.length > 0 && kinds.every((k) => k === kinds[0]) ? kinds[0]! : 'unknown';
     const gone = refusals.length;
     if (count === 1) {
-      if (single === 'filled') return 'That order already filled.';
+      if (single === 'filled') return FILLED;
       if (single === 'cancelled') return 'That order was already cancelled.';
       if (single === 'expired') return 'That order had already expired.';
       return 'That order was gone already: filled or cancelled.';
@@ -2355,7 +2411,14 @@ export function createOrders(deps: OrdersDeps) {
     const named = (kind: ExitLeg[0]) => (kind === 'stop_loss' ? guard : 'take profit');
     const exits = await readExitsNow({ sent: withExits, answer: result, sentAt }, (id) => venue().orderByClientId(owner, id));
     if (exits.is === 'nothing') return turnedDown(NOT_FILLED);
-    if (exits.is === 'unread') return { is: 'unanswered' };
+    if (exits.is === 'unread') {
+      if (exits.what === 'order' || exits.waits) return { is: 'unanswered' };
+      const names = withExits.exits.map((one) => `${named(one.kind)} at ${shown(one.trigger)}`).join(' and the ');
+      return {
+        is: 'unanswered',
+        known: filledWords(market, { side: intent.side, filled: exits.filled, price: entry.price, exits: names }),
+      };
+    }
     const waits = exits.is === 'waiting' || (exits.is === 'missing' && exits.waits);
     const stands = ({ id }: { readonly id: string }) => exits.is !== 'missing' || !exits.gone.includes(id);
     const lines = withExits.exits.map((one) => {
@@ -2541,6 +2604,8 @@ export function createOrders(deps: OrdersDeps) {
     // A list can be behind, so what it doesn't show counts as missing only after a while. What can't be read by then is said to be just that.
     const settled = Date.now() - held.since >= LEG_SETTLES_MS;
     const shows = await by(own.find(({ key }) => came.some(({ id }) => legIds(key).includes(id)))!.id);
+    // The exchange took that order. While its list doesn't show even that one, the list is behind and says nothing about the stop.
+    if (shows === null) return null;
     const entry = shows === 'unread' ? null : shows;
     if (didNothing(entry)) return { entry, lines: [] };
     const lines: string[] = [];

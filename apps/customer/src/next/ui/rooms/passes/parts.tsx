@@ -13,7 +13,7 @@ import type { Page } from '../../columns/trail.ts';
 import { FROZEN } from '../../pay/words.ts';
 import { afterSays, canUse, Letter, ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
 import { localAmount } from '../pay/local-amount.ts';
-import { useOwnWallet } from '../pay/pay-from.tsx';
+import { fromSays, useOwnWallet } from '../pay/pay-from.tsx';
 import { Bring } from '../pay/bring.tsx';
 import type { HoldOf } from '../pay/shop-pay.tsx';
 import { Top } from '../pay/shop-top.tsx';
@@ -250,7 +250,7 @@ function Form({ engine, shop, said = '', to, hold, bring }: FormProps & { shop: 
           {of.toPay ? <Row name="Still to pay at the till">{cash(of.toPay)}</Row> : null}
           {of.stays ? <Row name="Stays on the pass">{cash(of.stays)}</Row> : null}
           {/* What it lacks stands below, once. */}
-          <Row name="From your wallet">{lacks ? canUse(wallet.has) : afterSays(wallet.has, of.face).words}</Row>
+          <Row name={fromSays(wallet)}>{lacks ? canUse(wallet.has) : afterSays(wallet.has, of.face).words}</Row>
         </dl>
       ) : null}
       {of ? <p className="rk-note">A pass works only in this shop, and isn’t paid back once it is ready.</p> : null}

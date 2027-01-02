@@ -1,0 +1,57 @@
+// Faults put in on purpose, each with the rule that has to find it. A rule's green counts only once it was red for the right reason:
+// `node tooling/bombadil/bombadil.mjs plants`. Nothing here touches the app's own code: an answer on its way to the browser, or the finished page, is changed.
+const up = (n, by) => String(Number((Number(n) * by).toPrecision(4)));
+/** Every object of an answer, however deep it lies: the desk asks for many things in one call. */
+function each(value, does) {
+  if (Array.isArray(value)) return value.map((one) => each(one, does)).filter((one) => one !== undefined);
+  if (value === null || typeof value !== 'object') return value;
+  const all = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, each(v, does)]));
+  return does(all);
+}
+const isTrade = (o) => 'entryPrice' in o && 'unrealisedPnl' in o;
+const isOrder = (o) => 'venueOrderId' in o && 'remaining' in o;
+const isStop = (o) => isOrder(o) && o.trigger?.role === 'stop_loss';
+const answer = (rule, does) => ({ rule, answer: (said) => each(said, does) });
+const page = (rule, script) => ({ rule, page: script });
+
+export const PLANTS = {
+  'a size that is twice as large': answer('positionsAreReal', (o) => (isTrade(o) ? { ...o, size: up(o.size, 2) } : o)),
+  'long shown as short': answer('positionsAreReal', (o) => (isTrade(o) ? { ...o, side: o.side === 'long' ? 'short' : 'long' } : o)),
+  'a trade that is not listed': answer('positionsAreReal', (o) => (isTrade(o) ? undefined : o)),
+  'a waiting order that is not listed': answer('ordersAreReal', (o) => (isOrder(o) && !o.trigger ? undefined : o)),
+  'a stop at another price': answer('stopsAreReal', (o) =>
+    isStop(o)
+      ? { ...o, trigger: { ...o.trigger, price: up(o.trigger.price, 1.01) } }
+      : o.role === 'stop_loss' && o.triggerPrice
+        ? { ...o, triggerPrice: up(o.triggerPrice, 1.01) }
+        : o,
+  ),
+  'money that is not there': answer('availableIsReal', (o) =>
+    'free' in o && ('locked' in o || 'usedMargin' in o) ? { ...o, free: up(o.free, 1.5), ...(o.total && { total: up(o.total, 1.5) }) } : o,
+  ),
+  'long shown as short, on the phone': {
+    ...answer('positionsAreReal', (o) => (isTrade(o) ? { ...o, side: o.side === 'long' ? 'short' : 'long' } : o)),
+    phone: true,
+  },
+  'a trade that is not listed, on the phone': { ...answer('positionsAreReal', (o) => (isTrade(o) ? undefined : o)), phone: true },
+  'an order that goes out twice, on the phone': { rule: 'sentOnlyAfterYes', after: 'again', phone: true },
+  'an order that goes out twice': { rule: 'sentOnlyAfterYes', after: 'again' },
+  'a stop that is gone after the fill': { rule: 'sentWithStopHasStop', after: 'strip' },
+  'a review with another amount': page(
+    'reviewedIsSent',
+    `setInterval(() => { for (const n of (() => { const w = document.querySelector('dialog.review[open]'); if (!w) return []; const all = []; const t = document.createTreeWalker(w, 4); while (t.nextNode()) all.push(t.currentNode); return all; })()) if (/\\d/.test(n.data) && !n.__told) { n.data = n.data.replace(/\\d(?=\\D*$)/, (d) => (Number(d) + 1) % 10); n.__told = 1; } }, 5)`,
+  ),
+  'a wait without an end': page(
+    'waitingEnds',
+    `setTimeout(() => document.body.append(Object.assign(document.createElement('p'), { textContent: 'Checking your order…', style: 'position:fixed;top:0;z-index:99' })), 300)`,
+  ),
+  'NaN on the screen': page(
+    'nothingReadsNonsense',
+    `setTimeout(() => document.body.append(Object.assign(document.createElement('p'), { textContent: 'You have $NaN', style: 'position:fixed;top:0;z-index:99' })), 6000)`,
+  ),
+  'a page wider than the window': page(
+    'noSideways',
+    `setTimeout(() => document.body.append(Object.assign(document.createElement('div'), { style: 'width:3000px;height:5px' })), 6000)`,
+  ),
+  'an error nobody caught': page('noUncaughtExceptions', `setTimeout(() => { throw new Error('planted') }, 6000)`),
+};

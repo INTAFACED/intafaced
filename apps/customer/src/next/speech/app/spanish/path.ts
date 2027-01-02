@@ -1403,6 +1403,10 @@ export default {
   'Lower exchange fees': 'Comisiones más bajas en el exchange',
   'Set INTAFACED as your referrer: the exchange takes {pct} off its fees for you, and pays us {pct2} of the fees you pay there. This can be set only once and can’t be changed later.':
     'Pon a INTAFACED como tu referente: el exchange te descuenta {pct} de sus comisiones y nos paga {pct2} de las comisiones que pagues allí. Solo se puede poner una vez y no se puede cambiar después.',
+  'What changes: of every $100 in exchange fees you pay {cash}. Your trades, your money and our own fee stay the same.':
+    'Qué cambia: de cada $100 en comisiones del exchange pagas {cash}. Tus operaciones, tu dinero y nuestra propia comisión siguen igual.',
+  'Nothing now': 'Nada ahora',
+  'You can spend: nothing now': 'Puedes gastar: nada ahora',
   'Asking your wallet…': 'Preguntando a tu billetera…',
   'Yes, use it': 'Sí, usarlo',
   'No, don’t ask again': 'No, no volver a preguntar',

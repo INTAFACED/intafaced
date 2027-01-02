@@ -2003,7 +2003,7 @@ body {
     text-wrap: balance;
   }
   /* Beside a sentence about the whole account only a short press has room. A longer one stands under it. */
-  & .ans-top:has(+ .ap) {
+  & .ans-top:has(+ .ap, + .a-words + .ap) {
     flex-wrap: wrap;
     padding-bottom: 4px;
     & > b {
@@ -3022,6 +3022,22 @@ body {
     height: 20px;
     flex: none;
     appearance: auto;
+  }
+  & .check.goes {
+    align-items: center;
+    padding-block: 4px;
+    font-size: 13px;
+    &[data-off] span {
+      color: var(--w3);
+      text-decoration: line-through;
+    }
+  }
+  & .goes-after {
+    padding: 4px var(--pad) 8px;
+    font-size: 13px;
+    &.warn {
+      color: var(--warn);
+    }
   }
   & .madeof {
     min-height: 34px;

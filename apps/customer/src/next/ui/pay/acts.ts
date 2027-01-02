@@ -1,7 +1,6 @@
 /** What the review of a payment says and does, and what can be done about one that is under way: once, for the phone and for the Mac. */
 import { noBetter, noLess } from '../../base/cents.ts';
 import { useEffect, useRef, useState } from 'react';
-import { otherOpen } from '../../base/brought.ts';
 import { add, cmp, sub } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Move } from '../../plug/money.ts';
@@ -31,8 +30,8 @@ const partOf = (items: readonly PayItem[] | null, id: string): PayItem | undefin
 /** What is missing in the wallet for it. Null: nothing is, or nobody can say. */
 export function useLack(amount: Dec | null): Dec | null {
   const now = useKnown(usePlug().pay?.now),
-    // What is brought lands in the wallet that is open, and that one pays for nothing.
-    most = now?.brought ? null : (now?.most ?? null);
+    // What is brought lands in the wallet that is open, which is of no use where that one pays nobody.
+    most = now?.cant ? null : (now?.most ?? null);
   return amount !== null && most !== null && cmp(amount, most) > 0 ? sub(amount, most) : null;
 }
 /** Where the dollars for a payment can come from: Spending first, which takes nothing for it, and else trading. */
@@ -126,15 +125,18 @@ export function useBring(lack: Dec | null, open: (page: Page) => void): Step | u
 }
 /** What there is, to the cent below: interest comes in smaller parts than anybody pays with. */
 const there = (of: Dec): string => sum(noBetter(of));
-/** What there is to pay with, in one line, or that the wallet they brought pays for nothing here. */
-export const holds = ({ most, saved, brought }: PayNow, { say, money, heard }: Speech = ENGLISH): string | null =>
-  brought
-    ? heard(otherOpen(brought))
+/** What there is to pay with, in one line, or what the wallet they brought needs first. */
+export const holds = ({ most, saved, brought, cant, connects }: PayNow, { say, money, heard }: Speech = ENGLISH): string | null =>
+  cant
+    ? heard(cant)
     : most === null
       ? null
-      : saved
-        ? say('{amount} to pay with, {saved} of it earning in savings', { amount: money(there(most)), saved: money(there(saved)) })
-        : say('{amount} in your wallet', { amount: money(there(most)) });
+      : brought
+        ? say('{amount} in {wallet}', { amount: money(there(most)), wallet: brought }) +
+          (connects ? `. ${say('{wallet} asks twice the first time: to connect it, and to pay.', { wallet: brought })}` : '')
+        : saved
+          ? say('{amount} to pay with, {saved} of it earning in savings', { amount: money(there(most)), saved: money(there(saved)) })
+          : say('{amount} in your wallet', { amount: money(there(most)) });
 /** The rows of a review: the same on the phone and on the Mac. `most`: what the wallet has now. */
 export function factsOf(r: PayReviewed, most: Dec | null = null, speech: Speech = ENGLISH): readonly (readonly [string, string])[] {
   const [first, last] = [r.times?.[0], r.times?.at(-1)],
@@ -161,7 +163,7 @@ export function factsOf(r: PayReviewed, most: Dec | null = null, speech: Speech 
         ] as const)
       : ([
           [
-            r.times ? 'In your wallet, after the first' : say('In your wallet'),
+            r.times ? 'In your wallet, after the first' : r.from ? say('In {wallet}', { wallet: r.from }) : say('In your wallet'),
             r.have
               ? `${has(r.have.before)} → ${has(r.have.after)}`
               : most === null
@@ -232,7 +234,7 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
     lack = useLack(state === 'read' && !asked?.setAside ? wants : null),
     bring = useBring(lack, open),
     coming = useComing(),
-    most = useKnown(pay.now)?.most ?? null,
+    { most = null, brought: name } = useKnown(pay.now) ?? {},
     ready = !!r && awake && !missing && !before.length && lack === null;
   // Gone back without a hold, by whatever way: nothing of it stays anywhere.
   useOn([JSON.stringify(draft), pay], () => () => pay.leave(draft));
@@ -277,7 +279,9 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
         ? no
         : coming
           ? comes(coming, speech)
-          : say('Your wallet has {has}, and this needs {needs}.', { has: money(there(most)), needs: money(sum(wants)) })),
+          : name
+            ? say('{wallet} has {has}, and this needs {needs}.', { wallet: name, has: money(there(most)), needs: money(sum(wants)) })
+            : say('Your wallet has {has}, and this needs {needs}.', { has: money(there(most)), needs: money(sum(wants)) })),
     most,
     waits: speech.heard(waits, 'One moment…'),
     who: r?.to ?? ('to' in draft ? draft.to : (asked?.who ?? null)),

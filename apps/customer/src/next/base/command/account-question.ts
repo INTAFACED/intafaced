@@ -4,6 +4,7 @@ import type { Line } from '../../plug/lines.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
 import { daysTo } from '../afford.ts';
 import { coverOf } from '../cover.ts';
+import { leaveTitle } from '../leave-words.ts';
 import { dayDate, shownZone } from '../shared.ts';
 import { isTold, urgencyOf } from '../one-line.ts';
 import { forBills, safeUnread } from '../safe-short.ts';
@@ -482,6 +483,14 @@ function read(s: Seen, names: Shelf, q: Question): Row {
         beside,
       )
     : null;
+  // What one press can do before they leave, where the answer's own step is only a part of it.
+  const ready =
+    (q.intent === 'sleep' || q.intent === 'safety') && p.mode !== 'watching' && answer.is !== 'yes' ? facts.walk?.ready : undefined;
+  const leaves = ready && (!acts.length || ready.orders.length + ready.stops.length > 1) ? ready : null;
+  if (leaves) {
+    const { orders, stops } = leaves;
+    acts.push({ id: 'leave', title: leaveTitle(leaves), do: { to: 'review', draft: { do: 'leave', orders, stops } } });
+  }
   // Every trade has its stop and nothing is left to do about it: the next thing one asks, with the same picture.
   const asks =
     !acts.length && picture !== null && !picture.reading && picture.change !== null && picture.rows.every((r) => r.cover === 'whole');
@@ -495,8 +504,13 @@ function read(s: Seen, names: Shelf, q: Question): Row {
     id: 'question',
     title,
     ...(q.intent === 'sold' && { exact: true as const }),
-    note: '',
-    means: asks ? `${means}|fall` : means,
+    // What is published in the night they ask about. The answer stays what it is.
+    note: (q.intent === 'sleep' && !q.de && answer === found && facts.walk?.ahead) || '',
+    means: asks
+      ? `${means}|fall`
+      : leaves
+        ? `${means}|leave|${leaves.orders.join()}|${leaves.stops.map((one) => one.market).join()}`
+        : means,
     ...(offers && { offers }),
     ...(costs && { costs }),
     ...(picture && { picture }),

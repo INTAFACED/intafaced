@@ -1,3 +1,4 @@
+import { bigDatesReader } from './market-facts/big-dates.js';
 import { coinFactsReader } from './market-facts/coin-facts.js';
 import { dayRatesReader } from './market-facts/day-rates.js';
 import Fastify, { LogController } from 'fastify';
@@ -810,6 +811,7 @@ export const appRouter = createTradeRouter(
   {
     coins: coinFactsReader(env.TRADE_COIN_FACTS_SOURCE),
     dayRates: dayRatesReader(env.TRADE_DAY_RATES_SOURCE),
+    bigDates: bigDatesReader(env.TRADE_BIG_DATES_SOURCE),
     dayLines: userVenueWiring.dayLines,
   },
   venueCoolDowns,

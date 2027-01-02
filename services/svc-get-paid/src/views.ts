@@ -23,6 +23,7 @@ import { nowOf, sees } from './app.js';
 import { stateOfPayment, type Verdict } from './judge.js';
 import { sumOf, toAmount } from './money.js';
 import { LASTS } from './months.js';
+import { likelyFor } from './by-hand.js';
 import { paidIntoOf } from './paid-into.js';
 import type { Row, Who } from './people.js';
 import { saidNo } from './promises.js';
@@ -30,6 +31,7 @@ import { freeAt, liesNow } from './purse.js';
 import { takenNow } from './taken.js';
 import { EXAMPLE_TRADING } from './trading.js';
 import {
+  CANCELLED,
   caseOf,
   cameUnits,
   dueAfter,
@@ -75,19 +77,21 @@ function backsOf(pay: PaymentRow, backs: readonly PaymentRow[]) {
   const mine = backs.filter((b) => b.back_of === pay.id);
   const open = mine.filter((b) => !isIn(b) && !isGone(b) && b.signature !== null);
   const own = open.filter((b) => b.own_send);
+  const alive = own.filter(isToSend);
+  const there = mine.filter(isIn);
   return {
-    back: sumOf(mine.filter(isIn).map(cameUnits)),
+    back: sumOf(there.map(cameUnits)),
     coming: sumOf(open.filter((b) => !b.own_send).map((b) => BigInt(b.units))),
     // Signed for the seller's own wallet to send. Nobody is told that it is on its way before the network shows it, and it goes back nowhere else meanwhile.
     kept: sumOf(own.map((b) => BigInt(b.units))),
-    own: own.at(-1) ?? null,
-    // Only one that nothing can take back has reached them.
-    backAt: isoOr(
-      mine
-        .filter((b) => b.outcome === 'paid')
-        .map((b) => b.seen_at)
-        .reduce((a, b) => (a === null || (b !== null && b > a) ? b : a), null),
-    ),
+    own: alive.at(-1) ?? own.at(-1) ?? null,
+    /** Signed before the payment is there for good. It leaves after that, and until then its seller can take it back. */
+    waiting: pay.outcome === null ? alive : [],
+    agreed: sumOf(alive.map((b) => BigInt(b.units))),
+    // Only what nothing can take back has reached them, and a second part isn't there because the first one is.
+    backAt: there.every((b) => b.outcome === 'paid')
+      ? isoOr(there.map((b) => b.seen_at).reduce((a, b) => (a === null || (b !== null && b > a) ? b : a), null))
+      : null,
   };
 }
 
@@ -98,7 +102,7 @@ function paymentOf(app: App, p: PaymentRow, { verdict, backs }: { verdict: Verdi
     now: byCard ? 1n : verdict.at,
     sends: byCard || p.own_send || p.agreed || app.sends === 'on',
   });
-  const { back, coming, backAt } = backsOf(p, backs);
+  const { back, coming, backAt, agreed } = backsOf(p, backs);
   return {
     id: p.id,
     how: p.how,
@@ -116,12 +120,24 @@ function paymentOf(app: App, p: PaymentRow, { verdict, backs }: { verdict: Verdi
     back: toAmount(back),
     backComing: toAmount(coming),
     backAt,
+    ...(isIn(p) && agreed > 0n ? { backAgreed: toAmount(agreed) } : {}),
+    ...finalIn(app, p),
   };
 }
+/** About when nothing can undo it any more: the network is as far behind with that now as it will be then. Left out: it is so already, or nobody can say. */
+function finalIn(app: App, p: PaymentRow): { readonly finalAt?: string } {
+  const now = nowOf(app);
+  if (p.outcome !== null || p.seen !== 'paid' || p.seen_at === null || app.head === null || now === null) return {};
+  const at = p.seen_at + (now - app.head.final.time);
+  return { finalAt: iso(at > now + SOON ? at : now + SOON) };
+}
+/** It is never said to be over already while it isn't. */
+const SOON = 30n;
 
 /** Why something to give back was given up before it left. It is given back anew, or not at all. */
 const GIVEN_UP: ReadonlyMap<string | null, { readonly why: 'frozen' | null; readonly words: string }> = new Map([
   ['money.frozen', { why: 'frozen', words: 'your account was frozen' }],
+  [CANCELLED, { why: null, words: 'you cancelled it' }],
   ['money.off', { why: null, words: 'you had stopped payments from your wallet' }],
 ]);
 const givenUp = (b: PaymentRow) => (b.dead_at !== null && b.signature === null && b.seen === null ? GIVEN_UP.get(b.no_code) : undefined);
@@ -481,6 +497,7 @@ interface Line {
   /** Signed for a refund that their own wallet still has to send. */
   readonly kept: bigint;
   readonly own: PaymentRow | null;
+  readonly waiting: readonly PaymentRow[];
   readonly backAt: string | null;
 }
 export const cameTo = (w: Whole): Line[] =>
@@ -496,7 +513,7 @@ function toSendOf(app: App, own: PaymentRow | null): Came['toSend'] {
     ...(own.from_wallet === null ? {} : { from: own.from_wallet }),
   };
 }
-export const cameOf = (app: App, { w, p, at, back, coming, kept, own, backAt }: Line): Came => ({
+export const cameOf = (app: App, { w, p, at, back, coming, kept, own, waiting, backAt }: Line): Came => ({
   id: p.id,
   member: w.member.id,
   from: w.member.name,
@@ -516,11 +533,16 @@ export const cameOf = (app: App, { w, p, at, back, coming, kept, own, backAt }: 
   at: iso(at),
   stray: isStray(p),
   final: p.outcome !== null,
+  ...(p.hand_tx === null ? {} : { byHand: true as const }),
   transaction: transactionOf(app, p.seen_tx),
   left: toAmount(cameUnits(p) - back - coming - kept),
   ...(sellerSends(app) && p.how === 'wallet' ? { ownBack: true as const } : {}),
-  toSend: toSendOf(app, own),
+  // Before the payment is there for good there is nothing to send, only what waits for that.
+  toSend: own !== null && waiting.includes(own) ? null : toSendOf(app, own),
+  ...(waiting.length === 0 ? {} : { waiting: waiting.map((b) => ({ back: b.given ?? b.id, amount: toAmount(BigInt(b.units)) })) }),
+  ...finalIn(app, p),
 });
+
 /** What had come and is gone again, the newest first: it stands in no list of what came, and its seller was told that it is paid. */
 export const undoneOf = (app: App, all: readonly Whole[]): Undone[] =>
   all
@@ -699,7 +721,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
     came,
     more: lines.length - came.length,
     undone: undoneOf(app, mine).filter(({ at }) => Date.parse(at) >= since.getTime()),
-    needs: needsOf(judged, { groups, lines }),
+    needs: [...needsOf(judged, { groups, lines }), ...(await byHandOf(app, me))],
     short: judged
       .filter(({ v }) => v.state === 'short' && v.inUntil !== null)
       .map(({ w, v }) => ({
@@ -727,6 +749,14 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
   };
 }
 
+const byHandOf = async (app: App, me: string): Promise<Needs[]> =>
+  (await likelyFor(app, me)).map((l) => ({
+    what: 'by_hand',
+    words: `$${toAmount(BigInt(l.units))} came from ${l.from.slice(0, 6)}…${l.from.slice(-4)} by transfer. Is it for “${l.title}”?`,
+    payment: null,
+    group: null,
+    offer: l.offer,
+  }));
 function needsOf(
   judged: readonly { w: Whole; v: Verdict }[],
   { groups, lines }: { groups: readonly GroupRow[]; lines: readonly Line[] },
@@ -741,8 +771,9 @@ function needsOf(
     needs.push({ what: 'door', words: `${g.title ?? 'Your group'}: ${g.trouble}${waiting}`, payment: null, group: g.given });
   }
   for (const { w, p, back, coming, kept: ready } of lines) {
-    // One that they only looked at says nothing about what became of the others.
-    const last = w.backs.filter((b) => b.back_of === p.id && (b.signature !== null || b.dead_at !== null)).at(-1);
+    // One that they only looked at, or cancelled, says nothing about what became of the others.
+    const told = (b: PaymentRow) => b.no_code !== CANCELLED && (b.signature !== null || b.dead_at !== null);
+    const last = w.backs.filter((b) => b.back_of === p.id && told(b)).at(-1);
     const kept = last && (last.own_send && isGone(last) ? { words: 'your wallet never sent it' } : givenUp(last));
     if (kept && back + coming + ready < cameUnits(p))
       needs.push({

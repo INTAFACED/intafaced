@@ -13,9 +13,9 @@ export const validTrail = ({ by, away }: Trail): boolean => good(away) && (by ==
 export const sameTrail = (a: Trail | null | undefined, b: Trail | null | undefined): boolean =>
   !a || !b ? !a && !b : a.by === b.by && isDec(a.away) && isDec(b.away) && cmp(a.away, b.away) === 0;
 
-/** "2%" or "150". */
+/** "2%" or "150". While somebody types, it is empty or no amount yet, and then it stands as they wrote it. */
 export const trailShown = ({ by, away }: Trail, money: (x: Dec) => string = (x) => x): string =>
-  by === 'percent' ? `${away}%` : money(away);
+  by === 'percent' ? `${away}%` : isDec(away) ? money(away) : away || '–';
 /** "2% behind the highest price since", beside "Follows". */
 export const trailBehind = (trail: Trail, side: Side | 'coin' | null | undefined, money?: (x: Dec) => string): string =>
   `${trailShown(trail, money)} ${side === 'short' ? 'above the lowest' : 'below the highest'} price since`;

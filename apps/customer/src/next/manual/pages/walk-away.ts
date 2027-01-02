@@ -7,6 +7,7 @@ export default {
   asked: [
     'walk away',
     'walking away',
+    "i'm leaving",
     'leave',
     'overnight',
     'alert',
@@ -20,27 +21,28 @@ export default {
   ],
   about: ['Can I walk away?', 'Am I protected?', 'Urgent notices', 'Price alerts', 'Messages and how they arrive'],
   opens:
-    'Ask whether your open trades hold while nobody watches, and get yes, or what to fix first. Your phone can tell you when something goes wrong while the app is closed.',
+    'Ask whether your open trades hold while nobody watches, and get yes, or what to fix first. Your phone can warn you while the app is closed.',
   parts: [
     {
       title: 'Ask before you leave',
       has: [
-        'Type `can i walk away` in Search. Home and the phone say the same by themselves once you have a trade.',
+        'Type `can i walk away` in Search. Home and the phone say it by themselves once you have a trade.',
         {
           facts: [
-            [
-              '“If your stop loss is hit…”',
-              'means that every trade is covered. It says what your stops would cost you, and is said only when all of them were read.',
-            ],
-            [
-              '“No”',
-              'names what is missing, such as a trade without a [stop loss](stop-loss), and what a very bad day would cost. One button sets it right, after a review.',
-            ],
+            ['“If your stop loss is hit…”', 'means that every trade is covered, and what your stops would cost you.'],
+            ['“No”', 'names what is missing, and what a very bad day would cost.'],
             ['“I couldn’t read…”', 'means that nobody can say right now. Take it as a no.'],
+            ['“… is due today”', 'names a [big date](chart).'],
           ],
         },
         'For any other Hyperliquid address, type `can i sleep`.',
-        'This is about protection. It doesn’t say that the price will go your way.',
+      ],
+    },
+    {
+      title: 'Get ready in one press',
+      has: [
+        'Press **Walk away** beside or under your open trades, or type `walk away`. One review lists the waiting orders it would cancel and the [stop loss](stop-loss) for each trade that lacks one. Untick what you don’t want. It closes nothing.',
+        '**You can go** is said only after your account was read again.',
       ],
     },
     {
@@ -73,7 +75,7 @@ export default {
             ['We can’t see your trades:', 'we couldn’t look for a while.'],
           ],
         },
-        'These come even if you switch other messages off. Each is sent once, not over and over.',
+        'These come even with other messages off, and each once.',
       ],
     },
     {
@@ -85,8 +87,8 @@ export default {
             ['An indicator', '`alert btc rsi above 70`. It is checked each time a candle closes.'],
           ],
         },
-        'Press **Set the alert**. It rings once. With the app closed it reaches only the devices you allowed above. All of them stand under Alerts, where you can take one off.',
-        'On the desk it makes a sound too, also in a tab behind others. How loud, or silent, you choose under Alerts. After a reload the browser keeps it quiet until you click the page once.',
+        'Press **Set the alert**. It rings once. With the app closed it reaches only the devices you allowed above. Alerts lists them all.',
+        'On the desk it makes a sound too, as loud as you choose under Alerts. After a reload it stays quiet until you click the page once.',
       ],
     },
     {
@@ -95,10 +97,7 @@ export default {
         {
           facts: [
             ['An alert protects nothing.', 'It never sends an order. Only a stop loss closes a trade.'],
-            [
-              'A message can come late,',
-              'or not at all: a phone can be off, silent or without a network. Don’t rely on it in place of a stop.',
-            ],
+            ['A message can come late,', 'or not at all: a phone can be off or without a network. It doesn’t replace a stop.'],
             ['Each device is asked for itself.', 'Allowing it on the laptop doesn’t reach your phone.'],
           ],
         },

@@ -33,6 +33,7 @@ import { ownFee } from '../moves/sending/own-fee';
 import { soonOf } from '../moves/sending/pace';
 import { ownRate } from '../moves/coin-figures';
 import { costOf, keeperOf, stays } from '../moves/sending/ways';
+import { asKnown } from '../market';
 import { answered, api, firstStep, owner, read, venueSays, venueStatus } from '../services';
 import { all, derive, has, kept, lazyLive, live, LOADING, map, perKey, perKeyLately, perObject, type Answer, type Get } from '../store';
 import { walked, type Ended, type Unshared, type Untold } from '../trades-of';
@@ -595,11 +596,18 @@ const fees = part((get): Answer<Fees> => {
   });
 });
 
-/** Nobody is asked before there is money to trade with, or once the exchange knows who brought them. */
+/** So many trades they closed before we ask: who never traded can't know what an exchange's fee is, and this answer stands for good. */
+const TRADED = 10;
+/** Nobody is asked before they have traded for a while, without money to trade with, or once the exchange knows who brought them. */
 const referral = part((get): Answer<Referral | null> => {
-  if (!get(venueStatus).up?.referralCode) return { value: null, at: 0 };
-  return all([account.summary(get), account.referral(get)], (now, { referredBy, takesOff, pays }) =>
-    !referredBy && (dec(account.worthNow(now)) ?? ZERO) > ZERO ? { takesOff, bringsUs: pays } : null,
+  const none = { value: null, at: 0 };
+  if (!get(venueStatus).up?.referralCode) return none;
+  // Beside a copied account the trades in the lists are somebody else's.
+  const copied = copyStands(get);
+  if (!has(copied)) return copied;
+  if (copied.value) return none;
+  return all([account.summary(get), account.referral(get), asKnown(get(everyTrade))], (now, { referredBy, takesOff, pays }, { length }) =>
+    !referredBy && length >= TRADED && (dec(account.worthNow(now)) ?? ZERO) > ZERO ? { takesOff, bringsUs: pays } : null,
   );
 });
 

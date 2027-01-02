@@ -19,6 +19,10 @@ export default {
     'web shop',
     'WooCommerce',
     'accountant',
+    'refund',
+    'purchase refund',
+    'partial purchase refund',
+    'give a buyer part of a purchase back',
   ],
   for: 'Asks for money by link: once, by an invoice, or every month for a place in a group.',
   never: [
@@ -34,6 +38,7 @@ export default {
   reads: ['account', 'transfer'],
   changes: ['transfer', 'message'],
   on: { desktop: 'apps/customer/src/next/ui/rooms/get-paid/laptop.tsx', phone: 'apps/customer/src/next/ui/rooms/get-paid/phone.tsx' },
+  decides: ['createOffer', 'buy', 'createBack', 'goesBack', 'refunds'],
   code: [
     'apps/customer/src/next/live/rooms/get-paid/index.ts',
     'apps/customer/src/next/plug/rooms/get-paid.ts',
@@ -41,6 +46,11 @@ export default {
     'apps/customer/src/next/get-paid',
     'services/svc-get-paid/src',
     'packages/get-paid-contract/src',
+    'services/svc-get-paid/src/offers.ts#createOffer',
+    'services/svc-get-paid/src/buys.ts#buy',
+    'services/svc-get-paid/src/backs.ts#createBack',
+    'packages/money-contract/src/rules.ts#goesBack',
+    'services/svc-money/src/watch.ts#refunds',
   ],
   proof: [
     'apps/customer/src/next/get-paid/sell-said.test.ts',
@@ -56,6 +66,7 @@ export default {
     'services/svc-get-paid/test/promises.test.ts',
     'services/svc-get-paid/test/beside.test.ts',
     'services/svc-get-paid/test/right-after.test.ts',
+    'services/svc-get-paid/test/refund-at-once.test.ts',
     'services/svc-get-paid/test/freeze.test.ts',
     'services/svc-get-paid/test/free.test.ts',
     'services/svc-get-paid/test/address.test.ts',
@@ -66,5 +77,6 @@ export default {
     'services/svc-get-paid/test/book.test.ts',
     'apps/customer/src/next/live/rooms/get-paid/book-file.test.ts',
     'services/svc-get-paid/test/buyer-sends.test.ts',
+    'services/svc-money/test/one-number.test.ts',
   ],
 } satisfies Feature;

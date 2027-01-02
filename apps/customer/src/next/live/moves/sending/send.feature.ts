@@ -2,7 +2,16 @@ import type { Feature } from '../../../feature';
 
 export default {
   name: 'Send to an address',
-  called: ['send usdc', 'qr code', 'send', 'send crypto', 'withdraw to an address', 'payout address'],
+  called: [
+    'send usdc',
+    'qr code',
+    'send',
+    'send crypto',
+    'withdraw to an address',
+    'payout address',
+    'lost wallet answer',
+    'wallet never answered after sending',
+  ],
   for: 'Sends a coin from the wallet to an address on a network.',
   never: [
     'The network, the amount and the whole address are shown before the wallet signs exactly that.',
@@ -16,8 +25,11 @@ export default {
   changes: ['transfer', 'balance'],
   does: ['money:send'],
   on: { desktop: 'apps/customer/src/next/ui/glass/money-form.tsx#SendForm', phone: 'apps/customer/src/next/ui/phone/forms.tsx#SendForm' },
+  decides: ['heldBy', 'leave'],
   code: [
-    'apps/customer/src/next/live/moves/sending/send.ts',
+    'apps/customer/src/next/live/moves/sending/send.ts#heldBy',
+    'apps/customer/src/next/live/moves/sending/send.ts#leave',
+    'apps/customer/src/next/live/moves/sending/pay.ts#became',
     'apps/customer/src/next/live/moves/sending/person.ts',
     'apps/customer/src/next/live/moves/sending/raise.ts',
     'apps/customer/src/next/live/moves/sending/by-us.ts',
@@ -36,5 +48,6 @@ export default {
     'apps/customer/src/next/live/moves/sending/spending.test.ts',
     'apps/customer/src/features/protocol/embedded-wallet/own-withdrawal.test.ts',
     'apps/customer/tests/real-app/next-phone-send-venue.pw.mjs',
+    'apps/customer/tests/real-app/next-next-day-venue.pw.mjs',
   ],
 } satisfies Feature;

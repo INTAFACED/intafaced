@@ -74,6 +74,7 @@ import { RowView } from './CommandRow';
 import { isOn, ownIn, pressed, setsOf } from './chart/chart-sets';
 import { useBeside, useDeskWords } from './boxes/words';
 import { WaitCard } from './waits/cards';
+import { asksToLeave } from '../../base/leave-words.ts';
 import mark from './mark.svg';
 import { cap } from '../../base/keys.ts';
 
@@ -766,8 +767,10 @@ export function Commands({
         id: 'walk',
         title: 'Can I walk away?',
         kind: 'help',
-        also: 'leave leaving go going to sleep bed the night overnight away from my desk out',
-        go: () => popup('risk'),
+        // Only these words alone: "can I walk away" is a question, and its answer stands first.
+        matches: asksToLeave,
+        also: 'leave leaving go going to sleep bed the night overnight away from my desk out cancel orders set stops',
+        go: () => popup('leave'),
       },
       { id: 'risk', title: 'What can hurt me?', kind: 'help', also: 'risk liquidation', go: () => popup('risk') },
     ];

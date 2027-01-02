@@ -303,6 +303,25 @@ export const SALE_READ = defineProcedure({
   refusals: { ...WHO, ...NOT_FOUND },
   output: saleSchema,
 });
+/** They say what dollars were for that came to their wallet by themselves (`Sale.loose`). The same call again says the same. */
+export const BY_HAND_TAKE = defineProcedure({
+  ...base,
+  name: 'get_paid.sales.by_hand',
+  method: 'POST',
+  path: '/v1/sales/:code/by-hand',
+  params: byCode,
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, ...NOT_FOUND, ...OVER },
+  /** `stray`: for nothing that they sell here. Then it can go back like anything that came without a purchase. */
+  input: z
+    .object({ tx: z.string().regex(/^0x[0-9a-fA-F]{64}$/), log: z.number().int().nonnegative(), as: z.enum(['paid', 'stray']) })
+    .strict(),
+  output: z.object({ payment: idSchema }),
+  samples: [
+    { verdict: 'accept', input: { tx: `0x${'ab'.repeat(32)}`, log: 3, as: 'paid' } },
+    { verdict: 'refuse', input: { tx: '0xab', log: 3, as: 'paid' } },
+  ],
+});
 /** Every payment that came and every refund that went between two moments, in Unix seconds; the second one isn't in it any more. */
 export const BOOK_READ = defineProcedure({
   ...base,
@@ -415,6 +434,19 @@ export const BACK_SIGN = defineProcedure({
   input: signatures,
   output: backSchema,
   samples: signaturesSamples,
+});
+/** Takes back a refund that waits for its payment to be final. What was signed is thrown away. Once the payment is final it is too late. */
+export const BACK_CANCEL = defineProcedure({
+  ...base,
+  name: 'get_paid.backs.cancel',
+  method: 'POST',
+  path: '/v1/backs/:id/cancel',
+  params: byId,
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, ...NOT_FOUND, ...OVER },
+  input: nothing,
+  output: backSchema,
+  samples: nothingSamples,
 });
 /** Right before the seller's wallet sends a refund that it signed: one more look, and what it hands to the token. Null: it is there already. */
 export const BACK_SEND = defineProcedure({

@@ -14,7 +14,9 @@ import {
   parseAbi,
   parseEther,
   parseEventLogs,
+  TransactionReceiptNotFoundError,
   verifyTypedData,
+  zeroAddress,
   type Address,
   type Hex,
   type PrivateKeyAccount,
@@ -194,6 +196,47 @@ export class Network {
   balance(of: Address, blockHash?: Hex): Promise<bigint> {
     const asked = { address: this.at.token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of] } as const;
     return this.client.readContract(blockHash === undefined ? asked : { ...asked, blockHash });
+  }
+
+  /**
+   * Every transfer of these dollars to one of these wallets, whoever sent it and however. What was made out of nothing is nobody's payment. `log`: which one
+   * of its transaction's payments to that wallet. That stays the same when the transaction lands in another block, and its place in the block doesn't.
+   */
+  async arrived(to: readonly Address[], range: { fromBlock: bigint; toBlock: bigint }) {
+    if (to.length === 0) return [];
+    const ofIt = { address: this.at.token, abi: TOKEN_ABI, eventName: 'Transfer', args: { to: [...to] }, strict: true } as const;
+    const before = new Map<string, number>();
+    return (await this.client.getContractEvents({ ...ofIt, ...range }))
+      .sort((a, b) => Number(a.blockNumber - b.blockNumber) || a.logIndex - b.logIndex)
+      .flatMap((log) => {
+        const [from, at] = [lowerHex(log.args.from), lowerHex(log.args.to)];
+        const key = `${log.transactionHash} ${at}`;
+        const n = before.get(key) ?? 0;
+        before.set(key, n + 1);
+        return log.args.value === 0n || from === at || from === zeroAddress
+          ? []
+          : [{ ...traceOf(log), log: n, from, to: at, units: log.args.value }];
+      });
+  }
+  timeOf = async (blockHash: Hex): Promise<bigint> => (await this.client.getBlock({ blockHash })).timestamp;
+  /** Where that transfer stands now. Null: this network has no such transaction any more. */
+  async transferAt(
+    tx: Hex,
+    { from, to, units }: { readonly from: Address; readonly to: Address; readonly units: bigint },
+  ): Promise<(Trace & { readonly time: bigint }) | null> {
+    const receipt = await this.client.getTransactionReceipt({ hash: tx }).catch((err: unknown) => {
+      if (err instanceof TransactionReceiptNotFoundError) return null;
+      throw err;
+    });
+    if (receipt === null) return null;
+    const there = parseEventLogs({ abi: TOKEN_ABI, eventName: 'Transfer', logs: receipt.logs, strict: true }).some(
+      (l) =>
+        isAddressEqual(l.address, this.at.token) &&
+        isAddressEqual(l.args.from, from) &&
+        isAddressEqual(l.args.to, to) &&
+        l.args.value === units,
+    );
+    return there ? { tx, block: receipt.blockNumber, blockHash: receipt.blockHash, time: await this.timeOf(receipt.blockHash) } : null;
   }
 
   private readonly known = new Map<Address, { readonly block: Hex; readonly has: Promise<bigint> }>();

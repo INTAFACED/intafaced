@@ -162,3 +162,5 @@ export const staysWords = (leaving: Leaving, walk: Walk | null | undefined): str
     : leaving.words;
 /** The one thing that speaks against leaving, beside what stays at the exchange. */
 export const aloneBut = (walk: Walk | null): string => (walk && walk.is !== 'go' ? ` ${walk.line}` : '');
+/** What is published while they are away. It speaks against nothing, so it stands last and opens no card. */
+export const aheadOf = (walk: Walk | null): string => (walk?.ahead ? ` ${walk.ahead}` : '');

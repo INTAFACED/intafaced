@@ -44,6 +44,9 @@ it('says what both get and that it stands for good, and names us only on a yes',
   expect(box.textContent).toContain(
     'takes 4% off its fees for you, and pays us 10% of the fees you pay there. This can be set only once and can’t be changed later.',
   );
+  expect(box.textContent).toContain(
+    'of every $100 in exchange fees you pay $96.00. Your trades, your money and our own fee stay the same.',
+  );
   expect(refer).not.toHaveBeenCalled();
   await press('Yes, use it');
   expect(refer).toHaveBeenCalledTimes(1);
@@ -59,7 +62,7 @@ it('keeps a no, and sends nothing', async () => {
 
 it.each([
   ['they said no before', { no: true }],
-  ['somebody was named already, or there is nothing to trade with', { asks: null }],
+  ['somebody was named already, they hardly traded yet, or there is nothing to trade with', { asks: null }],
 ])('asks nothing when %s', async (_, when) => {
   expect((await show(when)).box.textContent).toBe('');
 });

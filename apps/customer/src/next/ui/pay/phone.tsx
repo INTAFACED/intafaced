@@ -205,7 +205,7 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
           />
         </label>
         {f.paidBefore ? <p className="f-say warn">{f.paidBefore}</p> : null}
-        {f.way === 'pay' && !f.link && !f.supplier ? <Often f={f} /> : null}
+        {f.way === 'pay' && !f.link && !f.supplier && f.oftens ? <Often f={f} /> : null}
         {f.bad && !f.stopped && f.bad.field !== 'amount' && !f.who[0]?.noWallet ? (
           <p className={`f-say${stops ? ' warn' : ''}`}>{f.bad.words}</p>
         ) : null}
@@ -268,7 +268,7 @@ function noteOf(f: Form, lack: Dec | null, speech: Speech): ReactNode {
   // The form says it already.
   if (f.stopped) return null;
   if (f.now?.off) return <span className="warn">{speech.heard(f.now.off, 'Payments can’t go out right now.')}</span>;
-  if (f.now?.brought) return f.bad?.field === 'account' ? null : holds(f.now, speech);
+  if (f.now?.cant) return f.bad?.field === 'account' ? null : holds(f.now, speech);
   if (f.now?.most === null) return speech.say('Your available balance can’t be read right now.');
   // Too little is said at the amount, with the same figure.
   return f.now && lack === null ? holds(f.now, speech) : null;

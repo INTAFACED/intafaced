@@ -91,6 +91,19 @@ export const SHARED = {
   'Keep it': 'Batal refund',
   'This wasn’t given back. Nothing has moved.': 'Refund gagal. Tidak ada uang yang keluar.',
   'Given back': 'Sudah di-refund',
+  'Ask the owner for a refund': 'Minta refund ke pemilik',
+  'Ask for {amount} back': 'Minta refund {amount}',
+  'Asking…': 'Mengirim permintaan…',
+  'The owner was asked to give {amount} back. Nothing has gone back yet.':
+    'Permintaan refund {amount} sudah dikirim ke pemilik. Belum ada uang yang kembali.',
+  'The owner said no to giving {amount} back.': 'Pemilik menolak refund {amount}.',
+  'The owner wasn’t asked. Nothing has moved.': 'Permintaan belum terkirim ke pemilik. Tidak ada uang yang keluar.',
+  'Not asked yet. Press again: the owner is asked once.': 'Belum terkirim. Tekan lagi: pemilik hanya menerima satu permintaan.',
+  'The owner has been asked already.': 'Pemilik sudah dimintai refund untuk transaksi ini.',
+  '{who} asks to give {amount} back.': '{who} minta refund {amount}.',
+  'Don’t give it back': 'Tolak',
+  'Your no isn’t saved yet. Press again.': 'Penolakan belum tersimpan. Tekan lagi.',
+  'refund asked for': 'minta refund',
   // The book.
   'Day {n}, closed': 'Hari ke-{n}, sudah ditutup',
   'Since you last closed': 'Sejak terakhir ditutup',
@@ -100,8 +113,8 @@ export const SHARED = {
     'Refund {amount} belum selesai. Hari ini bisa ditutup setelah refund selesai.',
   'A refund isn’t finished yet, so this day stays open.': 'Ada refund yang belum selesai, jadi hari ini belum bisa ditutup.',
   'Nothing has come in since.': 'Belum ada pemasukan sejak itu.',
-  '{amount} was just paid. It counts once it’s confirmed.': '{amount} baru saja dibayar. Dihitung setelah terkonfirmasi.',
-  '{amount} was just paid and isn’t confirmed yet. If you close before it is, it goes into the next day.':
+  '{amount} received. It counts once it’s confirmed.': '{amount} baru saja dibayar. Dihitung setelah terkonfirmasi.',
+  '{amount} received and not confirmed yet. If you close before it is, it goes into the next day.':
     '{amount} baru saja dibayar dan belum terkonfirmasi. Kalau ditutup sekarang, jumlah ini masuk ke hari berikutnya.',
   'Closing…': 'Menutup…',
   'Close the day': 'Tutup hari ini',
@@ -256,7 +269,6 @@ export const AROUND = {
   '{n} sales': '{n} penjualan',
   '{amount} given back': '{amount} di-refund',
   '{amount} going back': 'refund {amount} sedang diproses',
-  'just paid': 'baru masuk, belum pasti',
   'not confirmed yet': 'belum terkonfirmasi',
   'Not paid yet': 'Belum dibayar',
   'Somebody is paying this right now.': 'Pembayaran sedang diproses.',
@@ -283,7 +295,7 @@ export const RUPIAH = {
   'Pay with the INTAFACED app': 'Bayar dengan aplikasi INTAFACED',
   'Your customer opens Pay in the INTAFACED app and presses Scan. Other bank and wallet apps can’t pay this code. It can be paid once.':
     'Pelanggan buka Pay di aplikasi INTAFACED, lalu tekan Scan. Aplikasi bank dan dompet lain tidak bisa membayar kode ini. Hanya bisa dibayar satu kali.',
-  'Copy code': 'Salin kode QRIS',
+  'Copy code': 'Salin kode',
   '{what} in rupiah': '{what} dalam rupiah',
   'Use whole rupiah, without cents.': 'Masukkan nominal bulat, tanpa desimal.',
   'Right to the rupiah': 'Pas, tidak ada selisih',

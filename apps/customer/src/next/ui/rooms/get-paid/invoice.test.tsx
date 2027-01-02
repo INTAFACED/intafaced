@@ -86,6 +86,7 @@ function draw(at: string, offers: Offer[] = [], came: Came[] = []) {
         at: 1,
       }),
       make,
+      sale: () => still({ is: 'loading' as const }),
     });
   act(() =>
     root.render(

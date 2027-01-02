@@ -140,6 +140,7 @@ import * as m_trade_account_controls_procedures from './trade-account-controls-p
 import * as m_trade_account_copy_procedures from './trade-account-copy-procedures.js';
 import * as m_trade_account_trades_procedures from './trade-account-trades-procedures.js';
 import * as m_trade_admin_procedures from './trade-admin-procedures.js';
+import * as m_trade_big_dates_procedures from './trade-big-dates-procedures.js';
 import * as m_trade_builder_mode_procedures from './trade-builder-mode-procedures.js';
 import * as m_trade_closing_approval_procedures from './trade-closing-approval-procedures.js';
 import * as m_trade_coin_facts_procedures from './trade-coin-facts-procedures.js';
@@ -279,6 +280,9 @@ const part_bank_pay_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_procedures.BANK_PAY_SHOP_ELSEWHERE,
   m_bank_pay_procedures.BANK_PAY_TILL,
   m_bank_pay_procedures.BANK_PAY_TILL_REFUND,
+  m_bank_pay_procedures.BANK_PAY_TILL_ASK,
+  m_bank_pay_procedures.BANK_PAY_TILL_ASK_NO,
+  m_bank_pay_procedures.BANK_PAY_TILL_ASKS,
   m_bank_pay_procedures.BANK_PAY_TILL_DRAWER,
   m_bank_pay_procedures.BANK_PAY_TILL_CASH,
   m_bank_pay_procedures.BANK_PAY_TILL_COUNT,
@@ -1169,6 +1173,8 @@ const part_trade_admin_procedures: readonly ProcedureRecord[] = [
   m_trade_admin_procedures.TRADE_ADMIN_CUSTOMER_ORDERS,
 ];
 
+const part_trade_big_dates_procedures: readonly ProcedureRecord[] = [m_trade_big_dates_procedures.TRADE_BIG_DATES];
+
 const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [
   m_trade_builder_mode_procedures.TRADE_BUILDER_ACCOUNT_MODE,
   m_trade_builder_mode_procedures.TRADE_BUILDER_RECOVERY,
@@ -1468,6 +1474,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_account_copy_procedures,
   ...part_trade_account_trades_procedures,
   ...part_trade_admin_procedures,
+  ...part_trade_big_dates_procedures,
   ...part_trade_builder_mode_procedures,
   ...part_trade_closing_approval_procedures,
   ...part_trade_coin_facts_procedures,

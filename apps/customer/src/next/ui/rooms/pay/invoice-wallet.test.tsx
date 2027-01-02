@@ -122,7 +122,7 @@ it('says what keeps a bill from leaving the wallet', async () => {
   for (const [has, now, why] of [
     ['100', {}, 'Your wallet is $60.00 short.'],
     ['200', { stopped: true }, 'You stopped payments from your wallet'],
-    ['200', { brought: 'MetaMask' }, 'Pay only uses your INTAFACED wallet, and MetaMask is open.'],
+    ['200', { brought: 'MetaMask', cant: 'MetaMask is a smart account.' }, 'MetaMask is a smart account.'],
     ['200', { today: { left: '90', more: null } }, 'Your limit lets $90.00 go now.'],
   ] as const) {
     const page = await open(has, {}, {}, now);
@@ -153,8 +153,9 @@ it('offers to bring what is missing only where the bill can be paid after it', a
     [{ today: { left: '90', more: null } }, false],
     [{ today: { left: '160', more: null } }, true],
     [{ stopped: true }, false],
-    // What leaves trading lands in MetaMask, costs $1, and pays nothing from there.
-    [{ brought: 'MetaMask' }, false],
+    [{ brought: 'MetaMask' }, true],
+    // What leaves trading lands in there, costs $1, and is of no use where that one can’t pay.
+    [{ brought: 'MetaMask', cant: 'It can’t.' }, false],
     [{ saved: '70', most: '170', beside: true }, false],
   ] as const) {
     const page = await open('100', {}, { onlyWallet: true }, now);

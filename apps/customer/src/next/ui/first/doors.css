@@ -1,0 +1,132 @@
+/* Two doors side by side, where the line of somebody without a past would stand empty. */
+:is(.glass, .ph) .ft-doors {
+  display: grid;
+  grid-template: auto auto / 1fr 1fr;
+  gap: 11px;
+  min-width: 0;
+  text-align: start;
+  color: var(--w2);
+  & .ft-doors-head {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  & h2 {
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 570;
+    letter-spacing: -0.012em;
+    color: var(--w1);
+  }
+  & .ft-later {
+    min-height: 24px;
+    font-size: 12px;
+    color: var(--w3);
+    &:hover {
+      color: var(--w1);
+    }
+  }
+  & section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 16px 18px;
+    border: var(--hl) solid rgba(var(--t3), 0.15);
+    border-radius: calc(8px * var(--k));
+    background: rgba(var(--t3), 0.04);
+  }
+  & h3 {
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 570;
+    color: var(--w1);
+  }
+  & p {
+    font-size: 12.5px;
+    line-height: 18px;
+    text-wrap: pretty;
+  }
+  & .ft-door-do {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 9px 12px;
+    margin-block-start: auto;
+    padding-block-start: 10px;
+  }
+  & .press {
+    width: auto;
+    padding-inline: 16px;
+  }
+  & small {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--w2);
+    font-variant-numeric: tabular-nums;
+  }
+}
+.glass .home .ft-doors {
+  flex: 1;
+  min-height: 0;
+  padding: 12px 20px 18px 22px;
+  overflow: auto;
+}
+/* The line that stands here later needs its height. Two doors don't, so what lies under them gets it. */
+@media (min-width: 1021px) {
+  .glass .home:has(.ft-doors) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+}
+/* On the widest screen the press stands at the end of its sentence's line, and no door is an empty field. */
+@media (min-width: 2600px) {
+  .glass .home .ft-doors section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 24px;
+    & .ft-door-do {
+      grid-area: 1 / 2 / 3;
+      margin: 0;
+      padding: 0;
+    }
+  }
+}
+.ph .ft-doors {
+  grid-template: none / 1fr;
+  gap: 0;
+  padding: 4px 16px 6px;
+  & h2 {
+    font-size: 16px;
+  }
+  /* On the phone both stand in one card, with a fine line between them. */
+  & section {
+    padding: 13px 0 15px;
+    border: none;
+    border-block-start: 1px solid var(--hair);
+    border-radius: 0;
+    background: none;
+  }
+  & h3 {
+    font-size: 16px;
+    line-height: 21px;
+  }
+  & p {
+    font-size: 13px;
+    line-height: 19px;
+  }
+  & .ft-later {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 13px;
+    text-align: end;
+  }
+  & .ft-door-do .press {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+}

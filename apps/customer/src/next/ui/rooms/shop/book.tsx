@@ -187,8 +187,8 @@ function Open({
       {coming ? (
         <p role="status">
           {empty
-            ? say('{amount} was just paid. It counts once it’s confirmed.', { amount: show(coming) })
-            : say('{amount} was just paid and isn’t confirmed yet. If you close before it is, it goes into the next day.', {
+            ? say('{amount} received. It counts once it’s confirmed.', { amount: show(coming) })
+            : say('{amount} received and not confirmed yet. If you close before it is, it goes into the next day.', {
                 amount: show(coming),
               })}
         </p>

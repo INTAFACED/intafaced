@@ -1,11 +1,15 @@
 import { Refusal, type Pause } from '@intafaced/feature-kit';
 import type { App } from './app.js';
-import type { PaymentRow } from './rows.js';
+import type { HeldFor, PaymentRow } from './rows.js';
 
 /** What a row says of its last try, when it was for one of these that nothing went out. */
 export const FROZEN = 'frozen';
 export const UNASKED = 'identity';
 export const STOPPED = 'stopped';
+/** It had been handed in, and since then the wallet isn't connected as it was. We don't hand it in again. */
+export const WALLET = 'wallet' satisfies HeldFor;
+/** Nobody could say whether it still is. */
+export const WALLET_UNASKED = 'wallet_unasked';
 
 export const frozen = () => new Refusal('personal_pay.frozen', 'Paused: you froze your account. Nothing was sent.');
 const unknown = () =>
@@ -64,8 +68,12 @@ export async function tellOnce<Answer>(
   return one.tell();
 }
 /** Without a new yes nothing of it goes, whoever still has the first signature. */
-export const heldBack = () =>
-  new Refusal('personal_pay.held_back', 'Not paid: your account was frozen. Nothing was sent. Open it again to pay it now.');
+export const heldBack = (why: HeldFor = null) =>
+  new Refusal(
+    'personal_pay.held_back',
+    why === 'wallet' ? walletGone : 'Not paid: your account was frozen. Nothing was sent. Open it again to pay it now.',
+  );
+export const walletGone = 'Not paid: the wallet was disconnected before it went out. Nothing was sent. Make a new payment.';
 /**
  * So that nobody signs what wouldn't go out. What lets it out is asked again by whoever hands it in (`watch.ts`): they may freeze it in between.
  * `pays`: it pays somebody, so a stop for everybody holds it too. Dollars to a plain address, a card's own terms and what is paid already don't.

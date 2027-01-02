@@ -66,13 +66,18 @@ function stopMissing(j: Done, market: string, did: string, short: readonly Fact[
   const line = bareLine(j, market, did);
   return line && short ? { ...line, head: did, facts: [said(line.head, 'neg'), ...short], part: true } : line;
 }
-function bareLine({ pos, status, asked, missing, reads, covers, over, ended }: Done, market: string, did: string): Line | null {
+function bareLine({ pos, fresh, status, asked, missing, reads, covers, over, ended }: Done, market: string, did: string): Line | null {
   if (!missing || reads || !asked) return null;
   const b = base(market);
   if (!pos)
     return over || ended
       ? null
-      : { is: 'bad', rank: NO_STOP, head: `${b} stop loss unconfirmed`, facts: [said(did), said('Positions can’t be read right now.')] };
+      : {
+          is: 'bad',
+          rank: NO_STOP,
+          head: `${b} stop loss unconfirmed`,
+          facts: [said(did), said(fresh ? 'The position isn’t listed.' : 'Positions can’t be read right now.')],
+        };
   if (!covers && !over && !ended) {
     const how = status?.none
       ? `${b} has no stop loss`
@@ -86,11 +91,14 @@ function bareLine({ pos, status, asked, missing, reads, covers, over, ended }: D
     ? noStop(market, asked, [said(did)], `${b} stop loss stands at ${price(status.trigger)}, not at ${price(asked)}`)
     : null;
 }
-function tradeLine(j: Done, { sealed }: Sent, markets: readonly Market[] | undefined): Line {
+function tradeLine(j: Done, sent: Sent, markets: readonly Market[] | undefined): Line {
   const { d, out, pos, asked, made, filled, requested, partial, rest, reads, nothing, became, waitingStop } = j,
-    { early, orders, title } = j;
+    { early, orders, title } = j,
+    { sealed } = sent;
   if (d.do !== 'open' && d.do !== 'close' && d.do !== 'flip') return { is: 'good', rank: FINE, head: title, facts: [] };
   const b = base(d.market),
+    /** Read since it was sent. Only then is an order that isn't there really gone. */ listed =
+      orders.is === 'known' && orders.at >= sent.since,
     buys = d.do === 'open' && d.side === 'long',
     at = out.price ? ` at ${price(out.price)}` : '';
   if (d.do !== 'flip' && !filled) {
@@ -107,7 +115,15 @@ function tradeLine(j: Done, { sealed }: Sent, markets: readonly Market[] | undef
       is: 'bad',
       rank: UNCONFIRMED,
       head: `${orderName(sealed, undefined)}: fill unconfirmed`,
-      facts: [said(d.kind === 'limit' ? 'It isn’t in Open orders any more.' : 'Nothing is known to have filled.')],
+      facts: [
+        said(
+          !listed
+            ? 'Open orders can’t be read right now.'
+            : d.kind === 'limit'
+              ? 'It isn’t in Open orders any more.'
+              : 'Nothing is known to have filled.',
+        ),
+      ],
       next: { words: 'Open orders', open: 'orders' },
     };
   }
@@ -143,7 +159,7 @@ function tradeLine(j: Done, { sealed }: Sent, markets: readonly Market[] | undef
       next: { words: 'Open orders', open: 'orders' },
     };
   const open = partial ? sub(requested!, out.filled) : '0',
-    read = orders.is === 'known' && !early;
+    read = listed && !early;
   // A market order never waits: what didn't fill is gone.
   const rests =
     d.do === 'flip' || !partial

@@ -214,7 +214,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
       edited,
     );
     const name = what === 'stop' ? 'Stop loss' : 'Take profit';
-    const { hold, dialog } = await confirm('set ' + name.toLowerCase(), edited);
+    const { hold, dialog } = await confirm('move ' + name.toLowerCase(), edited);
     await expect(
       dialog.getByText(new RegExp('^' + (what === 'stop' ? 'Stop loss' : 'Take profit') + ' at ' + BigInt(price).toLocaleString('en-US'))),
     ).toBeVisible();

@@ -164,6 +164,7 @@ const PriceFromModal = modalLater<ComponentProps<typeof import('./PriceFrom').Pr
   import('./PriceFrom').then((m) => m.PriceFrom),
 );
 const RiskModal = modalLater<Record<string, never>>(() => import('./Review').then((m) => m.Risk));
+const LeaveModal = modalLater<Record<string, never>>(() => import('./Leave').then((m) => m.WalkAway));
 const SettingsModal = modalLater<Record<string, never>>(() => import('./Settings').then((m) => m.Settings));
 const ShortcutsModal = modalLater<{ guide: boolean }>(() => import('./Workspace').then((m) => m.Shortcuts));
 const MorningModal = modalLater<ComponentProps<typeof import('./Morning').Morning>>(() => import('./Morning').then((m) => m.Morning));
@@ -276,6 +277,7 @@ function SearchModal({
 /** All that closes, turns, cancels and protects here, loaded before anybody presses (`base/way-out.ts`). */
 const WAY_OUT = [
   ReviewModal.prefetch,
+  LeaveModal.prefetch,
   PastReceiptModal.prefetch,
   EditModal.prefetch,
   EditMarginModal.prefetch,
@@ -1419,6 +1421,7 @@ function WorkspaceApp({
               </Card>
             )}
             {modal === 'risk' && <RiskModal shut={shutModal} props={{}} />}
+            {modal === 'leave' && <LeaveModal shut={shutModal} props={{}} />}
             {modal === 'flow' && <FlowBox />}
             {modal &&
               typeof modal === 'object' &&

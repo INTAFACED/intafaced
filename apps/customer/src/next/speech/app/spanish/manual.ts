@@ -530,8 +530,7 @@ export default {
   '“I couldn’t read…”': '«No pude leer…»',
   'means that nobody can say right now. Take it as a no.': 'significa que ahora nadie puede decirlo. Tómalo como un no.',
   'For any other Hyperliquid address, type `can i sleep`.': 'Para cualquier otra dirección de Hyperliquid, escribe `can i sleep`.',
-  'This is about protection. It doesn’t say that the price will go your way.':
-    'Esto trata de la protección. No dice que el precio vaya a tu favor.',
+  'No answer says that the price will go your way.': 'Ninguna respuesta dice que el precio vaya a tu favor.',
   'Let your phone warn you': 'Deja que tu teléfono te avise',
   'Open the app on your phone and sign in. On an iPhone, press Share and **Add to Home Screen** first, and open it from there.':
     'Abre la app en tu teléfono e inicia sesión. En un iPhone, pulsa primero Compartir y **Añadir a pantalla de inicio**, y ábrela desde ahí.',

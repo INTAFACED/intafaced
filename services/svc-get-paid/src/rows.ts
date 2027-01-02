@@ -93,6 +93,8 @@ export interface PaymentRow {
    * what was reserved: any card of theirs fits the same number. Null: to `from_wallet`.
    */
   readonly back_to: Address | null;
+  /** The transfer that the seller took it from, where whoever paid sent it by themselves (`by-hand.ts`). */
+  readonly hand_tx: Hex | null;
   /** Of a card: the payments service said that it won't be made. It keeps the sale until its time is over, and nobody is told that they are paying. */
   readonly declined_at: Date | null;
   /** Of a card: the number that whoever keeps the cards gave it. */
@@ -186,6 +188,8 @@ export const isByCard = ({ payments }: Pick<Whole, 'payments'>): boolean => paym
  * the payment service, even while the till has no receipt or local signature. */
 export const canStopHere = (w: Pick<Whole, 'payments'>): boolean => !isByCard(w) && !w.payments.some((p) => p.wallet_card);
 
+/** Why a refund never went: its seller took it back before anybody was handed it. */
+export const CANCELLED = 'back.cancelled';
 /** Paid by one, and then by nobody else. */
 export const isOnlyOnce = ({ kind }: Pick<OfferRow, 'kind'>): boolean => kind === 'invoice' || kind === 'sale';
 /** The name of a buyer who said none. */

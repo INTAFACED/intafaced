@@ -1,8 +1,8 @@
 import { SpreadRows } from '../../columns/spread';
 import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
+import { DateMarks } from '../../columns/dates-way';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
-import { pricesOf } from './profile';
 import { useAskAhead } from '../../../base/ask-ahead';
 import { alertStateShort, isOpen } from '../../../base/alerts';
 import {
@@ -46,10 +46,12 @@ import { FrameContext, useFrame, useHands, type BoxProps, type Part } from '../p
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
-import { isAnchor, MOST_BANDS, valuesAt } from './anchors';
+import { isAnchor, valuesAt } from './anchors';
 import { shapeInk } from './shapes';
-import { NONE, kindOf, type Drawing, type Shape } from './drawings';
+import { NONE, type Drawing, type Shape } from './drawings';
 import { Draw, toolKey, useDrawAsked } from './Draw';
+import { Traded } from './Traded';
+import { Picked } from './Drawn';
 import { useDrawn } from './use-drawn.ts';
 import { FIRST } from './first.ts';
 import { Slot } from './loop';
@@ -93,7 +95,7 @@ const SCALES: readonly [Kind, string][] = [
   ['log', 'Logarithmic'],
   ['percent', 'Percent'],
 ];
-export const PROFILES = { screen: 'Visible range', days: 'Daily' } as const;
+export const PROFILES = { screen: 'Visible range', days: 'Daily', sessions: 'Asia, London, New York' } as const;
 export const label = (iv: Interval) => (/[dw]$/.test(iv) ? iv.toUpperCase() : iv);
 export const useSlot = <T,>(slot: Slot<T>) => useSyncExternalStore(slot.watch, slot.read);
 export const Glyph = ({ d, size = 15 }: { d: string; size?: number }) => (
@@ -438,7 +440,7 @@ function View({
           </button>
         )}
         <Indicators small={w < 420} chosen={chosen} set={set} m={m} since={() => hold('vwap')} />
-        <Draw tool={tool} hold={hold} w={w} stage={stage} count={drawings.length} />
+        <Draw tool={tool} hold={hold} w={w} stage={stage} drawings={drawings} />
         <i className="grow" />
         {w >= 440 && <Replays m={m} play={play} />}
         {w >= 440 && (
@@ -491,6 +493,7 @@ function View({
             <Legends stage={stage} chosen={chosen} set={set} m={m} asks={asksAlert} drawings={drawings} />
             <Keys stage={stage} plug={plug} market={m.id} />
             <ToNow stage={stage} />
+            <DateMarks plug={plug} m={m} stage={stage} names={!played && m.id === shell.market} />
             {!menu && <Beside stage={stage} m={m} />}
             <Picked
               stage={stage}
@@ -843,7 +846,7 @@ function Legends({
         ))}
         {chosen.profile && (
           <div>
-            <Traded stage={stage} how={chosen.profile} set={set} />
+            <Traded stage={stage} how={chosen.profile} set={set} m={m} />
           </div>
         )}
         {chosen.studies
@@ -851,11 +854,13 @@ function Legends({
           .map((u) => (
             <div key={u.key}>{row(u)}</div>
           ))}
-        {drawings.filter(isAnchor).map((d) => (
-          <div key={d.id}>
-            <Since stage={stage} d={d} place={r.place} />
-          </div>
-        ))}
+        {drawings
+          .filter((d) => isAnchor(d) && !d.hidden)
+          .map((d) => (
+            <div key={d.id}>
+              <Since stage={stage} d={d} place={r.place} />
+            </div>
+          ))}
       </div>
       {lanes.map((l) => (
         <div className="legend lane" key={l.used.key} style={{ top: l.top + 5 }}>
@@ -888,70 +893,6 @@ function Since({ stage, d, place }: { stage: Stage; d: Drawing; place: number })
         )}
       </button>
       <Tool name="close" size={10} label="Remove the VWAP" click={() => stage.drop(d.id)} />
-    </>
-  );
-}
-/** What a volume profile says, and how fine the candles are that it is worked out from. */
-function Traded({ stage, how, set }: { stage: Stage; how: NonNullable<Setup['profile']>; set: (p: Partial<ChartChoice>) => void }) {
-  const { place } = useSlot(stage.reading),
-    newest = useSlot(stage.profiled),
-    its = newest && (how === 'days' ? stage.profileAt(place) : newest),
-    at = its && pricesOf(its);
-  return (
-    <>
-      <Drop
-        say="Volume profile settings"
-        face={
-          <span>
-            Volume profile · {PROFILES[how]}{' '}
-            {at && its ? (
-              <>
-                <span style={{ color: plotInk.pale, marginInline: 7 }}>POC {stage.words(at.poc)}</span>{' '}
-                <span style={{ marginInlineEnd: 7 }}>
-                  VA {stage.words(at.low)} – {stage.words(at.high)}
-                </span>{' '}
-                <span>{stage.sourceOf(its)}</span>
-              </>
-            ) : (
-              how === 'days' && <span>Zoom in to see the days</span>
-            )}
-          </span>
-        }
-      >
-        {(close) => (
-          <>
-            <h4>Volume profile</h4>
-            {(['screen', 'days'] as const).map((one) => (
-              <button
-                type="button"
-                key={one}
-                aria-pressed={one === how}
-                className={one === how ? 'on' : ''}
-                onClick={() => {
-                  set({ profile: one });
-                  close();
-                }}
-              >
-                {PROFILES[one]}
-                {one === how && (
-                  <small>
-                    <Icon name="check" size={12} />
-                  </small>
-                )}
-              </button>
-            ))}
-            <hr />
-            <p className="pad muted">
-              POC is the price with the most volume. 70% of it is in the value area. Each candle’s volume is spread evenly from its low to
-              its high.
-            </p>
-            <button type="button" onClick={() => set({ profile: undefined })}>
-              Remove
-            </button>
-          </>
-        )}
-      </Drop>
-      <Tool name="close" size={10} label="Remove the volume profile" click={() => set({ profile: undefined })} />
     </>
   );
 }
@@ -1116,91 +1057,6 @@ function Band({ stage, m }: { stage: Stage; m: Market }) {
 
 // ---------------------------------------------------------------- on a drawing
 
-function Picked({
-  stage,
-  drawings,
-  write,
-  asks,
-}: {
-  stage: Stage;
-  drawings: readonly Drawing[];
-  write: (d: Drawing) => void;
-  asks?: ((el: Element, d: Drawing) => void) | undefined;
-}) {
-  const id = useSlot(stage.picked),
-    d = drawings.find((x) => x.id === id),
-    bar = useRef<HTMLDivElement>(null);
-  // Below the names of the chart: a VWAP says its value there, and that is what somebody reads while they set it up.
-  useLayoutEffect(() => {
-    const names = bar.current?.parentElement?.querySelector<HTMLElement>('.legend:not(.lane)');
-    if (bar.current && d) bar.current.style.top = isAnchor(d) && names ? names.offsetTop + names.offsetHeight + 4 + 'px' : '';
-  });
-  if (!d) return null;
-  return (
-    <div
-      ref={bar}
-      className="picked"
-      role="toolbar"
-      aria-label="Drawing"
-      onKeyDown={(e) => {
-        // Undo can take away the selected drawing and its entire toolbar.
-        if (drawingKey(e, stage)) stage.focus();
-      }}
-    >
-      <span className="swatches">
-        {INKS.map((i) => (
-          <button
-            type="button"
-            key={i}
-            aria-label={i}
-            className={(d.ink ?? (isAnchor(d) ? 'lilac' : 'pale')) === i ? 'on' : ''}
-            style={{ color: plotInk[i] }}
-            onClick={() => stage.alter(d.id, { ink: i })}
-          />
-        ))}
-      </span>
-      {['text', 'level', 'hray', 'vertical'].includes(kindOf(d)) && <Tool name="edit" size={12} label="Words" click={() => write(d)} />}
-      {asks && ['line', 'ray', 'extended', 'hray', 'channel', 'vwap'].includes(kindOf(d)) && (
-        <button
-          type="button"
-          className="tool"
-          aria-label="Alert me when the price meets it"
-          title="Alert me when the price meets it"
-          onClick={(e) => asks(e.currentTarget, d)}
-        >
-          <Icon name="clock" size={12} />
-        </button>
-      )}
-      {isAnchor(d) ? (
-        <button
-          type="button"
-          title="Standard deviation bands"
-          onClick={() => stage.alter(d.id, { bands: ((d.bands ?? 0) + 1) % (MOST_BANDS + 1) })}
-        >
-          {d.bands ? `±${d.bands}σ` : 'Bands'}
-        </button>
-      ) : (
-        <Tool name="plus" size={12} label="Copy" click={() => stage.copy(d.id)} />
-      )}
-      <Tool
-        name="shield"
-        size={12}
-        active={d.locked}
-        label={d.locked ? 'Unlock' : 'Lock'}
-        click={() => stage.alter(d.id, { locked: !d.locked })}
-      />
-      <Tool
-        name="close"
-        size={12}
-        label="Remove"
-        click={() => {
-          stage.drop(d.id);
-          stage.focus();
-        }}
-      />
-    </div>
-  );
-}
 function Note({ stage, d, done }: { stage: Stage; d: Drawing; done: () => void }) {
   const [text, type] = useState(d.words ?? ''),
     spot = d.at[0]!,

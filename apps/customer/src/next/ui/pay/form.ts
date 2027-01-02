@@ -1,7 +1,6 @@
 /** Paying somebody, asking for money and sharing a bill are one form: an amount, who, and what for. What it holds and what it comes to. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clockTime, dayIn } from '../../../shared/time.ts';
-import { otherOpen } from '../../base/brought.ts';
 import { noBetter } from '../../base/cents.ts';
 import { cmp, isDec, neg } from '../../base/dec.ts';
 import { useFrozen } from '../../base/frozen.ts';
@@ -402,6 +401,8 @@ export function usePayForm(asked: PayAsked, leads: Leads) {
     note,
     write,
     every,
+    /** A repeat goes from the wallet we made. One that is chosen already stays in sight, so that it can be put back. */
+    oftens: !now?.brought || every !== null,
     times,
     setTimes,
     repeat(next: Every | null) {
@@ -484,8 +485,9 @@ export const LINK_DAYS = 7;
 function inTheWay({ field, words }: PayProblem, now: PayNow | null, amount: Dec | null, speech: Speech): string {
   const { lang, say, money, heard } = speech;
   if (lang === 'en') return words;
-  if (now?.brought) return heard(otherOpen(now.brought));
+  if (now?.cant) return heard(now.cant);
   if (field !== 'amount') return say('Payments can’t go out right now.');
+  if (now?.brought && now.most) return say('{amount} in {wallet}', { amount: money(sum(noBetter(now.most))), wallet: now.brought });
   if (now?.most === '0') return say('There are no dollars in your wallet.');
   if (now?.most && amount && cmp(amount, now.most) > 0)
     return say(now.saved ? 'You can pay with {amount} now, your savings included.' : 'Your wallet has {amount}.', {

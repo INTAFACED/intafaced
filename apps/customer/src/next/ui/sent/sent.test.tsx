@@ -304,6 +304,20 @@ it('opens no page on the phone of an order that still waits for its answer', asy
   expect(opened).toEqual([]);
 });
 
+// Catches: an order that still waits at the exchange called gone, because one look at the list failed, so that somebody sends it twice.
+it('calls an order gone only when the list of open orders was read without it', async () => {
+  await render();
+  const waits = partial<Order>({ id: 'TEST 0', market: 'SOL-PERP', role: 'entry', side: 'buy', size: '5', filled: '0', price: '140' });
+  await act(async () => orders.set(known([waits])));
+  await goes(filled('0', false), { ...LONG, kind: 'limit', price: '140', stop: '130' } as Draft);
+  await act(async () => orders.set({ is: 'old', value: [waits], at: Date.now(), why: 'TEST' } as Known<readonly Order[]>));
+  await pass(5_500);
+  expect(wrong().join()).toContain('Open orders can’t be read right now.');
+  expect(wrong().join()).not.toContain('any more');
+  await act(async () => orders.set(known([])));
+  expect(wrong().join()).toContain('It isn’t in Open orders any more.');
+});
+
 // Catches: "3 still waits" read after a reload, when that rest has filled or is cancelled, so that somebody buys it again.
 it('keeps nothing over a reload that can still change', async () => {
   await render();

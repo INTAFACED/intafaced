@@ -1,11 +1,10 @@
 import type { Outcome, Overview } from '@intafaced/personal-pay-contract';
-import type { Address } from 'viem';
 import type { App } from './app.js';
 import { transact } from './db.js';
 import { givenId, outcomeOf } from './outcomes.js';
 import type { Who } from './people.js';
 import { onePersonAtATime } from './purse.js';
-import { overviewOf } from './views.js';
+import { overviewOf, type Open } from './views.js';
 
 /**
  * Somebody looked at a payment, a repeat or a link and went back without confirming it. Nobody signed it, so it is dropped as if it had never been made.
@@ -34,12 +33,12 @@ export async function leave(app: App, who: Who, given: string): Promise<Outcome>
  * They pressed, and their wallet is asked next. From now on it can come in, also from a page that closes in between, so every device of theirs says so. What
  * was never pressed can't. The answer is read after the note: of two devices that press at the same moment at least one sees the other.
  */
-export async function pressed(app: App, who: Who, { id: given, wallet }: { id: string; wallet: Address | null }): Promise<Overview> {
+export async function pressed(app: App, who: Who, { id: given, open }: { id: string; open: Open }): Promise<Overview> {
   const id = givenId(given);
   await transact(app.sql, async (tx) => {
     await tx`UPDATE payments SET pressed_at = now() WHERE given = ${id} AND creator = ${who.id} AND kind = 'send' AND pressed_at IS NULL`;
     await tx`UPDATE repeats SET pressed_at = now() WHERE given = ${id} AND owner = ${who.id} AND pressed_at IS NULL`;
     await tx`UPDATE links SET pressed_at = now() WHERE given = ${id} AND owner = ${who.id} AND pressed_at IS NULL`;
   });
-  return overviewOf(app, who.id, wallet);
+  return overviewOf(app, who.id, open);
 }

@@ -14,6 +14,7 @@ import * as buys from './buys.js';
 import * as cards from './cards.js';
 import * as counter from './counter.js';
 import { walletCardSale } from './wallet-card.js';
+import { takeByHand } from './by-hand.js';
 import * as offers from './offers.js';
 import { payInto, payIntoOurs } from './paid-into.js';
 import { buyerOf, strangerOf, type Buyer } from './people.js';
@@ -81,6 +82,7 @@ export function registerRoutes(
   };
   serve(call.TRADING_SHOW, ({ req, input }) => trading().show(app, who(req.headers), { ...input, wallet: lowerHex(input.wallet) }));
   serve(call.TRADING_HIDE, ({ req }) => trading().hide(who(req.headers).id));
+  serve(call.BY_HAND_TAKE, ({ req, params, input }) => takeByHand(app, who(req.headers), { code: codeOf(params), ...input }));
   serve(call.PAID_INTO_SET, ({ req, input }) => payInto(app, who(req.headers), { ...input, wallet: lowerHex(input.wallet) }));
   serve(call.PAID_INTO_OURS, ({ req }) => payIntoOurs(app, who(req.headers)));
   serve(call.OFFERS_CREATE, ({ req, input }) => offers.createOffer(app, who(req.headers), input));
@@ -94,6 +96,7 @@ export function registerRoutes(
   serve(call.MEMBER_INVITE, ({ req, params }) => offers.inviteAgain(app, who(req.headers), idOf(params)));
   serve(call.BACKS_CREATE, ({ req, params, input }) => backs.createBack(app, who(req.headers), { payment: idOf(params), ...input }));
   serve(call.BACK_SIGN, ({ req, params, input }) => backs.signBack(app, who(req.headers), { id: idOf(params), ...input }));
+  serve(call.BACK_CANCEL, ({ req, params }) => backs.cancelBack(app, who(req.headers), idOf(params)));
   serve(call.BACK_SEND, ({ req, params }) => backs.sendBack(app, who(req.headers), idOf(params)));
   serve(call.GROUPS_CREATE, ({ req, input }) => offers.createGroup(app, who(req.headers), input));
   serve(call.GROUP_ARRIVE, ({ req, input }) => arrive(input.chat, { ...input, owner: who(req.headers).id }));

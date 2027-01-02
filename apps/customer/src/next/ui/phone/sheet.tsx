@@ -34,7 +34,7 @@ import { Opens, useKeyboard, useOpens, type Any, type Keyboard, type Open } from
 import { MarketsList } from './room-markets.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
 import { usePro } from './pro-way.ts';
-import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
+import { PhoneLeave, PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
 import { InShop } from '../../speech/in-shop.tsx';
 import { ShareTrade, TakenForm } from './taken.tsx';
 import { PhoneSureWallet, PhoneSwap, PhoneWalletOrder, PhoneWalletPlace } from '../from-wallet/phone.tsx';
@@ -55,6 +55,7 @@ export interface Sheet {
 /** Forms and reviews: whoever says or confirms an amount has to read it, also while amounts are hidden. */
 const FORMS: ReadonlySet<string> = new Set([
   'sure',
+  'leave',
   'suremoney',
   'suresell',
   'sell',
@@ -626,6 +627,12 @@ function body(p: Any, at: number): JSX.Element {
       return (
         <div className="sh-body">
           <PhoneSure draft={p.draft} said={p.said} beside={p.beside} at={at} />
+        </div>
+      );
+    case 'leave':
+      return (
+        <div className="sh-body">
+          <PhoneLeave at={at} />
         </div>
       );
     case 'suremoney':

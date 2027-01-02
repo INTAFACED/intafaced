@@ -1,5 +1,6 @@
 import { trailShown } from '../../base/trail.ts';
 import { madeInCents } from '../../base/total.ts';
+import { DateAhead } from '../columns/dates-way.tsx';
 import { SpreadRows } from '../columns/spread';
 import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
@@ -296,6 +297,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             draws={draws}
           />
         </div>
+        {m ? <DateAhead plug={plug} m={m} /> : null}
         <There a={a} market={future} spot={spot} />
         <div className="spans">
           {pen && (draws || pen.one || pen.writing) ? (
@@ -441,6 +443,7 @@ function Picture({
         step={step}
         studies={choice.studies}
         volume={choice.volume}
+        sessions={choice.sessions}
         own={own}
         spot={spot}
         at={at}

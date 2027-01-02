@@ -59,7 +59,9 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
   const { api, userId, moved, again } = deps,
     spends = createSpends(deps),
     /** What the wallet signed from this page, or may have. */
-    signed = new Set<string>();
+    signed = new Set<string>(),
+    /** What nobody signs any more and the bank hasn't heard of yet, with whose it is. */
+    unheard = new Map<string, string>();
   async function request<T>(
     run: () => Promise<{ ok: false; code?: string | undefined; reason?: string; message?: string } | { ok: true; data: T }>,
     cancelling = false,
@@ -99,6 +101,19 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
     if (who) again('next-money-pay-yourself:' + who, 'next-money-partner-holds:' + who, 'next-money-spaces:' + who);
     return orders;
   }
+  /** Ends a payment that the wallet never signed, so that its bill is free again. A line that is cut takes this word too, so it goes out again with the next question. */
+  async function free(): Promise<void> {
+    const user = userId.read();
+    for (const [id, whose] of unheard) {
+      if (whose !== user) continue;
+      const isSilent = await request(() => api().call(BANK_PAY_CANCEL, { id }), true).then(
+        () => false,
+        (error: unknown) => error instanceof Unconfirmed && error.code === undefined,
+      );
+      if (isSilent) return;
+      unheard.delete(id);
+    }
+  }
   return {
     receive: () => request(() => api().call(BANK_PAY_RECEIVE, undefined)),
     async home() {
@@ -108,7 +123,11 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
         return error instanceof NoBankHere ? { directory: [], payees: [], orders: [], receiving: null } : null;
       }
     },
-    shop: async (code) => (await request(() => api().call(BANK_PAY_SHOP, { code }))).shop,
+    async shop(code) {
+      // Else their own unsigned payment stands in the way of the next one, and the till waits for it.
+      await free();
+      return (await request(() => api().call(BANK_PAY_SHOP, { code }))).shop;
+    },
     shopsOpen: async () => (await request(() => api().call(BANK_PAY_SHOPS_OPEN, undefined))).open,
     async shopElsewhere(id) {
       const order = await request(() => api().call(BANK_PAY_SHOP_ELSEWHERE, { id }));
@@ -153,7 +172,9 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
       if ('refused' in done) {
         signed.delete(plan.id);
         // Nobody signs this one any more, so the bill is free for another try. Where nobody hears of it, it ends by itself after two minutes.
-        await request(() => api().call(BANK_PAY_CANCEL, { id: plan.id }), true).catch(() => undefined);
+        const user = userId.read();
+        if (user) unheard.set(plan.id, user);
+        await free().catch(() => undefined);
         throw new BankRefusal(done.words);
       }
       // Asked again it goes on with it at once, and whoever pays reads how far it is meanwhile. If nobody asks, the bank goes on by itself.

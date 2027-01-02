@@ -150,14 +150,15 @@ fn write_down(
         ("signBefore", Json::str(Instant(now + SHOP_MS).iso())),
     ])
     .compact();
-    bank.set_aside(d, id, code, v("minor"))?;
+    bank.fair_rate(d, field(preview, "perDollar")?, (debit - ours, minor))?;
+    let doubt = bank.set_aside(d, id, code, v("minor"))?;
     let written = in_tx(d.store(), |tx| {
         tx.execute(
             "INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,'once',1,0,'new')",
             &[&id, &user, &v("payee"), &minor, &debit],
         )
         .map_err(|e| pg(&e))?;
-        shop::record(tx, id, user, (code, at_shop.once), ours)?;
+        shop::record(tx, id, user, (code, at_shop.once), (ours, doubt))?;
         tx.execute(
             "UPDATE bank.shop_payments SET offer=$2 WHERE plan=$1::text::uuid",
             &[&id, &offer],

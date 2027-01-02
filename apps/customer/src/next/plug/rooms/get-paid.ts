@@ -10,6 +10,7 @@ import type {
   Chat,
   Every,
   Group,
+  Loose,
   Member,
   Morning,
   MyTrading,
@@ -38,6 +39,7 @@ export type {
   Chat,
   Every,
   Group,
+  Loose,
   Member,
   Morning,
   MyTrading,
@@ -152,8 +154,21 @@ export interface GetPaidPart {
   payIntoOurs(): Promise<Done<PaidInto>>;
   /** Never more than `Came.left`. The same amount of what was left goes back once, on however many devices it is pressed. */
   giveBack(payment: Came, amount: Dec): Promise<Done<Back>>;
+  /** What dollars were for that came without a link (`Sale.loose`). Saying it again changes nothing. */
+  byHand(code: string, one: Loose, as: 'paid' | 'stray'): Promise<Done<{ readonly payment: string }>>;
   /** One that they signed and their own wallet hasn't sent yet (`Came.toSend`). However often it is pressed, it goes back once. */
   sendBack(payment: Came): Promise<Done<Back>>;
+  /** Takes back one that waits for its sale to be final (`Came.waiting`). Nothing of it has left, and nothing will. */
+  cancelBack(payment: Came, back: string): Promise<Done<Back>>;
+  /**
+   * Sends what waits for this sale as soon as it can, for as long as the app stays open, in whatever room. Only out of the wallet that the app made, which
+   * asks nothing. Asked again for the same sale it goes on as it was. Left out: nothing leaves by itself here.
+   */
+  follow?(code: string): void;
+  /** The refunds that `follow` has in its hands, by `Came.toSend.back`: nobody has to press for those. */
+  readonly leaving?: Live<readonly string[]>;
+  /** Whether what goes back of it leaves by itself from here (`follow`). Otherwise their own wallet is asked once more when it can go. */
+  leavesByItself?(payment: Came): boolean;
 
   /** The receipt as a file (base64), once the payment is final. `sold`: a payment that came. `bought`: a purchase of theirs. Both give the same bytes. */
   receipt(of: { readonly sold: string } | { readonly bought: string }): Promise<Done<{ readonly name: string; readonly pdf: string }>>;
