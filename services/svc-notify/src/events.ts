@@ -59,6 +59,10 @@ const inDollars = (amount: string): string => {
   const cents = /\.\d$/.test(amount) ? `${amount}0` : amount.includes('.') ? amount : `${amount}.00`;
   return cents.replace(/\B(?=(\d{3})+\.)/g, ',');
 };
+const sinceWhen = (at: string) => {
+  const holdsFrom = at.slice(0, 16).replace('T', ' ');
+  return { holdsFrom, from: `${holdsFrom} (UTC)`, fromAt: at };
+};
 const VENUE_DEPOSIT_KIND = 'trade.venue.deposit';
 const VENUE_DEPOSIT_AMOUNT = /^(?!0+(?:\.0+)?$)\d+(?:\.\d+)?$/;
 
@@ -501,7 +505,8 @@ export async function subscribeNotificationEvents(
           bodyKey: kind === 'higher_limit' && amount === null ? 'notify.money.guard.no_limit.body' : `notify.${named}.body`,
           params: {
             ...(amount === null ? {} : { amount: inDollars(amount) }),
-            ...(holdsFrom === null ? {} : { holdsFrom: holdsFrom.slice(0, 16).replace('T', ' ') }),
+            // `from` is how the words name that time, and `fromAt` the time itself: a device and the app put their own there.
+            ...(holdsFrom === null ? {} : sinceWhen(holdsFrom)),
           },
           // The page where one press stops it.
           href: sells ? '/my/get-paid/into' : guards ? '/my/limits' : kind === 'card_asks' ? '/my/card' : '/money/activity',
