@@ -1,9 +1,2 @@
-const s = Date.now();
-await me.page.mouse.click(1330, 100);
-await me.page.waitForTimeout(700);
-await me.snap('09');
-const a = Date.now() - s;
-await me.page.waitForTimeout(3000);
-await me.snap('10');
-const p = await Promise.race([globalThis.paid, new Promise(r => setTimeout(() => r('pending'), 3000))]);
-return [a, typeof p === 'string' ? p.slice(0, 200) : 'paid ok'];
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["money that is not there","a transfer of another amount than its review","an order that goes out twice","an error nobody caught"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAr2Qp4EDimE4x0F4qowQp\nzphVzPgweGcpEzAVjJbsBbXJDwq8VBX2xgxUsbzqoQVkVofGfN/MAp8vcn103oNk\negnHjq7Gc15s/NHHK9gyYq5uHvdWlc7MteR7cG1e0iY6MFjfFi6MYrx/p6TXr6zZ\nf9Y1dYgr800BK83wK9jaESXzIuehqC63Taa+w+j1m+KZf4d8775KvcV+rjvtyTUV\nEkodbhrxgCrkt//ANF7OnnO6AybP9nTviPFQl5U+xWEM50ZYZZ+HiHI1w9L9MS1l\nxyxIklQ+r3cStxl+qBH/gfUYnRky+qW5PKNzyS9ohyAmjtalrkoMblFEkI7lXUBk\nOevtMZ7lNwXnvzTkbGqtXkcublY3ynJcX+JvzKY3Om7taGA8isr69tTcKWnSKD2Z\nuKyHr0yP6DnGNbMb8Nbrd2ShcefnyrW2VVjtFgROgQkfvsC/CbusIiB9Pu0raUiy\n4t50hH8fepU3WEMg6vYBOsU3qElWRqKSzRPV1cdUcTfoC29WxcyeuBsYl79LVxla\nKQB1/OG8qkSDLnvb0LJ4iDKPffkOB4jGbFHJ75F7mfCdMhzSQzjLCC6jkkdYSgfh\nzMrVZyguFORFhdJKzCLBPvN+nTJTo+ja7W38jMWjez8pYtIF8ibSJ+/h8PfO3VsS\nrmzqM9PgHs24dOk4HtWzHSsCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
