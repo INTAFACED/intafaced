@@ -527,9 +527,12 @@ export abstract class HyperliquidCore {
   }
 
   /** The answer, and when it was asked for: what happened after that can be missing from it, also where it was kept since. */
-  protected async infoAsked(body: Record<string, Json>): Promise<{ readonly answer: Json; readonly askedAt: Date }> {
+  protected async infoAsked(
+    body: Record<string, Json>,
+    how: { readonly withinMs?: number } = {},
+  ): Promise<{ readonly answer: Json; readonly askedAt: Date }> {
     const now = this.clock();
-    const answer = await this.info(body);
+    const answer = await this.info(body, how);
     return { answer, askedAt: this.trueAt(body) ?? now };
   }
 

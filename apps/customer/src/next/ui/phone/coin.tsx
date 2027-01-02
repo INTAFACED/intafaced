@@ -443,6 +443,7 @@ function Picture({
         step={step}
         studies={choice.studies}
         volume={choice.volume}
+        sessions={choice.sessions}
         own={own}
         spot={spot}
         at={at}

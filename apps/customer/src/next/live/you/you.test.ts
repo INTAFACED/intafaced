@@ -813,6 +813,22 @@ describe('a notice about money', () => {
       }),
     );
   // Catches: one that stands under "Money" for nobody, and a question about a card that leads nowhere.
+  it('opens the sale that a cashier asks about, in the right shop', () => {
+    const of = (dollars: string) =>
+      messageOf({
+        ...partial<Notification>({
+          id: 'n',
+          kind: 'bank.shop.refund_asked',
+          title: 'A cashier asks for a refund',
+          body: '',
+          createdAt: '2027-01-02T10:00:00Z',
+        }),
+        readAt: null,
+        severity: 'action',
+        params: { saleId: 'a-sale', dollars },
+      });
+    expect([of('no').place, of('yes').place, of('no').about, of('no').weight]).toEqual(['shop/a-sale', 'till/a-sale', 'money', 'act']);
+  });
   it('stands under Money, one about its guard under Account, and a question about a card leads to the card', () => {
     expect(['money.card_asks', 'money.got', 'money.guard.higher_limit'].map((kind) => [told(kind).about, told(kind).place])).toEqual([
       ['money', 'card'],

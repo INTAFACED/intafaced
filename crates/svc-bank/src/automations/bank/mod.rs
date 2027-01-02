@@ -1,5 +1,6 @@
 //! Test transfers use a saved, verified beneficiary. Raw details never go in a
 //! schedule. Amounts are local minor units and USDC cents respectively.
+mod asks;
 mod book;
 mod cash;
 mod days;
@@ -10,7 +11,7 @@ mod monthly;
 pub(crate) mod orders;
 mod ours;
 mod rail;
-pub(crate) use rail::switched_off;
+pub(crate) use rail::{rupiah, switched_off};
 mod rate;
 mod refund;
 mod share;
@@ -453,6 +454,14 @@ impl Bank {
             "bankPay.tillShop" => {
                 may_pay(d, user)?;
                 bank()?.till_shop(d, user, ctx)
+            }
+            "bankPay.tillAsk" => Self::till_ask(d, &staff::at(d, p, false)?, ctx),
+            "bankPay.tillAsks" => asks::waiting(d, user),
+            "bankPay.tillAskNo" => {
+                if staff::at(d, p, false)?.staff.is_some() {
+                    return Err(invalid());
+                }
+                Self::till_ask_no(d, user, ctx)
             }
             "bankPay.tillRefund" => {
                 // Only the owner gives back.

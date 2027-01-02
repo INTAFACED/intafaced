@@ -10,7 +10,7 @@ import './desk.css';
 const COPY = {
   settle: {
     heading: 'Is this sorted out?',
-    what: 'The phones stop ringing for it, and your name and reason stay with it. It moves no money, and the days beside the partner’s statement say what they said before.',
+    what: 'The phones stop ringing for it. No money moves. Your name and reason stay with it.',
     ask: 'How it was sorted out',
     press: 'Settled',
   },
@@ -32,6 +32,9 @@ async function post(body: Record<string, unknown>): Promise<string | null> {
     return 'The answer was lost. Refresh to see what stands there now. Pressing again does no harm.';
   }
 }
+
+/** Somebody here ends it, or can take that back. Every other alarm ends by itself. */
+export const rowCanBeSettled = (row: Row): boolean => ['settle', 'open'].includes(rowText(row, 'ends') ?? '');
 
 /** One person says that an alarm is sorted out, or that it isn't after all. Pressed twice, the first word counts. */
 export function ShopAlarmSettle({ row, onChanged }: { row: Row; onChanged: () => void }) {
@@ -69,7 +72,7 @@ export function ShopAlarmSettle({ row, onChanged }: { row: Row; onChanged: () =>
         </label>
         <textarea
           id={`${uid}reason`}
-          className="adm-textarea"
+          className="adm-textarea dk-typed"
           rows={2}
           value={reason}
           maxLength={REASON_MAX}
@@ -78,7 +81,7 @@ export function ShopAlarmSettle({ row, onChanged }: { row: Row; onChanged: () =>
         />
       </div>
       <div className="dk-row">
-        <button type="submit" className="adm-btn" data-tone="primary" disabled={!ready || busy}>
+        <button type="submit" className="adm-btn dk-thumb" data-tone="primary" disabled={!ready || busy}>
           {busy ? 'Sending…' : copy.press}
         </button>
       </div>

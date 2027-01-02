@@ -215,7 +215,26 @@ async function readArrivals(
 }
 
 const BALANCE_WATCH_RATE_LIMIT_BASE_MS = 30_000;
-const BALANCE_WATCH_RATE_LIMIT_MAX_MS = 15 * 60_000;
+/** External: Hyperliquid counts by the minute, so a longer pause wins nothing, and a stop that fired would stay untold meanwhile. */
+const BALANCE_WATCH_RATE_LIMIT_MAX_MS = 2 * 60_000;
+const pauseMs = (times: number): number => Math.min(BALANCE_WATCH_RATE_LIMIT_BASE_MS * 2 ** (times - 1), BALANCE_WATCH_RATE_LIMIT_MAX_MS);
+
+/**
+ * The venue, or our own count of what it allows, refused one of the long lists of an account: its fills, arrivals or orders. That says nothing about
+ * the small reads that show whether somebody's balance moved, so this account waits and the round goes on.
+ */
+class ListRefused extends Error {
+  constructor(cause: unknown) {
+    super(String(cause), { cause });
+  }
+}
+async function longList<T>(read: Promise<T>): Promise<T> {
+  try {
+    return await read;
+  } catch (err) {
+    throw isRateLimitError(err) ? new ListRefused(err) : err;
+  }
+}
 
 export const BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE = 120;
 
@@ -298,15 +317,27 @@ export class VenueBalanceWatch {
   private rateLimitStreak = 0;
   private backoffUntilMs = 0;
   private deskBackoffUntilMs = 0;
+  /** Accounts that wait because one of their long lists was refused. */
+  private readonly listRefused = new Map<string, { readonly untilMs: number; readonly times: number }>();
 
   constructor(private readonly deps: VenueBalanceWatchDeps) {}
 
   private noteRateLimit(): void {
     this.rateLimitStreak += 1;
-    const waitMs = Math.min(BALANCE_WATCH_RATE_LIMIT_BASE_MS * 2 ** (this.rateLimitStreak - 1), BALANCE_WATCH_RATE_LIMIT_MAX_MS);
     const now = this.deps.now().getTime();
-    this.backoffUntilMs = now + waitMs;
+    this.backoffUntilMs = now + pauseMs(this.rateLimitStreak);
     this.deskBackoffUntilMs = now + BALANCE_WATCH_RATE_LIMIT_BASE_MS;
+  }
+
+  private noteListRefused(tag: string): void {
+    const times = (this.listRefused.get(tag)?.times ?? 0) + 1;
+    this.listRefused.set(tag, { untilMs: this.deps.now().getTime() + pauseMs(times), times });
+    // A list that was refused was never read, so this pause is the only one that counts.
+    this.movedAsked.delete(tag);
+  }
+
+  private waitsForList(tag: string, nowMs: number): boolean {
+    return nowMs < (this.listRefused.get(tag)?.untilMs ?? 0);
   }
 
   private async everyone(venueId: string): Promise<{
@@ -412,6 +443,7 @@ export class VenueBalanceWatch {
     }
     const deskEligible = [...desk.entries()]
       .filter(([tag]) => {
+        if (this.waitsForList(tag, startedAt)) return false;
         const lastReadMs = this.deskLastReadMs.get(tag);
         return lastReadMs === undefined || startedAt < lastReadMs || startedAt - lastReadMs >= deskMinIntervalMs;
       })
@@ -437,11 +469,13 @@ export class VenueBalanceWatch {
     if (listed) for (const one of await this.deps.store.waiting(venueId)) waiting.set(accountTag({ venueId, ...one }), one);
     const movedDue = [...waiting.keys()].flatMap((k) => {
       const entry = owners.get(k);
-      return entry && !desk.has(k) && this.movedIsDue(k, startedAt) ? [entry] : [];
+      return entry && !desk.has(k) && !this.waitsForList(k, startedAt) && this.movedIsDue(k, startedAt) ? [entry] : [];
     });
     const first = this.deps.pace ? this.deps.pace.takeFirst(movedDue) : movedDue;
     const firstTags = new Set(first.map((e) => accountTag(e.account)));
-    const rest = [...owners.entries()].filter(([k]) => !desk.has(k) && !firstTags.has(k)).map(([, e]) => e);
+    const rest = [...owners.entries()]
+      .filter(([k]) => !desk.has(k) && !firstTags.has(k) && !this.waitsForList(k, startedAt))
+      .map(([, e]) => e);
     const paced = this.deps.pace ? this.deps.pace.take(rest, (e) => accountTag(e.account)).due : rest;
     const due = [...deskDue, ...first, ...paced];
     if (due.length === 0) return { accounts: owners.size, read: 0, published: 0, failed: 0 };
@@ -463,12 +497,14 @@ export class VenueBalanceWatch {
             ? await this.tellMoved({ venue, account, users, loadMarkets, moved })
             : await this.readOne({ venue, account, users, loadMarkets, moved });
         if (isDesk) this.deskLastReadMs.set(tag, this.deps.now().getTime());
+        this.listRefused.delete(tag);
       } catch (err) {
         failed++;
         process.stderr.write(
           `${JSON.stringify({ level: 'warn', msg: 'trade.venue_balance_watch.read_failed', account: tag, message: String(err) })}\n`,
         );
-        if (isRateLimitError(err)) {
+        if (err instanceof ListRefused) this.noteListRefused(tag);
+        else if (isRateLimitError(err)) {
           // Something was read before it: the venue's allowance is used up for now, and it isn't refusing every look.
           if (read > failed) this.rateLimitStreak = 0;
           this.noteRateLimit();
@@ -511,8 +547,8 @@ export class VenueBalanceWatch {
       return step.changes.length * users.length;
     }
     const [arrivals, fills, markets] = await Promise.all([
-      readArrivals(venue, account, this.noArrivalsVenues),
-      venue.fills(account, since),
+      longList(readArrivals(venue, account, this.noArrivalsVenues)),
+      longList(venue.fills(account, since)),
       loadMarkets(),
     ]);
     const notices = cursor ? await this.noticesOf({ venue, account, cursor, fills: fills.value, markets, now }) : [];
@@ -542,7 +578,7 @@ export class VenueBalanceWatch {
     if (!this.deps.publishFill) return [];
     const named = fills.some((fill) => fill.venueClientOrderId !== null && !cursor.seen.has(`fill:${fill.fillId}`));
     const pieces = (named && (await this.deps.pieces?.(account, cursor.fillsSince))) || new Map<string, PieceOf>();
-    return await fillNotices({ ...input, seen: cursor.seen, pieces });
+    return await longList(fillNotices({ ...input, seen: cursor.seen, pieces }));
   }
 
   private movedIsDue(tag: string, nowMs: number): boolean {
@@ -568,7 +604,10 @@ export class VenueBalanceWatch {
     this.movedAsked.set(tag, { atMs: now.getTime(), times: (this.movedAsked.get(tag)?.times ?? 0) + 1 });
     const cursor = await this.deps.store.read(account);
     if (!cursor) return 0;
-    const [read, markets] = await Promise.all([venue.fills(account, cursor.fillsSince, undefined, { fresh: true }), loadMarkets()]);
+    const [read, markets] = await Promise.all([
+      longList(venue.fills(account, cursor.fillsSince, undefined, { fresh: true })),
+      loadMarkets(),
+    ]);
     const fills = perpetualFills(read.value, markets);
     if (fills.length === 0 && now.getTime() - moved.movedAt.getTime() < MOVED_LISTED_WITHIN_MS) return 0;
     const notices = await this.noticesOf({ venue, account, cursor, fills, markets, now });

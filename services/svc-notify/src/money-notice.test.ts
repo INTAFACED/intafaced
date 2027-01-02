@@ -100,6 +100,24 @@ it('tells only the owner of a bill that it didn’t go out, once, and opens its 
   expect((await store.list({ userId: BOB, limit: 50, unreadOnly: false })).items).toEqual([]);
 });
 
+// Catches: a guest who waits at the till while the owner hears nothing, hears it twice, or opens the wrong shop, and an amount on a hidden screen.
+it('tells only the owner that a cashier asks for a refund, once, and opens that sale', async () => {
+  const [store, bus] = [new MemoryNotifyStore(), new MemoryEventBus('svc-bank')];
+  await subscribeNotificationEvents(bus, new NotifyService(store));
+  const [askId, saleId] = [crypto.randomUUID(), crypto.randomUUID()];
+  const ask = { askId, userId: ALICE, saleId, cashier: 'Ketut', amount: 'Rp 405,000', dollars: false };
+  for (const _ of [1, 2]) await bus.publish('shopRefundAsked', ask, { idempotencyKey: crypto.randomUUID() });
+  const { items } = await store.list({ userId: ALICE, limit: 50, unreadOnly: false });
+  expect(items.map((one) => [renderInboxCopy(one, 'en').body, one.href, one.severity])).toEqual([
+    ['Ketut asks to give Rp 405,000 of a sale back. Only you can do it. Nothing has gone back yet.', `/my/shop/${saleId}`, 'action'],
+  ]);
+  expect(renderQuiet(items[0]!, 'en')?.body).toBe('Ketut asks to give •••• of a sale back. Only you can do it. Nothing has gone back yet.');
+  expect(isPushAlwaysKind(items[0]!.kind)).toBe(true);
+  await bus.publish('shopRefundAsked', { ...ask, askId: crypto.randomUUID(), dollars: true }, { idempotencyKey: crypto.randomUUID() });
+  expect((await store.list({ userId: ALICE, limit: 50, unreadOnly: false })).items.map(({ href }) => href)).toContain(`/my/till/${saleId}`);
+  expect((await store.list({ userId: BOB, limit: 50, unreadOnly: false })).items).toEqual([]);
+});
+
 // Catches: a shop owner who never hears of a sticker over their own code, hears it with every scan, or hears of somebody else's shop.
 it('tells only the owner of a shop that its name stands over another number, once for each number', async () => {
   const [store, bus] = [new MemoryNotifyStore(), new MemoryEventBus('svc-bank')];

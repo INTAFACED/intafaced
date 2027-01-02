@@ -200,6 +200,76 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     expect(published).toMatchObject([{ asset: 'USDC', source: 'other', change: '25', total: '125' }]);
   });
 
+  // Catches: one person's refused list of trades ending the round, so that nobody else hears of their money, for up to a quarter of an hour.
+  it('a refused long list makes only its own account wait, and a refused small read never pauses the watch for longer than two minutes', async () => {
+    let now = Date.UTC(2027, 0, 2, 1, 0, 0);
+    const VENUE_ID = 'hyperliquid-testnet';
+    const [first, second] = ['0x00000000000000000000000000000000000000d1', '0x00000000000000000000000000000000000000d2'] as const;
+    const totals: Record<string, string> = { [first]: '100', [second]: '100' };
+    const refused = new Set<string>();
+    const asked: string[] = [];
+    const asOf = <T>(value: T): AsOf<T> => ({ venueId: VENUE_ID, value, asOf: new Date(now) });
+    const ask = (what: 'fills' | 'balances', owner: string) => {
+      asked.push(`${what}:${owner.slice(-2)}`);
+      if (refused.has(`${what}:${owner}`))
+        throw new VenueRefusalError({ venueId: VENUE_ID, code: 'venue_down', detail: `info ${what} answered HTTP 429` });
+    };
+    const published: string[] = [];
+    const watch = new VenueBalanceWatch({
+      venue: async () =>
+        partial<UserVenue>({
+          venue: partial<UserVenue['venue']>({ id: VENUE_ID }),
+          markets: async () => asOf([]),
+          fills: async ({ owner }) => {
+            ask('fills', owner);
+            return asOf([]);
+          },
+          balances: async ({ owner }) => {
+            ask('balances', owner);
+            const total = a(totals[owner]!);
+            return asOf([{ asset: 'USDC', free: total, locked: a('0'), total }]);
+          },
+        }),
+      accounts: async () => [
+        { userId: USER, owner: first, subAccount: null },
+        { userId: OTHER_USER, owner: second, subAccount: null },
+      ],
+      store: new InMemoryBalanceWatchStore(),
+      publish: async (userId, change) => void published.push(`${userId === USER ? 'first' : 'second'} ${change.change}`),
+      now: () => new Date(now),
+    });
+    await watch.tick();
+
+    totals[first] = '125';
+    totals[second] = '90';
+    refused.add(`fills:${first}`);
+    expect(await watch.tick()).toMatchObject({ read: 2, failed: 1, published: 1 });
+    expect(published).toEqual(['second -10']);
+
+    // The next round goes on without the one who waits.
+    totals[second] = '95';
+    asked.length = 0;
+    await watch.tick();
+    expect(published).toEqual(['second -10', 'second 5']);
+    expect(asked).toEqual(['balances:d2', 'fills:d2']);
+
+    // Nothing of the first one was lost.
+    refused.clear();
+    now += 30_000;
+    await watch.tick();
+    expect(published).toEqual(['second -10', 'second 5', 'first 25']);
+
+    // A refused small read speaks for the whole address, but the venue counts by the minute.
+    refused.add(`balances:${first}`);
+    for (let i = 0; i < 8; i += 1) {
+      await watch.tick();
+      now += 120_000;
+    }
+    refused.clear();
+    totals[second] = '96';
+    expect(await watch.tick()).toMatchObject({ read: 2, failed: 0, published: 1 });
+  });
+
   describe('a fill that made a position smaller', () => {
     const NOW = Date.UTC(2026, 11, 22, 2, 56, 58);
     const account: UserVenueAccount = { venueId: 'test-venue', owner: '0x00000000000000000000000000000000000000e1', subAccount: null };

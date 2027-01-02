@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { AGAIN_MS, ASK_SECOND_MS, OVER_MS, STILL_MS, answer, tick, unheard } from './bell.mjs';
-import { appDown, cannotLook, isNight, refusedByDatabase, shops } from './facts.mjs';
+import { appDown, cannotLook, isNight, pageOf, refusedByDatabase, shops } from './facts.mjs';
 import { holds, lock, open, ticket } from './pulse.mjs';
 
 const wrong = [{ id: 'x', title: 'X', cause: 'c', step: 's', after: 20_000 }];
@@ -181,6 +181,23 @@ test('night is by the founders’ clock in Bali', () => {
     [1, 13].map((hour) => isNight('none', at(hour))),
     [false, false],
   );
+});
+
+// Catches: a tap at night that opens a long list, the wrong one of two, or an address that isn't our console.
+test('the page of a shop alarm is the newest one that rang, and only ever a page of the console', async () => {
+  const pages = async (console) =>
+    (await shops(shopRows([4, 'paid_twice'], [9, 'paid_twice'], [7, 'silence']), 0, console)).map((one) => one.page);
+  assert.deepEqual(await pages('https://console.example'), [
+    'https://console.example/bank-ops?alarm=9',
+    'https://console.example/bank-ops?alarm=7',
+  ]);
+  assert.deepEqual(await pages(''), [undefined, undefined]);
+  for (const other of [
+    'http://console.example/bank-ops?alarm=9',
+    'https://a@b/bank-ops?alarm=9',
+    'https://console.example/bank-ops?alarm=9&x=1',
+  ])
+    assert.equal(pageOf(other), null);
 });
 
 // Catches: a table or a right that is missing after an update, and the alarm taking the silence for "all well".

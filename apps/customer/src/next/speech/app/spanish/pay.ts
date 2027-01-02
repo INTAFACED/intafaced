@@ -333,6 +333,12 @@ export default {
   '{who} has this name now.': '{who} tiene ahora este nombre.',
   'Waiting for your answer': 'Esperan tu respuesta',
   '{who} asks for {amount}': '{who} pide {amount}',
+  '{who} asks to give {amount} back': '{who} pide devolver {amount}',
+  '{who} asks for a refund': '{who} pide una devolución',
+  'Only you can give it back': 'Solo tú puedes devolverlo',
+  'A cashier asks for a refund': 'Un cajero pide una devolución',
+  '{who} asks to give {amount} of a sale back. Only you can do it. Nothing has gone back yet.':
+    '{who} pide devolver {amount} de una venta. Solo tú puedes hacerlo. Todavía no se devolvió nada.',
   '{who} asks to use your card': '{who} pide usar tu tarjeta',
   '{shop} · answer by {time}': '{shop} · responde antes de las {time}',
   'answer by': 'responde antes de las',
@@ -702,6 +708,8 @@ export default {
   'The price can’t be read right now. Nothing was paid.': 'Ahora no se puede leer el precio. No se pagó nada.',
   'Connection lost before your wallet signed. Nothing was paid. Try again once you’re back online.':
     'Se perdió la conexión antes de que firmara tu billetera. No se pagó nada. Inténtalo de nuevo cuando vuelvas a tener conexión.',
+  'Your wallet’s answer never came. Nothing was paid. Try again.':
+    'La respuesta de tu billetera no llegó. No se pagó nada. Inténtalo de nuevo.',
   'One payment to a shop can be {dollars} at most.': 'Un pago a una tienda puede ser de {dollars} como máximo.',
   'Your daily limit is used up.': 'Tu límite diario está agotado.',
   'Your wallet is {usd} short.': 'A tu billetera le faltan {usd}.',
