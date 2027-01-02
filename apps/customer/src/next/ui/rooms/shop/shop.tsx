@@ -94,7 +94,8 @@ const EDIT = 'name',
   STAFF = 'cashiers',
   BOOK = 'book',
   GUESTS = 'guests',
-  OWNERS = [EDIT, STAFF, BOOK, GUESTS];
+  OWNERS = [EDIT, STAFF, BOOK, GUESTS],
+  MANAGERS = [STAFF, BOOK];
 /** The addresses of a shop's own pages. Opened in the till for dollars, they lead into the shop there. */
 export const isShopPage = (at: string): boolean =>
   OWNERS.includes(at) || at.startsWith(WORK) || splitIn(at) !== null || /^[0-9a-f-]{36}$/.test(at);
@@ -151,8 +152,8 @@ function Mine({
     cash = day ? cashTill(engine, day, asked.again) : null,
     // Whose shift runs on this phone is back at the till with their link, without the PIN.
     link = opened !== null && opened === day?.link ? null : opened,
-    // A cashier who types the owner's address stays at the till.
-    settles = OWNERS.includes(at) && !day?.me,
+    // Whoever types an address that isn't theirs stays at the till.
+    settles = (!day?.me ? OWNERS : day.manages ? MANAGERS : []).includes(at),
     sure = asked.lost === null && !!day?.checked,
     selling = !!day?.shop && link === null && !settles && !(worked && !day.me),
     sound = useShopTill(plug, engine, day, selling, asked.lost !== null),
@@ -213,6 +214,7 @@ function Mine({
               sure={sure}
               to={to}
               engine={day.me ? null : engine}
+              manages={!!day.manages}
               ask={day.asks?.find((one) => one.sale === id)}
               again={asked.again}
               link={linkOf && ((code) => linkOf(code, day.me ? (day.link ?? '') : null))}
@@ -226,20 +228,21 @@ function Mine({
             />
           ) : split && day.shop ? (
             <SplitBill key={split.id} sell={sound.sell} split={split} sales={day.sales} sure={sure} to={to} cash={cash} />
-          ) : !day.shop || (at === EDIT && !day.me) ? (
+          ) : !day.shop || (at === EDIT && settles) ? (
             <Name key={day.shop?.number} engine={engine} shop={day.shop} done={named} />
-          ) : at === BOOK && !day.me ? (
-            <BookPage engine={engine} shop={day.shop.name} sales={day.sales} back={() => to('')} />
-          ) : at === GUESTS && !day.me && !usd ? (
+          ) : at === BOOK && settles ? (
+            <BookPage owns={!day.me} engine={engine} shop={day.shop.name} sales={day.sales} back={() => to('')} />
+          ) : at === GUESTS && settles && !usd ? (
             <GuestsPage engine={engine} back={() => to('')} />
-          ) : at === STAFF && !day.me ? (
-            <Cashiers engine={engine} hands={hands} staff={day.staff} again={asked.again} back={() => to('')} />
+          ) : at === STAFF && settles ? (
+            <Cashiers engine={engine} hands={hands} staff={day.staff} manages={!!day.me} again={asked.again} back={() => to('')} />
           ) : (
             <Form
               sell={sound.sell}
               shop={day.shop}
               sales={day.sales}
               me={day.me}
+              manages={!!day.manages}
               to={to}
               cash={cash}
               waiting={day.sales.some((one) => one.cash?.waits || one.cash?.why)}
@@ -361,12 +364,13 @@ type Till = Pick<Inside, 'to'> & {
   sell: ShopPart['sell'];
   shop: Shop;
   sales: readonly ShopSale[];
-  /** The cashier who stands here. Null: the owner. */ me: string | null;
+  /** Who stands here. Null: the owner. */ me: string | null;
+  /** Theirs are the cashiers and the book too. */ manages: boolean;
   leave(): Promise<void>;
   cash: CashTill | null;
   /** Cash on this phone that the shop's book doesn't have yet. */ waiting: boolean;
 };
-function Form({ sell, shop, sales, me, to, leave, cash, waiting }: Till): JSX.Element {
+function Form({ sell, shop, sales, me, manages, to, leave, cash, waiting }: Till): JSX.Element {
   const [typed, type] = useState(''),
     [note, describe] = useState(''),
     m = useShopMoney(),
@@ -410,10 +414,13 @@ function Form({ sell, shop, sales, me, to, leave, cash, waiting }: Till): JSX.El
               {say('End my shift')}
             </button>
           ) : (
+            <button type="button" className="till-edit" onClick={() => to(EDIT)}>
+              {say('Change')}
+            </button>
+          )}
+          {me && !manages ? null : (
             <>
-              <button type="button" className="till-edit" onClick={() => to(EDIT)}>
-                {say('Change')}
-              </button>{' '}
+              {' '}
               ·{' '}
               <button type="button" className="till-edit" onClick={() => to(STAFF)}>
                 {say('Cashiers')}
@@ -421,7 +428,12 @@ function Form({ sell, shop, sales, me, to, leave, cash, waiting }: Till): JSX.El
               ·{' '}
               <button type="button" className="till-edit" onClick={() => to(BOOK)}>
                 {say('Book')}
-              </button>{' '}
+              </button>
+            </>
+          )}
+          {me ? null : (
+            <>
+              {' '}
               ·{' '}
               {usd ? (
                 <button type="button" className="till-edit" onClick={() => to('dollars')}>
@@ -501,6 +513,7 @@ function Sale({
   sure,
   to,
   engine,
+  manages,
   ask,
   again,
   cancel,
@@ -513,9 +526,10 @@ function Sale({
   shop: Shop | null;
   sure: boolean;
   to(where: string): void;
-  /** Null: a cashier, who gives nothing back. */
+  /** Null: a cashier or a manager, who gives nothing back. */
   engine: ShopPart | null;
-  /** The newest that a cashier asks of the owner for this sale. */
+  /** What others ask for is theirs to decline. */ manages: boolean;
+  /** The newest that is asked for this sale. */
   ask: RefundAsk | undefined;
   again(): Promise<unknown>;
   /** True: somebody had paid it already. */
@@ -572,12 +586,14 @@ function Sale({
   ) : null;
   // Dollars go back from the owner's own wallet, which signs on the sale's own page. Cash goes back out of the drawer.
   const signs = usd && !sale.cash ? (asked = '') => to(`sale/${code}${asked}`) : null,
-    /** Null: the owner isn't asked for anything. While they are, this is the only way to give back, so nobody takes the whole sale for what was asked. */
+    /** Null: nobody is asked for anything. While somebody is, this is the only way to give back, so nobody takes the whole sale for what was asked. */
     asked =
       engine && ask && !ask.no ? (
         <Asked key={ask.id} engine={engine} sale={sale} ask={ask} again={again} signs={signs && (() => signs(`/${ask.minor}`))} />
+      ) : manages && ask && !ask.no && !ask.mine && !ask.agreed ? (
+        <Asked key={ask.id} engine={kept} sale={sale} ask={ask} again={again} signs="no" />
       ) : null,
-    asks = engine ? null : <AskOwner engine={kept} sale={sale} ask={ask} again={again} />;
+    asks = engine || asked ? null : <AskOwner engine={kept} sale={sale} ask={ask} again={again} />;
   if (sale.cash)
     return (
       <>
@@ -744,6 +760,8 @@ const isToday = (one: ShopSale): boolean => dayIn(Number(one.arrivedMs ?? one.ma
 function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: string): void }): JSX.Element {
   const m = useShopMoney(),
     { say, show } = m,
+    // A cashier reads only their own. Everybody else reads whose each one is.
+    mine = !!day.me && !day.manages,
     lines = day.sales.filter(isToday),
     inCash = lines.filter((one) => one.cash && !one.cash.why),
     paid = lines.filter((one) => one.arrivedMs !== null && !one.cash),
@@ -772,7 +790,7 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
   return (
     <section className="till-today" aria-label={say('Today')}>
       <header>
-        <h2>{day.me ? say(partly ? 'Newest today, by you' : 'Today, by you') : say(partly ? 'Newest today' : 'Today')}</h2>
+        <h2>{mine ? say(partly ? 'Newest today, by you' : 'Today, by you') : say(partly ? 'Newest today' : 'Today')}</h2>
         {inCash.length || cashBack !== '0' ? (
           <div className="till-two">
             <div>
@@ -813,12 +831,12 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
                   ]
                     .filter(Boolean)
                     .join(' · ')}
-                  {one.by && !day.me ? (
+                  {mine || (!one.by && !day.me) ? null : (
                     <>
                       {' · '}
-                      <Who name={one.by} />
+                      {one.by ? <Who name={one.by} /> : say('Owner')}
                     </>
-                  ) : null}
+                  )}
                 </small>
               </span>
               <strong className={one.arrivedMs ? undefined : one.closed ? 'dim' : 'open'}>{show(one.minor)}</strong>

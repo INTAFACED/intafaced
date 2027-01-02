@@ -7,6 +7,7 @@ mod days;
 mod dollars;
 mod guests;
 mod incoming;
+mod may;
 mod monthly;
 pub(crate) mod orders;
 mod ours;
@@ -34,7 +35,7 @@ use crate::{
         step_up,
     },
 };
-use service_kit::{json::Json, time::Instant};
+use service_kit::{edge::Principal, json::Json, time::Instant};
 pub use wire::Bank;
 use wire::field;
 const DAY: i64 = 86400000;
@@ -445,65 +446,10 @@ impl Bank {
             "bankPay.shopOffers" => guests::shops(d, user),
             "bankPay.shopElsewhere" => orders::elsewhere(bank()?, d, user, v("id")),
             "bankPay.shopCodes" => bank()?.samples(),
-            "bankPay.till" => {
-                let at = staff::at(d, p, false)?;
-                // Whoever freezes everything opens no code, and neither does a cashier of a frozen owner.
-                may_pay(d, user)?;
-                if at.staff.is_some() {
-                    may_pay(d, &at.shop)?;
-                }
-                bank()?.till(d, &at, ctx)
-            }
-            // Cash is no payment of ours, only a note of what somebody did with their own drawer. So a freeze doesn't stop it.
-            "bankPay.tillDrawer" => Self::till_drawer(d, &staff::at(d, p, false)?, ctx),
-            "bankPay.tillCash" => Self::till_cash(d, &staff::at(d, p, false)?, ctx),
-            "bankPay.tillCount" => Self::till_count(d, &staff::at(d, p, false)?, ctx),
-            "bankPay.tillVoid" => bank()?.till_void(d, &staff::at(d, p, false)?, ctx),
-            "bankPay.tillHire" => {
-                may_pay(d, user)?;
-                Self::till_hire(d, user, ctx)
-            }
-            "bankPay.tillFire" => Self::till_fire(d, user, ctx),
             "bankPay.tillEnter" => Self::till_enter(d, p, ctx),
             "bankPay.tillLeave" => Self::till_leave(d, p),
-            "bankPay.tillShop" => {
-                may_pay(d, user)?;
-                bank()?.till_shop(d, user, ctx)
-            }
-            "bankPay.tillAsk" => Self::till_ask(d, &staff::at(d, p, false)?, ctx),
             "bankPay.tillAsks" => asks::waiting(d, user),
-            "bankPay.tillAskNo" => {
-                if staff::at(d, p, false)?.staff.is_some() {
-                    return Err(invalid());
-                }
-                Self::till_ask_no(d, user, ctx)
-            }
-            "bankPay.tillRefund" => {
-                // Only the owner gives back.
-                if staff::at(d, p, false)?.staff.is_some() {
-                    return Err(invalid());
-                }
-                if let Some(back) = Self::cash_back(d, user, ctx)? {
-                    return Ok(back);
-                }
-                may_pay(d, user)?;
-                bank()?.refund(d, user, ctx)
-            }
-            // The book, its days and the new guests are the owner's alone.
-            book @ ("bankPay.tillDays" | "bankPay.tillClose" | "bankPay.tillBook"
-            | "bankPay.tillGuests" | "bankPay.tillOffer") => {
-                if staff::at(d, p, false)?.staff.is_some() {
-                    return Err(invalid());
-                }
-                match book {
-                    "bankPay.tillClose" => bank()?.till_close(d, user, ctx),
-                    "bankPay.tillDays" => bank()?.till_days(d, user),
-                    "bankPay.tillGuests" => bank()?.till_guests(d, user),
-                    "bankPay.tillOffer" => bank()?.till_offer(d, user, ctx),
-                    _ => Self::till_book(d, user, ctx),
-                }
-            }
-            "bankPay.tillSales" => bank()?.till_sales(d, &staff::at(d, p, false)?),
+            _ if is_till => Self::at_till(d, p, ctx),
             "bankPay.schedule" if v("from") == "wallet" => {
                 may_pay(d, user)?;
                 orders::from_wallet(bank()?, d, user, ctx)
@@ -517,6 +463,56 @@ impl Bank {
                 monthly::cancel(d.transfer_bank, d, user, ctx)
                     .unwrap_or_else(|| orders::cancel(d.transfer_bank, d, user, v("id")))
             }
+            _ => Err(invalid()),
+        }
+    }
+    /// Everything at a till in rupiah. Who may do it is asked before anything else (`may.rs`).
+    fn at_till(d: &Deps<'_>, p: &Principal, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+        let at = staff::at(d, p, ctx.call.path, false)?;
+        let bank = || d.transfer_bank.ok_or_else(unavailable);
+        // Whoever freezes everything opens no code and gives nothing back, and neither does anybody at the till of a frozen owner.
+        let may_move = || {
+            may_pay(d, &p.user_id)?;
+            if at.staff.is_some() {
+                may_pay(d, &at.shop)?;
+            }
+            Ok(())
+        };
+        match ctx.call.path {
+            "bankPay.till" => {
+                may_move()?;
+                bank()?.till(d, &at, ctx)
+            }
+            // Cash is no payment of ours, only a note of what somebody did with their own drawer. So a freeze doesn't stop it.
+            "bankPay.tillDrawer" => Self::till_drawer(d, &at, ctx),
+            "bankPay.tillCash" => Self::till_cash(d, &at, ctx),
+            "bankPay.tillCount" => Self::till_count(d, &at, ctx),
+            "bankPay.tillVoid" => bank()?.till_void(d, &at, ctx),
+            "bankPay.tillSales" => bank()?.till_sales(d, &at),
+            "bankPay.tillAsk" => Self::till_ask(d, &at, ctx),
+            "bankPay.tillAskNo" => Self::till_ask_no(d, &at, ctx),
+            "bankPay.tillRefund" => {
+                if let Some(back) = Self::cash_back(d, &at, ctx)? {
+                    return Ok(back);
+                }
+                may_move()?;
+                bank()?.refund(d, &at, ctx)
+            }
+            "bankPay.tillClose" => bank()?.till_close(d, &at, ctx),
+            "bankPay.tillDays" => bank()?.till_days(d, &at),
+            "bankPay.tillBook" => Self::till_book(d, &at, ctx),
+            "bankPay.tillFire" => Self::till_fire(d, &at, ctx),
+            "bankPay.tillHire" => {
+                may_move()?;
+                Self::till_hire(d, &at.shop, ctx)
+            }
+            "bankPay.tillRole" => Self::till_role(d, &at.shop, ctx),
+            "bankPay.tillShop" => {
+                may_move()?;
+                bank()?.till_shop(d, &at.shop, ctx)
+            }
+            "bankPay.tillGuests" => bank()?.till_guests(d, &at.shop),
+            "bankPay.tillOffer" => bank()?.till_offer(d, &at.shop, ctx),
             _ => Err(invalid()),
         }
     }

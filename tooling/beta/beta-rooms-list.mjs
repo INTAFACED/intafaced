@@ -291,6 +291,8 @@ const EVERY_ROOM = [
       NOTIFY_URL: here(stack.notify),
       // TEST values: the most that may leave one person in 24 hours, over everything, and for bills by themselves.
       MONEY_DAY_MOST: '1000',
+      // And how far somebody may raise their own, a day after they ask.
+      MONEY_DAY_RAISED_MOST: '5000',
       MONEY_BILLS_MOST: '5000',
       // Where svc-notify hears that money came, or that somebody loosened a limit.
       NATS_URL: `nats://127.0.0.1:${stack.nats}`,

@@ -215,13 +215,13 @@ export default {
   'This wasn’t given back. Nothing has moved.': 'Esto no se devolvió. No se movió nada.',
   'Giving back…': 'Devolviendo…',
   'Something went back that isn’t whole cents. Receipt …{end}': 'Se devolvió algo que no son centavos enteros. Recibo …{end}',
-  '{amount} that we wrote down as paid isn’t in your wallet any more. Receipt …{end}':
-    '{amount} que anotamos como pagados ya no están en tu billetera. Recibo …{end}',
+  '{amount} that we wrote down as paid isn’t in the shop’s wallet any more. Receipt …{end}':
+    '{amount} que anotamos como pagados ya no están en la billetera de la tienda. Recibo …{end}',
   'Day {n}, closed': 'Día {n}, cerrado',
   'Since you last closed': 'Desde tu último cierre',
   Cash: 'Efectivo',
-  'Your wallet’s incoming payments can’t be read right now, so this can’t be checked. Keep the book open to retry automatically.':
-    'Ahora no podemos ver lo que llegó a tu billetera, así que nadie puede comprobarlo. Deja el libro abierto para reintentar automáticamente.',
+  'The incoming payments of the shop’s wallet can’t be read right now, so this can’t be checked. Keep the book open to retry automatically.':
+    'Ahora no podemos ver lo que llegó a la billetera de la tienda, así que nadie puede comprobarlo. Deja el libro abierto para reintentar automáticamente.',
   'Not closed yet. Press again: it stays one day.': 'Aún sin cerrar. Pulsa otra vez: sigue siendo un solo día.',
   'Can’t read your book right now. Keep this page open.': 'Ahora no se puede leer tu libro. Deja esta página abierta.',
   'Save day {n} as a file': 'Guardar el día {n} como archivo',

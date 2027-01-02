@@ -287,6 +287,7 @@ const part_bank_pay_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_procedures.BANK_PAY_TILL_DRAWER,
   m_bank_pay_procedures.BANK_PAY_TILL_CASH,
   m_bank_pay_procedures.BANK_PAY_TILL_COUNT,
+  m_bank_pay_procedures.BANK_PAY_TILL_ROLE,
   m_bank_pay_procedures.BANK_PAY_TILL_SALES,
   m_bank_pay_procedures.BANK_PAY_TILL_DAYS,
   m_bank_pay_procedures.BANK_PAY_TILL_CLOSE,

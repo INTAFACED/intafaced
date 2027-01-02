@@ -1,4 +1,4 @@
-/** A cashier can’t give money back. They ask the owner from the sale, while the guest stands there, and the owner says yes or no to exactly that amount. */
+/** A cashier can’t give money back. They ask for it from the sale, while the guest stands there, and the answer is a yes or no to exactly that amount. */
 import { useId, useState, type JSX } from 'react';
 import type { RefundAsk, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { Hold } from '../../glass/hold.tsx';
@@ -35,18 +35,18 @@ export function AskOwner({ engine, sale, ask, again }: Of & { ask: RefundAsk | u
   if (ask && !ask.no)
     return (
       <>
-        <p role="status">{say('The owner was asked to give {amount} back. Nothing has gone back yet.', { amount: show(ask.minor) })}</p>
+        <p role="status">{say('Refund of {amount} asked for. Nothing has gone back yet.', { amount: show(ask.minor) })}</p>
         {after}
       </>
     );
-  const no = ask ? <p role="status">{say('The owner said no to giving {amount} back.', { amount: show(ask.minor) })}</p> : null;
+  const no = ask ? <p role="status">{say('Refund of {amount} declined.', { amount: show(ask.minor) })}</p> : null;
   if (left === '0') return no;
   if (!open)
     return (
       <>
         {no}
         <button type="button" className="till-back" onClick={() => shows(true)}>
-          {say('Ask the owner for a refund')}
+          {say('Ask for a refund')}
         </button>
       </>
     );
@@ -73,9 +73,9 @@ export function AskOwner({ engine, sale, ask, again }: Of & { ask: RefundAsk | u
       <Typed value={typed} set={write} busy={!!busy} />
       {over ? <p role="alert">{say('Only {amount} of this sale can still go back.', { amount: show(left) })}</p> : null}
       {after}
-      {bad ? <p role="alert">{heard(bad, 'The owner wasn’t asked. Nothing has moved.')}</p> : null}
+      {bad ? <p role="alert">{heard(bad, 'The refund wasn’t asked for. Nothing has moved.')}</p> : null}
       <button className="press" disabled={!minor || over || !!busy}>
-        {busy ? say('Asking…') : minor && !over ? say('Ask for {amount} back', { amount: show(minor) }) : say('Ask the owner for a refund')}
+        {busy ? say('Asking…') : minor && !over ? say('Ask for {amount} back', { amount: show(minor) }) : say('Ask for a refund')}
       </button>
       <button type="button" className="till-back" disabled={!!busy} onClick={() => shows(false)}>
         {say('Keep it')}
@@ -87,8 +87,9 @@ export function AskOwner({ engine, sale, ask, again }: Of & { ask: RefundAsk | u
 /**
  * For the owner, and the one way to give back while it stands there. The sum is the one that was asked for until they write another. Held, it goes out under
  * the number of the ask whatever the sum is, so a yes on two devices goes out once. `signs`: dollars, which leave from their own wallet.
+ * `no`: a manager, who only declines.
  */
-export function Asked({ engine, sale, ask, again, signs }: Of & { ask: RefundAsk; signs: (() => void) | null }): JSX.Element {
+export function Asked({ engine, sale, ask, again, signs }: Of & { ask: RefundAsk; signs: (() => void) | 'no' | null }): JSX.Element {
   const m = useShopMoney(),
     { say, heard, show } = m,
     { busy, bad, run, hush } = useOne(),
@@ -120,7 +121,9 @@ export function Asked({ engine, sale, ask, again, signs }: Of & { ask: RefundAsk
         </>
       )}
       {bad ? <p role="alert">{heard(bad, 'This wasn’t given back. Nothing has moved.')}</p> : null}
-      {signs ? (
+      {signs === 'no' ? (
+        <p>{say('Only the owner can give it back.')}</p>
+      ) : signs ? (
         <button type="button" className="press" onClick={signs}>
           {say('Give money back')}
         </button>

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // `pnpm feature "trailing stop"` prints one feature: what it is for, what it must never change, where it stands in the code now, and what shares a state with it.
 // `pnpm feature <a file>` prints which features that file belongs to. `pnpm feature --check` is the gate. It needs no packages. How to write a record: docs/agents/features.md.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { join, resolve } from 'node:path';
@@ -161,6 +161,21 @@ export async function load(root = HERE) {
       throw e;
     }
   };
+  /** Of each file that holds one of these words, in any case and also inside a longer word, the lines with them. */
+  const linesWith = (words) => {
+    const by = new Map();
+    // A letter outside ASCII keeps its case in git, so it is asked for in both.
+    const either = [...new Set(words.flatMap((w) => [w, w.toUpperCase()]))].flatMap((w) => ['-e', w]);
+    const how = ['--untracked', '-I', '-i', '-F', '-n', '--heading', '--no-color', '--no-column'];
+    const found = spawnSync('git', ['-C', root, 'grep', ...how, ...either, '--', ...code], { encoding: 'utf8', maxBuffer: 1024 ** 3 });
+    if (found.error || found.status > 1) throw found.error ?? new Error(found.stderr);
+    let lines;
+    // The name of a file stands on a line of its own, and every line of it begins with its number.
+    for (const line of found.stdout.split('\n'))
+      if (/^\d+:/.test(line)) lines.push(line.slice(line.indexOf(':') + 1));
+      else if (line) by.set(line, (lines = []));
+    return new Map([...by].map(([path, lines]) => [path, lines.join('\n')]));
+  };
   const asked = new Map();
   const grep = (names, more = []) => {
     const key = JSON.stringify([names, more]);
@@ -173,6 +188,8 @@ export async function load(root = HERE) {
     isFile: (path) => exists(path) && statSync(join(root, path)).isFile(),
     git,
     grep,
+    linesWith,
+    size: (path) => statSync(join(root, path), { throwIfNoEntry: false })?.size ?? 0,
     files,
     read,
     features,
@@ -756,45 +773,53 @@ const sourceFile = (path) =>
   /\.(tsx?|rs|m?js)$/.test(path) &&
   !/\.feature\.ts$|\/laws-source\.test\.ts$|\/speech\/|\/feature-map\.ts$/.test(path);
 
+const codeWords = (text) =>
+  text
+    .replace(/([a-z])(?=[A-Z])/g, '$1 ')
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+/** How many bytes of our code hold one such word. Only for the average length of a file, where a few percent change next to nothing. */
+const BYTES_A_WORD = 8.88;
+
 /** A record describes the feature, but can miss the file where a detail lives. Look in the code itself.
- * BM25: repeated words count less each time, a rare word more, and long files don't win by being long. */
-function relatedSource({ files, read }, asked) {
+ * BM25: repeated words count less each time, a rare word more, and long files don't win by being long.
+ * Git finds the lines that hold the words. Only a file that could still be the best of its layer is read whole, for its length.
+ * A world without `linesWith` and `size` reads every file, with the same answer. */
+function relatedSource({ files, read, linesWith, size = (path) => read(path).length }, asked) {
   const wanted = new Set(subject(asked).filter((w) => w.length >= 3));
   if (wanted.size < 2) return [];
-  const frequency = new Map(),
+  const sources = files.filter(sourceFile),
+    lines = linesWith?.([...wanted]),
+    frequency = new Map(),
     candidates = [];
-  let total = 0,
-    count = 0;
-  for (const path of files) {
-    if (!sourceFile(path)) continue;
-    const text = read(path).replace(/([a-z])(?=[A-Z])/g, '$1 ');
-    const words = text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+  for (const path of sources) {
     const hits = new Map();
-    for (const word of words) {
+    for (const word of codeWords((lines ? lines.get(path) : read(path)) ?? '')) {
       const key = stem(word);
       if (wanted.has(key)) hits.set(key, (hits.get(key) ?? 0) + 1);
     }
     for (const key of hits.keys()) frequency.set(key, (frequency.get(key) ?? 0) + 1);
-    total += words.length;
-    count++;
-    if (hits.size >= 2) candidates.push({ path, hits, length: words.length });
+    if (hits.size >= 2) candidates.push({ path, hits });
   }
-  const seen = new Set();
-  return candidates
-    .map(({ path, hits, length }) => {
-      const weight = 1.2 * (0.25 + (0.75 * length * count) / total);
-      let score = 0;
-      for (const [word, n] of hits) score += (Math.log((count + 1) / (frequency.get(word) + 0.5)) * n) / (n + weight);
-      return { path, score, words: [...hits.keys()] };
-    })
-    .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path))
-    .filter(({ path }) => {
-      const layer = TESTS.test(path) ? 'tests' : SCREENS.includes(areaOf(path)) ? 'screens' : path.split('/')[0];
-      if (seen.has(layer)) return false;
-      seen.add(layer);
-      return true;
-    })
-    .slice(0, 5);
+  if (!candidates.length) return [];
+  const average = sources.reduce((sum, path) => sum + size(path), 0) / sources.length / BYTES_A_WORD,
+    rare = (word) => Math.log((sources.length + 1) / (frequency.get(word) + 0.5)),
+    before = (a, b) => b.score - a.score || a.path.localeCompare(b.path),
+    best = new Map();
+  // However often a word stands in a file, it never counts more than its rarity. So the sum of those is the most a file can reach.
+  for (const { path, hits, most } of candidates
+    .map((it) => ({ ...it, most: [...it.hits.keys()].reduce((sum, word) => sum + rare(word), 0) }))
+    .sort((a, b) => b.most - a.most)) {
+    const layer = TESTS.test(path) ? 'tests' : SCREENS.includes(areaOf(path)) ? 'screens' : path.split('/')[0],
+      leader = best.get(layer);
+    if (leader && most < leader.score) continue;
+    const weight = 1.2 * (0.25 + (0.75 * codeWords(read(path)).length) / average);
+    let score = 0;
+    for (const [word, n] of hits) score += (rare(word) * n) / (n + weight);
+    const it = { path, score, words: [...hits.keys()] };
+    if (!leader || before(it, leader) < 0) best.set(layer, it);
+  }
+  return [...best.values()].sort(before).slice(0, 5);
 }
 
 function guess(world, { f, words, acted }, about, first) {

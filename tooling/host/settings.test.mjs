@@ -154,6 +154,20 @@ test('every service in the code stands in compose, or a real server could never 
   );
 });
 
+test('with payment links on, what counts the promises of a wallet starts too, and both look at the same dollars', () => {
+  const owner = silent({ GET_PAID: 'on' });
+  owner.own['svc-get-paid'] = { GET_PAID_CHAIN_ID: '84532', GET_PAID_RPC_URL: 'http://node', GET_PAID_TOKEN: '0xd0' };
+  const { env, own } = made(owner);
+  assert.equal(env.COMPOSE_PROFILES, 'get-paid,money');
+  assert.equal(own['svc-get-paid'].GET_PAID_MONEY_URL, 'http://svc-money:4062');
+  const { MONEY_ROOMS, MONEY_CHAIN_ID, MONEY_RPC_URL, MONEY_TOKEN } = own['svc-money'];
+  assert.deepEqual([MONEY_ROOMS, MONEY_CHAIN_ID, MONEY_RPC_URL, MONEY_TOKEN], ['get-paid', '84532', 'http://node', '0xd0']);
+  owner.env.ROOMS = 'personal-pay';
+  const both = made(owner).own;
+  assert.equal(both['svc-money'].MONEY_ROOMS, 'get-paid,people-pay', 'whoever pays from the wallet is asked what it had promised');
+  assert.equal(both['svc-personal-pay'].PERSONAL_PAY_MONEY_URL, 'http://svc-money:4062');
+});
+
 test("the owner's word wins over what we would take, and a room is told to those who ask it", () => {
   const owner = silent({ ROOMS: 'personal-pay, partner-desk', PUSH: 'on' });
   owner.own['svc-identity'] = { IDENTITY_EMAIL_CONFIRM_TTL_SECONDS: '300' };
