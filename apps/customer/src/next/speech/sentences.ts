@@ -293,6 +293,7 @@ export const SENTENCES = {
       'Acá solo USDC cuenta como pago. Confirmalo con quien compra, devolvé esto y que pague de nuevo.',
     'about {amount}': 'unos {amount}',
     'Send it back': 'Devolver',
+    'Split it': 'Dividir el pago',
     'Send it back from Money.': 'Devolvelo desde Dinero.',
     'This opens no group access. To give it, import them under Existing members.':
       'Esto no da acceso al grupo. Para darlo, importalo en los miembros existentes.',

@@ -8,6 +8,7 @@ export default {
     'paying a friend',
     'sending to a friend',
     'split a bill',
+    'split what I paid',
     'request money',
     'payment link',
     'repeat payment',
@@ -51,6 +52,7 @@ export default {
     'forGood',
   ],
   code: [
+    'apps/customer/src/next/ui/rooms/split-it.tsx',
     'apps/customer/src/next/live/pay/index.ts',
     'apps/customer/src/next/live/pay/index.ts#deliver',
     'apps/customer/src/next/live/pay/index.ts#resend',
@@ -73,6 +75,7 @@ export default {
     'packages/personal-pay-contract/src',
   ],
   proof: [
+    'apps/customer/src/next/ui/rooms/split-it.test.tsx',
     'apps/customer/src/next/live/pay/pay.test.ts',
     'apps/customer/src/next/ui/rooms/pay/pay.test.ts',
     'services/svc-personal-pay/test/paying.test.ts',

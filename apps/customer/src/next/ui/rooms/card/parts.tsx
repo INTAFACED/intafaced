@@ -1,4 +1,5 @@
 /** The pieces of the Card room, once for the laptop and the phone. */
+import { SplitIt } from '../split-it.tsx';
 import { useContext, useState, type JSX } from 'react';
 import { cmp, isDec, isZero, toPixel } from '../../../base/dec.ts';
 import { clockTime, dayHeading, dayIn, weekdayShort } from '../../../../shared/time.ts';
@@ -290,6 +291,7 @@ export function Purchases({ now, most, to }: { now: CardsNow; most?: number; to(
                   {one.until ? ` Request a refund by ${dayHeading(one.until)}.` : ''}
                 </p>
                 <MoneyBack one={one} now={now} />
+                {counts(one) && !one.cameBack ? <SplitIt of={{ amount: one.amount, name: one.shop }} className="m-copy" /> : null}
                 {now.makes ? (
                   <button type="button" className="m-copy" onClick={() => to(`new/shop/${encodeURIComponent(one.shop)}`)}>
                     New card for {one.shop}

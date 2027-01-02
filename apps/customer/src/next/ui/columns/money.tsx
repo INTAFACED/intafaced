@@ -1,4 +1,5 @@
 /** Money: everything together, one place, people, and where a move is on its way. */
+import { SplitIt, splitOf } from '../rooms/split-it.tsx';
 import { TestMoney } from '../rooms/test-money.tsx';
 import { everywhere } from './locale.ts';
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
@@ -600,6 +601,7 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
             more={say('nothing sent yet')}
           />
         ) : null}
+        <SplitIt of={splitOf(m)} className="press quiet" />
         {m.proof ? <Fact name={proofSays(m.proof.words, speech)} /> : null}
         {speech.lang === 'en' ? <Moves name="All your moves" /> : null}
       </div>

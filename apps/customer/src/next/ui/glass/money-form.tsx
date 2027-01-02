@@ -2,6 +2,7 @@
  * The hand of the money room: move, send, add, and the review that follows. It stands beside the picture all the time, and what is typed here is
  * poured there at once. What may be typed, what it costs and what a review asks for comes from the engine, as in every other form.
  */
+import { SplitIt, splitOf } from '../rooms/split-it.tsx';
 import { TestMoney } from '../rooms/test-money.tsx';
 import { WhichNumber } from '../columns/which-number.tsx';
 import { noBetter } from '../../base/cents.ts';
@@ -1586,6 +1587,7 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
           {say('The network hasn’t taken it yet. It stays one payment and goes through once.')}
         </p>
       ) : null}
+      <SplitIt of={splitOf(m)} className="m-quiet" />
       {m.proof ? <p className="m-note">{proofSays(m.proof.words, speech)}</p> : null}
     </div>
   );
