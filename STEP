@@ -1,5 +1,4 @@
-await page.waitForTimeout(15000);
-print('book', kit.bookLine(await kit.venueBook(user)));
-print('phone', JSON.stringify(kit.phone().slice(-5).map(x=>[x.kind,x.title,x.body])));
-await page.getByRole('button',{name:'Your account',exact:true}).click(); await page.waitForTimeout(4000);
-const b=await page.evaluate(()=>document.body.innerText); print((b.match(/What happened[\s\S]{0,900}/)?.[0]||'').replace(/\n/g,' | ')); await t.snap('stop-account');
+await t.snap('stop-now');
+await page.getByRole('tab',{name:'Activity'}).click().catch(()=>{}); await page.waitForTimeout(4000);
+let b=await page.evaluate(()=>document.body.innerText); print('ACT', b.replace(/\n+/g,' | ').slice(0,1200));
+print('still', (b.match(/.{0,100}(still closing|not closed|keep trying|gave up|no second order).{0,160}/gi)||[]).join(' / '));
