@@ -1,6 +1,8 @@
-t = await home('laptop'); const pg = t.page || page;
-await pg.unroute('**/api/**'); await pg.keyboard.press('Escape');
-await t.go('/trade/futures').catch(()=>{});
-await pg.getByRole('button', { name: 'Margin mode and leverage' }).first().click(); await t.draws(30);
-await t.snap('l-marginmode');
-return await pg.$$eval('button, [role=radio], [role=tab], input', els => els.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.innerText||e.value||'').trim().replace(/\s+/g,' ').slice(0,40)).filter(x=>/isol|cross|lever|set|confirm|×|margin|done/i.test(x)).join(' | '));
+const pg = t.page || page;
+await pg.getByRole('button', { name: 'Isolated', exact: true }).first().click().catch(async()=>{ await pg.getByRole('radio', { name: 'Isolated' }).click(); });
+await pg.getByRole('button', { name: '5×', exact: true }).first().click().catch(()=>{});
+await t.draws(30); await pg.keyboard.press('Escape');
+const out = [await t.long('BTC', 1000, { leverage: 5 })];
+await t.draws(30); await t.snap('l-isolated-pos');
+out.push(await pg.$$eval('button', els => els.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.innerText||'').trim().replace(/\s+/g,' ').slice(0,50)).filter(x=>/margin|BTC|isol/i.test(x)).join(' | ')));
+return JSON.stringify(out);
