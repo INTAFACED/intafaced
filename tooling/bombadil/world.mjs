@@ -249,7 +249,8 @@ export async function world({
       credited: now.credited - base.credited,
     };
   }
-  const BLOCKS = 5;
+  /** Seconds between two blocks. A planted fault about dollars on their way needs them to be there for a while. */
+  const BLOCKS = plant?.blocks ?? 5;
   /** Blocks come at once until it is so: a second, and not fifteen. */
   async function mined(what, is) {
     for (const end = Date.now() + 25_000; ; await kit.wait(250)) {
