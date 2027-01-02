@@ -2,6 +2,7 @@
 import account from './account.ts';
 import answers from './answers.ts';
 import boxes from './boxes.ts';
+import dates from './dates.ts';
 import desk from './desk.ts';
 import door from './door.ts';
 import drawn from './drawn.ts';
@@ -34,6 +35,7 @@ export const ALL: Readonly<Record<string, string>> = {
   ...account,
   ...answers,
   ...boxes,
+  ...dates,
   ...desk,
   ...door,
   ...drawn,

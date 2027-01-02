@@ -37,6 +37,7 @@ export default {
               'names what is missing, such as a trade without a [stop loss](stop-loss), and what a very bad day would cost. One button sets it right, after a review.',
             ],
             ['“I couldn’t read…”', 'means that nobody can say right now. Take it as a no.'],
+            ['A date,', 'such as US inflation, stands beside it when it comes within 24 hours.'],
           ],
         },
         'For any other Hyperliquid address, type `can i sleep`.',

@@ -552,6 +552,8 @@ live/around-later.ts
   .away → daily.away
 live/around.ts
   .daily → part
+live/big-dates.ts
+  .was → was
 live/candles-kept.ts
   =goodFor → min#0:DAY
 live/cell.ts
@@ -578,6 +580,7 @@ live/copy/line.ts
 live/copy/look-only.ts
   .backingEquity → value
   .bare → bare
+  .borrowed → borrowed
   .rates → value
   .value → value
   =all → value
@@ -947,7 +950,6 @@ live/from-wallet/steps.ts
   =agrees → plain#0:asked | plain#0:ours
   =lowering → onlyIf.result ×2
 live/index.ts
-  () withAlso#0 → leaving
   .again → behind
   .became → data.value
   .began → began
@@ -1001,6 +1003,7 @@ live/index.ts
   =asked → value
   =hasSafeTarget → value.target ×2 | value ×2
   =lacks → value.wallet | value ×2
+  =leaving → leaving
   =made → value.made | value
   =names → value
   =one → value
@@ -4554,6 +4557,10 @@ live/risk/dangers.ts
   of #. → size
   toStops() leaves#2 → sub#0:price
   ≈−# by its price, at worst → until
+live/risk/dates-ahead.ts
+  .value → value ×2
+  =ahead → value
+  =withDates → value
 live/risk/draft-impact.ts
   .amount → amount ×4
   .coarse → market.tickSize
@@ -5828,6 +5835,7 @@ ui/columns/all-ends.tsx
   =whole → target ×2 | target.covers
   …Close all → sum
 ui/columns/alone.ts
+  =aheadOf → ahead
   =leaves → ideas | leaving
   =reading → value
   =settled → alone.settled | alone
@@ -6056,6 +6064,8 @@ ui/columns/danger.tsx
   =safe → safeMoney
   =target → value.target | value
   className=<span → mark
+ui/columns/dates.tsx
+  Marks() → short
 ui/columns/deal-words.ts
   # at → size
   # left → left
@@ -7447,6 +7457,8 @@ ui/desk/chart/Chart.tsx
   =waits → waits
   Alert at # is set → price
   Alert at # → price
+  Legends() find#0 → used
+  Legends() row#0 → used
   Long Short → size | result
   Reading() → toFixed·2 | abs#0:share
   Today() price#0 → low24h | high24h
@@ -7454,6 +7466,7 @@ ui/desk/chart/Chart.tsx
   aria-label=, not placed yet . Arrows move it, Enter reviews. → says | value
   className=<small → result
   face=<Drop → value ×4
+  key=<div → used
   onChange=<input → target.value | target
   onChange=Words on the chart → target.value | target
   onChange=Your own interval → target.value | target
@@ -8888,6 +8901,33 @@ ui/desk/slippage.tsx
   Max slippage: market orders #, market closes → open.slip | open | most.open | most
   set=<Limits → slippage
   · Market closes → most
+ui/desk/waits/cards.tsx
+  # with a line at ### now# → mark | price
+  =foot → min#0:o | min#1:c
+  =line → price
+  =now → mark
+  =out → effect ×2
+  =source → leaving
+  =top → max#0:o | max#1:c
+  =waitSide → ask
+  At # ## → exits.stop
+  At take profit# → exits.target
+  Closes Size → size
+  Does() → size | value | ownIfStop | exits.stop ×2 | ownAt.stop | ownIfTarget | exits.target ×2 | ownAt.target | fee
+  Fee → fee
+  First stop loss → exits.stop
+  First take profit → exits.target
+  Not answered yet, your account is still being read. → ahead ×2 | share | fixLoss
+  Result → earns.amount
+  This order · SL# → ownAt.stop
+  This order · SL### · worst entry · est. → ownIfStop
+  This order · TP# · est. → ownAt.target
+  This order · TP# · est.# → ownIfTarget
+  Value → value
+  className=<b → earns.amount | ownIfStop | ownIfTarget
+  height=<rect → max·1
+  with a line at # → price
+  …As soon as it happens At the trigger → says | price | undefined | effect
 ui/desk/waits/index.tsx
   # with a line at ## → mark | price
   =all → waits
@@ -11109,6 +11149,7 @@ ui/glass/stage-told.ts
   versus() both#2 → week | month | quarter
   versus() pct#0 → usual ×2
   versus() says#1 → pct·1 ×2
+  walkAway() read#1 → ahead
   whatNeeds() five#1 → short
   whatNeeds() five#2 → short ×2
   whatNext() broughtWords#1 → brings
@@ -14986,6 +15027,7 @@ live/alone/said.ts → 0 | 6
 live/alone/shape.ts → 14 | 1
 live/alone/signing.ts → 1 | 1
 live/around-later.ts → 0 | 2
+live/big-dates.ts → 0 | 1
 live/cell.ts → 0 | 1
 live/copy/before.ts → 0 | 4
 live/copy/index.ts → 2 | 21
@@ -15162,6 +15204,7 @@ live/rest/told.ts → 8 | 17
 live/rewind-belief.ts → 5 | 1
 live/risk/bills.ts → 1 | 0
 live/risk/dangers.ts → 14 | 17
+live/risk/dates-ahead.ts → 2 | 2
 live/risk/draft-impact.ts → 31 | 60
 live/risk/impact-adapter.ts → 16 | 9
 live/risk/index.ts → 21 | 4
@@ -15417,6 +15460,7 @@ ui/desk/parts/tape-from.ts → 1 | 0
 ui/desk/protection.ts → 4 | 2
 ui/desk/shortcuts.ts → 1 | 0
 ui/desk/slippage.tsx → 0 | 2
+ui/desk/waits/cards.tsx → 13 | 4
 ui/desk/waits/index.tsx → 11 | 7
 ui/desk/waits/row.tsx → 5 | 4
 ui/desk/wishes.ts → 3 | 0
