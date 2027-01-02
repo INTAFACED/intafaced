@@ -1,1 +1,2 @@
-await C.goto('https://app.local-test.invalid/my/till'); await C.waitForTimeout(4000); print(C.url().slice(28),(await S(C,1100)).slice(50)); print((await BT(C)).slice(150,900)); print(await IN(C));
+const s=await S(O,9000); print(s.slice(s.indexOf('More cards')).slice(0,500)); print(await IN(O));
+await H.goto('https://app.local-test.invalid/uc/account'); await UN(H,/trader_/,12); const b=H.getByRole('button',{name:/Others can find me/}).first(); print('find?',await b.count(),(await H.getByText(/Others can.{0,60}/).first().innerText().catch(()=>''))); 
