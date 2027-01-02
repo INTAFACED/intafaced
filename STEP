@@ -1,6 +1,6 @@
 const f = globalThis.friend, fp = f.page;
-await fp.getByRole('button', { name: 'Not now' }).click(); await fp.waitForTimeout(4000); await f.snap('take2');
-for (const d of ['1','2','.','5']) await fp.keyboard.press(d === '.' ? 'Period' : d);
-await fp.waitForTimeout(6000); await f.snap('take3');
-const inputs = await fp.locator('input:visible').evaluateAll(a=>a.map(i=>(i.getAttribute('aria-label')||i.placeholder||i.name)+'='+i.value).join(' | '));
-return (await fp.locator('body').innerText()).slice(-500) + '\nINPUTS ' + inputs + '\nBTN ' + (await fp.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).slice(-12).join(' | ');
+await fp.getByRole('button', { name: /^Show code for/ }).click(); await fp.waitForTimeout(8000); await f.snap('code');
+const links = await fp.locator('a[href], [data-link], input[readonly]').evaluateAll(a=>a.map(x=>x.href||x.value||x.dataset.link).filter(v=>/pay|\/p\/|invoice|\/s\//i.test(v||'')));
+const txt = (await fp.locator('body').innerText());
+globalThis.link = links[0];
+return (links[0] ? 'link ' + new URL(links[0]).pathname.slice(0,20) : 'no link') + '\n' + txt.slice(-500) + '\nBTN ' + (await fp.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).slice(-6).join(' | ');
