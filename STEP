@@ -1,1 +1,5 @@
-console.log('CLOCK', new Date().toISOString(), typeof globalThis.friend, page.url()); console.log((await page.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(0,500))
+print('CLOCK', new Date().toISOString(), 'friend', typeof globalThis.friend);
+if (!globalThis.friend) globalThis.friend = await kit.another('laptop', 'friend', {});
+const says = async (p) => { await p.goto('https://app.local-test.invalid/my/pay'); await p.waitForTimeout(3500); return (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 1100); };
+print('FRIEND', await says(globalThis.friend.page));
+print('ME', await says(page));
