@@ -13,7 +13,7 @@ import { Indexer } from './indexer.js';
 import { shutdownIndexer } from './shutdown.js';
 import { createIndexerRouter } from './router.js';
 import { registerIndexerPublicHttp } from './public-http.js';
-import { closeWhenAnswered, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { closeWhenAnswered, loggedRequest, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
 registerProcessHooks(
   startTelemetry({
@@ -54,7 +54,7 @@ const chainSource = evmSource ? 'evm' : 'null';
 const ingestEnabled = env.INDEXER_INGEST_ENABLED;
 
 const app = Fastify({
-  logger: { level: env.LOG_LEVEL },
+  logger: { level: env.LOG_LEVEL, serializers: { req: loggedRequest } },
   logController: quietFastifyLogController(LogController),
   maxParamLength: 5_000,
 });

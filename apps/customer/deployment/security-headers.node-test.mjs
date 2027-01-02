@@ -46,6 +46,21 @@ test('every nginx location that sets add_header includes a security-headers snip
   assert.deepEqual([...new Set(included)].sort(), [API, FULL, LOOK, VOICE].sort(), 'only the four shipped snippets are included');
 });
 
+// Keeps: the log of the public door says which part of the site was called, and nothing of the rest.
+test('no server here keeps whole addresses in its log', () => {
+  const servers = conf.split(/^server \{$/m).slice(1);
+  assert.ok(servers.length >= 5, 'the servers are found');
+  for (const server of servers) {
+    const name = /server_name ([^;]+);/.exec(server)[1];
+    assert.match(server, /^    access_log \S+ part_only;$/m, name);
+    assert.match(server, /^    error_log \S+ alert;$/m, name);
+  }
+  assert.equal([...conf.matchAll(/\b(?:access|error)_log\b/g)].length, servers.length * 2, 'and nothing sets another');
+  assert.doesNotMatch(/log_format part_only '([^']+)'/.exec(conf)[1], /\$(?:request|request_uri|uri|args|http_\w+|remote_addr)\b/);
+  const caddy = read('../../tooling/host/Caddyfile').replace(/#.*$/gm, '');
+  assert.match(caddy, /\blog \{\s+format filter \{\s+request delete\s+\}\s+\}/, 'nor does the door before it');
+});
+
 test('the app never answers under the name the signing page had', () => {
   const sign = conf.slice(conf.indexOf('server_name ~^sign\\.;'));
   assert.match(sign, /return 404;/);
@@ -217,6 +232,7 @@ test('nginx accepts the config with the snippets in place', (t) => {
       .replaceAll('/etc/nginx/snippets/', `${join(temp, 'snippets')}/`)
       .replace('/etc/nginx/countries/*.conf', fileURLToPath(new URL('../caller-country.conf', import.meta.url)))
       .replace('/usr/share/nginx/html', temp)
+      .replaceAll('/var/log/nginx/', `${temp}/`)
       .replaceAll('svc-edge:4000', '127.0.0.1:1')
       .replaceAll('svc-ws:4014', '127.0.0.1:1')
       .replaceAll('listen 80;', 'listen 127.0.0.1:18080;')

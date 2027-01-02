@@ -1,5 +1,5 @@
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
-import { quietFastifyLogController } from '@intafaced/telemetry';
+import { loggedRequest, quietFastifyLogController } from '@intafaced/telemetry';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import { registerTestAgeDoor, type TestAgeDoorDeps } from '@intafaced/service-kit';
@@ -21,7 +21,7 @@ export type SupportHttpAppDeps = {
 
 export async function createSupportHttpApp(deps: SupportHttpAppDeps): Promise<FastifyInstance> {
   const app = Fastify({
-    logger: deps.logLevel ? { level: deps.logLevel } : false,
+    logger: deps.logLevel ? { level: deps.logLevel, serializers: { req: loggedRequest } } : false,
     logController: quietFastifyLogController(LogController),
     maxParamLength: 5_000,
   });
