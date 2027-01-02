@@ -1,10 +1,8 @@
-const B = b.page, main = (p) => p.locator('.po-main').first().innerText();
-const hold = async (p) => { const h = p.getByRole('button', { name: /^Hold to approve/ }).last(); await h.scrollIntoViewIfNeeded(); await h.click({ delay: 2600 }); };
-await hold(page); await page.waitForTimeout(5000);
-print('A:', (await main(page)).replace(/\s+/g, ' ').slice(0, 400)); await t.snap('asked');
-await B.goto(page.url()); await B.waitForTimeout(3500);
-await b.snap('second-reads'); print('B:', (await main(B)).replace(/\s+/g, ' ').slice(0, 700));
-await hold(B);
-for (let i = 0; i < 40; i++) { const s = await main(page); if (/Paid\b(?! by)/.test(s)) break; await page.waitForTimeout(1500); }
-print('A:', (await main(page)).replace(/\s+/g, ' ').slice(0, 300), '\nB:', (await main(B)).replace(/\s+/g, ' ').slice(0, 300));
-await t.snap('paid'); await b.snap('second-paid');
+const cut = (s, re) => { const all = s.split('\n'); return all.flatMap((l, i) => re.test(l) ? [all.slice(Math.max(0, i - 1), i + 4).join(' / ')] : []); };
+for (const [who, x] of [['A', t], ['B', b]]) {
+  for (const room of ['money', 'activity']) {
+    await x.page.goto(new URL('/' + room, x.page.url()).href); await x.page.waitForTimeout(6000);
+    print(who, room, cut(await x.page.locator('body').innerText(), /Paid 10|North Studio|946\.55|100\.10|payout|Back|Came back/i));
+    await x.snap('after-' + room);
+  }
+}
