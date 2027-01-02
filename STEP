@@ -1,8 +1,9 @@
 const g = guest.page;
-await page.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.copied = x; }; });
-await page.getByRole('button', { name: 'Copy code' }).click(); await kit.wait(300);
-globalThis.code = await page.evaluate(() => window.copied);
-print(String(code).length);
-await g.goto(`${kit.PUBLIC}/my/pay/shop`); await guest.settle();
-await g.locator('.py-paste input').fill(code); await kit.wait(3500);
-print(g.url(), (await kit.squash(g.locator('body'))).slice(0, 900), JSON.stringify(await g.getByRole('button').evaluateAll((l) => l.filter((b) => b.offsetParent).map((b) => b.innerText || b.getAttribute('aria-label')))));
+const hit = []; const on = (r) => { if (r.status() >= 400 && /api/.test(r.url())) hit.push(r.status() + ' ' + r.url().replace(kit.PUBLIC, '').slice(0, 120)); };
+g.on('response', on);
+await kit.wait(6000);
+print((await kit.squash(g.locator('body'))).slice(60, 420));
+print(JSON.stringify(hit.slice(0, 12)));
+await g.goto(`${kit.PUBLIC}/my/pay`); await guest.settle(); await kit.wait(5000);
+print((await kit.squash(g.locator('body'))).slice(0, 200)); print(JSON.stringify(hit.slice(0, 20)));
+g.off('response', on);
