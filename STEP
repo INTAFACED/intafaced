@@ -1,8 +1,11 @@
 const r=[];
-const run = async (n,f)=>{ try { r.push(n+': '+String(JSON.stringify(await f())).slice(0,900)); } catch(e) { r.push(n+' FAIL: '+e.message.slice(0,900)); } };
-await run('sol review', ()=>t.long('SOL', 500, { stop: 54.1, send:false }));
-await t.snap('09-sol-review');
-await run('sol', ()=>t.long('SOL', 500, { stop: 54.1 }));
-await run('eth limit', ()=>t.long('ETH', 300, { limit: 1420, stop: 1350 }));
-await t.snap('10-desk');
+await t.snap('11-before-spread');
+const box = page.getByLabel('Spread over time').locator('visible=true').first();
+if (!(await box.count())) { await page.getByRole('button',{name:'Open the desk'}).locator('visible=true').first().click({timeout:5000}).catch(e=>r.push(e.message.slice(0,200))); await page.waitForTimeout(2000); }
+await page.getByText('Spread over time').locator('visible=true').first().click({timeout:8000});
+await page.getByLabel('Size').locator('visible=true').first().fill('600');
+await page.waitForTimeout(1500);
+await t.snap('12-spread-form');
+r.push((await page.locator('input:visible').evaluateAll(es=>es.map(e=>e.getAttribute('aria-label')+'/'+e.labels?.[0]?.innerText+'='+e.value))).join(' | '));
+r.push((await page.locator('button:visible').allInnerTexts()).filter(x=>/review/i.test(x)).join(' | '));
 return r.join('\n');
