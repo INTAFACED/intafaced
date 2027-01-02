@@ -2793,6 +2793,38 @@ it('leaves a purchase that is asked for to its answer, and never makes an order 
   expect(said.mock.calls.some(([line]) => /buy eth/i.test(line))).toBe(true);
 });
 
+// Catches: Search said "ETH target order" and "ETH stop order" beside open orders that say Take profit and Stop loss.
+it('names an exit as the open orders do, and finds it by that name and by the trader’s own word', () => {
+  const exit = (id: string, more: Partial<Order>): Order => ({
+    id,
+    market: ETH.id,
+    side: 'sell',
+    kind: 'stop',
+    size: '2',
+    filled: '0',
+    price: null,
+    trigger: '2850',
+    closesOnly: true,
+    at: 1,
+    ...more,
+  });
+  const orders = [
+    exit('a', { role: 'stop' }),
+    exit('b', { kind: 'target', role: 'target', trigger: '3200' }),
+    exit('c', { side: 'buy', role: 'entry', closesOnly: false, trigger: '3100' }),
+    exit('d', { side: 'buy', kind: 'limit', role: 'entry', closesOnly: false, price: '2700', trigger: null }),
+  ];
+  const box = new Command(basePlug({ orders: live(orders) }), { here: () => ETH.id, open: () => undefined });
+  const named = (typed: string): string[] => {
+    box.open();
+    box.type(typed);
+    return box.read().rows.flatMap((r) => (r.thing.is === 'order' ? [r.title] : []));
+  };
+  expect(named('eth').sort()).toEqual(['ETH buy order', 'ETH buy stop entry', 'ETH stop loss', 'ETH take profit']);
+  for (const typed of ['target', 'take profit', 'eth take profit']) expect(named(typed), typed).toContain('ETH take profit');
+  for (const typed of ['stop', 'stop loss', 'eth stop loss']) expect(named(typed), typed).toContain('ETH stop loss');
+});
+
 it('finds an open order in Search by its venue or client order reference, with or without cancel verb, and shows waiting and ref in subtext', () => {
   const first: Order = {
     id: '0x9c4cad2bc72729c8c3bf0e1716bb3493',

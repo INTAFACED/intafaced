@@ -3,7 +3,6 @@ import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
 import { DateMarks } from '../../columns/dates-way';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
-import { pricesOf } from './profile';
 import { useAskAhead } from '../../../base/ask-ahead';
 import { alertStateShort, isOpen } from '../../../base/alerts';
 import {
@@ -52,6 +51,7 @@ import { isAnchor, valuesAt } from './anchors';
 import { shapeInk } from './shapes';
 import { NONE, type Drawing, type Shape } from './drawings';
 import { Draw, toolKey, useDrawAsked } from './Draw';
+import { Traded } from './Traded';
 import { Picked } from './Drawn';
 import { useDrawn } from './use-drawn.ts';
 import { FIRST } from './first.ts';
@@ -96,7 +96,7 @@ const SCALES: readonly [Kind, string][] = [
   ['log', 'Logarithmic'],
   ['percent', 'Percent'],
 ];
-export const PROFILES = { screen: 'Visible range', days: 'Daily' } as const;
+export const PROFILES = { screen: 'Visible range', days: 'Daily', sessions: 'Asia, London, New York' } as const;
 export const label = (iv: Interval) => (/[dw]$/.test(iv) ? iv.toUpperCase() : iv);
 export const useSlot = <T,>(slot: Slot<T>) => useSyncExternalStore(slot.watch, slot.read);
 export const Glyph = ({ d, size = 15 }: { d: string; size?: number }) => (
@@ -852,7 +852,7 @@ function Legends({
         ))}
         {chosen.profile && (
           <div>
-            <Traded stage={stage} how={chosen.profile} set={set} />
+            <Traded stage={stage} how={chosen.profile} set={set} m={m} />
           </div>
         )}
         {chosen.studies
@@ -899,70 +899,6 @@ function Since({ stage, d, place }: { stage: Stage; d: Drawing; place: number })
         )}
       </button>
       <Tool name="close" size={10} label="Remove the VWAP" click={() => stage.drop(d.id)} />
-    </>
-  );
-}
-/** What a volume profile says, and how fine the candles are that it is worked out from. */
-function Traded({ stage, how, set }: { stage: Stage; how: NonNullable<Setup['profile']>; set: (p: Partial<ChartChoice>) => void }) {
-  const { place } = useSlot(stage.reading),
-    newest = useSlot(stage.profiled),
-    its = newest && (how === 'days' ? stage.profileAt(place) : newest),
-    at = its && pricesOf(its);
-  return (
-    <>
-      <Drop
-        say="Volume profile settings"
-        face={
-          <span>
-            Volume profile · {PROFILES[how]}{' '}
-            {at && its ? (
-              <>
-                <span style={{ color: plotInk.pale, marginInline: 7 }}>POC {stage.words(at.poc)}</span>{' '}
-                <span style={{ marginInlineEnd: 7 }}>
-                  VA {stage.words(at.low)} – {stage.words(at.high)}
-                </span>{' '}
-                <span>{stage.sourceOf(its)}</span>
-              </>
-            ) : (
-              how === 'days' && <span>Zoom in to see the days</span>
-            )}
-          </span>
-        }
-      >
-        {(close) => (
-          <>
-            <h4>Volume profile</h4>
-            {(['screen', 'days'] as const).map((one) => (
-              <button
-                type="button"
-                key={one}
-                aria-pressed={one === how}
-                className={one === how ? 'on' : ''}
-                onClick={() => {
-                  set({ profile: one });
-                  close();
-                }}
-              >
-                {PROFILES[one]}
-                {one === how && (
-                  <small>
-                    <Icon name="check" size={12} />
-                  </small>
-                )}
-              </button>
-            ))}
-            <hr />
-            <p className="pad muted">
-              POC is the price with the most volume. 70% of it is in the value area. Each candle’s volume is spread evenly from its low to
-              its high.
-            </p>
-            <button type="button" onClick={() => set({ profile: undefined })}>
-              Remove
-            </button>
-          </>
-        )}
-      </Drop>
-      <Tool name="close" size={10} label="Remove the volume profile" click={() => set({ profile: undefined })} />
     </>
   );
 }

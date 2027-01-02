@@ -102,7 +102,12 @@ const LENT = {
 const base = { service: 'svc-personal-pay', transport: 'http' } as const;
 const byId = z.object({ id: z.string() });
 /** As in a payment: a wallet that they brought pays only while it is connected here, and never one that is a contract. */
-const BROUGHT = { 'personal_pay.not_your_wallet': 'NOT_FOUND', 'personal_pay.wallet_is_contract': 'CONFLICT' } as const;
+const BROUGHT = {
+  'personal_pay.not_your_wallet': 'NOT_FOUND',
+  'personal_pay.wallet_is_contract': 'CONFLICT',
+  /** It is theirs, and another account here has paid from it: a wallet pays for one account. */
+  'personal_pay.other_account': 'CONFLICT',
+} as const;
 const INVALID = { 'personal_pay.input_invalid': 'BAD_REQUEST' } as const;
 const SERVICE = { ...INVALID, 'personal_pay.service_only': 'UNAUTHORIZED' } as const;
 const NOT_FOUND = { 'personal_pay.not_found': 'NOT_FOUND' } as const;

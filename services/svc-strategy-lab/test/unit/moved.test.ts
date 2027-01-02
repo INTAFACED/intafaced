@@ -306,6 +306,30 @@ describe('ideas in ordinary words', () => {
     const [first, second] = offers.map((offer) => JSON.stringify(read(offer.text).strategy.signal));
     expect(first).not.toBe(second);
   });
+  // Catches: "Only the stop loss is missing" with whichever of the two lines was named last read back as theirs (#23135).
+  it.each([
+    ['Buy BTC when it closes above the 20 SMA and above the 50 EMA, sell when it closes below', '20 candles', '50 candles'],
+    ['Buy BTC when it closes above the 50 EMA and above the 20 SMA, sell when it closes below', '50 candles', '20 candles'],
+  ])('without a stop the line is asked first, and then the stop beside the one they chose: %s', (text, ...lines) => {
+    const no = (words: string): Refusal => {
+      try {
+        draftOf({ from: 'words', text: words }, LISTED);
+      } catch (error) {
+        if (error instanceof Refusal) return error;
+        throw error;
+      }
+      throw new Error(`"${words}" was read`);
+    };
+    const first = no(text);
+    expect(first.code).toBe('lab.not_understood');
+    expect(first.more).not.toHaveProperty('understood');
+    expect(first.more?.offers).toHaveLength(2);
+    for (const [i, offer] of first.more!.offers!.entries()) {
+      const then = no(offer.text);
+      expect(then.code).toBe('lab.incomplete');
+      expect(then.more?.understood?.filter((one) => one.startsWith('Leave'))).toEqual([expect.stringContaining(lines[i]!)]);
+    }
+  });
   it.each([
     ['Buy BTC when it is above the 200 EMA and closes above the 20 EMA, sell when it closes back below, stop 5%', '20 candles'],
     ['Buy BTC when it crosses above the 20 SMA while above the 200 EMA, sell when it crosses back below, stop 5%', '20 candles'],

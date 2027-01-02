@@ -1,4 +1,6 @@
 /** The six things that make this answer honest, held on the service's own three examples and on what real traders gave. */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import { CENT, noBetter } from '../../base/cents.ts';
@@ -627,4 +629,12 @@ it('says what is wrong with what somebody pasted', () => {
 it('passes on the answer without the address', () => {
   expect(toldWords(holder)).toContain('$1,026.29');
   expect(toldWords(holder)).not.toMatch(/0x/);
+});
+
+// Catches: on a laptop the longest line about a random trader runs out of the narrow list and its amount is cut off, as it did (#23106).
+it('lets a long line about a random trader take another line, so that its amount stays whole', () => {
+  const css = readFileSync(path.join(import.meta.dirname, 'follow.css'), 'utf8'),
+    both = /& \.fo-both \{([^{}]*)/.exec(css)?.[1];
+  expect(both).toMatch(/white-space: normal;/);
+  expect(both).toMatch(/min-width: 0;/);
 });

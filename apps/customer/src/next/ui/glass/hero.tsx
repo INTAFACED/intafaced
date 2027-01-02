@@ -59,7 +59,8 @@ export const SPANS: readonly (readonly [Span, string])[] = [
 /** Beside the right half stand the dollars it goes by. */
 const END = 60;
 
-export function Hero({ children }: { children?: React.ReactNode }): JSX.Element {
+/** `instead`: what stands in the place of the line, for somebody who has no past yet. */
+export function Hero({ children, instead }: { children?: React.ReactNode; instead?: React.ReactNode }): JSX.Element {
   const s = useScenario();
   const times = useContext(HouseIs).times!,
     span = useSyncExternalStore(times.line.watch, () => times.line.span),
@@ -70,11 +71,13 @@ export function Hero({ children }: { children?: React.ReactNode }): JSX.Element 
         {s ? <PriceTotal /> : <Total span={span} />}
         {s ? null : children}
         {/* It keeps the room of all five, so that what stands beside it never moves under a finger when the past is read. */}
-        <div className="reach-room">
-          <Lens of={spans} on={span} set={(s) => times.line.reach(s)} label="How far back" />
-        </div>
+        {instead && !s ? null : (
+          <div className="reach-room">
+            <Lens of={spans} on={span} set={(s) => times.line.reach(s)} label="How far back" />
+          </div>
+        )}
       </header>
-      <Line times={times} span={span} />
+      {instead && !s ? instead : <Line times={times} span={span} />}
     </>
   );
 }

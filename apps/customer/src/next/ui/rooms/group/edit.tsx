@@ -16,7 +16,7 @@ import { sharedOf } from '../../desk/boxes/shared-desk.ts';
 import { asksFor, scansOf, STARTS, type Scan } from '../../desk/parts/scans.ts';
 import { Copy } from '../get-paid/kit.tsx';
 import { ownScan, scanGiven, sessionOf } from './copies.ts';
-import { AroundIs, Markets, No, Picture, Results, Scans, Sessions, useOwn, type Editing } from './page.tsx';
+import { AroundIs, isLong, Markets, No, Picture, Results, Scans, Sessions, landAfter, useOwn, type Editing } from './page.tsx';
 
 export interface Edits {
   readonly page: GroupPage;
@@ -71,8 +71,8 @@ export function EditMarkets({ page, edit }: Edits): JSX.Element {
       })
       .sort((a, b) => Number(b.tier === EXACT) - Number(a.tier === EXACT) || a.tier - b.tier || b.volume - a.volume)
       .slice(0, SHOWN);
-  const add = (id: MarketId): void =>
-    void edit.change('markets', { markets: [...page.markets, id] }).then((stands) => {
+  const add = (id: MarketId): Promise<void> =>
+    edit.change('markets', { markets: [...page.markets, id] }).then((stands) => {
       if (stands) type('');
     });
   return (
@@ -81,7 +81,7 @@ export function EditMarkets({ page, edit }: Edits): JSX.Element {
       more={<small className="gp-dim">{page.markets.length ? `${page.markets.length} of ${GROUP_MARKETS_MAX}` : ''}</small>}
     >
       {page.markets.length ? (
-        <Markets page={page} off={(id) => void edit.change('markets', { markets: page.markets.filter((one) => one !== id) })} />
+        <Markets page={page} off={(id) => edit.change('markets', { markets: page.markets.filter((one) => one !== id) })} />
       ) : (
         <p className="gp-none">Pick what your group is watching. Members open each market on their own desk.</p>
       )}
@@ -92,20 +92,21 @@ export function EditMarkets({ page, edit }: Edits): JSX.Element {
           <label className="rk-field">
             <input
               value={typed}
+              data-next
               placeholder="Add a market"
               aria-label="Add a market"
               autoComplete="off"
               spellCheck={false}
               onChange={(e) => type(e.target.value)}
               onKeyDown={(e) => {
-                if (pressedEnter(e) && found[0]) add(found[0].m.id);
+                if (pressedEnter(e) && found[0]) landAfter(e.currentTarget, add(found[0].m.id));
               }}
             />
           </label>
           {found.length ? (
             <div className="gp-found" role="group" aria-label="Markets to add">
               {found.map(({ m }) => (
-                <button key={m.id} type="button" disabled={edit.busy !== null} onClick={() => add(m.id)}>
+                <button key={m.id} type="button" disabled={edit.busy !== null} onClick={(e) => landAfter(e.currentTarget, add(m.id))}>
                   <Face of={m.base} />
                   <b>{m.base}</b>
                   <small>
@@ -136,14 +137,14 @@ export function EditScans({ page, edit }: Edits): JSX.Element {
   return (
     <Box title="Scans">
       {page.scans.length ? (
-        <Scans page={page} off={(id) => void edit.change('scans', { scans: page.scans.filter((one) => one.id !== id) })} />
+        <Scans page={page} off={(id) => edit.change('scans', { scans: page.scans.filter((one) => one.id !== id) })} />
       ) : null}
       {page.scans.length >= GROUP_SCANS_MAX ? (
         <p className="rk-note">Remove one to add another.</p>
       ) : more.length ? (
         <>
           <h3>{mine.length ? 'Your scans' : 'Ready-made. Scans you save on your desk stand here too.'}</h3>
-          <ul className="gp-list">
+          <ul className="gp-list" data-beside={isLong(more)}>
             {more.map((one) => (
               <li key={one.id} className="gp-scan">
                 <div>
@@ -154,8 +155,11 @@ export function EditScans({ page, edit }: Edits): JSX.Element {
                   type="button"
                   className="m-copy"
                   aria-label={`Share ${one.name}`}
+                  data-share
                   disabled={edit.busy !== null}
-                  onClick={() => void edit.change('scans', { scans: [...page.scans, scanGiven(one)] })}
+                  onClick={(e) =>
+                    landAfter(e.currentTarget, edit.change('scans', { scans: [...page.scans, scanGiven(one)] }), '[data-share]')
+                  }
                 >
                   Share
                 </button>
@@ -190,11 +194,14 @@ export function EditDesk({ page, edit }: Edits): JSX.Element {
           ))}
         </optgroup>
       ) : null;
-  const share = (): void => {
+  const share = (from: HTMLElement): void => {
     if (shared)
-      void edit.change('desk', { desk: shared }).then((stands) => {
-        if (stands) pick('');
-      });
+      landAfter(
+        from,
+        edit.change('desk', { desk: shared }).then((stands) => {
+          if (stands) pick('');
+        }),
+      );
   };
   return (
     <Box title={page.desk && !one ? `Desk: ${page.desk.name}` : 'Desk'}>
@@ -204,13 +211,19 @@ export function EditDesk({ page, edit }: Edits): JSX.Element {
         <p className="gp-none">Share one of your desks. Members look at it first and copy it beside their own.</p>
       )}
       <div className="gp-pick">
-        <select value={id} aria-label="Your desks" onChange={(e) => pick(e.target.value)}>
+        <select value={id} aria-label="Your desks" data-next onChange={(e) => pick(e.target.value)}>
           <option value="">{page.desk ? 'Share another desk' : 'Choose a desk'}</option>
           {options('Your desks', mine)}
           {options('Ready-made', ready)}
         </select>
         {page.desk && !one ? (
-          <button type="button" className="m-copy" disabled={edit.busy !== null} onClick={() => void edit.change('desk', { desk: null })}>
+          <button
+            type="button"
+            className="m-copy"
+            aria-label={`Stop sharing ${page.desk.name}`}
+            disabled={edit.busy !== null}
+            onClick={(e) => landAfter(e.currentTarget, edit.change('desk', { desk: null }))}
+          >
             Stop sharing
           </button>
         ) : null}
@@ -221,7 +234,7 @@ export function EditDesk({ page, edit }: Edits): JSX.Element {
           <p className="rk-note">
             The layout, the markets you picked and how the charts look. No order, position, size or line of your own.
           </p>
-          <button type="button" className="press" disabled={edit.busy !== null} onClick={share}>
+          <button type="button" className="press" disabled={edit.busy !== null} onClick={(e) => share(e.currentTarget)}>
             {edit.busy === 'desk' ? 'Sharing…' : 'Share this desk'}
           </button>
         </>
@@ -243,30 +256,45 @@ export function EditSessions({ page, edit }: Edits): JSX.Element {
     field = (name: keyof typeof EMPTY, label: string, kind = 'text'): JSX.Element => (
       <label className="rk-field">
         <span>{label}</span>
-        <input type={kind} value={typed![name]} autoComplete="off" onChange={(e) => type({ ...typed!, [name]: e.target.value })} />
+        <input
+          type={kind}
+          value={typed![name]}
+          data-next={name === 'title' || undefined}
+          autoComplete="off"
+          onChange={(e) => type({ ...typed!, [name]: e.target.value })}
+        />
       </label>
     );
-  const add = (): void => {
+  const add = (from: HTMLElement): void => {
     const one = sessionOf(typed!);
     if ('no' in one) return refuse(one.no);
     refuse(null);
-    void edit.change('sessions', { sessions: [...page.sessions, one] }).then((stands) => {
-      if (stands) type(null);
-    });
+    landAfter(
+      from,
+      edit.change('sessions', { sessions: [...page.sessions, one] }).then((stands) => {
+        if (stands) type(null);
+      }),
+    );
   };
   return (
     <Box
       title="Live sessions and lessons"
       more={
         typed || page.sessions.length >= GROUP_SESSIONS_MAX ? null : (
-          <button type="button" className="m-copy" onClick={() => type(EMPTY)}>
+          <button
+            type="button"
+            className="m-copy"
+            aria-label="Add a session"
+            data-next
+            onClick={(e) => landAfter(e.currentTarget, type(EMPTY))}
+          >
             Add
           </button>
         )
       }
     >
       {page.sessions.length ? (
-        <Sessions page={page} off={(id) => void edit.change('sessions', { sessions: page.sessions.filter((one) => one.id !== id) })} />
+        <Sessions page={page} off={(id) => edit.change('sessions', { sessions: page.sessions.filter((one) => one.id !== id) })} />
       ) : typed ? null : (
         <p className="gp-none">A title, a time and a link. Everybody reads the time in their own time zone.</p>
       )}
@@ -275,7 +303,7 @@ export function EditSessions({ page, edit }: Edits): JSX.Element {
           className="gp-form"
           onSubmit={(e) => {
             e.preventDefault();
-            add();
+            add((document.activeElement as HTMLElement | null) ?? e.currentTarget);
           }}
         >
           {field('title', 'Title')}
@@ -288,7 +316,7 @@ export function EditSessions({ page, edit }: Edits): JSX.Element {
             <button type="submit" className="press" disabled={edit.busy !== null}>
               {edit.busy === 'sessions' ? 'Adding…' : 'Add'}
             </button>
-            <button type="button" className="gi-out" onClick={() => (type(null), refuse(null))}>
+            <button type="button" className="gi-out" onClick={(e) => landAfter(e.currentTarget, (type(null), refuse(null)))}>
               Cancel
             </button>
           </div>
@@ -305,12 +333,14 @@ export function EditResults({ page, edit, how }: Edits & { how: Known<HowTheyTra
   return (
     <Box
       title="Your results"
+      is="results"
       more={
         <button
           type="button"
           className="m-copy"
+          aria-label={page.results ? 'Stop showing your results' : 'Show to members: your results'}
           disabled={edit.busy !== null}
-          onClick={() => void edit.change('results', { results: !page.results })}
+          onClick={(e) => landAfter(e.currentTarget, edit.change('results', { results: !page.results }))}
         >
           {page.results ? 'Stop showing' : 'Show to members'}
         </button>

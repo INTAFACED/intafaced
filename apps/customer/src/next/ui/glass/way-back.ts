@@ -15,7 +15,7 @@ export interface Stand {
   /** Where in `more`: "card/limits". */ part?: string | undefined;
   trail: readonly Page[];
 }
-const REVIEW: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell', 'surepay']);
+const REVIEW: ReadonlySet<string> = new Set(['leave', 'sure', 'suremoney', 'suresell', 'surepay']);
 /** A review, an answer or a slip is never opened again by a reload or a link: what was looked at then is no longer so. A trade that came as a link opens itself. */
 const ONCE: ReadonlySet<string> = new Set([...REVIEW, 'done', 'sold', 'told', 'lost', 'taken', 'collect']);
 /** What says how something ended. */

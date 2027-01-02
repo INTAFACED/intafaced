@@ -179,13 +179,18 @@ describe('what the venue holds after one Confirm', () => {
     });
     expect((await now(LOST)).now).toEqual({ is: 'unread', what: 'order' });
     expect((await now(LOST, { ...held, [idOf('entry')]: 'down' })).now).toEqual({ is: 'unread', what: 'order' });
-    expect((await now(LOST, { ...held, [idOf('stop_loss')]: 'down' })).now).toEqual({ is: 'unread', what: 'stop_loss' });
+    expect((await now(LOST, { ...held, [idOf('stop_loss')]: 'down' })).now).toEqual({
+      is: 'unread',
+      what: 'stop_loss',
+      filled: '0.8',
+      waits: false,
+    });
   });
 
   // Catches: an exit the venue is a second late to show called missing, so a second one is set; or one it never shows called unknown for ever.
   it('an exit the venue has no record of is unknown at first, and missing a minute after it was sent', async () => {
     const held = { [idOf('entry')]: order(), [idOf('take_profit')]: exitOrder() };
-    expect((await now(LOST, held)).now).toEqual({ is: 'unread', what: 'stop_loss' });
+    expect((await now(LOST, held)).now).toEqual({ is: 'unread', what: 'stop_loss', filled: '0.8', waits: false });
     expect((await now(LOST, held, Date.now() - 60_000)).now).toMatchObject({ is: 'missing', missing: ['stop_loss'], set: ['take_profit'] });
   });
 

@@ -7,6 +7,7 @@ import { drawAnchored, isAnchor } from './anchors.ts';
 import { type Drawing, LEVELS, type Paper, type Spot, apart, beyond, kindOf, onPaper } from './drawings.ts';
 import { type Profile, drawProfile, pricesOf } from './profile.ts';
 import { type Interval, lasts } from './steps.ts';
+import { strokeIn } from './stroke.ts';
 import { drawTool } from './tools.ts';
 
 /** Words of a drawing that stand clear of everything that crosses them: `x` is their left end, `y` their middle. */
@@ -62,6 +63,8 @@ export function makeRoom(c: CanvasRenderingContext2D, w: Word, much: number): vo
   c.restore();
 }
 export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: Tell): void {
+  const kind = kindOf(d);
+  if (kind === 'brush' && !strokeIn(d, s, s.left, s.top, s.right, s.bottom)) return;
   const p = onPaper(d, s),
     [a, b, e] = p as [readonly [number, number], readonly [number, number], readonly [number, number]];
   if (!a) return;
@@ -77,6 +80,18 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
     c.lineTo(x2, y2);
     c.stroke();
     c.setLineDash([]);
+  };
+  const path = (through: readonly (readonly [number, number])[]) => {
+    c.strokeStyle = color;
+    c.lineJoin = 'round';
+    c.setLineDash(dashes as number[]);
+    c.beginPath();
+    for (const [i, [x, y]] of through.entries())
+      if (i) c.lineTo(x, y);
+      else c.moveTo(x, y);
+    c.stroke();
+    c.setLineDash([]);
+    c.lineJoin = 'miter';
   };
   const say = (text: string, x: number, y: number, ink = color, align: CanvasTextAlign = 'left', weight = 500) => {
     c.font = face(weight);
@@ -125,10 +140,11 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
     }
   };
   c.lineWidth = (t.picked ? 1.6 : 1.25) + (d.wide ?? 1) - 1;
-  const added = drawTool(d, kindOf(d), p, s, {
+  const added = drawTool(d, kind, p, s, {
     c,
     color,
     stroke,
+    path,
     flag,
     tell,
     rungs,
@@ -284,6 +300,8 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
   c.lineWidth = 1;
   if (!t.picked) return;
   for (const [i, [x, y]] of p.entries()) {
+    // A line by hand shows where it begins and ends.
+    if (kind === 'brush' && i > 0 && i < p.length - 1) continue;
     c.beginPath();
     const plan = d.shape === 'long' || d.shape === 'short';
     c.arc(d.shape === 'level' ? s.right / 2 : plan && i === 2 ? (a[0] + x) / 2 : x, y, t.knob, 0, 7);

@@ -117,6 +117,47 @@ export const WAYS = {
         ];
       }),
   },
+  slow: {
+    about: 'takes longer than it says before a payment is in doubt',
+    breaks: (ask, { rehearse }) => {
+      rehearse('slow', 68, 20);
+      return ask;
+    },
+  },
+  margin: {
+    about: 'hides one percent in its rate',
+    breaks: (ask, { rehearse }) => {
+      rehearse('hides', 100);
+      return ask;
+    },
+  },
+  fixed: {
+    about: 'gives the market’s rate and adds thirty cents to every payment',
+    breaks: (ask) => async (q) => {
+      const cents = (text, more) => String(BigInt(text) + more);
+      if (q.op === 'submit') return ask({ ...q, debit: cents(q.debit, -30n) });
+      const said = await ask(q);
+      return q.op === 'quote' ? { ...said, debit: cents(said.debit, 30n) } : said;
+    },
+  },
+  stranger: {
+    about: 'believes anybody who says that a payment is made',
+    breaks: (ask, { hands }) => {
+      const told = new Set();
+      hands.forge = (ref) => Promise.resolve(told.add(ref));
+      return async (q) => {
+        const said = await ask(q);
+        return q.op === 'lookup' && told.has(q.ref) && said.state === 'missing' ? { ...said, state: 'arrived' } : said;
+      };
+    },
+  },
+  silentback: {
+    about: 'gets a payment back, and goes on saying that it has arrived',
+    breaks: (ask) => async (q) => {
+      const said = await ask(q);
+      return said.state === 'returned' ? { ...said, state: 'arrived' } : said;
+    },
+  },
   nameless: {
     about: 'keeps a shop’s national number to itself',
     breaks: (ask) => async (q) => {

@@ -313,9 +313,11 @@ export const overviewSchema = z.object({
   free: sumSchema.nullish(),
   /**
    * Only where the overview was asked about a wallet that they brought: which one `free` is about, and why nothing can be paid from it. `contract`: it is a
-   * contract on this network. `not_connected`: it isn't connected here now. `unknown`: nobody can say right now. Left out of it: it can pay.
+   * contract on this network. `not_connected`: it isn't connected here now. `other_account`: another account here pays from it. `unknown`: nobody can say right now. Left out of it: it can pay.
    */
-  wallet: z.object({ address: addressSchema, cant: z.enum(['contract', 'not_connected', 'unknown']).optional() }).optional(),
+  wallet: z
+    .object({ address: addressSchema, cant: z.enum(['contract', 'not_connected', 'other_account', 'unknown']).optional() })
+    .optional(),
   /** The time of the block that `free` was read at. Left out: the service doesn't say it yet. */
   freeAt: instantSchema.nullish(),
   /**

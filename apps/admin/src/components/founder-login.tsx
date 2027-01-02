@@ -19,7 +19,7 @@ function encode(value: ArrayBuffer): string {
     .replace(/=+$/, '');
 }
 
-export function FounderLogin() {
+export function FounderLogin({ to }: { to: string }) {
   const hydrated = useHydrated();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -48,7 +48,7 @@ export function FounderLogin() {
       </small>
     ) : null;
   if (waiting)
-    return <FounderDeviceApproval waiting={waiting} onSignedIn={() => window.location.assign('/')} onStartOver={() => setWaiting(null)} />;
+    return <FounderDeviceApproval waiting={waiting} onSignedIn={() => window.location.assign(to)} onStartOver={() => setWaiting(null)} />;
   return (
     <form
       className="adm-form"
@@ -81,7 +81,7 @@ export function FounderLogin() {
             const proof = await solveSignInChallenge(challenge, setChallengeTries);
             await postSession('/api/session', { ...input, challenge: proof });
           }
-          window.location.assign('/');
+          window.location.assign(to);
         } catch (failure) {
           if (failure instanceof SessionRefusal && failure.deviceAuthorisation) {
             setWaiting(failure.deviceAuthorisation);
@@ -208,7 +208,7 @@ export function FounderLogin() {
                 clientExtensionResults: credential.getClientExtensionResults(),
               },
             });
-            window.location.assign('/');
+            window.location.assign(to);
           } catch (failure) {
             if (failure instanceof SessionRefusal && failure.deviceAuthorisation) {
               setWaiting(failure.deviceAuthorisation);

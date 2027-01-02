@@ -37,7 +37,8 @@ import { type Drawn, Slot, rest, wake } from './loop.ts';
 import type { Wait, WaitLook } from '../../../plug/waits.ts';
 import { typedWait } from '../waits/typed.ts';
 import { type Mark, asks, exitAt, marksOf, tagName } from './marks.ts';
-import { FineCandles, type Profile, drawProfile, pricesOf, profileOf } from './profile.ts';
+import { FITS, LONGEST, type None, type Session, sessionsIn } from './city-sessions.ts';
+import { FineCandles, firstFrom, type Profile, drawProfile, pricesOf, profileOf } from './profile.ts';
 import { type Word, drawShape, drawWord, makeRoom } from './shapes.ts';
 import { aged } from '../protection.ts';
 import { isWaking, onAwake } from '../waking.ts';
@@ -63,6 +64,7 @@ import {
   tugged,
 } from './scale.ts';
 import { DAY, type Interval, closes, heikin, isHole, lasts, placeOf, timeAt } from './steps.ts';
+import { stroked } from './stroke.ts';
 import { evened } from './tools.ts';
 import { type Columns, type Line, type Used, columns, figure, loosely, studyOf } from './studies.ts';
 
@@ -77,7 +79,7 @@ export interface Setup {
   /** Other markets laid over it in percent. */
   vs: readonly MarketId[];
   /** How much was traded at each price: of what is on the screen, or of each day on it. */
-  profile?: 'screen' | 'days' | undefined;
+  profile?: 'screen' | 'days' | 'sessions' | undefined;
 }
 /** What stands beside the pointer. */
 export type Card =
@@ -208,6 +210,12 @@ export class Stage implements Drawn {
   readonly picked = new Slot<string | null>(null);
   /** The newest profile that stands on the chart by itself, not one that was drawn. */
   readonly profiled = new Slot<Profile | null>(null);
+  /** Why no session is drawn, if that is asked for. */
+  readonly noSession = new Slot<None | null>(null);
+  /** Those on the screen that have a profile, the earliest first. */
+  private sessions: readonly Session[] = [];
+  /** The prices of every profile that stands by itself, and from where to where each line of them runs. */
+  private tradedAt: readonly { from: number; to: number; at: number }[] = [];
 
   protected readonly host: HTMLElement;
   protected readonly sheets: readonly HTMLCanvasElement[];
@@ -1003,7 +1011,7 @@ export class Stage implements Drawn {
       this.live = false;
       this.paintLive(now);
       // A pointer that rests: what stands beside it and above the chart goes with the price all the same.
-      if (this.pointer) this.over = true;
+      if (this.pointer || this.writes) this.over = true;
       // Nobody points at the chart: the figures above it go with the last price too, not only the candle.
       else if (!this.reading.read().chosen && this.shown.length) this.read(this.shown.length - 1, false);
     }
@@ -1012,6 +1020,10 @@ export class Stage implements Drawn {
       this.paintOver();
     }
     return more;
+  }
+  /** The figures above the chart stand on its uppermost sheet, and not beside it. Then they are written again whenever what they say may have changed. */
+  protected get writes(): boolean {
+    return false;
   }
   private dx = 0;
   private dy = 0;
@@ -1285,7 +1297,7 @@ export class Stage implements Drawn {
       }
       this.studies(c, from, to);
       this.mineBefore(c, from);
-      this.said = [];
+      this.said = [...this.cities];
       const stands = this.setup.profile === 'screen' ? this.profiled.read() : null;
       if (stands) this.priced(c, stands);
       for (const d of this.visible) if (d.id !== this.pencil?.now.id) this.shape(c, d, false, this.said);
@@ -1306,7 +1318,15 @@ export class Stage implements Drawn {
     if (!how && !drawn.size) this.fine.end();
     const first = list[Math.max(0, Math.ceil(this.placeOfX(0)))] ?? list[from],
       last = list[to];
-    let newest: Profile | null = null;
+    let newest: Profile | null = null,
+      why: None | null = null;
+    const until = this.ghost ? this.ghost.until + 1 : Number.POSITIVE_INFINITY,
+      shown: Session[] = [],
+      names: Word[] = [],
+      stands: { from: number; to: number; at: number }[] = [],
+      stand = (p: Profile, from: number, to: number): void => {
+        for (const at of Object.values(pricesOf(p))) stands.push({ from, to, at });
+      };
     this.clip(c, 0, this.bottom + 8, () => {
       // An old trade that plays stands before every candle there is, until its own have come.
       if (!first || !last) return;
@@ -1318,6 +1338,7 @@ export class Stage implements Drawn {
         if (newest) {
           const wide = this.profileWide;
           drawProfile(c, newest, { y: this.yAt, x: this.X, wide: -wide, line: [this.X - wide, this.X], color: ink.pale });
+          stand(newest, this.X - wide, this.X);
         }
       } else if (how === 'days') {
         const begins = Math.floor(start / DAY) * DAY;
@@ -1332,9 +1353,52 @@ export class Stage implements Drawn {
           if (!its) continue;
           newest = its;
           drawProfile(c, its, { y: this.yAt, x, wide: wide * 0.7, line: [x, x + wide], color: ink.pale });
+          stand(its, x, x + wide);
+        }
+      } else if (how === 'sessions') {
+        const own = { list, step: iv },
+          // Too narrow for anybody to read a price off it. Then no finer candles are asked for either, and years of days aren't gone through.
+          on = ((LONGEST / lasts(iv)) * this.bar < 30 ? [] : sessionsIn(start, Math.min(end, until))).filter(
+            (one) => this.edge(one.to) - this.edge(one.from) >= 30,
+          ),
+          reach = on[0]?.from ?? end,
+          source = on.length ? this.fine.within(FITS, reach, this.plug.replayAt ?? Date.now(), own) : { ...own, more: false },
+          reached = source.list[0]?.t ?? Number.POSITIVE_INFINITY;
+        why = 'narrow';
+        for (const one of on) {
+          const x = this.edge(one.from),
+            wide = this.edge(one.to) - x;
+          // One whose first candles are missing would say a busiest price that is none.
+          if (one.from < reached) {
+            why = source.more ? 'coming' : 'short';
+            continue;
+          }
+          const id = 'session ' + one.id,
+            its = this.profile(id, one.from, one.to, reach, source);
+          drawn.add(id);
+          if (!its) continue;
+          newest = its;
+          shown.push(one);
+          const color = ink[one.of.ink];
+          drawProfile(c, its, { y: this.yAt, x, wide: wide * 0.7, line: [x, x + wide], color });
+          stand(its, x, x + wide);
+          c.font = face(560);
+          // At its head, or at its foot where the names of the chart stand.
+          const head = this.yAt(its.low + its.size * its.rows.length) - 9;
+          names.push({
+            text: one.of.name,
+            x: Math.max(x, PAD) + 1,
+            y: head < 72 ? this.yAt(its.low) + 9 : head,
+            wide: c.measureText(one.of.name).width,
+            ink: color,
+          });
         }
       }
     });
+    this.sessions = shown;
+    this.tradedAt = stands;
+    this.cities = names;
+    this.noSession.set(shown.length ? null : why);
     for (const id of this.profiles.keys()) if (!drawn.has(id)) this.profiles.delete(id);
     this.profiled.set(newest);
   }
@@ -1360,15 +1424,26 @@ export class Stage implements Drawn {
     return Math.min(300, this.X * 0.26);
   }
   /** Worked out again only when the time or its candles changed. `reach`: how far back its candles have to go, so that all days on the screen share one source. */
-  private profile(id: string, from: Time, to: Time, reach = from): Profile | null {
+  private profile(
+    id: string,
+    from: Time,
+    to: Time,
+    reach = from,
+    source = this.fine.of(reach, this.plug.replayAt ?? Date.now(), { list: this.feed.list, step: this.setup.iv }),
+  ): Profile | null {
     const until = this.ghost ? Math.min(to, this.ghost.until + 1) : to,
-      { list, step } = this.fine.of(reach, this.plug.replayAt ?? Date.now(), { list: this.feed.list, step: this.setup.iv }),
-      tip = list.at(-1),
-      key = [from, until, step, list.length, list[0]?.t, tip?.t, tip?.v].join(),
+      { list, step } = source,
+      size = Number(this.market.priceStep(this.exact(list.at(-1)?.c || 1))),
+      a = firstFrom(list, from),
+      b = firstFrom(list, until);
+    // What was traded in it, so that a day that is over isn't added up again with every trade of today.
+    let all = 0;
+    for (let i = a; i < b; i++) all += list[i]!.v;
+    const tip = list[b - 1],
+      key = [from, until, step, size, a > 0, b - a, all, tip?.h, tip?.l].join(),
       was = this.profiles.get(id);
     if (was?.key === key) return was.is;
-    const size = Number(this.market.priceStep(this.exact(tip?.c || 1))),
-      is = profileOf(list, from, until, size, step);
+    const is = profileOf(list, from, until, size, step);
     this.profiles.set(id, { key, is });
     return is;
   }
@@ -1376,6 +1451,20 @@ export class Stage implements Drawn {
   profileAt(place: number): Profile | null {
     const t = this.feed.list[place]?.t;
     return (t !== undefined && this.profiles.get('day ' + Math.floor(t / DAY) * DAY)?.is) || this.profiled.read();
+  }
+  /** The day of that profile. */
+  dayAt(place: number): string | null {
+    const t = this.feed.list[place]?.t;
+    return t !== undefined && this.profiles.get('day ' + Math.floor(t / DAY) * DAY)?.is
+      ? fullTime(t, true, this.plug.replayAt ?? Date.now())
+      : null;
+  }
+  /** The session at a place, or else the last one before it, and its profile. `open`: it goes on, as far as anybody here may know. */
+  sessionAt(place: number): { of: Session; its: Profile; open: boolean } | null {
+    const t = this.feed.list[place]?.t ?? Number.POSITIVE_INFINITY,
+      of = this.sessions.findLast((s) => s.from <= t) ?? this.sessions[0],
+      its = of && this.profiles.get('session ' + of.id)?.is;
+    return of && its ? { of, its, open: of.to > (this.ghost?.until ?? this.plug.replayAt ?? Date.now()) } : null;
   }
   /** "5m candles", and from when on if they don't reach back to its beginning. */
   sourceOf = (p: Profile): string =>
@@ -1768,6 +1857,7 @@ export class Stage implements Drawn {
   private arrows: { x: number; y: number; i: number; side: 'buy' | 'sell' }[] = [];
   /** The words of the drawings: they stand over the lines of the prices, which are on the live sheet. */
   private said: Word[] = [];
+  private cities: readonly Word[] = [];
   private shape(c: CanvasRenderingContext2D, d: Drawing, busy = false, clear?: Word[]): void {
     drawShape(c, d, this.paper(), {
       ...(clear ? { clear } : {}),
@@ -1816,7 +1906,12 @@ export class Stage implements Drawn {
       const v = isAnchor(d) ? lineAt(d, this.paper(), x, y, near) : null;
       if (v !== null) return this.exact(v);
     }
-    return null;
+    let [best, far]: [number | null, number] = [null, near];
+    for (const { from, to, at } of this.tradedAt) {
+      const off = Math.abs(this.yAt(at) - y);
+      if (x >= from && x <= to && off < far) [best, far] = [at, off];
+    }
+    return best === null ? null : this.exact(best);
   }
 
   // ---------------------------------------------------------------- the live sheet
@@ -2676,8 +2771,22 @@ export class Stage implements Drawn {
     const c = list[solid(at - by) ? at - by : at + by] ?? list[at];
     return c && !isHole(c) ? { t: c.t, p: Number(this.exact((c.h + c.l + c.c) / 3)) } : { t: this.timeOf(x), p: Number(this.exact(1)) };
   }
+  /** Exactly there, between two candles and between two prices: what a hand draws snaps to nothing. */
+  private free(x: number, y: number): Spot {
+    const [across, up] = [Math.max(0, Math.min(this.X, x)), Math.max(0, Math.min(this.bottom + 8, y))];
+    return { t: this.timeOf(across), p: this.ruler.value(up) };
+  }
+  private get brushes(): boolean {
+    return this.tool === 'brush';
+  }
   /** A drawing's end jumps to the high, low, open or close it is almost on. */
-  protected hit(x: number, y: number, magnet = true, shape: Shape | undefined = this.making?.shape ?? this.tool ?? undefined): Spot {
+  protected hit(
+    x: number,
+    y: number,
+    magnet = true,
+    shape: Shape | undefined = (this.making && kindOf(this.making)) ?? this.tool ?? undefined,
+  ): Spot {
+    if (shape === 'brush') return this.free(x, y);
     if (shape === 'profile') return { t: this.border(x), p: Number(this.priceAt(y)) };
     if (shape === 'vwap') return this.candleAt(x);
     const place = this.placeOfX(x),
@@ -2697,7 +2806,7 @@ export class Stage implements Drawn {
   /** Where a hand puts an end: Ctrl or ⌘ holds the snapping off, and Shift keeps the line from `from` level, upright or halfway between. */
   private aimed(e: MouseEvent, p: { x: number; y: number }, from?: Spot): Spot {
     const snaps = !e.ctrlKey && !e.metaKey;
-    if (!e.shiftKey || !from) return this.hit(p.x, p.y, snaps);
+    if (!e.shiftKey || !from || this.brushes) return this.hit(p.x, p.y, snaps);
     const [x, y] = [this.xAt(from.t), this.yAt(from.p)],
       [dx, dy] = evened(p.x - x, p.y - y),
       at = this.hit(x + dx, y + dy, false);
@@ -2861,6 +2970,9 @@ export class Stage implements Drawn {
       return;
     }
     if (h.what === 'draw') {
+      // A quick hand goes far between two frames. The browser knows where it was in between.
+      if (this.making && this.brushes)
+        for (const one of e.getCoalescedEvents?.() ?? []) this.making = this.grown(this.making, this.aimed(one, this.spot(one)));
       if (this.making) this.making = this.grown(this.making, this.aimed(e, p, this.before));
       return;
     }
@@ -2912,7 +3024,8 @@ export class Stage implements Drawn {
       if (k && h.moved) this.keep((all) => all.map((d) => (d.id === k.now.id ? { ...d, at: k.now.at } : d)));
       else if (k?.first.shape === 'text') this.ears.write(k.first);
     } else if (h.what === 'draw') {
-      // Pulled in one go, or set point by point: both work.
+      // Pulled in one go, or set point by point: both work. A line by hand ends where the hand lets go.
+      if (this.brushes && !h.moved) this.making = null;
       if (this.tool && h.moved && this.making && this.making.at.length >= 2) this.finish(this.aimed(e, p, this.before));
     } else if (h.what === 'pan') {
       if (h.moved) {
@@ -3184,7 +3297,7 @@ export class Stage implements Drawn {
   // ---------------------------------------------------------------- drawing
 
   protected grown(d: Drawing, to: Spot): Drawing {
-    return { ...d, at: [...d.at.slice(0, -1), to] };
+    return { ...d, at: [...(kindOf(d) === 'brush' ? d.at : d.at.slice(0, -1)), to] };
   }
   protected dot(p: { x: number; y: number }, at = this.hit(p.x, p.y)): void {
     const shape = this.tool as Shape;
@@ -3223,6 +3336,16 @@ export class Stage implements Drawn {
       return;
     }
     this.making = null;
+    if (kindOf(d) === 'brush') {
+      const its = stroked(
+        d.at,
+        d.at.map(({ t, p }) => [this.xAt(t), this.yAt(p)]),
+      );
+      // It went nowhere: the brush stays in the hand.
+      if (!its) return;
+      this.keep((all) => [...all, { ...d, ...its }], d.id);
+      return this.ears.tool(null);
+    }
     // Between two lines that are the same nothing was traded.
     if (d.shape !== 'profile' || d.at[0]?.t !== d.at[1]?.t) this.keep((all) => [...all, d], d.id);
     this.ears.tool(null);
@@ -3291,7 +3414,7 @@ export class Stage implements Drawn {
       ...d,
       hidden: false,
       id: newId(),
-      at: d.at.map((a) => ({ t: a.t, p: Number(this.exact(a.p + (r.hi - r.lo) * 0.05)) })),
+      at: moved(d, 'body', { t: 0, p: 0 }, { t: 0, p: (r.hi - r.lo) * 0.05 }, (p) => Number(this.exact(p))).at,
     };
     this.keep((all) => [...all, again], again.id);
     return again.id;

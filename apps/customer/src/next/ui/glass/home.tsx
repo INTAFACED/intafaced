@@ -4,6 +4,7 @@ import { usePay } from '../pay/here.ts';
 import { BetweenYou } from '../pay/between.tsx';
 import { dayIn } from '../../base/day.ts';
 import { useTradeNeeds, TradeRisks } from '../first/trade-risks.tsx';
+import { FIRST_TRADE, TwoDoors, useDoorsOn } from '../first/doors.tsx';
 import { useFirst } from '../first/entry.ts';
 import { useScenario, cashThere, exitWord } from '../first/scenario.tsx';
 import { FirstHome, useCopiedAt, useReading } from '../first/reading.tsx';
@@ -217,6 +218,7 @@ function GlassBody({
     copiedAt = useCopiedAt();
   const plug = usePlug(),
     open = useOpen();
+  const isNew = useDoorsOn(first);
 
   useLines(plug);
   useLeft(plug);
@@ -323,7 +325,7 @@ function GlassBody({
         </Pane>
       ) : (
         <Pane className="hero" label="Everything you have" edge={20}>
-          <Hero>
+          <Hero instead={isNew ? <TwoDoors first={first} go={(to) => open('', to)} /> : undefined}>
             {/* Which of them lead anywhere is known a moment later. Until then none is shown, so that none takes another one's place under a finger. */}
             <nav className={`do${plug.money && ways.is === 'loading' ? ' waits' : ''}`} aria-label="Your money">
               {(
@@ -343,7 +345,7 @@ function GlassBody({
                 ))}
             </nav>
           </Hero>
-          <Vial />
+          {isNew && !scenario ? null : <Vial />}
         </Pane>
       )}
       <div className="aside">
@@ -362,7 +364,7 @@ function GlassBody({
                       putOff(line);
                     }}
                   />
-                ) : need.length || (!first.visible && (calm || calmBefore) && !bare) ? (
+                ) : need.length || (!first.visible && !isNew && (calm || calmBefore) && !bare) ? (
                   <Needs all={need} place />
                 ) : lineRoom ? (
                   <LineRoom trades={trades.length > 0} calm={calm} />
@@ -401,7 +403,7 @@ function GlassBody({
                 ) : null}
                 {!reading?.snapshot ? (
                   <>
-                    {need.length || (!first.visible && (calm || calmBefore)) ? <Needs all={need} /> : null}
+                    {need.length || (!first.visible && !isNew && (calm || calmBefore)) ? <Needs all={need} /> : null}
                     {reading ? null : <EndedIdeas Pane={Pane} Title={Title} />}
                     <Received />
                     <While />
@@ -450,7 +452,9 @@ function GlassBody({
             </div>
             <Below rows={trades.map((p) => p.market)} />
             {!reading && !scenario ? <ToEntry review={(draft) => open('', { k: 'sure', draft })} /> : null}
-            {!reading && !scenario ? <AllEnds close={(draft) => open('', { k: 'sure', draft })} /> : null}
+            {!reading && !scenario ? (
+              <AllEnds close={(draft) => open('', { k: 'sure', draft })} leave={() => open('', { k: 'leave' })} />
+            ) : null}
             <Holds name="trades" waits={false} />
           </Pane>
         ) : null}
@@ -755,7 +759,7 @@ function Needs({ all, place = false }: { all: readonly Need[]; place?: boolean }
                 t.id === 'money'
                   ? { k: 'add' }
                   : t.id === 'trade'
-                    ? { k: 'markets', buy: true }
+                    ? FIRST_TRADE
                     : t.id === 'alert'
                       ? { k: 'alert', id: 'BTC', market: 'BTC-PERP' }
                       : { k: 'coin', id: 'BTC' }

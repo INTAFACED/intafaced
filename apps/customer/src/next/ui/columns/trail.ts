@@ -140,6 +140,8 @@ export type Page =
   | { k: 'shift'; from: Where; to: Where; amount?: string; pays?: Paying }
   /** `said`: what was typed for it, where it came from a typed line. `beside`: the smaller size it was offered beside, after money left trading. */
   | { k: 'sure'; draft: Draft; said?: string; beside?: Dec }
+  /** "Walk away": what one press can do before they go, and the verdict once nothing is left to do. */
+  | { k: 'leave' }
   | { k: 'suremoney'; draft: MoneyDraft; pays?: Paying; shop?: true }
   | { k: 'suresell'; ask: SaleAsk }
   | { k: 'sold'; asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }
@@ -164,6 +166,7 @@ const PAGE_ROOM: Readonly<Record<Page['k'], Room | null>> = {
   exit: null,
   margin: null,
   sure: null,
+  leave: null,
   done: null,
   lost: null,
   sold: null,

@@ -280,6 +280,7 @@ pub(super) fn listed<'n>(
         ("sales", Json::Array(sales)),
         ("drawer", drawer),
         ("cash", cash),
+        ("asks", super::asks::at_till(d, at)?),
     ]))
 }
 

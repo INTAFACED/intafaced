@@ -260,6 +260,39 @@ export const BANK_PAY_TILL_REFUND = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
+/** What a cashier wants to have given back of one sale. Only the owner gives it, with this `id` as the refund's. `no`: they won't. */
+const tillAsk = z.object({ id, sale: id, minor: unit, by: z.string(), atMs: z.string(), no: z.boolean() });
+/** Asked again after a lost answer, it stays one. It answers with what this cashier is waiting for. */
+export const BANK_PAY_TILL_ASK = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.tillAsk',
+  path: 'bankPay.tillAsk',
+  input: z.object({ id, sale: id, minor: unit, ...which }),
+  output: z.array(tillAsk),
+  samples: [
+    { verdict: 'accept', input: { id: testId, sale: testId, minor: '100000' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+/** The owner's no. */
+export const BANK_PAY_TILL_ASK_NO = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.tillAskNo',
+  path: 'bankPay.tillAskNo',
+  input: z.object({ id, ...which }),
+  output: z.object({ ok: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: { id: testId } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+/** What waits for the caller's yes in both of their shops. `sells` false: nobody works for them, so nobody asks. */
+export const BANK_PAY_TILL_ASKS = defineProcedure({
+  ...read,
+  name: 'bank.bankPay.tillAsks',
+  path: 'bankPay.tillAsks',
+  output: z.object({ sells: z.boolean(), asks: z.array(tillAsk.extend({ till: z.literal('usd').optional() })) }),
+});
 /** Cash at the till. `staff`: the cashier who did it, missing for the owner. It has to be who stands there when it arrives. */
 const hand = { staff: id.optional(), ...which };
 /** Opens the drawer with what lies in it. One is open at a time, and the day closes it. */
@@ -323,6 +356,8 @@ export const BANK_PAY_TILL_SALES = defineProcedure({
     drawer: z.object({ openedMs: z.string(), openedBy: z.string().nullable(), last: id, countedMs: z.string().nullable() }).nullish(),
     // Cash never came from the partner, so it is no part of `sales`. A cashier reads their own.
     cash: z.array(tillCashSale).nullish(),
+    // What cashiers ask the owner to give back, the newest first. A cashier reads their own, and a no to them.
+    asks: z.array(tillAsk).nullish(),
   }),
   samples: [
     { verdict: 'accept', input: { till: 'usd' } },

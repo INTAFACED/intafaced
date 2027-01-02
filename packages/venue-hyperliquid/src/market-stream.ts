@@ -294,8 +294,29 @@ export class HyperliquidMarketStream {
     return this.socket?.open ? this.socket.heardMs : null;
   }
 
-  forgetAccount(user: string): void {
+  forgetAccount(user: string, how: { readonly isSameKind?: boolean } = {}): void {
+    this.account?.forget(user, how);
+  }
+
+  /** The last thing pushed about an account while the connection told of it, and when that was. */
+  latest(body: Record<string, Json>): { readonly text: string; readonly atMs: number } | undefined {
+    const asked = this.account?.asked(body) ?? null;
+    const heardMs = this.heardAt();
+    if (asked === null || heardMs === null || this.accountLiveSince(asked) === null) return undefined;
+    return this.account?.latest(asked, heardMs);
+  }
+
+  /** Nothing is told of this account any more: another one can have its place. */
+  leaveAccount(user: string): void {
+    for (const sub of [...this.subs.values()]) if ('user' in sub.subscription && sub.subscription.user === user) this.unsubscribe(sub);
     this.account?.forget(user);
+  }
+
+  /** Until the next thing is pushed about this, for so long at most. Null: nothing of it comes over this connection. */
+  untilPushed(body: Record<string, Json>, ms: number): Promise<void> | null {
+    const asked = this.account?.asked(body) ?? null;
+    const key = asked === null ? undefined : accountKey(asked.own);
+    return key === undefined || !this.subs.has(key) ? null : this.waitFor(key, ms);
   }
 
   untilLive(body: Record<string, Json>): Promise<void> | null {
@@ -315,9 +336,13 @@ export class HyperliquidMarketStream {
       if (this.account?.answer(asked, now) !== undefined) return null;
     } else if (type === 'candle' ? sub.liveSinceMs !== null : type !== 'trades' || sub.trades !== null) return null;
     if (now - sub.subscribedMs >= LIVE_WAIT_MS) return null;
+    return this.waitFor(sub.key, LIVE_WAIT_MS);
+  }
+
+  private waitFor(key: string, ms: number): Promise<void> {
     return new Promise((resolve) => {
-      const waiters = this.waiting.get(sub.key) ?? new Set<() => void>();
-      this.waiting.set(sub.key, waiters);
+      const waiters = this.waiting.get(key) ?? new Set<() => void>();
+      this.waiting.set(key, waiters);
       let stop: (() => void) | null = null;
       const done = () => {
         waiters.delete(done);
@@ -325,7 +350,7 @@ export class HyperliquidMarketStream {
         resolve();
       };
       waiters.add(done);
-      stop = this.after(LIVE_WAIT_MS, done);
+      stop = this.after(ms, done);
     });
   }
 
@@ -830,8 +855,7 @@ export class HyperliquidMarketStream {
       }
       default:
         this.account?.hear(message.channel, payload, now);
-        if (message.channel === 'twapStates')
-          this.release(accountSubscriptionKey(isObj(payload) ? { ...payload, type: 'twapStates' } : null) ?? '');
+        this.release(accountSubscriptionKey(isObj(payload) ? { ...payload, type: message.channel } : null) ?? '');
     }
   }
 

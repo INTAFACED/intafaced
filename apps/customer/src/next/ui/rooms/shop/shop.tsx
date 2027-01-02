@@ -13,8 +13,8 @@ import {
 import { takenIn } from '@intafaced/money-contract/ways';
 import { clockTime, dayIn } from '../../../../shared/time.ts';
 import { add, sub } from '../../../base/dec.ts';
-import { MAY_BE_UNDONE, REFUSED } from '../../../get-paid/words.ts';
-import type { Shop, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
+import { MAY_BE_UNDONE, REFUSED, THERE_IN_LIST } from '../../../get-paid/words.ts';
+import type { RefundAsk, Shop, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { SpeechSwitch } from '../../../speech/switch.tsx';
 import { useKnown, useSomeRead } from '../../columns/kit.tsx';
 import { fromMinor, ReceiptNo, Sum, toMinor, useAsked, useOne } from '../family.tsx';
@@ -24,6 +24,7 @@ import { Chips, onceEach } from '../till/again.tsx';
 import { HeldOut } from '../till/tap.tsx';
 import { Code } from '../till/ticket.tsx';
 import { GiveBack, WentBack } from './back.tsx';
+import { Asked, AskOwner } from './ask.tsx';
 import { useShopTill } from './arrivals.ts';
 import { BookPage, Held } from './book.tsx';
 import { GuestsPage } from './guests.tsx';
@@ -131,7 +132,8 @@ function Mine({
         // A shift that ended says so until they choose, and nobody takes the shop's money into a wallet of their own by mistake.
         if (day?.me || day?.shop) before?.set(day.me ? 'works' : 'own');
         const one = day?.sales.find((each) => each.id === id);
-        wait(splits || (!!id && !one?.arrivedMs && !one?.closed));
+        // Whoever waits for the owner's answer, or for a payment, hears of it at once.
+        wait(splits || (!!id && ((!one?.arrivedMs && !one?.closed) || !!day?.asks?.some((ask) => ask.sale === id && !ask.no))));
         pay(!!day?.sales.some((each) => each.paying && !each.arrivedMs && !each.closed && (splits || each.id === id)));
         return { day, at };
       }, [engine, before]),
@@ -207,6 +209,7 @@ function Mine({
               sure={sure}
               to={to}
               engine={day.me ? null : engine}
+              ask={day.asks?.find((one) => one.sale === id)}
               again={asked.again}
               link={linkOf && ((code) => linkOf(code, day.me ? (day.link ?? '') : null))}
               cash={cash}
@@ -494,6 +497,7 @@ function Sale({
   sure,
   to,
   engine,
+  ask,
   again,
   cancel,
   link,
@@ -507,6 +511,8 @@ function Sale({
   to(where: string): void;
   /** Null: a cashier, who gives nothing back. */
   engine: ShopPart | null;
+  /** The newest that a cashier asks of the owner for this sale. */
+  ask: RefundAsk | undefined;
   again(): Promise<unknown>;
   /** True: somebody had paid it already. */
   cancel(): Promise<boolean>;
@@ -559,14 +565,22 @@ function Sale({
       {say('Paid in cash instead')}
     </button>
   ) : null;
+  // Dollars go back from the owner's own wallet, which signs on the sale's own page. Cash goes back out of the drawer.
+  const signs = usd && !sale.cash ? () => to(`sale/${code}`) : null,
+    asksFor = !engine ? (
+      <AskOwner engine={kept} sale={sale} ask={ask} again={again} />
+    ) : ask && !ask.no ? (
+      <Asked engine={engine} sale={sale} ask={ask} again={again} signs={signs} />
+    ) : null;
   if (sale.cash)
     return (
       <>
         <CashReceipt sale={sale} engine={kept} />
         <WentBack sale={sale} />
+        {engine ? asksFor : null}
         {next}
         {takeAlong}
-        {engine && !sale.cash.waits && !sale.cash.why ? <GiveBack engine={engine} sale={sale} again={again} /> : null}
+        {sale.cash.waits || sale.cash.why ? null : engine ? <GiveBack engine={engine} sale={sale} again={again} /> : asksFor}
       </>
     );
   const handBack = inCash ? (
@@ -612,11 +626,14 @@ function Sale({
                   })}
             </p>
           ) : null}
+          {engine ? asksFor : null}
           {next}
           {takeAlong}
-          {!engine || !arrivedMs ? null : usd ? (
-            // Dollars go back from the owner's own wallet, which signs on the sale's own page.
-            <button type="button" className="till-back" onClick={() => to(`sale/${code}`)}>
+          {!arrivedMs && !(engine && signs) ? null : !engine ? (
+            asksFor
+          ) : signs ? (
+            // Also while the network could still undo the sale: signed there, it leaves once the sale is final.
+            <button type="button" className="till-back" onClick={signs}>
               {say('Give money back')}
             </button>
           ) : (
@@ -692,7 +709,7 @@ function stateOf(sale: ShopSale, { say, show, usd }: ShopMoney): string {
     return cash ? say('{amount} given back in cash', { amount: show(refunded) }) : say('{amount} given back', { amount: show(refunded) });
   if (cash) return say('cash');
   // `busy` is also a card whose owner is still being asked, or said no.
-  if (!arrivedMs && onWay) return onWay === 'received' ? say('received') : say('not confirmed yet');
+  if (!arrivedMs && onWay) return onWay === 'received' ? say(THERE_IN_LIST) : say('not confirmed yet');
   return arrivedMs ? say('received') : closed ? say(usd ? 'closed, not paid' : 'cancelled') : say('not paid yet');
 }
 const isToday = (one: ShopSale): boolean => dayIn(Number(one.arrivedMs ?? one.madeMs)) === dayIn(Date.now());
@@ -761,7 +778,15 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
               <time>{clockTime(Number(one.arrivedMs ?? one.madeMs))}</time>
               <span>
                 <b>{one.what || (one.split ? say('Part of {amount}', { amount: show(one.split.minor) }) : say('Sale'))}</b>
-                <small>{[stateOf(one, m), day.me ? null : one.by].filter(Boolean).join(' · ')}</small>
+                <small>
+                  {[
+                    stateOf(one, m),
+                    day.asks?.some((ask) => ask.sale === one.id && !ask.no) ? say('refund asked for') : null,
+                    day.me ? null : one.by,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </small>
               </span>
               <strong className={one.arrivedMs ? undefined : one.closed ? 'dim' : 'open'}>{show(one.minor)}</strong>
             </button>
