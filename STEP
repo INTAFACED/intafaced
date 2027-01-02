@@ -1,3 +1,10 @@
 const p = old.page;
-const s = await p.evaluate(() => document.body.innerText);
-print(s.replace(/\n+/g, ' | ').slice(700, 5000));
+await p.getByRole('button', { name: /Transfer from Trading/ }).first().click().catch((e) => print('transfer', String(e).slice(0, 200)));
+await kit.wait(6000);
+print((await p.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ').slice(0, 400));
+await p.getByText('Pay yourself', { exact: true }).first().click();
+await kit.wait(2500);
+await p.getByText('Set aside a bill').first().click().catch((e) => print('open', String(e).slice(0, 200)));
+await kit.wait(5000);
+print(await p.evaluate(() => [...document.querySelectorAll('input,textarea,summary')].filter((e) => e.offsetParent).map((e) => e.tagName + ':' + (e.closest('label')?.innerText || e.innerText || e.getAttribute('aria-label') || '').replace(/\n/g, ' ').slice(0, 50)).join(' | ')));
+await old.snap('02-form');
