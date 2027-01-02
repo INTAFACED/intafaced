@@ -1,8 +1,7 @@
 const out={};
 const o=globalThis.old;
-await o.page.getByRole('tab',{name:'Withdraw'}).click(); await o.draws(4); await o.snap('l-older-withdraw');
-let s=await o.page.locator('body').innerText(); out.w=s.slice(s.indexOf('Add money\n'),s.indexOf('Add money\n')+700);
-out.radios=await o.page.getByRole('radio').allInnerTexts();
-await o.ask('what can leave'); await o.page.keyboard.press('Enter'); await o.draws(6); await o.snap('l-older-leave');
-s=await o.page.locator('body').innerText(); out.leave=s.slice(s.indexOf('In one day'),s.indexOf('In one day')+200)+' … '+s.slice(-400);
+await o.go('/home'); await o.go('/money'); await o.draws(6);
+await o.page.getByRole('button',{name:/^Spending/}).first().click(); await o.draws(6); await o.snap('l-older-spending');
+let s=await o.page.locator('body').innerText(); out.panel=s.slice(-900);
+out.btns=(await o.page.getByRole('button').allInnerTexts()).filter(x=>/spending|move|add|open|top/i.test(x)).slice(-10);
 return out;
