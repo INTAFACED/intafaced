@@ -40,7 +40,17 @@ export async function limits({ note, fail, ca, report }) {
   // Whoever gets a part of each order's fee has to have a hundred dollars there, or the exchange takes no such order.
   const builder = loadProfile().values.TRADE_USER_VENUE_BUILDER_ADDRESS.value.toLowerCase();
   await ask('/test/deposit', { account: { owner: builder }, amount: '1000' });
+  const cameAt = Date.now();
+  await ask('/test/spent');
   const { desk, page, browser, pictures } = await stranger({ note, fail, stay: 'open' });
+  const { most: mostAlone, turnedAway: awayAlone, ...alone } = await ask('/test/spent');
+  const parts = Object.entries(alone).sort(([, a], [, b]) => b.weight - a.weight);
+  note(
+    `one person who signs up, connects and buys with a stop made the exchange count at most ${mostAlone} in a minute, ${parts.reduce((n, [, { weight }]) => n + weight, 0)} in ${seconds(Date.now() - cameAt)}; ${awayAlone} connections or subscriptions were turned away`,
+  );
+  console.log(
+    `  ${parts.map(([what, { asked, weight, refused }]) => `${what} ${asked}× ${weight}${refused ? ` (${refused} refused)` : ''}`).join(', ')}`,
+  );
   if (!desk?.calls) return fail('nobody got to the desk, so there is no minute to repeat');
   const { venue } = await exchange('/venue');
   const plan = {
