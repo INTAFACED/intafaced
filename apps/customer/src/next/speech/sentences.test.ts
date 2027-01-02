@@ -44,10 +44,36 @@ it('has Spanish for every no that the two services of the dollar shop can give',
 });
 it('says a no by its code, never the English of it, and names a code that nobody has translated', () => {
   expect(SPANISH.no('get_paid.not_enough', 'There isn’t enough.')).toBe('No hay suficiente en tu billetera para esto. No se envió nada.');
+  expect(SPANISH.no('next.other_wallet', 'Another wallet is open.')).toBe(
+    'Ahora hay otra billetera abierta. No se envió nada. Revisalo de nuevo.',
+  );
+  expect(SPANISH.no('next.signed_before', 'Already signed.')).toBe('Este pago ya se firmó. Mirá tus pagos antes de probar de nuevo.');
   expect(SPANISH.no('get_paid.brand_new', 'Something new.')).toBe(
     'No podemos confirmarlo. Revisá acá antes de probar de nuevo. (get_paid.brand_new)',
   );
   expect(ENGLISH.no('get_paid.brand_new', 'Something new.')).toBe('Something new.');
+});
+it('translates shop service refusals with dollar sums in Spanish and formats them as US$', () => {
+  expect(SPANISH.heard('Only $12.50 of this sale can still go back.')).toBe('De esta venta solo se pueden devolver US$\u00a012,50 más.');
+  expect(SPANISH.heard('By the book only $1,200.00 lies in the drawer.')).toBe(
+    'Según los registros solo hay US$\u00a01.200,00 en la caja.',
+  );
+  expect(SPANISH.heard('You can give back up to $20.00 of this sale now. Ask the owner for more.')).toBe(
+    'De esta venta podés devolver hasta US$\u00a020,00 por ahora. Pedile el resto al dueño.',
+  );
+  expect(SPANISH.heard('Not every cent is explained yet, so this day stays open.')).toBe(
+    'Todavía no coincide cada centavo, así que este día sigue abierto.',
+  );
+  expect(SPANISH.heard('Your wallet card is frozen. Unfreeze it in Card before paying.')).toBe(
+    'La tarjeta de tu billetera está congelada. Descongelala en Tarjeta antes de pagar.',
+  );
+  const bank = (file: string): string => readFileSync(join(NEXT, '../../../../crates/svc-bank/src/automations/bank', file), 'utf8'),
+    words = ['refund.rs', 'asks.rs', 'gives.rs', 'cash.rs', 'book.rs', 'staff.rs'].flatMap((file) =>
+      [...bank(file).matchAll(/"([A-Z][^"\n]* [^"\n]*\.)"/g)].map(([, one]) => one!),
+    );
+  expect(words.length).toBeGreaterThan(8);
+  const left = words.map((one) => one.replace('{minutes}', '5').replace('{}', '$1,250.00')).filter((one) => SPANISH.heard(one) === one);
+  expect(left.filter((one) => !/rupiah|drawer first\.$|is open already|^This shift is over|^This PIN and link/.test(one))).toEqual([]);
 });
 it('names dollars with every amount, with the marks the other way round', () => {
   expect(SPANISH.money('$1,500.50')).toBe('US$\u00a01.500,50');

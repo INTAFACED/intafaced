@@ -16,6 +16,7 @@ import type { Book, CashKept, DrawerDay, RefundAsk, ShopDay, ShopPart, ShopSale 
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import { choose } from '../../../speech/lang.ts';
 import { bareDollars, leftInEnglish } from '../../../speech/marked.testkit.ts';
+import { SPANISH } from '../../../speech/spanish.ts';
 import { Till } from './laptop.tsx';
 
 // Each Spanish sentence stands between ‹ and ›.
@@ -346,21 +347,26 @@ it('closes the day against the drawer, to the cent', async () => {
   expect(closeDay.mock.calls[0]![1]).toEqual({ counted: '11495', last: id(9) });
   await close();
 });
-it('writes the file in dollars and cents', () => {
+it('writes the file in dollars and cents, and in Spanish when asked', () => {
   const line = { back: false, madeMs: now, bankMs: now, receipt: 'r', of: null, fee: '0', what: '', by: null, day: '1' },
-    file = bookFile(
-      [
-        { ...line, minor: '1999' },
-        { ...line, minor: '5', cash: true },
-      ],
-      'UTC',
-      'usd',
-    );
+    lines = [
+      { ...line, minor: '1999' },
+      { ...line, minor: '5', cash: true },
+    ],
+    file = bookFile(lines, 'UTC', 'usd');
   expect(file).toContain('Net, USD');
   expect(file).toContain('19.99');
   expect(file).toContain('0.05');
   expect(file).not.toContain('Rp');
   expect(file).toContain('earlier sales are not in this file');
+  const spanish = bookFile(lines, 'UTC', 'usd', SPANISH.heard);
+  expect(spanish).toContain(
+    'Fecha,Hora (UTC),Número,Tipo,Nota,Cajero,"Bruto, USD","Costo, USD","Devuelto, USD","Clientes nuevos, USD","Neto, USD","Efectivo en la caja, USD",Fecha en tu billetera,Hora en tu billetera,Devuelto de,Día cerrado,Reembolso pedido por',
+  );
+  expect(spanish).toContain('Venta en efectivo');
+  expect(spanish).toContain('Dueño');
+  expect(spanish).toContain('Solo lo que vendió la caja de este negocio desde que lo abriste.');
+  expect(spanish).not.toMatch(/Gross|Cashier|Owner|Simulated money|earlier sales/);
 });
 // Catches: a cashier who can only ask for a refund in dollars when the guest has long gone.
 it('lets a cashier ask before the sale is final, and says when the refund leaves', async () => {

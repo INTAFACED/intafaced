@@ -1539,6 +1539,7 @@ export const REFUSED = {
   ],
   'next.no_wallet': ['Open your wallet first. Nothing was signed.', 'Primero abrí tu billetera. No se firmó nada.'],
   'next.not_agreed': ['Accept the change first. Nothing was sent.', 'Primero aceptá lo que cambió. No se envió nada.'],
+  'next.not_connected': ['Your wallet wasn’t connected. Nothing was sent.', 'Tu billetera no se conectó. No se envió nada.'],
   'next.not_loaded': [
     'A part of the app didn’t load, so this press did nothing. Reload the page and try again.',
     'Una parte de la app no cargó, así que no pasó nada. Recargá la página y probá de nuevo.',
@@ -1547,7 +1548,15 @@ export const REFUSED = {
     'Another payment to them is still open. Check that one first. Nothing was sent.',
     'Hay otro pago abierto para esa persona. Mirá ese primero. No se envió nada.',
   ],
+  'next.only_ours': [
+    'Open your INTAFACED wallet for this. Nothing was sent.',
+    'Para esto abrí tu billetera de INTAFACED. No se envió nada.',
+  ],
   'next.other_account': ['You switched accounts. Nothing was sent.', 'Cambiaste de cuenta. No se envió nada.'],
+  'next.other_wallet': [
+    'Another wallet is open now. Nothing was sent. Review it again.',
+    'Ahora hay otra billetera abierta. No se envió nada. Revisalo de nuevo.',
+  ],
   'next.over': ['Its time is over and it didn’t go. Nothing was sent.', 'Se terminó el tiempo y no salió. No se envió nada.'],
   'next.pay_away': [
     'Payments can’t be reached right now. Nothing was sent. Try it again.',
@@ -1560,6 +1569,10 @@ export const REFUSED = {
   'next.pay_short': [
     'There is less to pay with than a moment ago. Nothing was sent. Look at the amount again.',
     'Ahora tenés menos para pagar que hace un momento. No se envió nada. Revisá el importe.',
+  ],
+  'next.pay_unsigned': [
+    'No response yet. Nothing was signed and nothing was sent. Try again.',
+    'Todavía no hay respuesta. No se firmó ni se envió nada. Probá de nuevo.',
   ],
   'next.ours_pays': [
     'This is paid from your INTAFACED wallet. Open that one, then pay. Nothing was signed.',
@@ -1587,6 +1600,10 @@ export const REFUSED = {
     'No podemos leer tus ahorros ahora. No se envió nada. Probá de nuevo en un momento.',
   ],
   'next.sign_in': ['Sign in first.', 'Primero iniciá sesión.'],
+  'next.signed_before': [
+    'This payment was already signed. Check your payments before trying again.',
+    'Este pago ya se firmó. Mirá tus pagos antes de probar de nuevo.',
+  ],
   'next.signed_out': ['Sign in first.', 'Primero iniciá sesión.'],
   'next.under_way': [
     'This is already under way. Check that one first. Nothing was sent from here.',

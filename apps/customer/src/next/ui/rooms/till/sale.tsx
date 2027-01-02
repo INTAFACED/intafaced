@@ -9,7 +9,7 @@ import type { OwnerSays, TillChoice, TillPart } from '../../../plug/rooms/till.t
 import type { Plug } from '../../../plug.ts';
 import { readDollars, typedAs } from '../../../speech/amount.ts';
 import { Meant } from '../../../speech/meant.tsx';
-import { useSpeech } from '../../../speech/speech.ts';
+import { useSpeech, type Speech } from '../../../speech/speech.ts';
 import { Sign, useKnown } from '../../columns/kit.tsx';
 import { cash } from '../../columns/figure.ts';
 import { Hold } from '../../glass/hold.tsx';
@@ -39,6 +39,11 @@ import { Ticket } from './ticket.tsx';
 
 type SaleProps = Pick<TillPart, 'sales'> & { code: string };
 const cents = (amount: string) => /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/.test(plain(amount)) && cmp(amount, '0') > 0;
+const cardError = (err: unknown, { no, heard }: Pick<Speech, 'no' | 'heard'>): unknown => {
+  if (!(err instanceof Error)) return err;
+  const code = 'code' in err && typeof err.code === 'string' ? err.code : null;
+  return new Error(code ? no(code, err.message) : heard(err.message));
+};
 function Checking({ loading }: { loading: boolean }): JSX.Element {
   const { say } = useSpeech();
   return (
@@ -278,8 +283,10 @@ function Return({
               if (byCard) {
                 if (!sales.cards || !('ref' in line) || typeof line.ref !== 'string')
                   throw new Error(say('Card returns aren’t available.'));
-                if ((await sales.cards.send(line.ref, code, line.left, 'back')) !== 'taken')
-                  throw new Error(say('No response yet. Hold again to check: it goes back only once.'));
+                const sentBack = await sales.cards.send(line.ref, code, line.left, 'back').catch((err) => {
+                  throw cardError(err, { no, heard });
+                });
+                if (sentBack !== 'taken') throw new Error(say('No response yet. Hold again to check: it goes back only once.'));
                 send(line.left);
                 return;
               }
@@ -701,9 +708,13 @@ function Pay({
                   return;
                 }
                 if (card.wallet && !sales.cards.payWalletCard) throw new Error(say('This card can’t pay this right now'));
-                const came = card.wallet
-                  ? await sales.cards.payWalletCard!(page, card, !!confirmation && confirmation === confirmed)
-                  : await sales.cards.send(card.id, page.code, page.amount, 'pay');
+                const came = await (
+                  card.wallet
+                    ? sales.cards.payWalletCard!(page, card, !!confirmation && confirmation === confirmed)
+                    : sales.cards.send(card.id, page.code, page.amount, 'pay')
+                ).catch((err) => {
+                  throw cardError(err, speech);
+                });
                 if (came === 'unanswered') {
                   wonder(true);
                   throw new Error(say('No response yet. Don’t pay another way. Hold again to check: your card pays only once.'));

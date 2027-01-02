@@ -376,6 +376,24 @@ it('says why a refund didn’t go by its code, and lets it be tried again', asyn
   isSpanish('a no');
   expect(button('Mantené')).toBeDefined();
 });
+it('says why a card payment at the till was refused, in Spanish', async () => {
+  const payWalletCard = vi.fn(async () => {
+      throw Object.assign(new Error('Daily limit reached.'), { code: 'personal_pay.over_day' });
+    }),
+    cards = {
+      offer: async () => null,
+      walletOffer: async () => [
+        { id: 'c1', tail: '4242', wallet: true as const, version: '1', frozen: false, limit: null, confirm: false },
+      ],
+      payWalletCard,
+      send: vi.fn(),
+    };
+  till(`pay/${code}`, {}, { cards });
+  await vi.waitFor(() => expect(box.textContent).toContain('4242'));
+  await hold('para pagar US$\u00a0730,00', () => expect(payWalletCard).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(box.textContent).toContain('24 horas'));
+  isSpanish('card refused');
+});
 
 // ---------------------------------------------------------------- suppliers
 const supplier: Payee = { handle: 'frio_sur', was: null, lastPaid: Date.now() - 9e8 },

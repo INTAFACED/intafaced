@@ -15,6 +15,7 @@ import { allDrawnWords } from '../../ui/follow/words.ts';
 import { WHY } from '../../ui/desk/boxes/why.ts';
 import { TELLS as PAYOUTS } from '../../ui/rooms/payouts/words.ts';
 import { REFUSED, SENTENCES } from '../sentences.ts';
+import { SPOKEN } from '../spanish.ts';
 import { childrenSaid, propsSaid, saidBy } from './says.ts';
 
 vi.mock('react/jsx-dev-runtime', async (real) => {
@@ -100,6 +101,7 @@ it('what the dollar shop says in Spanish is never translated a second time', () 
   const shop = [
       ...Object.values(SENTENCES).flatMap((place) => Object.values<string>(place)),
       ...Object.values(REFUSED).map(([, es]) => es),
+      ...Object.values(SPOKEN),
     ],
     twice = shop
       .flatMap((es) => ['US$\u00a0471,00', '@ana', 'Corner', '5 ene'].map((by) => es.replace(/\{\w+\}/g, by)))

@@ -196,7 +196,13 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
     async file(of, shop) {
       const { bookFile, monthOf, named } = await import('./file'),
         // Its columns are read by whoever reads the till.
-        says = !till && lang() === 'id' ? (await import('../../../speech/indonesian.ts')).INDONESIAN.heard : undefined,
+        says = till
+          ? lang() === 'es'
+            ? (await import('../../../speech/spanish.ts')).SPANISH.heard
+            : undefined
+          : lang() === 'id'
+            ? (await import('../../../speech/indonesian.ts')).INDONESIAN.heard
+            : undefined,
         month = 'month' in of ? monthOf(of.month) : null,
         lines = await asMe(() =>
           api().call(BANK_PAY_TILL_BOOK, {

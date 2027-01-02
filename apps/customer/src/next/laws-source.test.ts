@@ -15823,6 +15823,7 @@ ui/rooms/till/sale.tsx
   =read → spend
   =reading → spend
   =returned → amount
+  =sentBack → left
   =shop → leader
   =spend → value
   =theirs → value.buys | value

@@ -23,6 +23,7 @@ import { byOwner, cardSignature, checkCard, readWalletCard, type CardDeps } from
 
 const units = (amount: string) => parseUnits(amountSchema.parse(amount), 6);
 const changed = () => new Error('The card or the sale changed. Check both again before paying.');
+const coded = (code: string | undefined, message: string) => Object.assign(new Error(message), code ? { code } : {});
 const needsOwner = (c: NonNullable<WalletCardView['current']>, amount: bigint) =>
   c.withoutPin >= CARD_CONFIRM_COUNT || units(c.sinceConfirmation) + amount > CARD_CONFIRM_TOTAL;
 
@@ -171,7 +172,7 @@ export async function payWithCard(deps: CardDeps, page: Page, choice: TillChoice
     check();
     if (!sale.ok) {
       if (['get_paid.shut', 'get_paid.frozen', 'get_paid.stopped', 'get_paid.yourself'].includes(sale.code ?? ''))
-        throw new Error(sale.message);
+        throw coded(sale.code, sale.message);
       return 'unanswered';
     }
     if (sale.data.state !== 'ready') return 'taken';
@@ -258,7 +259,7 @@ export async function payWithCard(deps: CardDeps, page: Page, choice: TillChoice
           'personal_pay.card_cant',
         ].includes(paid.code ?? '')
       )
-        throw new Error(paid.message);
+        throw coded(paid.code, paid.message);
       return 'unanswered';
     }
     if (paid.data.no || paid.data.state === 'missed' || paid.data.state === 'returned') return 'declined';

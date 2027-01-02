@@ -133,8 +133,12 @@ function ByLink(): JSX.Element {
     waited.current = waits;
   }, [waits]);
   useEffect(() => {
-    if (its) document.title = `${its.title}, ${speech.money(sum(its.amount))}${its.every ? ` ${PER[its.every]}` : ''}`;
-  }, [its, speech]);
+    document.title = its
+      ? `${its.title}, ${speech.money(sum(its.amount))}${its.every ? ` ${PER[its.every]}` : ''}`
+      : nothing
+        ? speech.say('Link not found')
+        : speech.say('Pay');
+  }, [its, nothing, speech]);
   useEffect(() => void (document.documentElement.lang = speech.lang), [speech]);
   return (
     <SpeechIs.Provider value={speech}>
