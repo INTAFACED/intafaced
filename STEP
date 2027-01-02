@@ -1,5 +1,6 @@
-await page.getByRole('button',{name:/^BitcoinBTC .*Buy$/}).click(); await page.waitForTimeout(4000);
-print(page.url(), (await kit.pressable(page)).slice(0,900));
-const x = (await page.locator('body').innerText()).replace(/\n/g,' · ');
-print((x.match(/.{0,200}(every week|Repeat|Every week|Regular|again).{0,200}/gi)||[]).join(' || '));
-await t.snap('buy');
+await page.reload(); await page.waitForTimeout(6000);
+await t.ask('buy $20 sol every week'); await page.waitForTimeout(3000);
+print((await kit.pressable(page)).slice(0,600));
+await page.getByRole('button',{name:/^Open|Review|Set up|Enter/}).first().click(); await page.waitForTimeout(5000);
+print(page.url()); print((await kit.pressable(page)).slice(0,1200));
+await t.snap('repeat');
