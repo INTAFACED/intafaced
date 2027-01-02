@@ -1436,7 +1436,7 @@ fn a_bill_no_day_has_room_for_is_refused_and_one_that_waits_for_tomorrow_says_so
     );
 }
 
-/// The first money to somebody new is small, or it takes a day. Halves don't get around it, and once they were paid nothing waits.
+/// The first money to somebody new is small, or it takes a day. Halves don't get around it, and once they were paid only more than that waits.
 #[test]
 fn a_larger_bill_to_somebody_new_leaves_a_day_after_it_was_set_up() {
     let Some(db) = db() else { return };
@@ -1515,14 +1515,88 @@ fn a_larger_bill_to_somebody_new_leaves_a_day_after_it_was_set_up() {
         assert_eq!(after[name], is("paid", ""), "{name}");
     }
 
-    // They were paid a day ago. Nothing waits any more.
+    // They were paid $1,200 a day ago. So much and a tenth more doesn't wait any more, under the same name however it is written.
     set_now("2026-11-19T12:00:00Z");
-    let known = set_up("25000000", "WHOLE", "1500", "2026-11-20");
+    let known = set_up("25000000", "WHOLE", "1320", "2026-11-20");
     assert_eq!(known.get("leavesAt"), None);
     assert_eq!(told().len(), 4);
     assert_eq!(stages("2026-11-20T00:00:30Z")["WHOLE"], is("paid", ""));
     let different = set_up("26000000", "Again", "1500", "2026-11-21");
     assert!(different.get("leavesAt").is_some());
+}
+
+/// A recipient is known up to the largest bill that its owner was told of and that then waited its day, and a tenth more. Small ones, however
+/// many, and a bill that went because of that tenth never raise it. Catches: thousands that leave at once, and that nobody is told of.
+#[test]
+fn a_recipient_is_known_only_up_to_what_waited_and_a_tenth_more() {
+    let Some(db) = db() else { return };
+    let b = bill_bank(&db);
+    let p = b.door.partner().partner.as_ref().unwrap();
+    p.lock()
+        .book
+        .add(&AccountRef::main(ADA, "USDC"), amt("30000"))
+        .unwrap();
+    let ids = std::cell::Cell::new(31_000_000);
+    // Says from when it can leave, if that is later than its day.
+    let set_up = |name: &str, amount: &str, due: &str| {
+        ids.set(ids.get() + 1);
+        let bill = RENT
+            .replace("11000000", &ids.get().to_string())
+            .replace("Rent", name)
+            .replace("\"50\"", &format!("\"{amount}\""))
+            .replace("2026-11-20", due);
+        call(&b, ADA, "payYourself.bill", &bill)
+            .ok()
+            .get("leavesAt")
+            .is_some()
+    };
+    let told = || TOLD.with_borrow(Vec::len);
+    let sent = || p.lock().book.amount(&payouts_account("USDC"));
+    let passes = |at: &str| {
+        set_now(at);
+        tick_bills(&b);
+    };
+
+    // One of a dollar, and five small ones a day each: none of them was told of, so what is larger waits and is told of.
+    set_now("2026-11-10T10:00:00Z");
+    assert!(!set_up("Dollar", "1", "2026-11-11"));
+    passes("2026-11-11T10:00:00Z");
+    for day in 11..=15 {
+        assert!(!set_up("Small", "300", &format!("2026-11-{}", day + 1)));
+        passes(&format!("2026-11-{}T10:00:00Z", day + 1));
+    }
+    assert_eq!((told(), sent()), (0, amt("1501")));
+    passes("2026-11-18T10:00:00Z");
+    assert!(set_up("Dollar", "3000", "2026-11-19"));
+    assert!(set_up("Small", "1200", "2026-11-19"));
+    assert_eq!(told(), 2);
+    passes("2026-11-19T09:59:00Z");
+    assert_eq!(sent(), amt("1501"));
+    passes("2026-11-19T10:01:00Z");
+    assert_eq!(sent(), amt("5701"));
+
+    // A rise of 9 % goes at once, and nobody is called about it. One of 11 % is told of and waits.
+    passes("2026-11-20T12:00:00Z");
+    assert!(!set_up("Small", "1308", "2026-11-21"));
+    assert_eq!(told(), 2);
+    passes("2026-11-21T00:01:00Z");
+    assert_eq!(sent(), amt("7009"));
+    passes("2026-11-21T12:00:00Z");
+    assert!(set_up("Small", "1332", "2026-11-22"));
+    assert_eq!(told(), 3);
+    passes("2026-11-22T11:59:00Z");
+    assert_eq!(sent(), amt("7009"));
+    passes("2026-11-22T12:01:00Z");
+    assert_eq!(sent(), amt("8341"));
+
+    // The tenth is that of the bill that waited: 1,332 and not 1,465 that went because of it.
+    passes("2026-11-23T13:00:00Z");
+    assert!(!set_up("Small", "1465.20", "2026-11-24"));
+    passes("2026-11-24T00:01:00Z");
+    passes("2026-11-25T12:00:00Z");
+    assert!(set_up("Small", "1465.21", "2026-11-26"));
+    // And each recipient has an amount of its own.
+    assert!(set_up("Smaller", "1300", "2026-11-26"));
 }
 
 #[test]

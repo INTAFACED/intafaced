@@ -118,4 +118,15 @@ export default {
   'Line {n} has the same reference.': 'La línea {n} tiene la misma referencia.',
   'This address is a contract. Make sure that the person can get USDC out of it.':
     'Esta dirección es un contrato. Asegúrate de que la persona pueda sacar USDC de ahí.',
+  '{cash} until {clock}': '{cash} hasta las {clock}',
+  '{cash} until tomorrow {clock}': '{cash} hasta mañana a las {clock}',
+  '{cash} until {day}, {clock}': '{cash} hasta el {day}, {clock}',
+  '{cash}, being released': '{cash}, liberándose',
+  'Release now': 'Liberar ahora',
+  'Releasing…': 'Liberando…',
+  'From {usdc} on a second person has to approve. Name one in your settings.': 'A partir de {usdc} tiene que aprobar una segunda persona. Elígela en tus ajustes.',
+  'From {usdc} on a second person has to approve. Set your Safe to ask for two signatures.':
+    'A partir de {usdc} tiene que aprobar una segunda persona. Configura tu Safe para que pida dos firmas.',
+  'This address gets {usdc}. The limit for one person is {usdc2}.': 'Esta dirección recibe {usdc}. El límite por persona es de {usdc2}.',
+  'The list adds up to {usdc}. The limit for one payout is {usdc2}.': 'La lista suma {usdc}. El límite por pago es de {usdc2}.',
 } satisfies Readonly<Record<string, string>>;

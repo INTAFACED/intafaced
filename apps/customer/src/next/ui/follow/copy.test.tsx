@@ -259,6 +259,10 @@ describe.each([
       [{ holds: null, made: null, left: 'unread' }, ['Close any open positions', 'Withdraw balance']],
       [{ holds: COPY.holds, closing: true }, []],
       [{ left: null }, []],
+      // Catches: a button that names a cent less than comes back (#23604).
+      [{ holds: [], left: '999.908' }, ['Withdraw $999.91']],
+      // Nobody can say what it holds, so that can still change.
+      [{ holds: null, left: '999.908' }, ['Close any open positions', 'Withdraw $999.90']],
     ] as const) {
       const now = open(phone, [seen('a', 'holder')], { all: [{ ...over, ...more }] });
       if (!('closing' in more)) await now.press('Your last copy');

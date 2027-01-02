@@ -15,13 +15,18 @@ import {
   SAFE_MONEY_BILL_ID_MAX,
   SAFE_MONEY_BILL_NAME_MAX,
   SAFE_MONEY_MAX_BILLS,
+  SAFE_MONEY_MAX_POTS,
   SAFE_MONEY_MAX_SILENCE_KEYS,
   SAFE_MONEY_NAMESPACE,
+  SAFE_MONEY_POT_NAME_MAX,
   safeMoneyPreferenceSchema,
   safeMoneyRequestId,
   type SafeMoneyBill,
+  type SafeMoneyPot,
   type SafeMoneyPreference,
   type SafeMoneyPreferenceValue,
+  withPots,
+  withTarget,
 } from '@intafaced/contracts/safe-money-preferences';
 import { z } from 'zod';
 import { CONFLICT } from '../../../../features/watchlists/rebase.ts';
@@ -86,6 +91,8 @@ export const readSafeMoney = (api: ApiClient, signal?: AbortSignal): Promise<Api
 
 type SafeMoneyOp =
   | { readonly kind: 'setTarget'; readonly target: Dec | null; readonly at: Time }
+  | { readonly kind: 'addPot'; readonly pot: SafeMoneyPot; readonly at: Time }
+  | { readonly kind: 'removePot'; readonly id: string; readonly at: Time }
   | { readonly kind: 'winHandled'; readonly at: Time }
   | { readonly kind: 'billsDiff'; readonly upserts: readonly SafeMoneyBill[]; readonly removedIds: readonly string[]; readonly now: Time }
   | {
@@ -142,17 +149,38 @@ function canonicalJson(value: unknown): string {
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`;
 }
 
+/** A figure that was just set, later than the one before it, also where this device's clock is behind. */
+function setNow(
+  latest: SafeMoneyPreferenceValue,
+  figure: Pick<SafeMoneyPreferenceValue, 'target' | 'pots'>,
+  now: Time,
+): SafeMoneyPreferenceValue {
+  const at = Math.max(0, Math.trunc(now)),
+    { pots: _, ...rest } = latest;
+  return {
+    ...rest,
+    ...figure,
+    targetUpdatedAt: latest.targetUpdatedAt !== null && at <= latest.targetUpdatedAt ? latest.targetUpdatedAt + 1 : at,
+  };
+}
+
 function applySafeMoneyOp(latest: SafeMoneyPreferenceValue, op: SafeMoneyOp): SafeMoneyPreferenceValue {
   switch (op.kind) {
-    case 'setTarget': {
-      const at = Math.max(0, Math.trunc(op.at));
-      const targetUpdatedAt = latest.targetUpdatedAt !== null && at <= latest.targetUpdatedAt ? latest.targetUpdatedAt + 1 : at;
-      return {
-        ...latest,
-        target: op.target,
-        targetUpdatedAt,
-      };
+    case 'setTarget':
+      return setNow(latest, withTarget(op.target, latest.pots), op.at);
+    case 'addPot': {
+      const others = (latest.pots ?? []).filter((p) => p.id !== op.pot.id);
+      return others.length < SAFE_MONEY_MAX_POTS ? setNow(latest, withPots(latest.target, [...others, op.pot]), op.at) : latest;
     }
+    case 'removePot':
+      return setNow(
+        latest,
+        withPots(
+          latest.target,
+          (latest.pots ?? []).filter((p) => p.id !== op.id),
+        ),
+        op.at,
+      );
     case 'winHandled': {
       const at = Math.max(0, Math.trunc(op.at));
       const winHandledAt = latest.winHandledAt === null ? at : Math.max(latest.winHandledAt, at);
@@ -652,6 +680,7 @@ export function createSafeMoneyRemote(deps: SafeMoneyRemoteDeps): SafeMoneyRemot
     map(effectivePref(get), (pref): SafeMoneySetting => ({
       target: pref.target,
       updatedAt: pref.targetUpdatedAt,
+      ...(pref.pots?.length ? { pots: pref.pots } : {}),
       winHandledAt: pref.winHandledAt,
     })),
   );
@@ -760,6 +789,19 @@ export function createSafeMoneyRemote(deps: SafeMoneyRemoteDeps): SafeMoneyRemot
         canonical = formatDec(parsed);
       }
       return enqueue(user, { kind: 'setTarget', target: canonical, at: now });
+    },
+    addPot(name, amount, now = clock()) {
+      const user = deps.userId.read(),
+        value = parseSafeAmount(amount),
+        called = name.trim(),
+        cur = effectivePref(peek);
+      if (user === null || !has(cur) || !called || called.length > SAFE_MONEY_POT_NAME_MAX || !value) return false;
+      if ((cur.value.pots?.length ?? 0) >= SAFE_MONEY_MAX_POTS) return false;
+      return enqueue(user, { kind: 'addPot', pot: { id: `pot:${crypto.randomUUID()}`, name: called, amount: formatDec(value) }, at: now });
+    },
+    removePot(id, now = clock()) {
+      const user = deps.userId.read();
+      return user !== null && enqueue(user, { kind: 'removePot', id, at: now });
     },
     markWinHandled(at = clock()) {
       const user = deps.userId.read();

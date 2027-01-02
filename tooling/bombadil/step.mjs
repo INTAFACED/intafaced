@@ -39,6 +39,7 @@ export async function step({ kit, print, job, pub }) {
           ...(PLANTS[row.plant].phone && PHONE),
           ...(PLANTS[row.plant].money && MONEY),
           ...(PLANTS[row.plant].two && TWO),
+          ...PLANTS[row.plant].begins,
         });
         row.caught = !!(run.broken[row.rule] ?? run.broken[PLANTS[row.plant].or]);
         row.games++;

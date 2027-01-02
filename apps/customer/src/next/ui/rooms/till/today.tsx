@@ -3,7 +3,7 @@ import type { JSX } from 'react';
 import { clockTime, dayIn } from '../../../../shared/time.ts';
 import { add, isZero, sub } from '../../../base/dec.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
-import { refundIs, THERE_IN_LIST } from '../../../get-paid/words.ts';
+import { BACK_THERE_IN_LIST, refundIs, THERE_IN_LIST } from '../../../get-paid/words.ts';
 import type { Plug } from '../../../plug.ts';
 import type { Came, Morning, Undone } from '../../../plug/rooms/get-paid.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
@@ -63,7 +63,7 @@ const stateOf = (one: Came, { say, money }: Speech = ENGLISH): string =>
     : refundIs(one) === 'going'
       ? say('going back')
       : refundIs(one) === 'arrived'
-        ? say('{amount} in the guest’s wallet', { amount: money(cash(one.back)) })
+        ? say(BACK_THERE_IN_LIST, { amount: money(cash(one.back)) })
         : isZero(one.back)
           ? one.stray
             ? say('didn’t pay for a sale, give it back')

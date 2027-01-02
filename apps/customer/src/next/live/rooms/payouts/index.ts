@@ -13,6 +13,7 @@ import {
   ROOM_PAYOUT_MAKE,
   ROOM_PAYOUT_READ,
   ROOM_PAYOUT_SIGN,
+  ROOM_PAYOUT_STOP,
   ROOM_PAYOUT_WITHDRAW,
   ROOM_READ,
   type DeskRoom,
@@ -171,6 +172,42 @@ export function createPayouts(deps: Deps): PayoutsPart {
     return done.ok ? { is: payoutOf(done.data) } : refusalOf(done, UNHEARD);
   }
 
+  /** Their wallet says that what it signed for a cancelled payout is never paid. Once the network has that, its dollars are free again. */
+  async function release(seen: RoomPayout, person: string, isMine: () => boolean): Promise<Payouts<RoomPayout>> {
+    let last = seen;
+    for (const one of seen.held) {
+      if (!one.toStop) continue;
+      const wrong = (await signs.get()).wrongStop(one, seen, person);
+      if (wrong) return no('next.payout_differs', wrong);
+      if (!isMine()) return OTHER;
+      const { toStop, version } = one,
+        answer = await sign(
+          { kind: 'typedData', typedData: walletTypedData(toStop as Parameters<typeof walletTypedData>[0]) },
+          toStop.domain.chainId,
+        );
+      if (answer.status === 'rejected') return no('next.wallet_rejected', 'You declined in your wallet. Nothing was released.');
+      if (answer.status !== 'signed')
+        return no('next.wallet_failed', answer.status === 'failed' ? answer.message : 'Your wallet didn’t sign it. Nothing was released.');
+      if (!isMine()) return OTHER;
+      const done = await sure(() => call(ROOM_PAYOUT_STOP, { id: seen.id }, { version, signature: answer.signature }));
+      if (!done.ok) return refusalOf(done);
+      last = payoutOf(done.data);
+    }
+    return { is: last };
+  }
+  /** One thing at a time for the wallet that is open now, and only while it and whoever is signed in stay the same. */
+  async function asWallet(work: (person: string, isMine: () => boolean) => Promise<Payouts<RoomPayout>>): Promise<Payouts<RoomPayout>> {
+    const [user, person] = [userId.read(), address.read()];
+    if (user === null) return no('next.signed_out', 'Sign in first.');
+    if (person === null) return no('next.no_wallet', 'Open your wallet first.');
+    const isMine = (): boolean => userId.read() === user && address.read() === person,
+      done = await alone(person, () => work(person, isMine));
+    again();
+    deps.moved();
+    if (userId.read() !== user) return OTHER;
+    return done ? done.done : no('next.elsewhere', 'Your wallet has an open request in another tab. Finish it first.');
+  }
+
   return {
     owner: userId,
     now: live(whose, now),
@@ -185,8 +222,11 @@ export function createPayouts(deps: Deps): PayoutsPart {
       if (user === null || userId.read() !== user) return null;
       if (one.ok) {
         // What goes on with it goes on in the list beside it as well.
-        const now = `${id} ${one.data.state} ${one.data.final}`;
-        if (looked !== now && looked.startsWith(id)) again();
+        const now = `${id} ${one.data.state} ${one.data.final} ${one.data.held.length}`;
+        if (looked !== now && looked.startsWith(id)) {
+          again();
+          deps.moved();
+        }
         looked = now;
         return payoutOf(one.data);
       }
@@ -195,17 +235,17 @@ export function createPayouts(deps: Deps): PayoutsPart {
     },
     make: (id, title, list) => payout(() => call(ROOM_PAYOUT_MAKE, {}, { id, title, list })),
     change: ({ id, version }, list) => payout(() => call(ROOM_PAYOUT_LIST, { id }, { version, list })),
-    async approve(seen, payAgainFor) {
-      const [user, person] = [userId.read(), address.read()];
-      if (user === null) return no('next.signed_out', 'Sign in first.');
-      if (person === null) return no('next.no_wallet', 'Open your wallet first.');
-      const isMine = (): boolean => userId.read() === user && address.read() === person,
-        done = await alone(person, () => approve(seen, payAgainFor, person, isMine));
-      again();
-      deps.moved();
-      return done ? done.done : no('next.elsewhere', 'Your wallet has an open request in another tab. Finish it first.');
+    approve: (seen, payAgainFor) => asWallet((person, isMine) => approve(seen, payAgainFor, person, isMine)),
+    async takeBack(id) {
+      const user = userId.read();
+      const done = await payout(() => call(ROOM_PAYOUT_WITHDRAW, { id }));
+      if ('refused' in done || !done.is.held.some((one) => one.toStop)) return done;
+      // It is cancelled, whatever becomes of this. Where its dollars stay kept, the page says so and offers it again.
+      const free = await asWallet((person, isMine) => release(done.is, person, isMine));
+      if (userId.read() !== user) return OTHER;
+      return 'refused' in free ? done : free;
     },
-    takeBack: (id) => payout(() => call(ROOM_PAYOUT_WITHDRAW, { id })),
+    release: (seen) => asWallet((person, isMine) => release(seen, person, isMine)),
     goOn: (id) => payout(() => call(ROOM_PAYOUT_GO_ON, { id })),
   };
 }

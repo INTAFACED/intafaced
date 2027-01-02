@@ -40,6 +40,7 @@ const payout = (more: Partial<RoomPayout> = {}): RoomPayout => ({
   toSign: null,
   terms: null,
   stoppedBy: null,
+  held: [],
   transaction: null,
   ...more,
 });
@@ -387,4 +388,22 @@ it('a file that shows its form is taken in with one press', async () => {
     heading: 'name,address,amount',
   });
   expect(one.props.to).toHaveBeenCalledWith(ID);
+});
+
+// Catches: dollars that a cancelled payout keeps and that the page doesn't name, or that it offers to release while they are on their way back.
+it.each(BOTH)('a cancelled payout says what it still keeps, until when, and gives it back on the %s', async (_, Room) => {
+  const until = new Date(Date.now() + 3 * 86_400_000).toISOString(),
+    terms = { payout: ADA, second: SAM, ends: '1', list: ADA },
+    kept = { version: 1, amount: '7.1', until, stopping: false, toStop: {} as never, terms },
+    off = (held: RoomPayout['held']) => payout({ role: 'owner', state: 'withdrawn', waitsForMe: false, held });
+  const release = vi.fn(async () => ({ is: off([]) })),
+    one = await shown(Room, ID, { look: async () => off([kept]), release }, room({ desk: desk(true) }));
+  expect(one.text()).toMatch(/On hold\$7\.10 until \d/);
+  await act(async () => one.button('Release now')!.click());
+  expect(release).toHaveBeenCalledOnce();
+  const going = await shown(Room, ID, { look: async () => off([{ ...kept, stopping: true, toStop: null }]) }, room({ desk: desk(true) }));
+  expect(going.text()).toContain('On hold$7.10, being released');
+  expect(going.button('Release now')).toBeUndefined();
+  const free = await shown(Room, ID, { look: async () => off([]) }, room({ desk: desk(true) }));
+  expect(free.text()).not.toContain('On hold');
 });

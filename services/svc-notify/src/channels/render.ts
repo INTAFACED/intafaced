@@ -57,15 +57,17 @@ export function normaliseLocale(locale: string | null | undefined): string {
   return locale && hasCatalog(locale) ? locale : DEFAULT_LOCALE;
 }
 
+/** Anybody can read a locked screen, so some messages have words of their own for it, without an address or a name. */
+export const phoneWords = (key: string): string => {
+  const phone = key.replace(/\.(title|body)$/, '.phone.$1');
+  return isMessageKey(phone) ? phone : key;
+};
+
 /** A warning on a device is what the screen says and nothing else: the line about a confirmed address belongs to a message sent to one. */
 export function renderNotification(notification: Notification, locale: string, channel: ChannelId): RenderedCopy {
   const t = createTranslator(normaliseLocale(locale), undefined, { mode: 'prod' });
   const params = toParamValues(notification, normaliseLocale(locale));
-  // Anybody can read a locked screen, so some messages have words of their own for it, without an address or a name.
-  const wordsOf = (key: string): string => {
-    const phone = key.replace(/\.(title|body)$/, '.phone.$1');
-    return t.tUnsafe(channel === 'push' && isMessageKey(phone) ? phone : key, params);
-  };
+  const wordsOf = (key: string): string => t.tUnsafe(channel === 'push' ? phoneWords(key) : key, params);
   const bodyCore = wordsOf(notification.bodyKey);
   const footer = channel === 'push' ? null : t.t('notify.channel.footer');
   return {

@@ -7,6 +7,7 @@ import { cover, openVeil } from '../../base/veil.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
 import { elsewhereSays } from '../../base/elsewhere.ts';
 import { NAMES } from '../../live/markets/words.ts';
+import { roomWords } from '../../live/orders/words.ts';
 import type { FollowDrawnRow } from '../../plug/follow.ts';
 import type { DraftImpact } from '../../plug.ts';
 import { allDrawnWords } from '../../ui/follow/words.ts';
@@ -907,6 +908,21 @@ it.each([
   ],
   ['Set a stop loss on 3 open trades, for all of it.', 'Poner un stop loss en 3 operaciones abiertas, para cada una entera.'],
   ['Done. Check whether you can go.', 'Listo. Comprueba si puedes irte.'],
+  // The step before the first order on a new device, once every place for one is taken.
+  [
+    `Allow this browser to trade for you, only this once. It can never withdraw.${roomWords('Safari on an iPad', null)}`,
+    'Permite que este navegador opere por ti, solo esta vez. Nunca puede retirar. Todos los lugares para dispositivos están ocupados. Después de esto habrá que permitir de nuevo Safari en un iPad.',
+  ],
+  // The second of two sums in one line keeps its comma in front.
+  [', $6,301.59 went out', ', salieron $6,301.59'],
+  // And a fee behind a sum has one of its own.
+  ['$5.00 should arrive, after the $1.00 fee', 'Deberían llegar $5.00, después de la comisión de $1.00'],
+  ['$5.00 left Spending, no fee', '$5.00 salió de Spending, sin comisión'],
+  [
+    'Among the most extreme here. 2.60% behind bitcoin since 16:00. It moved −2.31% itself.',
+    'Entre los más extremos de aquí. 2.60% por detrás de bitcoin desde las 16:00. Se movió −2.31%.',
+  ],
+  ['Change in 24 hours. This scan asks above −50%', 'Cambio en 24 horas. Este escáner pide por encima de −50%'],
   [
     'You have nothing of Bitcoin yet. Buy some to own it, or trade its price in both directions.',
     'Todavía no tienes Bitcoin. Compra un poco para tenerlo, u opera su precio en ambas direcciones.',
@@ -921,4 +937,8 @@ it.each([
   ['↑ Entry +$12.00', '↑ Entrada +$12.00'],
   ['Trigger 0.05 ETH', 'Activación 0.05 ETH'],
   ['Stop trails 2%', 'Stop sigue a 2%'],
+  [
+    'From 1,000 USDC on a second person has to approve. Name one in your settings.',
+    'A partir de 1,000 USDC tiene que aprobar una segunda persona. Elígela en tus ajustes.',
+  ],
 ])('on the way from opening to paying a friend, %s has its Spanish', (en, es) => expect(said.whole(en)).toBe(es));
