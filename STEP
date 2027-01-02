@@ -1,2 +1,2 @@
-globalThis.cut = (x) => x.replace(/: (Live|Checking your account).*?Home Markets Money Activity/g, ': ... ');
-return cut(await watch(() => me.page.getByRole('button', { name: 'Review', exact: true }).first().click({ timeout: 8000 }), 6000, '10'));
+globalThis.cut = (x) => x.replace(/: (Live|Checking your account).*?Pro (Review|Checking\S*|Place\S*)/g, ': ... ');
+return cut(await watch(() => me.page.getByRole('button', { name: /Allow trading, agree/ }).first().click({ timeout: 8000 }), 12000, '11'));
