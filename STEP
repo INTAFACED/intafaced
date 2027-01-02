@@ -1,1 +1,8 @@
-return [mm.t.mailedCode.toString().slice(0,600), kit && Object.keys(kit)];
+const q = mm.t.page;
+const code = await mm.t.mailedCode(globalThis.mmMail, 'signup-code');
+await q.getByRole('dialog').locator('input:visible').first().fill(String(code)); await q.waitForTimeout(1500);
+const v = q.getByRole('dialog').getByRole('button', { name: /^(Verify|Continue|Confirm)/ });
+if (await v.count()) await v.first().click();
+await q.waitForTimeout(6000);
+await mm.t.snap('m8-about');
+return [(await q.locator('input:visible').evaluateAll(e=>e.map(x=>x.type+':'+(x.getAttribute('aria-label')||x.labels?.[0]?.innerText||x.placeholder||x.name)))), await q.getByRole('dialog').allInnerTexts()];
