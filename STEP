@@ -1,6 +1,9 @@
-await p2.close();
-const r=await kit.another('laptop','rio'); globalThis.r=r;
-const q=r.page; const U=(s)=>new URL(s,q.url()).href;
-await q.goto(U('/my/pay')); await q.waitForTimeout(7000);
-await q.getByRole('button',{name:'Let others find me'}).click(); await q.waitForTimeout(5000); await r.snap('find');
-return (await q.locator('body').innerText()).slice(-1200)+'\nPRESS '+JSON.stringify(await kit.pressable(q)).slice(-700);
+const q=r.page;
+await q.getByRole('button',{name:'Choose a name'}).click(); await q.waitForTimeout(3000);
+await q.getByRole('textbox').last().fill('testrio'); await q.waitForTimeout(800);
+await q.getByRole('button',{name:'Take it'}).click(); await q.waitForTimeout(6000); await r.snap('named');
+// the owner of the card
+const p=o.page; const U=(s)=>new URL(s,p.url()).href;
+await p.goto(U('/my/card')); await p.waitForTimeout(7000);
+await p.getByRole('button',{name:'Share a card',exact:true}).click(); await p.waitForTimeout(2000); await o.snap('share-form');
+return (await p.locator('body').innerText()).slice(-700)+'\nPRESS '+JSON.stringify(await kit.pressable(p)).slice(-600);
