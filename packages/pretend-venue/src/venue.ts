@@ -26,6 +26,13 @@ export interface VenueOptions extends WorldOptions {
   readonly seed?: number;
 }
 
+/** What every request of one kind came to: how many, what they weighed for the limit, and how many of them the limit turned away. */
+export interface Spent {
+  asked: number;
+  weight: number;
+  refused: number;
+}
+
 /** What became of one request, for a test that failed. */
 export interface Told {
   readonly n: number;
@@ -58,6 +65,8 @@ export class PretendVenue {
   readonly limit = new Limit();
   /** The last requests, oldest first. */
   readonly told: Told[] = [];
+  /** What was asked since the start, by its name, whether the limit counts or not. An action stands under `exchange:` and its kind. */
+  readonly spent = new Map<string, Spent>();
   /** All requests so far. */
   asked = 0;
   /** Nobody is there: every connection is cut. */
@@ -86,6 +95,7 @@ export class PretendVenue {
     this.http.keepAliveTimeout = 3_600_000;
     this.http.on('upgrade', (req, socket, head) => {
       if (this.isDown || new URL(req.url ?? '/', 'http://x').pathname !== '/ws') return void socket.destroy();
+      if (this.mixed.isLimited && !this.stream.takesAnother()) return void socket.destroy();
       this.sockets.handleUpgrade(req, socket, head, (ws) => this.stream.accept(ws));
     });
     this.setMix(options.mix ?? CALM);
@@ -114,6 +124,7 @@ export class PretendVenue {
   setMix(mix: MixName | Mix): void {
     this.mixed = typeof mix === 'string' ? MIXES[mix] : mix;
     this.mixedAt = this.world.now();
+    this.stream.isLimited = this.mixed.isLimited;
     Object.assign(this.world.late, this.mixed.late);
     this.lines.clear();
   }
@@ -255,6 +266,14 @@ export class PretendVenue {
     }
   }
 
+  private count(what: string, more: Partial<Spent>): void {
+    const row = this.spent.get(what) ?? { asked: 0, weight: 0, refused: 0 };
+    this.spent.set(what, row);
+    row.asked += more.asked ?? 0;
+    row.weight += more.weight ?? 0;
+    row.refused += more.refused ?? 0;
+  }
+
   private turnedAway(seconds = this.limit.retryAfterSeconds): Reply {
     return { status: 429, text: 'null', ...(seconds === null ? {} : { headers: { 'retry-after': String(seconds) } }) };
   }
@@ -289,13 +308,13 @@ export class PretendVenue {
     };
     this.asked += 1;
 
-    if (
-      mixed.isLimited &&
-      !this.limit.admits(
-        isAction ? 1 + Math.floor((Array.isArray(signed?.action.orders) ? signed.action.orders.length : 1) / 40) : weightOf(what),
-        world.now(),
-      )
-    ) {
+    const counted = isAction ? `exchange:${what}` : what;
+    const weight = isAction
+      ? 1 + Math.floor((Array.isArray(signed?.action.orders) ? signed.action.orders.length : 1) / 40)
+      : weightOf(what);
+    const isAdmitted = !mixed.isLimited || this.limit.admits(weight, world.now());
+    this.count(counted, { asked: 1, ...(isAdmitted ? { weight } : { refused: 1 }) });
+    if (!isAdmitted) {
       tell('limit');
       return send(this.turnedAway());
     }
@@ -333,7 +352,9 @@ export class PretendVenue {
               ? newest(world)
               : this.behind(this.server(f), g);
       const answer = fault === 'null' ? null : fault === 'unknown' ? unknown(what, info(world, view, body)) : info(world, view, body);
-      if (mixed.isLimited) this.limit.add(rowsWeight(what, answer), world.now());
+      const rows = rowsWeight(what, answer);
+      this.count(counted, { weight: rows });
+      if (mixed.isLimited) this.limit.add(rows, world.now());
       reply = answer === undefined ? UNREADABLE : json(answer, answer === null && fault !== 'null' ? 500 : 200);
     }
     // Written out before it travels: whatever happens on the way must not show in it.

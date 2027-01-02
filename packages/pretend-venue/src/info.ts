@@ -14,6 +14,7 @@ type Body = Record<string, unknown>;
 type Answer = (world: World, view: View, body: Body) => unknown;
 
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
 /** To the nearest, as the venue rounds what it does not hold exactly. */
 const near = (value: D, digits: number): D => {
   const half = 10n ** BigInt(18 - digits) / 2n;
@@ -520,6 +521,12 @@ const ANSWERS: Readonly<Record<string, Answer>> = {
   exchangeStatus: (_world, view) => ({ specialStatuses: null, time: view.time }),
   // Only the venue's own markets, which stand as null.
   perpDexs: () => [null],
+  /** Seen: for each market what this venue and others will pay next, by the venue's name. */
+  predictedFundings: (world, view) =>
+    assetCtxs(world, view).map(({ funding }, i) => [
+      world.markets[i]?.name,
+      [['HlPerp', { fundingRate: funding, nextFundingTime: (Math.floor(view.time / HOUR) + 1) * HOUR, fundingIntervalHours: 1 }]],
+    ]),
   fundingHistory: (world, view, body) => {
     if (typeof body.coin !== 'string') return undefined;
     const rates = world.fundingRates.get(body.coin);

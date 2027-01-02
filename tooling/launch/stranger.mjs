@@ -62,6 +62,21 @@ async function secondDevice(page, person, front) {
   await front.expectFront(page, 'next');
 }
 
+/** What the page asks while `act` runs and for `ms` after it. */
+async function askedDuring(page, act, ms) {
+  const asked = [];
+  const hear = (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith('/api/') && !url.pathname.endsWith('stream') && request.method() === 'GET')
+      asked.push(url.pathname + url.search);
+  };
+  page.on('request', hear);
+  await act();
+  await pause(ms);
+  page.off('request', hear);
+  return asked;
+}
+
 /** What the open desk asks by itself in a minute, and what it keeps open. */
 async function minuteAtTheDesk(page, owner) {
   const desk = { owner, ms: 60_000, calls: [], bytes: {}, streams: [], sockets: [] };
@@ -97,7 +112,8 @@ async function minuteAtTheDesk(page, owner) {
 
 /**
  * Runs the walk and returns how far it got; `note` and `fail` write the report. With `stay` they don't close, and what their
- * desk asks in a minute comes back.
+ * desk asks in a minute comes back. With `stay: 'open'` they then look at Home and go back to the desk, and come back with what that and
+ * their order asked, and with the page still open.
  */
 export async function stranger({ note, fail, stay = false }) {
   mkdirSync(PICTURES, { recursive: true });
@@ -156,6 +172,8 @@ export async function stranger({ note, fail, stay = false }) {
     throw new Error(`${words}: ${got} instead of ${wanted}`);
   };
 
+  let afterPress = [];
+
   await step('signs up at the public address', () => signUp(page, person));
   const first = page;
   page = await (await browser.newContext({ baseURL: SITE, viewport: { width: 1440, height: 900 } })).newPage();
@@ -173,15 +191,25 @@ export async function stranger({ note, fail, stay = false }) {
     await front.fillTicket(page, { market: MARKET, side: 'long', size: '0.01', stop: '58000' });
     const { sends, words } = await front.review(front.theTrade(page));
     if (!sends) throw new Error(`the review says: ${words}`);
-    await front.send(front.theTrade(page));
+    const press = () => front.send(front.theTrade(page));
+    // Heard beside the answer, which may leave the screen by itself.
+    const asked = stay === 'open' ? askedDuring(page, press, 5_000) : press().then(() => []);
     const { result, words: said } = await front.answer(front.theTrade(page));
     if (result !== 'accepted') throw new Error(said);
+    afterPress = await asked;
     await until(holds, 'long 0.01', 'the exchange holds');
   });
   if (stay) {
     const desk = stopped ? {} : await minuteAtTheDesk(page, person.owner);
-    await browser.close();
-    return desk;
+    if (stay !== 'open' || stopped) {
+      await browser.close();
+      return desk;
+    }
+    desk.afterPress = afterPress;
+    desk.atHome = await askedDuring(page, () => page.goto(`${SITE}/`), 15_000);
+    await page.goto(`${SITE}/trade/futures`);
+    await front.expectFront(page, 'next');
+    return { desk, page, browser, person, pictures: PICTURES };
   }
   await step('closes it', async () => {
     const close = front.closeAll(page, MARKET);

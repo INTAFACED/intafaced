@@ -1,0 +1,7 @@
+# On top of stand-in.yml, for the limits rehearsal (tooling/launch/limits.mjs): outside stands an exchange that counts what it is asked, with the
+# server of the launch in front of it.
+services:
+  outside:
+    environment: { LAUNCH_LIMITS: 'on' }
+    # What the rehearsal itself asks goes through here, and only from this machine.
+    ports: ['127.0.0.1:7562:7562']

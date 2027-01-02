@@ -6,8 +6,8 @@ import { totpNow } from '../scripts/local-founder-seed.mjs';
 import { Person } from './person.mjs';
 import { SITE } from './settings.mjs';
 import { pause } from './stack.mjs';
-import { venueBound } from '../../packages/contracts/src/venue-price.ts';
-import { decimal, record, units } from './day-there.mjs';
+import { record } from './day-there.mjs';
+import { figures, worst } from './exits.mjs';
 
 const { ca, people: many, seed, minutes, invite } = workerData;
 setDefaultCACertificates([...getCACertificates(), ca]);
@@ -23,13 +23,8 @@ export function dice(from) {
     return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
   };
 }
-/** A price as the exchange takes it: five figures. */
-const figures = (price) => String(Number(Number(price).toPrecision(5)));
 const SIZE_DECIMALS = { 'BTC-PERP': 5, 'ETH-PERP': 4 };
 const TICK = { 'BTC-PERP': '0.1', 'ETH-PERP': '0.1' };
-/** The worst price an exit may fetch, as the review shows it: a tenth past its trigger (TRADE_CLOSE_SLIPPAGE_BPS in the TEST values), by the app's own rule. */
-const worst = (side, trigger, tick) =>
-  venueBound(side, { moved: decimal((units(trigger) * (side === 'sell' ? 9n : 11n)) / 10n), reference: trigger, tick });
 const LONGEST = 600_000;
 
 class Customer extends Person {
