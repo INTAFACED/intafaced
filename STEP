@@ -1,4 +1,13 @@
-const o = globalThis.__b;
-await o.page.getByText('trader_18...').or(o.page.getByText(/^trader_18/)).filter({ visible: true }).first().click().catch(e=>print('tile', e.message.slice(0,80))); await kit.wait(3000);
-print(JSON.stringify(await kit.pressable(o.page)).slice(-500));
-await o.snap('p-person');
+const o = globalThis.__b; const hold = globalThis.__hold;
+await o.page.getByRole('textbox', { name: 'They get' }).fill('5.55'); await kit.wait(1500);
+await o.page.getByRole('button', { name: /^Review/ }).last().click(); await kit.wait(5000);
+await o.snap('p-pay-review'); await hold(o.page); await o.snap('p-pay-sent');
+print('phone pay:', (await kit.squash(o.page.locator('[role=dialog]').last())).slice(0,250));
+await o.page.getByRole('button', { name: 'Close this page' }).click({timeout:3000}).catch(()=>{}); await kit.wait(1500);
+await o.page.getByRole('button', { name: /^Send by link/ }).click(); await kit.wait(2000);
+await o.page.getByRole('textbox', { name: 'In the link' }).fill('6.66'); await kit.wait(1500);
+await o.page.getByRole('button', { name: /^(Review|Make)/ }).last().click(); await kit.wait(5000); await hold(o.page);
+await o.page.getByRole('button', { name: 'Take back' }).last().click(); await kit.wait(2500);
+if (await o.page.getByRole('button', { name: /^Hold to/ }).count()) await hold(o.page); else await kit.wait(12000);
+await o.snap('p-link-taken-back');
+print('phone take back:', (await kit.squash(o.page.locator('[role=dialog]').last())).slice(0,250));
