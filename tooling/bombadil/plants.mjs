@@ -45,6 +45,11 @@ export const PLANTS = {
   'money that is not there': answer('availableIsReal', (o) =>
     'free' in o && ('locked' in o || 'usedMargin' in o) ? { ...o, free: up(o.free, 1.5), ...(o.total && { total: up(o.total, 1.5) }) } : o,
   ),
+  // By less than a hundredth: the worth on Home still fits, so only the pages that say the size can show it.
+  'another size of a trade, on the phone': {
+    ...answer('positionsAreReal', (o) => (isTrade(o) ? { ...o, size: `${o.size}${o.size.includes('.') ? '' : '.'}01` } : o)),
+    phone: true,
+  },
   'long shown as short, on the phone': {
     ...answer('positionsAreReal', (o) => (isTrade(o) ? { ...o, side: o.side === 'long' ? 'short' : 'long' } : o)),
     phone: true,

@@ -58,9 +58,25 @@ const look = extract((state) => {
         worth: number(text(e.querySelector('.ln small'))),
         stop: text(e.querySelector('.track small')),
       }));
-  const sheet = /Position ?(long|short) [\d.]+× Size · Value ([\d.,]+) ([A-Z0-9]+)/.exec(
-    text(sheets.find((e) => /Size · Value/.test(text(e)))),
-  );
+  // Home says what a trade is worth. How large it is stands on three pages: the coin's own, the one to close it, and Pro above its order.
+  const sizes = sheets.flatMap((e) => {
+    const words = text(e);
+    const named = { Bitcoin: 'BTC', Ethereum: 'ETH', Solana: 'SOL' }[text(e.querySelector('.c-name b')).split(' ')[1]];
+    const [all, side, size, coin] =
+      {
+        coin: () => /Position ?(long|short) [\d.]+×.*?Size · Value ?([\d.,]+) ?([A-Z]+)/.exec(words),
+        close: () => {
+          const [found, name, way] = /^Close (\w+) (long|short)/.exec(text(e.querySelector('.c-name b'))) ?? [];
+          const much = found && /^([\d.,]+) \w+ open/.exec(text(e.querySelector('.c-name small')));
+          return much && [found, way, much[1], name];
+        },
+        trade: () => {
+          const open = /^(Long|Short) ([\d.,]+) open/.exec(text(e.querySelector('.c-name small')));
+          return open && named && [open[0], open[1].toLowerCase(), open[2], named];
+        },
+      }[e.dataset.page]?.() ?? [];
+    return all ? [{ market: `${coin}-PERP`, side, size: size.replace(/,/g, '') }] : [];
+  });
   const inTrading = small ? number(text(shown('[data-goes="place trading"] .lb b')[0])) : null;
   const review = shown('dialog.review[open]')[0] ?? sheets.find((e) => e.querySelector('.hold-box')) ?? shown('.m-form.review')[0] ?? null;
   const body = text(document.body);
@@ -134,13 +150,6 @@ const look = extract((state) => {
     lines.every((l) =>
       truth.positions.some((p) => p.market === l.market && p.side === l.side && near(l.worth, Number(p.size) * Number(p.mark), 0.02)),
     );
-  const inSheet =
-    sheet && truth?.positions.some((p) => p.market === `${sheet[3]}-PERP`)
-      ? same(
-          [trade({ market: `${sheet[3]}-PERP`, side: sheet[1], size: sheet[2].replace(/,/g, '') })],
-          truth.positions.filter((p) => p.market === `${sheet[3]}-PERP`).map(trade),
-        )
-      : null;
   const resting = small ? shown('[data-goes^="order "]').map((e) => e.dataset.goes.slice(6)) : [];
   // Home lists the next seven things. Where there are fewer, every order that waits to open something is among them.
   const unlisted =
@@ -180,10 +189,11 @@ const look = extract((state) => {
   const ownThings = heard?.own ? shows(heard.own, Date.now() - 2000) : [];
   const agrees = {
     positions: small
-      ? truth && !hidden && (lines || inSheet !== null)
-        ? onPhone !== false && inSheet !== false
+      ? truth && !hidden && lines
+        ? onPhone
         : null
       : seen && truth && [truth, ...(window.__open ?? [])].some((then) => same(seen.map(trade), then.positions.map(trade))),
+    sizes: sizes.length && truth && !hidden ? sizes.every((one) => truth.positions.some((p) => trade(p) === trade(one))) : null,
     tallies: tallies.positions !== null && truth ? Number(tallies.positions) === truth.positions.length : null,
     orders: small
       ? truth && (resting.length || unlisted)
@@ -246,7 +256,7 @@ const look = extract((state) => {
     truth: heard,
     strangers,
     ownThings,
-    positions: seen ?? (lines ? lines : inSheet !== null ? [sheet[0]] : null),
+    positions: seen ?? lines ?? (sizes.length ? sizes : null),
     orders: listed ?? (resting.length ? resting : null),
     tallies,
     equity,
@@ -278,8 +288,8 @@ const look = extract((state) => {
 
 /** In good weather the desk may be behind for so many seconds, and no longer. */
 const within = (seconds, name) => always(() => look.current.wrongFor[name] <= seconds * 1000);
-/** The trades on the desk are the trades at the exchange. */
-export const positionsAreReal = within(12, 'positions');
+/** The trades on the desk are the trades at the exchange, and on the phone so is the size that a page says of one. */
+export const positionsAreReal = always(() => Math.max(look.current.wrongFor.positions, look.current.wrongFor.sizes) <= 12_000);
 /** The number beside "Positions" is how many trades are open, whichever list is in front. */
 export const talliesAreReal = within(12, 'tallies');
 /** The waiting orders on the desk are the ones at the exchange. */
