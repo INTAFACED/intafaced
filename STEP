@@ -2,10 +2,8 @@ t = await open('laptop');
 const h = await t.holdBack('balances');
 await page.reload();
 await page.getByRole('tab',{name:'Money'}).click();
-await page.waitForTimeout(14000);
-await t.snap('38-money-held');
-const held = (await page.locator('body').innerText()).slice(0,700);
+const seen = [];
+for (let i=0;i<10;i++) { await page.waitForTimeout(2500); const s = (await page.locator('body').innerText()); const all = s.match(/\$1,001\.\d\d/g); const eth = s.match(/Ethereum\n0\.001\n\$[\d.]+/); seen.push([all && all.join(' '), eth && eth[0].split('\n').pop()]); }
+await t.snap('40-money-held-again');
 await h.letGo();
-await page.waitForTimeout(5000);
-await t.snap('39-money-letgo');
-return { held, after: (await page.locator('body').innerText()).slice(0,500) };
+return seen;
