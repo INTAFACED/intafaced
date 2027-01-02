@@ -37,6 +37,7 @@ export default {
     'services/svc-personal-pay/test/shared-cards.test.ts',
     'services/svc-get-paid/test/shared-cards.test.ts',
     'apps/customer/src/next/ui/rooms/card/more.test.tsx',
+    'apps/customer/src/next/live/rooms/card/more.test.ts',
     'apps/customer/src/next/live/rooms/card/stop.test.ts',
   ],
 } satisfies Feature;

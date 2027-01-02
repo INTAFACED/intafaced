@@ -1,4 +1,5 @@
 pub mod calendar;
+pub mod hears;
 pub mod moves;
 pub mod notices;
 pub mod personal;
@@ -81,6 +82,8 @@ pub struct Wiring {
     pub extras: Box<dyn ExtraControls>,
     pub approvals: Box<dyn Approvals>,
     pub bus: Box<dyn Bus>,
+    /// None: nobody is asked whether an owner could hear of what waits for them.
+    pub hears: Option<Box<dyn ports::OwnerHears>>,
     pub settings: Settings,
 }
 
@@ -94,6 +97,7 @@ impl Wiring {
             extras: Box::new(NoIdentity),
             approvals: Box::new(NoApprovals),
             bus: Box::new(NoBus),
+            hears: None,
             settings: Settings::default(),
         }
     }

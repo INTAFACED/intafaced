@@ -6,6 +6,7 @@ import { replayPay, type Budget } from '../../../base/payday.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { PastPay } from '../../../plug/payday.ts';
 import { Sign, usePlug } from '../../columns/kit.tsx';
+import { useAmount } from '../../columns/which-number.tsx';
 import { Answer, Report } from './report.tsx';
 import { Weeks } from './picture.tsx';
 import { PracticePlan, useWeek } from './plan.tsx';
@@ -305,6 +306,11 @@ function Plan({
   const [day, due] = useState('1');
   const [rule, choose] = useState<Budget['rule']>('percent');
   const [amount, pay] = useState('25');
+  const month = useAmount(rent, cost);
+  const cash = useAmount(startingCash, set);
+  const costs = useAmount(fee, setFee);
+  const payday = useAmount(amount, pay, rule === 'dollars' ? {} : { counts: null });
+  const asks = month.asks || cash.asks || costs.asks || payday.asks;
   const ok =
     /^[1-9]\d?$/.test(day) &&
     Number(day) <= 31 &&
@@ -324,9 +330,10 @@ function Plan({
         What does your month cost?
         <span>
           <span aria-hidden="true">$</span>
-          <input aria-label="Monthly cost in dollars" inputMode="decimal" value={rent} onChange={(e) => cost(e.target.value)} />
+          <input aria-label="Monthly cost in dollars" {...month.field} />
         </span>
       </label>
+      {month.which}
       {gaps.length ? <p>Partial history · {gaps.join(' · ')}</p> : null}
       {!past ? (
         <p role="status">{waiting}</p>
@@ -336,7 +343,7 @@ function Plan({
           {setup ? <NextBill setup={setup} name={name.trim()} rent={rent} day={Number(day)} rule={rule} amount={amount} /> : null}
           <Weeks name={name.trim()} result={result} start={{ startingCash, rent }} />
         </div>
-      ) : (
+      ) : asks ? null : (
         <p role="alert">Check the bill, day (1–31), starting cash, fee and payday. A share can’t exceed 100%.</p>
       )}
       <p className="pd-note">
@@ -356,11 +363,11 @@ function Plan({
           </label>
           <label>
             Starting cash ($)
-            <input inputMode="decimal" value={startingCash} onChange={(e) => set(e.target.value)} />
+            <input {...cash.field} />
           </label>
           <label>
             Assumed fee ($)
-            <input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} />
+            <input {...costs.field} />
           </label>
           <div className="pd-basis" role="group" aria-label="Friday payday">
             <button type="button" aria-pressed={rule === 'percent'} onClick={() => choose('percent')}>
@@ -372,9 +379,12 @@ function Plan({
           </div>
           <label>
             {rule === 'percent' ? 'Share (%)' : 'Up to ($)'}
-            <input inputMode="decimal" value={amount} onChange={(e) => pay(e.target.value)} />
+            <input {...payday.field} />
           </label>
         </div>
+        {cash.which}
+        {costs.which}
+        {payday.which}
       </details>
       {!past || result ? (
         <details className="pd-evidence" onToggle={(event) => expand(event.currentTarget.open)}>

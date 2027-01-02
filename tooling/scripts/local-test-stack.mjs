@@ -5,6 +5,8 @@
  *   pnpm local:stack                      start (idempotent) and print a health table
  *   pnpm local:stack:stop                 stop only the processes this script started
  *   node tooling/scripts/local-test-stack.mjs status
+ *   node tooling/scripts/local-test-stack.mjs chain-missing   name every final payment that the chain no longer holds; only reads
+ *   node tooling/scripts/local-test-stack.mjs chain-missing put-right   and they count as paid no longer; nothing is sent
  *   node tooling/scripts/local-test-stack.mjs age-addresses <email> <hours>
  *                                         move a TEST account's saved addresses back in time (the cooling-off wait)
  *
@@ -78,6 +80,7 @@ import {
   TEST_CHAIN_ID,
 } from './local-test-chain.mjs';
 import { CHAIN_KEEP_BUDGET_MS, chainKeptPath, keepChain, putChainBack, runFromNow } from './local-test-chain-kept.mjs';
+import { chainGapPath, closeGap, gapLine, missingOnChain, openGap, readFromKept, readGap } from './local-test-chain-missing.mjs';
 import {
   anotherCheckoutsStack,
   claimSlot,
@@ -2545,8 +2548,10 @@ async function startTestChain(secrets, { afterPostgres = Promise.resolve() } = {
   else if (!renewed) await catchUpChainClock();
   // Its rows are of this chain, unless a crash took the blocks after the last time it was kept.
   const fromBefore = async () => {
-    if (!wentOn) return [];
+    const gap = readGap(chainGapPath(STATE));
+    if (!wentOn && !gap?.open) return [];
     await afterPostgres;
+    if (gap?.open) await putRight(secrets, gap);
     return (await indexerIsOnThisChain(secrets)) ? [] : forgetOldChain(secrets);
   };
   const hash = chainSeedHash();
@@ -2629,8 +2634,74 @@ async function goOnWithKeptChain() {
   // Without its contracts it isn't recorded, and is seeded like one that has them no more.
   if (await chainHasCode(record.factory)) writeChainRecord(record);
   say(`  chain: goes on at block ${kept.block}, with what every wallet held at ${new Date(kept.savedAt).toISOString()}`);
+  const gap = openGap(chainGapPath(STATE), kept);
+  say(gapLine(gap, gap.until));
   await payForgotten();
   return kept;
+}
+
+/** Before the rooms read on: savings counts itself anew once it sees another chain, and then nobody could say any more what was lost. */
+async function putRight(secrets, gap) {
+  const lost = await sayMissing(secrets, { block: gap.block, mends: true });
+  // Without a database client nothing was put right, so the next start tries again.
+  if (lost === null) return;
+  const read = await withRooms(secrets, { writes: true }, (run) => readFromKept({ block: gap.block, ask: rpcCall, write: run })).catch(
+    (err) => ({ ahead: 0, lines: [`  chain: how far the rooms have read could not be put back (${err.message})`] }),
+  );
+  for (const line of read.lines) say(line);
+  const isLong = gap.until - gap.savedAt > 60_000;
+  closeGap(chainGapPath(STATE), gap, {
+    anew: lost.lines.length > 0 || read.ahead > 0 || isLong,
+    failed: lost.failed || read.lines.length > 0,
+  });
+}
+
+/** The rooms' own databases. `run` gives null where that room has no tables here. */
+async function withRooms(secrets, { writes }, work) {
+  const dbMods = await loadDbModules();
+  if (!dbMods) return null;
+  const open = new Map();
+  const at = (database) => {
+    if (!open.has(database))
+      open.set(
+        database,
+        dbMods.postgres(`postgres://${DB_ADMIN}:${secrets.pgAdmin}@${HOST}:${PORTS.postgres}/${database}`, {
+          max: 1,
+          onnotice: () => undefined,
+          connection: { default_transaction_read_only: !writes, statement_timeout: 15_000 },
+        }),
+      );
+    return open.get(database);
+  };
+  let names = null;
+  const run = async ({ sql, table, database, practice }, values) => {
+    names ??= (await at(DB_NAME)`SELECT datname FROM pg_database`).map((row) => row.datname);
+    // Each is named after when its practice began, so the longest and then the last is the newest.
+    const [newest] = practice
+      ? names
+          .filter((name) => name.startsWith(practice) && /^\d+$/.test(name.slice(practice.length)))
+          .sort((a, b) => b.length - a.length || (a < b ? 1 : -1))
+      : [];
+    const its = newest ?? database ?? DB_NAME;
+    if (!names.includes(its)) return null;
+    const [{ there }] = await at(its)`SELECT to_regclass(${table}) IS NOT NULL AS there`;
+    return there ? at(its).unsafe(sql, values) : null;
+  };
+  try {
+    return await work(run);
+  } finally {
+    await Promise.all([...open.values()].map((sql) => sql.end({ timeout: 2 }).catch(() => {})));
+  }
+}
+
+/** Gives what the rooms had to say. Null: nobody could look. */
+async function sayMissing(secrets, { block, mends = false }) {
+  const lost = await withRooms(secrets, { writes: mends }, (run) =>
+    missingOnChain({ block, read: run, ask: rpcCall, reopen: mends ? run : null }),
+  );
+  if (lost === null) say('  chain: what the rooms count as final could not be compared with it (no database client)');
+  for (const line of lost?.lines ?? []) say(line);
+  return lost;
 }
 
 /** What the partner had paid after the chain was kept last is paid again, each payment under its own name. The beta's own round asks for it too. */
@@ -3166,6 +3237,7 @@ export function testVenueEnv({ kind, hl, venueId, chain, strict, env = process.e
       ? { LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey' }
       : {}),
     ...(startsPractice(kind) && env.PRACTICE_VENUE_LENDS === 'on' ? { PRACTICE_VENUE_LENDS: 'on' } : {}),
+    ...(kind === 'practice-test' && env.TEST_VENUE_LIKE_REAL === 'on' ? { TEST_VENUE_LIKE_REAL: 'on' } : {}),
     TEST_VENUE_STRICT: strictOn ? 'on' : 'off',
     LOCAL_STACK_HL_RECORDING: hl.recording ?? '',
     LOCAL_STACK_HL_TRADER: hl.trader ?? '',
@@ -4917,7 +4989,12 @@ async function runCli() {
   else if (cmd === 'seed-own-record') await cmdSeedOwnRecord(rest);
   else if (cmd === 'expire-email-confirmations') cmdExpireEmailConfirmations(rest);
   else if (cmd === 'age-addresses') cmdAgeAddresses(rest);
-  else if (cmd === 'customer-dist') cmdCustomerDist(rest);
+  else if (cmd === 'chain-missing') {
+    const mends = rest[0] === 'put-right';
+    if (rest.length > (mends ? 1 : 0)) fail('chain-missing takes nothing, or put-right', 2);
+    if ((await sayMissing(readJson(P.secrets), { block: -1, mends }))?.lines.length === 0)
+      say('  chain: it holds all that the rooms count as final');
+  } else if (cmd === 'customer-dist') cmdCustomerDist(rest);
   else if (cmd === 'overrides') process.stdout.write(`${JSON.stringify(offOverridden())}\n`);
   else if (cmd === 'status') {
     const ok = await healthTable();
@@ -4926,7 +5003,7 @@ async function runCli() {
     process.exit(ok ? 0 : 1);
   } else
     fail(
-      `unknown command "${cmd}". Use: start | build | switch | stop | status | overrides | age-addresses | expire-email-confirmations | plan | restart | customer-dist`,
+      `unknown command "${cmd}". Use: start | build | switch | stop | status | overrides | chain-missing | age-addresses | expire-email-confirmations | plan | restart | customer-dist`,
       2,
     );
 }

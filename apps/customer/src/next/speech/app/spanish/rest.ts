@@ -298,6 +298,8 @@ export default {
   'It may have been paid since: don’t take it a second time.': 'Puede que ya se haya pagado: no lo cobres una segunda vez.',
   '{amount} more is coming in for this sale.': 'Vienen {amount} más para esta venta.',
   'Checking payment… Don’t pay again.': 'Comprobando el pago… No pagues otra vez.',
+  'This card can’t be used right now. Nothing was paid.': 'Esta tarjeta no se puede usar ahora. No se ha pagado nada.',
+  'To pay now, ask the shop for a new code.': 'Para pagar ahora, pide un código nuevo en la tienda.',
   'This card can’t pay this right now': 'Esta tarjeta no puede pagar esto ahora',
   'Confirmed. Hold again to pay.': 'Confirmado. Mantén pulsado otra vez para pagar.',
   'Your wallet card needs a second confirmation.': 'Tu tarjeta de la billetera necesita una segunda confirmación.',

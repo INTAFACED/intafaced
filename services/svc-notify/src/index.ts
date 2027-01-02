@@ -449,7 +449,7 @@ const telegramDesk = new TelegramDesk({
     return items
       .filter((one) => one.createdAt >= since)
       .reverse()
-      .flatMap((one) => toldOnTelegram(one) ?? []);
+      .flatMap((one) => toldOnTelegram(one, env.NOTIFY_PUBLIC_ORIGIN ?? null) ?? []);
   },
 });
 export const appRouter = createNotifyRouter(
@@ -533,6 +533,7 @@ registerWaysGone(app, {
   sql,
   targets,
   liveSignIns,
+  chats: () => telegramDesk.on,
   auth: { legacySecret: process.env.INTERNAL_SERVICE_SECRET, verifier: s2s.serviceVerifier, mode: s2s.s2sMode },
   readSecret: env.NOTIFY_WAYS_READ_SECRET,
 });

@@ -1,12 +1,18 @@
 export default {
   name: 'Bring a friend',
   called: ['referral', 'referral link', 'affiliate programme', 'invite a friend', 'rank', 'perks', 'levels', 'commission'],
-  for: 'Books who brought whom, and what a rank or a brought trader earns.',
-  never: ['Nobody brings themself, and each step earns once.', 'A frozen account earns nothing.'],
-  note: 'Nobody can reach it: no screen makes an invitation link, and nothing promises one. The Partner desk pays a group’s leader at the exchange and is another thing.',
+  for: 'Gives somebody one link for their friends and says how many joined with it. Behind it, books who brought whom and what that would earn.',
+  never: [
+    'Nobody brings themself, and each step earns once.',
+    'A frozen account earns nothing.',
+    'Who joined is never said, only how many.',
+    'No reward is promised while the owner has set none.',
+  ],
+  note: 'The Partner desk pays a group’s leader at the exchange and is another thing.',
   reads: ['account', 'result'],
   changes: ['account'],
-  on: { desktop: 'not on the desktop', phone: 'not on the phone' },
+  does: ['person:make my link'],
+  on: { desktop: 'apps/customer/src/next/ui/you/invite.tsx', phone: 'apps/customer/src/next/ui/you/invite.tsx' },
   code: ['services/svc-identity/src/affiliates', 'services/svc-identity/src/rank'],
   marks: ['IDENTITY_AFFILIATES_SHARE_TAG_HIT', 'IDENTITY_RANK_GET'],
   proof: [

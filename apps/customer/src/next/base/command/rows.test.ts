@@ -2945,6 +2945,30 @@ it('leaves trading permission out of suggestions and typed results only while fr
   }
 });
 
+// Catches: "send 200 to 0x…" that only says "Available in your wallet now: 100 USDC." and can't be pressed, while savings have the rest (2 Jan 2027, #23632).
+it('leads to the review of a payment whose rest lies somewhere else, and to none that nothing helps', () => {
+  const to = '0x' + '1'.repeat(40);
+  const stop = { field: 'amount', words: 'Available in your wallet now: 100 USDC.', weight: 'stops' } as const;
+  const preview = vi.fn(() => partial<ReturnType<NonNullable<Plug['money']>['preview']>>({ problems: [stop] }));
+  const money = vi.fn();
+  let helps: string | null = 'Your savings have the rest.';
+  const box = new Command(basePlug({ money: { ...basePlug().money!, preview } }), {
+    here: () => ETH.id,
+    open: () => undefined,
+    money,
+    before: () => helps,
+  });
+  box.open();
+  box.type(`send 200 to ${to}`);
+  expect(box.read().rows[0]).toMatchObject({ id: 'money', note: helps, off: null, acts: [{ id: 'review' }] });
+  box.run(box.read().rows[0]!);
+  expect(money).toHaveBeenCalledExactlyOnceWith({ do: 'send', asset: 'USDC', amount: '200', from: 'wallet', to });
+  helps = null;
+  box.open();
+  box.type(`send 201 to ${to}`);
+  expect(box.read().rows[0]).toMatchObject({ id: 'money', off: stop.words, acts: [] });
+});
+
 // Catches: a leftover recipient becoming a withdrawal to the owner's wallet, or a blocked payment turning into a trade.
 it('requires a complete route and keeps a refused payment on that route', () => {
   const address = '0x' + '1'.repeat(40);

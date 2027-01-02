@@ -21,6 +21,8 @@ const PLACES = 6;
 const RATE = 18_500n;
 /** Whoever lets the address lie for longer pays nothing there any more. */
 const OPEN_MS = 180_000;
+/** Dollars go back so long before the time that it names for them: the network needs its moment, and the bank looks every 40 seconds. */
+const SPARE = 90 * SECOND;
 const ends = { returning: 'RETURNING', kept: 'KEPT_FOR_GUEST' };
 const isWallet = (text) => /^0x[0-9a-f]{40}$/.test(text ?? '');
 
@@ -29,7 +31,7 @@ const write = (value) => JSON.stringify(value, (_, one) => (typeof one === 'bigi
 const readBack = (text) =>
   JSON.parse(text, (_, one) => (one && typeof one === 'object' && Object.keys(one).join() === 'units' ? BigInt(one.units) : one));
 
-/** `share` and `least`: what it takes, in hundredths of a percent, and in rupiah at least. `backAfter`: how long dollars that go back need. `keeps`: broken
+/** `share` and `least`: what it takes, in hundredths of a percent, and in rupiah at least. `backAfter`: how long it keeps dollars before it sends them back. `keeps`: broken
  * on purpose, it says nothing of dollars that don't fit and sends none of them back. `reads`: the shops' codes that it knows beside those of its own bills.
  * `numberOf`: the national number that a shop has already. `givesBack`: whether it gives guests something back for a shop. It says so with each bill. */
 export async function standIn({
@@ -79,7 +81,7 @@ export async function standIn({
     return ((BigInt(minor) + (part > least ? part : least)) * 1_000_000n + rate - 1n) / rate;
   };
   /** To where it came from, and only once: its number among what this address sends is written down before it goes, and its transaction after. */
-  const sendsBack = async (one, its, to = its.from) => {
+  const sendsBack = async (one, its, to = its.from, units = its.units) => {
     if (its.back) return its.back;
     if (its.nth === undefined) {
       its.nth = one.sent;
@@ -87,7 +89,7 @@ export async function standIn({
       keep(one);
     }
     its.going ??= chain
-      .sends({ ref: one.ref, from: one.to, to, units: its.units, nth: its.nth, since: one.born })
+      .sends({ ref: one.ref, from: one.to, to, units, nth: its.nth, since: one.born })
       .then((tx) => {
         its.back = tx;
         keep(one);
@@ -120,7 +122,7 @@ export async function standIn({
       one.state = 'RETURNED';
     }
     if (one.state !== was) keep(one);
-    // It has said until when they are back, so it sends them then, whether anybody asks or not.
+    // It sends them by itself, whether anybody asks or not, and so that they are there by the time it has named.
     if (one.state === 'RETURNING') {
       clearTimeout(one.wakes);
       one.wakes = setTimeout(() => void now(one).catch(() => {}), Math.max(SECOND, one.main.at + backAfter - clock())).unref();
@@ -147,7 +149,7 @@ export async function standIn({
       network: number(chain.chainId),
       token: chain.token,
       // Until when they are back, and then the transaction that brought them.
-      backBy: one.state === 'RETURNING' ? number(Math.ceil((one.main.at + backAfter) / SECOND)) : null,
+      backBy: one.state === 'RETURNING' ? number(Math.ceil((one.main.at + backAfter + SPARE) / SECOND)) : null,
       back: one.state === 'RETURNED' ? one.back : null,
       receipt: one.state === 'PAID' ? one.receipt : null,
     },
@@ -289,11 +291,12 @@ export async function standIn({
     pays: (one) => purse.pays(one),
     /** The next one doesn't reach its shop. `end`: `returning` or `kept`. */
     ends: (end) => void (next = ends[end]),
-    /** The shop's side sends it back after it was paid, and the guest gets the dollars again. */
+    /** The shop's side sends it back after it was paid, and the guest gets what the shop hadn't given back of it by then. */
     async back(ref) {
       const one = await now(orders.get(ref));
-      if (one.refunds.size > 0) throw new Error('The shop gave some of it back already');
-      one.back = await sendsBack(one, one.main);
+      const units = [...one.refunds.values()].reduce((left, its) => left - its.units, one.main.units);
+      if (units <= 0n) throw new Error('The shop gave all of it back already');
+      one.back = await sendsBack(one, one.main, one.from, units);
       one.state = 'RETURNED';
       keep(one);
     },

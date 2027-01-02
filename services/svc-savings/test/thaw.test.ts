@@ -63,3 +63,28 @@ it('what was decided before a freeze never goes, also when the freeze is over by
   });
   await cameBack(gil);
 });
+
+// Catches: two services side by side, and the one that looked before the other noticed the end of the freeze fills the wallet in that very second (#23176).
+it('a look from before the freeze was noticed fills nothing up, also when another service of ours notices it first', async () => {
+  const ida = await w.saver(1_000);
+  if (w.running === null) throw new Error('nothing runs');
+  const { sql } = w.running.app;
+  await until('their wait to be over', () => w.own(ida), { good: (own) => own.over_since === null });
+  let first = true;
+  let at = 0;
+  // Our service has seen the emptied wallet and asks whether it may move. The freeze came and went just now, and another service has written that down.
+  w.identity.asked = async (userId) => {
+    if (userId !== ida.id || !first) return;
+    first = false;
+    w.identity.frozen.add(ida.id);
+    at = opens(ida);
+    await sql`UPDATE people SET over_since = NULL, held_at = ${w.identity.changedAt(ida.id)} WHERE user_id = ${ida.id}`;
+  };
+  try {
+    await w.empties(ida);
+    expect(await cameBack(ida)).toBeGreaterThanOrEqual(at + SETTLE_S * 1_000);
+    expect(first).toBe(false);
+  } finally {
+    w.identity.asked = () => undefined;
+  }
+});

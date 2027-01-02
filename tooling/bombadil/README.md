@@ -1,6 +1,6 @@
 # Bombadil: a tester that never gets tired
 
-It uses the whole app by itself on GitHub's free machines, with TEST money, hundreds of presses a minute, in an order nobody would think of. While it does, prices jump, answers get lost, the line is cut and the same person trades on another device. All the time it compares what the desk says with what the exchange holds. What it finds comes back as the shortest list of presses that shows it. No AI takes part, so a night costs nothing.
+It uses the whole app by itself on GitHub's free machines, with TEST money, hundreds of presses a minute, in an order nobody would think of. While it does, prices jump, orders fill bit by bit, answers get lost, the line is cut, a trade ends while nobody can hear it, and the same person trades on another device. All the time it compares what the desk says with what the exchange holds. What it finds comes back as the shortest list of presses that shows it. No AI takes part, so a night costs nothing.
 
 ```sh
 node tooling/bombadil/bombadil.mjs --branch <pushed branch>   # your change, about 9 minutes
@@ -12,7 +12,7 @@ node tooling/bombadil/bombadil.mjs plants "a stop"            # is a rule awake?
 node tooling/bombadil/bombadil.mjs night                      # on the Linux box: what the last night found near money, whole. With a run's number that night, or that pull request's check
 ```
 
-**Before a change goes in** that sends, stops or moves money in the app, its pull request plays by itself ([before.mjs](before.mjs) reads from the feature records whether yours does, about one in five): some six minutes beside the other checks. It stops you only for what you brought: seen twice or played again, and not on main. A change to Bombadil itself plays too, so that it still can. Play your branch yourself when you want the steps sooner, or changed what the robot should know. It doesn't replace the walk you do yourself: it knows what must always hold, and nothing of what is good. Each night it plays on main ([bombadil-nightly.yml](../../.github/workflows/bombadil-nightly.yml)) and opens one issue for each fault.
+**Before a change goes in** that sends, stops or moves money in the app, its pull request plays by itself ([before.mjs](before.mjs) reads from the feature records whether yours does, about two in five): some six minutes beside the other checks. It stops you only for what you brought: seen twice or played again, and not on main. A change to Bombadil itself plays too, so that it still can. Play your branch yourself when you want the steps sooner, or changed what the robot should know. It doesn't replace the walk you do yourself: it knows what must always hold, and nothing of what is good. Each night it plays on main ([bombadil-nightly.yml](../../.github/workflows/bombadil-nightly.yml)) and opens one issue for each fault.
 
 **Something is broken. What now?** What was pressed, what left and what the exchange held stand side by side in `faults.json` (`seen.yes`, `seen.sent`, `seen.truth`), with a picture.
 
@@ -36,11 +36,13 @@ A step without a button (`price: BTC, 1.1`, `lost answer`, `elsewhere closes`) i
 
 1. What the page shows: read it in `look` in [rules.ts](rules.ts), and give the comparison a line in `agrees`: true, false, or null when it can't be seen. Then `export const yourRule = within(12, 'yours')`. What only the exchange and the sent orders can tell goes into [judge.mjs](judge.mjs), with a test.
 2. Its words, and whether it is near money: `RULES` in [tested.mjs](tested.mjs). When it has something to judge: `MET`, in the same file. The promise of a feature that it judges whole: `keeps`, beside its words.
-3. A planted fault it has to catch: [plants.mjs](plants.mjs). **A rule without one isn't finished,** because a blind rule is always green.
+3. A planted fault it has to catch: [plants.mjs](plants.mjs). **A rule without one isn't finished,** because a blind rule is always green. If its moment is rare, let the plant say where its games begin (`start`) or what comes next for an order that waits (`turn`).
 4. If random presses hardly reach it, a step a person takes: [moves.ts](moves.ts). If it needs a trade or an order to begin with: a line in `STARTS` in [world.mjs](world.mjs).
 
 ## What catches you out
 
+- The exchange in a game is as rough as the real one: a stop sent with an order works only once that has filled whole, so our own service has to cover the parts. On the beta the exchange does that itself, and `--like-beta` plays it so. The switch (`TEST_VENUE_LIKE_REAL`) reaches only an exchange on made-up prices.
+- `fills half, nothing there` in the weather of a report means that the step came and no order waited. Only `done` and `with a stop` were a test.
 - `rules.ts` may export only rules and the one list of `actions`. Its `extract` runs in the page and can't wait for an answer, so what the exchange holds is fetched beside it by [ears.js](ears.js).
 - In the money rooms the person's own wallet signs by itself, as on the beta, so the robot really moves TEST dollars. A transfer is on its way for some 15 seconds, and `slow chain` makes that half a minute: `onItsWayOnce` judges only then. What left is read off the chain and the exchange ([moved.mjs](moved.mjs)), never off the browser. A double that hides behind a second payment of the same amount to the same address, which never left, goes unseen.
 - Where two people share a browser each has things only they have: a name, a wallet, an alert, a level on the chart and an amount they type ([play.mjs](play.mjs)). `nothingOfAnother` looks for those of the other one in every text and field, and in what is painted on a chart. Something new that belongs to one person needs a mark there, or the robot can't know it. `own …` in the report says which of them it ever saw of whoever was in: what it never sees there it couldn't find under the next one either.

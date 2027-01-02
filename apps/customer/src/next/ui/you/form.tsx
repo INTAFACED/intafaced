@@ -16,7 +16,7 @@ import { Mark, Press } from './bits.tsx';
 import { LockLine } from './parts.tsx';
 import { BeforeOpening, CantStop } from './left.tsx';
 import { squareCode } from './qr.ts';
-import { deedOf, midway, type Deed, type Field } from './words.ts';
+import { deedOf, freezeBehind, midway, passkeyBefore, type Deed, type Field } from './words.ts';
 
 export interface FormProps {
   act: Act;
@@ -72,7 +72,7 @@ export function AccountForm({ act: asked, phone, back, go }: FormProps): JSX.Ele
   return <Doing p={p} deed={deed.current} act={act} phone={phone ?? false} back={back} go={go} />;
 }
 
-function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: Deed; phone: boolean }): JSX.Element {
+function Doing({ p, deed, act, phone, back, go }: FormProps & { p: PersonHere; deed: Deed; phone: boolean }): JSX.Element {
   // What a freeze says it stops is there once these are read.
   useKnown(usePlug().protected?.accounts);
   const [ask, setAsk] = useState<Ask | null>(null),
@@ -89,6 +89,7 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
     { href } = useContext(HouseIs),
     speech = useSpeech(),
     { say } = speech,
+    behind = freezeBehind(act),
     broken = useRef(midway(useKnown(p.standing))),
     // Opening it after somebody got in signs every device out once more.
     leaves = deed.leaves ?? (order.do === 'unfreeze' && broken.current ? 'sign in' : null),
@@ -203,6 +204,17 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
         if (!ask && !deed.asks && !deed.grave) send();
       }}
     >
+      {before.warns ? (
+        <div className="y-warns">
+          <Mark of="alarm" />
+          <p>{before.warns.words}</p>
+          {before.warns.first ? (
+            <Press quiet small press={() => go(passkeyBefore(order))}>
+              Add a passkey first
+            </Press>
+          ) : null}
+        </div>
+      ) : null}
       {deed.lead ? <p className="y-lead">{deed.lead}</p> : null}
       {before.takes.length ? (
         <ul className={`y-takes${deed.grave ? ' grave' : ''}`}>
@@ -256,6 +268,11 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
           )}
         </>
       )}
+      {behind ? (
+        <Press quiet press={() => go(behind)}>
+          Back to the freeze
+        </Press>
+      ) : null}
     </form>
   );
 }
@@ -529,6 +546,32 @@ function Once({ of, words, kept }: { of: readonly Secret[]; words: string; kept(
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       say('Saved');
     };
+  const gone = (): void => {
+    for (const s of of) s.forget();
+    kept();
+  };
+  // A key belongs in the program that asked for it, so it isn't offered as a file that stays among the downloads.
+  if (of[0]!.name === 'API key')
+    return (
+      <div className="y-form">
+        <p className="y-lead" role="status">
+          {words}
+        </p>
+        <code className="y-key">{all[0]}</code>
+        <span className="y-row-acts">
+          <button
+            type="button"
+            className="press quiet small"
+            onClick={() => void of[0]!.copy().then((ok) => say(ok ? 'Copied' : 'Copy it by hand'))}
+          >
+            Copy the key
+          </button>
+          <small role="status">{said}</small>
+        </span>
+        <p className="y-say">Shown only once. Whoever has it can read your account, so give it to that program only.</p>
+        <Press press={gone}>I kept it</Press>
+      </div>
+    );
   return (
     <div className="y-form">
       <p className="y-lead" role="status">
@@ -553,14 +596,7 @@ function Once({ of, words, kept }: { of: readonly Secret[]; words: string; kept(
         <small role="status">{said}</small>
       </span>
       <p className="y-say">Shown only once. Each code works once.</p>
-      <Press
-        press={() => {
-          for (const s of of) s.forget();
-          kept();
-        }}
-      >
-        I kept them
-      </Press>
+      <Press press={gone}>I kept them</Press>
     </div>
   );
 }

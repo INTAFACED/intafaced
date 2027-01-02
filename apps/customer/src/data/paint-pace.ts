@@ -1,6 +1,12 @@
 export const PAINT_GAP_MS = 100;
 export const UNSEEN_PAINT_GAP_MS = 1_000;
 const FRAME_MS = 16;
+/**
+ * Each answer keeps its own pace, so in a market that runs they stood in sixty frames a second, a few in each, and the page was laid out and painted for every
+ * one. Whatever could be painted so soon after the one that is due comes along with it: sooner than it would have, and never later. Not in a press, which
+ * has to wait for as little as can be.
+ */
+export const COMES_ALONG_MS = 50;
 /** A price gives way to a press for so long at most, counted from when it could have been painted. */
 export const PRESS_FIRST_MS = 150;
 
@@ -82,11 +88,9 @@ function rest() {
 
 function paintOldest() {
   rest();
-  const ready: Waiting[] = [];
-  for (const one of waiting) {
-    if (waitOf(one) === 0) ready.push(one);
-  }
-  for (const one of ready) paint(one);
+  const waits = [...waiting].map((one) => [one, waitOf(one)] as const);
+  const along = pressed ? 0 : COMES_ALONG_MS;
+  if (waits.some(([, ms]) => ms === 0)) for (const [one, ms] of waits) if (ms <= along) paint(one);
   book();
 }
 

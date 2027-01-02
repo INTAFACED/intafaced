@@ -111,13 +111,17 @@ export const SHARED = {
   'The refund wasn’t asked for. Nothing has moved.': 'Permintaan refund belum terkirim. Tidak ada uang yang keluar.',
   'Not asked yet. Press again: it is asked only once.': 'Belum terkirim. Tekan lagi: permintaan tidak akan dobel.',
   'Only the owner can give it back.': 'Hanya pemilik yang bisa refund.',
+  'Only the owner can give this back.': 'Hanya pemilik yang bisa refund transaksi ini.',
+  'You can give back up to {amount} of this sale now. Ask the owner for more.':
+    'Saat ini Anda bisa refund transaksi ini sampai {amount}. Untuk lebih, minta ke pemilik.',
+  'This was declined already. Nothing has moved.': 'Permintaan ini sudah ditolak. Tidak ada uang yang keluar.',
   '{amount} goes back to the guest. It leaves in a few minutes, once the payment is confirmed. Until then the owner can still cancel it.':
     'Refund {amount} untuk pelanggan dikirim dalam beberapa menit, setelah pembayaran dikonfirmasi. Sampai saat itu pemilik masih bisa membatalkannya.',
   '{amount} goes back to the guest. It’s sent from the owner’s app, which has to be open. The guest has it seconds later.':
     'Refund {amount} untuk pelanggan dikirim dari aplikasi pemilik, yang harus terbuka. Beberapa detik kemudian pelanggan menerimanya.',
-  '{amount} is in the guest’s wallet. For a few more minutes the network could still undo it.':
-    '{amount} sudah masuk ke dompet pelanggan. Dalam beberapa menit ke depan jaringan masih bisa membatalkannya.',
-  '{amount} in the guest’s wallet': '{amount} di dompet pelanggan',
+  '{amount} went back to the card or wallet that paid. For a few more minutes the network could still undo it.':
+    '{amount} sudah kembali ke kartu atau dompet yang membayar. Dalam beberapa menit ke depan jaringan masih bisa membatalkannya.',
+  '{amount} back where it was paid from': '{amount} kembali ke asal pembayaran',
   'The owner is giving money of this sale back already.': 'Pemilik sudah memproses refund untuk transaksi ini.',
   'The owner has been asked already.': 'Pemilik sudah dimintai refund untuk transaksi ini.',
   '{who} asks to give {amount} back.': '{who} minta refund {amount}.',
@@ -224,8 +228,15 @@ export const SHARED = {
   'They take payments and see their own sales. Nothing else in your account opens for them.':
     'Kasir bisa menerima pembayaran dan melihat penjualannya sendiri. Bagian lain dari akun Anda tidak bisa dibuka.',
   Manager: 'Manajer',
-  'A manager also reads every sale, closes the day and removes cashiers.':
-    'Manajer juga bisa melihat semua penjualan, menutup hari, dan menghapus kasir.',
+  'A manager also reads every sale, closes the day, removes cashiers and gives back what you allow.':
+    'Manajer juga bisa melihat semua penjualan, menutup hari, menghapus kasir, dan memberi refund sesuai batas Anda.',
+  'Refunds by managers': 'Refund oleh manajer',
+  'They give nothing back until you set both amounts.': 'Manajer belum bisa refund sampai Anda mengisi kedua jumlah ini.',
+  '{used} of {most} given back in the last 24 hours.': '{used} dari {most} di-refund dalam 24 jam terakhir.',
+  'At most for one sale': 'Maksimal per transaksi',
+  'At most in 24 hours': 'Maksimal dalam 24 jam',
+  'One sale can’t be more than the amount for 24 hours.': 'Batas per transaksi tidak boleh melebihi batas 24 jam.',
+  'No refunds by managers': 'Manajer tidak boleh refund',
   'Make {name} a manager': 'Jadikan {name} manajer',
   'Make {name} a cashier': 'Jadikan {name} kasir',
   'Removed, they are out at once. Only the owner can add them again.':

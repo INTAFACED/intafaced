@@ -69,7 +69,7 @@ export default {
     'En Buscar, en Inicio, `buy $50 of btc` rellena el mismo formulario. La compra mínima es de unos $10.',
   'Sell it': 'Véndela',
   'Open the coin and press **Sell**. Choose **A quarter**, **Half** or **All of it**, or type an amount. The dollars land in Trading.':
-    'Abre la moneda y pulsa **Vender**. Elige **Un trimestre**, **La mitad** o **Todo**, o escribe un importe. Los dólares llegan a Trading.',
+    'Abre la moneda y pulsa **Vender**. Elige **Un cuarto**, **La mitad** o **Todo**, o escribe un importe. Los dólares llegan a Trading.',
   'On the coin’s page you can also set a [stop loss](stop-loss) and a take profit. They sell the coin by themselves at your price.':
     'En la página de la moneda también puedes poner un [stop loss](stop-loss) y un take profit. Venden la moneda por sí solos a tu precio.',
   'Pay from your own wallet': 'Pagar desde tu propia billetera',
@@ -388,8 +388,8 @@ export default {
     '`+ - * /`, `max`, `min`, `abs`, `crossover`, `crossunder`, `and`, `or`, `not`, y `close > open ? 1 : 0`.',
   'Where it stands': 'Dónde se dibuja',
   'on the price when it is a price itself, else below the chart.': 'sobre el precio cuando es un precio, si no, debajo del gráfico.',
-  'It is one line of numbers, not a whole script. An alert can’t follow it yet.':
-    'Es una línea de números, no un script entero. Una alerta todavía no puede seguirlo.',
+  'It is one line of numbers, not a whole script. An alert can follow it: press its name on the chart, or choose **Formula** in a new alert.':
+    'Es una línea de números, no un script entero. Una alerta puede seguirla: pulsa su nombre en el gráfico, o elige **Fórmula** en una alerta nueva.',
   'Test an idea, and let it trade': 'Prueba una idea, y déjala operar',
   'Write a trading idea in your own words and see what it would have made on real past prices, after every cost. If it holds up, you can automate it.':
     'Escribe una idea de trading con tus palabras y mira qué habría hecho con precios pasados reales, después de todos los costos. Si se sostiene, puedes automatizarla.',

@@ -58,6 +58,8 @@ export interface PracticeServerOptions {
   readonly noStart?: readonly string[];
   /** Whether dollars are lent on coins here. Off until somebody says so: what was lent before still costs its interest and can be paid back. */
   readonly lends?: boolean;
+  /** As the real exchange: a stop sent with an entry waits until that has filled whole. Only on a made-up market, never where a person trades. */
+  readonly exitsWaitForWholeEntry?: boolean;
   readonly log?: (line: Record<string, unknown>) => void;
   readonly reader?: Omit<MarketReaderOptions, 'events' | 'dexs' | 'warn' | 'kept'>;
   /** How a public account of the real exchange is read. Null: none can be copied here. */
@@ -104,6 +106,8 @@ export async function startPracticeServer(
   const { host } = options;
   if (host !== '127.0.0.1' && host !== '::1' && host !== 'localhost')
     throw new Error(`practice trading listens on loopback only, not ${host}`);
+  if (options.exitsWaitForWholeEntry && options.reader?.fetch === undefined)
+    throw new Error('only a test on a made-up market leaves the parts of an order to the trading service: here people trade');
   const log = options.log ?? ((line) => process.stdout.write(`${JSON.stringify(line)}\n`));
   const warn = (message: string) => log({ level: 'warn', msg: 'practice.warning', message });
   const store = new PracticeStore(options.file);
@@ -149,6 +153,7 @@ export async function startPracticeServer(
     start: parseAmount(options.start),
     noStart: options.noStart ?? [],
     lends: options.lends ?? false,
+    exitsWaitForWholeEntry: options.exitsWaitForWholeEntry ?? false,
     addresses,
     interest,
     warn,

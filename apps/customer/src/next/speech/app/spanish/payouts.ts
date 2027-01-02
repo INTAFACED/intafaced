@@ -36,6 +36,8 @@ export default {
   'One person a line: address, amount, name': 'Una persona por línea: dirección, importe, nombre',
   '0x…, amount, name 0x…, amount, name': '0x…, importe, nombre\n0x…, importe, nombre',
   'Take it from a file': 'Tomarla de un archivo',
+  'Your answer counts for every amount on this list that is written like {written}.':
+    'Tu respuesta vale para todos los importes de esta lista escritos como {written}.',
   'The people you pay see your firm and what it is for.': 'Las personas a las que pagas ven tu empresa y para qué es.',
   'Check the list': 'Comprobar la lista',
   'People on this list': 'Personas de esta lista',
@@ -98,4 +100,34 @@ export default {
   'You can use the list again.': 'Puedes usar la lista otra vez.',
   'Nobody was paid, and this payout is over.': 'No se pagó a nadie, y este pago terminó.',
   'Make a new one.': 'Haz uno nuevo.',
+  Nobody: 'Nadie',
+  '{cash} from {clock}': '{cash} desde las {clock}',
+  '{cash} from tomorrow {clock}': '{cash} desde mañana a las {clock}',
+  '{cash} from {day}, {clock}': '{cash} desde el {day}, {clock}',
+  'That is more than your limit for a day lets go now. Nothing left your wallet.':
+    'Eso es más de lo que tu límite de un día deja salir ahora. No salió nada de tu billetera.',
+  'Not paid': 'No pagado',
+  'Over your daily limit': 'Por encima de tu límite diario',
+  'This payout was cancelled. Nobody was paid.': 'Este pago se canceló. No se pagó a nadie.',
+  'This payout was cancelled. Nothing was sent.': 'Este pago se canceló. No se envió nada.',
+  'Write this amount with at most two decimals, like 1250.50. Parts of a cent can’t be paid.':
+    'Escribe este importe con dos decimales como máximo, como 1250.50. No se pueden pagar partes de un centavo.',
+  'This can be {big} or {small}. Write {big2}, or an amount with at most two decimals.':
+    'Esto puede ser {big} o {small}. Escribe {big2}, o un importe con dos decimales como máximo.',
+  'Line {n} pays the same address.': 'La línea {n} paga a la misma dirección.',
+  'Line {n} has the same reference.': 'La línea {n} tiene la misma referencia.',
+  'This address is a contract. Make sure that the person can get USDC out of it.':
+    'Esta dirección es un contrato. Asegúrate de que la persona pueda sacar USDC de ahí.',
+  '{cash} until {clock}': '{cash} hasta las {clock}',
+  '{cash} until tomorrow {clock}': '{cash} hasta mañana a las {clock}',
+  '{cash} until {day}, {clock}': '{cash} hasta el {day}, {clock}',
+  '{cash}, being released': '{cash}, liberándose',
+  'Release now': 'Liberar ahora',
+  'Releasing…': 'Liberando…',
+  'From {usdc} on a second person has to approve. Name one in your settings.':
+    'A partir de {usdc} tiene que aprobar una segunda persona. Elígela en tus ajustes.',
+  'From {usdc} on a second person has to approve. Set your Safe to ask for two signatures.':
+    'A partir de {usdc} tiene que aprobar una segunda persona. Configura tu Safe para que pida dos firmas.',
+  'This address gets {usdc}. The limit for one person is {usdc2}.': 'Esta dirección recibe {usdc}. El límite por persona es de {usdc2}.',
+  'The list adds up to {usdc}. The limit for one payout is {usdc2}.': 'La lista suma {usdc}. El límite por pago es de {usdc2}.',
 } satisfies Readonly<Record<string, string>>;

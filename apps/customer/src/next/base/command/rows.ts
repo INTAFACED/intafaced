@@ -65,9 +65,10 @@ import { asksHow, asksToDo, inOurWords } from './our-words.ts';
 import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves, questionOf } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
 import { STOP_ENTRY, typedRow, typedToo, WHAT_IF } from './typed.ts';
-import { billRow } from './bill-said.ts';
+import { billRow, potRow } from './bill-said.ts';
 import { dateRows, isDate } from './date-said.ts';
 import { closeBy } from './close-by.ts';
+import { OWN_TILLS, PAYS_ME, placesNamed } from './room-names.ts';
 import { feltRow } from './felt.ts';
 import { several } from './several.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
@@ -129,6 +130,8 @@ export interface Host {
   visit?(to: Visit): void;
   /** The product's own review for a move of money. Without it the box shows what `plug.money.review` says as a sheet. */
   money?(draft: MoneyDraft): void;
+  /** What has to happen before that move can go, where its review offers it in one press. Null: there is nothing that helps, or nothing is missing. */
+  before?(draft: MoneyDraft): string | null;
   /** The product's own review for selling a coin of the wallet. Without it those words stay an order for the market. */
   sale?(ask: SaleAsk): void;
   /** The product's own form for a change to the account. Without it the box asks in a sheet, and leads to the room for a password. */
@@ -1192,7 +1195,7 @@ function findAll(s: Seen, words: string): readonly Group[] {
   // What isn't here is said plainly, before a reader makes another order out of half of the words.
   if (lacking(s, words)) return closeBy(s, words);
   // A bill to keep in mind is no payment, and no question about what was paid.
-  const bill = billRow(s, words);
+  const bill = billRow(s, words) ?? potRow(s, words);
   if (bill) return [{ title: TITLES.go, rows: [bill] }];
   const text = words.trim(),
     asked = text.replace(SCAN, ''),
@@ -1547,7 +1550,13 @@ function searchAll(s: Seen, words: string): readonly Group[] {
       if (f !== null && !(line?.thing as Line | undefined)?.word)
         hits.push({ part: 'word', row: wordRow(s, w), tier: w.word.startsWith(typed) ? -2 : f, weight: 0 });
     }
+  const payMe = PAYS_ME.test(wholly(words)) ? placesNamed(wholly(words)) : null;
   for (const p of s.places()) {
+    if (payMe) {
+      const at = payMe.indexOf(`place:${p.id}`);
+      if (at >= 0) hit('go', placeRow(s, p), at ? WORDS : EXACT, -at);
+      continue;
+    }
     // Its own words as somebody typed them, before ours take their place: "spread" is asked of the fees, and not of the order book alone.
     const own = p.kind === 'manual' && manualNamed(p.id, words);
     if (
@@ -1711,6 +1720,8 @@ const wholly = (text: string): string => {
 };
 /** The place these words are the whole name of, where it may stand above everything else. */
 const wholePlace = (s: Seen, said: string): Place | undefined => {
+  const till = PAYS_ME.test(said) && s.places().find((p) => OWN_TILLS.includes(p.id));
+  if (till) return till;
   return said
     ? s
         .places()
@@ -2126,6 +2137,7 @@ export function again(s: Seen, r: Row, typed: string): Row | null {
   }
   if (r.id === 'said') return saidRow(s, text);
   if (r.id === 'bill') return billRow(s, typed);
+  if (r.id === 'pot') return potRow(s, typed);
   if (isDate(r)) return dateRows(s, typed)?.find(({ id }) => id === r.id) ?? null;
   if (r.typed) {
     const names = marketsOf(s.plug),

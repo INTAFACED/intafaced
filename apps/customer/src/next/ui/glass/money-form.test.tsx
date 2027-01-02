@@ -10,6 +10,7 @@ import { hash, none, passed, price } from '../../live/money/month.testkit.ts';
 import { movedOf, namedIn } from '../../live/money/moved.ts';
 import type { Holding, Known, Live, Plug, Who } from '../../plug.ts';
 import type { Activity, Gap, Line, Money, MoneyDraft, MoneyPreview, MoneyReviewed, Move, Place, Statement, Way } from '../../plug/money.ts';
+import type { SavingsPart } from '../../plug/rooms/savings.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { SEEN } from '../columns/meant.ts';
 import { MoveIs } from '../columns/money.tsx';
@@ -613,6 +614,7 @@ test('a send from an empty wallet offers the move that is missing, and only wher
 
 // Catches: "Dollars in your wallet $100.00 → −$30.00" before savings put in the rest (the beta, 1 Jan 2027, #22741), and "→ $0.00" there on the phone.
 test('a payment of more than the wallet holds never says that less than nothing, or nothing, is left', async () => {
+  const bring = vi.fn(async (_need: string) => ({ refused: 'savings.dry', words: 'All of it is lent out right now.' }));
   const to = '0x52908400098527886E0F7030069857D2E4169EE7',
     way = partial<Way>({ asset: 'USDC', network: 'Base', chainId: 8453, off: null, needs: [], dangers: [], feeWords: 'TEST', takes: 10 }),
     pays: Way = { ...way, id: 'pays', from: 'wallet', to: 'somebody', most: '100', fee: '0' },
@@ -623,6 +625,7 @@ test('a payment of more than the wallet holds never says that less than nothing,
         people: live([]),
         gaps: live([]),
         moves: live([]),
+        review: async () => ({ refused: 'TEST', words: 'Available in your wallet now: $100.' }),
         activity: () =>
           Object.assign(live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out: '0', fees: '0' }) })), {
             older: async () => false,
@@ -640,14 +643,14 @@ test('a payment of more than the wallet holds never says that less than nothing,
         now: live({ now: '500', bills: null, atShop: null, stillComing: '0', parts: [{ pocket: 'savings', amount: '400' }] }),
         savesOn: () => 8453,
       }),
-      more: partial<NonNullable<Plug['more']>>({}),
+      more: partial<NonNullable<Plug['more']>>({ part: async () => partial<SavingsPart>({ bring }) as never }),
       who: live(partial<Who>({ as: 'person' })),
       markets: live([]),
       holdings: live([partial<Holding>({ asset: 'USDC', where: 'wallet', amount: '100' })]),
       positions: live([]),
       account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
     });
-  const shows = async (page: JSX.Element): Promise<string> => {
+  const shows = async (page: JSX.Element, press?: string): Promise<string> => {
     const box = document.body.appendChild(document.createElement('div')),
       root = createRoot(box);
     await act(async () =>
@@ -658,23 +661,40 @@ test('a payment of more than the wallet holds never says that less than nothing,
       ),
     );
     const words = box.textContent;
+    const button = [...box.querySelectorAll('button')].find((one) => one.textContent.startsWith(press ?? '–'));
+    if (press) await act(async () => button!.click());
     act(() => root.unmount());
     box.remove();
     return words;
   };
   const mac = (amount: string) => shows(<MoneyIn trail={[{ k: 'send', to, name: null, amount }]} />),
-    phone = (amount: string) => shows(<SendForm to={to} name={null} amount={amount} at={2} />);
+    phone = (amount: string, press?: string) => shows(<SendForm to={to} name={null} amount={amount} at={2} />, press);
   for (const amount of ['130', '150', '100.000001']) {
     const there = await mac(amount);
     expect(there).toMatch(/Dollars in your wallet\$100\.00(?! ?[-−$→])/);
     expect(there).toContain('Your savings have the rest.');
     expect(there).not.toMatch(/[-−]\$/);
-    expect(await phone(amount)).toMatch(/Dollars in your wallet\$100\.00(?! ?[-−$→])/);
+    // Catches: on the phone only "Available in your wallet now: $100." and a Review that stays off (2 Jan 2027, #23632).
+    const held = await phone(amount, 'Take it out of savings first');
+    expect(held).toMatch(/Dollars in your wallet\$100\.00(?! ?[-−$→])/);
+    expect(held).toContain('Your savings have the rest.');
+    expect(bring).toHaveBeenLastCalledWith(amount);
   }
+  // Catches: Search leading to a review on the laptop that offers nothing but a dead "Hold to send" (2 Jan 2027, #23632).
+  const draft: MoneyDraft = { do: 'send', asset: 'USDC', amount: '150', from: 'wallet', to };
+  for (const review of [<Review key="mac" draft={draft} />, <PhoneSureMoney key="phone" draft={draft} at={1} />]) {
+    bring.mockClear();
+    expect(await shows(review, 'Take it out of savings first')).toContain('Your savings have the rest.');
+    expect(bring).toHaveBeenCalledExactlyOnceWith('150');
+  }
+  bring.mockClear();
   // what the wallet can pay alone keeps both figures, down to the last cent
   expect(await mac('60')).toContain('Dollars in your wallet$100.00 $40.00');
   expect(await mac('100')).toContain('Dollars in your wallet$100.00 $0.00');
-  expect(await phone('60')).toContain('Dollars in your wallet$100.00 → $40.00');
+  const enough = await phone('60', 'Review');
+  expect(enough).toContain('Dollars in your wallet$100.00 → $40.00');
+  expect(enough).not.toContain('savings');
+  expect(bring).not.toHaveBeenCalled();
 });
 
 // Catches: preparing a hidden room downloading statements for everyone who only looks at a chart.

@@ -1,5 +1,6 @@
 /** What moves money, joined to the services behind it. Each part works on what is handed to it and reads nothing by itself. */
 import { slippageLimit, venueApi } from '../../../features/trade/plain';
+import type { VenueMarket } from '../../../features/trade/venue-api';
 import { venueConvertApi, type ConvertPair } from '../../../features/trade/venue-convert-api';
 import { reloadAllVenueReads } from '../../../features/trade/venue/venue-reads';
 import { capOf, slipOf, type OwnSlips } from '../../base/slippage';
@@ -15,7 +16,7 @@ import { oursOn } from '../our-fee';
 import { feeFirst, feeWords, refusedAs, type Refusal } from '../orders/words';
 import { dec, ZERO } from '../../../data/decimal';
 import { api, listing, read, userId, type Reading } from '../services';
-import { derive, has, type Answer, type Get, type Store } from '../store';
+import { derive, has, perObject, type Answer, type Get, type Store } from '../store';
 import { createCoinStops, type CoinNow } from './coin-stops';
 import { createCoins } from './coins';
 import { sidesOf, type Around, type CoinSide, type Have } from './coin-figures';
@@ -68,6 +69,8 @@ const bestNow = (symbol: string) => {
   return one();
 };
 
+/** Every order that is looked at asks it, also those of futures, and each asked the whole list. */
+const coinsIn = perObject((listed: readonly VenueMarket[]) => new Set(listed.flatMap((one) => (one.kind === 'spot' ? [one.symbol] : []))));
 const why = <T>(one: Answer<T>): string => ('why' in one ? one.why : 'Your balance is still being read.');
 
 function around(pair: ConvertPair, side: CoinSide, ownBps: string | null, slip: Dec | null): Around {
@@ -125,7 +128,7 @@ export function createMoves({
 }) {
   const isCoin = (symbol: string): boolean => {
     const listed = listing.read().data?.value;
-    return listed ? listed.some((one) => one.symbol === symbol && one.kind === 'spot') : !symbol.endsWith('-PERP');
+    return listed ? coinsIn(listed).has(symbol) : !symbol.endsWith('-PERP');
   };
   const permissions = () => {
     const now = access.now.read();

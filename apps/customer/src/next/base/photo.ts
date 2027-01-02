@@ -3,10 +3,13 @@
  * screen's own dots, so later it lies on the same place to the pixel. `change` may take things out of the copy first, and `more` is a sheet that only the
  * picture has. The page itself stays as it is.
  *
- * It takes a moment of the page's time, so it belongs in one that nobody uses. A browser that can't do it throws, and then there is no picture.
+ * It takes the page's time, so it belongs in a moment that nobody uses, and it gives the page a turn between two steps: sixteen charts in one go stood still
+ * for a tenth of a second and more. Whoever asks looks whether the room was touched meanwhile. A browser that can't do it throws, and then there is no picture.
  */
 import { pageZoom } from './page-zoom';
 
+/** Nobody waits for a page that is out of sight, and a timer there comes a second late. */
+const turn = (): Promise<void> | void => (document.visibilityState === 'hidden' ? undefined : new Promise((go) => void setTimeout(go)));
 const inBase64 = (blob: Blob): Promise<string> =>
   new Promise((done, fail) => {
     const reader = new FileReader();
@@ -92,10 +95,11 @@ const PLACE =
     ' ',
   );
 /** The part of the page once more, with what a plain copy leaves out. */
-function copied(room: HTMLElement): { copy: HTMLElement; come: Promise<unknown>[] } {
+function copied(room: HTMLElement): { copy: HTMLElement; come: Promise<unknown>[]; draws: (() => Promise<unknown>)[] } {
   const copy = room.cloneNode(true) as HTMLElement,
     to = copy.querySelectorAll('*'),
-    come: Promise<unknown>[] = [];
+    come: Promise<unknown>[] = [],
+    draws: (() => Promise<unknown>)[] = [];
   room.querySelectorAll('*').forEach((a, i) => {
     const b = to[i]!;
     if (a instanceof HTMLCanvasElement) {
@@ -106,7 +110,7 @@ function copied(room: HTMLElement): { copy: HTMLElement; come: Promise<unknown>[
       for (const { name, value } of a.attributes) if (name !== 'width' && name !== 'height') drawn.setAttribute(name, value);
       for (const one of PLACE) drawn.style.setProperty(one, is.getPropertyValue(one));
       b.replaceWith(drawn);
-      come.push(
+      draws.push(() =>
         new Promise<Blob>((go, fail) => a.toBlob((blob) => (blob ? go(blob) : fail(new Error('not drawn')))))
           .then(inBase64)
           .then((data) => (drawn.src = data)),
@@ -128,7 +132,7 @@ function copied(room: HTMLElement): { copy: HTMLElement; come: Promise<unknown>[
         (b as HTMLElement).style.setProperty('scrollbar-width', 'none', 'important');
     }
   });
-  return { copy, come };
+  return { copy, come, draws };
 }
 
 /** Safari before 27 lays an enlarged page out otherwise: a letter's distance is enlarged twice there, and rules for narrow boxes go by the wrong width. */
@@ -162,8 +166,14 @@ export async function photo(room: HTMLElement, change: (copy: HTMLElement) => vo
   const sharp = devicePixelRatio,
     { width, height } = document.documentElement.getBoundingClientRect(),
     [w, h] = [dots(width), dots(height)],
-    { copy, come } = copied(room);
+    { copy, come, draws } = copied(room);
   change(copy);
+  if (document.visibilityState === 'hidden') come.push(...draws.map((one) => one()));
+  else
+    for (const one of draws) {
+      await turn();
+      await one();
+    }
   // Whatever it stands in decides on its look too, but nothing of what stands beside it.
   let page = copy;
   for (let up = room.parentElement; up; up = up.parentElement) {
@@ -181,10 +191,20 @@ export async function photo(room: HTMLElement, change: (copy: HTMLElement) => vo
   style.textContent = css + shared(more, sharp);
   page.prepend(style);
   const image = new Image(),
-    size = `width="${w}" height="${h}"`,
-    text = new XMLSerializer().serializeToString(page);
-  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" ${size}><foreignObject ${size}>${text}</foreignObject></svg>`)}`;
+    size = `width="${w}" height="${h}"`;
+  await turn();
+  const text = new XMLSerializer().serializeToString(page);
+  await turn();
+  // With a blob's own address the browser gives no picture back.
+  const at = await inBase64(
+    new Blob([`<svg xmlns="http://www.w3.org/2000/svg" ${size}><foreignObject ${size}>${text}</foreignObject></svg>`], {
+      type: 'image/svg+xml;charset=utf-8',
+    }),
+  );
+  await turn();
+  image.src = at;
   await image.decode();
+  await turn();
   const canvas = new OffscreenCanvas(w, h),
     paper = canvas.getContext('2d', { alpha: false })!;
   paper.drawImage(image, 0, 0);

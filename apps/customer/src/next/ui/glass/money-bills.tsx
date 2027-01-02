@@ -19,6 +19,8 @@ import { useBillNoted } from '../columns/bill-noted.ts';
 import { useKnown, useOpen, usePlug } from '../columns/kit.tsx';
 import { cash } from '../columns/figure.ts';
 import { plainly } from '../columns/number.ts';
+import { useAmount } from '../columns/which-number.tsx';
+import { Pots, underPots } from '../rooms/pots.tsx';
 import { Title } from './parts.tsx';
 import { Pane } from './pool.tsx';
 
@@ -62,6 +64,7 @@ export function BillsPane(): JSX.Element | null {
   const safeStatusState = useLive(safeEnabled && plug.safeMoney ? plug.safeMoney.status : NO_SAFE_STATUS);
   const safeStatus = safeStatusState.is === 'known' || safeStatusState.is === 'old' ? safeStatusState.value : undefined;
   const safeLine = useKnown(safeEnabled ? plug.safeMoney?.line : undefined);
+  const pots = useKnown(safeEnabled ? plug.safeMoney?.setting : undefined)?.pots;
   const saveError = useKnown(plug.safeMoney?.saveError);
   const account = useKnown(safeEnabled ? plug.account : undefined);
 
@@ -74,6 +77,8 @@ export function BillsPane(): JSX.Element | null {
   const [editingSafe, setEditingSafe] = useState(false);
   const [safeInput, setSafeInput] = useState('');
   const [safeErr, setSafeErr] = useState<string | null>(null);
+  const due = useAmount(amount, setAmount);
+  const apart = useAmount(safeInput, setSafeInput);
 
   const shown = Boolean(plug.bills) && plug.mode !== 'watching' && !(managed && !safeEnabled);
   const isUnread = Boolean(billsState.is === 'unknown' || (safeEnabled && safeStatusState.is === 'unknown'));
@@ -181,6 +186,11 @@ export function BillsPane(): JSX.Element | null {
     }
     const trimmed = safeInput.trim();
     if (!trimmed) {
+      const less = underPots(null, pots, safeStatus?.billsTotal);
+      if (less) {
+        setSafeErr(less);
+        return;
+      }
       plug.safeMoney!.setTarget(null);
       setSafeErr(null);
       setEditingSafe(false);
@@ -194,6 +204,11 @@ export function BillsPane(): JSX.Element | null {
     }
     if (!isDec(clean) || cmp(clean, '0') < 0) {
       setSafeErr('Enter a dollar amount of zero or more.');
+      return;
+    }
+    const less = underPots(clean, pots, safeStatus?.billsTotal);
+    if (less) {
+      setSafeErr(less);
       return;
     }
     if (!plug.safeMoney!.setTarget(clean)) {
@@ -220,14 +235,15 @@ export function BillsPane(): JSX.Element | null {
       <div className="mb-pair">
         <label className="mb-field">
           <span>Amount ($)</span>
-          <input type="text" inputMode="decimal" value={amount} placeholder="2500" onChange={(e) => setAmount(e.target.value)} />
+          <input type="text" {...due.field} placeholder="2500" />
         </label>
         <label className="mb-field">
           <span>Due in (days)</span>
           <input type="number" min={0} max={45} value={days} onChange={(e) => setDays(e.target.value)} />
         </label>
       </div>
-      {error ? (
+      {due.which}
+      {error && !due.asks ? (
         <p className="mb-err" role="status">
           {error}
         </p>
@@ -348,10 +364,11 @@ export function BillsPane(): JSX.Element | null {
               <span>Keep out of trading</span>
               <span className="ms-input">
                 <em aria-hidden="true">$</em>
-                <input type="text" inputMode="decimal" value={safeInput} placeholder="" onChange={(e) => setSafeInput(e.target.value)} />
+                <input type="text" {...apart.field} placeholder="" />
               </span>
             </label>
-            {safeErr || saveError ? (
+            {apart.which}
+            {(safeErr && !apart.asks) || saveError ? (
               <p className="mb-err" role="status">
                 {safeErr ?? saveError}
               </p>
@@ -360,7 +377,7 @@ export function BillsPane(): JSX.Element | null {
               <button type="submit" className="mb-save" disabled={!canSaveSafe}>
                 Keep separate
               </button>
-              {editingSafe && safeStatus?.explicitTarget ? (
+              {editingSafe && safeStatus?.explicitTarget && !pots?.length ? (
                 <button
                   type="button"
                   className="mb-add"
@@ -455,6 +472,9 @@ export function BillsPane(): JSX.Element | null {
               </button>
             ) : null}
           </div>
+        ) : null}
+        {safeStatus && !editingSafe ? (
+          <Pots target={safeStatus.target} billsNeed={safeStatus.billsTotal} c="mb" sub="ms-sub" field="mb-field" />
         ) : null}
         <div className="ms-sub">
           <div className="ms-sub-head">

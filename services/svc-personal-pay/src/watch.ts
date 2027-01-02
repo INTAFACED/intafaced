@@ -25,6 +25,7 @@ import {
   isFixed,
   payerOfSpend,
   refundsReadLock,
+  restOf,
   spendRefundOf,
   spendTermsOf,
   isStraight,
@@ -367,12 +368,12 @@ export class Watch {
     s: Fixed,
     head: Head,
   ): Promise<{ readonly is: 'held' | 'paid' | 'returned'; readonly trace: Trace; readonly left?: Hex } | null> {
-    const { network } = this.app;
+    const { network, sql } = this.app;
     const there = await network.paymentAt(transferOf(s), head);
     // Its number was taken away or used up for something else: it can't go there any more.
     if (there === null || there.is === 'stopped') return there && { is: 'returned', trace: there.trace };
     const left = there.trace.tx;
-    const back = s.came_tx === null ? null : await network.cameIn(s.came_tx, { to: s.from_wallet, units: BigInt(s.units) }, head);
+    const back = s.came_tx === null ? null : await network.cameIn(s.came_tx, { to: s.from_wallet, units: await restOf(sql, s) }, head);
     if (back !== null && back.block >= there.trace.block) return { is: 'returned', trace: back, left };
     return { is: s.told === 'paid' ? 'paid' : 'held', trace: there.trace, left };
   }
@@ -383,8 +384,12 @@ export class Watch {
     units: bigint,
     head: Head,
   ): Promise<{ readonly arrived: true; readonly trace: Trace } | null> {
-    const trace = await this.app.network.cameIn(tx, { to: s.from_wallet, units }, head);
-    return trace !== null && s.seen_block !== null && trace.block >= s.seen_block ? { arrived: true, trace } : null;
+    const { network } = this.app;
+    const trace = await network.cameIn(tx, { to: s.from_wallet, units }, head);
+    if (trace === null) return null;
+    // Nothing comes back before the payment was there. Once the rest is back too, the payment's own row has the block of that.
+    const there = s.seen === 'returned' ? (await network.paymentAt(transferOf(s), head))?.trace.block : s.seen_block;
+    return there != null && trace.block >= there ? { arrived: true, trace } : null;
   }
   /** Another refund came first, for good. The number of this one follows from what had come back before, so the contract never takes it any more. */
   private async isPassed(s: Fixed, before: bigint, { finalBlock }: Head): Promise<boolean> {

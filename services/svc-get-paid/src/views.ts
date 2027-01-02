@@ -117,6 +117,7 @@ function paymentOf(app: App, p: PaymentRow, { verdict, backs }: { verdict: Verdi
     why,
     final: p.outcome !== null,
     ...(isUndone(p) ? { undone: true as const } : {}),
+    ...(p.declined_at !== null && p.outcome === null && p.seen === null ? { refused: true as const } : {}),
     startsAt: iso(p.valid_after === 0n ? BigInt(Math.floor(p.created_at.getTime() / 1000)) : p.valid_after + 1n),
     payBefore: iso(p.valid_before),
     covers: p.covers_from === null || p.covers_until === null ? null : { from: iso(p.covers_from), until: iso(p.covers_until) },

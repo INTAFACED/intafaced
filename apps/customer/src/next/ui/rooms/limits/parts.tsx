@@ -10,6 +10,7 @@ import type { LimitsPart, Paid, Ward } from '../../../plug/rooms/limits.ts';
 import { day, hour, useKnown, usePlug } from '../../columns/kit.tsx';
 import { useKeepsSpending } from '../../columns/pieces.tsx';
 import { cash } from '../../columns/figure.ts';
+import { useAmount } from '../../columns/which-number.tsx';
 import { brief, canUse, Chips, Letter, Sum, useOne } from '../family.tsx';
 
 const DAY = 86_400_000;
@@ -124,6 +125,7 @@ function Another({ ward, engine, frozen }: { ward: Ward; engine: LimitsPart; fro
     own = same(holds, start) ? null : holds,
     [pick, set] = useState<string>(own === null ? 'none' : ([...few, ...above].find((x) => same(x, own)) ?? 'other')),
     [typed, type] = useState(pick === 'other' ? own! : ''),
+    { field, which } = useAmount(typed, type),
     one = useOne(),
     now = Date.now(),
     asked = pick === 'none' ? null : pick === 'other' ? typed.trim() : pick,
@@ -174,15 +176,10 @@ function Another({ ward, engine, frozen }: { ward: Ward; engine: LimitsPart; fro
       {pick === 'other' ? (
         <label className="rk-field">
           <span>$</span>
-          <input
-            inputMode="decimal"
-            autoComplete="off"
-            aria-label="Another limit in dollars"
-            value={typed}
-            onChange={(e) => type(e.target.value)}
-          />
+          <input {...field} aria-label="Another limit in dollars" />
         </label>
       ) : null}
+      {pick === 'other' ? which : null}
       {tooMuch ? <p className="rk-note">{`${brief(most!)} a day is the most for everybody.`}</p> : null}
       {stays || waits || !good || tooMuch ? null : higher && frozen ? (
         <p className="rk-note">{NO_RAISE}</p>

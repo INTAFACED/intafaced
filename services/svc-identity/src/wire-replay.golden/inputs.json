@@ -260,7 +260,15 @@
       "sample": "{\"limit\":1}",
       "sample-nulls": "{\"limit\":null}"
     },
+    "affiliates.makeShare": {
+      "sample": "null",
+      "sample-nulls": "null"
+    },
     "affiliates.revokeShare": {
+      "sample": "null",
+      "sample-nulls": "null"
+    },
+    "affiliates.share": {
       "sample": "null",
       "sample-nulls": "null"
     },

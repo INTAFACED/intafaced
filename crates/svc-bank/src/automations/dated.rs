@@ -27,6 +27,36 @@ pub(super) fn may_send(d: &Deps<'_>, user: &str, amount: Amount) -> Result<(), R
     super::pay_yourself::bills::may_send(d, user, amount)
 }
 
+/// From when the day runs in which its owner can stop a bill, and whether nobody has said yet that they could hear of it. Both are SQL, of `bank.dated_bills b`.
+/// An answer that came late doesn't use up the time in which it leaves: the day then ends with that answer.
+pub(crate) const START: &str = "floor(extract(epoch from greatest(coalesce(b.wait_from,b.set_up_at),b.sure_at-interval '24 hours'))*1000)::int8";
+/// One without the key of its notice was told of by the version before this, and goes as it was told.
+pub(crate) const UNSURE: &str = "(NOT b.sure AND (NOT b.told OR b.rang AND b.notice IS NOT NULL))";
+
+/// The day in which its owner can stop a bill, as `START` and `UNSURE` read it.
+pub(crate) struct StopDay {
+    pub(crate) from: i64,
+    pub(crate) unsure: bool,
+}
+impl StopDay {
+    /// While nobody has said that its owner could hear of it, a bill always has an hour left: it neither leaves nor runs out.
+    pub(crate) fn start(&self, now: i64) -> i64 {
+        if self.unsure {
+            self.from
+                .max(now.saturating_sub(NEW_PAYEE_WAIT_MS - 3_600_000))
+        } else {
+            self.from
+        }
+    }
+}
+/// That its owner is told meanwhile makes no other bill of it: whoever locked the row goes on with the day it says now.
+impl PartialEq for StopDay {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+impl Eq for StopDay {}
+
 /// Elapsed time excludes all pauses. A later pause cannot extend an already finished wait.
 pub(super) fn first_day(setup: i64, pauses: &Pauses) -> i64 {
     let mut end = setup.saturating_add(NEW_PAYEE_WAIT_MS);

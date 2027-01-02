@@ -13,8 +13,10 @@ import {
   useSyncExternalStore,
   type HTMLAttributes,
   type ReactNode,
+  type RefObject,
 } from 'react';
-import type { Candle, Dec, Live, Market, Side } from '../../plug';
+import { useNear } from '../../base/use-live.ts';
+import type { Candle, Dec, Known, Live, Market, Quote, Side } from '../../plug';
 import type { Moved } from '../../plug/markets';
 import { add, cmp, div, sub, mul, min, toPixel } from '../../base/dec';
 import { dollars } from '../../base/dollars';
@@ -383,24 +385,36 @@ const SHORT: Record<string, string> = { stop: 'Stop too late', size: 'Not this s
  * Another market on the desk moves only the mark on a row: its example stays the same, and working out twelve of them held up the press itself. `around`:
  * another object as soon as anything else changed that an example rests on. Its own price it hears by itself.
  */
-const FitRow = memo(function FitRow({
-  m,
-  amount,
-  side,
-  leverage,
-  selected,
-  prepare,
-}: {
+interface Fits {
   m: Market;
   amount: Dec;
   side: Side;
   leverage: Dec;
   selected: boolean;
   prepare: Prepare;
-  around: object;
-}) {
+}
+const FitRow = memo(function FitRow(of: Fits & { around: object }) {
   const p = usePlug(),
-    feed = useQuote(m.id),
+    row = useRef<HTMLTableRowElement>(null),
+    [feed, draws] = useNear(
+      useMemo(() => p.quote(of.m.id), [p, of.m.id]),
+      row,
+    ),
+    drawn = useRef<ReactNode>(null);
+  if (draws) drawn.current = <Fit {...of} feed={feed} row={row} />;
+  return drawn.current;
+});
+function Fit({
+  m,
+  amount,
+  side,
+  leverage,
+  selected,
+  prepare,
+  feed,
+  row,
+}: Fits & { feed: Known<Quote>; row: RefObject<HTMLTableRowElement | null> }) {
+  const p = usePlug(),
     q = val(feed);
   const fit = p.fits?.([m.id], leverage, side)[0];
   const stop = q && stopPrice(m, q.mark, side);
@@ -428,7 +442,7 @@ const FitRow = memo(function FitRow({
     problem = why && dollars(why);
   if (fit?.why && fit.size == null)
     return (
-      <tr className={selected ? 'selected' : ''}>
+      <tr ref={row} className={selected ? 'selected' : ''}>
         <td>
           <b>{m.base}</b>
         </td>
@@ -463,7 +477,7 @@ const FitRow = memo(function FitRow({
       prepare({ market: m.id, action: 'Try trade', example: { amount: quantity, unit, leverage: lev, stop, side } });
   }
   return (
-    <tr className={selected ? 'selected' : ''} title={problem ?? undefined} onClick={select}>
+    <tr ref={row} className={selected ? 'selected' : ''} title={problem ?? undefined} onClick={select}>
       <td>
         <button disabled={!ready} title={problem ?? undefined}>
           <b>{m.base}</b>
@@ -505,7 +519,7 @@ const FitRow = memo(function FitRow({
       </td>
     </tr>
   );
-});
+}
 
 function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?: string }) {
   const p = usePlug(),

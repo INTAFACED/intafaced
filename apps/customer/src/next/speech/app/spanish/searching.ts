@@ -146,6 +146,7 @@ export default {
   'Say that a limit is wrong': 'Decir que un límite está mal',
   'Keep my account after all': 'Conservar mi cuenta después de todo',
   'End it now': 'Terminarla ahora',
+  'Make an API key': 'Crear una clave API',
   'End all API keys': 'Terminar todas las claves API',
   'Take this device’s permission to trade back': 'Retirar el permiso de trading de este dispositivo',
   'Take the permission to trade back from {program}': 'Retirar el permiso de trading de {program}',

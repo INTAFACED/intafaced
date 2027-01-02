@@ -6,6 +6,7 @@ import type { Dec } from '../../../plug.ts';
 import type { Account, Allowance, Helped, Offer, Someone } from '../../../plug/protected.ts';
 import { useKnown, usePlug } from '../../columns/kit.tsx';
 import { many } from '../../columns/figure.ts';
+import { useAmount } from '../../columns/which-number.tsx';
 import { Copy } from './copy.tsx';
 import { limitOf, linkHelp } from './ends.ts';
 import { Order } from './order.tsx';
@@ -103,6 +104,8 @@ function Give({
   const [who, setWho] = useState<readonly Someone[]>([]),
     [aDay, setDay] = useState(''),
     [inAll, setAll] = useState(''),
+    daily = useAmount(aDay, setDay, { unit: asset }),
+    total = useAmount(inAll, setAll, { unit: asset }),
     [lasts, last] = useState<(typeof LASTS)[number]>(30),
     [only, setOnly] = useState<readonly Someone[]>([]),
     /** What its days come to, where nobody says less. Today counts as one. */
@@ -115,22 +118,15 @@ function Give({
         New allowance <small>in {asset} only</small>
       </h3>
       <Friends all={who} set={setWho} most={1} who="Recipient" />
+      <input className="k-field" {...daily.field} placeholder={`${asset} a day`} aria-label={`Daily limit, in ${asset}`} />
+      {daily.which}
       <input
         className="k-field"
-        inputMode="decimal"
-        value={aDay}
-        onChange={(e) => setDay(e.target.value.trim())}
-        placeholder={`${asset} a day`}
-        aria-label={`Daily limit, in ${asset}`}
-      />
-      <input
-        className="k-field"
-        inputMode="decimal"
-        value={inAll}
-        onChange={(e) => setAll(e.target.value.trim())}
+        {...total.field}
         placeholder={`${asset} in total${most ? `, otherwise ${many(most)}` : ', optional'}`}
         aria-label={`Total limit, in ${asset}`}
       />
+      {total.which}
       <Chips<(typeof LASTS)[number]>
         all={LASTS}
         on={lasts}
@@ -178,6 +174,7 @@ export function Draw({ of: { account, may }, phone }: { of: Helped; phone: boole
 }
 function One({ one, account, wallet, phone }: { one: Allowance; account: Account; wallet: string | null; phone: boolean }): JSX.Element {
   const [amount, setAmount] = useState(''),
+    { field, which } = useAmount(amount, setAmount, { unit: one.asset }),
     [picked, pick] = useState<string | null>(null),
     to = one.only.length ? (one.only.find(({ address }) => address === picked) ?? one.only[0]!).address : wallet;
   // Why is its owner's business. It can be somebody who claims the account, and a friend who takes from it isn't told that.
@@ -195,14 +192,8 @@ function One({ one, account, wallet, phone }: { one: Allowance; account: Account
         <dt>Ends on</dt>
         <dd>{at(one.until)}</dd>
       </dl>
-      <input
-        className="k-field"
-        inputMode="decimal"
-        value={amount}
-        onChange={(e) => setAmount(e.target.value.trim())}
-        placeholder={`Amount in ${one.asset}`}
-        aria-label={`Amount in ${one.asset}`}
-      />
+      <input className="k-field" {...field} placeholder={`Amount in ${one.asset}`} aria-label={`Amount in ${one.asset}`} />
+      {which}
       {one.only.length > 1 ? (
         <select className="k-field" value={to ?? ''} onChange={(e) => pick(e.target.value)} aria-label="To whom">
           {one.only.map((x) => (

@@ -726,8 +726,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = '4b6982bd98c6a406b3c57e5bf72e8ef8098a0c52671167529d85c1631ce8574e';
-const EXPECTED_INPUTS_SHA256 = '85194309a803abd03a7298e83250ff877bab090e8d97a0350e127039ca3526ad';
+const EXPECTED_CALLERS_SHA256 = '8c9bf7f2a067edbb3247218784e02abc46b5689b745a1e7a4fc3db77cd1bfad9';
+const EXPECTED_INPUTS_SHA256 = '6da2347c5a2d7d14cb19c9259454fdd6b40f1c31e180b46531d1f7e2a517930c';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'GET /internal/agents/navigator-session/:sessionId': 'c5e11984aa93cfce15a9344dd0dec0eae85d0ebe88193d6f28d3afad9d014972',
   'GET /internal/api-keys/:keyId': 'a9f3712254bd8aaf17650e54dd7af1aa808fca08fe7a7d39b98f1fe192e29e0b',
@@ -815,7 +815,9 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'actionApproval.revoke': '6d26a487e6ccf8797aadd1bd988105dab0c067c6ccd6175336548e67f828b9d3',
   'affiliates.freeze': 'e71681f94e22a724754754a81f31fb7642c6d6ed44dfcee8da370e40509b57b5',
   'affiliates.freezes': '2f93e26d374532977357f711419b23f4d67a3c496b180dfd9b6ec829ca887da0',
+  'affiliates.makeShare': '53f02c42dcfca5c907afa281814ba20171d46626746931e6c6f2a37d74431c7f',
   'affiliates.revokeShare': 'e88022c2ad3d1bc2dd0d19e8b934665cdd308062d84970064c6a6288df3d7cc3',
+  'affiliates.share': 'ebaf291c11e275d70e2adf51b59dbf3fb4b1337f150cbd55c3fb621a95117c34',
   'affiliates.shareTagHit': 'ad394744be37af77178f1e3c5564dbbe625f1b70d00ce01b9cbb5500b66fb6db',
   'affiliates.unfreeze': '23c408bf5ecb10d4013f06b316719c6aca71e14f7e3dad03a6d348adb7e1cd5b',
   'apiKeyOps.revoke': 'd6e875686836e156633059d1366497ab8a9e13c25002d5e519d88b472eac68be',

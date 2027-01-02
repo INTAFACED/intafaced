@@ -3,7 +3,8 @@
  * The daily run's TEST wallets on Hyperliquid's own test network (.github/workflows/hl-venue-daily.yml, on main alone). TEST funds only.
  *   hide   GitHub blacks out the stored key by itself. This has it black out the one that follows from it too.
  *   fill   After a run: the first wallet, which hl-testnet-send.yml refills, brings the others up to what one more day needs.
- *   back   By hand: what the withdrawals paid out, to the first wallet and to "somebody else", goes back to the account that refills it. An error is an error here.
+ *   back   By hand: what the withdrawals paid out, to the first wallet and to "somebody else", goes back to the account that refills it. Short of test ETH for
+ *          the fees, the first swaps for some before. An error is an error here.
  *   gather By hand: what lies idle in these wallets goes where the next runs use it. Test ETH beyond the fees becomes test USDC in the first wallet,
  *          and the second gives what it won't need to the third and the first. An error is an error here too.
  */
@@ -14,7 +15,7 @@ import { parseUnits, formatUnits } from 'viem';
 import { WALLETS } from '../../../../tooling/ci/hl-venue-daily.mjs';
 import { hlLiveKey, SOMEBODY } from './hl-file-run.mjs';
 import { shares } from './hl-daily-needs.mjs';
-import { fetched, spareEtherSold, testDollarsBackAlone } from './hl-test-purse.mjs';
+import { feesForTheWayBack, fetched, spareEtherSold, testDollarsBackAlone } from './hl-test-purse.mjs';
 
 const keyOf = (wallet) => hlLiveKey({ ...process.env, HL_DAILY_WALLET: String(wallet) });
 const cents = (text) => parseUnits(text, 6);
@@ -103,6 +104,7 @@ if (what === 'hide' && process.env.GITHUB_ACTIONS === 'true') {
   await fill().catch((error) => console.log(`::warning::${error instanceof Error ? error.message : String(error)}`));
 } else if (what === 'back') {
   const first = privateKeyToAccount(keyOf(1));
+  await feesForTheWayBack(first);
   await fetched(privateKeyToAccount(keyOf(SOMEBODY)), first);
   await testDollarsBackAlone(first);
 } else if (what === 'gather') await gather();

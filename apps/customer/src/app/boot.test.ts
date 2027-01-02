@@ -458,6 +458,23 @@ it('keeps the name of a file short, however many parts share what is in it', () 
   expect(file('next/kit.ts')).toBe('page-home-phone_later');
 });
 
+// Catches: a build that stops on a Mac because a part outside the app brought its whole path into the name, and two such files taken for one.
+it('keeps the name short when the parts themselves have long ones, and two files apart', () => {
+  const long = (letter: string) => `packages/${letter.repeat(150)}/dist/index.js`;
+  const other = (letter: string) => `packages/${'a'.repeat(140)}${letter.repeat(10)}/dist/index.js`;
+  const file = filesOf({
+    'next/ui/glass/index.tsx': { now: ['next/kit.ts', 'next/hero.ts'] },
+    'next/boot.tsx': { ...APP['next/boot.tsx'], now: ['next/live/index.ts'] },
+    'next/live/index.ts': { later: [long('a'), other('b'), other('c')] },
+    [long('a')]: { now: ['next/kit.ts', 'next/hero.ts'] },
+    [other('b')]: { now: ['next/kit.ts'] },
+    [other('c')]: { now: ['next/hero.ts'] },
+  });
+  const names = ['next/kit.ts', 'next/hero.ts'].map((one) => file(one) ?? '');
+  expect(names.every((name) => name.startsWith('page-home') && name.length <= 160)).toBe(true);
+  expect(new Set(names).size).toBe(2);
+});
+
 // Catches: a new version of the app that makes a browser load and compile React again, and a package that only a later part needs in everybody's first download.
 it('gives the packages that every page starts with a file of their own, and leaves the later ones where they are used', () => {
   const react = 'node_modules/.pnpm/react@19/node_modules/react/index.js';

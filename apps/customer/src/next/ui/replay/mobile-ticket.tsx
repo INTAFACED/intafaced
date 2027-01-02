@@ -4,9 +4,9 @@
  * uses 16px inputs so iOS never auto-zooms, exact decimal math, and one review before running.
  */
 import { useEffect, useRef, useState } from 'react';
-import { plainly } from '../../base/command/number-read.ts';
 import { add, cmp, div, isDec, mul, toStep } from '../../base/dec';
 import type { ReplayDecision, ReplayScenarioPublic } from '../../plug/replay';
+import { useAmount } from '../columns/which-number.tsx';
 import { coinOf, px, quantity, usd } from './format';
 import { liquidationFirst, replayStep, suggestedStop } from './prices';
 
@@ -43,6 +43,10 @@ export function MobileTicket({
     readonly detail: string;
   } | null>(null);
   const [error, setError] = useState('');
+  // Read like the real ticket: a price by the one of then, and dollars that can be two amounts are asked.
+  const stopField = useAmount(stopText, setStopText, { counts: { near: market?.markPrice } });
+  const marginField = useAmount(marginText, setMarginText);
+  const openField = useAmount(openUsd, setOpenUsd);
 
   const review = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -59,7 +63,8 @@ export function MobileTicket({
     const lev = Math.min(10, market.maxLeverage);
     const reviewHedge = () => {
       setError('');
-      const cleaned = plainly(openUsd.replace(/[$\s]/g, ''));
+      if (openField.asks) return;
+      const cleaned = openUsd;
       if (!isDec(cleaned) || cmp(cleaned, '10') < 0) {
         setError('Enter an order value of at least $10.');
         return;
@@ -124,15 +129,9 @@ export function MobileTicket({
             </div>
             <label className="rp-m-field">
               <span>Order value in dollars (free cash: {usd(scenario.free)})</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                data-open=""
-                value={openUsd}
-                onChange={(e) => setOpenUsd(e.target.value)}
-                placeholder="Order value"
-              />
+              <input type="text" {...openField.field} data-open="" placeholder="Order value" />
             </label>
+            {openField.which}
             {error ? (
               <p className="down rp-m-err" role="alert">
                 {error}
@@ -205,7 +204,7 @@ export function MobileTicket({
     setError('');
     if (!pos || !market) return;
     if (tab === 'stop') {
-      const cleaned = plainly(stopText.replace(/[$\s]/g, ''));
+      const cleaned = stopText;
       if (!isDec(cleaned) || cmp(cleaned, '0') <= 0) {
         setError('Enter a valid stop price.');
         return;
@@ -281,7 +280,8 @@ export function MobileTicket({
         setError('This position uses cross margin — it already draws from all free cash.');
         return;
       }
-      const cleaned = plainly(marginText.replace(/[$\s]/g, ''));
+      if (marginField.asks) return;
+      const cleaned = marginText;
       if (!isDec(cleaned) || cmp(cleaned, '0') <= 0) {
         setError('Enter a dollar amount above zero.');
         return;
@@ -380,14 +380,7 @@ export function MobileTicket({
                   {existingStop?.triggerPrice ? 'New stop price' : 'Stop price'} ({pos.side === 'long' ? 'below' : 'above'}{' '}
                   {px(market.markPrice, market.tickSize)})
                 </span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  data-open=""
-                  value={stopText}
-                  onChange={(e) => setStopText(e.target.value)}
-                  placeholder="Stop price"
-                />
+                <input type="text" {...stopField.field} data-open="" placeholder="Stop price" />
               </label>
             </>
           ) : null}
@@ -409,17 +402,13 @@ export function MobileTicket({
           ) : null}
 
           {tab === 'margin' ? (
-            <label className="rp-m-field">
-              <span>Add margin in dollars (free: {usd(scenario.free)})</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                data-open=""
-                value={marginText}
-                onChange={(e) => setMarginText(e.target.value)}
-                placeholder="Amount"
-              />
-            </label>
+            <>
+              <label className="rp-m-field">
+                <span>Add margin in dollars (free: {usd(scenario.free)})</span>
+                <input type="text" {...marginField.field} data-open="" placeholder="Amount" />
+              </label>
+              {marginField.which}
+            </>
           ) : null}
 
           {tab === 'flip' ? (
