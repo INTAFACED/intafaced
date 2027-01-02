@@ -1,7 +1,8 @@
 const out={};
-await t.go('/home'); await t.go('/money'); await t.draws(8);
-let a=await page.locator('body').innerText(); out.top=a.slice(a.indexOf('You can spend'),a.indexOf('You can spend')+200);
-const i=a.indexOf('Savings\n'); out.sav=a.slice(i,i+40);
-await t.ask('what can leave'); await page.keyboard.press('Enter'); await t.draws(6); await t.snap('l-leave-before');
-a=await page.locator('body').innerText(); out.leave=a.slice(a.indexOf('In one day'),a.indexOf('Stop new payments')+50);
+await page.getByRole('button',{name:'Stop now'}).click(); await t.draws(4);
+if(await page.getByRole('button',{name:/Hold/}).count()) await globalThis.hold(page,/Hold/);
+await t.draws(10); await t.snap('l-stopped');
+let a=await page.locator('body').innerText(); out.leave=a.slice(a.indexOf('In one day'),a.length).slice(0,900);
+await globalThis.people(); await t.draws(6); await t.snap('l-pay-stopped');
+a=await page.locator('body').innerText(); out.pay=a.slice(a.indexOf('You stopped')-200, a.indexOf('You stopped')+300); out.top=a.slice(a.indexOf('You can spend'),a.indexOf('You can spend')+160);
 return out;
