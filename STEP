@@ -1,4 +1,6 @@
-const now = new Date(await page.evaluate(() => Date.now())); print('now ' + now.toISOString());
-await kit.clock(new Date(now.getTime() + 23 * 3600e3).toISOString()); await page.waitForTimeout(8000);
-await page.goto('/my/limits'); await page.waitForTimeout(5000);
-print('23 h: ' + page.url() + ' ' + (await page.locator('.lm-now').innerText().catch(async () => (await page.locator('body').innerText()).slice(0, 300))).replace(/\n/g, ' · '));
+globalThis.n = kit.phone().length;
+await kit.clock('2027-01-03T09:16:30.000Z'); await page.waitForTimeout(9000);
+await page.goto('/my/limits'); await page.waitForTimeout(6000);
+print('24 h: ' + page.url() + ' ' + (await page.locator('.lm-now').innerText().catch(async () => (await page.locator('body').innerText()).slice(0, 300))).replace(/\n/g, ' · '));
+print('more notices: ' + JSON.stringify(kit.phone().slice(globalThis.n).map((p) => [p.kind, p.quiet?.body ?? p.body])));
+await t.snap('raised');
