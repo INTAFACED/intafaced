@@ -261,6 +261,9 @@ export const isUnfunded = ({ member }: Pick<Whole, 'member'>): boolean => member
 /** The wallet has shown that it is theirs: every signature that is written down was checked against it. Before that they only named it. */
 export const isProven = ({ payments }: Pick<Whole, 'payments'>): boolean => payments.some((p) => p.signature !== null);
 export const unfunded = (db: Db) => db`(m.by_address AND m.funded_at IS NULL)`;
+/** Somebody said yes to it, money came for it, or the leader brought them. Anybody can open a link as often as they like, and that alone is nothing. */
+export const isSomething = (db: Db) => db`(m.brought OR EXISTS (
+  SELECT 1 FROM payments p WHERE p.member_id = m.id AND p.kind = 'pay' AND (${said(db)} OR p.seen IS NOT NULL OR p.outcome = 'paid')))`;
 /** What it costs this buyer. A lower price reaches everybody. A higher one holds for whoever comes from then on, and not for those who have signed a lower one. */
 export const priceOf = ({ offer, payments }: Pick<Whole, 'offer' | 'payments'>): bigint =>
   payments
@@ -361,8 +364,10 @@ export const verdictOn = (app: App, whole: Whole): Verdict =>
 
 /** Reads purchases whole, in four questions however many there are. */
 export async function wholes(db: Db, where: ReturnType<Db>, most = 500): Promise<Whole[]> {
+  // Where there are more than `most`, those that are something come first. They are told in the same order as ever.
   const members = await db<MemberRow[]>`
-    SELECT m.* FROM members m JOIN offers o ON o.id = m.offer_id WHERE ${where} ORDER BY m.created_at DESC, m.id LIMIT ${most}`;
+    SELECT * FROM (SELECT m.* FROM members m JOIN offers o ON o.id = m.offer_id WHERE ${where}
+      ORDER BY ${isSomething(db)} DESC, m.created_at DESC, m.id LIMIT ${most}) one ORDER BY created_at DESC, id`;
   if (members.length === 0) return [];
   const [offers, all] = await Promise.all([
     db<OfferRow[]>`

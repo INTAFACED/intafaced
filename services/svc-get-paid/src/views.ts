@@ -50,6 +50,7 @@ import {
   isStray,
   isToSend,
   isTrial,
+  isSomething,
   isUnsigned,
   NOBODY,
   payingOf,
@@ -678,7 +679,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
     // A busy till would crowd out everything else they sell. Its sales stand in `came`.
     sql<OfferRow[]>`SELECT * FROM offers WHERE owner = ${me} AND kind <> 'sale' ORDER BY created_at DESC LIMIT 200`,
     sql<GroupRow[]>`SELECT * FROM groups WHERE owner = ${me} ORDER BY created_at DESC LIMIT 20`,
-    wholes(sql, sql`o.owner = ${me} AND NOT ${unfunded(sql)}`, MOST_READ),
+    wholes(sql, sql`o.owner = ${me} AND NOT ${unfunded(sql)} AND ${isSomething(sql)}`, MOST_READ),
     // Somebody who only looked at what to sign hasn't bought anything, and however often they looked, it crowds out nothing they pay for.
     wholes(
       sql,
