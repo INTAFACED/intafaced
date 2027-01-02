@@ -1,0 +1,40 @@
+const fs = await import('node:fs');
+const D = 'apps/customer/dist';
+const gone = { take() { fs.renameSync(D + '/assets', D + '/assets-gone'); fs.mkdirSync(D + '/assets'); },
+  back() { if (!fs.existsSync(D + '/assets-gone')) return; fs.rmSync(D + '/assets', { recursive: true }); fs.renameSync(D + '/assets-gone', D + '/assets'); } };
+gone.back();
+const recorded = (f) => import(process.cwd() + '/apps/customer/tests/real-app/' + f);
+const front = await recorded('next-front.mjs');
+const lateOn = (pg) => { const late = []; pg.on('response', (r) => { if (/\/assets\/.*\.js/.test(r.url()) && r.status() === 404) late.push(r.url().split('/assets/')[1]); }); return late; };
+async function runs(name, late, does, shot, book) {
+  for (const [what, go] of does) {
+    const n = late.length, said = await go().catch((e) => 'NO ' + String(e.message).replace(/\s+/g, ' ').slice(0, 500));
+    await new Promise((r) => setTimeout(r, 1500));
+    print(`${name} ${what}: ${String(said ?? '').replace(/\s+/g, ' ').slice(0, 200)} || ${await book().catch((e) => e.message)} || missing: ${late.slice(n).join(', ') || 'nothing'}`);
+    await shot(name + '-' + what.replace(/ /g, '-')).catch(() => {});
+  }
+}
+const sent = async (act) => { const r = await front.review(act); if (!r.sends) throw new Error('no review: ' + r.words); await front.send(act); const a = await front.answer(act); await front.windowsAway(act.page); return a.result + ': ' + a.words; };
+const deskDoes = (pg) => [
+  ['half', () => sent(front.closeHalf(pg, 'BTC-PERP'))],
+  ['cancel', () => sent(front.cancel(pg, '200000'))],
+  ['move stop', async () => sent(await front.anotherStop(pg, 'BTC-PERP', '85000'))],
+  ['close', () => sent(front.closeAll(pg, 'BTC-PERP'))],
+];
+print('opens: ' + (await t.short('BTC', 1000, { stop: 90000 })).slice(-110));
+print('waits: ' + (await t.short('BTC', 500, { limit: 200000, stop: false })).slice(-150));
+const p = await home('phone'); const pg = p.page;
+const c = await pg.context().newCDPSession(pg); await c.send('Network.clearBrowserCache');
+await pg.goto('https://app.local-test.invalid/coin/BTC'); await pg.waitForTimeout(25000);
+const late = lateOn(pg); gone.take();
+const names = async () => (await pg.getByRole('button').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(-25).join(' ; ');
+const hold = async () => { const h = pg.getByRole('button', { name: /^Hold to/ }).last(); await h.waitFor({ timeout: 15000 }); await h.click({ delay: 1400 }); await pg.waitForTimeout(4000); return (await pg.getByRole('dialog').last().innerText().catch(() => 'no dialog')); };
+const bare = async () => { for (let i = 0; i < 4 && (await pg.getByRole('dialog').count()) > 1; i++) { await pg.keyboard.press('Escape'); await pg.waitForTimeout(700); } };
+try {
+  await runs('phone', late, [
+    ['half', () => p.close('BTC', { half: true })],
+    ['move stop', async () => { await bare(); await pg.getByRole('button', { name: 'Move stop loss', exact: true }).last().tap(); await pg.getByRole('textbox', { name: /mark price (rises|falls)/ }).last().fill('85000'); await pg.getByRole('button', { name: 'Review', exact: true }).last().tap(); return hold(); }],
+    ['cancel', async () => { await bare(); const o = pg.getByText(/200,000/).filter({ visible: true }).last(); await o.scrollIntoViewIfNeeded(); await o.tap(); await pg.waitForTimeout(1500); const b = pg.getByRole('button', { name: /cancel/i }).filter({ visible: true }).last(); if (!(await b.count())) throw new Error('no cancel among: ' + await names()); await b.tap(); return hold().catch(async (e) => { throw new Error(e.message.slice(0, 80) + ' buttons: ' + await names()); }); }],
+    ['close', async () => { await bare(); return p.close('BTC'); }],
+  ], (n) => p.snap(n), () => t.book());
+} finally { gone.back(); }
