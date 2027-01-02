@@ -1447,6 +1447,9 @@ importers:
       '@intafaced/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-kit
       '@intafaced/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
@@ -1820,6 +1823,9 @@ importers:
       '@intafaced/events':
         specifier: workspace:*
         version: link:../../packages/events
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-kit
       '@intafaced/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
@@ -1936,6 +1942,9 @@ importers:
       '@intafaced/events':
         specifier: workspace:*
         version: link:../../packages/events
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-kit
       '@intafaced/ledger-client':
         specifier: workspace:*
         version: link:../../packages/ledger-client
@@ -2402,6 +2411,9 @@ importers:
       '@intafaced/events':
         specifier: workspace:*
         version: link:../../packages/events
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-kit
       '@intafaced/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
@@ -2463,6 +2475,9 @@ importers:
       '@intafaced/exchange-contract':
         specifier: workspace:*
         version: link:../../packages/exchange-contract
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-kit
       '@intafaced/follow-sum':
         specifier: workspace:*
         version: link:../../packages/follow-sum

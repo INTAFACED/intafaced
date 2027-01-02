@@ -2403,6 +2403,7 @@ live/money/reads.ts
   .value → value ×3
   =aside → value
   =block → value
+  =blocked → value
   =byUs → value
   =coins → value
   =day → value
@@ -2748,10 +2749,11 @@ live/money/together-sums.ts
   =fees → value
   =fly → value.worth ×2 | value ×2
   =flying → add#1:worth
-  =gaps → value
   =is → began
   =isApart → value.apart ×2 | value ×2
-  =isPart → stands.part | value.stands | value ×2
+  =isLong → one ×2
+  =isPart → value.unknown | value ×3 | stands.part | value.stands
+  =lacksOne → stands.everything | stands
   =lists → value.moved | value
   =loose → value
   =missing → sub#0:ZERO
@@ -2760,9 +2762,11 @@ live/money/together-sums.ts
   =own → value.everything | value
   =rest → sub#0:everything | sub#1:own
   =rows → open | value
+  =said → value
   =silent → stands
   =stands → sum | stands.everything | stands | everything
-  =total → value ×2 | value.unknown | one
+  =total → value ×2 | value.unknown | one ×3
+  =unsaid → value
   isNothing() dec#0 → value.everything | value
   isNothing() → value.everything | value ×2 | value.moved
 live/money/together.ts
@@ -2783,6 +2787,7 @@ live/money/together.ts
   =own → have
   =theirs → value
   =total → total
+  =unread → value
   =value → value
   =withAll → value
   =withTotal → value
@@ -4201,12 +4206,15 @@ live/past.ts
   .o → openPrice
   .page → data.value
   .v → baseVolume
+live/pay/asked.ts
+  press() → add#0:mine
 live/pay/index.ts
   , who was called @#. → was
   .after → sub#0:before | sub#1:need
   .amount → amount ×16
   .cash → wallet
   .earning → earning
+  .from → from
   .handle → to
   .left → left ×2
   .limit → limit
@@ -4250,7 +4258,7 @@ live/pay/index.ts
   =repeating → value
   =result → open
   =said → free | data.free
-  =same → made ×2
+  =same → amount | made ×2
   =sent → waits
   =shares → from | amount
   =short → amount
@@ -4275,11 +4283,15 @@ live/pay/index.ts
   alone() request#2 → add#0:name
   ask() → from
   createPay() → made
+  dropReplaced() → add#0:id
   go() → add#0:id
   has #. → most
   intafaced.paying.#.## → to
+  leave() → left
+  lookForCut() dropReplaced#0 → value
   lookForCut() someRead#0 → made
   review() → add#0:id
+  send() → add#0:mine
   settle() → waits
   to → to
 live/pay/items.ts
@@ -5515,6 +5527,7 @@ live/rooms/pay/bank.ts
   .fromWallet → add#0:id
   .ours → ours
   .shopsOpen → open
+  =payer → from
 live/rooms/payday/index.ts
   .result → result
   =from → from
@@ -6064,6 +6077,7 @@ live/wallet-shut.ts
 live/wallet.ts
   =first → first.wallet
   =isMaking → value
+  =isMine → value
   =one → wallet ×2
   =said → data.value
   signByFirst() runSignRequest#1 → wallet
@@ -8355,6 +8369,8 @@ ui/desk/chart/stage.ts
   () menu#2 → value
   () moveTo#0 → left ×2
   () of#1 → here
+  () path#1 → max·0
+  () path#2 → min#0:to
   () priceStep#0 → toFixed·12
   () read#0 → max·0
   () rect#3 → max#0:one ×3
@@ -8368,19 +8384,21 @@ ui/desk/chart/stage.ts
   () toPixel#0 → price ×2
   () value#0 → min#1:y
   () zoom#1 → min#0:x | min#1:X
-  () → fonts.ready | others ×6 | anchor ×8 | picked ×9 | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | add#0:id | min·300 | was | add#0:what | left ×3 | fall | max·0 ×2 | min#0:X | min#1:x | min#1:y | moved | free ×2
+  () → traded | fonts.ready | others ×6 | anchor ×8 | picked ×9 | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | moved ×2 | feed.waits | quote.last | max·1 | round#0:dpr | max·0 ×3 | was | add#0:what | left ×3 | fall | min#0:X | min#1:x | min#1:y | free ×2
   .at → min#0:bottom | max#0:top | max#1:y | max·6 | v | p
   .exact → v | p
   .h → max#0:h ×2 | max#1:p ×2
   .hi → max#0:hi | max#1:hi
   .l → min#0:l ×2 | min#1:p ×2
+  .left → max·0
   .lo → min#0:lo | min#1:lo
   .mark → quote.mark
-  .open → to
   .p → price | exact·1
   .picked → picked
   .price → price ×2 | drag.to | value
-  .profile → min#0:t | min#1:t | max#0:t | max#1:t
+  .profile → traded | min#0:t | min#1:t | max#0:t | max#1:t
+  .source → traded
+  .step → v
   .text → was
   .v → value
   .whole → feed.whole
@@ -8407,8 +8425,8 @@ ui/desk/chart/stage.ts
   =figures → value ×2
   =fillStyle → last ×5 | fall ×5 | up | down
   =finest → hi ×2
-  =first → max·0 ×2
-  =from → max·0 ×2 | price ×2 | max#0:PAD
+  =first → max·0
+  =from → max·0 | price ×2 | max#0:PAD
   =gutter → max·131 | max#1:min·172
   =here → left
   =hi → max#0:hi ×4 | max#1:p ×2 | quote.high24h
@@ -8416,8 +8434,9 @@ ui/desk/chart/stage.ts
   =i → round#0:place
   =jump → abs#0:far
   =k → max·0
-  =key → feed.whole ×2
+  =key → feed.whole
   =last → stands ×2
+  =layers → traded
   =lo → min#0:lo ×4 | min#1:p ×2 | quote.low24h
   =loose → drag.mark
   =m → drag.mark
@@ -8425,8 +8444,7 @@ ui/desk/chart/stage.ts
   =manual → max#1:min·120 | min#1:dy
   =most → max·2 | max·4 | max#0:most | max#1:size
   =n → max·0
-  =now → stands ×2 | min#0:to | pencil.from | v
-  =of → from
+  =now → stands ×2 | pencil.from | v
   =off → abs#0:value
   =on → picked
   =own → needs
@@ -8441,6 +8459,7 @@ ui/desk/chart/stage.ts
   =room → min·34
   =seen → feed.whole | price ×2
   =share → size
+  =stale → moved
   =stands → stands
   =step → p
   =strokeStyle → last ×2
@@ -8451,7 +8470,6 @@ ui/desk/chart/stage.ts
   =throwing → max#1:min·4 | min#1:speed
   =to → min#0:X | min#1:ahead | max#0:top | min#0:bottom | min#1:y
   =top → min#0:yo | min#1:yc
-  =tradedAt → stands
   =v → max·1e-9 | max#0:value
   =value → drag.to | value
   =w → max·1
@@ -8528,6 +8546,12 @@ ui/desk/chart/tools/profile.ts
 ui/desk/chart/tools/say.ts
   =m → abs#0:ms
   =share → div·half-up | sub#0:b | sub#1:a | div#1:a
+ui/desk/chart/traded-layer.ts
+  () → profiles.size | is.stands | add#0:id | min·300
+  .open → to
+  =first → left
+  =now → min#0:to
+  =of → from
 ui/desk/chart/use-drawn.ts
   =drawings → value
 ui/desk/chart/volumes.ts
@@ -12901,6 +12925,7 @@ ui/pay/shares.ts
   sameFor() → each
   sharesOf() set#1 → add#0:one | add#1:CENT
 ui/pay/wallet-asks.tsx
+  =useAsking → left
   WalletCut() → shut.other
   onClick=<button → shut.other
 ui/pay/words.ts
@@ -16613,7 +16638,7 @@ live/money/over-circle.ts → 2 | 0
 live/money/past.ts → 6 | 5
 live/money/place-memory.ts → 1 | 0
 live/money/protected.ts → 18 | 5
-live/money/reads.ts → 41 | 18
+live/money/reads.ts → 42 | 18
 live/money/recalled.ts → 1 | 0
 live/money/rooms.ts → 68 | 21
 live/money/savings.ts → 17 | 3
@@ -16625,8 +16650,8 @@ live/money/statements.ts → 22 | 10
 live/money/tax-file.ts → 1 | 7
 live/money/tax-report.feature.ts → 0 | 1
 live/money/then.ts → 135 | 44
-live/money/together-sums.ts → 45 | 12
-live/money/together.ts → 21 | 7
+live/money/together-sums.ts → 46 | 16
+live/money/together.ts → 24 | 8
 live/money/told.ts → 4 | 0
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 9
@@ -16680,7 +16705,7 @@ live/orders/still-trades.ts → 3 | 2
 live/orders/trail.ts → 0 | 1
 live/orders/trailing-stop.feature.ts → 0 | 2
 live/orders/words.ts → 0 | 6
-live/pay/index.ts → 31 | 15
+live/pay/index.ts → 34 | 15
 live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 0
@@ -16962,8 +16987,9 @@ ui/desk/chart/marks.ts → 9 | 1
 ui/desk/chart/money-hand.ts → 2 | 0
 ui/desk/chart/point.ts → 2 | 0
 ui/desk/chart/profile.ts → 2 | 0
-ui/desk/chart/stage.ts → 20 | 5
+ui/desk/chart/stage.ts → 19 | 5
 ui/desk/chart/studies.ts → 0 | 1
+ui/desk/chart/traded-layer.ts → 1 | 0
 ui/desk/core.tsx → 21 | 16
 ui/desk/drafts.ts → 13 | 0
 ui/desk/index.tsx → 14 | 4

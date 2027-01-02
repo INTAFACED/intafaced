@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import { randomUUID } from 'node:crypto';
 import type { TypedDataDefinition } from 'viem';
 import type { PrivateKeyAccount } from 'viem/accounts';
@@ -502,9 +503,7 @@ export class VenueProtections implements AgentUse {
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         refused.set(id, message);
-        process.stderr.write(
-          `${JSON.stringify({ level: 'warn', msg: 'trade.protection_engine.hand_over_failed', protection: id, message })}\n`,
-        );
+        process.stderr.write(logLine({ level: 'warn', msg: 'trade.protection_engine.hand_over_failed', protection: id, message }));
         if (!mayTakeLater(err)) return;
       }
       await sleep(HAND_OVER_AGAIN_MS);
@@ -1308,9 +1307,7 @@ export class VenueProtections implements AgentUse {
         });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        process.stderr.write(
-          `${JSON.stringify({ level: 'warn', msg: 'trade.protection_engine.pass_failed', protection: row.id, message })}\n`,
-        );
+        process.stderr.write(logLine({ level: 'warn', msg: 'trade.protection_engine.pass_failed', protection: row.id, message }));
         await this.deps.store
           .note(row.id, `our engine could not send the closing order (${message}); it tries again on every pass`, this.deps.now())
           .catch(() => undefined);
@@ -1379,7 +1376,7 @@ export class VenueProtections implements AgentUse {
 
   private untold(protection: string, err: unknown): void {
     const message = err instanceof Error ? err.message : String(err);
-    process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.protection_engine.notice_unsent', protection, message })}\n`);
+    process.stderr.write(logLine({ level: 'warn', msg: 'trade.protection_engine.notice_unsent', protection, message }));
   }
 
   private async send(row: EngineProtection, known?: UserVenueMarket): Promise<void> {

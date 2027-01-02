@@ -16,7 +16,7 @@ import { holed, within, type Moment } from './past';
 import { changeIn, type Span } from './spans';
 import { HOLE, isAbout, lineOf, pointsIn, spanOf } from './spans-sum';
 import * as then from './then';
-import { called, seenBy, theirs, wallets, type Their, type Total, type Wallets } from './together';
+import { called, seenBy, theirs, unconnected, wallets, type Their, type Total, type Wallets } from './together';
 
 /** What a sum over all of them belongs to. It is the same one after they switched to another of their wallets. */
 const whose = (get: Get): string => {
@@ -108,6 +108,27 @@ function gapsOf(one: Their, { gaps }: Have): readonly Gap[] {
 
 /** Since when a transfer between two of them lies in both of its places, or in neither. */
 const aparts = { one: null as { readonly whose: string; readonly since: Time } | null };
+const UNSAID: Partial<Record<Gap['where'] & string, string>> = {
+  wallet: 'Your wallet couldn’t be read',
+  trading: 'Your trading account couldn’t be read',
+  orders: 'Your wallet for orders couldn’t be read',
+};
+/**
+ * What is missing of a wallet that isn't the open one although no line of `said` names it, whatever the cause: a place that nobody read, or a trading
+ * account that counts as never used. Without this a cause that nobody thought of would be a smaller total that calls itself all they have.
+ */
+function unnamedOf(get: Get, one: Their, { places }: Have, said: readonly Gap[]): readonly Gap[] {
+  if (one.open) return [];
+  const isNever = get(seenBy(one, unconnected));
+  return (['wallet', 'trading', 'orders'] as const).flatMap((where) => {
+    const place = places.find((at) => at.where === where);
+    const isLost = place ? place.read === 'unknown' && !place.aside : where !== 'orders';
+    if ((!isLost && !(isNever && where === 'trading')) || said.some((gap) => gap.where === where)) return [];
+    const words = namedFor(UNSAID[where]!, called(one));
+    return [{ id: `${where}-unsaid-at-${one.address}`, where, words, asset: null, amount: null, since: Date.now() }];
+  });
+}
+
 const lasts = { one: null as { readonly whose: string; readonly sum: Scaled; readonly at: Time } | null };
 /** Null: `have` is all of it. */
 const total: Live<Total | null> = live(whose, (get): Answer<Total | null> => {
@@ -117,8 +138,14 @@ const total: Live<Total | null> = live(whose, (get): Answer<Total | null> => {
   const [ways, rows] = [get(flying), all.map((one) => ({ one, is: asAnswer(get(seenBy(one, have))) }))];
   if ([ways, ...rows.map(({ is }) => is)].some((one) => !has<unknown>(one) && one.missing === 'loading')) return LOADING;
   const since = Date.now();
+  let lost = false;
   const gaps: Gap[] = rows.flatMap(({ one, is }): readonly Gap[] => {
-    if (has(is)) return gapsOf(one, is.value);
+    if (has(is)) {
+      const said = gapsOf(one, is.value);
+      const unsaid = unnamedOf(get, one, is.value, said);
+      lost ||= unsaid.length > 0;
+      return [...said, ...unsaid];
+    }
     const gap = { where: 'wallet' as const, asset: null, amount: null, since };
     return [
       {
@@ -129,8 +156,7 @@ const total: Live<Total | null> = live(whose, (get): Answer<Total | null> => {
       },
     ];
   });
-  if (unread)
-    gaps.push({ id: 'wallet-others', where: 'wallet', words: 'Your other wallets couldn’t be read', asset: null, amount: null, since });
+  gaps.push(...unread);
   if (has(ways))
     for (const { id, asset, amount } of ways.value.unknown)
       gaps.push({
@@ -171,7 +197,11 @@ const total: Live<Total | null> = live(whose, (get): Answer<Total | null> => {
       ? sumBy((is) => (is.stands ? is.stands.everything : is.everything))
       : null;
   // one that fell silent was in the sum with what it had said; whatever else is missing was missing in it
-  const isPart = unread || rows.some(({ is }) => !has(is) || (is.value.stands ? is.value.stands.part : lacksPlace(is.value)));
+  const isPart =
+    lost ||
+    unread.length > 0 ||
+    (has(ways) && ways.value.unknown.length > 0) ||
+    rows.some(({ is }) => !has(is) || (is.value.stands ? is.value.stands.part : lacksPlace(is.value)));
   // nobody knows how much one of them has: that is no zero, and without it there is no total
   const lacksOne = read.some(({ is }) => is.undecided === true && (is.stands?.everything ?? null) === null);
   if (exact !== null && stands === null && !isApart && !lacksOne) lasts.one = { whose: key, sum: exact, at: since };

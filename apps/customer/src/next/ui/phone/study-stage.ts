@@ -635,10 +635,10 @@ export class PhoneStage extends Stage {
     y = 26;
     const lanes = this.lanes.read(),
       used = this.setup.studies.filter((u) => !u.hidden && !lanes.some((l) => l.used === u)),
-      session = this.setup.profile ? this.sessionAt(now.place) : null,
+      session = this.setup.profile ? this.traded.sessionAt(now.place) : null,
       prices = session && pricesOf(session.its),
       inked = session ? ink[session.of.of.ink] : ink.soft,
-      why = this.noSession.read(),
+      why = this.traded.noSession.read(),
       over = [
         ...(session && prices
           ? [

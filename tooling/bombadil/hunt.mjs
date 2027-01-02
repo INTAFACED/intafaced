@@ -209,6 +209,7 @@ export async function hunt({
     transfers: sum(games.map((one) => one.transfers)),
     people: sum(games.map((one) => one.people)),
     weather: sum(games.map((one) => one.weather)),
+    anew: games.filter((one) => one.anew).length,
     held: Object.fromEntries(
       games
         .flatMap((one) => Object.entries(one.log.held))
@@ -228,6 +229,7 @@ export async function hunt({
       .join(', ')}`,
     `Began at ${facts.starts.join(', ')}. ${reached([facts])}`,
     `Behind the truth for so many seconds at most: ${JSON.stringify(facts.longest)}`,
+    ...(facts.anew ? [`Began with new people, as trading was no longer allowed: ${facts.anew} of ${facts.games} games`] : []),
     ...(Object.keys(facts.held).length ? [`Told to ask again later: ${JSON.stringify(facts.held)}`] : []),
     ...(facts.untested.length ? [`NOT TESTED, so nothing is known about them: ${facts.untested.join(', ')}`] : []),
     ...faults.map((f) =>

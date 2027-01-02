@@ -1,9 +1,9 @@
 /** The running code of a service. */
 const SERVICE = /(^|\/)services\/[^/]+\/src\//u;
 /** Older services that don't use the kit's log yet. A name leaves this list and never comes onto it. */
-const NOT_YET = /(^|\/)services\/svc-(edge|identity|notify|ops|support|trade|ws)\//u;
+const NOT_YET = /(^|\/)services\/svc-(identity|ws)\//u;
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\/(test|tests|__tests__|e2e|testing|__fixtures__)\/)/u;
-const LOG_METHODS = new Set(['info', 'warn', 'error', 'fatal', 'debug', 'trace']);
+const LOG_METHODS = new Set(['info', 'warn', 'error', 'fatal', 'debug', 'trace', 'log']);
 const LOGGER = /^(log|logger)$/u;
 const CAUGHT = /^(e|err|error|cause|reason|why)$/u;
 
@@ -32,31 +32,54 @@ const loggersIn = (node) => {
   if (n?.type === 'ConditionalExpression') return [...loggersIn(n.consequent), ...loggersIn(n.alternate)];
   return n ? [n] : [];
 };
-/** `String(err)`, `err.message`, `err.stack` and `${err}`, anywhere in what goes to the log but not inside a call that may clean it. */
-const ownWords = (node) => {
+const isJson = (callee) => callee?.type === 'MemberExpression' && nameOf(callee) === 'stringify' && nameOf(callee.object) === 'JSON';
+/** What a name was given where it is declared: `const message = String(err)`. */
+const givenTo = (name, scope) => {
+  for (let at = scope; at; at = at.upper) {
+    const found = at.set.get(name);
+    if (found) return found.defs.length === 1 && found.defs[0].node.type === 'VariableDeclarator' ? found.defs[0].node.init : undefined;
+  }
+  return undefined;
+};
+/**
+ * `String(err)`, `err.message`, `err.stack` and `${err}`, or a name given one of them where it is declared: anywhere in what goes to the log, but not
+ * inside a call that may clean it.
+ */
+const ownWords = (node, scope) => {
   const n = plain(node);
   if (!n || typeof n !== 'object') return undefined;
+  const within = (one) => ownWords(one, scope);
   const isCaught = (one) => CAUGHT.test(plain(one)?.type === 'Identifier' ? plain(one).name : '');
   switch (n.type) {
+    case 'Identifier':
+      return scope && ownWords(givenTo(n.name, scope)) ? n : undefined;
     case 'CallExpression': {
       if (nameOf(n.callee) === 'String' && isCaught(n.arguments[0])) return n;
       const callee = plain(n.callee);
-      return callee?.type === 'MemberExpression' ? ownWords(callee.object) : undefined;
+      if (isJson(callee)) return within(n.arguments[0]);
+      return callee?.type === 'MemberExpression' ? within(callee.object) : undefined;
     }
     case 'MemberExpression':
       return ['message', 'stack'].includes(nameOf(n)) && isCaught(n.object) ? n : undefined;
     case 'TemplateLiteral':
-      return n.expressions.find(isCaught) ?? n.expressions.map(ownWords).find(Boolean);
+      return n.expressions.find(isCaught) ?? n.expressions.map(within).find(Boolean);
     case 'ConditionalExpression':
-      return ownWords(n.consequent) ?? ownWords(n.alternate);
+      return within(n.consequent) ?? within(n.alternate);
     case 'LogicalExpression':
     case 'BinaryExpression':
-      return ownWords(n.left) ?? ownWords(n.right);
+      return within(n.left) ?? within(n.right);
     case 'ObjectExpression':
-      return n.properties.map((property) => ownWords(property.type === 'Property' ? property.value : property.argument)).find(Boolean);
+      return n.properties.map((property) => within(property.type === 'Property' ? property.value : property.argument)).find(Boolean);
     default:
       return undefined;
   }
+};
+/** `log.warn()`, and what goes past it: `process.stderr.write()` and `console.error()`. */
+const isWriting = (callee) => {
+  if (callee?.type !== 'MemberExpression') return false;
+  const [to, how] = [nameOf(callee.object) ?? '', nameOf(callee)];
+  if (how === 'write') return to === 'stderr' || to === 'stdout';
+  return LOG_METHODS.has(how) && (LOGGER.test(to) || to === 'console');
 };
 
 const logNamesHostsOnly = {
@@ -83,14 +106,15 @@ const logNamesHostsOnly = {
           }
           return;
         }
-        if (callee?.type !== 'MemberExpression' || !LOG_METHODS.has(nameOf(callee)) || !LOGGER.test(nameOf(callee.object) ?? '')) return;
+        if (!isWriting(callee)) return;
+        const scope = (context.sourceCode ?? context.getSourceCode()).getScope(node);
         for (const argument of node.arguments) {
-          const found = ownWords(argument);
+          const found = ownWords(argument, scope);
           if (!found) continue;
           context.report({
             node: found,
             message:
-              "An error's own words name the whole address it asked. Log `{ err }`, or `messageOf(err)` from '@intafaced/feature-kit' where the text has to be short.",
+              "An error's own words name the whole address it asked. Log `{ err }`, or `messageOf(err)` from '@intafaced/feature-kit' where the text has to be short. Past the log: `process.stderr.write(logLine({ … }))`.",
           });
           return;
         }

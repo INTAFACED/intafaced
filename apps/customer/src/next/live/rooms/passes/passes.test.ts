@@ -3,6 +3,7 @@ import { agreedPassText } from '@intafaced/rail-kit';
 import type { Pass } from '@intafaced/personal-pay-contract';
 import { expect, it, vi } from 'vitest';
 import type { SpendDeps } from '../../pay/spend.ts';
+import { leaveAsked } from '../../pay/asked.ts';
 import { read } from '../../services';
 import type { RoomDeps } from '../index';
 import { createPasses, heldOf, isPass, leftSays } from './index';
@@ -15,7 +16,7 @@ const pass = (more: Partial<Pass> = {}): Pass => ({
   createdAt: '2027-01-01T15:00:00.000Z',
   ...more,
 });
-function room(answers: Readonly<Record<string, unknown>>) {
+function room(answers: Readonly<Record<string, unknown>>, more: Partial<SpendDeps> = {}) {
   let who: string | null = 'one';
   const heard = new Set<() => void>(),
     asked: string[] = [],
@@ -34,8 +35,10 @@ function room(answers: Readonly<Record<string, unknown>>) {
       partial<SpendDeps & Pick<RoomDeps, 'read' | 'again'>>({
         api: () => partial<ReturnType<SpendDeps['api']>>({ scopedRest }),
         userId: userId as SpendDeps['userId'],
+        address: { read: () => null, watch: () => () => undefined },
         again: vi.fn(),
         read,
+        ...more,
       }),
     );
   return {
@@ -90,6 +93,28 @@ it('asks for no code of a pass that isn’t paid, and a refusal says that nothin
     name: 'PassNo',
     message: 'This can’t be reached right now. Nothing was paid. Try again in a moment.',
   });
+});
+// Catches: a pass that somebody left while its shop still answered, asked for in MetaMask afterwards and bought by a yes there.
+it('asks a wallet they brought for nothing when they left before the pass was written down', async () => {
+  const sign = vi.fn(),
+    { engine, asked, slow } = room(
+      { 'POST /v1/passes': { id: ID } },
+      {
+        ...{ sign, alone: async (_, work) => ({ done: await work() }) },
+        address: { read: () => `0x${'11'.repeat(20)}`, watch: () => () => undefined },
+        brought: { read: () => 'MetaMask', watch: () => () => undefined },
+      },
+    );
+  let arrive = (): void => undefined;
+  slow['/v1/passes'] = new Promise((done) => (arrive = done));
+  const over = expect(engine.buy(ID, { shop, price: '25', face: '25' })).rejects.toMatchObject({
+    name: 'PassNo',
+    message: 'You went back before it was signed. Nothing was sent.',
+  });
+  leaveAsked();
+  arrive();
+  await over;
+  expect([sign.mock.calls.length, asked.filter((path) => path.endsWith('/words'))]).toEqual([0, []]);
 });
 // Catches: the list beside an open pass that says "Paying" while the pass shows its code, because its own slower answer came last.
 it('says one thing of a pass in the list and on its page, also when an older answer arrives late', async () => {
