@@ -27,10 +27,12 @@ export async function step({ kit, print, job, pub }) {
     }));
     for (let round = 0; round < 4; round++)
       for (const row of rows) {
-        if (row.caught || Date.now() > ends - 110_000) continue;
+        // As in a hunt: on the phone a balance is in sight for less of a game.
+        const minutes = PLANTS[row.plant].money && PLANTS[row.plant].phone ? 2.3 : 1.3;
+        if (row.caught || Date.now() > ends - (minutes * 60 + 32) * 1000) continue;
         const run = await play({
           kit,
-          minutes: 1.3,
+          minutes,
           mood: 'fair',
           plant: row.plant,
           ...(PLANTS[row.plant].phone && PHONE),

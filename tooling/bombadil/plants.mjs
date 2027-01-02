@@ -61,15 +61,9 @@ export const PLANTS = {
   },
   // The page to withdraw says it for as long as somebody is on it, an order's only until they type an amount.
   'money that is not there, on the phone': {
-    ...answer('availableIsReal', (o) =>
-      'free' in o && ('locked' in o || 'usedMargin' in o)
-        ? {
-            ...o,
-            free: up(o.free, 1.5),
-            ...(o.total && { total: up(o.total, 1.5) }),
-            ...(o.withdrawable && { withdrawable: up(o.withdrawable, 1.5) }),
-          }
-        : o,
+    ...page(
+      'availableIsReal',
+      `setInterval(() => { const t = document.createTreeWalker(document.body, 4); while (t.nextNode()) { const n = t.currentNode; if (n.data === n.__told) continue; const much = /^\\$([\\d,.]+) USDC available in trading/.exec(n.data)?.[1]; if (much) n.__told = n.data = n.data.replace(much, (Number(much.replace(/,/g, '')) * 1.5).toFixed(2)); } }, 50)`,
     ),
     money: true,
     phone: true,

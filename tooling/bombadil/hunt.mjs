@@ -40,7 +40,9 @@ const sum = (all) => {
  * Many short games, each from the same start, as a long one takes too long to make short again. `minutes` of them, and `within` minutes everything is over,
  * the making short too. `into` gets report.md, the faults as JSON and a picture of each. Who may read it is left to the caller.
  */
-export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print = () => {}, ...how }) {
+export async function hunt({ kit, into, minutes = 4, within = 8, print = () => {}, ...how }) {
+  // On the phone one page lies over the other, so a balance is out of sight for most of a game, and its rule needs some 16 seconds of it in calm weather.
+  const game = how.mood === 'money' && how.size?.[0] < 700 ? 2 : 1;
   mkdirSync(into, { recursive: true });
   const ends = Date.now() + within * 60_000;
   const left = () => (ends - Date.now()) / 60_000;
