@@ -1,5 +1,3 @@
 t = await open('phone'); const p = t.page; const d = p.getByRole('dialog', {name:'Protected money'});
-await d.getByRole('button', {name:'Connect main key'}).first().click(); await p.waitForTimeout(10000);
-print((await d.innerText()).slice(0,900));
-const w = d.getByRole('button', {name:/^Withdraw/}).first(); await w.click(); await p.waitForTimeout(2500);
-print((await d.innerText()).split('Withdraw')[1]?.slice(0,500)); print((await kit.pressable(p)).slice(0,700)); await t.snap('frozen-wd');
+await d.getByRole('button', {name:'Connect main key'}).first().click(); await p.waitForTimeout(8000);
+print((await d.innerText()).split('Deposit')[0]); await t.snap('ck2');
