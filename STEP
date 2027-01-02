@@ -1,3 +1,3 @@
 const o = globalThis.ph ?? await kit.another('phone', 'older2', { older: true }); const p=o.page;
-const seen=[]; p.on('response', async r=>{ if(/people|pay|purse|spend/i.test(r.url()) && !/\.js/.test(r.url())) seen.push(r.status()+' '+r.url().replace(/^https?:\/\/[^/]+/,'').slice(0,90)+' '+(r.status()>=400?(await r.text().catch(()=>'')).slice(0,200):''))});
-await p.goto(new URL('/money',p.url()).href); await new Promise(r=>setTimeout(r,8000)); print([...new Set(seen)].join('\n'));
+let t=''; p.on('response', async r=>{ if(/people-pay\/v1\/overview/.test(r.url())) t=(await r.text().catch(()=>''))});
+await p.goto(new URL('/money',p.url()).href); await new Promise(r=>setTimeout(r,7000)); print(t.replace(/0x[0-9a-fA-F]{20,}/g,'0x..').slice(0,1500));
