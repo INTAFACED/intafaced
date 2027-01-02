@@ -5,7 +5,7 @@ import { centsNear, usd } from '../../base/cents.ts';
 import type { Dec, Known, Live, Time } from '../../plug';
 import type { Statement } from '../../plug/money';
 import * as account from '../account';
-import { countsPersonal, derive, has, kept, live, LOADING, perLens, type Answer } from '../store';
+import { countsPersonal, derive, has, kept, live, LOADING, perLens, type Answer, type Get } from '../store';
 import { have } from './index';
 import { listed } from './lists';
 import { keep, keptMonths } from './months-kept';
@@ -18,7 +18,7 @@ import { settled, whichOne } from './settled';
 import { answer, overBy, pastFor, usesSpending } from './then';
 import { notesIn } from './spans-sum';
 import { called, seenBy, theirs, total, wallets } from './together';
-import { flying, isNothing, summed } from './together-sums';
+import { createSteady, flying, isNothing, summed } from './together-sums';
 
 /** A correction that is gone again a moment later was a list that came late. So a new one waits this long, and until then what was told last stays. */
 const STANDS_MS = 20_000;
@@ -206,7 +206,9 @@ const sameMonths = kept(
   },
 );
 /** Over all their wallets. Each keeps its own months, so a month that is over stays what it was in each of them. */
-const together = summed((get): Answer<readonly Statement[]> => {
+const lastRight = createSteady<readonly Statement[]>();
+const together = summed((get) => lastRight(get, () => overAll(get)));
+function overAll(get: Get): Answer<readonly Statement[]> {
   const [all, ways, now] = [theirs(get), get(flying), answer(get(total))];
   if (all === null || !has(ways) || (!has(now) && now.missing === 'loading')) return LOADING;
   const read: { readonly name: string; readonly months: readonly Statement[] }[] = [];
@@ -224,7 +226,7 @@ const together = summed((get): Answer<readonly Statement[]> => {
   const names = JSON.stringify(read.map(({ name }) => name));
   const value = sameMonths({ names, everything, flying: ways.value.worth, ...read.map(({ months }) => months) });
   return { value, at: Math.min(at, Date.now()), ...(late ? { late } : {}) };
-});
+}
 /** One wallet alone goes on exactly as before. */
 export const statements: Live<readonly Statement[]> = derive((get): Known<readonly Statement[]> => {
   const now = get(wallets);

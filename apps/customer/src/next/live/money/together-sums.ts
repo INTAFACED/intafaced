@@ -57,6 +57,21 @@ export const flying: Store<Answer<Flying>> = derive((get): Answer<Flying> => {
     at: Math.min(Date.now(), ...read.flatMap(({ is }) => (has(is) ? [is.at] : []))),
   };
 });
+/**
+ * While money between two of them is in both reads or in neither, no sum of that moment is right. So for these seconds the last one that was stays, also
+ * through a switch to the other wallet.
+ */
+export function createSteady<T>(): (get: Get, work: () => Answer<T>) => Answer<T> {
+  let last: { readonly whose: string; readonly is: Answer<T> } | null = null;
+  return (get, work) => {
+    const [ways, of] = [get(flying), whose(get)];
+    const isApart = has(ways) && ways.value.apart === true;
+    if (isApart && last?.whose === of) return last.is;
+    const is = work();
+    if (!isApart && has(is)) last = { whose: of, is };
+    return is;
+  };
+}
 const isHome = (one: Their, all: readonly Their[]): boolean => one === all[0];
 
 /** A gap of a wallet that isn't the open one, in words that say which one it is. */
@@ -276,23 +291,30 @@ export interface Ends {
 }
 const past = perKey((range) => {
   const spans = then.spans(`${range} everything`);
-  return live(whose, (get): Answer<Ends> => {
-    const all = theirs(get);
-    return all === null
-      ? LOADING
-      : map(spansOf(get, all, spans), (rows) =>
-          spanOf(
-            rows.map(({ is }) => is),
-            looseIn(get, rows),
-          ),
-        );
-  });
+  const steady = createSteady<Ends>();
+  return live(whose, (get) =>
+    steady(get, () => {
+      const all = theirs(get);
+      return all === null
+        ? LOADING
+        : map(spansOf(get, all, spans), (rows) =>
+            spanOf(
+              rows.map(({ is }) => is),
+              looseIn(get, rows),
+            ),
+          );
+    }),
+  );
 });
 const change = perKey((range) => {
   const spans = then.spans(`${range} everything`);
-  return live(whose, (get) => together(get, spans));
+  const steady = createSteady<Change>();
+  return live(whose, (get) => steady(get, () => together(get, spans)));
 });
-const changeSince = perKey((from) => live(whose, (get) => together(get, then.spansSince(from))));
+const changeSince = perKey((from) => {
+  const steady = createSteady<Change>();
+  return live(whose, (get) => steady(get, () => together(get, then.spansSince(from))));
+});
 const now: Get = (one) => one.read();
 function changeUntil(all: readonly Their[], range: Range, until: Time): Change | null {
   const rows = all.flatMap((one) => {

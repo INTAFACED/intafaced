@@ -415,6 +415,61 @@ describe('whose money it is', () => {
         vi.useRealTimers();
       }
     });
+
+    // Catches: $21,151.37 for $21,002.37 where $149 had just been signed for in MetaMask and they opened the other wallet: it had the dollars already, the
+    // first one was last read before they left, and no list and no number told of them yet (a walk, 2 Jan 2027).
+    it.each([
+      ['lands before the wallet it left is read again', ['in', 'switch', 'out']],
+      ['has left before the other wallet is read again', ['out', 'switch', 'in']],
+      ['is read after they opened the other wallet', ['switch', 'in', 'out']],
+    ] as const)('counts what this browser just sent between two of them once: it %s', async (_, steps) => {
+      const box = new Map<string, string>();
+      vi.stubGlobal('localStorage', {
+        get length() {
+          return box.size;
+        },
+        key: (i: number) => [...box.keys()][i] ?? null,
+        getItem: (key: string) => box.get(key) ?? null,
+        setItem: (key: string, text: string) => void box.set(key, text),
+        removeItem: (key: string) => void box.delete(key),
+      });
+      onTestFinished(() => void vi.unstubAllGlobals());
+      account('0xann', 'ann', '9850');
+      account('0xmade', 'ann', '10000');
+      w.answers.set('wallet 0xann', rows('149', 420));
+      w.answers.set('wallet 0xmade', rows('50', 420));
+      await theirs();
+      const all = await opened();
+      const { books } = await load('../moves/sending/own');
+      const book = (state: object) => books('0xann').put({ ...sent, ...state } as never);
+      const sent = {
+        ...{ id: 'm', kind: 'send', to: '0xMADE', owner: '0xann', asset: 'USDC', coin: 'USDC', amount: '149', fee: '0', signed: '149' },
+        ...{ takes: 10, network: 'Test', way: null, gas: null, key: 'k', at: Date.now(), code: false, approval: null, confirmedAt: null },
+        door: { chainId: 84532, token, decimals: 6, address: '0xMADE' },
+        ...{ endedAt: null, nonce: null, count: null, tx: null, why: null, back: false, doubt: false },
+      };
+      // the open one is asked under another name than one beside it
+      const lies = (address: string, amount: string, block: number) => {
+        w.answers.set(`wallet ${address}`, rows(amount, block));
+        for (const [key, one] of w.readings) if (key.startsWith(`next-wallet:ann:${address}`)) one.set(rows(amount, block));
+      };
+      const total = () => {
+        const now = all.ownAccount.read();
+        return 'value' in now ? now.value.everything : now.is;
+      };
+      book({ is: 'sign', sentAt: null });
+      expect(total()).toBe('20049');
+      book({ is: 'going', sentAt: Date.now() });
+      expect(total()).toBe('20049');
+      for (const step of steps) {
+        if (step === 'switch') open('0xmade');
+        else lies(step === 'in' ? '0xmade' : '0xann', step === 'in' ? '199' : '0', 430);
+        expect(total(), step).toBe('20049');
+      }
+      // and what comes in from somebody else afterwards counts at once
+      lies('0xmade', '209', 440);
+      expect(total()).toBe('20059');
+    });
   });
 
   // Catches: the dollars in a wallet told as a coin without a price, and gone from the total, while the exchange hasn't said which coin it takes.

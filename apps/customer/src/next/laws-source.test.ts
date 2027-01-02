@@ -948,7 +948,6 @@ live/from-wallet/steps.ts
   =agrees → plain#0:asked | plain#0:ours
   =lowering → onlyIf.result ×2
 live/index.ts
-  () withAlso#0 → leaving
   .again → behind
   .became → data.value
   .began → began
@@ -1003,6 +1002,7 @@ live/index.ts
   =asked → value
   =hasSafeTarget → value.target ×2 | value ×2
   =lacks → value.wallet | value ×2
+  =leaving → leaving
   =made → value.made | value
   =names → value
   =one → value
@@ -1775,15 +1775,19 @@ live/money/copied.ts
   mayHaveOthers() → value
   ofAnother() → value
 live/money/crossing.ts
-  .all → value
-  .amount → amount ×3
+  .amount → amount ×4
   .going → value
   .takes → amount
   .unknown → unknown
+  =all → value ×2
+  =at → amount ×2
   =credited → value
   =crossingFrom → add#0:hash | value
+  =held → amount
+  =isSeen → one
   =till → value
-  =worth → value | asset
+  =where → one | amount
+  =worth → asset
 live/money/files.ts
   =inPercent → mul·half-up | mul#0:share
   =partial → fee | effect
@@ -2633,7 +2637,7 @@ live/money/together-sums.ts
   =flying → add#1:worth
   =gaps → value
   =is → began
-  =isApart → value.apart | value
+  =isApart → value.apart ×2 | value ×2
   =lists → value.moved | value
   =loose → value
   =missing → sub#0:ZERO
@@ -11317,6 +11321,7 @@ ui/glass/stage-told.ts
   versus() both#2 → week | month | quarter
   versus() pct#0 → usual ×2
   versus() says#1 → pct·1 ×2
+  walkAway() read#1 → ahead
   whatNeeds() five#1 → short
   whatNeeds() five#2 → short ×2
   whatNext() broughtWords#1 → brings
@@ -11353,7 +11358,7 @@ ui/glass/sums.tsx
   # min → round#0:takes
   # then# → after
   =Makes → of
-  =all → round·0·half-up | round#0:change
+  =all → onItsWay | round·0·half-up | round#0:change
   =at → price
   =bare → value
   =before → add#0:n | add#1:amount | add#2:borrowed.amount | add#2:borrowed
@@ -15316,13 +15321,11 @@ live/money/cash-record.ts → 6 | 6
 live/money/cents.ts → 1 | 0
 live/money/coins.ts → 5 | 0
 live/money/copied.ts → 17 | 8
-live/money/crossing.ts → 12 | 1
+live/money/crossing.ts → 16 | 1
 live/money/files.ts → 0 | 6
 live/money/have.ts → 32 | 40
 live/money/ideas.ts → 13 | 6
 live/money/index.ts → 90 | 16
-live/money/lists.ts → 42 | 13
-live/money/index.ts → 90 | 15
 live/money/lists.ts → 47 | 15
 live/money/loan-sold.ts → 1 | 0
 live/money/months-kept.ts → 1 | 4
@@ -15331,7 +15334,6 @@ live/money/months-shared.ts → 1 | 0
 live/money/months-spending.ts → 1 | 0
 live/money/months.ts → 0 | 5
 live/money/moved.ts → 22 | 0
-live/money/moved.ts → 20 | 0
 live/money/moves.ts → 7 | 8
 live/money/named.ts → 3 | 2
 live/money/names.ts → 2 | 3
@@ -15352,7 +15354,7 @@ live/money/statements.ts → 22 | 10
 live/money/tax-file.ts → 1 | 7
 live/money/tax-report.feature.ts → 0 | 1
 live/money/then.ts → 135 | 41
-live/money/together-sums.ts → 41 | 12
+live/money/together-sums.ts → 43 | 12
 live/money/together.ts → 17 | 7
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 9
@@ -15551,7 +15553,6 @@ ui/columns/ask-review.ts → 0 | 3
 ui/columns/asks-trading.tsx → 0 | 1
 ui/columns/below.tsx → 4 | 3
 ui/columns/beside.tsx → 1 | 1
-ui/columns/can.ts → 10 | 13
 ui/columns/can.ts → 10 | 15
 ui/columns/cash-entries.tsx → 12 | 10
 ui/columns/chart.tsx → 2 | 2

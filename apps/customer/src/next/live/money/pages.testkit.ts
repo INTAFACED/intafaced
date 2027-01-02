@@ -29,6 +29,7 @@ const PARTS = {
   '../copy/words': () => import('../copy/words'),
   '../markets/visit': () => import('../markets/visit'),
   '../moves/sending': () => import('../moves/sending'),
+  '../moves/sending/own': () => import('../moves/sending/own'),
   '../rest': () => import('../rest'),
   '../rooms/savings': () => import('../rooms/savings'),
   '../say/whole': () => import('../say/whole'),

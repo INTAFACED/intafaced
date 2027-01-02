@@ -2,7 +2,7 @@
  * Money on its way between two of their own wallets, counted once. Each wallet is read by itself, and so is the trading account behind it: what has left the
  * one and isn't in the other yet lies in neither, and what the newer of two reads shows already can still stand in the older one.
  */
-import { dec, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { dec, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import * as account from '../account';
 import { quotes } from '../market';
 import { its } from '../moves/sending/own';
@@ -41,6 +41,24 @@ export interface Crossing {
 const LATELY_MS = 10 * 60_000;
 /** So long what left for Spending can be on its way there before that one has heard of it. */
 const UNSEEN_MS = 2 * 60_000;
+/** So long what this browser sent is looked for in the two wallets themselves, while the wallet still asks or the network hasn't taken it. */
+const OPEN_MS = 10 * 60_000;
+/** What the two wallets held of its coin when this browser was about to send it, by its name in the book. A switch to the other one changes nothing of it. */
+const begins = perKey((_id): { one: readonly [from: Scaled, to: Scaled] | null } => ({ one: null }));
+/**
+ * Where a payment lies that no list tells yet, by the two wallets themselves: they are read at different moments, so their sum has it twice for a while, or
+ * not at all. Null: they don't say, because something else moved there too or nobody saw them before it.
+ */
+export function betweenTwo(before: readonly [Scaled, Scaled] | null, now: readonly [Scaled, Scaled], amount: Scaled): Seen | null {
+  if (before === null) return null;
+  const [left, came] = [sub(before[0], now[0]), sub(now[1], before[1])];
+  const [hasLeft, hasCome] = [left >= amount, came >= amount];
+  // more than it can have come from somebody else: then the sum waits for a list that says so, and has nothing twice
+  if (hasCome) return hasLeft ? 'one' : 'both';
+  if (came !== ZERO) return null;
+  return left === amount ? 'neither' : left === ZERO ? 'one' : null;
+}
+export type Seen = 'one' | 'neither' | 'both';
 const NOTHING = { behind: null, ideas: null, savings: null };
 const low = (one: string | null | undefined) => (one ?? '').toLowerCase();
 
@@ -113,9 +131,42 @@ const crossingFrom = perKey((key): Store<Answer<Crossing>> => {
         const moves = { asset: one.asset, amount: one.amount, leftAt: one.at, cameAt: one.at };
         tell(one.hash, one.id, { ...moves, to: 'wallet', there: true, ...blocksOf(chainId, one.block) });
       }
+    const held = (where: string, chainId: number, asset: string): Scaled | null => {
+      const place = places.find(({ id }) => id === (where === FROM ? `from-wallet-${chainId}` : `wallet-${chainId}`));
+      if (!place?.coins || place.unread?.includes(asset)) return null;
+      return sumOf(place.coins.flatMap((one) => (one.asset === asset ? [dec(one.amount) ?? ZERO] : [])));
+    };
+    const sent = get(asIn(as, its)) ?? [];
+    const numbers = new Set(sent.flatMap(({ tx }) => (tx ? [tx.toLowerCase()] : [])));
+    /** What the lists tell and no number in the book explains: one of these can be a payment that has no number here yet. */
+    const spare = [...rows.entries()].flatMap(([hash, way]) => (numbers.has(hash) ? [] : [way]));
+    const between: Between[] = [];
+    let isTwice = false;
+    /** The two wallets say themselves where it lies. */
+    const isSeen = (one: (typeof sent)[number]): boolean => {
+      if (one.kind !== 'send' || low(one.to) !== here || one.is === 'over' || !one.door) return false;
+      const [out, into] = [held(FROM, one.door.chainId, one.coin), held('wallet', one.door.chainId, one.coin)];
+      const begin = begins(one.id);
+      if (one.sentAt === null) {
+        if (out !== null && into !== null) begin.one = [out, into];
+        return true;
+      }
+      if (out === null || into === null || isLate(one.endedAt ?? one.passed?.at ?? one.sentAt, OPEN_MS)) return false;
+      const where = betweenTwo(begin.one, [out, into], dec(one.amount) ?? ZERO);
+      if (where === 'both') isTwice = true;
+      if (where === 'neither')
+        between.push({ id: one.tx?.toLowerCase() ?? one.id, from: FROM, to: 'wallet', asset: one.coin, amount: one.amount });
+      return where !== null;
+    };
     // this browser sent it a moment ago, and no list tells it yet
-    for (const one of get(asIn(as, its)) ?? []) {
+    for (const one of sent) {
       const tx = one.tx?.toLowerCase();
+      if (tx && rows.has(tx)) continue;
+      const at = tx
+        ? -1
+        : spare.findIndex((way) => way.asset === one.coin && way.amount === one.amount && (way.leftAt ?? 0) >= (one.sentAt ?? Infinity));
+      if (at >= 0) spare.splice(at, 1);
+      if (at >= 0 || isSeen(one)) continue;
       if (one.kind !== 'send' || !tx || low(one.to) !== here || one.is === 'over' || one.sentAt === null || rows.has(tx)) continue;
       const inBlock = one.passed?.at ?? one.endedAt;
       if (isLate(inBlock ?? one.sentAt, UNSEEN_MS)) continue;
@@ -125,15 +176,16 @@ const crossingFrom = perKey((key): Store<Answer<Crossing>> => {
 
     const whose = `${whichOne(get)} ${account.whose(there)}`;
     const moving = onces()(whose, places, { ...going, value: [...ways, ...rows.values()] });
-    if (moving.asks) {
+    if (moving.asks || isTwice) {
       asksAgain(get, moving.asksFrom);
       through(as, () => asksAgain(get, moving.asksFrom));
     }
     if (!has(moving)) return moving;
     const { price } = pricesOf(asAnswer(get(quotes)));
-    const worth = sumOf(moving.value.map(({ asset, amount }) => times(dec(amount) ?? ZERO, dec(price(asset, 'wallet')) ?? ZERO)));
-    const apart = moving.apart ? { apart: true as const } : {};
-    return { value: { all: moving.value, worth, unknown: moving.unknown ?? [], ...apart }, at: moving.at };
+    const all = between.length > 0 ? [...moving.value, ...between] : moving.value;
+    const worth = sumOf(all.map(({ asset, amount }) => times(dec(amount) ?? ZERO, dec(price(asset, 'wallet')) ?? ZERO)));
+    const apart = moving.apart || isTwice ? { apart: true as const } : {};
+    return { value: { all, worth, unknown: moving.unknown ?? [], ...apart }, at: moving.at };
   });
 });
 export const crossing = (one: Lens): Store<Answer<Crossing>> => crossingFrom(`${one.address} ${one.home}`);
