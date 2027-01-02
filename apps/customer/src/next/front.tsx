@@ -666,7 +666,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     return (
       holds.is === 'known' &&
       !holds.value.length &&
-      (!moves || (moves.is === 'known' && !moves.value.some((move) => move.state === 'asking')))
+      // Where no page has asked for them, none was sent from here.
+      !(moves && 'value' in moves && moves.value.some((move) => move.state === 'asking'))
     );
   });
   useEffect(() => renewsItself(() => quiet()), []);

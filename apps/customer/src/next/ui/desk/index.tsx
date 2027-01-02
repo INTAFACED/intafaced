@@ -1359,7 +1359,7 @@ function WorkspaceApp({
   }, [reads]);
   // What a reload would lose: a window that stands open, a half-written order, words that nobody has read yet.
   const holdsOn = useEffectEvent(
-    () => !!modal || !!(notice.words && !notice.good) || !!deskOf(p).said() || recordOf(p) !== null || p.mode === 'watching',
+    () => !!modal || !!(notice.words && !notice.good) || !!deskOf(p).said() || !!recordOf(p) || p.mode === 'watching',
   );
   useEffect(() => staysFor(() => holdsOn()), []);
   // Also while the desk rests behind Home, where an effect of the other kind would have ended.
