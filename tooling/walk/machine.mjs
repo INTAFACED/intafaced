@@ -99,6 +99,17 @@ async function rooms(state, sha) {
 const PHONE_CERT = ['-addext', 'extendedKeyUsage=serverAuth'];
 /** What a server says of its own connection only. HTTP/2 refuses an answer that carries one. */
 const OF_ONE_LINE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade']);
+/**
+ * What the app's front door adds for somebody who passed the login in front of the beta (beta-front.mjs: `outerLoginBody`, `shortSignUpBody`): who they
+ * are, signed with this stack's own TEST secret. Null: it is another call, or nobody passed, and the call goes on as it came.
+ */
+export async function passedBody(req, body, { ticketOf, secrets }) {
+  const call = /^\/api\/identity\/trpc\/(auth\.(?:outerLogin|signUpShort))$/.exec(String(req.url).split('?')[0])?.[1];
+  const email = new RegExp(`(?:^|;\\s*)${kit.PASSED_COOKIE}=([^;]+)`).exec(String(req.headers.cookie ?? ''))?.[1];
+  if (!call || !email || req.method !== 'POST') return null;
+  const ticket = ticketOf(secrets(), decodeURIComponent(email));
+  return Buffer.from(JSON.stringify(call === 'auth.outerLogin' ? { ticket } : { ...JSON.parse(body.toString('utf8')), passed: ticket }));
+}
 /** Stands where the beta's front stands: TLS under the public names, on this machine only. */
 async function door(ports, beside, phone) {
   const dir = path.join(process.env.RUNNER_TEMP, 'door');
@@ -115,7 +126,12 @@ async function door(ports, beside, phone) {
     `subjectAltName=DNS:*.${kit.ZONE}`,
     ...(phone ? PHONE_CERT : []),
   ]);
-  const { appRequestHeaders } = await app('tooling/beta/beta-front.mjs');
+  const { appRequestHeaders, outerLoginTicket } = await app('tooling/beta/beta-front.mjs');
+  const { outerLoginKey } = await app('tooling/scripts/short-way-in.mjs');
+  const passes = {
+    ticketOf: (secrets, email) => outerLoginTicket(outerLoginKey(secrets), email),
+    secrets: () => JSON.parse(readFileSync(path.join(process.env.LOCAL_STACK_STATE, 'secrets.json'), 'utf8')),
+  };
   const site = { upstreamHost: `localhost:${ports.customer}`, upstreamOrigin: `http://localhost:${ports.customer}` };
   const headers = (req, upgrade) =>
     appRequestHeaders(req.headers, { upgrade, peer: req.socket.remoteAddress, site, publicOrigin: kit.PUBLIC });
@@ -136,16 +152,24 @@ async function door(ports, beside, phone) {
     const page = req.headers.host !== kit.HOST && (beside[req.headers.host] ?? (() => ({ why: 'Nothing stands under this name here.' })));
     const { port, why } = page ? await page() : { port: ports.customer };
     if (why) return void res.writeHead(502, { 'content-type': 'text/plain' }).end(why);
-    const up = http.request(
-      { host: '127.0.0.1', port, method: asked.method, path: asked.url, headers: page ? besideHeaders(req) : headers(req, false) },
-      (from) => {
-        res.writeHead(from.statusCode, Object.fromEntries(Object.entries(from.headers).filter(([name]) => !OF_ONE_LINE.has(name))));
-        from.pipe(res);
-      },
-    );
+    const on = page ? besideHeaders(req) : headers(req, false);
+    let passed = null;
+    if (!page && asked.method === 'POST' && /\/auth\.(outerLogin|signUpShort)$/.test(asked.url.split('?')[0])) {
+      const parts = [];
+      for await (const part of asked) parts.push(part);
+      const came = Buffer.concat(parts);
+      passed = (await passedBody({ method: asked.method, url: asked.url, headers: req.headers }, came, passes)) ?? came;
+      Object.assign(on, { 'content-type': 'application/json', 'content-length': String(passed.length) });
+      delete on['transfer-encoding'];
+    }
+    const up = http.request({ host: '127.0.0.1', port, method: asked.method, path: asked.url, headers: on }, (from) => {
+      res.writeHead(from.statusCode, Object.fromEntries(Object.entries(from.headers).filter(([name]) => !OF_ONE_LINE.has(name))));
+      from.pipe(res);
+    });
     up.on('error', () => (res.headersSent ? (res.stream ?? res).destroy() : res.writeHead(502).end('the app does not answer')));
     res.on('close', () => up.destroy());
-    asked.pipe(up);
+    if (passed) up.end(passed);
+    else asked.pipe(up);
   });
   server.on('upgrade', (req, socket, head) => {
     const up = net.connect(ports.customer, '127.0.0.1', () => {
@@ -218,19 +242,29 @@ function strays(since, into) {
 async function walkDay({ app: sha, day: part }, person, out) {
   mkdirSync(out, { recursive: true });
   kit.here.out = out;
+  const leave = ({ rows, tally }) => {
+    const specs = rows.map(({ row, parts }) => {
+      const broken = parts.filter((one) => one.state === 'broken');
+      const message = broken.map((one) => `${one.what}: ${one.why}`).join(' · ');
+      const result = { status: message ? 'failed' : 'passed', ...(message && { error: { message } }) };
+      return { title: row, file: `day-${part}`, tests: [{ status: message ? 'unexpected' : 'expected', results: [result] }] };
+    });
+    writeFileSync(path.join(out, 'rows.json'), JSON.stringify({ sha, part, rows, ...(tally && { tally }) }));
+    writeFileSync(path.join(out, 'report.json'), JSON.stringify({ suites: [{ file: `day-${part}`, specs }] }));
+    return specs.every((one) => one.tests[0].status === 'expected');
+  };
+  const print = (...said) => console.log(...said);
+  const nobody = [
+    { row: 'Sign up', parts: [{ what: 'Somebody new gets in', state: 'broken', why: 'nobody got in, twice' }], pictures: [] },
+  ];
+  // The day where things go wrong has a list of what must be seen, and until it was seen its report says that it wasn't.
+  if (part === 'interrupted') {
+    const { judged, walked } = await import('./interrupted.mjs');
+    leave(judged(person ? [] : nobody));
+    return person ? leave(await walked({ ...person, print })) : false;
+  }
   const { day } = await import('./day.mjs');
-  const rows = person
-    ? await day(part, { ...person, print: (...said) => console.log(...said) })
-    : [{ row: 'Sign up', parts: [{ what: 'Somebody new gets in', state: 'broken', why: 'nobody got in, twice' }], pictures: [] }];
-  const specs = rows.map(({ row, parts }) => {
-    const broken = parts.filter((one) => one.state === 'broken');
-    const message = broken.map((one) => `${one.what}: ${one.why}`).join(' · ');
-    const result = { status: message ? 'failed' : 'passed', ...(message && { error: { message } }) };
-    return { title: row, file: `day-${part}`, tests: [{ status: message ? 'unexpected' : 'expected', results: [result] }] };
-  });
-  writeFileSync(path.join(out, 'rows.json'), JSON.stringify({ sha, part, rows }));
-  writeFileSync(path.join(out, 'report.json'), JSON.stringify({ suites: [{ file: `day-${part}`, specs }] }));
-  return specs.every((one) => one.tests[0].status === 'expected');
+  return leave({ rows: person ? await day(part, { ...person, print }) : nobody });
 }
 
 async function stand() {
@@ -335,7 +369,11 @@ async function stand() {
     }
   });
   if (start.day)
-    return (process.exitCode = (await walkDay(start, ready && { home, elsewhere, user: () => user }, path.join(env.RUNNER_TEMP, 'day')))
+    return (process.exitCode = (await walkDay(
+      start,
+      ready && { home, elsewhere, user: () => user, who },
+      path.join(env.RUNNER_TEMP, 'day'),
+    ))
       ? 0
       : 1);
   if (!ready) return (process.exitCode = 1);
