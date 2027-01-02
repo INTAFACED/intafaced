@@ -82,13 +82,13 @@ test('on Hyperliquid’s test network the phone buys coins within its own slippa
   await sheet.getByRole('checkbox', { name: 'Trailing stop', exact: true }).check();
   await button(sheet, '5%').tap();
   await sheet.getByRole('button', { name: /^Max slippage / }).tap();
-  await field('Market orders').fill('1');
+  await field('Market orders').fill('0.3');
   await button(sheet.getByRole('group', { name: 'Max slippage' }), 'Save').tap();
-  await expect(sheet.getByRole('button', { name: /^Max slippage 1%/ })).toBeVisible({ timeout: 30_000 });
+  await expect(sheet.getByRole('button', { name: /^Max slippage 0\.3%/ })).toBeVisible({ timeout: 30_000 });
 
   const { ask } = await exchange.top(SYMBOL);
   const words = await send();
-  for (const part of [size, '1%', '5%']) expect(words, 'the review names it').toContain(part);
+  for (const part of [size, '0.3%', '5%']) expect(words, 'the review names it').toContain(part);
   await exchange.holds(
     owner,
     { positions: [`long ${size} ${SYMBOL}`], exits: ['stop_loss follows 5%'] },
@@ -96,10 +96,10 @@ test('on Hyperliquid’s test network the phone buys coins within its own slippa
   );
   const [entry, ...more] = (await exchange.placed(owner, began)).filter((one) => !one.reduceOnly);
   expect(more, 'one hold is one order').toEqual([]);
-  // The book may have moved by a little between the two looks: a tenth of a percent on top. The largest there is lies far above that.
+  // The book may have moved by a little between the two looks: a tenth of a percent on top. Without their own limit it is half a percent.
   expect(
-    toUnits(entry.price) <= (toUnits(ask) * 1_011n) / 1_000n,
-    `it could fill up to ${entry.price}, and 1% above ${ask} was the most`,
+    toUnits(entry.price) <= (toUnits(ask) * 1_004n) / 1_000n,
+    `it could fill up to ${entry.price}, and 0.3% above ${ask} was the most`,
   ).toBe(true);
 
   await quiet();
