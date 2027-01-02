@@ -1,1 +1,4 @@
-return (await page.locator('body').innerText()).slice(0, 3000);
+await t.go('/pay');
+await page.waitForTimeout(1500);
+await t.snap('03-pay');
+return (await page.locator('body').innerText()).slice(0, 2500) + '\n--- BUTTONS ' + JSON.stringify(await page.getByRole('button').allInnerTexts()).slice(0,1500);
