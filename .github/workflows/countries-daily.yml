@@ -1,0 +1,51 @@
+# Keeps each day's list of countries with its checksum, once the publisher's two files fit each other, as a release of ours
+# (`countries-<day>`). A new machine takes the last one while the two are a day apart, an hour or more each morning
+# (tooling/host/countries.mjs). Nothing is written over: a day that is there stays as it is, and goes after two weeks.
+name: Countries daily
+
+on:
+  schedule:
+    - cron: '37 5 * * *'
+    - cron: '37 14 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: countries-daily
+  cancel-in-progress: false
+
+jobs:
+  keep:
+    name: The list of countries that fits its checksum
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Keep the pair of today
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir pair
+          day=$(node tooling/host/countries.mjs keep pair)
+          kept=$(gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("countries-"))')
+          if grep -qxF "countries-$day" <<< "$kept"; then
+            echo "the list of $day is kept already"
+          else
+            gh release create "countries-$day" pair/* --latest=false --title "Countries of $day" \
+              --notes 'Which network belongs to which country, as published that day by github.com/sapics/ip-location-db (public domain), with its checksum.'
+          fi
+          oldest="countries-$(date -u -d '14 days ago' +%F)"
+          for tag in $kept; do
+            if [[ "$tag" < "$oldest" ]]; then gh release delete "$tag" --cleanup-tag --yes; fi
+          done
