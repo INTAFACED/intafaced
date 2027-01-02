@@ -1,4 +1,5 @@
 t = await open('phone'); const p = t.page; const d = p.getByRole('dialog').last();
 const hold = async (name) => { const h = d.getByRole('button', {name}).first(); await h.scrollIntoViewIfNeeded(); await h.hover(); await p.mouse.down(); await p.waitForTimeout(2300); await p.mouse.up(); };
-await d.getByRole('button', {name:/^Daily limit/}).click(); await p.waitForTimeout(2000);
-print((await d.innerText()).split('Daily limit')[1]?.slice(0,400)); print((await kit.pressable(p)).slice(0,700));
+await d.getByRole('textbox', {name:'New daily limit'}).fill('2000'); await p.waitForTimeout(1200); await d.getByRole('button', {name:'Review', exact:true}).click(); await p.waitForTimeout(3500);
+const names = (await kit.pressable(p)); const m = names.match(/Hold to [a-z ]+/); print(m?.[0]); await hold(m[0]);
+await p.waitForTimeout(9000); print((await d.innerText()).slice(0,500)); await t.snap('pm-raise');
