@@ -1409,6 +1409,22 @@ describe('paying somebody', () => {
         // Gone on with, it is that same payment and is told no more.
         const same = await reviewed(after, { do: 'answer', item: r.id }).catch(() => null);
         expect(same === null || same.id === r.id).toBe(true);
+        // Paid another way since: less than that, or to somebody else, leaves it where it is. The very same one lets it go.
+        const its = now().sent.find((p) => p.id === r.id)!,
+          later = new Date(Date.parse(its.createdAt) + 60_000).toISOString(),
+          left = () => after.calls.filter((c) => c.path === `/v1/reviews/${r.id}/leave`).length,
+          paid = (amount: string, opened: number) => {
+            after.list.set({
+              ...now(),
+              sent: [{ ...payment(5, 'sending'), to: its.to, note: its.note, amount, createdAt: later }, its],
+            });
+            return reviewed(after, draft({ opened, amount: '1', to: { handle: 'kim', was: null, lastPaid: null } }));
+          };
+        await paid('19', 21);
+        for (let i = 0; i < 200; i++) await Promise.resolve();
+        expect(left()).toBe(0);
+        await paid(its.amount, 22);
+        await vi.waitFor(() => expect(left()).toBe(1));
       } finally {
         vi.unstubAllGlobals();
       }

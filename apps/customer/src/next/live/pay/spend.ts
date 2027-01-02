@@ -12,6 +12,7 @@ import { walletTypedData } from '../../../features/trade/venue-api';
 import type { ApiResult } from '../../../shared/api';
 import type { Dec, Refused } from '../../plug';
 import type { RoomDeps } from '../rooms/index';
+import { askedNow } from './asked';
 import { wardSays } from './limit-says';
 import { wrongSpend } from './may-sign';
 import { otherWallet, refusalOf } from './words';
@@ -36,6 +37,7 @@ type Call<T> = { readonly method: 'GET' | 'POST'; readonly path: string; readonl
 const TRIES_MS = [800, 2_500];
 const no = (refused: string, words: string): Refused => ({ refused, words });
 const OTHER = no('next.other_account', 'You switched accounts. Nothing was sent.');
+const LEFT = no('next.left', 'You went back before it was signed. Nothing was sent.');
 const UNSIGNED = 'Connection lost before your wallet signed. Nothing was paid. Try again once you’re back online.';
 const UNANSWERED = 'Your wallet’s answer never came. Nothing was paid. Try again.';
 const equal = (a: Dec, b: Dec): boolean => {
@@ -63,7 +65,7 @@ export const asksPay =
 export function createSpends({ api, userId, address, brought, shut, connect, sign, alone, moved }: SpendDeps, ask = asksPay(api)) {
   /** What this page handed in, whether an answer came or not. */
   const handedIn = new Set<string>();
-  const signOnce = async (id: string, read: SpendRead, user: string, from: string): Promise<Spend | Refused> => {
+  const signOnce = async (id: string, read: SpendRead, user: string, from: string, left?: AbortSignal): Promise<Spend | Refused> => {
     const name = brought?.read() ?? null,
       // One they brought pays all of it: savings fill the wallet we made, and no other one.
       body = { ...(read.savings === undefined ? {} : { fromSavings: read.savings }), ...(name === null ? {} : { from }) },
@@ -101,20 +103,27 @@ export function createSpends({ api, userId, address, brought, shut, connect, sig
     const open = await opens,
       why = open.ok ? wardSays(open.data.ward, spend.amount) : null;
     if (why) return no('next.ward', why);
-    const given: string[] = [];
+    const given: string[] = [],
+      isOther = (): Refused => otherWallet(shut?.read() ?? (name !== null && address.read() === null ? { name } : null));
     // One yes, and nothing is handed in before all of it is signed.
     for (const typedData of [first.typedData, ...(savings ? [savings.part, ...(savings.shares ? [savings.shares] : [])] : [])]) {
       if (userId.read() !== user) return OTHER;
-      if (address.read() !== from) return otherWallet(shut?.read());
+      if (left?.aborted) return LEFT;
+      if (address.read() !== from) return isOther();
       const answer = await sign(
         { kind: 'typedData', typedData: walletTypedData(typedData as Parameters<typeof walletTypedData>[0]) },
         typedData.domain.chainId,
+        undefined,
+        left,
       );
+      if (left?.aborted) return LEFT;
       if (answer.status === 'rejected') return no('next.wallet_rejected', 'Rejected in your wallet. Nothing was sent.');
       // Only a signature that was handed in can pay, and this page never had one. Whether the wallet made it doesn't matter to them.
       if (answer.status === 'failed' && answer.unanswered && !handedIn.has(id)) return no('next.pay_unsigned', UNANSWERED);
       if (answer.status !== 'signed')
         return no('next.wallet_failed', answer.status === 'failed' ? answer.message : 'Your wallet didn’t sign. Nothing was sent.');
+      // Another wallet was opened while this one still asked: what it says now counts for nothing.
+      if (address.read() !== from) return isOther();
       given.push(answer.signature);
     }
     if (userId.read() !== user) return OTHER;
@@ -132,7 +141,9 @@ export function createSpends({ api, userId, address, brought, shut, connect, sig
       if (user === null) return no('next.sign_in', 'Sign in first.');
       if (from === null)
         return shut?.read() ? otherWallet(shut.read()) : no('next.no_wallet', 'Open your wallet first. Nothing was signed.');
-      const was = await alone(from, () => signOnce(id, read, user, from));
+      // Our own wallet asks in this page. The question of one they brought stays there when they leave, so leaving makes its answer worthless.
+      const asked = brought?.read() ? askedNow() : null,
+        was = await alone(from, () => signOnce(id, read, user, from, asked?.left)).finally(() => asked?.end());
       return was === null ? no('next.busy', 'Your wallet is busy in another tab. Finish there first.') : was.done;
     },
     /** What became of it, and nothing else. */

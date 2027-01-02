@@ -20,7 +20,7 @@ const LONG = 9000;
 export const forPeople = (why: string): boolean =>
   /^[A-Z].*[.!]$/.test(why) &&
   // A wallet's own name, such as MetaMask, is no name of a call (`live/wallet-shut.ts`).
-  !/fail|fetch|[a-z][A-Z]|(?<![\d.,$])[45]\d\d(?![\d.,])/.test(why.replace(/^(?:.{1,24} is closed, |Open .{1,24} to see it)/, ''));
+  !/fail|fetch|[a-z][A-Z]|(?<![\d.,$])[45]\d\d(?![\d.,])/.test(why.replace(/^(?:.{1,24} isn’t connected, |Open .{1,24} to see it)/, ''));
 export function stateOf(of: readonly Source[]): string {
   const all = of.map((l) => l?.read()),
     no = all.find((k) => k?.is === 'unknown');

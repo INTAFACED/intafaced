@@ -1,5 +1,5 @@
 /** What the wallet they brought needs from them before it pays, right where they pay: a yes in the wallet itself, or to be connected again. */
-import type { JSX } from 'react';
+import { useEffect, type JSX } from 'react';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import { useShut } from '../columns/shut.tsx';
 import { cutWords } from '../../base/brought.ts';
@@ -7,13 +7,23 @@ import './wallet-asks.css';
 
 /** What the button says meanwhile: nothing is on its way before the wallet has said yes. */
 export const ASKED = 'Not sent yet';
-export const useAsking = (): boolean => !!useKnown(usePlug().pay?.asking);
+/** Whether it is asked right now. The room that asks calls this, and whoever leaves it takes the press back. */
+export const useAsking = (): boolean => {
+  const { pay } = usePlug(),
+    now = useKnown(pay?.asking);
+  useEffect(() => () => pay?.leaveAsked?.(), [pay]);
+  return !!now && !now.left;
+};
 /** From the moment it is asked: a wallet's own window can stand behind this one, and then nothing here seems to happen. */
 export function WalletAsking(): JSX.Element | null {
   const now = useKnown(usePlug().pay?.asking);
   return now ? (
     <p className="wallet-asks" role="status">
-      {now.older ? `${now.name} still shows an older question. Reject that one, then confirm this.` : cutWords(now.name, true)}
+      {now.left
+        ? `${now.name} still shows a question you went back from. A yes to it now does nothing.`
+        : now.older
+          ? `${now.name} still shows an older question. Reject that one, then confirm this.`
+          : cutWords(now.name, true)}
     </p>
   ) : null;
 }

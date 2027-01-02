@@ -3,6 +3,7 @@ import { still } from '../../base/still';
 import type { Pay, PayAsking, PayCame } from '../../plug/pay';
 import type { Known, Live, Refused } from '../../plug';
 import { asks, UNSENT, type Later } from '../later';
+import { leaveAsked } from './asked';
 import { cameLink, forgetLink, letLinkGo } from './link';
 import { derive, type Store } from '../store';
 
@@ -28,6 +29,7 @@ export function payLater(pay: Later<Pay>, may: Store<boolean>, asking: Live<PayA
   return {
     here,
     asking,
+    leaveAsked,
     now: once((now) => now.now),
     people: once((now) => now.people),
     items: once((now) => now.items),

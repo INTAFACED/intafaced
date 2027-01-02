@@ -96,7 +96,8 @@ export interface PayDeps {
   readonly userId: Store<string | null>;
   /** The wallet that is open in this tab, in lower case. */
   readonly address: Store<string | null>;
-  readonly sign: (request: SignRequest, chainId: number) => Promise<SignResult>;
+  /** `left`: whoever was asked has gone back, so nobody waits for the answer any more. */
+  readonly sign: (request: SignRequest, chainId: number, by?: undefined, left?: AbortSignal) => Promise<SignResult>;
   /** The wallet they brought shows them each thing it signs. */
   readonly asksThem: () => boolean;
   /** Its name, while that one is open. */
@@ -175,6 +176,7 @@ interface Sealed {
 const no = (refused: string, words: string): Refused => ({ refused, words });
 const UNCOLLECTED = no('next.not_loaded', 'A part of the app didn’t load, so this press did nothing. Reload the page and try again.');
 const OTHER = no('next.other_account', 'Another account is open now. Nothing was sent.');
+const LEFT = no('next.left', 'You went back before it was signed. Nothing was sent.');
 /** The wallet isn't connected to their account any more, or is again under another connection. What it signed before counts for nothing. */
 const UNSTANDS = new Set(
   ['not_your_wallet', 'other_account', 'held_back', 'wallet_is_contract', 'over'].map((one) => `personal_pay.${one}`),
@@ -212,7 +214,8 @@ export function createPay(deps: PayDeps): Pay {
   const fromNow = (get: Get): string | null => (nameNow(get) === null ? null : get(deps.address));
   const shutNow = (get: Get) => (deps.shut ? get(deps.shut) : null);
   /** Why what was read under one wallet isn't signed now. */
-  const isOther = (): Refused => otherWallet(shutNow((one) => one.read()));
+  const isOther = (from?: string): Refused =>
+    otherWallet(shutNow((one) => one.read()) ?? (from !== undefined && deps.address.read() === null ? { name: from } : null));
   const fromHere = (): { from?: string } => {
     const from = fromNow((one) => one.read());
     return from === null ? {} : { from };
@@ -227,6 +230,7 @@ export function createPay(deps: PayDeps): Pay {
         if (o.ok && userId.read() === user) {
           if (tellBetween(user, o.data)) deps.moved?.();
           settle(itemsOf(o.data, () => null));
+          void dropReplaced(o.data).catch(() => undefined);
         }
         return o;
       },
@@ -422,6 +426,25 @@ export function createPay(deps: PayDeps): Pay {
       if (!isFree) continue;
       cut = new Set([...cut, id]);
       for (const tell of cutTold) tell();
+    }
+    const now = overview((one) => one.read());
+    if (has(now)) await dropReplaced(now.value);
+  }
+  /**
+   * They paid it another way since: the same person, the same amount and the same words, signed after this one was cut off. Nothing of the first can go any
+   * more, so it says nothing that somebody still has to settle, and the service drops it.
+   */
+  const dropping = new Set<string>();
+  async function dropReplaced(o: Overview): Promise<void> {
+    const same = (x: PayItem): string => JSON.stringify([x.who?.handle.toLowerCase(), str(dec(x.amount)!), x.note ?? '']),
+      went = itemsOf(o, () => null).filter((x) => x.way === 'out' && x.kind === 'payment' && ['on its way', 'arrived'].includes(x.state));
+    for (const x of unsignedOf(o, Date.now())) {
+      if (x.kind !== 'payment' || !cut.has(x.id) || !isNowhere(x.id) || dropping.has(x.id)) continue;
+      if (!went.some((y) => y.id !== x.id && y.at > x.at && same(y) === same(x))) continue;
+      dropping.add(x.id);
+      const r = await post(outcomeSchema, `/v1/reviews/${x.id}/leave`);
+      dropping.delete(x.id);
+      if (r.ok) again();
     }
   }
   /**
@@ -858,7 +881,9 @@ export function createPay(deps: PayDeps): Pay {
   const shown = new Set<string>(),
     making = new Map<string, Promise<unknown>>(),
     holding = new Map<string, Promise<unknown>>(),
-    leaving = new Map<string, Promise<unknown>>();
+    leaving = new Map<string, Promise<unknown>>(),
+    /** The holds that ask a wallet they brought. Its question can't be taken back, so going back makes the answer to it worthless. */
+    asked = new Map<string, AbortController>();
   const during = async <T>(all: Map<string, Promise<unknown>>, id: string, what: Promise<T>): Promise<T> => {
     all.set(id, what);
     try {
@@ -878,12 +903,15 @@ export function createPay(deps: PayDeps): Pay {
   }
   /**
    * They went back without confirming it. Nobody signed it, so the service drops it, and no other device of theirs takes it for one that may still go out.
-   * What may have been signed stays: a hold that isn't over, one without an answer, and whatever was made elsewhere or asked for by somebody else.
+   * What may have been signed stays: a hold that isn't over, one without an answer, and whatever was made elsewhere or asked for by somebody else. A hold
+   * that still waits for the yes of a wallet they brought is over with this: a yes that comes later is thrown away.
    */
   function leave(d: PayDraft): void {
     const user = userId.read();
-    if (user === null || d.do === 'answer') return;
-    const id = idFor(user, d);
+    if (user === null) return;
+    const id = d.do === 'answer' ? d.item : idFor(user, d);
+    asked.get(id)?.abort();
+    if (d.do === 'answer') return;
     if (!shown.delete(id)) return;
     const drops = async (): Promise<void> => {
       await making.get(id)?.catch(() => undefined);
@@ -1041,15 +1069,27 @@ export function createPay(deps: PayDeps): Pay {
   const standing = live(whose, (get) => map(overview(get), (o) => o.standing));
 
   // ---- signing, and what comes of it
-  async function signAll(all: readonly ToSign[], user: string, address: string): Promise<Signed[] | Refused> {
+  async function signAll(
+    all: readonly ToSign[],
+    user: string,
+    address: string,
+    { from, left }: { from?: string | undefined; left?: AbortSignal | undefined } = {},
+  ): Promise<Signed[] | Refused> {
     const done: Signed[] = [];
+    /** Asked before each question and after each yes: one that comes when they have gone back, or opened another wallet, counts for nothing. */
+    const since = (): Refused | null =>
+      userId.read() !== user ? OTHER : left?.aborted ? LEFT : deps.address.read() !== address ? isOther(from) : null;
     for (const { id, typedData } of all) {
-      if (userId.read() !== user) return OTHER;
-      if (deps.address.read() !== address) return isOther();
+      const before = since();
+      if (before) return before;
       const answer = await deps.sign(
         { kind: 'typedData', typedData: walletTypedData(typedData as Parameters<typeof walletTypedData>[0]) },
         typedData.domain.chainId,
+        undefined,
+        left,
       );
+      const after = answer.status === 'signed' || left?.aborted ? since() : null;
+      if (after) return after;
       if (answer.status === 'signed') done.push({ id, signature: answer.signature });
       else if (answer.status === 'rejected') return no('next.wallet_rejected', 'Rejected in your wallet. Nothing was sent.');
       else return no('next.wallet_failed', answer.status === 'failed' ? answer.message : 'Your wallet didn’t sign it. Nothing was sent.');
@@ -1098,16 +1138,19 @@ export function createPay(deps: PayDeps): Pay {
     if (s.going) return s.going;
     // Held for as long as this tab is at it, so that no other one takes it for a press whose page has gone.
     const goes = async (): Promise<PayOutcome> =>
-      locks ? await locks.request(lockOf(r.id), { ifAvailable: true }, () => go(r, s, agreed)) : go(r, s, agreed);
+      locks ? await locks.request(lockOf(r.id), { ifAvailable: true }, () => go(r, s, agreed, left.signal)) : go(r, s, agreed, left.signal);
+    const left = new AbortController();
+    if (r.from !== undefined) asked.set(r.id, left);
     s.going = alone(underWay(r, s.user, agreed), r, goes).finally(() => {
       s.going = null;
+      if (asked.get(r.id) === left) asked.delete(r.id);
       // By now it is kept with its signature, or it was turned down. Of one that ends because the page does, the next page says it.
       if (pressing.delete(r.id) && userId.read() === s.user && !pageGoes()) keepMade({ id: r.id, ends: r.ends });
     });
     void during(holding, r.id, s.going).catch(() => undefined);
     return s.going;
   }
-  async function go(r: PayReviewed, s: Sealed, agreed: readonly string[]): Promise<PayOutcome> {
+  async function go(r: PayReviewed, s: Sealed, agreed: readonly string[], left: AbortSignal): Promise<PayOutcome> {
     if (userId.read() !== s.user) return refuse(OTHER);
     // Confirmed before, and nobody has said yet what became of it: that one goes on, and nothing is signed a second time.
     const open = waitingFor(r.id);
@@ -1151,7 +1194,7 @@ export function createPay(deps: PayDeps): Pay {
       if (short) return refuse(short);
     }
     if (!s.signed) {
-      const signed = await signAll(s.toSign, s.user, s.address);
+      const signed = await signAll(s.toSign, s.user, s.address, { from: r.from, left });
       if ('refused' in signed) return refuse(signed);
       s.signed = signed;
     }

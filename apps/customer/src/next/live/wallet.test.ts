@@ -202,8 +202,8 @@ it('says that the wallet they chose is closed, opens ours on a press, and opens 
   await vi.waitFor(() => expect(shutNow()).not.toBeNull());
   expect(shutNow()).toMatchObject({
     name: 'MetaMask',
-    line: 'MetaMask is closed.',
-    words: 'MetaMask is closed, so your balance can’t be read.',
+    line: 'MetaMask isn’t connected.',
+    words: 'MetaMask isn’t connected, so your balance can’t be read.',
     other: { words: 'Use your INTAFACED wallet', ours: true },
     asks: false,
   });
@@ -434,5 +434,46 @@ it('says at once that a wallet they brought waits for their yes, and after no an
     expect(askingThem.read()).toMatchObject({ value: null });
   } finally {
     vi.useRealTimers();
+  }
+});
+
+// Catches: a question they went back from that goes on holding the page, and "Waiting for MetaMask" over a payment from the other wallet.
+it('waits no more for a wallet they went back from, and says that its question counts for nothing', async () => {
+  const ME = '0x1111111111111111111111111111111111111111',
+    answers: ((signature: string) => void)[] = [],
+    provider = {
+      request: async ({ method }: { method: string }) =>
+        method === 'eth_chainId' ? '0x14a34' : method === 'eth_accounts' ? [ME] : new Promise((yes) => answers.push(yes)),
+    };
+  Object.assign(at, { held: { info: METAMASK.info, provider }, address: ME });
+  const { askingThem, sign } = await import('./wallet'),
+    gone = new AbortController(),
+    first = sign({ kind: 'message', message: 'one' }, 84532, undefined, gone.signal);
+  await vi.waitFor(() => expect(answers).toHaveLength(1));
+  gone.abort();
+  expect(await first).toEqual({ status: 'rejected' });
+  expect(askingThem.read()).toMatchObject({ value: { name: 'MetaMask', left: true } });
+  answers[0]!('0x11');
+  await vi.waitFor(() => expect(askingThem.read()).toMatchObject({ value: null }));
+});
+// Catches: "Rejected in your wallet" to somebody who rejected nothing.
+it('tells a wallet that was cut off from one in which they said no', async () => {
+  const ME = '0x1111111111111111111111111111111111111111';
+  for (const [left, said] of [
+    [[ME], { status: 'rejected' }],
+    [[], { status: 'failed', message: 'MetaMask isn’t connected any more. Nothing was sent.' }],
+  ] as const) {
+    let accounts: readonly string[] = [ME];
+    const provider = {
+      request: async ({ method }: { method: string }) => {
+        if (method === 'eth_chainId') return '0x14a34';
+        if (method === 'eth_accounts') return accounts;
+        accounts = left;
+        throw Object.assign(new Error('TEST'), { code: 4001 });
+      },
+    };
+    Object.assign(at, { held: { info: METAMASK.info, provider }, address: ME });
+    const { sign } = await import('./wallet');
+    expect(await sign({ kind: 'message', message: 'one' }, 84532)).toMatchObject(said);
   }
 });

@@ -1456,6 +1456,7 @@ export const REFUSED = {
   ],
   'next.no_refund': ['There is no refund to send here.', 'Acá no hay ninguna devolución para enviar.'],
   'next.gone': ['This isn’t here any more.', 'Esto ya no está acá.'],
+  'next.left': ['You went back before it was signed. Nothing was sent.', 'Volviste atrás antes de firmarlo. No se envió nada.'],
   'next.lost': [
     'We couldn’t reach INTAFACED. Try again in a moment.',
     'No pudimos conectarnos con INTAFACED. Probá de nuevo en un momento.',

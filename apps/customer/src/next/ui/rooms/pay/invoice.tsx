@@ -8,7 +8,7 @@ import { useContext, useCallback, useEffect, useRef, useState, type JSX } from '
 import type { BankHome, BankOrder, BankPlan } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { Hold } from '../../glass/hold.tsx';
-import { WalletAsking, WalletCut } from '../../pay/wallet-asks.tsx';
+import { useAsking, WalletAsking, WalletCut } from '../../pay/wallet-asks.tsx';
 import { useBring } from '../../pay/acts.ts';
 import { HALTED } from '../../../base/stopped.ts';
 import { FROZEN } from '../../pay/words.ts';
@@ -220,6 +220,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
     me = useKnown(plug.person?.wallets)?.used?.toLowerCase() ?? null,
     own = useOwnWallet('bill'),
     [chosen, from] = useState<From | null>(null);
+  useAsking();
   const [source, setSource] = useState(() => (id === 'new' && (handedBy === null || handedBy === me) ? handed : '')),
     [fields, edit] = useState(() => readInvoice(source));
   useEffect(() => hand(''), []);

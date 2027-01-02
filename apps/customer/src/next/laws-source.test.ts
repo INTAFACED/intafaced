@@ -4200,6 +4200,7 @@ live/pay/index.ts
   .amount → amount ×16
   .cash → wallet
   .earning → earning
+  .from → from
   .handle → to
   .left → left ×2
   .limit → limit
@@ -4241,7 +4242,7 @@ live/pay/index.ts
   =pressed → made
   =repeating → value
   =said → free | data.free
-  =same → made ×2
+  =same → amount | made ×2
   =sent → waits
   =shares → from | amount
   =short → amount
@@ -4265,9 +4266,11 @@ live/pay/index.ts
   alone() request#2 → add#0:name
   ask() → from
   createPay() → made
+  dropReplaced() → add#0:id
   go() → add#0:id
   has #. → most
   intafaced.paying.#.## → to
+  lookForCut() dropReplaced#0 → value
   lookForCut() valueOf#0 → made
   review() → add#0:id
   settle() → waits
@@ -4317,6 +4320,7 @@ live/pay/spend.ts
   .sign → done
   .waits → waits
   =signOnce → part | shares | add#0:id
+  =was → left
   =why → amount
 live/pay/spends-moved.ts
   steady() → by
@@ -6041,6 +6045,7 @@ live/wallet-shut.ts
   =isShut → value
 live/wallet.ts
   =first → first.wallet
+  =isMine → value
   =one → wallet ×2
   =said → data.value
   signByFirst() runSignRequest#1 → wallet
@@ -12843,6 +12848,7 @@ ui/pay/shares.ts
   sameFor() → each
   sharesOf() set#1 → add#0:one | add#1:CENT
 ui/pay/wallet-asks.tsx
+  =useAsking → left
   WalletCut() → shut.other
   onClick=<button → shut.other
 ui/pay/words.ts
@@ -16606,7 +16612,7 @@ live/orders/still-trades.ts → 3 | 2
 live/orders/trail.ts → 0 | 1
 live/orders/trailing-stop.feature.ts → 0 | 2
 live/orders/words.ts → 0 | 6
-live/pay/index.ts → 30 | 15
+live/pay/index.ts → 33 | 15
 live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 0

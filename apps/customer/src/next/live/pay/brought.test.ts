@@ -288,3 +288,46 @@ it.each([
   await s.pay.send(r, []);
   expect(to(s, '/sign')).toHaveLength(1);
 });
+
+/** A wallet whose question is open until `yes`. */
+const slow = (s: ReturnType<typeof stand>) => {
+  let yes: () => void = () => undefined;
+  s.sign.mockImplementationOnce(() => new Promise((go) => (yes = () => go({ status: 'signed', signature: `0x${'22'.repeat(65)}` }))));
+  return () => yes();
+};
+// Catches: $7.77 paid by a yes to a question that they had gone back from, while they pay the same with the other wallet.
+it('throws a yes away that comes after they went back, and pays once from the wallet they open then', async () => {
+  const s = stand({ answers: (c) => (c.path.endsWith('/leave') ? { ok: true, data: {} } : null) }),
+    yes = slow(s),
+    r = await reviewed(s),
+    first = s.pay.send(r, []);
+  await vi.waitFor(() => expect(s.sign).toHaveBeenCalledTimes(1));
+  s.pay.leave(draft);
+  expect(s.sign.mock.calls[0]![3]!.aborted).toBe(true);
+  yes();
+  expect(await first).toMatchObject({ result: 'refused', code: 'next.left' });
+  await vi.waitFor(() => expect(to(s, '/leave')).toHaveLength(1));
+  expect(to(s, '/sign')).toHaveLength(0);
+  expect((s.waits.read() as { value: unknown[] }).value).toEqual([]);
+  s.address.set(OURS);
+  s.name.set(null);
+  expect(await s.pay.send(await reviewed(s), [])).toMatchObject({ result: 'accepted' });
+  expect([s.sign.mock.calls.length, to(s, '/sign').length]).toEqual([2, 1]);
+});
+// Catches: the wallet switched beside the open review, and the first one's yes that pays all the same.
+it('throws a yes away that comes when another wallet is open, or none, and says which', async () => {
+  for (const [next, code, words] of [
+    [OURS, 'next.other_wallet', 'Another wallet is open now. Nothing was sent. Review it again.'],
+    [null, 'next.wallet_shut', 'MetaMask isn’t connected any more. Nothing was sent.'],
+  ] as const) {
+    const s = stand(),
+      yes = slow(s),
+      r = await reviewed(s),
+      first = s.pay.send(r, []);
+    await vi.waitFor(() => expect(s.sign).toHaveBeenCalledTimes(1));
+    s.address.set(next);
+    yes();
+    expect(await first).toMatchObject({ result: 'refused', code, words });
+    expect(to(s, '/sign')).toHaveLength(0);
+  }
+});

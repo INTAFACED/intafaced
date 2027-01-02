@@ -14,6 +14,7 @@ import {
 import { onForgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { firstAddress, type DiscoveredWallet } from '../../shared/eip1193';
 import type { OwnWallet, Refused } from '../plug';
+import { cutWords } from '../base/brought';
 import { cell } from './cell';
 import { chosenOf } from './chosen';
 import { api, choice, made, madeWallet, passkeyHere, signIn, userId, wallet, walletNow } from './services';
@@ -164,7 +165,7 @@ export function shutNow(
   const asked = connecting?.provider === one.provider ? `Waiting for ${name}. Confirm there.` : null;
   return {
     name,
-    line: asked ?? `${name} is closed.`,
+    line: asked ?? `${name} isn’t connected.`,
     words: asked ?? shutWords(name),
     other: otherWay(wallets),
     asks: asked !== null,
@@ -256,8 +257,17 @@ function elsewhere(answer: SignResult, chainId: number, theirs: string): SignRes
     message: `${theirs} is on another network. Switch it to ${known ? name : 'the right one'}, or choose another wallet, then press again. Nothing was signed or sent.`,
   };
 }
-/** `by`: the address that has to sign, where that can be the wallet they had before. Left out: the open one. */
-export async function sign(request: SignRequest, chainId: number, by?: string): Promise<SignResult> {
+/** A wallet that was cut off while it asked answers like one in which somebody said no. Only an empty list says so: no answer says nothing. */
+async function isCut({ provider }: DiscoveredWallet): Promise<boolean> {
+  const late = new Promise<null>((resolve) => setTimeout(resolve, LISTEN_MS, null)),
+    accounts = await Promise.race([provider.request({ method: 'eth_accounts' }), late]).catch(() => null);
+  return Array.isArray(accounts) && accounts.length === 0;
+}
+/**
+ * `by`: the address that has to sign, where that can be the wallet they had before. Left out: the open one. `left`: they went back, so a wallet they brought
+ * isn't waited for any more.
+ */
+export async function sign(request: SignRequest, chainId: number, by?: string, left?: AbortSignal): Promise<SignResult> {
   const { connected: held, address, chainId: on } = walletNow.read();
   if (by && by.toLowerCase() !== address?.toLowerCase()) return signByFirst(request, chainId, by);
   if (!held || !address) {
@@ -274,14 +284,17 @@ export async function sign(request: SignRequest, chainId: number, by?: string): 
   }
   const asks = async (): Promise<SignResult> => {
     if (on !== chainId) await wallet.switchNetwork(chainId);
+    if (left?.aborted) return { status: 'rejected' };
     return runSignRequest(held.provider, address, request, undefined, chainId);
   };
   if (!isOurs(held)) {
     const theirs = walletName(held.info.name),
-      said = await whileAsking(theirs, asksOlder(held.provider, address, request), asks);
+      said = await whileAsking(theirs, asksOlder(held.provider, address, request), asks, left);
     // A transaction may have gone all the same, and whoever asked for it looks for it. A signature that comes late is heard by nobody.
     if (said.status === 'failed' && said.reason === 'timeout' && request.kind !== 'transaction')
       return { ...said, message: lateWords(theirs) };
+    if (said.status === 'rejected' && !left?.aborted && (await isCut(held)))
+      return { status: 'failed', reason: 'not_connected', message: `${cutWords(theirs)} Nothing was sent.` };
     return elsewhere(said, chainId, theirs);
   }
   const answer = await asks();
@@ -291,20 +304,30 @@ export async function sign(request: SignRequest, chainId: number, by?: string): 
 }
 
 /**
- * The wallet they brought shows a question and waits for their yes. `older`: another one that nobody here waits for any more stands before it. Null: it is
- * asked for nothing. Our own wallet asks in this page, so nobody has to be sent to it.
+ * The wallet they brought shows a question and waits for their yes. `older`: another one that nobody here waits for any more stands before it. `left`: they
+ * went back from this one, and a page can't take it away there. Null: it is asked for nothing. Our own wallet asks in this page, so nobody has to be sent to it.
  */
-export const askingThem = cell<{ readonly name: string; readonly older: boolean } | null>({ is: 'known', value: null, at: 0 });
+type Asking = { readonly name: string; readonly older: boolean; readonly left?: true };
+export const askingThem = cell<Asking | null>({ is: 'known', value: null, at: 0 });
 /** One question after another can be open at once, so each takes back only its own word. */
-async function whileAsking<T>(name: string, older: boolean, work: () => Promise<T>): Promise<T> {
-  const mine = { name, older };
-  askingThem.set({ is: 'known', value: mine, at: Date.now() });
-  try {
-    return await work();
-  } finally {
-    const now = askingThem.read();
-    if ('value' in now && now.value === mine) askingThem.set({ is: 'known', value: null, at: Date.now() });
-  }
+function whileAsking(name: string, older: boolean, work: () => Promise<SignResult>, left?: AbortSignal): Promise<SignResult> {
+  let mine: Asking = { name, older };
+  const say = (value: Asking | null): void => askingThem.set({ is: 'known', value, at: Date.now() }),
+    isMine = (): boolean => {
+      const now = askingThem.read();
+      return 'value' in now && now.value === mine;
+    };
+  say(mine);
+  const said = work().finally(() => {
+    if (isMine()) say(null);
+  });
+  const gone = new Promise<SignResult>((resolve) =>
+    left?.addEventListener('abort', () => {
+      if (isMine()) say((mine = { name, older, left: true }));
+      resolve({ status: 'rejected' });
+    }),
+  );
+  return Promise.race([said, gone]);
 }
 
 const SHOWN = 24;

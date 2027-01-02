@@ -17,6 +17,7 @@ import type { z } from 'zod';
 import type { AbroadPrice } from '@intafaced/personal-pay-contract';
 import type { ApiClient } from '../../../shared/api';
 import { abroadPay } from '../rooms/pay/abroad';
+import { leaveAsked } from './asked';
 import type { SpendDeps } from './spend';
 
 const hex = (byte: string) => `0x${byte.repeat(20)}` as const,
@@ -277,4 +278,14 @@ it('doesn’t say so once a signature was handed in, whatever happened to the an
   await vi.runAllTimersAsync();
   await again;
   vi.useRealTimers();
+});
+// Catches: a shop that somebody walked away from, paid by a yes in MetaMask minutes later.
+it('hands nothing in when they left before the wallet they brought said yes, and leaves our own one alone', async () => {
+  for (const brought of [true, false]) {
+    const s = service({ brought });
+    s.sign.mockImplementationOnce(async () => (leaveAsked(), { status: 'signed', signature: `0x${'1'.repeat(130)}` }));
+    if (brought) await expect(s.pay()).rejects.toThrow('You went back before it was signed. Nothing was sent.');
+    else await s.pay();
+    expect(s.signatures).toHaveLength(brought ? 0 : 1);
+  }
 });

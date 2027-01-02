@@ -256,10 +256,14 @@ export interface PayCame {
 export interface PayAsking {
   readonly name: string;
   readonly older: boolean;
+  /** They went back from it. It still stands in that wallet, and a yes to it does nothing. */
+  readonly left?: true;
 }
 export interface Pay {
   /** Null: no wallet of theirs is asked for anything. */
   asking?: Live<PayAsking | null>;
+  /** They left the room that asked a wallet they brought for a payment. A yes that comes later is thrown away. */
+  leaveAsked?(): void;
   /** Whether its service runs. Until it does a screen looks complete without it: no empty place, no press that leads nowhere. */
   here: Live<boolean>;
   now: Live<PayNow>;
