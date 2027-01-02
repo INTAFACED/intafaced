@@ -1,9 +1,8 @@
 const l = await open('laptop');
-const x = await l.page.locator('body').innerText(); print((x.match(/[^\n]*incomplete[^\n]*/g)||[]).join(' || '));
-await l.page.getByRole('button', {name:'No, change the words'}).click(); await l.page.waitForTimeout(2000);
-await l.page.locator('textarea:visible').first().fill('Buy BTC on the 1 hour chart when the close is above 1, $1,000 per trade, 50% stop, from 1 June 2026');
+await l.page.locator('textarea:visible, input:visible').nth(1).fill('Buy BTC on the 5 minute chart when the close is above 1, $1,000 per trade, 50% stop, last 30 days');
 await l.page.getByRole('button', {name:'Review strategy'}).click(); await l.page.waitForTimeout(6000);
-await l.page.getByRole('button', {name:'Run backtest'}).click(); await l.page.waitForTimeout(45000);
-await l.snap('lab-5');
+const r = l.page.getByRole('button', {name:'Run backtest'});
+if (await r.count()) { await r.click(); await l.page.waitForTimeout(40000); }
+await l.snap('lab-6');
 const y = await l.page.locator('body').innerText(); print((y.match(/[^\n]*(over \d+ trades?|incomplete|After costs|Too few)[^\n]*/g)||['none']).join(' || '));
-print(y.replace(/\n+/g,' · ').slice(150,700));
+print(y.replace(/\n+/g,' · ').slice(150,900));
