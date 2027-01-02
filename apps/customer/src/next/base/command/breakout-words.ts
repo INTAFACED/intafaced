@@ -20,6 +20,9 @@ const WAITS = new RegExp(
 /** It names a breakout: whatever this sentence opens, it doesn't open it now. */
 export const waitsToBreak = (line: string): boolean => WAITS.test(line);
 
+/** Said where a sale waits for a price in words that no reader takes whole. */
+export const SELL_LATER = 'This waits for a price. Say it as “sell my btc if it drops to 48000”, or “sell stop btc 48000 $1000 stop 2%”.';
+
 /** "Break even at 60": where a stop should go later, and no price to come in at. */
 export const evenLater = (line: string): string | null =>
   /\bbreak[\s-]*even\s+(?:at|@|when|if|once|after|above|below)\s+(?:\w+\s+){0,3}\$?\d[\d.,]*k?/i.exec(line)?.[0] ?? null;
@@ -45,6 +48,7 @@ const SPANISH =
     [String.raw`arriesg(?:a|ar|o|ando)|riesgo`, 'risk'],
     [String.raw`l[ií]mite`, 'limit'],
     [String.raw`d[oó]lares`, 'dollars'],
+    [String.raw`mis?|nuestr[oa]s?`, 'my'],
     [String.raw`por\s+ciento`, '%'],
     ['con', 'with'],
     ['una?|el|la|los|las|lo|del?|en|a|y|precio|abr(?:e|ir)|entr(?:a|ar)|pon(?:me|er)?', ''],

@@ -9,7 +9,7 @@ import { centsDown } from '../../base/cents.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines';
 import { shelf } from '../../base/command/markets';
 import { plain } from '../../base/command/match';
-import { evenLater, waitsToBreak } from '../../base/command/breakout-words';
+import { evenLater, SELL_LATER, waitsToBreak } from '../../base/command/breakout-words';
 import { plainly, twoDollars, unclearDollars, whichDollars } from '../../base/command/numbers';
 import { coinOf as shortName, passedWords } from '../orders/words';
 import {
@@ -419,7 +419,9 @@ function sayNow(s: Mine, look: Look, every: readonly Market[], line: string, her
   const later = said.draft?.do === 'open' || (!said.draft && said.problems[0]?.field === 'price') ? evenLater(line) : null;
   if (!later && !['open', 'ladder', 'close', 'close all', 'flip'].includes(said.draft?.do ?? '')) return said;
   const words = waitsToBreak(line)
-    ? 'This waits for a price. Say it as “buy stop btc 52000 $1000 stop 2%”.'
+    ? /\b(?:sell|vend|verkauf)/i.test(line)
+      ? SELL_LATER
+      : 'This waits for a price. Say it as “buy stop btc 52000 $1000 stop 2%”.'
     : later && `I don’t know what “${later}” should do here. Leave it out.`;
   return words ? { ...said, draft: null, problems: [{ field: 'price', words, weight: 'stops' }], next: [] } : said;
 }

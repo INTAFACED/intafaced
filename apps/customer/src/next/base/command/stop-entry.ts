@@ -7,9 +7,10 @@ import type { Dec, Draft, Market } from '../../plug.ts';
 import { noBetter } from '../cents.ts';
 import { cmp, div, mul } from '../dec.ts';
 import { size as coins, price } from '../format.ts';
-import { breakInEnglish, waitsToBreak } from './breakout-words.ts';
+import { breakInEnglish, SELL_LATER, waitsToBreak } from './breakout-words.ts';
 import { label, type Shelf } from './markets.ts';
 import { make } from './newer-lines.ts';
+import { ownCoin } from './own-sale.ts';
 import { val, type Row, type Seen } from './rows.ts';
 import { marketBy, STOP_ENTRY } from './typed.ts';
 import { amountOf } from './words.ts';
@@ -255,7 +256,26 @@ interface Meant {
   readonly market: Market;
   readonly side: 'long' | 'short';
 }
+/** "Sell", and nowhere "short": it may as well mean the coin somebody has. */
+const justSells = (line: string): boolean => /\bsell(?:ing)?\b/i.test(line) && !/\bshort\b/i.test(line);
+/** "Sell my btc if it breaks 48000": what is theirs is sold, and never a short opened beside it. */
+function sellsTheirs(s: Seen, names: Shelf, text: string): boolean {
+  const line = breakInEnglish(text);
+  return (
+    justSells(line) &&
+    (!!ownCoin(line, (word) => !!marketBy(s, names, word)) ||
+      /\b(?:my|our) (?:\w+ )?(?:positions?|trades?|longs?|bags?|holdings?|coins?|tokens?|crypto|stuff)\b/i.test(line))
+  );
+}
+/** "Sell 0.5 btc if it breaks 48000", typed by somebody who has Bitcoin: with no stop named, nobody can tell a sale from a short. */
+const sellsOrShorts = (s: Seen, m: Market, text: string): boolean => {
+  const line = breakInEnglish(text);
+  return (
+    justSells(line) && !STOPS.test(line) && !!val(s.plug.holdings?.read())?.some((one) => one.asset === m.base && cmp(one.amount, '0') > 0)
+  );
+};
 function meant(s: Seen, names: Shelf, text: string): { said: Said; market: Market | null; side: 'long' | 'short' | null } | null {
+  if (sellsTheirs(s, names, text)) return null;
   const near = (coin: string, at: Dec): boolean => {
       const m = future(s, names, coin),
         mark = m && marked(s, m),
@@ -280,9 +300,14 @@ const coinWord = (names: Shelf, m: Market): string => {
 /** "Buy stop btc 52000 $1000 stop 2%": the order that goes by itself. Whatever is missing is asked, and nothing is filled in. */
 export function stopEntryLine(s: Seen, names: Shelf, text: string): Row | null {
   const x = meant(s, names, text);
-  if (!x) return null;
   const off = (words: string, next: readonly string[] = [], title = 'Stop entry'): Row =>
     make(STOP_ENTRY, title, '', words, words, { next });
+  if (!x) {
+    // "Vende mis btc si rompe 48000": the reader of a sale that waits knows it in English only, so that is offered.
+    const line = breakInEnglish(text);
+    if (line === text || !waitsToBreak(line) || !sellsTheirs(s, names, text)) return null;
+    return off(SELL_LATER, s.plug.waits?.look(line, s.here)?.problem === null ? [line] : [], 'Sell later');
+  }
   const { said } = x,
     // What the order that asks first reads whole stays with it where a sentence can only mean that one, or means it first.
     asks = said.either && s.plug.waits?.look(text, s.here)?.problem === null;
@@ -294,6 +319,22 @@ export function stopEntryLine(s: Seen, names: Shelf, text: string): Row | null {
     title = `Stop entry in ${label(market, names.by)}`,
     mark = marked(s, market),
     shown = (p: Dec): string => price(p, market.priceStep(p));
+  if (x.side === 'short' && sellsOrShorts(s, market, text)) {
+    const then = s.plug.waits?.look(text, s.here)?.ask?.draft;
+    // The order that asks first knows it as the sale of their coin.
+    if (then && !(then.do === 'open' && then.side === 'short')) return null;
+    const at = said.price ?? mark;
+    return off(
+      `You have ${market.base}. Sell it, or go short?`,
+      at
+        ? [
+            `sell ${said.size ? `${said.size.replace(/ .*$/, '')} of ` : ''}my ${market.base.toLowerCase()} if it drops to ${at}`,
+            `short ${coin} below ${at} ${said.size ?? '$500'} ${said.tail || 'stop 2%'}`,
+          ]
+        : [],
+      title,
+    );
+  }
   if (!offered(s)) return off('The exchange can’t hold a stop entry here. Use a limit order.', [], title);
   if (!mark) return off(`No price for ${market.base} yet.`, [], title);
   if (!said.price || !whole(x)) {
