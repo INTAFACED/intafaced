@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { rehearsal } from '../rehearsal.mjs';
 import { RUPIAH_PER_DOLLAR } from '../shops.mjs';
+import { TERMS } from '../terms.mjs';
 import { overWire } from './wire.mjs';
 
 export const name = 'the pretend partner';
@@ -36,6 +37,7 @@ export async function open(folder, numbers = 'ever') {
   return {
     about: numbers === 'day' ? 'It knows a number only for a day, and says so.' : '',
     ask: overWire({ url, key }),
+    agreed: Object.values(TERMS),
     hands: {
       lose: (op) => rehearse('lose', op, 1),
       silent: (on) => rehearse('silent', on ? 3600 : 0),
