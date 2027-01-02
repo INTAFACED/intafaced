@@ -227,6 +227,12 @@ export const publicState = perKeyLately((symbol) =>
   }),
 );
 
+/** How far past the price an order at the market may fill, in basis points, as anybody may read it. Null: the owner set none, or it isn't here yet. */
+export const publicSlippage = derive((get): number | null => {
+  const now = get(states);
+  return has(now) ? (now.value.value.limits?.marketSlippageBps ?? null) : null;
+});
+
 /** Practice trades at the real market's prices, and a test network at its own: the same two worlds as `plug.mode`. */
 export const prices = derive((get): 'real' | 'test' => {
   const now = get(states);

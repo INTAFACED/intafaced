@@ -28,7 +28,7 @@ const drawn = (d: string, size = 18): string => `<svg viewBox="0 0 ${size} ${siz
 /** The cards of Home that stand there from the first moment to the last: all of a visitor's, and of somebody's own the one with what they have. */
 function cards(phone: boolean, who: Who): string {
   // What somebody has stands there without a card.
-  if (phone) return who === null ? `<b><strong>${ONE_ACCOUNT}</strong></b>` : '';
+  if (phone) return who === null ? `<b><strong>${ONE_ACCOUNT}</strong><em>Opening…</em></b>` : '';
   // What a sheet asks of the window it asks of the browser's own pixels, and how high a card is counts in the page's.
   const w = innerWidth,
     { h } = roomOf();

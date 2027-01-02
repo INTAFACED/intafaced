@@ -16,7 +16,7 @@ import { hrefOf, visitAt } from '../places';
 import { rateOf } from '../base/aside';
 import type { Visit } from '../base/house';
 import { manual } from '../base/manual';
-import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Slippage, UsualKept, Who } from '../plug';
+import type { Dec, Draft, Known, Live, MarketId, Plug, Preview, Problem, Range, Refused, Setting, Slippage, UsualKept, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
 import { toldAtTheDoor } from '../base/ended-by-freeze';
 import { oneLineOn } from '../base/one-line';
@@ -98,6 +98,8 @@ import { alone } from './moves/sending/alone';
 import { depositUnanswered, pendingElsewhere } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
+import { asStranger } from './orders/stranger';
+
 import { createUnsent } from './orders/unsent';
 import { bothFirst, coinOf, feeAgreedTo, NO_ROOM, notLoaded, roomWords } from './orders/words';
 import { mostOfOurs } from './our-fee';
@@ -472,6 +474,19 @@ const who: Live<Who> = derive((get): Known<Who> => {
   };
 });
 
+/** What anybody may read says what an order would buy and lose, so a stranger sees that before they make an account. */
+const withoutAccount = (draft: Draft, said: Preview): Preview => {
+  const now = who.read();
+  if (!('value' in now) || now.value.as !== 'visitor' || draft.do !== 'open') return said;
+  const quote = market.quote(draft.market).read();
+  return asStranger(
+    draft,
+    said,
+    market.publicState(draft.market).read(),
+    'value' in quote ? quote.value : null,
+    market.publicSlippage.read(),
+  );
+};
 const opensFirst = <T extends { readonly problems: readonly Problem[] }>(said: T): T => walletFirst(said, who.read());
 
 // ---------------------------------------------------------------- the contract
@@ -1578,7 +1593,7 @@ const plug: Plug = {
     preview(draft, detail) {
       if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
       const isCoin = coins.isMine(draft);
-      const then = opensFirst(isCoin ? coins.preview(draft) : orders.reckoned(draft));
+      const then = opensFirst(isCoin ? coins.preview(draft) : withoutAccount(draft, orders.reckoned(draft)));
       const whole = detail === 'comparison' ? then : risk.withImpact(draft, then);
       return isCoin ? whole : orders.asRead(draft, whole);
     },

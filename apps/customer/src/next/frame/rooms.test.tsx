@@ -110,6 +110,7 @@ it('asks a visitor on the phone what the app will ask them, and nobody else', ()
   let page = open('phone');
   const asks = () => shade()!.querySelector('strong')?.textContent;
   expect(asks()).toBe(ONE_ACCOUNT);
+  expect(shade()!.querySelector('em')!.textContent).toBe('Opening…');
   expect(read('ui/first/doors.tsx')).toContain('<h2>{ONE_ACCOUNT}</h2>');
   expect(recordedOffered()).toBe(false);
   page.says(ANN);

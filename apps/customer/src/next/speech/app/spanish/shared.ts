@@ -16,6 +16,22 @@ export default {
     'Vende {size} {coin}. Si {coin2} sube a {a} vende con una pérdida de unos {replace}, comisiones incluidas.',
   'Sells {size} {coin}. If {coin2} rises to {a} it buys back for a loss of about {replace}, fees included.':
     'Vende {size} {coin}. Si {coin2} sube a {a} recompra con una pérdida de unos {replace}, comisiones incluidas.',
+  'Buys {size} {coin}. If {coin2} falls to {a} it sells for a loss of about {replace}, before fees.':
+    'Compra {size} {coin}. Si {coin2} cae a {a} vende con una pérdida de unos {replace}, antes de comisiones.',
+  'Buys {size} {coin}. If {coin2} falls to {a} it buys back for a loss of about {replace}, before fees.':
+    'Compra {size} {coin}. Si {coin2} cae a {a} recompra con una pérdida de unos {replace}, antes de comisiones.',
+  'Buys {size} {coin}. If {coin2} rises to {a} it sells for a loss of about {replace}, before fees.':
+    'Compra {size} {coin}. Si {coin2} sube a {a} vende con una pérdida de unos {replace}, antes de comisiones.',
+  'Buys {size} {coin}. If {coin2} rises to {a} it buys back for a loss of about {replace}, before fees.':
+    'Compra {size} {coin}. Si {coin2} sube a {a} recompra con una pérdida de unos {replace}, antes de comisiones.',
+  'Sells {size} {coin}. If {coin2} falls to {a} it sells for a loss of about {replace}, before fees.':
+    'Vende {size} {coin}. Si {coin2} cae a {a} vende con una pérdida de unos {replace}, antes de comisiones.',
+  'Sells {size} {coin}. If {coin2} falls to {a} it buys back for a loss of about {replace}, before fees.':
+    'Vende {size} {coin}. Si {coin2} cae a {a} recompra con una pérdida de unos {replace}, antes de comisiones.',
+  'Sells {size} {coin}. If {coin2} rises to {a} it sells for a loss of about {replace}, before fees.':
+    'Vende {size} {coin}. Si {coin2} sube a {a} vende con una pérdida de unos {replace}, antes de comisiones.',
+  'Sells {size} {coin}. If {coin2} rises to {a} it buys back for a loss of about {replace}, before fees.':
+    'Vende {size} {coin}. Si {coin2} sube a {a} recompra con una pérdida de unos {replace}, antes de comisiones.',
   'One account to trade, hold and spend': 'Una cuenta para operar, guardar y gastar',
   'I’m new': 'Soy nuevo aquí',
   'All figures': 'Todas las cifras',

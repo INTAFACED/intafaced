@@ -163,7 +163,17 @@ export function Welcome({
               ? 'We save the address with your copy. No wallet connection.'
               : 'Address kept for 15 minutes. No wallet required.'}
           </small>
-          <button type="button" className="ft-link" aria-expanded={help} onClick={() => explain(!help)}>
+          <button
+            type="button"
+            className="ft-link"
+            aria-expanded={help}
+            onClick={() => explain(!help)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape' || !help) return;
+              e.stopPropagation();
+              explain(false);
+            }}
+          >
             Find my address
           </button>
         </div>

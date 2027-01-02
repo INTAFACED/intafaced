@@ -474,7 +474,7 @@ export function TradeForm({
     there = !!limit && !!mark && (up ? cmp(limit, mark) >= 0 : cmp(limit, mark) <= 0),
     liq = v?.liquidation.after ?? null,
     firsts = begins ? firstAmounts(free, stranger) : [],
-    loss = begins ? reviewStop(draft ?? undefined, v).makes : null,
+    loss = begins ? (reviewStop(draft ?? undefined, v).makes ?? v?.bare?.stop ?? null) : null,
     firstLine =
       !begins || !m || !stopAt || stopAt === 'none' || (trouble && !signsUp) ? null : v?.size && loss ? (
         <LossLine
@@ -483,6 +483,7 @@ export function TradeForm({
           coin={m.base}
           at={priced(m, stopAt)}
           cost={cash(noLess(abs(loss)))}
+          before={!!v.bare?.stop}
           edit={changeStop}
         />
       ) : amount && !signsUp ? null : (

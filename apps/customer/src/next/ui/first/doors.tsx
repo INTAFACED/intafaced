@@ -41,7 +41,9 @@ export function TwoDoors({ first, go, phone = false }: { first: First; go: (to: 
     broke = isZero(useKnown(plug.account)?.everything ?? '1'),
     falls = pct(STOP_DISTANCE, 0, false),
     mark = 'value' in quote && cmp(quote.value.mark, '0') > 0 ? quote.value.mark : null,
-    toDesk = desk ? () => desk() : leave ? () => leave({ room: 'desk' }) : null,
+    /** Whoever has an account finds the desk as they left it. A stranger's begins at the market named here. */
+    market = first.visitor ? FIRST_TRADE.market : undefined,
+    toDesk = desk ? () => desk(market) : leave ? () => leave({ room: 'desk', ...(market ? { market } : {}) }) : null,
     start = phone ? () => go({ k: 'markets' }) : toDesk;
   return (
     <div className={first.visitor ? 'ft-doors ft-stranger' : 'ft-doors'}>

@@ -1,0 +1,43 @@
+/**
+ * What an order at the market would buy, for somebody without an account, and what its stop loses by the price alone: our service tells nobody the exchange's
+ * fees before they sign in, so none is in it. The sums are the ones an order of an account is judged by. It holds nothing back and allows nothing.
+ */
+import { dec, str, ZERO } from '../../../data/decimal';
+import { exitResultAt, sizeFromValue, sizingPrice, slippageLimit, valueOf } from '../../../features/trade/plain';
+import type { VenueMarketState } from '../../../features/trade/venue-api';
+import type { Draft, Preview, Quote } from '../../plug';
+
+export function asStranger(
+  draft: Draft,
+  said: Preview,
+  market: VenueMarketState | null,
+  quote: Pick<Quote, 'mark' | 'bid' | 'ask'> | null,
+  /** How far past the price an order at the market may fill, as the owner set it. */
+  slippageBps: number | null,
+): Preview {
+  if (draft.do !== 'open' || draft.kind !== 'market' || draft.size.in !== 'quote' || draft.when || draft.spread) return said;
+  if (market?.kind !== 'perpetual' || !quote || slippageBps === null || said.size !== null) return said;
+  const side = draft.side === 'long' ? 'buy' : 'sell',
+    best = { symbol: market.symbol, bid: quote.bid ?? quote.mark, ask: quote.ask ?? quote.mark },
+    likely = side === 'buy' ? best.ask : best.bid,
+    worst = slippageLimit(side, best, String(slippageBps), market.tickSize);
+  if (worst === null) return said;
+  const sized = sizeFromValue({
+    value: draft.size.amount,
+    price: sizingPrice('market', side, worst, best.bid),
+    lot: market.lotSize,
+    minNotional: null,
+  });
+  if (!sized.ok) return said;
+  const basis = { side, entry: likely, size: sized.size, entryFeeBps: null, exitFeeBps: null, stepAt: (near: string) => near } as const;
+  const lost = draft.stop === 'none' ? null : (exitResultAt(draft.stop, basis)?.money ?? null);
+  const at = dec(lost);
+  return {
+    ...said,
+    size: sized.size,
+    value: valueOf(sized.size, likely),
+    price: likely,
+    // A stop on the winning side loses nothing, and says nothing here.
+    bare: { stop: at !== null && at < ZERO ? str(at) : null, target: null },
+  };
+}

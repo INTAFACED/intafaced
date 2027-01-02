@@ -935,13 +935,13 @@ export default {
     'El exchange ya no tiene lugar para él, y ninguno de los otros es un navegador tuyo. Termina primero uno que ya no necesites.',
   'What INTAFACED takes of an order can’t be read right now.': 'Ahora no se puede leer lo que INTAFACED cobra de una orden.',
   '{waits} if it is post only': '{waits} si es solo maker',
-  '{sale} when you sell a coin': '{sale} cuando vendes una moneda',
+  '{sale} when you sell a coin you own': '{sale} cuando vendes una moneda tuya',
   '{share} of each order': '{share} de cada orden',
   'up to {share} of an order': 'hasta {share} de una orden',
-  'INTAFACED takes {x}, on top of the exchange’s own fee. We can’t take more unless you agree again.':
-    'INTAFACED cobra {x}, además de la comisión propia del exchange. No podemos cobrar más a menos que lo aceptes de nuevo.',
-  'INTAFACED takes {join} and {at}, on top of the exchange’s own fee. We can’t take more unless you agree again.':
-    'INTAFACED cobra {join} y {at}, además de la comisión propia del exchange. No podemos cobrar más a menos que lo aceptes de nuevo.',
+  'INTAFACED takes {x}. The exchange’s own fee comes on top. We can’t take more unless you agree again.':
+    'INTAFACED cobra {x}. La comisión propia del exchange se suma aparte. No podemos cobrar más a menos que lo aceptes de nuevo.',
+  'INTAFACED takes {join} or {at}. The exchange’s own fee comes on top. We can’t take more unless you agree again.':
+    'INTAFACED cobra {join} o {at}. La comisión propia del exchange se suma aparte. No podemos cobrar más a menos que lo aceptes de nuevo.',
   'Agree to our fee first, only this once. {feeWords}': 'Acepta primero nuestra comisión, solo esta vez. {feeWords}',
   'Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: {feeWords} Your wallet asks you about each.':
     'Dos cosas que permitir, solo esta vez. Primero, este navegador puede enviar tus órdenes. Nunca puede retirar. Luego nuestra comisión: {feeWords} Tu billetera te pregunta por cada una.',

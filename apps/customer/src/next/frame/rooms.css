@@ -219,3 +219,16 @@ strong {
   letter-spacing: -0.012em;
   color: rgba(248, 250, 249, 0.97);
 }
+/* Only where the app takes its time: on a slow line these seconds looked like a page that is there and doesn't answer. */
+em {
+  display: block;
+  padding-top: 6px;
+  font: 400 13px/18px system-ui;
+  color: rgba(214, 226, 221, 0.62);
+  animation: late 0s 1.5s backwards;
+}
+@keyframes late {
+  from {
+    visibility: hidden;
+  }
+}

@@ -129,10 +129,10 @@ export const feeWords = (up: Pick<VenueUp, 'builder'> | null): string => {
   const less = waits !== null && (dec(waits.slice(0, -1)) ?? 0n) < (dec(share.slice(0, -1)) ?? 0n);
   const other = [
     ...(waits !== null && waits !== share && !less ? [`${waits} if it is post only`] : []),
-    ...(sale !== null && sale !== share ? [`${sale} when you sell a coin`] : []),
+    ...(sale !== null && sale !== share ? [`${sale} when you sell a coin you own`] : []),
   ];
   const all = [less ? `up to ${share} of an order` : `${share} of each order`, ...other];
-  return `INTAFACED takes ${all.length < 2 ? all[0] : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`}, on top of the exchange’s own fee. We can’t take more unless you agree again.`;
+  return `INTAFACED takes ${all.length < 2 ? all[0] : `${all.slice(0, -1).join(', ')} or ${all.at(-1)}`}. The exchange’s own fee comes on top. We can’t take more unless you agree again.`;
 };
 export const feeFirst = (up: Pick<VenueUp, 'builder'> | null): Refusal => ({
   refused: 'next.fee_not_allowed',

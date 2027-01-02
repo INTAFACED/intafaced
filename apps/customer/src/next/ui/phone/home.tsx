@@ -136,6 +136,7 @@ import { useKept } from '../columns/kept.ts';
 import { byItsStop } from '../columns/trade-line.ts';
 import { Today, useVisits } from '../columns/today.tsx';
 import { Again, Offer, useTen } from './ten/offer.tsx';
+import { toOwnTrades } from '../replay/own-trades.ts';
 import { Feedback } from '../../base/feedback.tsx';
 
 export const PLACE = {
@@ -515,7 +516,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       )}
       {visits && !scenario ? (
         <>
-          {recorded.first ? <Offer ten={recorded.ten} /> : null}
+          {recorded.first ? <Offer ten={recorded.ten} own={() => toOwnTrades(plug, first.back, true)} /> : null}
           {first.copy && first.imports ? (
             <Pane label="Your own account" className="ft-entry">
               <Welcome first={first} phone named={!recorded.first} beside={null} />

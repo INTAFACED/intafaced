@@ -941,10 +941,18 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       (kind === 'stop entry' && !breaks ? 'Set the price it waits for, above zero.' : null) ??
       (byLoss && risk && stop === null && !stopAt ? NO_RANGE : null) ??
       (unread ? `This ${unread} can’t be read as a price.` : trouble?.weight === 'stops' && !signsUp ? plain(trouble.words) : null);
-  const loss = reviewStop(proposed, v).makes;
+  const loss = reviewStop(proposed, v).makes ?? (signsUp ? (v?.bare?.stop ?? null) : null);
   const lossLine =
     (byLoss || asksWorth) && (!trouble || signsUp) && m && v?.size && loss && stopAt ? (
-      <LossLine side={side} size={many(v.size, 8)} coin={m.base} at={priced(m, stopAt)} cost={cash(noLess(abs(loss)))} edit={changeStop} />
+      <LossLine
+        side={side}
+        size={many(v.size, 8)}
+        coin={m.base}
+        at={priced(m, stopAt)}
+        cost={cash(noLess(abs(loss)))}
+        before={signsUp}
+        edit={changeStop}
+      />
     ) : null;
   const firstLine = !asksWorth
     ? null

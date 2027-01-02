@@ -1681,12 +1681,12 @@ export default {
     'Operas por tu cuenta, desde tu propia billetera. {name} gana {cash} cada vez que compras o vendes por $1,000.',
   'See what made you money and what lost it. The public address is enough: no key, no signature, and nothing can be traded from here. Our server reads what is public there and keeps it with the address for a quarter of an hour, for you alone. This browser remembers the address until you press “Forget it” or sign out.':
     'Mira qué te hizo ganar y qué te hizo perder. Basta la dirección pública: sin clave, sin firma, y desde aquí no se puede operar nada. Nuestro servidor lee lo que es público ahí y lo guarda con la dirección un cuarto de hora, solo para ti. Este navegador recuerda la dirección hasta que pulses «Olvidarla» o cierres sesión.',
-  'INTAFACED takes up to {share}% of an order and {sell}% when you sell a coin, on top of the exchange’s own fee. We can’t take more unless you agree again.':
-    'INTAFACED cobra hasta {share}% de una orden y {sell}% cuando vendes una moneda, además de la comisión propia del exchange. No podemos cobrar más a menos que lo aceptes de nuevo.',
-  'INTAFACED takes {share}% of each order and {sell}% when you sell a coin, on top of the exchange’s own fee. We can’t take more unless you agree again.':
-    'INTAFACED cobra {share}% de cada orden y {sell}% cuando vendes una moneda, además de la comisión del exchange. No podemos cobrar más si no lo aceptas otra vez.',
-  'INTAFACED takes up to {share}% of an order, on top of the exchange’s own fee. We can’t take more unless you agree again.':
-    'INTAFACED cobra hasta {share}% de una orden, además de la comisión propia del exchange. No podemos cobrar más a menos que lo aceptes de nuevo.',
+  'INTAFACED takes up to {share}% of an order or {sell}% when you sell a coin you own. The exchange’s own fee comes on top. We can’t take more unless you agree again.':
+    'INTAFACED cobra hasta {share}% de una orden o {sell}% cuando vendes una moneda tuya. La comisión propia del exchange se suma aparte. No podemos cobrar más a menos que lo aceptes de nuevo.',
+  'INTAFACED takes {share}% of each order or {sell}% when you sell a coin you own. The exchange’s own fee comes on top. We can’t take more unless you agree again.':
+    'INTAFACED cobra {share}% de cada orden o {sell}% cuando vendes una moneda tuya. La comisión propia del exchange se suma aparte. No podemos cobrar más si no lo aceptas otra vez.',
+  'INTAFACED takes up to {share}% of an order. The exchange’s own fee comes on top. We can’t take more unless you agree again.':
+    'INTAFACED cobra hasta {share}% de una orden. La comisión propia del exchange se suma aparte. No podemos cobrar más a menos que lo aceptes de nuevo.',
   'Your stop loss until now': 'Tu stop loss hasta ahora',
   'Your take profit until now': 'Tu take profit hasta ahora',
   'Your stop until now': 'Tu stop hasta ahora',
