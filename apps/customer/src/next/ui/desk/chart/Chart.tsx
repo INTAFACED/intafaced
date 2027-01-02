@@ -1,4 +1,5 @@
 import { SpreadRows } from '../../columns/spread';
+import { Countdown } from './Countdown';
 import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
 import { DateMarks } from '../../columns/dates-way';
@@ -659,48 +660,6 @@ function Said({ stage }: { stage: Stage }) {
       {r.chosen ? stage.spoken() : ''}
     </span>
   );
-}
-function formatCountdown(leftMs: number): string {
-  const s = Math.ceil(leftMs / 1000),
-    d = Math.floor(s / 86400),
-    two = (v: number) => String(v).padStart(2, '0');
-  return d
-    ? `${d}d ${two(Math.floor(s / 3600) % 24)}h`
-    : `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ''}${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
-}
-/** The candle countdown in its own contained DOM layer so 1 s ticks never repaint the full live canvas or tick in hidden windows. */
-function Countdown({ stage }: { stage: Stage }) {
-  const until = useSlot(stage.clock);
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || until === null) return;
-    const doc = el.ownerDocument,
-      win = doc.defaultView ?? window;
-    let timer = 0;
-    const paint = () => {
-      const left = until - Date.now();
-      if (left <= 0) {
-        el.textContent = '';
-        return;
-      }
-      el.textContent = formatCountdown(left);
-      if (!doc.hidden) timer = win.setTimeout(paint, 1000 - (Date.now() % 1000) + 5);
-    };
-    const onVis = () => {
-      win.clearTimeout(timer);
-      timer = 0;
-      if (!doc.hidden) paint();
-    };
-    paint();
-    doc.addEventListener('visibilitychange', onVis);
-    return () => {
-      win.clearTimeout(timer);
-      doc.removeEventListener('visibilitychange', onVis);
-    };
-  }, [until]);
-  if (until === null) return null;
-  return <span ref={ref} className="chartClock" aria-hidden />;
 }
 const volume = (v: number) => short(v.toFixed(4));
 /** The same words as where the exchange gave no answer: it is asked again by itself every few seconds, and draws as soon as there is something. */
