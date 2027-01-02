@@ -1,10 +1,10 @@
-const pg = page;
-const href = await pg.locator('a[href*="/pay/"]').first().getAttribute('href');
-const buyer = await pg.context().browser().newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true });
-let b2 = await buyer.newPage();
-try { await b2.goto(href); } catch (e) { await buyer.close(); b2 = await pg.context().newPage(); await b2.goto(href); }
-await b2.waitForTimeout(6000);
-const txt = await b2.locator('body').innerText();
-const btns = await b2.locator('button, a[role=button]').allInnerTexts();
-await b2.screenshot({ path: '/tmp/home/.t3/scratch/look22/gh/buyer-page.png' }).catch(()=>{});
-return { txt: txt.slice(0,900).replace(/\n+/g,' | '), btns };
+const href = await page.locator('a[href*="/pay/"]').first().getAttribute('href');
+const o = await kit.another('laptop', 'cara');
+await o.go('/money'); await o.page.waitForTimeout(2000);
+await o.page.goto(href); await o.page.waitForTimeout(6000);
+const txt0 = await o.page.locator('body').innerText();
+const b1 = o.page.getByRole('button', { name: 'Pay with your INTAFACED account' });
+if (await b1.count()) { await b1.click(); await o.page.waitForTimeout(6000); }
+const txt = await o.page.locator('body').innerText();
+await o.snap('buyer-account');
+return { txt: txt.slice(0,1200).replace(/\n+/g,' | '), btns: await o.page.locator('button').allInnerTexts() , url: o.page.url().replace(/^https?:\/\/[^/]+/,'').slice(0,60)};
