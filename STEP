@@ -1,2 +1,36 @@
-const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
-await step({ kit, print, job: {"minutes":4,"start":"day","room":"/money","mood":"money","phone":false}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA1JUo9lqkt9ba4MRYBeLC\n6e5pMFBsGUrMFj8P+KGY4uW/AH2Ci2EwA+H9fsjreiXaXar206OZRBVLh2pil4To\nyxJGrR02SuQ1TGRIIZ3ZWv1/GeGrkbGMeJYAjq2ogwN++7eBRTXoxYIOYhxWAC8H\nJ3ls0AL4xSQwgxxEk6YTmZTd9wvUSXra4y8PjoSdqDJmdU7qI0cTjVbTuWjAc6CK\n7gWtLXFcSckFoWQ8IBwnxreBgr7+9+4jC/M/uDIp10nKwm/MrNDfSBm9+tzCdosw\n+FAxfRBw9mh/bP6QwE+/zJSfHcczoaN7MK++x4LmImjcr5kpJ4LN3vNRK/Udqw8O\nI2d74dVHO2Y1LfAUzrIU/59yYC2xzQynvEPKuC6Ta4UihyzISs/pCemBH3eZA+Bt\nr2iCLmeoRmmcl8BFYXbmQB5oLjLo5v9unR3xMFTj49leeza2SZYTZKmaEJ7xyo2N\nat4/vbRMGCQlfk3wv5ehK3Ex0WBBIi4Okmor1hK+MfKiiwPamcJBkJ7mtCFv1Xb6\nUhfOWlkUwagv/shEeoYfYVuCeNCT9XlXJ61Y/ZyIUjH/usm2a5QUX6VSr1OXeaFF\nkILOITgVl8ZwvvaiN3cz4qpBgMBuUUbqsrc0iyBCDuzRyMooUm3hqbKUTouHa5Pz\nC4OJj2y3Jw1mJWQzb2W5oeUCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
+const two = await Promise.all([0]).then(async () => {
+  const out = {};
+  for (const size of ['laptop', 'phone']) {
+    const n = await kit.openTester({ size });
+    const p = n.page, who = kit.freshTester();
+    await p.goto('/register');
+    await p.getByLabel('Email', { exact: true }).fill(who.email);
+    await p.getByRole('button', { name: 'Send code', exact: true }).click();
+    await p.getByLabel('6-digit code', { exact: true }).fill(await n.mailedCode(who.email, 'signup-code'));
+    await p.getByRole('heading', { name: 'About you' }).waitFor();
+    const nat = p.getByLabel('Nationality', { exact: true }), home = p.getByLabel('Country of residence', { exact: true });
+    const top = () => nat.evaluate((s) => [s.value, [...s.options].map((o) => o.value).filter(Boolean).slice(0, 3)]);
+    const before = [await home.inputValue(), await top()];
+    await home.selectOption('ID');
+    const after = await top();
+    await p.getByLabel('Full legal name', { exact: true }).fill('TEST Walk Person');
+    await p.getByLabel('Birth date · DDMMYYYY', { exact: true }).fill('01051990');
+    await p.getByRole('radio', { name: 'No', exact: true }).check();
+    await p.getByLabel('Choose a password', { exact: true }).fill(who.password);
+    await p.getByRole('button', { name: 'Create account', exact: true }).click();
+    const refused = await p.getByRole('alert').innerText();
+    await n.snap('about');
+    await nat.selectOption('ID');
+    await p.getByRole('button', { name: 'Create account', exact: true }).click();
+    await p.waitForURL((u) => !/^\/(login|register)/.test(u.pathname));
+    await p.goto('/security');
+    const h = p.getByRole('heading', { name: 'If you find a security hole' });
+    await h.scrollIntoViewIfNeeded();
+    const said = await h.locator('xpath=..').innerText();
+    await n.snap('security');
+    out[size] = { before, after, refused, said };
+    await n.ctx.close();
+  }
+  return out;
+});
+print(JSON.stringify(two, null, 1));
