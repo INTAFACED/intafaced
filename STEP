@@ -1,2 +1,4 @@
 t = await open('phone'); const p = t.page; const d = p.getByRole('dialog').last();
-await t.snap('pm-dep-again'); print((await d.innerText()).slice(0,700));
+const hold = async (name) => { const h = d.getByRole('button', {name}).first(); await h.scrollIntoViewIfNeeded(); await h.hover(); await p.mouse.down(); await p.waitForTimeout(2300); await p.mouse.up(); };
+await d.getByRole('button', {name:/^Daily limit/}).click(); await p.waitForTimeout(2000);
+print((await d.innerText()).split('Daily limit')[1]?.slice(0,400)); print((await kit.pressable(p)).slice(0,700));
