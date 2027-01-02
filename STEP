@@ -1,0 +1,9 @@
+for (const [c, d] of [['BTC', 3137], ['ETH', 2291], ['SOL', 1733]]) { print(await t.long(c, d)); print(await t.close(c)); }
+await page.waitForTimeout(6000);
+const read = async (p) => (await p.locator('body').innerText()).split('\n').filter((x) => /\$|subtotal|trades|Closed|Funding|Fees|sold/i.test(x)).slice(0, 60);
+for (const q of ['how did i do in the last 30 days', 'what was my best day', 'what was my worst month', 'how much did i make all-time']) {
+  await t.ask(q); await page.waitForTimeout(1500);
+  print(q, await read(page)); await t.snap(q.replace(/\W+/g, '-'));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+}
+await t.go('/activity'); await page.waitForTimeout(2500); print('ACTIVITY', await read(page)); await t.snap('activity');
