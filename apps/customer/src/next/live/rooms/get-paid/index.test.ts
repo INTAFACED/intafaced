@@ -5,6 +5,7 @@ import type { ApiClient, ApiResult } from '../../../../shared/api';
 import type { Paid } from '../../moves/sending/send';
 import type { Reading } from '../../services';
 import type { Store } from '../../store';
+import { isHeld } from '../../../base/renews.ts';
 import { rememberLink } from '../../../get-paid/whose.ts';
 import { createGetPaid } from './index.ts';
 
@@ -449,12 +450,15 @@ it('given back before the sale is final it is only signed, and leaves by itself 
   expect(await own.part.giveBack(early, '50')).toEqual({ done: { id: 'b' } });
   expect([own.signed.length, own.sent.length]).toEqual([1, 0]);
   own.part.follow?.(CODE);
+  // An old page that renewed itself now would forget it, and they are told that it leaves while the app is open.
+  expect(isHeld()).toBe(true);
   const now = () => {
     const is = own.part.leaving?.read();
     return is && 'value' in is ? is.value : null;
   };
   // Turned away once, asked whether it may go, and handed out: three questions, and one payment.
   await vi.waitFor(() => expect([tries, own.sent.length, now()]).toEqual([3, 1, []]));
+  await vi.waitFor(() => expect(isHeld()).toBe(false));
   expect(own.sent.map(({ call }) => call)).toEqual([{ chainId: network.chainId, to: TOKEN, data: send.data, value: '0x0' }]);
   // A wallet that they brought is never opened by itself.
   const brought = room(answers, { morning });

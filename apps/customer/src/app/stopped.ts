@@ -8,7 +8,7 @@ export const answers = (): Promise<boolean> =>
     () => false,
   );
 /** True once a minute: what stops again right after that would load the page for ever. */
-function mayStartAgain(): boolean {
+export function mayStartAgain(): boolean {
   try {
     if (Date.now() - Number(sessionStorage.getItem(OPENED_AGAIN) ?? 0) < ONCE_IN_MS) return false;
     sessionStorage.setItem(OPENED_AGAIN, String(Date.now()));

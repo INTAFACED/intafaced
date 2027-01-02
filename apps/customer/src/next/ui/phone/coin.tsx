@@ -16,7 +16,7 @@ import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { short } from '../../base/format.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { WarmUsual } from '../../base/use-smaller-next.ts';
-import type { Draft, Exit, Live, Owned, Side } from '../../plug.ts';
+import type { Draft, Exit, Live, Owned, Side, MarketId } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Mark, Span } from '../columns/chart.tsx';
 import { staysInWallet } from '../columns/can.ts';
@@ -96,7 +96,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   const mine = usePart(plug.positions, (all) => {
       const x = all.find((y) => !!a?.markets.includes(y.market));
       return x
-        ? `${x.market}|${x.side}|${x.stop?.trigger ?? ''}|${x.fired ? 'fired' : (x.guardsRead ?? '')}|${x.targetFired?.left ?? ''}|${x.marginMode}|${x.size}`
+        ? `${x.market}|${x.side}|${x.stop?.trigger ?? ''}|${x.fired ? 'fired' : (x.guardsRead ?? '')}|${x.marginMode}|${x.targetFired?.left ?? ''}|${x.size}`
         : null;
     }),
     p = known(mine),
@@ -281,6 +281,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         <div className="c-chart">
           <Picture a={a} market={future} choice={choice} spot={spot} height={large ? null : HIGH} go={go} lends={lends} />
           <Tools
+            market={a.main}
             choice={choice}
             set={(next) => setChoice(plug, next)}
             grown={grown}
@@ -502,6 +503,7 @@ function Lengths({ choice, set }: { choice: Choice; set(next: Partial<Choice>): 
 }
 /** Over the corner of the chart: tell me at a price, the indicators, and the chart alone. */
 export function Tools({
+  market,
   choice,
   set,
   grown,
@@ -510,6 +512,7 @@ export function Tools({
   draw,
   draws,
 }: {
+  market: MarketId;
   choice: Choice;
   set(next: Partial<Choice>): void;
   grown: boolean;
@@ -592,7 +595,7 @@ export function Tools({
           </button>
         ) : null}
       </div>
-      {open ? <StudyMenu choice={choice} set={set} /> : null}
+      {open ? <StudyMenu market={market} choice={choice} set={set} /> : null}
     </>
   );
 }

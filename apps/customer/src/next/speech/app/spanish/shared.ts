@@ -23,6 +23,8 @@ export default {
   'Buy Bitcoin from {LEAST}. If the price falls {falls}, it sells by itself. You see what that costs before you buy.':
     'Compra Bitcoin desde {LEAST}. Si el precio baja {falls}, se vende solo. Ves cuánto cuesta eso antes de comprar.',
   'Buy Bitcoin': 'Comprar Bitcoin',
+  'This buys the coin itself. It has no stop loss.': 'Así compras la moneda en sí. No tiene stop loss.',
+  'Buy with a stop loss': 'Comprar con stop loss',
   'I trade already': 'Ya opero',
   'Charts, order book and your own layout on the desk. Or copy your positions from Hyperliquid.':
     'Gráficos, libro de órdenes y tu propia disposición en la mesa. O copia tus posiciones de Hyperliquid.',

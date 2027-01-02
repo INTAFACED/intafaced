@@ -54,8 +54,8 @@ import { ideasUnlisted, ideaMoves, readsIdeas } from './ideas';
 import { withPlace } from './place-dollars';
 import { asksWhere, protectedMoves } from './protected';
 import { savingsAt } from './savings';
-import type { Arrival } from './once';
-import { dec, sumOf } from '../../../data/decimal';
+import type { Arrival, Way } from './once';
+import { dec, str, sub, sumOf, ZERO } from '../../../data/decimal';
 import { createTold } from './told';
 import type { Names } from './names';
 import { neverThere } from './never-there';
@@ -331,6 +331,57 @@ export function landedIn(
 // ---------------------------------------------------------------- Spending
 
 const ownMoves = mine('money-own-moves', (signal) => api.read().call(BANK_OWN_MOVES_LIST, { limit: 100 }, { signal }), 15_000);
+
+/** So long what Spending paid out can still be on its way, where the wallet's own list says what arrived, and where nobody can read that. */
+const PAID_MS = 10 * 60_000;
+const UNREAD_MS = 2 * 60_000;
+/**
+ * What left Spending for their own wallet. The bank says that it sent it and never that it arrived: the wallet's own list does, by the transaction it came
+ * in. Its balance falls while it is being sent (`opening`), so until the bank says "sent" nobody knows in which of the two it lies.
+ */
+export function outOfSpending(get: Get): Answer<readonly Way[]> {
+  if (spendingKept(get) === null) return { value: NONE, at: Date.now() };
+  const [own, lists, address] = [ownMoves(get), passages(get), low(get(owner).address)];
+  if (!has(own)) return own;
+  const value = own.value.flatMap((one): Way[] => {
+    const { id, assetId: asset, amount, deliveryTx, status } = one;
+    const whole = Object.fromEntries(
+      // without its transaction no list can say which one it is
+      lists.map(({ chainId, now }) => [`wallet-${chainId}`, status === 'sent' && !deliveryTx ? null : wholeOf(now, asset)]),
+    );
+    const isRead = Object.values(whole).some((one) => one !== null);
+    const leftAt = Date.parse(one.sentAt ?? one.createdAt);
+    if (low(one.wallet) !== address || Date.now() - leftAt > (status === 'sent' && isRead ? PAID_MS : UNREAD_MS)) return [];
+    const found = lists.flatMap(({ chainId, now }) =>
+      (deliveryTx && has(now) ? now.value.rows : [])
+        .filter((row) => row.hash === low(deliveryTx) && row.way === 'in' && !row.failed)
+        .map((row) => ({ chainId, row })),
+    )[0];
+    const block = found?.row.block;
+    return [
+      {
+        id,
+        from: 'spending',
+        to: 'wallet',
+        asset,
+        amount: found?.row.amount ?? str(sub(dec(amount) ?? ZERO, dec(one.partnerFee) ?? ZERO)),
+        takes: amount,
+        leftAt,
+        heardAt: own.at,
+        ...(status === 'sent' ? {} : { unsaid: true }),
+        ...(found ? { there: true, cameAt: found.row.at } : {}),
+        arrival: { whole, ...(block === undefined ? {} : { came: { id: `wallet-${found!.chainId}`, block } }) },
+      },
+    ];
+  });
+  return { ...own, value };
+}
+/** Asks Spending now what lies there and what it paid out, and not at its next turn. */
+export const askSpending = (): void => {
+  const user = userId.read();
+  if (user !== null)
+    reloadVenueReads(...['own-moves', 'spaces', 'partner-holds', 'pay-yourself'].map((name) => `next-money-${name}:${user}`));
+};
 
 type Said = ProcedureOutput<typeof BANK_SPENDING_LIST>;
 type Spent = Pick<Said, 'more'> & { readonly rows: readonly Moved[] };

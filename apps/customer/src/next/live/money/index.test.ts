@@ -2239,6 +2239,90 @@ describe('whose money it is', () => {
       vi.useRealTimers();
     }
   });
+  // Catches: "Everything you have $10,499.00" for $10,999.00, and "Went out −$500.00", on a page opened right after $500 was taken back from Spending (#23164).
+  it('has what comes back from Spending in every total, in whatever order the answers come', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });
+    try {
+      const now = Date.now();
+      const iso = (ago: number) => new Date(now - ago).toISOString();
+      const readNow = (value: unknown) => ({ ...ok(value), at: now });
+      const from = '2026-12-17T14:24:00.000Z';
+      const row = { hash: '0xa', id: 'w', at: now - 2_000, network: 'Test', asset: 'USDC', amount: '100', way: 'in', with: '0xbank' };
+      const list = (whole: number) =>
+        readNow({
+          network: 'Test',
+          chainId: 84532,
+          from: Date.parse(from),
+          coins: null,
+          costs: [],
+          whole,
+          rows: whole < 118 ? [] : [{ ...row, block: 118, sure: true, failed: false, link: null }],
+        });
+      const lies = (block: number) =>
+        readNow({ rows: block < 118 ? [] : [{ symbol: 'USDC', token: '0xdollar', amount: '100' }], unread: [], block });
+      const paid = { id: 'm1', direction: 'out', assetId: 'USDC', amount: '100', wallet: '0xann', partner: 'sim', partnerRef: null };
+      const more = { partnerFee: '0', depositTx: null, depositConfirmed: false, depositAt: null, createdAt: iso(13_000) };
+      const opening = { ...paid, ...more, status: 'opening', deliveryTx: null, sentAt: null };
+      const sent = { ...opening, status: 'sent', deliveryTx: '0xA', sentAt: iso(12_000) };
+      for (const [wallet, whole] of [
+        [120, 115],
+        [115, 115],
+        [115, 121],
+        [121, 121],
+      ] as const)
+        for (const first of [sent, opening]) {
+          reload();
+          w.readings.clear();
+          w.askedAgain.length = 0;
+          account('0xann', 'ann', '1020.5');
+          history('0xann');
+          const heldAt = { label: 'Partner', asOf: iso(0) };
+          w.answers.set('next-money-spaces:ann', readNow([{ assetId: 'USDC', balance: '200', heldAt }]));
+          w.answers.set('next-money-partner-holds:ann', readNow({ held: false }));
+          w.answers.set('next-money-own-moves:ann', readNow([first]));
+          w.answers.set('next-money-spent:ann', readNow({ rows: [], more: false }));
+          w.answers.set('next-money-pay-yourself:ann', readNow({ payIn: { unset: 'not_set' }, partnerFee: null, credits: [] }));
+          w.answers.set('wallet', lies(wallet));
+          w.answers.set('passage', list(whole));
+          const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+          w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit }, at: 2 });
+          w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+          w.answers.set('months', ok({ opening: { at: from, value: '0', made: '0', prices: [] }, months: [] }));
+          const { statements } = (await openStatements()).moneyWith();
+          const { ownAccount, have } = await load('./index');
+          const reading = (start: string) => [...w.readings].find(([key]) => key.startsWith(start))![1];
+          const isRight = () => {
+            const [all, month] = [ownAccount.read(), statements.read()];
+            for (const [key, past] of w.readings)
+              if (key.startsWith('next-money-spending-past:')) {
+                const moments = key.split(':')[1]!.split(' ').map(Number);
+                const assets = (at: number) => [{ assetId: 'USDC', came: at === Math.min(...moments) ? '0' : '300', left: '0' }];
+                past.set(ok({ held: true, moments: moments.map((at) => ({ at: new Date(at).toISOString(), assets: assets(at) })) }));
+              }
+            const order = `wallet ${wallet}, list ${whole}, ${first.status}`;
+            expect([null, '1320.5'], order).toContain('value' in all ? (all.value.everything ?? null) : null);
+            const told = 'value' in month ? month.value[0]! : null;
+            if (told) expect({ end: told.end, out: told.out, corrected: told.corrected }, order).toMatchObject({ end: '1320.5', out: '0' });
+            return told;
+          };
+          isRight();
+          if (!('value' in have.read())) {
+            await Promise.resolve();
+            expect(w.askedAgain).toContain('next-money-own-moves:ann');
+          }
+          reading('next-money-own-moves:').set(readNow([sent]));
+          isRight();
+          reading('next-passage:').set(list(121));
+          isRight();
+          reading('next-wallet:').set(lies(122));
+          isRight();
+          expect(ownAccount.read()).toMatchObject({ value: { everything: '1320.5' } });
+          expect(isRight()).toMatchObject({ end: '1320.5', out: '0' });
+        }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   // Catches: $0.89 of interest told as a correction of the time before the account began (#22226), and a month that waits for good for savings.
   it('tells the interest that came back from savings as what savings made, and never as a correction', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });

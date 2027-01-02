@@ -37,7 +37,7 @@ import { behindOf, written } from './cents';
 import { AS_NOW, boughtOf, cameUnseen, dayOf, soldInADay, unexplained } from './coins';
 import { COPY_UNREAD, copyStands } from './copied';
 import { haveOf, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
-import { askPassages, coinsReadAt, departsOn, landedIn, leftWallet, listed, passages } from './lists';
+import { askPassages, askSpending, coinsReadAt, departsOn, landedIn, leftWallet, listed, outOfSpending, passages } from './lists';
 import type { Moved } from './moved';
 import { type InIdeas, inIdeas, waysOfIdeas } from './ideas';
 import { doorIn } from '../../../features/protocol/plain';
@@ -287,8 +287,9 @@ function between(get: Get): Answer<readonly Way[]> {
   const says = get(venueSays);
   const into = bank ? intoSpending(get) : none;
   const filling: ReturnType<typeof credits> = bank ? credits(get) : { value: [], at: none.at };
+  const paying = outOfSpending(get);
   const isWhole = countsPersonal();
-  return all([coming, account.withdrawals(get), route, into, filling], (landing, going, by, till, filled): Way[] => {
+  return all([coming, account.withdrawals(get), route, into, filling, paying], (landing, going, by, till, filled, paid): Way[] => {
     // Check the same transaction on the same network. A reply that came later can describe an earlier block.
     const chain = waits && by?.credits === 'sender' ? by.chainId : undefined;
     const transfers = chain === undefined ? undefined : passages(get).find((one) => one.chainId === chain)?.now;
@@ -317,7 +318,11 @@ function between(get: Get): Answer<readonly Way[]> {
     const told = account.withdrawals(get);
     const heardAt = has(told) ? Math.min(told.at, has(filling) ? filling.at : told.at) : undefined;
     const out = outOfTrading(get, { going, till, filled, heardAt });
-    const listed = new Set([...going.map((one) => one.nonce), ...[...landing, ...filled].map((one) => one.txHash.toLowerCase())]);
+    const listed = new Set([
+      ...going.map((one) => one.nonce),
+      ...paid.map((one) => one.id),
+      ...[...landing, ...filled].map((one) => one.txHash.toLowerCase()),
+    ]);
     const gone = leftWallet(get);
     /** What the wallet's own list has of a transaction: the block it left with. */
     const leaves = (tx: string) => {
@@ -370,7 +375,14 @@ function between(get: Get): Answer<readonly Way[]> {
       }),
       // this browser sent it a moment ago, and no list tells it yet
       ...sent.flatMap((one): Way[] => {
-        const id = one.kind === 'withdraw' ? one.nonce : one.kind === 'deposit' || one.kind === 'fill' ? one.tx?.toLowerCase() : null;
+        const isPaid = one.kind === 'payout';
+        const id = isPaid
+          ? one.key
+          : one.kind === 'withdraw'
+            ? one.nonce
+            : one.kind === 'deposit' || one.kind === 'fill'
+              ? one.tx?.toLowerCase()
+              : null;
         const out = one.is === 'going' || one.is === 'asking' || one.is === 'left';
         if (
           !id ||
@@ -384,14 +396,16 @@ function between(get: Get): Answer<readonly Way[]> {
         return [
           {
             id,
-            from: one.kind === 'withdraw' ? 'trading' : 'wallet',
+            from: isPaid ? 'spending' : one.kind === 'withdraw' ? 'trading' : 'wallet',
             to: one.to !== null ? 'protected' : one.kind === 'deposit' ? 'trading' : one.into === null ? 'wallet' : 'spending',
             asset: one.coin,
             amount: str(sub(dec(one.amount) ?? ZERO, dec(one.fee) ?? ZERO)),
             takes: one.amount,
             unsaid: true,
             leftAt: one.sentAt,
-            ...(one.kind !== 'withdraw' && one.door ? { ...leaves(id), departs: departsOn(get, one.door.chainId, one.coin) } : {}),
+            ...(one.kind !== 'withdraw' && !isPaid && one.door
+              ? { ...leaves(id), departs: departsOn(get, one.door.chainId, one.coin) }
+              : {}),
             ...(one.kind === 'deposit' && has(coming) ? { heardAt: coming.at } : {}),
           },
         ];
@@ -423,6 +437,7 @@ function between(get: Get): Answer<readonly Way[]> {
         ];
       }),
       ...outOfProtected(get, address),
+      ...paid,
       ...waysOfIdeas(get),
       ...waysOfSavings(get),
       ...landing
@@ -549,6 +564,7 @@ export function asksAgain(get: Get, from?: Time) {
         askPassages();
         askWallet();
         askProtected();
+        askSpending();
         if (whose !== null) reloadVenueReads(`next-withdrawals:${whose}`, `next-deposits:${whose}`);
       }),
     );
