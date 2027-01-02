@@ -208,6 +208,34 @@ describe('what can be paid with now', () => {
     expect(halted(true, { left: '40', everything: true })).toMatchObject({ now: '2061', today: '40', stopped: true });
     expect(halted(true, { left: '1900', everything: true })).toMatchObject({ now: '2061', today: '1761', stopped: true });
   });
+  // Catches: "You can spend $300.00" in Money and Search while 299.999999 was left of the day: Pay said $299.99 and refused the 300 (#23025).
+  it('says the cents that can go today wherever they read differently, however little stays', () => {
+    const at = (amount: string, left: string, more: Partial<PayNow> = {}, spending?: string) => {
+      const pay: PayNow = { ...PAID, most: amount, today: { left, more: null }, ...more },
+        said = pocketsOf(
+          {
+            places: [...(spending === undefined ? [] : [place('spending', spending)]), place('wallet', amount)],
+            holdings: [coin('USDC', amount)],
+          },
+          known(pay),
+          null,
+          true,
+        )!;
+      return [said.now, said.today, said.stopped, goesNow(said, pay, false).sum];
+    };
+    expect(at('300', '299.999999')).toEqual(['300', '299.99', undefined, '299.99']);
+    expect(at('300', '299.99')).toEqual(['300', '299.99', undefined, '299.99']);
+    expect(at('300', '300')).toEqual(['300', undefined, undefined, '300']);
+    // Less than a cent stays, and both read the same.
+    expect(at('300.005', '300.004999')).toEqual(['300', undefined, undefined, '300']);
+    expect(at('300.005', '300')).toEqual(['300', undefined, undefined, '300']);
+    expect(at('300', '0')).toEqual(['300', '0', undefined, '0']);
+    expect(at('300', '0.009')).toEqual(['300', '0', undefined, '0']);
+    expect(at('300', '299.999999', { stopped: true })).toEqual(['300', '0', true, '0']);
+    // What a stop of their own holds is less than a cent too, and it is the stop that says why.
+    expect(at('0.005', '100', { stopped: true }, '10.005')).toEqual(['10.01', '10', true, '10']);
+    expect(at('0.004', '100', { stopped: true }, '10')).toEqual(['10', undefined, undefined, '10']);
+  });
   it('names dollars that a payment by name can’t take, and counts only the others', () => {
     const places = [place('wallet', '300')];
     const holdings = [coin('USDC', '100', { value: '100' }), coin('USDT', '200', { value: '200' })];
