@@ -334,6 +334,11 @@ export default {
     'Sale de tu billetera. Por encima del límite se te pregunta cada vez, y sin respuesta es un no.',
   'A single-use card pays one purchase. A shared card lets somebody else pay from your wallet, up to your limit.':
     'Una tarjeta de un solo uso paga una compra. Con una compartida otra persona paga desde tu billetera, hasta tu límite.',
+  'Your wallet still allows shared cards to take dollars. None is open, so nothing can be taken.':
+    'Tu billetera aún permite a las tarjetas compartidas tomar dólares. No hay ninguna abierta, así que no se puede tomar nada.',
+  'Remove permission': 'Quitar permiso',
+  'Removing permission': 'Quitando el permiso',
+  'No response yet. Press again to remove it.': 'Aún no hay respuesta. Pulsa otra vez para quitarlo.',
   '{who} has this name now.': '{who} tiene ahora este nombre.',
   'Waiting for your answer': 'Esperan tu respuesta',
   '{who} asks for {amount}': '{who} pide {amount}',

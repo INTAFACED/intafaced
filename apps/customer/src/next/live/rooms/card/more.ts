@@ -5,6 +5,7 @@ import {
   HELD_CARD_SHARE,
   HELD_CARDS_LIST,
   PEOPLE_WALLET,
+  SHARED_CARDS_LEAVE_END,
   TEST_NETWORKS,
   heldCardsSchema,
   handleSchema,
@@ -101,6 +102,32 @@ export async function endCard(deps: CardDeps, id: string): Promise<HeldCards> {
   });
 }
 
+/** The wallet's own dollars still let shared cards take them, and none is open. Signed for nothing and with the number that is next, so it can only take that away. */
+export async function endLeave(deps: CardDeps): Promise<HeldCards> {
+  const check = byOwner(deps);
+  return alone(deps, check(), async () => {
+    const now = await readCards(deps);
+    const { owner, guard } = checkCards(now, check());
+    if (!now.stays) return now;
+    const signature = await cardSignature(
+      deps,
+      check,
+      leaveTypedData(dollarsOf(now, now.stays), { owner, guard, value: 0n, nonce: BigInt(now.stays.number), deadline: maxUint256 }),
+    );
+    const answer = await deps
+      .api()
+      .scopedRest('people-pay', SHARED_CARDS_LEAVE_END.path, heldCardsSchema, { method: 'POST', body: { signature } });
+    check();
+    if (!answer.ok) throw new Error('No response yet. Press again to remove it.');
+    checkCards(answer.data, owner);
+    return answer.data;
+  });
+}
+const dollarsOf = (now: HeldCards, { name, version }: { name: string; version: string }) => ({
+  ...{ name, version, chainId: now.chainId },
+  verifyingContract: getAddress(now.token),
+});
+
 /** Only who they typed. Whoever it is now is shown before anything is signed. */
 export async function findSharer(deps: CheckoutDeps, name: string): Promise<Sharer> {
   const check = byOwner(deps);
@@ -136,9 +163,8 @@ export async function shareCard(
       const end = await cardSignature(deps, check, endCardTypedData(at, walletCardId(owner, terms.slot)));
       const { leave } = now;
       const word = (value: bigint, later: bigint, until: bigint) => {
-        const dollars = { name: leave!.name, version: leave!.version, chainId, verifyingContract: getAddress(now.token) };
         const nonce = BigInt(leave!.number) + later;
-        return cardSignature(deps, check, leaveTypedData(dollars, { owner, guard, value, nonce, deadline: until }));
+        return cardSignature(deps, check, leaveTypedData(dollarsOf(now, leave!), { owner, guard, value, nonce, deadline: until }));
       };
       const allows = leave && {
         signature: await word(SHARED_LEAVE, 0n, deadline),

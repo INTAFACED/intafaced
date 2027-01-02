@@ -57,7 +57,7 @@ export default {
     {
       title: 'End it',
       has: [
-        'Press the card under **Cards you share**, then the button that says Stop and their name. It ends at once, without asking you if you are sure. To change the limit, end it and share a new one.',
+        'Press the card under **Cards you share**, then the button that says Stop and their name. It ends at once, without asking you if you are sure. To change the limit, end it and share a new one. If **Remove permission** stands there after the last one, press it: your wallet signs once.',
       ],
     },
     {

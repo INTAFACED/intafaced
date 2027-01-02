@@ -196,6 +196,14 @@ function Yours({
           A single-use card pays one purchase. A shared card lets somebody else pay from your wallet, up to your limit.
         </p>
       ) : null}
+      {view?.stays ? (
+        <div role="note" className="cd-stays">
+          <p className="rk-note">Your wallet still allows shared cards to take dollars. None is open, so nothing can be taken.</p>
+          <button type="button" className="cd-act" disabled={!!busy} onClick={() => void run('stays', cards.endLeave)}>
+            {busy === 'stays' ? 'Removing permission' : 'Remove permission'}
+          </button>
+        </div>
+      ) : null}
       {pile('Single-use cards', single, given.length + lent.length > 0)}
       {pile('Cards you share', given, true)}
       {pile('Cards shared with you', lent, true)}

@@ -48,7 +48,7 @@ async function show(cards: HeldCard[], once = vi.fn(), more: Partial<HeldCards> 
   const host = document.createElement('div'),
     root = createRoot(host);
   const moreCards = {
-    ...{ read: async () => ({ ...view(cards), ...more }), once, end: vi.fn(async () => view([])) },
+    ...{ read: async () => ({ ...view(cards), ...more }), once, end: vi.fn(async () => view([])), endLeave: vi.fn(async () => view([])) },
     ...{ find: vi.fn(async () => rio), share: vi.fn(async () => view([])), answer: vi.fn(async () => view([])) },
   };
   const engine = { moreCards, finish: async () => null } as Partial<CardPart> as CardPart;
@@ -131,6 +131,18 @@ it('a shared card says who pays with it and what is left, and one press takes it
   expect(host.textContent?.match(/Approved by @ada/g)).toHaveLength(1);
   expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Stop @ada')).toBe(false);
   await end();
+});
+// Catches: a permission in the wallet that outlives every shared card, and nothing on the page about it.
+it('says when the wallet still allows shared cards, and one press takes that away', async () => {
+  const over = [card('Groceries', { ...shared, state: 'ended' })];
+  const { host, press, moreCards, end } = await show(over, undefined, { stays: { name: 'USDC', version: '2', number: '7' } });
+  expect(host.textContent).toContain('Your wallet still allows shared cards to take dollars.');
+  await press('Remove permission');
+  expect(moreCards.endLeave).toHaveBeenCalledTimes(1);
+  await end();
+  const without = await show(over);
+  expect(without.host.textContent).not.toContain('permission');
+  await without.end();
 });
 // Catches: Search saying "Share a card" and leaving them to look for the button (#22939).
 it('opens on the form for whoever came to share one, and shares nothing by itself', async () => {

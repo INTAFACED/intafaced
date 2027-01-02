@@ -6,6 +6,7 @@ import {
   HELD_CARD_SHARE,
   HELD_CARDS_LIST,
   SHARED_CARDS_END,
+  SHARED_CARDS_LEAVE_END,
   SPEND_READ,
   SPEND_SIGN,
   SPEND_WORDS,
@@ -22,6 +23,7 @@ import {
   heldCardPaymentTypedData,
   heldCardProof,
   heldCardTypedData,
+  leaveCall,
   leaveTypedData,
   purposeOf,
   refundCall,
@@ -62,6 +64,9 @@ const allowance = (of: Human) =>
     functionName: 'allowance',
     args: [of.wallet.address, w.app.network.moreCards],
   });
+/** Which number the next word of this wallet in the dollars has. */
+const nextWord = (of: Human) =>
+  w.app.network.client.readContract({ address: w.app.network.at.token, abi: LEAVE_ABI, functionName: 'nonces', args: [of.wallet.address] });
 async function shared(owner: Human, holder: Human, limit: string, { by = owner } = {}) {
   const now = await list(owner);
   const slot: Hex = `0x${randomBytes(32).toString('hex')}`;
@@ -337,6 +342,71 @@ it('one press ends every shared card, also in a frozen account, and the leave in
   const again = await card(cy, rex, '3');
   await pay(rex, again, '3');
   expect(await w.balance(cy)).toBe(usd(96));
+});
+
+// Catches: dollars that the shared cards may still take for good, and nobody is told, because the wallet signed another permission meanwhile.
+it('the leave in the dollars that the kept word can’t take back any more is said, until one signature has ended it', async () => {
+  const [ivy, kit] = [await w.person('ivy', { dollars: 100 }), await w.person('kit')];
+  const one = await card(ivy, kit, '10');
+  const word = async (spender: Hex, value = 0n) => {
+    const nonce = await nextWord(ivy);
+    const terms = { owner: ivy.wallet.address, guard: spender, value, deadline: maxUint256 };
+    const signature = await signWith(ivy.wallet, leaveTypedData(w.app.network.domain, { ...terms, nonce }));
+    return { signature, call: leaveCall(terms, signature) };
+  };
+  // Something else of theirs uses the number of the word that was kept.
+  await w.chain.stranger(w.app.network.at.token, (await word(partner.address, 5n)).call);
+  expect((await list(ivy)).stays).toBeUndefined();
+  // While the card is open there is nothing to take back.
+  await w.ok(ivy, SHARED_CARDS_LEAVE_END, { body: { signature: (await word(at().guard)).signature } });
+  await pay(kit, one, '1');
+
+  w.frozen.add(ivy.id);
+  await w.ok(ivy, SHARED_CARDS_END);
+  await until('the card to be over', () => list(ivy), { good: ({ cards }) => cards.every((c) => c.state === 'ended') });
+  await w.chain.finish();
+  await w.rounds(3);
+  expect(await allowance(ivy)).toBe(SHARED_LEAVE);
+  expect((await list(ivy)).stays).toMatchObject({ number: String(await nextWord(ivy)) });
+
+  // Only their own signature, for nothing, for these cards and with the next number.
+  const bad = [(await word(at().guard, 1n)).signature, (await word(partner.address)).signature];
+  for (const signature of bad)
+    expect(await w.no(ivy, SHARED_CARDS_LEAVE_END, { body: { signature } })).toBe('400 personal_pay.signature_wrong');
+  const { signature } = await word(at().guard);
+  expect((await w.ok(ivy, SHARED_CARDS_LEAVE_END, { body: { signature } })).stays).toBeUndefined();
+  await w.ok(ivy, SHARED_CARDS_LEAVE_END, { body: { signature } });
+  await until('the leave to be gone', () => allowance(ivy), { good: (now) => now === 0n });
+  expect((await list(ivy)).stays).toBeUndefined();
+  w.frozen.delete(ivy.id);
+  // And it stands in the way of no other card.
+  await w.chain.finish();
+  await pay(kit, await card(ivy, kit, '3'), '3');
+  expect(await w.balance(ivy)).toBe(usd(96));
+});
+
+// Catches: the leave of somebody who ended their cards, which is never taken back while a hundred others share one.
+it('takes back the leave of whoever ended their cards, however many others share one', async () => {
+  const [lou, mik] = [await w.person('lou', { dollars: 10 }), await w.person('mik')];
+  const one = await card(lou, mik, '5');
+  const guard = at().guard.toLowerCase();
+  const { sql } = w.app;
+  await sql`
+    INSERT INTO held_cards (id, guard, owner, owner_wallet, holder, holder_wallet, slot, name, units, deadline, request_hash, make_call, owner_handle, holder_handle, end_ready, settled)
+    SELECT '0x' || lpad(to_hex(n), 64, '0'), ${guard}, gen_random_uuid(), '0x' || lpad(to_hex(n), 40, 'c'), gen_random_uuid(), '0x' || lpad(to_hex(n), 40, 'd'),
+      '0x' || lpad(to_hex(n), 64, '0'), 'Groceries', 1000000, 1, 'x', '0x', 'a', 'b', '0x', true FROM generate_series(1, 120) n`;
+  await sql`
+    INSERT INTO card_leaves (wallet, guard, on_call, off_call, off_number, sent_at)
+    SELECT '0x' || lpad(to_hex(n), 40, 'c'), ${guard}, '0x', '0x', 5, now() - interval '1 day' FROM generate_series(1, 120) n`;
+  try {
+    await w.ok(lou, HELD_CARD_END, { at: { id: one }, body: {} });
+    await until('the card to be over', () => list(lou), { good: ({ cards }) => cards.every((c) => c.state === 'ended') });
+    await w.chain.finish();
+    await until('the leave to be gone', () => allowance(lou), { good: (now) => now === 0n });
+  } finally {
+    await sql`DELETE FROM card_leaves WHERE on_call = '0x'`;
+    await sql`DELETE FROM held_cards WHERE make_call = '0x'`;
+  }
 });
 
 // Catches: a shared card that goes on paying out of a frozen account at the network, because the freeze didn't come from this app.

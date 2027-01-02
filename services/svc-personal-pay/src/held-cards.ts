@@ -87,6 +87,12 @@ async function leaveAt(app: App, wallet: Address, blockHash: Hex): Promise<{ all
 }
 const openShared = (db: Db, { owner, wallet, guard }: { owner: string; wallet: Address; guard: Address }) => db`
   SELECT 1 FROM held_cards WHERE owner = ${owner} AND holder <> owner AND owner_wallet = ${wallet} AND guard = ${lowerHex(guard)} AND end_asked_at IS NULL AND NOT missed LIMIT 1`;
+/** The word that takes the leave back, as it lies here, and whether it can still go once the wallet's next word has this number. */
+const offCalls = (db: Db, { wallet, guard }: { wallet: Address; guard: Address }) =>
+  db<
+    { off_number: string }[]
+  >`SELECT off_number::text AS off_number FROM card_leaves WHERE wallet = ${wallet} AND guard = ${lowerHex(guard)} AND NOT settled`;
+const canGo = (kept: readonly { off_number: string }[], number: bigint): boolean => kept.some((one) => BigInt(one.off_number) >= number);
 /**
  * What its holder has signed with a shared card and isn't in what the network said of it at `block` yet, also one that came into a block right after that. What is
  * there already the contract counts itself. Two that are signed at the same moment can't both pass here, and the contract would undo the second one.
@@ -121,7 +127,7 @@ export async function listCards(app: App, who: Who): Promise<HeldCards> {
     (SELECT * FROM held_cards WHERE owner = ${who.id} AND owner_wallet = ${wallet} AND guard = ${at} ORDER BY created_at DESC, id LIMIT 100)
     UNION ALL (SELECT * FROM held_cards WHERE holder = ${who.id} AND owner <> holder AND holder_wallet = ${wallet} AND guard = ${at} AND NOT missed
       ORDER BY created_at DESC, id LIMIT 100)`;
-  const [chain, leave, isOpen, asked, spends] = await Promise.all([
+  const [chain, leave, isOpen, goesBack, asked, spends] = await Promise.all([
     Promise.all(rows.map(({ id }) => cardAt(app, id, head.hash))).catch(() => {
       throw unseen();
     }),
@@ -129,6 +135,7 @@ export async function listCards(app: App, who: Who): Promise<HeldCards> {
       throw unseen();
     }),
     openShared(sql, { owner: who.id, wallet, guard }),
+    offCalls(sql, { wallet, guard }),
     sql<
       SpendRow[]
     >`SELECT * FROM spends WHERE card_owner = ${who.id} AND card_wallet = ${wallet} AND ask_at IS NOT NULL AND NOT is_signed AND held_at IS NULL
@@ -170,6 +177,7 @@ export async function listCards(app: App, who: Who): Promise<HeldCards> {
     };
     return [{ row, view }];
   });
+  const next = { name: network.domain.name, version: network.domain.version, number: String(leave.number) };
   return {
     owner: wallet,
     chainId: network.at.chainId,
@@ -181,10 +189,8 @@ export async function listCards(app: App, who: Who): Promise<HeldCards> {
     ),
     lent: views.flatMap(({ row, view }) => (row.owner === who.id ? [] : [{ ...view, of: row.owner_handle ?? '' }])),
     asks: asked.flatMap((s) => askOf(s, rows) ?? []),
-    leave:
-      isOpen.length > 0 && leave.allowed >= SHARED_LEAVE / 2n
-        ? null
-        : { name: network.domain.name, version: network.domain.version, number: String(leave.number) },
+    leave: isOpen.length > 0 && leave.allowed >= SHARED_LEAVE / 2n ? null : next,
+    ...(isOpen.length === 0 && leave.allowed > 0n && !canGo(goesBack, leave.number) && { stays: next }),
   };
 }
 function askOf(s: SpendRow, rows: readonly CardRow[]): CardAsk | null {
@@ -353,6 +359,36 @@ async function end(app: App, which: ReturnType<Db>): Promise<number> {
 export const endShared = async (app: App, who: Who): Promise<{ ended: number }> => ({
   ended: await end(app, app.sql`owner = ${who.id} AND holder <> owner AND NOT missed`),
 });
+/**
+ * Their word once more that no shared card takes their dollars, where the one that was kept since the first card can't go any more. It can only take away, so it
+ * waits for no freeze. It goes out as the kept one would have, and while a shared card is open nothing changes.
+ */
+export async function endLeave(app: App, who: Who, given: string): Promise<HeldCards> {
+  const { head, guard } = here(app);
+  const { network } = app;
+  const { wallet } = await walletOf(app, who);
+  const { allowed, number } = await leaveAt(app, wallet, head.hash).catch(() => Promise.reject(unseen()));
+  const signature = lowerHex(given);
+  const terms = { owner: getAddress(wallet), guard, value: 0n, deadline: maxUint256 };
+  const isDone = async (db: Db) =>
+    allowed === 0n ||
+    (await openShared(db, { owner: who.id, wallet, guard })).length > 0 ||
+    canGo(await offCalls(db, { wallet, guard }), number);
+  if (await isDone(app.sql)) return listCards(app, who);
+  if (!(await signedBy(terms.owner, leaveTypedData(network.domain, { ...terms, nonce: number }), signature))) throw wrongSignature();
+  const off = leaveCall(terms, signature);
+  await transact(app.sql, async (tx) => {
+    await onePersonAtATime(tx, who.id);
+    if (await isDone(tx)) return;
+    // Nothing is allowed by it, so there is no first word.
+    await tx`
+      INSERT INTO card_leaves (wallet, guard, on_call, off_call, off_number) VALUES (${wallet}, ${lowerHex(guard)}, ${off}, ${off}, ${number.toString()})
+      ON CONFLICT (wallet, guard) DO UPDATE SET on_call = excluded.on_call, off_call = excluded.off_call, off_number = excluded.off_number, settled = false,
+        sent_at = NULL, sent_off = false, sent_tx = NULL, before_tx = NULL`;
+  });
+  app.wake();
+  return listCards(app, who);
+}
 const canPay = ({ sql }: Pick<App, 'sql'>) => sql`holder <> owner AND end_asked_at IS NULL AND NOT missed`;
 /** Everybody who has shared a card that still pays. */
 export const whoShares = async (app: App): Promise<string[]> =>
@@ -533,11 +569,12 @@ interface LeaveRow {
  */
 async function leavesDue(app: App, head: Head) {
   const { sql, network } = app;
+  // Whoever has nothing to do now goes to the end, so nobody waits behind them.
   const rows = await sql<LeaveRow[]>`
-    SELECT l.*, (SELECT c.owner FROM held_cards c WHERE c.owner_wallet = l.wallet AND c.guard = l.guard AND c.holder <> c.owner
+    SELECT * FROM (SELECT *, (SELECT c.owner FROM held_cards c WHERE c.owner_wallet = l.wallet AND c.guard = l.guard AND c.holder <> c.owner
         AND (NOT c.settled OR (c.end_asked_at IS NULL AND NOT c.missed)) LIMIT 1) AS owner
-    FROM card_leaves l WHERE guard = ${lowerHex(network.moreCards)} AND NOT settled
-      AND (sent_at IS NULL OR sent_at < now() - ${app.settings.PERSONAL_PAY_RETRY_SECONDS} * interval '1 second' OR NOT sent_off)
+      FROM card_leaves l WHERE guard = ${lowerHex(network.moreCards)} AND NOT settled) l
+    WHERE sent_at IS NULL OR sent_at < now() - ${app.settings.PERSONAL_PAY_RETRY_SECONDS} * interval '1 second' OR (NOT sent_off AND owner IS NULL)
     ORDER BY sent_at NULLS FIRST LIMIT 100`;
   const ready = [];
   for (const row of rows) {
@@ -547,15 +584,21 @@ async function leavesDue(app: App, head: Head) {
     const off = BigInt(row.off_number);
     const now = await leaveAt(app, row.wallet, head.hash);
     // While one of their cards is open, all that is due is the first word, until it stands.
-    if (owner !== null && now.number !== off - 1n) continue;
+    if (owner !== null && now.number !== off - 1n) {
+      await later();
+      continue;
+    }
     if (owner === null) {
-      // Taken back for good, or their wallet has used that number for another word, and then this one can't go any more.
+      // Taken back for good, or their wallet has used that number for another word. Then this one can't go any more, and `listCards` asks them for a new one.
       const final = await leaveAt(app, row.wallet, head.finalHash);
       if (final.number > off || (final.number >= off - 1n && final.allowed === 0n && now.allowed === 0n)) {
         await sql`UPDATE card_leaves SET settled = true WHERE ${same}`;
         continue;
       }
-      if (now.number !== off) continue;
+      if (now.number !== off) {
+        await later();
+        continue;
+      }
     }
     const isOff = owner === null;
     const may = async () => {

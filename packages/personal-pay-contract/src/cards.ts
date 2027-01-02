@@ -76,6 +76,8 @@ export const cardAskSchema = z.object({
 });
 export type CardAsk = z.infer<typeof cardAskSchema>;
 export type HeldCardView = z.infer<typeof heldCardSchema>;
+/** How the dollars call themselves where something is signed in them, and the number that the wallet's next word there has. */
+const leaveSchema = z.object({ name: z.string(), version: z.string(), number: z.string().regex(/^\d{1,78}$/) });
 export const heldCardsSchema = z.object({
   owner: addressSchema,
   chainId: z.number().int().positive(),
@@ -89,7 +91,12 @@ export const heldCardsSchema = z.object({
   /** What waits for their yes, the newest first. */
   asks: z.array(cardAskSchema),
   /** What they have to sign in the dollars themselves before they share a card. Null: it stands already. */
-  leave: z.object({ name: z.string(), version: z.string(), number: z.string().regex(/^\d{1,78}$/) }).nullable(),
+  leave: leaveSchema.nullable(),
+  /**
+   * The dollars still let these cards take them, though no shared card is left that could. What was signed to take that back can't go any more, because the wallet
+   * has used its number for something else. So they sign it once more: `SHARED_CARDS_LEAVE_END`. Left out: nothing is left to do.
+   */
+  stays: leaveSchema.optional(),
 });
 export type HeldCards = z.infer<typeof heldCardsSchema>;
 
@@ -238,6 +245,21 @@ export const SHARED_CARDS_END = defineProcedure({
   refusals: { 'personal_pay.sign_in': 'UNAUTHORIZED', 'personal_pay.input_invalid': 'BAD_REQUEST' },
   /** How many were still open. */
   output: z.object({ ended: z.number().int().nonnegative() }),
+});
+/** Takes back what `leave` allowed, where the word kept for it can't go any more. Also for an account that is frozen. Nothing happens while a shared card is open. */
+export const SHARED_CARDS_LEAVE_END = defineProcedure({
+  ...base,
+  name: 'personal_pay.cards.end_leave',
+  method: 'POST',
+  path: '/v1/cards/end-leave',
+  refusals: CHANGE,
+  /** Signed with the number in `stays`, for an amount of nothing. */
+  input: z.object({ signature: signatureSchema }).strict(),
+  output: heldCardsSchema,
+  samples: [
+    { verdict: 'accept', input: { signature: SIGNED } },
+    { verdict: 'refuse', input: {} },
+  ],
 });
 /** Over for good. Also for an account that is frozen. A shared one needs no signature: its owner's word is kept since it was made. */
 export const HELD_CARD_END = defineProcedure({

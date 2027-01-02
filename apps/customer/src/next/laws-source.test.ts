@@ -5375,11 +5375,13 @@ live/rooms/card/more.ts
   .body → changed
   .confirm → left
   .left → left
+  .nonce → stays
   .sawChange → changed
   .to → to
   .upTo → limit
   =alone → done
   =own → limit
+  =signature → stays
 live/rooms/card/notices.ts
   # for bills isn’t set asid → waiting
 live/rooms/card/sale.ts
