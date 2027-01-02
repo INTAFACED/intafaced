@@ -1,10 +1,3 @@
-await me.page.mouse.move(1240, 668);
-await me.page.mouse.down();
-await me.page.waitForTimeout(1800);
-await me.page.mouse.up();
-const s = Date.now();
-await me.page.waitForTimeout(700);
-await me.snap('13');
-await me.page.waitForTimeout(8000);
-await me.snap('13b');
-return Date.now() - s;
+await me.page.waitForTimeout(3000);
+await me.snap('14');
+return [new Date().toISOString(), typeof paid, await Promise.race([paid, Promise.resolve('pending')])].map(String);
