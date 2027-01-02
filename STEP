@@ -1,7 +1,10 @@
-globalThis.makeLink = async (re) => { await page.goto(site + '/my/get-paid'); await until(page, /What are you selling/, 40); await page.getByRole('button', { name: re }).first().click(); await kit.wait(700); await page.getByRole('button', { name: /^Create link/ }).click(); await until(page, /Copy link/, 20); return linkOf(page); };
-globalThis.link = await makeLink(/One hour with me/); print('LINK', link, page.url());
-globalThis.to = /to=(0x[0-9a-fA-F]{40})/.exec(link)?.[1]; print('TO', to);
-const info = await page.evaluate(async (c) => (await fetch('/api/get-paid/v1/open/pages/' + c)).text(), /pay\/([^#]+)/.exec(link)[1]); print('PAGE', info.slice(0, 900));
-globalThis.b = await guest('sender'); await b.page.goto(link); await kit.wait(1500); print('FUND', await fund(b, '300'));
-globalThis.B = await b.page.evaluate(() => window.foxy); print('FOXY', B);
-print('ETH', await b.page.evaluate(() => Object.keys(window.ethereum ?? {}).join(',')));
+globalThis.byHand = (g, to, dollars) => g.page.evaluate(async ([to, units]) => {
+  const p = await new Promise((done) => { addEventListener('eip6963:announceProvider', (e) => done(e.detail.provider)); dispatchEvent(new Event('eip6963:requestProvider')); setTimeout(() => done(null), 3000); });
+  if (!p) return 'no provider';
+  const [from] = await p.request({ method: 'eth_requestAccounts' });
+  const data = '0xa9059cbb' + to.slice(2).toLowerCase().padStart(64, '0') + BigInt(units).toString(16).padStart(64, '0');
+  try { await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x14a34' }] }); } catch (e) {}
+  try { return await p.request({ method: 'eth_sendTransaction', params: [{ from, to: '0x000000000000000000000000000000000000d011', data, value: '0x0' }] }); } catch (e) { return 'ERR ' + String(e.message).slice(0, 300); }
+}, [to, String(dollars * 1e6)]);
+const t0 = Date.now(); print('SENT', await byHand(b, to, 120));
+print('SHOWN', await until(page, /Sent without the link/, 60), (Date.now() - t0) / 1000, 's', (await words(page)).slice(60, 1300)); await t.snap('hand-1-link');
