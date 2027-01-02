@@ -1,5 +1,2 @@
-await K.p2.page.goto(`${kit.PUBLIC}/my/pay`); await K.p2.page.getByText('Refunded · Rp 60,000').click(); await kit.wait(4000);
-print('contract receipt |', (await kit.squash(K.p2.page.locator('.py-till, .py-room, main').first())).slice(0, 500));
-await K.p2.snap('guest-contract-after');
-await K.p2.page.goto(`${kit.PUBLIC}/money`); await kit.wait(4000);
-print((await kit.squash(K.p2.page.locator('body'))).slice(60, 190));
+await K.p2.page.goto(`${kit.PUBLIC}/my/pay`); await K.p2.page.getByText('Refunded · Rp 60,000').click(); await kit.wait(5000);
+print(new Date().toISOString(), K.p2.page.url(), (await kit.squash(K.p2.page.locator('body'))).slice(0, 900));
