@@ -1,8 +1,0 @@
-const holdOn = async (h) => { await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox(); await page.mouse.move(b.x + b.width/2, b.y + b.height/2); await page.mouse.down(); await kit.wait(1600); await page.mouse.up(); };
-await page.goto(kit.PUBLIC + '/my/passes/shop/grocer-one/100'); await kit.settlePage(page); await kit.wait(2500);
-await page.getByLabel('Amount to receive in your wallet').fill('89'); await kit.wait(400);
-await page.getByRole('button', { name: /^Review \$89 transfer/ }).first().click(); await kit.wait(1500);
-await holdOn(page.getByRole('button', { name: /^Hold to withdraw/ }).first());
-const main = page.locator('main.rm .pane').first(), t0 = Date.now(), seen = new Set(); let shut = false;
-while (Date.now() - t0 < 50000) { const x = await kit.squash(main); const s = [x.match(/From your wallet (.*?) A pass/)?.[1], x.match(/Your wallet is [^.]*\.\d\d short\./)?.[0], x.match(/[^.]*\.\d\d is on its way from \w+/)?.[0]?.slice(-45), (await page.getByText(/arrived in your wallet|It arrived/i).count()) ? 'sheet: arrived' : ''].join(' | '); if (!seen.has(s)) { seen.add(s); print(Date.now() - t0, s); } if (/^\$89/.test(s) && !/on its way/.test(s)) break; await kit.wait(150); }
-await t.snap('there');
