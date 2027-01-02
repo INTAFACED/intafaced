@@ -115,8 +115,20 @@ export async function openReview(sheet, review, asked, browserWallet) {
 /**
  * Fills in a form that is still coming up, and holds that each entry stays. Twice an amount was gone while the prices typed after it stood
  * (#17954, and main at 6ae423bbd4), and the saved page couldn't say when it went. This says it, with what happened to the fields until then.
- * Call `heard` before the page opens.
+ * Call `heard` before the page opens. Since #20949 it went once more (#23635), so this also says what React holds for the field: the typed
+ * amount in a state above an empty field means that only the drawing was lost.
  */
+const held = (el) => {
+  const say = (x) => (typeof x === 'string' || x === null ? JSON.stringify(x) : typeof x);
+  const out = [];
+  let f = el[Object.keys(el).find((k) => k.startsWith('__reactFiber'))];
+  for (let i = 0; f && i < 8; f = f.return, i++) {
+    const states = [];
+    for (let h = f.memoizedState; h?.queue !== undefined && states.length < 20; h = h.next) states.push(say(h.memoizedState));
+    out.push(`held ${i}: value ${say(f.memoizedProps?.value)}, text ${say(f.memoizedProps?.text)}, states ${states.join(' ')}`);
+  }
+  return out;
+};
 export async function heard(page) {
   const broke = [];
   page.on('pageerror', (e) => broke.push(`the page broke: ${e.message}`));
@@ -124,8 +136,8 @@ export async function heard(page) {
     const all = (window.__heard = []);
     const name = (e) => e?.getAttribute?.('aria-label') ?? e?.tagName ?? 'nothing';
     const put = (what) => all.push(`${Math.round(performance.now())} ${what}`) > 400 && all.shift();
-    for (const k of ['focusin', 'focusout', 'input', 'click'])
-      addEventListener(k, (e) => put(`${k} ${name(e.target)}${k === 'input' ? ` "${e.target.value}"` : ''}`), true);
+    for (const k of ['focusin', 'focusout', 'input', 'change', 'click'])
+      addEventListener(k, (e) => put(`${k} ${name(e.target)}${k === 'input' || k === 'change' ? ` "${e.target.value}"` : ''}`), true);
     const fields = (nodes) =>
       [...nodes].flatMap((n) => (n.nodeType === 1 ? [n, ...n.querySelectorAll('input')] : [])).filter((n) => n.matches('input'));
     new MutationObserver((changes) => {
@@ -140,7 +152,7 @@ export async function heard(page) {
       for (const [field, value] of entries.slice(0, upTo)) {
         const is = await field.inputValue();
         if (is === value) continue;
-        const log = await page.evaluate(() => window.__heard.slice(-60));
+        const log = [...(await page.evaluate(() => window.__heard.slice(-60))), ...(await field.evaluate(held))];
         throw new Error(
           `After ${upTo} of ${entries.length} entries ${field} holds "${is}", not "${value}".\n${[...broke, ...log].join('\n')}`,
         );
