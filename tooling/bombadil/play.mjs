@@ -70,6 +70,12 @@ async function twoPeople(kit, room) {
       await kit.allowTrading(t);
     }
     await t.long('SOL', 300, { limit: 100, stop: 90 });
+    await t.page.goto(kit.PUBLIC + room);
+    await t.settle();
+    // The key that trades belongs to this sign-in, so it is read before there is another one.
+    const mine = await t.page.evaluate(() =>
+      Object.fromEntries(Object.entries(localStorage).filter(([k]) => !/\.next\.(candles|list\.)|unsent-orders/.test(k))),
+    );
     const sign = { identifier: t.who.email, password: t.who.password };
     const said = await t.page.evaluate(
       async ({ sign, rings }) => {
@@ -96,11 +102,6 @@ async function twoPeople(kit, room) {
       { sign, rings: own.rings },
     );
     if (said !== 200) throw new Error(`the alert was not taken: ${said}`);
-    await t.page.goto(kit.PUBLIC + room);
-    await t.settle();
-    const mine = await t.page.evaluate(() =>
-      Object.fromEntries(Object.entries(localStorage).filter(([k]) => !/\.next\.(candles|list\.)|unsent-orders/.test(k))),
-    );
     const id = Object.keys(mine)
       .find((k) => k.includes('kept-trading-key'))
       .split(':')[1];
