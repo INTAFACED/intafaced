@@ -1,16 +1,3 @@
-await s.page.getByRole('textbox',{name:'Who it’s for'}).fill('trader_b3d282452c16');
-await s.page.getByRole('textbox',{name:'What line 1 is for'}).fill('Consulting');
-await s.page.getByRole('textbox',{name:'Quantity of line 1'}).fill('1');
-await s.page.getByRole('textbox',{name:'Price of line 1'}).fill('1100');
-await kit.wait(800);
-await s.page.getByRole('button',{name:'Create invoice'}).click(); await kit.wait(6000);
-await s.snap('s44-invoice-made');
+print(s.page.url(), globalThis.inv ? 'invoice link kept' : 'no link');
+await s.snap('s44b-now');
 print((await s.page.locator('body').innerText()).slice(100,900));
-await s.page.evaluate(()=>{ const w = navigator.clipboard.writeText.bind(navigator.clipboard); navigator.clipboard.writeText = async (x)=>{ window.__copied = x; try { await w(x) } catch {} }; });
-await s.page.getByRole('button',{name:/Copy/}).first().click(); await kit.wait(800);
-globalThis.inv = await s.page.evaluate(()=>window.__copied);
-await f.page.goto(inv); await kit.wait(7000);
-await f.page.getByRole('button',{name:'Pay with your INTAFACED account'}).click().catch(e=>print('x',e.message.slice(0,80))); await kit.wait(7000);
-await f.snap('s45-friend-invoice');
-print('FRIEND', (await f.page.locator('body').innerText()).slice(100,1200));
-print(JSON.stringify(await kit.pressable(f.page)).slice(200,900));
