@@ -1,2 +1,4 @@
-await t.snap('buy3'); await list(); 
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(e=>/Review|Hold|Buy/.test(e.innerText)).map(e=>e.innerText+' dis='+e.disabled+' '+e.className).join(' || ').slice(0,900)));
+await page.getByRole('button',{name:/^Review/}).last().click(); 
+const h=page.getByRole('button',{name:/^Hold to/}).last(); await h.waitFor({timeout:20000}); await t.snap('buyreview');
+print(await h.innerText()); await h.click({delay:2500}); await page.waitForTimeout(6000); await t.snap('bought');
+await t.go('/money'); await page.waitForTimeout(1500); await t.snap('money'); await list();
