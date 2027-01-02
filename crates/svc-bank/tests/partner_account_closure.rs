@@ -437,6 +437,50 @@ fn what_lies_in_spending_still_pays_or_is_on_its_way_keeps_the_account_open() {
     assert!(free());
 }
 
+// Catches: an account that can never be closed once somebody paid in, or one closed while a shop still holds money of theirs.
+#[test]
+fn a_payment_in_keeps_it_open_until_it_is_over_and_a_shop_until_it_lets_go() {
+    let Some(db) = db() else { return };
+    let b = door_with(&db, empty());
+    let says = || blocker_codes(&codes(&b, USER, &[]));
+    let mut c = db.client();
+    let mut run = |sql: &str| c.execute(sql, &[]).unwrap();
+    let id = format!("'{SUB}'");
+    run(&format!(
+        "INSERT INTO bank.ramp_onramp_quotes(id,user_id,asset_id,amount,method,country,pay_amount,fee,rate,pay_currency,expires_at) \
+         VALUES({id},'{USER}','USDC',5,'card','NL',6,1,1,'EUR',now()+interval '1 hour')"
+    ));
+    run(&format!(
+        "INSERT INTO bank.customer_onramps(id,user_id,quote_id,method,asset_id,amount,pay_amount,fee,rate,pay_currency,partner_rail,hosted_url) \
+         VALUES({id},'{USER}',{id},'card','USDC',5,6,1,1,'EUR','TEST','https://pay.test')"
+    ));
+    run(&format!(
+        "INSERT INTO bank.add_money_requests(id,user_id,asset_id,amount,method,country,rail,status,quote_id,onramp_id,opened_at) \
+         VALUES({id},'{USER}','USDC',5,'card','NL','rail.card','opened',{id},{id},now())"
+    ));
+    assert_eq!(says(), ["pending_ramp"]);
+    // Nobody paid it, and nobody can any more.
+    run("UPDATE bank.ramp_onramp_quotes SET expires_at=now()-interval '1 second'");
+    assert!(says().is_empty());
+    run("UPDATE bank.add_money_requests SET status='pending',pending_at=now()");
+    assert_eq!(says(), ["pending_ramp"]);
+    run(
+        "UPDATE bank.add_money_requests SET status='credited',credited_at=now(),credited_amount=5,partner_pay_in_ref='r'",
+    );
+    assert!(says().is_empty());
+
+    let of = card(&db, USER, "closed-with-a-hold");
+    run("UPDATE bank.cards SET status='closed'");
+    assert!(says().is_empty());
+    for (seq, held, want) in [(1, 10_000, vec!["pending_ramp"]), (2, 0, vec![])] {
+        run(&format!(
+            "INSERT INTO bank.card_notices(event_id,card_id,purchase,body,notice,at_ms,hold,capture,release,refund,review,held,charged,returned,excess,disputed,deadline,closed,done) \
+             VALUES('e{seq}','{of}','p','{{}}','ask',1,10000,0,0,0,0,{held},0,0,0,0,0,false,true)"
+        ));
+        assert_eq!(says(), want);
+    }
+}
+
 #[test]
 fn answers_503_when_the_ledger_or_the_database_fails_never_an_empty_list() {
     let Some(db) = db() else { return };

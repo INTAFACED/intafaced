@@ -68,7 +68,15 @@ fn at_the_bank(partner: &TestPartner, ids: &[String]) -> Result<Vec<(String, Amo
         .collect())
 }
 
-const COUNTS: [(&str, &[&str]); 7] = [
+/// Money they are paying in now. One that was opened and never paid stops counting when its quote has run out.
+const PAYING_IN: &str = "SELECT count(*) FROM bank.add_money_requests a JOIN bank.ramp_onramp_quotes q ON q.id=a.quote_id
+  WHERE a.user_id=ANY($1::text[]) AND (a.status='pending' OR (a.status IN ('opening','opened') AND q.expires_at>now()))";
+/// What a shop still holds on a card of theirs, also on one they have closed: it lies apart from their balance.
+const HELD_BY_SHOPS: &str =
+    "SELECT count(*) FROM bank.purchase_status s JOIN bank.cards c ON c.id=s.card_id
+  WHERE c.user_id=ANY($1::text[]) AND s.held>0";
+
+const COUNTS: [(&str, &[&str]); 6] = [
     (
         "loans",
         &["pending", "active", "margin_call", "liquidating"],
@@ -77,7 +85,6 @@ const COUNTS: [(&str, &[&str]); 7] = [
     ("scheduled_transfers", &["active", "paused"]),
     ("ramp_onramps", &["pending"]),
     ("ramp_offramps", &["pending"]),
-    ("customer_onramps", &["pending_payment"]),
     ("earn_positions", &["pending", "active"]),
 ];
 
@@ -141,7 +148,11 @@ fn run(d: &Deps<'_>, check: &Check) -> Result<Json, String> {
         let mut of = |sql: &str| -> Result<i64, StoreError> {
             Ok(c.query_one(sql, &[&ids])?.try_get(0)?)
         };
-        Ok((counts, of(PLANNED)?, of(ON_THE_WAY)?))
+        let mut on_the_way = of(ON_THE_WAY)?;
+        for more in [PAYING_IN, HELD_BY_SHOPS] {
+            on_the_way = on_the_way.saturating_add(of(more)?);
+        }
+        Ok((counts, of(PLANNED)?, on_the_way))
     })
     .map_err(|e| e.message)?;
     let n = |i: usize| counts.get(i).copied().unwrap_or(0);
@@ -163,11 +174,9 @@ fn run(d: &Deps<'_>, check: &Check) -> Result<Json, String> {
     push("active_schedule", n(2).saturating_add(planned));
     push(
         "pending_ramp",
-        n(3).saturating_add(n(4))
-            .saturating_add(n(5))
-            .saturating_add(on_the_way),
+        n(3).saturating_add(n(4)).saturating_add(on_the_way),
     );
-    push("earn_position", n(6));
+    push("earn_position", n(5));
     Ok(Json::obj([
         ("asOf", Json::str(d.now.iso())),
         ("blockers", Json::Array(blockers)),
