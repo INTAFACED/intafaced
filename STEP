@@ -1,18 +1,15 @@
-const L = globalThis.L, p = page; L.lap();
-const q = (L.q = await t.ctx.newPage()); q.setDefaultTimeout(8000);
-await q.goto(L.url + '/approve/' + L.code); const button = q.getByRole('button', { name: /as the second approver/ }); await button.waitFor();
-const held = await button.elementHandle();
-await p.goto(L.url + '/desk#/' + L.id);
-await p.getByRole('button', { name: 'Change the list' }).click();
-const box = p.getByLabel('The list').last(); const v = (await box.inputValue()).split('\n');
-v[300] = v[300].replace(/,[^,]+$/, ',999.99'); v[350] = `Zoe Quick,${L.addr()},new-1,55.5`; await box.fill(v.join('\n'));
-await p.getByRole('button', { name: 'Replace the list' }).click(); await kit.wait(1500);
-print('after the change:', (await L.text(p, '.now')).slice(0, 300));
-await held.evaluate((b) => b.click()).catch((e) => print('old button', e.message)); await kit.wait(2500);
-print('second person, old button pressed:', await L.text(q, '.now')); await q.screenshot({ path: '/tmp/03-second-after-change.png' });
-await p.getByRole('button', { name: 'Ask for approval' }).click(); await p.getByText('It waits for approval').waitFor();
-print('asked again:', await L.text(p, '.now .title'), await L.text(p, '.who-has'));
-await q.getByRole('button', { name: 'I have looked at the new list' }).waitFor();
-print('what the second person is told:', await L.text(q, '.changed')); await q.screenshot({ path: '/tmp/04-second-sees-new.png' });
-print('marked rows', await q.locator('.the-list .tag.changed').count(), 'first at place', await q.locator('.the-list .row').evaluateAll((r) => r.findIndex((x) => x.querySelector('.tag.changed'))));
-print('received so far', (await L.transfers()).filter((x) => L.ppl.some((y) => y.address.toLowerCase() === x.to)).length);
+const L = globalThis.L, p = page, q = L.q; L.lap();
+L.kill = () => L.cp.spawnSync('pkill', ['-9', '-f', 'services/svc-payout-desk/dist/index.js']).status;
+L.send = async (to, data, from = '0xa0Ee7A142d267C1f36714E4a8F75612F20a79720') => { const r = await fetch('http://127.0.0.1:6242', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_sendTransaction', params: [{ from, to, data, gas: '0x30d40' }] }) }); return r.json(); };
+const before = (await L.api('GET', '/v1/payouts/' + L.id)).body; L.want = before.lines; L.holds0 = (await L.api('GET', '/v1/firm')).body.holds;
+await q.getByRole('button', { name: 'I have looked at the new list' }).click();
+await p.getByRole('button', { name: 'Open the approval page' }).click(); await p.getByRole('button', { name: /as the firm.s owner/ }).click(); await p.getByText('1 of 2', { exact: true }).waitFor();
+// somebody USDC refuses only after the check
+L.unlucky = before.lines[123]; print('refused on purpose:', L.unlucky.name, L.unlucky.amount, JSON.stringify(await L.send(L.TOKEN, L.viem.encodeFunctionData({ abi: L.viem.parseAbi(['function blacklist(address)']), args: [L.unlucky.address] }))).slice(0, 60)); await kit.wait(4000);
+// the last yes: the service stores it, its answer never arrives, the service dies, and the page is closed
+await q.route('**/v1/approvals/**', async (route) => { if (route.request().method() !== 'POST') return route.continue(); const a = await kit.askedFor(route.request()); print('the service said', a.status, 'and the page never heard it; killed:', L.kill()); await route.abort(); });
+await q.getByRole('button', { name: /as the second approver/ }).click(); await kit.wait(1200);
+print('the page says', await L.text(q, '.now .err')); await q.screenshot({ path: '/tmp/05-lost.png' }); await q.close();
+const at = Date.now(); let last = ''; const seen = [];
+await kit.within(60000, (async () => { for (;;) { const s = await L.api('GET', '/v1/payouts/' + L.id).catch(() => ({ status: 0 })); const w = s.status === 200 ? s.body.state : 'no answer ' + s.status; if (w !== last) { last = w; seen.push(w + ' ' + ((Date.now() - at) / 1000).toFixed(1) + 's'); } if (w === 'paid') { L.p = s.body; break; } await kit.wait(200); } })(), 'not paid in 60 s').catch((e) => print(e.message));
+print(seen.join(' > ')); print(JSON.stringify(L.p?.result), L.p?.note);
