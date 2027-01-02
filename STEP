@@ -1,6 +1,7 @@
 const out = [];
 const body = async (pg) => (await pg.locator('body').innerText()).replace(/\s+/g,' ');
-const els = (pg) => pg.$$eval('button, input, a', es => es.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.placeholder||e.innerText||'').trim().replace(/\s+/g,' ').slice(0,40)).slice(-10));
+const els = (pg) => pg.$$eval('button, input, a', es => es.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.placeholder||e.innerText||e.value||'').trim().replace(/\s+/g,' ').slice(0,60)).slice(-8));
+const hold = async (pg, loc) => { const box = await loc.boundingBox(); await pg.mouse.move(box.x+box.width/2, box.y+box.height/2); await pg.mouse.down(); await new Promise(r=>setTimeout(r,2500)); await pg.mouse.up(); };
 try {
 t = await home('laptop'); const pg = t.page;
 await t.go('/money'); await t.draws(30);
@@ -8,7 +9,20 @@ await pg.getByRole('tab', { name: 'People' }).click(); await pg.getByRole('tab',
 await pg.getByRole('button', { name: 'By link' }).click(); await t.draws(20);
 await pg.getByRole('textbox', { name: /\$/ }).first().fill('5'); await t.draws(20); await new Promise(r=>setTimeout(r,2500));
 await pg.locator('button:visible', { hasText: /^Review/ }).last().click(); await t.draws(30); await new Promise(r=>setTimeout(r,2000));
-await t.snap('l-link-review');
-out.push((await els(pg)).slice(-4));
+await pg.evaluate(() => { window.__clip = []; navigator.clipboard.writeText = async (x) => { window.__clip.push(x); }; });
+await hold(pg, pg.locator('button:visible', { hasText: /^Hold to make the link/ }).last());
+await new Promise(r=>setTimeout(r,25000)); await t.draws(30);
+await t.snap('l-link-made');
+const s = await body(pg); out.push(s.slice(-500), await els(pg));
+const copy = pg.locator('button:visible', { hasText: /Copy/ }).last(); if (await copy.count()) await copy.click();
+await new Promise(r=>setTimeout(r,1000));
+const link = await pg.evaluate(() => window.__clip.at(-1));
+out.push(link ? link.replace(/([#=\/])[A-Za-z0-9_-]{16,}/g,'$1…') : 'no link copied');
+if (link) {
+  const other = await kit.another('laptop', 'friend', { older: true }); const op = other.page;
+  await op.goto(link.match(/https?:\/\/\S+/)[0]); await new Promise(r=>setTimeout(r,8000)); await other.draws(30);
+  await other.snap('o-collect');
+  out.push((await body(op)).slice(0,600), await els(op));
+}
 } catch (e) { out.push('ERR ' + e.message.slice(0,700)); }
 return JSON.stringify(out);
