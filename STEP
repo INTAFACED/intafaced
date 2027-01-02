@@ -1,7 +1,5 @@
-const B = 'Only you have the key, on Base Sepolia';
-const name = () => page.evaluate((b) => { document.querySelector('.money .vessel.wallet .v-head small').firstChild.data = b; }, B);
-await page.setViewportSize({ width: 1280, height: 720 }); await page.waitForTimeout(700); await name(); await t.snap('low-1280x720');
-print(await page.evaluate(() => [...document.querySelectorAll('.money .vessel.wallet .v-in > *, .money .vessel.wallet .v-coins > *')].map((e) => { const b = e.getBoundingClientRect(); return e.className + ' ' + Math.round(b.top) + '-' + Math.round(b.bottom); }).concat('box ' + Math.round(document.querySelector('.money .vessel.wallet').getBoundingClientRect().bottom))));
-await page.setViewportSize({ width: 1440, height: 900 });
-await t.go('/markets'); await page.waitForTimeout(1500); await t.snap('markets');
-print(await page.evaluate(() => [...document.querySelectorAll('.offers button')].map((e) => e.textContent).slice(0, 8)));
+await t.go('/money'); await page.waitForTimeout(1500);
+await page.locator('.offers').getByRole('button', { name: /Buy/ }).first().click({ timeout: 5000 }).catch((e) => print(String(e).slice(0, 300)));
+await page.waitForTimeout(2000);
+await t.snap('buy'); print(page.url());
+print(await page.evaluate(() => [...document.querySelectorAll('button, input')].filter((e) => e.offsetParent).map((e) => (e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 40)).join(' | ')));
