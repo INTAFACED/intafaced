@@ -1,10 +1,9 @@
 const out={};
 const f=globalThis.friend;
-out.user=JSON.stringify(f.user&&Object.fromEntries(Object.entries(f.user).filter(([k])=>!/pass|mail|token|wallet/i.test(k)))).slice(0,200);
-await f.go('/account'); await f.draws(3);
-const b=f.page.getByRole('button',{name:/Others can find me by it/}); out.on=await b.locator('.y-switch.on').count();
-await page.reload(); await t.draws(4); await t.go('/money'); await t.draws(2);
-await page.getByText('Every week',{exact:true}).first().click();
+await page.getByRole('tab',{name:'People'}).click(); await t.draws(2);
+if(await page.getByText('Every week',{exact:true}).count()) await page.getByText('Every week',{exact:true}).first().click();
 const boxes=page.locator('input:visible'); await boxes.nth(1).fill('7'); await boxes.nth(2).fill('trader_67070f9e8df2'); await boxes.nth(3).fill('weekly test'); await t.draws(8);
 let a=(await page.locator('body').innerText()); let j=a.indexOf('Pay\nAsk\nSplit'); out.form=a.slice(j,j+420);
+await f.go('/money'); await f.page.getByRole('tab',{name:'People'}).click(); await f.draws(4);
+const s=await f.page.locator('body').innerText(); const i=s.indexOf('Between you'); out.friend=i>=0?s.slice(i,i+300):'no section';
 return out;
