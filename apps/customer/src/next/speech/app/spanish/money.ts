@@ -72,6 +72,8 @@ export default {
     'La cuenta de trading de {whose} no está conectada, así que no se cuenta',
   'Your other wallets couldn’t be read': 'No se pudieron leer tus otras billeteras',
   'Whether you have other wallets couldn’t be read': 'No se pudo leer si tienes otras billeteras',
+  'Your other wallets couldn’t be read.': 'No se pudieron leer tus otras billeteras.',
+  'Whether you have other wallets couldn’t be read.': 'No se pudo leer si tienes otras billeteras.',
   'Your wallet {short} is blocked, so it isn’t counted': 'Tu billetera {short} está bloqueada, así que no se cuenta',
   'Whether {amount} {asset} has arrived in your other wallet is unknown': 'No se sabe si {amount} {asset} llegaron a tu otra billetera',
   '“Came in” has the {cash} that lay in {whose} when its first month began.':
@@ -1778,6 +1780,9 @@ export default {
   'Your phone asks you…': 'Tu teléfono te pregunta…',
   'Your shift has ended': 'Tu turno terminó',
   'Your shop': 'Tu tienda',
+  'Your shop’s till': 'La caja de tu tienda',
+  'Your rupiah till': 'Tu caja en rupias',
+  'Take a payment at your shop.': 'Acepta un pago en tu tienda.',
   'Your transfer from Trading waits for you.': 'Tu transferencia desde Trading te espera.',
   'Your wallet asks a second time, because it pays the network fee.':
     'Tu billetera pregunta una segunda vez, porque paga la comisión de red.',

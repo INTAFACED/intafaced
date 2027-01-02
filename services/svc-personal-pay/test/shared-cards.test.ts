@@ -475,9 +475,16 @@ it('whoever freezes the account and however, the cards it had shared end on the 
   await endIfFrozen(w.app, lea.id);
   w.freezeSilent = false;
   await pay(sol, hers, '1');
+  // Open at a till as the account is frozen: its holder's press is refused, and once the card is over the till hears that it never goes.
+  const open = offer(sol, hers, '2');
+  await shop.offer(open);
+  const pressed = await press(sol, open, undefined, sol);
+  expect((await shop.seen({ id: open.id })).spend.state).toBe('to_sign');
   w.frozen.add(lea.id);
+  await until('the till to hear it', () => shop.seen({ id: open.id }), { good: (s) => s.spend.state === 'missed' });
   await until('its end to be on the network', () => isOver(hers), { good: Boolean });
   w.frozen.delete(lea.id);
+  expect(await w.no(sol, SPEND_SIGN, pressed)).toBe('409 personal_pay.card_over');
   await pay(sol, other, '1');
   // One that was opened again before anybody here looked.
   w.thawed.set(tia.id, new Date());

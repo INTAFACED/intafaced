@@ -88,7 +88,10 @@ export class Promises {
     const { sql } = this.parts;
     if (!this.told) throw unseen();
     const row = await transact(sql, async (tx) => {
-      await tx`SELECT 1 FROM payouts WHERE id = ${payoutId} FOR UPDATE`;
+      // A cancel can have come between their signature and this. Once it stands, nothing more is kept for what it cancelled.
+      const [going] = await tx`
+        SELECT 1 FROM payouts WHERE id = ${payoutId} AND version = ${version} AND withdrawn_at IS NULL FOR UPDATE`;
+      if (!going) throw new Refusal('payout_desk.not_possible_now', 'This payout was cancelled. Nothing was sent.');
       const [last] = await tx<{ no: number; said: string | null }[]>`
         SELECT no, said FROM room_promises WHERE payout_id = ${payoutId} AND version = ${version} ORDER BY no DESC LIMIT 1`;
       const no = last === undefined ? 1 : last.said === null || last.said === 'yes' ? last.no : last.no + 1;

@@ -6,11 +6,13 @@ import { MoneyUnanswered, type Take } from '@intafaced/money-contract';
 import { MemoryMoney } from '@intafaced/money-contract/memory';
 import type { DeskRoom, RoomDesk, RoomPayout, TypedData } from '@intafaced/payout-desk-contract';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
-import type { Hex } from 'viem';
+import { parseAbiItem, type Hex } from 'viem';
 import { TOKEN } from '../../src/chain/network.js';
 import { accountReader } from '../../src/domain/accounts.js';
 import { newWorld, startAlone } from './side-by-side.js';
 import { usdc, type World } from './world.js';
+
+const CANCELED = parseAbiItem('event AuthorizationCanceled(address indexed authorizer, bytes32 indexed nonce)');
 
 export interface Answer<T> {
   readonly status: number;
@@ -107,6 +109,7 @@ export class AppTown {
       const door = this.money.door('payouts');
       if (path.endsWith('/carry')) return say(200, { kept: input.rows.length, held: await door.carry(input) });
       if (this.noMoney) return say(503, { code: 'money.unseen', message: 'not now' });
+      await this.hearsCancelled();
       this.takes.push(input);
       try {
         const said = await door.take(input);
@@ -128,6 +131,19 @@ export class AppTown {
     const headers = { 'content-type': 'application/json' };
     const answer = await fetch(this.world.chain.url, { method: 'POST', headers, body, signal: AbortSignal.timeout(300_000) });
     res.writeHead(answer.status, headers).end(await answer.text());
+  }
+
+  private heard = new Set<string>();
+  /** What svc-money reads on the network for itself: which numbers the token took for nothing. */
+  private async hearsCancelled(): Promise<void> {
+    for (const { args } of await this.world.chain.client.getLogs({ address: TOKEN, event: CANCELED, fromBlock: 0n })) {
+      const [wallet, nonce] = [args.authorizer!.toLowerCase(), args.nonce!];
+      if (this.heard.has(nonce)) continue;
+      this.heard.add(nonce);
+      this.money.cancel(wallet, nonce);
+      // The real one leaves it out from the newest block on, this one only once it is final.
+      this.money.pass(200);
+    }
   }
 
   /** Somebody with an account under this name, and with a wallet that holds so much. Null: they have none yet. */
@@ -197,17 +213,19 @@ export class Someone {
   }
   /** What has to work. While the newest blocks are read, the service says "try again in a moment", and so does a person. */
   async does<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
-    return this.town.world.until(
+    const answer = await this.asked<T>(method, path, body);
+    if (answer.status !== 200) throw new Error(`${this.name}: ${method} ${path}: ${answer.status} ${JSON.stringify(answer.body)}`);
+    return answer.body;
+  }
+  private asked = <T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Answer<T>> =>
+    this.town.world.until(
       `${method} ${path}`,
       async () => {
         const answer = await this.call<T>(method, path, body);
-        if (answer.body.error?.code === 'payout_desk.not_up_to_date') return null;
-        if (answer.status !== 200) throw new Error(`${this.name}: ${method} ${path}: ${answer.status} ${JSON.stringify(answer.body)}`);
-        return answer.body;
+        return answer.body.error?.code !== 'payout_desk.not_up_to_date' && answer;
       },
       { mine: false },
     );
-  }
   room = () => this.does<DeskRoom>('GET', '');
   opens = (approver: string | null, name = 'North Studio') => this.does<RoomDesk>('POST', '/desk', { name, approver });
   joins = (code: string) => this.does('POST', `/join/${code}`, {});
@@ -217,14 +235,39 @@ export class Someone {
   asks = ({ id, version, warnings }: RoomPayout) =>
     this.does<RoomPayout>('POST', `/payouts/${id}/ask`, { version, acceptWarnings: warnings });
   async signature(payout: RoomPayout, by: PrivateKeyAccount = this.wallet): Promise<{ version: number; signature: Hex }> {
-    const { toSign } = await this.payout(payout.id);
+    // While the newest blocks are read, what was just asked for still stands as a draft. Then a person looks again in a moment.
+    const { toSign } = await this.town.world.until(
+      `${this.name} to read ${payout.id} once it is asked for`,
+      async () => {
+        const now = await this.payout(payout.id);
+        return now.state !== 'draft' && now;
+      },
+      { mine: false },
+    );
     if (toSign === null) throw new Error(`${this.name} has nothing to sign`);
     return { version: payout.version, signature: await by.signTypedData(toSign as TypedData as never) };
   }
+  cancels = ({ id }: RoomPayout) => this.does<RoomPayout>('POST', `/payouts/${id}/withdraw`, {});
+  /** What their wallet signs so that one cancelled version can never come any more. */
+  async stop({ held }: RoomPayout, by: PrivateKeyAccount = this.wallet): Promise<{ version: number; signature: Hex }> {
+    const [one] = held;
+    if (!one?.toStop) throw new Error(`${this.name} has nothing to stop`);
+    return { version: one.version, signature: await by.signTypedData(one.toStop as TypedData as never) };
+  }
+  stops = async (payout: RoomPayout) => this.does<RoomPayout>('POST', `/payouts/${payout.id}/stop`, await this.stop(payout));
+  untilFree = (id: string) =>
+    this.town.world.until(
+      `${this.name} to have the dollars of ${id} back`,
+      async () => {
+        const payout = await this.payout(id);
+        return payout.held.length === 0 && payout;
+      },
+      { mine: false },
+    );
   signs = async (payout: RoomPayout) => this.does<RoomPayout>('POST', `/payouts/${payout.id}/sign`, await this.signature(payout));
   /** The same, whatever the answer is. */
   tries = async (payout: RoomPayout, signed?: { version: number; signature: Hex }) =>
-    this.call<RoomPayout>('POST', `/payouts/${payout.id}/sign`, signed ?? (await this.signature(payout)));
+    this.asked<RoomPayout>('POST', `/payouts/${payout.id}/sign`, signed ?? (await this.signature(payout)));
   until = (id: string, state: RoomPayout['state']) =>
     this.town.world.until(
       `${this.name} to see it ${state}`,

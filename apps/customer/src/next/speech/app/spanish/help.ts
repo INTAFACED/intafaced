@@ -72,6 +72,8 @@ export default {
   'Answer what is asked about you, and choose a password.': 'Responde a lo que se pregunta sobre ti y elige una contraseña.',
   'We make a [wallet](wallets) for you. You can connect your own later.':
     'Creamos una [billetera](wallets) para ti. Puedes conectar la tuya más tarde.',
+  'Open **Your account**, press **Bring a friend** and then **Make my link**. Whoever opens it makes an account of their own. You see how many joined with it, never who. It pays no reward.':
+    'Abre **Tu cuenta**, pulsa **Traer a un amigo** y después **Crear mi enlace**. Quien lo abra crea su propia cuenta. Ves cuántos se han unido con él, nunca quiénes. No da ninguna recompensa.',
   'Make it harder to break in': 'Haz que sea más difícil entrar',
   'At first a code from your mail opens the account alone. So whoever reads your mail gets in. Your account, at the top right, shows what a stranger could do with each thing.':
     'Al principio, un código de tu correo abre la cuenta por sí solo. Así que quien lee tu correo entra. Tu cuenta, arriba a la derecha, muestra qué podría hacer un extraño con cada cosa.',

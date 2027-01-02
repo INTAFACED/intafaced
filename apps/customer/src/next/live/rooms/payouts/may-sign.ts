@@ -28,6 +28,10 @@ const KINDS = {
     ['validBefore', 'uint256'],
     ['authorization', 'bytes32'],
   ],
+  CancelAuthorization: [
+    ['authorizer', 'address'],
+    ['nonce', 'bytes32'],
+  ],
 } as const satisfies Record<string, Fields>;
 const FITS: Readonly<Record<string, RegExp>> = { address: /^0x[\da-f]{40}$/i, uint256: /^\d{1,78}$/, bytes32: /^0x[\da-f]{64}$/i };
 
@@ -55,6 +59,23 @@ function is(kind: keyof typeof KINDS, { domain, types, primaryType, message }: W
 const word = (of: string | bigint): string => (typeof of === 'bigint' ? of.toString(16) : of.slice(2).toLowerCase()).padStart(64, '0');
 const hash = (...words: readonly (string | bigint)[]): string => `0x${bytesToHex(keccak_256(hexToBytes(words.map(word).join(''))))}`;
 const KIND = `0x${bytesToHex(keccak_256(utf8ToBytes('intafaced/payout-desk/authorization/v1')))}`;
+
+const listOf = (lines: RoomPayout['lines']): string => hash(...lines.map((one) => (units(one.amount) << 160n) | BigInt(one.address)));
+/** The dollars' own word that this payout is never paid. The number has to be one of this desk's, or it could end another payment of theirs. */
+export function wrongStop(one: RoomPayout['held'][number], seen: RoomPayout, person: string): string | null {
+  const { toStop, terms } = one,
+    contract = toStop && DESK_PLACES[toStop.domain.verifyingContract.toLowerCase()];
+  return contract &&
+    is('CancelAuthorization', toStop) &&
+    same(toStop.message['authorizer'], person) &&
+    (one.version !== seen.version || terms.list === listOf(seen.lines)) &&
+    same(
+      toStop.message['nonce'],
+      hash(KIND, BigInt(DESK_CHAIN), contract, person, terms.payout, terms.second, BigInt(terms.ends), terms.list),
+    )
+    ? null
+    : 'The request doesn’t match the payout you cancelled. Nothing was signed.';
+}
 
 /** `person`: the wallet that is open here, and that is asked. */
 export function wrongPayout(seen: RoomPayout, person: string): string | null {

@@ -95,6 +95,8 @@ export interface RoomOf<E = unknown> extends MoreRoom {
   goes?(engine: E): Live<string | null>;
   /** Single things of theirs in it that Search finds by name. Its engine comes with the first search, so keep that file small. */
   holds?(engine: E): Live<readonly Held[]>;
+  /** The same where one small read says it, without the engine. */
+  has?(deps: RoomDeps): Live<readonly Held[]>;
 }
 /** Gives a room its own engine's type, and the list none of them. */
 export const roomOf = <E>(room: RoomOf<E>): RoomOf => room;
@@ -110,6 +112,7 @@ export const ROOMS: readonly RoomOf[] = [
     sign: 'in',
     under: 'pay',
     needs: ['get-paid'],
+    has: (deps) => lazyLive(() => import('./shop/own-till.ts').then((m) => m.ownTill(deps, 'usd'))),
     engine: async (deps) => {
       const [{ createGetPaid }, { saleCards }, { createShop }] = await Promise.all([
           import('./get-paid'),
@@ -134,6 +137,7 @@ export const ROOMS: readonly RoomOf[] = [
     sign: 'in',
     under: 'pay',
     needs: ['bank'],
+    has: (deps) => lazyLive(() => import('./shop/own-till.ts').then((m) => m.ownTill(deps))),
     engine: (deps) => import('./shop').then((m) => m.createShop(deps)),
   }),
   roomOf<PayPart>({
@@ -145,6 +149,15 @@ export const ROOMS: readonly RoomOf[] = [
     sign: 'out',
     under: 'pay',
     needs: ['bank'],
+    parts: [
+      {
+        id: 'pay-ask',
+        title: 'Request money',
+        called: ['request money'],
+        tells: 'The recipient can pay or decline.',
+        part: 'pay/ask',
+      },
+    ],
     engine: (deps) => import('./pay').then((m) => m.createPay(deps)),
   }),
   roomOf<PassesPart>({
@@ -312,8 +325,8 @@ export function createRooms(deps: RoomDeps, list: readonly RoomOf[] = ROOMS): Mo
     ),
     held = perKey((name) =>
       lazyLive<readonly Held[]>(async () => {
-        const engine = await part(name);
-        return list.find((room) => room.name === name)!.holds!(engine);
+        const room = list.find((one) => one.name === name)!;
+        return room.has ? room.has(deps) : room.holds!(await part(name));
       }),
     ),
     late = reached(Date.now() + WAITS_MS);
@@ -346,7 +359,7 @@ export function createRooms(deps: RoomDeps, list: readonly RoomOf[] = ROOMS): Mo
       (get) => {
         if (get(deps.userId) === null) return { value: [], at: 0 };
         // What is still on its way is missing until it is here: Search waits for nothing.
-        return map(open(get), (all) => all.filter((room) => room.holds).flatMap((room) => [...someRead(get(held(room.name)))]));
+        return map(open(get), (all) => all.filter((room) => room.holds || room.has).flatMap((room) => [...someRead(get(held(room.name)))]));
       },
     ),
     part,

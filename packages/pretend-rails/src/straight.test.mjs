@@ -168,6 +168,22 @@ test('a shop with that name sells straight and gives back once, and under anothe
   await at.day();
 });
 
+// Catches: dollars that leave only when they should have been there, so a guest reads that they are late each time.
+test('dollars that go back are there well before the time that was promised', async (t) => {
+  const at = town(t);
+  const before = at.wallet.has();
+  const began = Date.parse('2027-01-04T03:00:00Z');
+  const { held, handsOver } = await at.holds('word-1', await at.codeOf('Toko Sembilan'));
+  await handsOver(at.wallet.pays(held.pays));
+  at.passes(10 * SECOND);
+  const said = await at.ask({ op: 'lookup', ref: 'word-1' });
+  assert.equal(said.state, 'returning');
+  // The bank looks every 40 seconds and the page every 15, and the network needs its moment.
+  at.passes(Number(said.backByMs) - began - 90 * SECOND);
+  assert.equal((await at.ask({ op: 'lookup', ref: 'word-1' })).state, 'returned');
+  assert.equal(at.wallet.has(), before);
+});
+
 test('without its network the second one says nothing, and the first goes on', async (t) => {
   const folder = mkdtempSync(join(tmpdir(), 'straight-'));
   const book = bankBook(new DatabaseSync(':memory:'), Date.now);

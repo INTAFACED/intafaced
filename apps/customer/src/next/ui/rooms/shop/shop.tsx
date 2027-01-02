@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Co
 import { takenIn } from '@intafaced/money-contract/ways';
 import { clockTime, dayIn } from '../../../../shared/time.ts';
 import { add, sub } from '../../../base/dec.ts';
-import { MAY_BE_UNDONE, REFUSED, THERE_IN_LIST } from '../../../get-paid/words.ts';
+import { BACK_THERE_IN_LIST, MAY_BE_UNDONE, REFUSED, THERE_IN_LIST } from '../../../get-paid/words.ts';
 import type { RefundAsk, Shop, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { SpeechSwitch } from '../../../speech/switch.tsx';
 import { useKnown, useSomeRead } from '../../columns/kit.tsx';
@@ -758,8 +758,7 @@ function stateOf(sale: ShopSale, { say, show, usd }: ShopMoney): string {
   if (cash?.why) return say('cash, not in the book');
   if (cash?.waits) return say('cash, kept on this phone');
   if (sale.backAgreed) return say('{amount} going back', { amount: show(sale.backAgreed) });
-  if (going !== '0')
-    return usd ? say('{amount} in the guest’s wallet', { amount: show(going) }) : say('{amount} going back', { amount: show(going) });
+  if (going !== '0') return usd ? say(BACK_THERE_IN_LIST, { amount: show(going) }) : say('{amount} going back', { amount: show(going) });
   if (refunded !== '0')
     return cash ? say('{amount} given back in cash', { amount: show(refunded) }) : say('{amount} given back', { amount: show(refunded) });
   if (cash) return say('cash');

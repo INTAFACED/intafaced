@@ -62,9 +62,12 @@ export const roomSummarySchema = summarySchema.extend({
   role: z.enum(['owner', 'approver']),
   /** It waits for the signature of whoever asks. */
   waitsForMe: z.boolean(),
+  /** Its owner's signature came here, and the dollars are kept for it or may be: then their own limit for 24 hours counts it already. Only its owner reads it. */
+  counted: z.boolean().default(false),
 });
 export type RoomSummary = z.infer<typeof roomSummarySchema>;
 
+const hash = z.string().regex(/^0x[0-9a-f]{64}$/);
 export const roomLineSchema = lineSchema.omit({ receiptUrl: true });
 export const roomPayoutSchema = roomSummarySchema.extend({
   problems: z.array(problemSchema),
@@ -85,6 +88,22 @@ export const roomPayoutSchema = roomSummarySchema.extend({
   newer: z.array(z.object({ line: z.number().int().positive(), message: z.string() })),
   /** `frozen`: the account of whoever asks was frozen after they had signed. `stopped`: it was taken back, and it needs a new yes. Nobody reads that somebody else's account is frozen. */
   stoppedBy: z.enum(['frozen', 'stopped']).nullable(),
+  /**
+   * Dollars that stay kept for a version that doesn't go on, because its owner had signed it: at the latest until what they signed ends. `toStop`: what their
+   * wallet signs to have them back now. Null once it has (`stopping`), until the network has taken it for good. `terms`: what the number in it is made of.
+   */
+  held: z
+    .array(
+      z.object({
+        version: z.number().int().positive(),
+        amount: fields.amountOut,
+        until: fields.instant,
+        stopping: z.boolean(),
+        toStop: typedDataSchema.nullable(),
+        terms: z.object({ payout: hash, second: addressSchema, ends: z.string().regex(/^\d{1,20}$/), list: hash }),
+      }),
+    )
+    .default([]),
   transaction: hexSchema.nullable(),
 });
 export type RoomPayout = z.infer<typeof roomPayoutSchema>;
@@ -106,6 +125,15 @@ export const roomSchema = z.object({
 });
 export type DeskRoom = z.infer<typeof roomSchema>;
 
+/** `heading`: a first row that names the columns, where the person wrote none and the app put it over their `csv`. Lines are counted without it. */
+const roomListSchema = listInputSchema.extend({
+  heading: z
+    .string()
+    .min(1)
+    .max(200)
+    .regex(/^[^\r\n"]+$/, 'A heading is one line.')
+    .optional(),
+});
 const LINES = { lines: [{ address: '0x1111111111111111111111111111111111111111', amount: '12.5', name: 'Ada' }] };
 const SIGNED = `0x${'11'.repeat(65)}`;
 const ID = '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11';
@@ -200,7 +228,7 @@ export const ROOM_PAYOUT_MAKE = defineProcedure({
   method: 'POST',
   path: '/v1/room/payouts',
   refusals: { ...INPUT, ...WHO, ...DESK, ...CHAIN, ...LIST, 'payout_desk.idempotency_key_reused': 'CONFLICT' },
-  input: z.object({ id: z.string().uuid(), title: fields.label, list: listInputSchema }).strict(),
+  input: z.object({ id: z.string().uuid(), title: fields.label, list: roomListSchema }).strict(),
   output: roomPayoutSchema,
   samples: [
     { verdict: 'accept', input: { id: ID, title: 'January', list: LINES } },
@@ -224,7 +252,7 @@ export const ROOM_PAYOUT_LIST = defineProcedure({
   path: '/v1/room/payouts/:id/list',
   params: id,
   refusals: { ...CHANGES, ...LIST, 'payout_desk.list_changed': 'CONFLICT', 'payout_desk.list_locked': 'CONFLICT' },
-  input: z.object({ version, list: listInputSchema }).strict(),
+  input: z.object({ version, list: roomListSchema }).strict(),
   output: roomPayoutSchema,
   samples: [
     { verdict: 'accept', input: { version: 1, list: LINES } },
@@ -303,6 +331,21 @@ export const ROOM_PAYOUT_WITHDRAW = defineProcedure({
   samples: [
     { verdict: 'accept', input: {} },
     { verdict: 'refuse', input: { all: true } },
+  ],
+});
+/** Their wallet's word that one cancelled version is never paid, and so its dollars are free again. Handed in again it is the same. */
+export const ROOM_PAYOUT_STOP = defineProcedure({
+  ...base,
+  name: 'payout_desk.room.payouts.stop',
+  method: 'POST',
+  path: '/v1/room/payouts/:id/stop',
+  params: id,
+  refusals: { ...CHANGES, 'payout_desk.signature_invalid': 'BAD_REQUEST' },
+  input: z.object({ version, signature: hexSchema }).strict(),
+  output: roomPayoutSchema,
+  samples: [
+    { verdict: 'accept', input: { version: 1, signature: SIGNED } },
+    { verdict: 'refuse', input: { version: 1, signature: 'yes' } },
   ],
 });
 /** The same list once more as a new version that nobody has signed. The contract pays a payout once, whichever version reaches it. */

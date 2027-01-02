@@ -35,6 +35,8 @@ const LIMIT = {
   some: 'Your daily limit',
 };
 export const billTime = (at: number): string => `${dayDate(at)}, ${clockTime(at)}`;
+/** A time that somebody promised, in whole minutes as it is read, and never earlier than what was promised. */
+export const wholeMinute = (at: number): number => Math.ceil(at / 60_000) * 60_000;
 /** What becomes of it, in one or two sentences. Null for one that has left or is over: its receipt says more than this could. */
 export function billSays(b: BillLike, now = Date.now(), frozen = false): string | null {
   const goes = billGoes(b, now, frozen);

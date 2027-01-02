@@ -578,15 +578,21 @@ describe('a change to the account', () => {
     expect(standing(free, whole, null, asked)).toMatchObject({ is: 'closing', closing: { on: Date.parse('2027-01-01T00:00:00Z') } });
   });
 
-  it('says before a freeze that nobody without a second factor can end it', () => {
-    expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain('only Support can unfreeze your account');
-    expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain(
-      'set or moved more than a day ago stays active',
-    );
-    expect(orders(facts(1)).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).not.toContain(
-      'only Support can unfreeze your account',
-    );
-  });
+  // Catches: the one thing they can't take back told last of six, told to somebody who has a passkey, or told before anybody read whether they have one.
+  it.each([{ do: 'freeze', why: 'a break' }, { do: 'freeze', why: 'my own reasons' }, { do: 'someone got in' }] as const)(
+    'says apart from the rest that nobody without a passkey or an authenticator can end a freeze: %o',
+    (order) => {
+      const words = expect.stringContaining('only Support can unfreeze your account'),
+        none = orders(facts()).before(order);
+      expect(none).toMatchObject({ refused: null, warns: { words, first: 'add passkey' } });
+      expect(none.takes).not.toContainEqual(words);
+      expect(none.takes.join(' ')).toContain('set or moved more than a day ago stays active');
+      for (const now of [facts(1), facts(0, false, true), {}]) expect(orders(now).before(order).warns).toBeUndefined();
+      // Adding one would be refused, so it isn't offered. The warning stays.
+      for (const shut of [{ lock: partial<Facts['lock']>({ locked: true }) }, { freeze: partial<Facts['freeze']>({ frozen: true }) }])
+        expect(orders({ ...facts(), ...shut }).before(order).warns).toEqual({ words });
+    },
+  );
 });
 
 // Catches: somebody who freezes and learns only afterwards that a copied trade is still open.

@@ -2565,6 +2565,7 @@ live/money/statements.ts
   =counted → value
   =end → add#0:idle | add#1:end | add#0:end ×2 | add#1:goes | add#1:left
   =everything → value.everything | value
+  =gaps → value
   =idle → end
   =last → one
   =left → sub#1:end
@@ -2788,6 +2789,7 @@ live/money/together.ts
   =theirs → value
   =total → total
   =unread → value
+  =unreadOf → value
   =value → value
   =withAll → value
   =withTotal → value
@@ -3099,6 +3101,7 @@ live/moves/sending/index.ts
   =holds → amount | coins.value
   =look → value
   =match → value
+  =nobodysNow → value
   =othersGlance → value
   =outNow → value
   =outOf → value
@@ -3163,7 +3166,6 @@ live/moves/sending/send.ts
   . # charges → exchange
   .amount → amount ×8
   .ceiling → most
-  .decimals → decimals
   .fee → fee
   .gas → amount
   .has → gas.amount
@@ -3178,7 +3180,6 @@ live/moves/sending/send.ts
   .words → takes ×3
   : # before, → was | coin
   =coming → by
-  =elsewhere → decimals
   =facts → data.value ×2
   =fits → to
   =gas → amount ×3
@@ -5406,8 +5407,12 @@ live/rooms/card/more.ts
   .to → to
   .upTo → limit
   =alone → done
+  =is → to ×2 | amount ×2
+  =limit → add#0:id
   =own → limit
+  =says → amount
   =signature → stays
+  answerAsk() alone#2 → add#0:id
 live/rooms/card/notices.ts
   # for bills isn’t set asid → waiting
 live/rooms/card/sale.ts
@@ -5539,8 +5544,10 @@ live/rooms/payday/plan.ts
   .amount → amount
   .cap → cap ×2
 live/rooms/payouts/index.ts
-  .approve → done
   =isSameList → total ×2 | amount ×2
+  asWallet() → done
+live/rooms/payouts/may-sign.ts
+  =listOf → amount
 live/rooms/savings/index.ts
   .dollars → value.dollars | value | dollars
   =by → elsewhere
@@ -14635,6 +14642,7 @@ ui/rooms/card/asks.tsx
   Hold to pay # → amount
   asks for # → amount
   asks for → amount
+  costs=<RaiseLimit → amount
 ui/rooms/card/collect.tsx
   onChange=Printed code → target.value | target
 ui/rooms/card/laptop.tsx
@@ -14653,6 +14661,7 @@ ui/rooms/card/metal.tsx
   =tx → min·1 | min#1:max·0
   =ty → min·1 | min#1:max·0
 ui/rooms/card/more.tsx
+  =limitOf → amount
   Left without asking more from ## → left
   Limit Per day any 24 hours → limit
   One purchase, up to # → limit
@@ -15523,7 +15532,8 @@ ui/rooms/payouts/parts.tsx
   @# asks you to approve this → by
   Couldn’t be paid. The amount came back. → says
   Hold to approve # to → total
-  List() cash#0 → total
+  List() exact#0 → total
+  More → noBetter#0:amount | from
   New address → amount ×2
   People() map#0 → says
   Your wallet, → wallet
@@ -15537,10 +15547,14 @@ ui/rooms/payouts/parts.tsx
   onChange=What is this payment for? → target.value | target
   onChange=Who approves with you → target.value ×2 | target ×2
   rove this firm’s payouts together with @#. → by
+  useOverDay() limitNo#1 → total
+  useOverDay() → total
   …Couldn’t be paid. The amount came back. → address
   …New address → address
   …No answer right now. This is the last we heard. → total
 ui/rooms/payouts/words.ts
+  =exact → of | max·2
+  =sum → add#0:so | add#1:amount
   Payouts of # or more need two people. → from
   couldn’t be paid. # came back. → returned
 ui/rooms/pays-to.tsx
@@ -16175,13 +16189,15 @@ ui/you/form.tsx
   =read → value
   =value → value
   =why → ready
+  Add a passkey first → takes
   Never → range.from | range.to
   Prove() useOn#1 → value
   press=<Press → next.to | to
-  …Change password Try again One moment… One moment… → takes
 ui/you/in-turn.ts
   =parts → reach | here
   useInTurn() → max#0:now | max#1:most
+ui/you/invite.tsx
+  =shares → share
 ui/you/kept/allow.tsx
   # a day, → aDay
   , # a day → aDay
@@ -16656,12 +16672,12 @@ live/money/settled.ts → 4 | 1
 live/money/spared.ts → 1 | 5
 live/money/spent.ts → 1 | 3
 live/money/stands.ts → 12 | 2
-live/money/statements.ts → 22 | 10
+live/money/statements.ts → 23 | 10
 live/money/tax-file.ts → 1 | 7
 live/money/tax-report.feature.ts → 0 | 1
 live/money/then.ts → 135 | 44
 live/money/together-sums.ts → 46 | 16
-live/money/together.ts → 24 | 8
+live/money/together.ts → 26 | 8
 live/money/told.ts → 4 | 0
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 9
@@ -16768,8 +16784,8 @@ live/rooms/card/asks.ts → 2 | 0
 live/rooms/card/card.feature.ts → 0 | 1
 live/rooms/card/checkout.ts → 0 | 1
 live/rooms/card/closed.ts → 3 | 0
-live/rooms/card/index.ts → 7 | 8
-live/rooms/card/more.ts → 0 | 2
+live/rooms/card/index.ts → 8 | 8
+live/rooms/card/more.ts → 1 | 2
 live/rooms/card/notices.ts → 0 | 5
 live/rooms/card/sale.ts → 1 | 3
 live/rooms/card/stop.ts → 1 | 2
@@ -16784,7 +16800,7 @@ live/rooms/get-paid/waits.ts → 2 | 0
 live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/group/index.ts → 12 | 17
 live/rooms/group/page.ts → 0 | 6
-live/rooms/index.ts → 10 | 5
+live/rooms/index.ts → 11 | 5
 live/rooms/limits/index.ts → 7 | 8
 live/rooms/limits/limits.feature.ts → 0 | 1
 live/rooms/passes/closed.ts → 2 | 0
@@ -16799,6 +16815,7 @@ live/rooms/savings/may-sign.ts → 0 | 1
 live/rooms/savings/reading.ts → 4 | 5
 live/rooms/shop/asks.ts → 2 | 0
 live/rooms/shop/index.ts → 1 | 12
+live/rooms/shop/own-till.ts → 2 | 0
 live/rooms/your-ai/index.ts → 2 | 3
 live/rooms/your-ai/tools.ts → 0 | 2
 live/rooms/your-ai/your-ai.feature.ts → 0 | 1
@@ -17305,7 +17322,7 @@ ui/rooms/till/again.tsx → 1 | 0
 ui/rooms/till/counter.tsx → 3 | 1
 ui/rooms/till/dollars.tsx → 0 | 2
 ui/rooms/till/fill.tsx → 0 | 2
-ui/rooms/till/sale.tsx → 25 | 16
+ui/rooms/till/sale.tsx → 25 | 17
 ui/rooms/till/tap.tsx → 0 | 2
 ui/rooms/till/they-read.tsx → 0 | 2
 ui/rooms/till/today.tsx → 2 | 1
