@@ -49,7 +49,7 @@ RUN mkdir -p /out && node -e " \
     if (got !== want) throw new Error('SHA mismatch: ' + got); \
   })().catch((e) => { console.error(e); process.exit(1); });"
 
-FROM nginx:1.30.5-alpine@sha256:0985e772fb9f729e6fa0980da05fca5d9c468e870eed43071545afa9d2e27d94 AS runtime
+FROM nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce AS runtime
 COPY apps/customer/nginx.conf /etc/nginx/conf.d/default.conf
 COPY apps/customer/caller-country.conf /etc/nginx/countries/caller-country.conf
 # Security headers. The CSP is rendered at container start (the official image's
