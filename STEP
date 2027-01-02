@@ -1,4 +1,8 @@
 const out={};
-await page.getByText('Not paid: your account was frozen · weekly test').first().click(); await t.draws(10); await t.snap('l-decision-sheet');
-let s=await page.locator('body').innerText(); const i=s.indexOf('Pending payments'); out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>/pay|leave|hold|stop|back/i.test(x)&&x.length<60).slice(-8); out.s=s.slice(s.lastIndexOf('Back'), s.lastIndexOf('Back')+500);
+await page.getByRole('button',{name:/^Pay \$7 now/}).click(); await t.draws(10);
+let s=await page.locator('body').innerText(); out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>/hold/i.test(x)); if(out.b.length) await globalThis.hold(page,/Hold/); await new Promise(r=>setTimeout(r,25000)); await t.draws(10);
+await t.snap('l-paid-now');
+await page.goto(new URL('/uc/account', page.url()).href); await t.draws(15); s=await page.locator('body').innerText(); out.decision=s.includes('Your decision');
+await t.go('/money'); await t.draws(10); s=await page.locator('body').innerText(); out.went=(s.match(/Went out\n[^\n]*/)||[])[0]; out.sent=(s.match(/Sent to @[^\n]*\n[^\n]*/g)||[]);
+const f=globalThis.friend; await f.go('/home'); await f.go('/money'); await f.draws(10); const fs=await f.page.locator('body').innerText(); out.friend=(fs.match(/Your wallet\n\$[\d,.]+/g)||[]);
 return out;
