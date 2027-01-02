@@ -177,22 +177,42 @@
   const SECRET_NAMES = ['password', 'passcode', 'pwd', 'code', 'otp', 'pin', 'secret', 'seed', 'mnemonic', 'phrase', 'proof', 'also'];
   const SECRET_NAME = new RegExp(SECRET_NAMES.join('|'), 'i');
 
+  /** A page beside the app allows no style element. A sheet its own code makes is allowed everywhere. The answer takes it off again. */
+  const wear = (where, css) => {
+    let own;
+    try {
+      own = new CSSStyleSheet();
+      own.replaceSync(css);
+      where.adoptedStyleSheets = [...where.adoptedStyleSheets, own];
+    } catch {
+      const el = document.createElement('style');
+      el.textContent = css;
+      (where === document ? document.documentElement : where).append(el);
+      return { sheet: el.sheet, off: () => el.remove() };
+    }
+    return { sheet: own, off: () => (where.adoptedStyleSheets = [...where.adoptedStyleSheets].filter((one) => one !== own)) };
+  };
+
   /**
    * While a screen is recorded, no tab of the app draws any of it, so no frame can hold it, whenever it comes or goes. Words in its place say so.
    * The tab that records holds a lock, which ends with that tab whatever happens to it.
    */
   const VEIL = 'beta-tell-films-';
-  const veil = document.createElement('style');
   const fields = SECRET_NAMES.flatMap((name) => ['name', 'id'].map((at) => `:is(input,textarea)[${at}*="${name}" i]`));
-  veil.textContent = `:is(${SHOWN}),:is(${SHOWN}) *{visibility:hidden!important;transition:none!important}
+  const VEILED = `:is(${SHOWN}),:is(${SHOWN}) *{visibility:hidden!important;transition:none!important}
 :is(${SHOWN})::before{content:"Hidden while recording";visibility:visible!important;transition:none!important;font:500 12px/1.4 system-ui,sans-serif;letter-spacing:0;color:#98a5a0;margin-inline-end:1ch}
 :is(${[TYPED_IN, ...fields].join()}){-webkit-text-security:disc!important;transition:none!important}`;
   const tabs = window.BroadcastChannel ? new BroadcastChannel('beta-tell-films') : null;
-  let covers = 0;
+  let covers = 0,
+    veil = null;
   const cover = () => {
     covers++;
-    if (!veil.isConnected) document.documentElement.append(veil);
-    return () => --covers || veil.remove();
+    veil ??= wear(document, VEILED);
+    return () => {
+      if (--covers) return;
+      veil?.off();
+      veil = null;
+    };
   };
   /** Covered until no tab records any more. */
   const coverOthers = async () => {
@@ -345,7 +365,7 @@
   const styles = async () => {
     const all = [];
     for (const sheet of [...document.styleSheets, ...(document.adoptedStyleSheets ?? [])]) {
-      if (sheet.disabled || sheet.ownerNode === veil) continue;
+      if (sheet.disabled || sheet === veil?.sheet) continue;
       let size = 0;
       try {
         size = sheet.cssRules.length;
@@ -442,18 +462,6 @@
     '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8"/><circle cx="12" cy="10.5" r="2.2" fill="currentColor"/>',
   );
   const UP = icon('<path d="M12 19V5m-6 6 6-6 6 6"/>');
-  /** A page beside the app allows no style that stands in its markup. One its own code makes is allowed everywhere. */
-  const wear = (where, css) => {
-    try {
-      const own = new CSSStyleSheet();
-      own.replaceSync(css);
-      where.adoptedStyleSheets = [...where.adoptedStyleSheets, own];
-    } catch {
-      const own = document.createElement('style');
-      own.textContent = css;
-      (where.head ?? where).append(own);
-    }
-  };
   shade.innerHTML = `<div class="all"><section class="sheet" role="dialog" aria-label="Feedback" hidden></section><p class="line" role="status" hidden></p><div class="film" role="status" aria-live="off" hidden><i></i><span>Recording <b class="long">0:00</b></span><em hidden></em><button type="button" data-do="cut">Stop</button></div></div>`;
   wear(
     shade,

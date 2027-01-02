@@ -550,11 +550,18 @@ test('a key or code on screen says that it is hidden while a recording runs, and
     server = http.createServer(async (req, res) => {
       const url = new URL(req.url, 'http://here');
       if (url.pathname === '/tell.js') return res.setHeader('content-type', 'text/javascript').end(PAGE);
+      if (url.pathname === '/page.css')
+        return res.setHeader('content-type', 'text/css').end(`body{margin:0;background:#000;font:700 60px monospace}
+code,li,#typed{color:#f0f}svg{width:200px;height:200px;fill:#f0f}#typed{background:#000;border:0;font:inherit}
+#rest{width:200px;height:100px;background:#0f0;animation:go 1s linear infinite alternate}@keyframes go{to{translate:300px}}`);
       if (!url.pathname.startsWith('/__beta/tell')) {
         res.setHeader('content-type', 'text/html; charset=utf-8');
-        return res.end(`<!doctype html><title>app</title><style>body{margin:0;background:#000;font:700 60px monospace}
-code,li,#typed{color:#f0f}svg{width:200px;height:200px;fill:#f0f}#typed{background:#000;border:0;font:inherit}
-#rest{width:200px;height:100px;background:#0f0;animation:go 1s linear infinite alternate}@keyframes go{to{translate:300px}}</style>
+        // As strict as the pages beside the app: a style element does nothing there. Only the recording's playback below is allowed on top.
+        res.setHeader(
+          'content-security-policy',
+          "default-src 'none'; script-src 'self'; style-src 'self'; img-src data: blob:; connect-src 'self'; media-src blob: data:",
+        );
+        return res.end(`<!doctype html><title>app</title><link rel="stylesheet" href="/page.css">
 <button data-tell>Feedback</button><div id="rest"></div><main></main><script src="/tell.js" defer></script>`);
       }
       const body = [];
