@@ -1,6 +1,14 @@
-const mm = globalThis.mm, p=mm.t.page;
-await p.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click().catch(()=>{}); await p.waitForTimeout(2000);
-const home=async()=>(await kit.squash(p.locator('body'))).match(/(What could be read|Everything you have).{0,200}/)?.[0];
+await globalThis.mm.t.ctx.close();
+const mm = globalThis.mm = await kit.metamask(); const p=mm.t.page;
+await kit.signUp(mm.t, kit.freshTester()); await mm.t.go('/home'); await p.waitForTimeout(3000);
+await p.getByRole('button',{name:'Your account',exact:true}).click(); await p.waitForTimeout(2500);
+await p.getByRole('button',{name:/^Your wallet .*Open$/}).click(); await p.waitForTimeout(3000);
+await p.getByRole('button',{name:'MetaMask Connect'}).click(); await p.waitForTimeout(3000);
+for (let i=0;i<4;i++){ const q=await mm.asks(); if(!q) break; if(/Add Base Sepolia/.test(q)) await mm.no(); else await mm.yes(); await p.bringToFront(); await p.waitForTimeout(3000); }
+await p.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click().catch(()=>{});
+await mm.t.go('/home'); await p.waitForTimeout(3000);
 await p.getByRole('button',{name:'Allow trading',exact:true}).click(); await p.waitForTimeout(4000);
-for (let i=0;i<6;i++){ const q=await mm.asks(); print('ask',i, q&&q.slice(0,90)); if(!q) break; await mm.yes(); await p.bringToFront(); await p.waitForTimeout(5000); }
-await p.waitForTimeout(3000); await mm.t.snap('m-mm-yes'); print('HOME', await home()); print('could not complete:', (await kit.squash(p.locator('body'))).includes('could not complete'));
+for (let i=0;i<5;i++){ const q=await mm.asks(); print('ask',i,q&&q.slice(0,60)); if(!q) break; if(/Add Base Sepolia|^Switch/.test(q)){await mm.no(); await p.bringToFront(); await p.waitForTimeout(5000); break;} await mm.yes(); await p.bringToFront(); await p.waitForTimeout(4000); }
+await mm.t.snap('m-mm-net-third');
+print('BOXES', JSON.stringify(await p.evaluate(()=>{ const find=(s)=>[...document.querySelectorAll('body *')].filter(e=>e.checkVisibility()&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.includes(s))).at(-1);
+ const a=find('MetaMask is on another network'), b=find('One account to trade'); if(!a||!b) return [!!a,!!b]; const r=document.createRange(); r.selectNodeContents(a); return {sentenceBottom:Math.round(r.getBoundingClientRect().bottom), headingTop:Math.round(b.getBoundingClientRect().top)}; })));
