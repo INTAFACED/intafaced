@@ -1,5 +1,5 @@
 const l = await open('laptop');
-await l.page.goto(new URL('/my/ai/new', l.page.url()).href); await l.page.waitForTimeout(6000);
-await l.snap('ai-1');
-print(l.page.url()); print((await l.page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,1500));
-print((await l.page.locator('button:visible, input:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,40)))).filter(Boolean).slice(8).join(' | ').slice(0,700));
+await l.page.getByRole('button', {name:'Connect your assistant'}).click(); await l.page.waitForTimeout(8000);
+const x = await l.page.locator('body').innerText();
+print(x.replace(/[A-Za-z0-9_\-]{30,}/g,'<secret>').replace(/\n+/g,' · ').slice(0,900));
+print((await l.page.locator('button:visible, input:visible, pre:visible, code:visible').evaluateAll(x=>x.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||e.value||'').replace(/[A-Za-z0-9_\-]{30,}/g,'<secret>').replace(/\n/g,' ').slice(0,120)))).slice(8).join(' | ').slice(0,900));
