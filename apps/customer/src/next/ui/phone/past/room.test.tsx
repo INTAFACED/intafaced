@@ -62,6 +62,8 @@ it('shows the candle they tapped and nothing of now, moves on by one, and lends 
   const past = lend.mock.calls.at(-1)![0]!;
   expect([past.mode, past.replayAt]).toEqual(['practice', AT + lasts('1h')]);
   expect(past.positions.read()).toMatchObject({ is: 'known', value: [] });
-  ('practice', await act(async () => root.unmount()));
+  // The order page asks this before it draws.
+  expect(placeOf(past, btc, 'BTC-PERP')).toBe('');
+  await act(async () => root.unmount());
   expect(lend).toHaveBeenLastCalledWith(null);
 });

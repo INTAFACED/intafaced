@@ -93,8 +93,8 @@ export function useRun(desk: PastDesk, from: FromHere): Run {
 }
 /** Their real trade goes on meanwhile. It says that it is there and nothing it could tell of the price now; a press leads to it and its stop. */
 export function useRealTrade(real: Plug): string | null {
-  const now = useLive(real.positions),
-    open = 'value' in now ? now.value : [],
-    one = open[0];
-  return !one ? null : open.length > 1 ? `${open.length} real trades open` : `Real ${one.market.replace(/-PERP$/, '')} ${one.side} open`;
+  const now = useLive(real.positions);
+  if (!('value' in now) || !now.value[0]) return null;
+  const [one, more] = now.value;
+  return more ? `${now.value.length} real trades open` : `Real ${one.market.replace(/-PERP$/, '')} ${one.side} open`;
 }
