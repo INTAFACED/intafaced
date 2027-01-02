@@ -25,14 +25,14 @@ test('the records stand', () => assert.deepEqual(check(world), []));
 
 test('which practice account is active leads to what hears it from the exchange, and the real one stays apart', () => {
   leads(
-    ['which practice account is active', 'practice account', 'which demo account am I using', 'switch back to my earlier practice account'],
-    'More dollars or a fresh start',
+    ['which practice account is active', 'practice account', 'switch back to my earlier practice account'],
+    'Active practice account',
     /shared\/account-stands\.ts#accountHeard \(line \d+\)/,
     /venue-practice\/src\/runs\.ts#holds \(line \d+\)/,
-    // Which one stands there, or the way back to an earlier one.
-    /account-turns\.test\.ts|copy\/runs\.test\.ts/,
+    /account-turns\.test\.ts|venue-practice\/src\/runs\.test\.ts/,
   );
   assert.match(first('which practice account is active'), /proof: .*account-turns\.test\.ts/);
+  leads(['which demo account am I using', 'start over'], 'More dollars or a fresh start', /runs\.ts#holds \(line \d+\)/);
   leads(['real money lock', 'first real trade'], 'The real exchange');
   leads(['copy an account'], 'Look at a public account');
   leads(['practice exchange'], 'Live prices and practice exchange');
