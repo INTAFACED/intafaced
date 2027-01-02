@@ -104,6 +104,16 @@
   grid-template: none / 1fr;
   gap: 0;
   padding: 4px 16px 6px;
+  /* The title keeps its line, and what the money is stands under it. */
+  & .ft-doors-head {
+    flex-wrap: wrap;
+    row-gap: 0;
+    & small {
+      order: 1;
+      flex-basis: 100%;
+      padding-block-end: 10px;
+    }
+  }
   &.ft-stranger {
     padding-block-start: 16px;
     & .ft-doors-head {

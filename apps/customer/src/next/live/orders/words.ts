@@ -118,12 +118,14 @@ export function feeAgreedTo(up: Pick<VenueUp, 'builder'> | null): string | null 
 export const feeWords = (up: Pick<VenueUp, 'builder'> | null): string => {
   const [share, waits, sale] = [feeShare(up), feeShare(up, 'waits'), feeShare(up, 'sale')];
   if (share === null) return 'What INTAFACED takes of an order can’t be read right now.';
+  // Somebody new reads this before their first order: the most it can be is what they agree to, and a smaller share of some orders is no news to them.
+  const less = waits !== null && (dec(waits.slice(0, -1)) ?? 0n) < (dec(share.slice(0, -1)) ?? 0n);
   const other = [
-    ...(waits !== null && waits !== share ? [`${waits} if it is post only`] : []),
+    ...(waits !== null && waits !== share && !less ? [`${waits} if it is post only`] : []),
     ...(sale !== null && sale !== share ? [`${sale} when you sell a coin`] : []),
   ];
-  const all = [share + ' of each order', ...other];
-  return `INTAFACED takes ${all.length < 2 ? all[0] : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`}, on top of the exchange’s own fee. Buying a coin has none. We can’t take more unless you agree again.`;
+  const all = [less ? `up to ${share} of an order` : `${share} of each order`, ...other];
+  return `INTAFACED takes ${all.length < 2 ? all[0] : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`}, on top of the exchange’s own fee. We can’t take more unless you agree again.`;
 };
 export const feeFirst = (up: Pick<VenueUp, 'builder'> | null): Refusal => ({
   refused: 'next.fee_not_allowed',

@@ -935,7 +935,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       blocked ??
       // Nothing waits for the exchange while nobody has said an amount.
       (byLoss && text === '' && !share ? (account && free ? `${LOSS_EMPTY} ${youCanUse(account, free)}.` : LOSS_EMPTY) : null) ??
-      waiting ??
+      (signsUp ? null : waiting) ??
       (byLoss && text !== '' && !risk ? 'Enter a loss above zero.' : null) ??
       (byLoss && risk && kind === 'at' && !limit ? 'Enter a limit price above zero.' : null) ??
       (kind === 'stop entry' && !breaks ? 'Set the price it waits for, above zero.' : null) ??
