@@ -1,18 +1,1 @@
-const crc=(s)=>{let c=0xffff;for(const ch of s){c^=ch.charCodeAt(0)<<8;for(let i=0;i<8;i++)c=(c&0x8000)?((c<<1)^0x1021)&0xffff:(c<<1)&0xffff;}return c.toString(16).toUpperCase().padStart(4,'0');};
-const f=(id,v)=>id+String(v.length).padStart(2,'0')+v; const sign=(d)=>{const r='000201'+d+'6304';return r+crc(r);};
-const sg=f('26',f('00','SG.PAYNOW')+f('01','2')+f('02','200012345K')+f('03','1'));
-const th=f('29',f('00','A000000677010111')+f('01','0066812345678'));
-globalThis.codes={
- sg: sign(f('01','12')+sg+f('53','702')+f('58','SG')+f('54','45.50')+f('59','Test Cafe')+f('62',f('01','T-17'))),
- th: sign(th+f('53','764')+f('58','TH')+f('54','120.00')+f('59','Test Noodles')),
- my: '00020201021126410014A000000615000101065016640209123456789520499995303458540510.005802MY5909QRCSDNBHD6005BANGI6304343F',
- br: '00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400005204000053039865802BR5913Fulano de Tal6008BRASILIA62070503***63041D3D',
- in: 'upi://pay?pa=teststall@bank&pn=Test%20Stall&tr=T-17&cu=INR&mode=02&am=45.50&mam=45.5&sign=MEUCIQ+a/b==',
- two: sign(sg+th+f('53','702')+f('58','SG')+f('54','1.00')+f('59','Two')),
- noprice: sign(f('01','12')+sg+f('53','702')+f('58','SG')+f('59','Test Cafe')),
-};
-globalThis.readOne=async(k)=>{ await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(2000);
- await page.getByRole('button',{name:/^Everything you can do/}).click(); await page.waitForTimeout(800); await page.getByRole('button',{name:/^Pay Pay people/}).first().click(); await page.waitForTimeout(2000);
- await page.getByPlaceholder('Name, shop, address or link').fill(globalThis.codes[k]); await page.waitForTimeout(1200); await page.keyboard.press('Enter'); await page.waitForTimeout(4000); await t.snap('code-'+k);
- const b=await page.locator('body').innerText(); const i=b.indexOf('Activity\nDesk'); return '== '+k+': '+b.slice(i+13, b.indexOf('Recent payments')>i?b.indexOf('Recent payments'):i+500).replace(/\n+/g,' | ').slice(0,450); };
-return 'ok';
+const out=[]; for (const k of ['sg','th','my','br']) out.push(await globalThis.readOne(k)); return out.join('\n');
