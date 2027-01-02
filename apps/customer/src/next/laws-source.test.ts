@@ -7966,6 +7966,7 @@ ui/desk/boxes/store.ts
   =b → now.away ×2
   =boxOf → away
   =by → mine.by
+  =chose → was ×2
   =chosen → was ×2
   =desk → research.from ×2
   =from → research.from
@@ -8062,7 +8063,9 @@ ui/desk/chart/Cards.tsx
   …or more, liquidated at at its before fees → result
 ui/desk/chart/Chart.tsx
   .left → max·4
+  .stays → current.stays
   .volume → volume
+  =atHand → at
   =away → away
   =here → here
   =left → max·4 | min#0:x
@@ -8102,7 +8105,7 @@ ui/desk/chart/Drawn.tsx
   d=Unlock Lock → open
 ui/desk/chart/Drops.tsx
   =v → target.value | target
-  onChange=<input → target.value | target
+  onChange=<input → target.value | target ×2
   onChange=Your own interval → target.value | target
   onKeyDown=<input → toFixed·3 ×2
 ui/desk/chart/Lines.tsx
