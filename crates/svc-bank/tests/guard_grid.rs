@@ -286,6 +286,18 @@ const GROUPS: &[Group] = &[
         "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222233332222222233332222222233332222222233332222222233332222222233332222222233332222222233332222",
     ),
     (
+        &["ops.settleShopAlarm"],
+        &[
+            Some("UNAUTHORIZED Authentication required"),
+            Some("FORBIDDEN Scope \"admin:write\" is required"),
+            None,
+            Some(
+                "FORBIDDEN Scope \"admin:write\" requires an interactive session and cannot be used from an API key",
+            ),
+        ],
+        "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222233332222222233332222222233332222222233332222222233332222222233332222222233332222222233332222",
+    ),
+    (
         &[
             "ops.publishTransferTerms",
             "ops.setDestinationFraudListing",
