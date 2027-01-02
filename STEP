@@ -1,0 +1,11 @@
+await page.context().addInitScript(() => {
+  window.__asked = window.__asked || [];
+  const orig = navigator.credentials.get.bind(navigator.credentials);
+  navigator.credentials.get = (o) => { const a = o?.publicKey?.allowCredentials; const log = JSON.parse(localStorage.getItem('__asked') || '[]'); log.push({ n: a?.length ?? 0, ids: (a ?? []).map((c) => btoa(String.fromCharCode(...new Uint8Array(c.id))).slice(0, 12)) }); localStorage.setItem('__asked', JSON.stringify(log)); return orig(o); };
+});
+await page.reload(); await t.settle();
+await t.out(1000);
+await t.go('/money'); await t.snap('money');
+print((await kit.squash(page.locator('main'))).slice(0, 1500));
+print(kit.pressable ? JSON.stringify(await kit.pressable(page)).slice(0, 2500) : '');
+print(await page.evaluate(() => localStorage.getItem('__asked')));
