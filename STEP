@@ -1,9 +1,5 @@
-await m.bringToFront();
-const b = m.getByRole('button',{name:'Hold to protect'});
-await b.evaluate(e => e.scrollIntoView({block:'center'}));
-await m.waitForTimeout(1500);
-const r = await b.boundingBox();
-await m.mouse.move(r.x + r.width/2, r.y + r.height/2); await m.mouse.down(); await m.waitForTimeout(3500); await m.mouse.up();
-await m.waitForTimeout(45000);
-await m.screenshot({ path: '/tmp/w5988v/gh/m-protected.png' }).catch(()=>{});
-return (await m.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900).replaceAll(HEIR,'[heir]');
+await h.go('/money'); await h.page.waitForTimeout(4000);
+await h.page.getByRole('button',{name:/^Protected money/}).first().click({force:true, timeout:10000});
+await h.page.waitForTimeout(12000);
+await h.snap('heir-page-laptop');
+return [(await h.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900), (await kit.pressable(h.page)).slice(-500)];
