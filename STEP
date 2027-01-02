@@ -1,6 +1,4 @@
+const { execSync } = await import('node:child_process');
 const B = b.page;
-const name = await B.evaluate(async () => { const r = await fetch('/api/identity/trpc/identity.me', { credentials: 'include' }); return [r.status, (await r.text()).slice(0, 300)]; });
-print(name);
-await B.getByRole('button', { name: 'Your account' }).first().click(); await B.waitForTimeout(1500);
-print((await B.locator('body').innerText()).match(/@[\w-]+/g));
-await b.snap('account');
+await B.getByText('Settings', { exact: false }).first().click().catch(() => {}); await B.waitForTimeout(1200);
+print((await B.locator('body').innerText()).slice(0, 1800)); await b.snap('account2');
