@@ -1,16 +1,5 @@
 t = await open('phone'); const ph = t.page || page;
-const read = async () => (await ph.locator('body').innerText()).replace(/\s+/g,' ');
-const hold = async () => { const b = ph.getByRole('button', { name: /^Hold to|Confirm change margin/ }).last(); const box = await b.boundingBox(); await ph.mouse.move(box.x+box.width/2, box.y+box.height/2); await ph.mouse.down(); await new Promise(r=>setTimeout(r,2500)); await ph.mouse.up(); await new Promise(r=>setTimeout(r,6000)); await t.draws(30); };
-const out = [];
-await t.snap('p-added');
-if (!await ph.getByRole('button', { name: 'Take out', exact: true }).count()) { await ph.getByRole('button', { name: 'More', exact: true }).last().click(); await ph.getByRole('button', { name: 'Margin', exact: true }).click(); }
+await ph.getByRole('button', { name: 'More', exact: true }).last().click(); await ph.getByRole('button', { name: 'Margin', exact: true }).click(); await t.draws(20);
 await ph.getByRole('button', { name: 'Take out', exact: true }).click(); await t.draws(20);
-let s = await read(); const can = s.match(/\$([\d,.]+) can come out/)?.[1]; out.push('can '+can, 'free ' + s.match(/Free to use \$[\d,.]+/)?.[0]);
-await ph.locator('input:visible').last().fill(can.replace(/,/g,'')); await t.draws(20);
-await ph.getByRole('button', { name: 'Review', exact: true }).click(); await new Promise(r=>setTimeout(r,10000)); await t.draws(30);
-await t.snap('p-takeout-review');
-s = await read(); out.push(s.match(/Review order.{0,300}/)?.[0] || s.slice(-400));
-await hold();
-await t.snap('p-takeout-done');
-out.push((await read()).slice(-600));
-return JSON.stringify(out);
+await t.snap('p-after');
+return (await ph.locator('body').innerText()).replace(/\s+/g,' ').match(/Liquidation [\d,]+ In this trade.{0,160}/)?.[0];
