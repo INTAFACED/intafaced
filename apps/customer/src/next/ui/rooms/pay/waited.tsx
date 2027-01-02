@@ -12,25 +12,46 @@ import { fromMinor, useAsked, useOne } from '../family.tsx';
 import { FromBoth, RaiseLimit, useOwnWallet } from './pay-from.tsx';
 import { nameOf } from './received-invoice.ts';
 
-export function PayWaited({
-  bank,
-  order,
-  home,
-  paid,
-  bring,
-}: {
+interface Of {
   bank: BankPart;
   order: BankOrder;
   home: BankHome;
   /** The wallet has answered, or may have: this is read anew. */ paid: () => Promise<void>;
   bring?: ((page: Page) => void) | undefined;
-}): JSX.Element | null {
+}
+/** Shown with every order, and empty where there is nothing to sign. From the press on the list has the payment in the bill's place, also while the
+ * wallet still asks: this stays until the press is over, because whoever leaves takes it back. */
+export function PayWaited({ order, ...rest }: Of): JSX.Element | null {
+  const act = useOne(),
+    [pressed, press] = useState<BankOrder | null>(null),
+    // Pressed again after no answer it is the same payment. Only after a clear no is it a new one.
+    [id, renew] = useState(() => crypto.randomUUID()),
+    bill = pressed ?? (order.toSign?.now ? order : null);
+  return (
+    <>
+      {bill ? <Sign {...rest} {...{ act, id, press }} order={bill} renew={() => renew(crypto.randomUUID())} /> : null}
+      {act.bad && (bill || order.stage === 'waiting') ? (
+        <p className="rk-warn" role="alert">
+          {act.bad}
+        </p>
+      ) : null}
+    </>
+  );
+}
+function Sign({
+  bank,
+  order,
+  home,
+  paid,
+  bring,
+  act,
+  id,
+  renew,
+  press,
+}: Of & { act: ReturnType<typeof useOne>; id: string; renew: () => void; press: (bill: BankOrder | null) => void }): JSX.Element | null {
   useAsking();
   const own = useOwnWallet('bill'),
     frozen = useFrozen(usePlug()),
-    act = useOne(),
-    // Pressed again after no answer it is the same payment. Only after a clear no is it a new one.
-    [id, renew] = useState(() => crypto.randomUUID()),
     { payee, minor } = order,
     price = useAsked(
       useCallback(() => bank.quote(payee, minor), [bank, payee, minor]),
@@ -50,6 +71,7 @@ export function PayWaited({
   const { debit, currency } = price.is,
     pay = (): void =>
       void act.run('send', async () => {
+        press(order);
         const before = home.invoices?.find((i) => home.payees.some((p) => p.id === i.payee && nameOf(p.name) === nameOf(to.name)));
         try {
           await bank.fromWallet(
@@ -62,10 +84,11 @@ export function PayWaited({
             { shop: to.name, ours: '0', partner, bill: { country: to.country, tail: to.tail }, savings: both?.savings },
           );
         } catch (error) {
-          if (error instanceof Error && error.name === 'BankRefusal') renew(crypto.randomUUID());
+          if (error instanceof Error && error.name === 'BankRefusal') renew();
           throw error;
         } finally {
           await paid();
+          press(null);
         }
       });
   return (
@@ -97,11 +120,6 @@ export function PayWaited({
           </Hold>
         </>
       )}
-      {act.bad ? (
-        <p className="rk-warn" role="alert">
-          {act.bad}
-        </p>
-      ) : null}
     </>
   );
 }

@@ -51,7 +51,7 @@ export function StopBill({
     ),
     bill = 'value' in plan ? plan.value.bills?.find((one) => one.id === id) : undefined,
     // One that waited its day and is being paid since has its payment in its place.
-    order = desk.is?.orders.find((one) => one.id === id || one.waited === id),
+    order = desk.is?.orders.find((one) => one.id === id) ?? desk.is?.orders.find((one) => one.waited === id),
     is: BillLike | undefined = order ?? bill,
     payee = desk.is?.payees.find((one) => one.id === order?.payee),
     unread = desk.lost !== null || !!desk.is?.unavailable || plan.is === 'unknown',
@@ -59,7 +59,7 @@ export function StopBill({
     stop = (): void =>
       void act.run('stop', async () => {
         let held = false;
-        if (order && bank) await bank.cancel(order.plan);
+        if (order && bank) await bank.cancel(order.waited ?? order.plan);
         else if (bill && !bill.bankRouted && plug.editPayday) {
           const { name, amount, dueAt } = bill,
             said = await plug.editPayday({ kind: 'bill', action: 'cancel', id, name, amount, dueAt }),
@@ -114,7 +114,7 @@ export function StopBill({
               ? 'It has left already, so it can’t be cancelled any more.'
               : billSays(now, Date.now(), frozen)}
       </p>
-      {may && bank && desk.is && order?.toSign?.now ? (
+      {pressed === null && bank && desk.is && order ? (
         <PayWaited bank={bank} order={order} home={desk.is} paid={desk.again} bring={bring} />
       ) : null}
       {may && monthly ? <p className="rk-note">It comes every month. This ends all of them.</p> : null}

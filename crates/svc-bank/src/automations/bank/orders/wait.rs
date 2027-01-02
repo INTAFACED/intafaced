@@ -133,6 +133,17 @@ impl Waits {
     }
 }
 
+/// Nobody else changes this bill until the step is over. How its payment stands is read after that: a statement that waited for the lock doesn't see
+/// what the one before it has written elsewhere.
+fn lock(tx: &mut postgres::Transaction<'_>, user: &str, id: &str) -> Result<bool, Refusal> {
+    tx.query_opt(
+        "SELECT 1 FROM bank.wallet_bills w JOIN bank.dated_bills b ON b.id=w.id WHERE w.id=$1::text::uuid AND b.user_id=$2 FOR UPDATE OF w,b",
+        &[&id, &user],
+    )
+    .map(|row| row.is_some())
+    .map_err(|e| pg(&e))
+}
+
 /// What waits, what may be paid now, and for a month what its owner stopped. One that is being paid has its payment in the list instead.
 pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Vec<Json>, Refusal> {
     let all: Vec<Waits> = with(d.store(), |c| {
@@ -242,13 +253,13 @@ pub(super) fn claim(
     pauses: &Pauses,
     now: i64,
 ) -> Result<(), Refusal> {
+    if !lock(tx, terms.user, waited)? {
+        return Err(invalid());
+    }
     let row = tx
         .query_opt(
-            &format!(
-                "{} WHERE w.id=$1::text::uuid AND b.user_id=$2 FOR UPDATE OF w,b",
-                select()
-            ),
-            &[&waited, &terms.user],
+            &format!("{} WHERE w.id=$1::text::uuid", select()),
+            &[&waited],
         )
         .map_err(|e| pg(&e))?
         .ok_or_else(invalid)?;
@@ -297,17 +308,17 @@ pub(super) enum Stop {
 }
 pub(super) fn stop(d: &Deps<'_>, user: &str, id: &str) -> Result<Stop, Refusal> {
     in_tx(d.store(), |tx| {
-        let Some(row) = tx
-            .query_opt(
+        if !lock(tx, user, id)? {
+            return Ok(Stop::NotOne);
+        }
+        let row = tx
+            .query_one(
                 "SELECT b.stage,w.paid_by::text,(SELECT o.stage FROM bank.bank_orders o WHERE o.id=w.paid_by)
                  FROM bank.wallet_bills w JOIN bank.dated_bills b ON b.id=w.id
-                 WHERE w.id=$1::text::uuid AND b.user_id=$2 FOR UPDATE OF w,b",
-                &[&id, &user],
+                 WHERE w.id=$1::text::uuid",
+                &[&id],
             )
-            .map_err(|e| pg(&e))?
-        else {
-            return Ok(Stop::NotOne);
-        };
+            .map_err(|e| pg(&e))?;
         let (stage, payment, paying): (String, Option<String>, Option<String>) =
             (row.get(0), row.get(1), row.get(2));
         match (stage.as_str(), payment, paying.as_deref()) {

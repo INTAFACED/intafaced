@@ -147,7 +147,7 @@ function Receipt({
         <PaidFrom bank={bank} order={order} />
       )}
       {order.stage === 'waiting' && order.missing && !order.fromWallet ? <Missing cents={order.missing} due={order.dueMs} /> : null}
-      {order.toSign?.now ? <PayWaited bank={bank} order={order} home={home} paid={paid} bring={bring} /> : null}
+      <PayWaited bank={bank} order={order} home={home} paid={paid} bring={bring} />
       {order.stage === 'waiting' || order.stage === 'reserved' ? (
         <button
           type="button"
@@ -459,7 +459,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
     });
   const showReceipt = (order: BankOrder, book: BankHome) => (
     <Receipt
-      key={order.id}
+      key={order.waited ?? order.id}
       bank={bank}
       order={order}
       home={book}
@@ -468,7 +468,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
       paid={latest.again}
       cancel={async () => {
         try {
-          const rows = await bank.cancel(order.plan);
+          const rows = await bank.cancel(order.waited ?? order.plan);
           const row = rows.find((o) => o.id === order.id);
           if (row) tell(row);
         } finally {

@@ -253,3 +253,62 @@ fn a_rent_is_signed_only_after_a_day_in_which_its_owner_could_hear_of_it() {
     assert_eq!(listed(&k), 0);
     assert_ne!(holds_to(&k, HOLDER, &uuid(), &pays).0, 200);
 }
+
+// Catches: a bill that says it is stopped while a payment of it, pressed in the same moment, can still be signed.
+#[test]
+fn a_stop_that_waited_for_a_press_sees_its_payment() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    let rent = invoice(&k, "Test Cottage", "00000001", RENT);
+    let (waits, id) = (uuid(), uuid());
+    announces(&k, HOLDER, &waits, &rent).ok();
+    later(&k, DAY + 1);
+    holds_to(&k, HOLDER, &id, &with(&rent, "waited", &waits)).ok();
+    wallet.is(&id, "missed");
+    tick(&k);
+    assert!(may_sign(&k, &waits));
+    // Another press holds the bill, and writes its payment down while the stop waits for it.
+    let (mut presses, mut sees) = (k.db.client(), k.db.client());
+    let (bill, payment) = (waits.clone(), id.clone());
+    let (ready, held) = std::sync::mpsc::channel();
+    let press = std::thread::spawn(move || {
+        let mut tx = presses.transaction().unwrap();
+        tx.execute(
+            "UPDATE bank.wallet_bills SET paid_by=paid_by WHERE id=$1::text::uuid",
+            &[&bill],
+        )
+        .unwrap();
+        tx.execute(
+            "UPDATE bank.bank_orders SET stage='waiting' WHERE id=$1::text::uuid",
+            &[&payment],
+        )
+        .unwrap();
+        ready.send(()).unwrap();
+        let waiting = "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock')";
+        for _ in 0..500 {
+            if sees.query_one(waiting, &[]).unwrap().get(0) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        tx.commit().unwrap();
+    });
+    held.recv().unwrap();
+    ask(&k, HOLDER, "bankPay.cancel", &[("id", &waits)]);
+    press.join().unwrap();
+    let row = k
+        .db
+        .client()
+        .query_one(
+            "SELECT b.stage,o.stage FROM bank.wallet_bills w JOIN bank.dated_bills b ON b.id=w.id JOIN bank.bank_orders o ON o.id=w.paid_by WHERE w.id=$1::text::uuid",
+            &[&waits],
+        )
+        .unwrap();
+    let (bill, payment): (String, String) = (row.get(0), row.get(1));
+    assert!(
+        bill == "announced" || payment == "cancelled",
+        "the bill is {bill}, and its payment {payment}"
+    );
+}

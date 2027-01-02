@@ -24,6 +24,7 @@ const order = (plan: string, stage: BankOrder['stage']): BankOrder => ({
   ...{ id: plan, plan, payee: 'flat', number: '1', reference: 'WATER-9', minor: '16000', fee: '0', debit: '16000', currency: 'USD' },
   ...{ cadence: 'once', times: '1', dueMs: String(Date.now()), stage, fromWallet: true },
 });
+const leaveAsked = vi.fn();
 /** The page with this bill on it, checked by the bank. `orders`: what the bank lists, and a test may add to it. */
 async function open(
   has: string,
@@ -60,6 +61,7 @@ async function open(
         preview: () => ({ ...partial<ReturnType<NonNullable<House['plug']['money']>['preview']>>({ fee: '0' }), problems: [] }),
       }),
       pay: partial<NonNullable<House['plug']['pay']>>({
+        leaveAsked,
         now: still({ is: 'known', at: 0, value: partial<PayNow>({ most: has, off: null, ...now }) }),
       }),
     }),
@@ -296,4 +298,32 @@ it('sets up a larger first bill now, and the wallet signs it after its day, once
   expect(next.host.querySelector('.holds')).toBeNull();
   page.end();
   next.end();
+});
+
+// Catches: a payment taken back by its own page while the wallet still asks, because the list has it in the bill's place by then, and a no that nobody reads.
+it('keeps asking the wallet while the list already has the payment, and says its no', async () => {
+  const bill: BankOrder = {
+      ...{ ...order('bill', 'waiting'), fromWallet: undefined },
+      toSign: { now: true, untilMs: String(Date.now() + 86_400_000) },
+    },
+    orders = [bill],
+    answers: ((error: Error) => void)[] = [],
+    fromWallet = vi.fn<BankPart['fromWallet']>(({ id, waited }) => {
+      orders[0] = { ...order(id, 'waiting'), waited };
+      return new Promise((_, no) => answers.push(no));
+    }),
+    page = await open('200', { fromWallet }, { orders }, {}, '', 'bill');
+  await act(async () => page.hold().click());
+  leaveAsked.mockClear();
+  // They come back from the wallet's app, and the page reads anew.
+  await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+  expect(leaveAsked).not.toHaveBeenCalled();
+  expect(page.hold().disabled).toBe(true);
+  orders[0] = bill;
+  await act(async () => answers[0]!(Object.assign(new Error('Rejected in your wallet. Nothing was sent.'), { name: 'BankRefusal' })));
+  expect(page.host.querySelector('[role=alert]')?.textContent).toBe('Rejected in your wallet. Nothing was sent.');
+  await act(async () => page.hold().click());
+  expect(fromWallet.mock.calls[1]![0].id).not.toBe(fromWallet.mock.calls[0]![0].id);
+  page.end();
+  expect(leaveAsked).toHaveBeenCalled();
 });

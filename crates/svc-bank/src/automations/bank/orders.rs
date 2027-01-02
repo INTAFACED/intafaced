@@ -1026,6 +1026,8 @@ fn never_arrived(answer: &Json, head: Option<i64>) -> Result<bool, Refusal> {
 }
 
 pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
+    // Before the payments: a bill pressed in between stands in both, and never in none.
+    let waits = wait::list(d, user)?;
     let rows = with(d.store(), |c| {
         c.query(
             &format!(
@@ -1042,7 +1044,6 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
         d.t.w.lock.pauses(user, d.now().0).ok()
     };
     let room = bill_wait::Room::default();
-    let waits = wait::list(d, user)?;
     let of = wait::paid(d, user)?;
     Ok(Json::Array(
         waits
