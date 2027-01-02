@@ -827,6 +827,14 @@ it.each([
   ['Checking the blue bicycle…', null],
 ])('%s is said as %s', (english, spanish) => expect(said.whole(english)).toBe(spanish));
 
+// Catches: a hint in English on a Spanish page, because the coin in its example is typed small and was taken for a word (#23653).
+it.each([
+  ['In dollars or in BTC: “200” or “0.01 btc”.', 'En dólares o en BTC: “200” o “0.01 btc”.'],
+  ['In dollars or in coins: “200” or “0.01 btc”.', 'En dólares o en monedas: “200” o “0.01 btc”.'],
+  ['Take profit on a coin is a limit sell: “sell hype at …”.', 'El take profit de una moneda es una venta límite: “sell hype at …”.'],
+  ['Say the exact coin or dollar size (for example “0.02 eth”).', 'Di el tamaño exacto en monedas o dólares (por ejemplo “0.02 eth”).'],
+])('%s keeps its example as it is typed', (en, es) => expect(said.whole(en)).toBe(es));
+
 // Catches: one sentence of several without its Spanish, which keeps all of them in English (#23506).
 it('says whole what became of the traders that were drawn, how many of them it was', () => {
   const row = (least: string, most: string, worse: string | null, n: number): FollowDrawnRow => ({

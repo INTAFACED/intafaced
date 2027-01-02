@@ -920,8 +920,7 @@ export default {
     '{said} No recibió el stop loss o take profit que pediste. Compruébalo.',
   '{said} One of them didn’t get the stop loss or take profit you asked for. Check it.':
     '{said} Una de ellas no recibió el stop loss o take profit que pediste. Compruébalo.',
-  'Take profit on a coin is a limit sell: “sell {toLowerCase} at …”.':
-    'El take profit de una moneda es una venta límite: “sell {toLowerCase} at …”.',
+  'Take profit on a coin is a limit sell: “sell {line} at …”.': 'El take profit de una moneda es una venta límite: “sell {line} at …”.',
   'Your {base} has a linked stop loss and take profit, set on the desk. Cancel that pair there first, then set a new stop loss.':
     'Tu {base} tiene un stop loss y un take profit vinculados, puestos en el escritorio. Primero cancela ese par allí y luego pon un nuevo stop loss.',
   'Its {join} stay with it.': 'Sus {join} siguen con ella.',
