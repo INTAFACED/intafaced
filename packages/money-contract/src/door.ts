@@ -97,6 +97,8 @@ export interface DayLeft {
   readonly left: string | null;
   /** The whole limit, whatever of it is left. Left out: there is none. */
   readonly limit?: string | undefined;
+  /** It is the one everybody begins with, and they have said nothing of their own. Left out: they set it, or an older service answers. */
+  readonly everybodys?: boolean | undefined;
   /** When more fits again, the first one first, and how much more than before. With `left` it makes what fits at that moment. */
   readonly frees: { from: string; amount: string }[];
   /** Their owner stopped payments from the wallet, so none of `left` goes out of it. Left out: they didn’t. */

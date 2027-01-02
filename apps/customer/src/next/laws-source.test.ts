@@ -10081,6 +10081,9 @@ ui/first/welcome.tsx
   =v → current.value | target.value | target
   Your money → everything
   onClick=<button → open
+ui/first/with-stop.tsx
+  Your account is open, with # in simulated funds. → free
+  Your account is open, with # to trade. → free
 ui/follow/chart.tsx
   .b → bitcoin
   .t → from
@@ -12198,13 +12201,13 @@ ui/glass/tiles.tsx
   =t → value
   =v → value
   =w → week
-  Chart unavailable Waiting for history → price
+  Chart unavailable Loading chart → price
   Ten() cash#0 → v
   choose() toPixel#0 → volume ×3
   data-least=<b → least
   least=<Fits → least
   many=<Waits → many
-  …Chart unavailable Waiting for history → change
+  …Chart unavailable Loading chart → change
 ui/glass/tone.ts
   () put#0 → plain#0:now
   .hear → plain#0:now

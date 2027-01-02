@@ -45,10 +45,10 @@ it('says it once everything is read, and holds it while the order goes', async (
   await show(plug, draft);
   expect(box.textContent).toBe('');
   await act(async () => spend.set(known({ now: '500', atShop: null, stillComing: '0', bills: null, parts: [] })));
-  expect(box.textContent).toBe('Est. loss if stopped out · $100. Est. balance left $10,400.');
+  expect(box.textContent).toBe('Est. loss if stopped out · $100. Est. left in all accounts $10,400.');
   await show(plug, draft, true);
   await act(async () => spend.set(known({ now: '0', atShop: null, stillComing: '0', bills: null, parts: [] })));
-  expect(box.textContent).toBe('Est. loss if stopped out · $100. Est. balance left $10,400.');
+  expect(box.textContent).toBe('Est. loss if stopped out · $100. Est. left in all accounts $10,400.');
   await show({ ...plug, mode: 'watching' }, draft);
   expect(box.textContent).toBe('');
   // Catches: "without a stop loss nobody can say" of a coin that is bought to own, which takes none and costs what is paid.

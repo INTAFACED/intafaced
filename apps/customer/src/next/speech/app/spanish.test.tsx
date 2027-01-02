@@ -417,6 +417,23 @@ it('says what a limit holds back, until when and why, whatever day that is', () 
     `${all}Tu límite de 24 horas retiene $879.45 hasta mañana a las 14:05.`,
     `${all}Tu límite de 24 horas retiene $879.45. De ahí pueden salir $120.55 desde el 4 ene, 00:27. Un pago firmado cuenta hasta que vence su firma, y 24 horas más.`,
   ]);
+  expect(
+    said(
+      '$1,099.00 is there in all. INTAFACED starts everybody with a limit of $1,000.00 in 24 hours, so $99.00 has to wait. You can raise it under “What can leave”.',
+    ),
+  ).toBe(
+    'Hay $1,099.00 en total. INTAFACED empieza para todos con un límite de $1,000.00 en 24 horas, así que $99.00 tienen que esperar. Puedes subirlo en «Lo que puede salir».',
+  );
+  expect(
+    said(
+      'Asked once: this browser may send your orders, for a fee of up to 0.1% each. It can’t take your money out. Your wallet asks you twice.',
+    ),
+  ).toBe(
+    'Se pregunta una vez: este navegador puede enviar tus órdenes, por una comisión de hasta 0.1% cada una. No puede sacar tu dinero. Tu billetera te pregunta dos veces.',
+  );
+  expect(said('A futures trade on the price of S&P 500. You don’t get the shares in it.')).toBe(
+    'Una operación de futuros sobre el precio de S&P 500. No recibes las acciones que contiene.',
+  );
   // Catches: "Pueden salir Hay $1,879.45 en total. …": "{got} from {from}" took three sentences for what somebody got.
   expect(
     said('$5.00 is there in all. Your limit for 24 hours holds back $4.00. $1.00 of it can go from 14:05. All of it is in your wallet'),
