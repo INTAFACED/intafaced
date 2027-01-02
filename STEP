@@ -1,4 +1,6 @@
 const pg = t.page || page;
+await t.draws(30); await t.snap('l-now');
 const h = await t.holdBack('zzzz', { fail: 503 });
-await pg.reload(); await t.draws(120);
-try { await h.letGo(); } catch (e) { return e.message.split('Asked were: ')[1].split(', ').filter(x=>/venue|fee|together/.test(x)).join(', '); }
+await pg.reload(); await new Promise(r=>setTimeout(r,15000)); await t.draws(60);
+await t.snap('l-after-reload');
+try { await h.letGo(); } catch (e) { return pg.url() + ' :: ' + e.message.split('Asked were: ')[1]; }
