@@ -24,5 +24,6 @@ export default {
     'apps/customer/src/next/ui/desk/past/past.test.ts',
     'apps/customer/src/next/ui/desk/past/bar.test.tsx',
     'apps/customer/src/next/ui/desk/past/lined-up.test.tsx',
+    'apps/customer/src/next/ui/phone/past/room.test.tsx',
   ],
 } satisfies Feature;
