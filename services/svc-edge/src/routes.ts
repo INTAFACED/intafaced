@@ -43,7 +43,7 @@ export const ENFORCEABLE_MODULES: ReadonlySet<ModuleId> = new Set(UPSTREAMS.map(
 export const OUTSIDE_THE_DOOR: Readonly<Record<string, string>> = {
   ws: 'svc-ws is reached directly by the browser on its own port, not through this edge (SOCKET §13 socket.ws-behind-the-edge)',
 
-  ledger: 'the money plane is halted with POST /admin/ledger/freeze (durable, attributed, admin:treasury) — not with a module flag',
+  ledger: 'the money plane is halted with POST /admin/ledger/freeze (durable, attributed, ledger:ops) — not with a module flag',
 };
 
 export interface Resolved {

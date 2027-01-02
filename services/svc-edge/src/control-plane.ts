@@ -182,9 +182,14 @@ export function registerNetworkAccessGuard(app: FastifyInstance): void {
 }
 
 export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi): void {
-  const operator = async (header: string | undefined, reply: FastifyReply, kind: 'module' | 'treasury' | 'lookup') => {
+  const operator = async (header: string | undefined, reply: FastifyReply, kind: 'module' | 'treasury' | 'books' | 'lookup') => {
     try {
-      const authenticate = { module: admin.authenticate, treasury: admin.authenticateTreasury, lookup: admin.authenticateLookup }[kind];
+      const authenticate = {
+        module: admin.authenticate,
+        treasury: admin.authenticateTreasury,
+        books: admin.authenticateBooks,
+        lookup: admin.authenticateLookup,
+      }[kind];
       const principal = await authenticate(header);
       return { principal, bearer: header as string };
     } catch (err) {
@@ -432,7 +437,7 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi): void
   });
 
   app.get('/admin/ledger/freeze', async (req, reply) => {
-    const auth = await operator(req.headers.authorization, reply, 'treasury');
+    const auth = await operator(req.headers.authorization, reply, 'books');
     if (!auth) return reply;
     const res = await admin.readFreeze(auth.bearer);
     return reply.code(res.status).send(res.body);
@@ -444,7 +449,7 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi): void
       return reply.code(404).send({ error: 'no route', code: 'edge.no_route' });
     }
 
-    const auth = await operator(req.headers.authorization, reply, 'treasury');
+    const auth = await operator(req.headers.authorization, reply, 'books');
     if (!auth) return reply;
 
     let res;

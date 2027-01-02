@@ -8,12 +8,13 @@ pub struct Refused {
     pub code: String,
 }
 
-const IMPLIED: [(&str, &str); 2] = [
+const IMPLIED: [(&str, &str); 3] = [
     ("admin:treasury", "admin:read"),
+    ("admin:treasury", "ledger:ops"),
     ("admin:compliance", "admin:read"),
 ];
 
-const INTERACTIVE_ONLY_SCOPES: [&str; 11] = [
+const INTERACTIVE_ONLY_SCOPES: [&str; 12] = [
     "trade:withdraw",
     "admin:treasury",
     "bank:card",
@@ -25,13 +26,15 @@ const INTERACTIVE_ONLY_SCOPES: [&str; 11] = [
     "support:lookup",
     "market:ops",
     "campaigns:ops",
+    "ledger:ops",
 ];
 
 const PERSON_ONLY_SCOPES: [&str; 1] = ["agents:execute"];
 
-const SESSION_MFA_SCOPES: [&str; 4] = [
+const SESSION_MFA_SCOPES: [&str; 5] = [
     "trade:withdraw",
     "admin:treasury",
+    "ledger:ops",
     "bank:card",
     "pay:onboard",
 ];

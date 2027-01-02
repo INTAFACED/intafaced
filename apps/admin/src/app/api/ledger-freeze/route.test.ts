@@ -2,11 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET, POST } from './route';
 import { proposeInputFor } from '@/lib/desk/approval-hash';
 import { type DeskRequest } from '@/lib/desk/approval-packet';
-import { treasuryToken } from '@/testing/recon-alert-fixtures.test-util';
 import { configureFounderEnv, founderRequest, stubFounderFetch, TEST_FOUNDER_USER } from '@/testing/founder-request.test-util';
 
 const FOUNDER = TEST_FOUNDER_USER;
-const TREASURY = treasuryToken(FOUNDER);
 const original = { ...process.env };
 const VERSION = '2026-10-17 03:00:00.123456+00';
 const freeze: DeskRequest = { kind: 'ledger.freeze', reason: 'reconciliation mismatch on USD', version: VERSION };
@@ -47,7 +45,6 @@ const approvalRow = (request: DeskRequest) => {
 
 beforeEach(() => {
   configureFounderEnv('http://isolated-edge:4000');
-  process.env.ADMIN_TREASURY_TOKEN = TREASURY;
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -85,26 +82,35 @@ describe('ledger POST refuses before it sends anything', () => {
     expect((await post({ step: 'propose', request: freeze, confirm: 'freeze ledger' })).status).toBe(400);
     expect(fn).not.toHaveBeenCalled();
   });
-  it('a console with no treasury credential asks for nothing and sends nothing, but can still reject or withdraw', async () => {
+  it('a console with no key of its own asks for the yes of a second founder and reads the state, as the founder who is signed in', async () => {
     delete process.env.ADMIN_TREASURY_TOKEN;
+    const fn = vi.fn(async (url: string, _init?: RequestInit) =>
+      Response.json(url.endsWith('/admin/ledger/freeze') ? record(true) : { result: { data: approvalRow(unfreeze) } }),
+    );
+    stubFounderFetch(fn);
+    expect((await get()).status).toBe(200);
+    expect((await post({ step: 'propose', request: unfreeze, confirm: 'UNFREEZE LEDGER' })).status).toBe(200);
+    expect(fn).toHaveBeenCalledTimes(2);
+    for (const [, init] of fn.mock.calls) expect(new Headers(init!.headers).get('authorization')).toBe('Bearer founder-access-token');
+  });
+  it('nobody who is not signed in reads whether the books stand still', async () => {
+    const fn = never();
+    expect((await get({ signedIn: false })).status).toBe(401);
+    expect(fn).not.toHaveBeenCalled();
+  });
+  it('a second founder can still say no', async () => {
     const fn = vi.fn(async () =>
       Response.json({
         result: { data: { ...approvalRow(freeze), status: 'REJECTED', approverId: '22222222-2222-4222-8222-222222222222' } },
       }),
     );
     stubFounderFetch(fn);
-    for (const step of ['propose', 'approve', 'execute']) {
-      const res = await post({ step, request: freeze, confirm: 'FREEZE LEDGER', approvalId: 'appr_1', operationId: 'op_1' });
-      expect(res.status).toBe(503);
-      expect(await res.json()).toMatchObject({ refusal: { code: 'admin.ledger_unconfigured', changed: 'no' } });
-    }
-    expect(fn).not.toHaveBeenCalled();
     expect((await post({ step: 'reject', request: freeze, approvalId: 'appr_1' })).status).toBe(200);
   });
 });
 
 describe('ledger POST runs the two-founder steps', () => {
-  it('executing a freeze sends the trimmed reason and the approval ids to the edge with the treasury credential', async () => {
+  it('executing a freeze sends the trimmed reason and the approval ids to the edge with the sign-in of the founder', async () => {
     const fn = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ ...record(true), confirmOperatorId: 'checker' }));
     stubFounderFetch(fn);
     const res = await post({
@@ -117,13 +123,12 @@ describe('ledger POST runs the two-founder steps', () => {
     expect(await res.json()).toMatchObject({ ok: true, step: 'execute' });
     const [url, init] = fn.mock.calls[0]!;
     expect(url).toBe('http://isolated-edge:4000/admin/ledger/freeze');
-    expect((init!.headers as Record<string, string>).authorization).toBe(`Bearer ${TREASURY}`);
+    expect((init!.headers as Record<string, string>).authorization).toBe('Bearer founder-access-token');
     expect(JSON.parse(init!.body as string)).toEqual({
       reason: 'reconciliation mismatch on USD',
       approvalId: 'appr_1',
       operationId: 'op_1',
     });
-    expect(JSON.stringify(init)).not.toContain('founder-access-token');
   });
 
   it('executing an unfreeze sends no reason and posts to unfreeze', async () => {

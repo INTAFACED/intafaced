@@ -18,8 +18,7 @@ export type {
 } from './control-plane-contract';
 import { describeUnconfigured, readConsoleStatus } from '@/lib/console-status';
 import type { FounderSession } from '@/lib/founder-session';
-import { treasuryReadTransport, treasuryWriteTransport } from '@/lib/ledger';
-import type { RefusalView } from '@/lib/refusal-copy';
+import { explainRefusal, type RefusalView } from '@/lib/refusal-copy';
 
 const TIMEOUT_MS = 5_000;
 
@@ -27,7 +26,7 @@ type Reach = { readonly edgeUrl: string; readonly token: string };
 type Transport = Reach | { readonly reason: string };
 type Founder = Pick<FounderSession, 'accessToken'>;
 
-/** Whoever presses a module switch does it as themselves: svc-edge reads the founder and their second factor from this sign-in. */
+/** Whoever presses a switch or stops the books does it as themselves: svc-edge reads the founder and their second factor from this sign-in. */
 function asFounder(founder: Founder): Transport {
   const status = readConsoleStatus();
   if (!status.edgeUrl) return { reason: describeUnconfigured(status.module) };
@@ -92,8 +91,8 @@ import {
 } from './ledger-freeze-contract';
 export type { FreezeState, FreezeResult, FreezeCommandResult } from './ledger-freeze-contract';
 
-export async function readFreeze(): Promise<FreezeResult> {
-  const cfg = treasuryReadTransport();
+export async function readFreeze(founder: Founder): Promise<FreezeResult> {
+  const cfg = asFounder(founder);
   if (!isConfigured(cfg)) return freezeUnavailable('unconfigured', cfg.reason, 'admin.ledger_unconfigured');
   try {
     const res = await fetch(`${cfg.edgeUrl}/admin/ledger/freeze`, {
@@ -107,26 +106,19 @@ export async function readFreeze(): Promise<FreezeResult> {
   }
 }
 
-export async function setFreeze(frozen: boolean, reason?: string): Promise<FreezeCommandResult> {
-  const intent = Object.freeze(frozen ? { frozen: true, ...(reason === undefined ? {} : { reason }) } : { frozen: false });
-  const cfg = treasuryReadTransport();
-  if (!isConfigured(cfg)) return decodeFreezeCommand({ code: 'admin.ledger_unconfigured', detail: cfg.reason }, 503, intent, false);
-  try {
-    const res = await fetch(`${cfg.edgeUrl}/admin/ledger/${frozen ? 'freeze' : 'unfreeze'}`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${cfg.token}`, 'content-type': 'application/json' },
-      body: JSON.stringify(frozen ? { reason } : {}),
-      cache: 'no-store',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    return decodeFreezeCommand(await res.json().catch(() => null), res.status, intent, false);
-  } catch {
-    return freezeUnresolved(intent, 'The connection ended before the original ledger command outcome was verified.');
-  }
+/** Without the address of the public door nothing about the books can be asked or changed. */
+export function booksBlocked(): { readonly refusal: RefusalView; readonly status: number } | null {
+  const status = readConsoleStatus();
+  return status.edgeUrl ? null : booksUnreachable(describeUnconfigured(status.module));
 }
+const booksUnreachable = (detail: string) => ({
+  detail,
+  refusal: { ...explainRefusal('admin.ledger_unconfigured', 503, false), body: detail },
+  status: 503,
+});
 
 export async function sendFreezeWithApproval(
-  founderUserId: string,
+  founder: Founder,
   frozen: boolean,
   reason: string | undefined,
   approval: { approvalId: string; operationId: string },
@@ -135,8 +127,8 @@ export async function sendFreezeWithApproval(
   | { readonly reached: false; readonly sent: true; readonly detail: string }
   | { readonly reached: false; readonly sent: false; readonly detail: string; readonly refusal: RefusalView; readonly status: number }
 > {
-  const cfg = treasuryWriteTransport(founderUserId);
-  if ('blocked' in cfg) return { reached: false, sent: false, ...cfg.blocked };
+  const cfg = asFounder(founder);
+  if (!isConfigured(cfg)) return { reached: false, sent: false, ...booksUnreachable(cfg.reason) };
   try {
     const res = await fetch(`${cfg.edgeUrl}/admin/ledger/${frozen ? 'freeze' : 'unfreeze'}`, {
       method: 'POST',

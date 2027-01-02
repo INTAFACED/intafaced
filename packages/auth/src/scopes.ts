@@ -52,6 +52,7 @@ export const SCOPES = [
   'admin:write',
   'admin:treasury',
   'admin:compliance',
+  'ledger:ops',
 ] as const;
 
 export type Scope = (typeof SCOPES)[number];
@@ -63,7 +64,7 @@ export function isScope(value: string): value is Scope {
 }
 
 const IMPLIED: Partial<Record<Scope, readonly Scope[]>> = {
-  'admin:treasury': ['admin:read'],
+  'admin:treasury': ['admin:read', 'ledger:ops'],
   'admin:compliance': ['admin:read'],
 };
 
@@ -114,6 +115,7 @@ export const INTERACTIVE_ONLY_SCOPES: readonly Scope[] = [
   'support:lookup',
   'market:ops',
   'campaigns:ops',
+  'ledger:ops',
 ];
 
 export const PAY_STEP_UP_SCOPES = ['pay:refund', 'pay:payout'] as const;
@@ -127,7 +129,7 @@ export function isPayStepUpScope(scope: string): scope is PayStepUpScope {
   return (PAY_STEP_UP_SCOPES as readonly string[]).includes(scope);
 }
 
-export const SESSION_MFA_SCOPES: readonly Scope[] = ['trade:withdraw', 'admin:treasury', 'bank:card', 'pay:onboard'];
+export const SESSION_MFA_SCOPES: readonly Scope[] = ['trade:withdraw', 'admin:treasury', 'ledger:ops', 'bank:card', 'pay:onboard'];
 
 export const PERSON_ONLY_SCOPES: readonly Scope[] = ['agents:execute'];
 
@@ -181,6 +183,7 @@ export const FOUNDER_SESSION_SCOPE_ALLOWLIST = [
   'support:ops',
   'support:lookup',
   'campaigns:ops',
+  'ledger:ops',
 ] as const satisfies readonly Scope[];
 
 export const FOUNDER_DESK_SCOPES = FOUNDER_SESSION_SCOPE_ALLOWLIST;
@@ -258,6 +261,7 @@ export const WITHHELD_FROM_SESSION: Readonly<Record<Exclude<Scope, SessionScope>
   'admin:read': 'Operator scope',
   'admin:write': 'Operator scope',
   'admin:treasury': 'Operator scope, and interactive-only (§9)',
+  'ledger:ops': 'Operator scope — stopping our books and starting them again, each with the yes of a second founder',
   'admin:compliance': 'Operator scope — approving your own KYC is self-verification',
 };
 

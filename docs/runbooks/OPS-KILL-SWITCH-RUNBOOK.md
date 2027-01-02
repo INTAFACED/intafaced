@@ -4,7 +4,7 @@ The rule: the edge fails closed, and nobody's funds are ever trapped. What to do
 
 ## Not live
 
-- Per-flag overrides on the console are browser-session preview until a durable flag store lands; kill state is per edge host; the console has no single sign-on (do not expose `apps/admin` without a network ACL or single sign-on; optional gate `ADMIN_BFF_SHARED_SECRET` with header `x-intafaced-admin-bff`). Ledger controls on `/ledger` other than the list need `ADMIN_TREASURY_TOKEN`.
+- Per-flag overrides on the console are browser-session preview until a durable flag store lands; kill state is per edge host; the console has no single sign-on (do not expose `apps/admin` without a network ACL or single sign-on; optional gate `ADMIN_BFF_SHARED_SECRET` with header `x-intafaced-admin-bff`). On `/ledger` the reconciliation controls need `ADMIN_TREASURY_TOKEN`; the freeze doesn't.
 - Kill state survives restart only through `EDGE_KILL_STATE_PATH`. A new host or `edgestate` volume has none, so the edge halts every module until an operator records all on: `docker compose -f docker-compose.apps.yml exec -T svc-edge sh -c 'printf %s "{\"killed\":[]}" > "$EDGE_KILL_STATE_PATH"'`, then restart svc-edge.
 
 ## Rule of the switch (must hold during an incident)
@@ -23,7 +23,7 @@ The rule: the edge fails closed, and nobody's funds are ever trapped. What to do
 
 Kill or enable via `apps/admin` (`EDGE_URL`; the founder's own sign-in with a second factor, `admin:write`; reason of at least 12 characters). `unconfigured`: fix console env, do not trust a local staged flip. `refused` (HTTP 401 or 403): sign in again with the second factor. `unreachable`: the edge timed out or failed; check edge health. Break-glass: `POST $EDGE_URL/admin/kill-switches` with `{"module","disabled","reason"}`.
 
-Ledger freeze needs `admin:treasury` (`ADMIN_TREASURY_TOKEN`): `POST $EDGE_URL/admin/ledger/freeze` with `{"reason"}`, `/admin/ledger/unfreeze` with `{}`. Without `LEDGER_URL` on svc-edge: 503 `edge.ledger_unreachable`. Freeze after an unverifiable book, not instead of killing one module.
+Ledger freeze, on `/ledger` in the console: a founder's own sign-in with a second factor (`ledger:ops`), and the yes of the other founder each time. svc-ledger also freezes itself when its books don't add up; only two founders start it again. By hand: `POST $EDGE_URL/admin/ledger/freeze` with `{"reason","approvalId","operationId"}`, `/admin/ledger/unfreeze` with the two ids. Without `LEDGER_URL` on svc-edge: 503 `edge.ledger_unreachable`. Freeze after an unverifiable book, not instead of killing one module.
 
 ## Not covered
 

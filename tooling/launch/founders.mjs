@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { totpNow } from '../scripts/local-founder-seed.mjs';
 import { Person, post } from './person.mjs';
-import { ROOT, exchange, onHost, pause } from './stack.mjs';
+import { ROOT, compose, exchange, onHost, pause } from './stack.mjs';
 
 const nextCode = () => pause((Math.floor(Date.now() / 30_000) + 1) * 30_000 + 500 - Date.now());
 /** What both consoles and svc-trade make a hash of (services/svc-trade/src/admin/common.ts): the keys in order, no spaces. */
@@ -13,6 +13,45 @@ const hashOf = (body) =>
   `sha256:${createHash('sha256')
     .update(JSON.stringify(Object.fromEntries(Object.entries(body).sort(([a], [b]) => (a < b ? -1 : 1)))))
     .digest('hex')}`;
+
+/** What the console asks of the door inside our own network, as the founder who is signed in; the public address answers none of it. */
+async function atTheBooks(who, method, what, body) {
+  await who.must('GET', '/api/identity/trpc/me'); // a pass lives a quarter of an hour, and this renews it
+  const ask = `const [method, path, token, body] = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+    fetch('http://127.0.0.1:' + (process.env.HTTP_PORT || 4000) + path, { method, headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })
+      .then(async (res) => console.log(JSON.stringify([res.status, await res.json()])))`;
+  const input = JSON.stringify([method, `/admin/ledger/${what}`, who.token, body ?? null]);
+  return JSON.parse(compose(['exec', '-T', 'svc-edge', 'node', '-e', ask], { input }).stdout);
+}
+export async function booksStand(who) {
+  const [status, state] = await atTheBooks(who, 'GET', 'freeze');
+  if (status !== 200) throw new Error(`a founder can't read whether the books stand still: ${status} ${JSON.stringify(state)}`);
+  return state;
+}
+/** Two founders stop the books (`freeze`) or start them again (`unfreeze`). Alone the one who asks gets nowhere, and that is tried first. */
+export async function foundersChangeTheBooks([asks, agrees], what, reason) {
+  const identity = (who, step, input) => who.must('POST', `/api/identity/trpc/actionApproval.${step}`, input);
+  const actionType = `ledger.${what}`;
+  const given = what === 'freeze' ? { reason } : {};
+  const payloadHash = `sha256:${createHash('sha256')
+    .update(JSON.stringify({ actionType, ...given }))
+    .digest('hex')}`;
+  const { approvalId, operationId } = await identity(asks, 'propose', {
+    actionType,
+    targetService: 'svc-ledger',
+    targetId: `posting_${what}`,
+    expectedVersion: (await booksStand(asks)).version,
+    payloadHash,
+    policyVersion: 'v1',
+  });
+  const go = () => atTheBooks(asks, 'POST', what, { ...given, approvalId, operationId });
+  const [alone] = await go();
+  if (alone < 400) throw new Error(`one founder alone could ${what} the books`);
+  await identity(agrees, 'approve', { approvalId, expectedPayloadHash: payloadHash });
+  const [status, state] = await go();
+  if (status !== 200 || state.frozen !== (what === 'freeze'))
+    throw new Error(`two founders can't ${what} the books: ${status} ${JSON.stringify(state)}`);
+}
 
 /** From the sheet the host command has written for the two founders. */
 const invitations = () =>

@@ -4,6 +4,7 @@ import {
   FOUNDER_SCOPE_INVALID,
   FOUNDER_SESSION_SCOPE_ALLOWLIST,
   FounderScopeInvalidError,
+  hasScope,
   INTERACTIVE_ONLY_SCOPES,
   parseFounderSessionScopes,
   SCOPES,
@@ -45,6 +46,15 @@ describe('founder desk scopes', () => {
     expect(scopes).not.toContain('admin:write');
   });
 
+  it('gives a founder the stop of the books and nothing else of the treasury, and only with a second factor', () => {
+    const founder = (mfa: boolean) =>
+      scopesForFounderSession([...SESSION_SCOPES], { founder: true, mfa, configured: parseFounderSessionScopes('admin:read,ledger:ops') });
+    expect(hasScope(founder(true), 'ledger:ops')).toBe(true);
+    expect(hasScope(founder(true), 'admin:treasury')).toBe(false);
+    expect(hasScope(founder(false), 'ledger:ops')).toBe(false);
+    expect(SESSION_MFA_SCOPES).toContain('ledger:ops');
+  });
+
   it('classifies every founder and operator desk scope as interactive-only', () => {
     const fromNames = SCOPES.filter((scope) => scope.startsWith('admin:') || scope.endsWith(':ops'));
     const fromFounderGrant = scopesForFounderSession([...SESSION_SCOPES], {
@@ -64,9 +74,10 @@ describe('founder desk scopes', () => {
         'support:lookup',
         'market:ops',
         'campaigns:ops',
+        'ledger:ops',
       ]),
     );
-    expect(desk).toHaveLength(8);
+    expect(desk).toHaveLength(9);
 
     for (const scope of desk) {
       expect(INTERACTIVE_ONLY_SCOPES, scope).toContain(scope);
