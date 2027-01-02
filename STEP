@@ -1,2 +1,9 @@
-const two = await kit.another('laptop', 'two');
-print(kit.bookLine(await kit.venueBook(two.user())));
+const t1 = await open('phone'); const link = await t1.page.evaluate(() => window.__copied); print(link.length);
+const two = await kit.another('laptop', 'three'); page = two.page;
+await two.long('BTC', 200, { stop: false });
+await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(6000);
+const row = page.getByRole('button', { name: /^Language/ }).first();
+print(await row.innerText()); await row.click({ noWaitAfter: true, timeout: 10000 }); await page.waitForTimeout(2500);
+print(await page.locator('button:has-text("Idioma"), button:has-text("Language")').first().innerText().catch(() => 'no row'));
+await page.goto(link); await page.waitForTimeout(8000); await two.snap('12-shared-es');
+print(kit.bookLine(await two.book()));
