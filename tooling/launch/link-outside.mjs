@@ -33,6 +33,9 @@ ownerFile(ROOT, 'test', ({ env, own }) => {
     PROTOCOL_VENUE_CONNECTION_TTL_SECONDS: '86400',
   });
   env.PROTOCOL_CHAIN_ID = '8453';
+  // Made up, one country and a named rehearsal: the founders' own list and sentence stand in their file, and without one the door stays shut.
+  env.INTAFACED_SANCTIONS_REGIONS = 'KP:rehearsal';
+  env.INTAFACED_SANCTIONS_LIST_SOURCE = 'link-rehearsal-2027-01-02';
   env.REGISTRATION_OPEN = 'false';
   env.GET_PAID = 'on';
   own['svc-trade'] = { REAL_MONEY_FOUNDERS: `${at.nino},${at.phantom}` };
