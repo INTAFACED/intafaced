@@ -1,0 +1,32 @@
+// The same payment of more than the wallet holds, typed in every Search and written in the form.
+const to = '0x52908400098527886E0F7030069857D2E4169EE7';
+const say = (name, words) => print(`${name}: ${String(words).replace(/\s+/g, ' ').slice(0, 420)}`);
+say('holds', await t.out(300));
+const all = async (who, where) => {
+  for (const amount of [50, 9000]) {
+    try {
+      say(`${where}, Search, ${amount}`, await who.ask(`send ${amount} to ${to}`));
+      await who.snap(`${where}-search-${amount}`);
+      await who.page.keyboard.press('Enter');
+      await who.page.waitForTimeout(3000);
+      say(`${where}, after Enter, ${amount}`, await who.page.locator('body').innerText());
+      await who.snap(`${where}-review-${amount}`);
+    } catch (e) {
+      say(`${where}, ${amount}, failed`, e.message);
+    }
+    await who.page.keyboard.press('Escape');
+    await who.go('/home').catch((e) => say('home', e.message));
+  }
+};
+await t.go('/home');
+await all(t, 'laptop');
+await t.page.goto(`${kit.PUBLIC}/trade/futures`);
+await t.page.waitForTimeout(4000);
+for (const amount of [50, 9000]) {
+  say(`desk, Search, ${amount}`, await t.ask(`send ${amount} to ${to}`));
+  await t.snap(`desk-search-${amount}`);
+  await t.page.keyboard.press('Escape');
+  await t.page.keyboard.press('Escape');
+}
+const p = await home('phone');
+await all(p, 'phone');
