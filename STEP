@@ -1,0 +1,15 @@
+const look = async (x, name) => {
+  await x.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+  await x.page.goto(kit.PUBLIC + '/home');
+  await kit.settlePage(x.page);
+  const buy = x.page.getByRole('button', { name: /^Comprar$/ }).filter({ visible: true }).first();
+  await (x.size === 'phone' ? buy.tap() : buy.click());
+  await kit.wait(1500);
+  await x.snap('comprar');
+  const words = await kit.squash(x.page.locator('body'));
+  print(name + ' Largest: ' + /\bLargest\b/.test(words) + ' · Más grandes: ' + /Más grandes/.test(words));
+  if (x.size === 'phone') print('tabs: ' + (await kit.squash(x.page.locator('.pick .filter').first())));
+};
+await look(t, 'laptop');
+const ph = await open('phone');
+await look(ph, 'phone');
