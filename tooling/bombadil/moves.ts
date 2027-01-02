@@ -86,7 +86,9 @@ const steps = extract((state) => {
       inSheet('.f-chips button, .f-tabs button, .chips button, .f-link').filter((e) => works && e.ariaDisabled !== 'true'),
     );
     add('field', inSheet('input[inputmode=decimal]'));
-    add(works && !sheet.querySelector('.sure .lead.warn') ? 'shut' : 'lost', inSheet('.sh-x'));
+    // Where two people share the browser the way out lies on the account's page.
+    const stays = works || (page === 'account' && window.__truth?.who !== undefined);
+    add(stays && !sheet.querySelector('.sure .lead.warn') ? 'shut' : 'lost', inSheet('.sh-x'));
   } else if (small) {
     add(
       'finds',
@@ -623,7 +625,7 @@ export const actions = weighted([
   [30, press('sets')],
   [60, press('lost')],
   [3, press('shut')],
-  [40, forTrades(unlessTrading(press('home')))],
+  [40, forTrades(press('home'))],
   [70, forMoney(press('money'))],
   [60, thumbTransfers],
   [10, brings],

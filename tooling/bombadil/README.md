@@ -4,8 +4,8 @@ It uses the whole app by itself on GitHub's free machines, with TEST money, hund
 
 ```sh
 node tooling/bombadil/bombadil.mjs --branch <pushed branch>   # your change, about 9 minutes
-node tooling/bombadil/bombadil.mjs --branch <b> --phone       # only the phone. Without it the hunt plays the desk three times, the phone and the money rooms once, and two people at one browser on both
-node tooling/bombadil/bombadil.mjs --branch <b> --room /money --mood money   # only the money rooms: it moves dollars out of trading, into it and to somebody, and holds the review beside what left
+node tooling/bombadil/bombadil.mjs --branch <b> --phone       # only the phone. Without it the hunt plays the desk once, the phone twice, and the money rooms and two people at one browser on both
+node tooling/bombadil/bombadil.mjs --branch <b> --room /money --mood money   # only the money rooms (with --phone: on the phone): it moves dollars out of trading, into it and to somebody, and holds the review beside what left
 node tooling/bombadil/bombadil.mjs --branch <b> --mood "two people"   # one signs out through the app, or their sign-in ends, and another signs in at the same browser
 node tooling/bombadil/bombadil.mjs --mood all --phone --minutes 5 --machines 6   # meet something again that the night found near money
 node tooling/bombadil/bombadil.mjs plants                     # is every rule awake? Each planted fault has to be caught
@@ -29,9 +29,11 @@ node tooling/bombadil/bombadil.mjs plants                     # is every rule aw
 ## What catches you out
 
 - `rules.ts` may export only rules and the one list of `actions`. Its `extract` runs in the page and can't wait for an answer, so what the exchange holds is fetched beside it by [ears.js](ears.js).
-- In the money rooms the person's own wallet signs by itself, as on the beta, so the robot really moves TEST dollars. A transfer is on its way for some 15 seconds, and `slow chain` makes that half a minute: `onItsWayOnce` judges only then. What left is read off the chain and the exchange ([moved.mjs](moved.mjs)), never off the browser. On the phone it only looks at money. A double that hides behind a second payment of the same amount to the same address, which never left, goes unseen.
+- In the money rooms the person's own wallet signs by itself, as on the beta, so the robot really moves TEST dollars. A transfer is on its way for some 15 seconds, and `slow chain` makes that half a minute: `onItsWayOnce` judges only then. What left is read off the chain and the exchange ([moved.mjs](moved.mjs)), never off the browser. A double that hides behind a second payment of the same amount to the same address, which never left, goes unseen.
 - Where two people share a browser each has things only they have: a name, a wallet, an alert, a level on the chart and an amount they type ([play.mjs](play.mjs)). `nothingOfAnother` looks for those of the other one in every text and field, and in what is painted on a chart. Something new that belongs to one person needs a mark there, or the robot can't know it. `own …` in the report says which of them it ever saw of whoever was in: what it never sees there it couldn't find under the next one either.
 - It is read a few times a second, and a thing has to stand there for 1.5 seconds. A flash that is shorter goes unseen.
+- On the phone each sheet says which page it is (`data-page`). A page that isn't under `works` in [moves.ts](moves.ts) is one the robot only got lost in, and it closes it: a new page to trade or to move money on belongs in that list.
+- `steps.txt` in a hunt's folder is every step of every game: read it to see where the time went and which doors were never found.
 - On the phone a thumb holds to send, so `holds` in [moves.ts](moves.ts) stays on the button, and now and then lets go too early: then nothing may be sent.
 - Steps of our own are told apart by their name alone, so each kind of weather has its own.
 - Bombadil only logs a step of ours that fails. `ownStep` writes it down, and `ourStepsWork` turns red.

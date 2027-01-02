@@ -77,10 +77,10 @@ export function judge({ at, positions, orders, yes, sent, elsewhere = 0, marks =
     const coin = o.symbol.replace(/^\w+:/, '').split('-')[0];
     const amounts = (words.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(units);
     const side = o.reduceOnly
-      ? /\b(close|half|reduce|sell|buy|reverse)/i
+      ? /\b(close|half|reduce|sell|buy|reverse|turn \w+ around)/i
       : o.side === 'buy'
-        ? /\b(buy|long|reverse|add)\b/i
-        : /\b(sell|short|reverse|add)\b/i;
+        ? /\b(buy|long|reverse|turn \w+ around|add)\b/i
+        : /\b(sell|short|reverse|turn \w+ around|add)\b/i;
     if (!words.includes(coin) || !side.test(words) || !amounts.includes(units(o.amount)))
       say('reviewedIsSent', `the review said "${words.slice(0, 120)}", sent was ${o.side} ${o.amount} ${o.symbol}`);
     // So are the price of a limit order and the price its stop goes off at. ears.js cuts a long review off, and then what is missing proves nothing.

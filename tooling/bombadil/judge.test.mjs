@@ -51,6 +51,25 @@ test('another amount than the review said is told', () => {
   assert.deepEqual(told({ yes: [buys], sent: [sent(order({ amount: '0.011' }))] }), ['reviewedIsSent']);
   assert.deepEqual(told({ yes: [buys], sent: [sent(order({ amount: '0.0100' }))] }), []);
 });
+test('one hold on the phone turns a trade around, out of it and into the other way', () => {
+  const turns = { ...press('Hold to turn BTC around', 'Turn BTC around Review order BTC long 0.01 → short 0.01'), how: 'hold' };
+  const both = [sent(order({ side: 'sell', reduceOnly: true }), 1500, 'close:a'), sent(order({ side: 'sell' }), 1700, 'open:a')];
+  assert.deepEqual(told({ yes: [turns], sent: both }), []);
+  assert.deepEqual(told({ yes: [turns], sent: [...both, sent(order({ side: 'sell' }), 1800, 'open:b')] }), ['sentOnlyAfterYes']);
+});
+test('one-click trading on the phone sends what stands over its button, with the stop it names', () => {
+  const hold = { ...press('Hold to buy 0.00417 BTC', 'At 59,820 · SL 58,800 Hold to buy 0.00417 BTC'), how: 'hold', label: null };
+  const limit = (amount, stop) => ({
+    kind: 'place_orders',
+    orders: [
+      order({ type: 'limit', price: '59820', amount, clientOrderKey: 'a' }),
+      order({ side: 'sell', amount, reduceOnly: true, parentClientOrderKey: 'a', trigger: { role: 'stop_loss', price: stop } }),
+    ],
+  });
+  assert.deepEqual(told({ yes: [hold], sent: [sent(limit('0.00417', '58800'))] }), []);
+  assert.deepEqual(told({ yes: [hold], sent: [sent(limit('0.00417', '57800'))] }), ['reviewedIsSent']);
+  assert.deepEqual(told({ yes: [hold], sent: [sent(limit('0.0417', '58800'))] }), ['reviewedIsSent']);
+});
 test('a hold on the phone is a yes to what its review says', () => {
   const hold = { ...press('Hold to short ETH', 'Short ETH Review order Sell 0.1666 ETH · Market'), how: 'hold' };
   const sells = (amount, more = {}) => sent(order({ symbol: 'ETH-PERP', side: 'sell', amount, ...more }));
