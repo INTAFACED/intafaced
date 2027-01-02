@@ -20,10 +20,13 @@ type How = 'asOfNow' | undefined;
 export const beginOf = (name: 'putIn' | 'bringBack' | 'bringAll' | 'broughtBack'): Hex =>
   toFunctionSelector(getAbiItem({ abi: SAVINGS_ABI, name }));
 
-/** What only a move of exactly so much for this person has in it. Other people's moves, and an earlier one of theirs that goes out once more, haven't. */
-export const only = (who: { readonly wallet: { readonly address: Address } }, units: bigint): readonly Hex[] => [
+/**
+ * What only a move for this person has in it, and with `units` only one of exactly so much. An earlier test's people still have moves of their own. Held up
+ * instead, such a move takes along what the service asks in the same moment, and then it sees nothing until it gives up.
+ */
+export const only = (who: { readonly wallet: { readonly address: Address } }, units?: bigint): readonly Hex[] => [
   who.wallet.address,
-  toHex(units, { size: 32 }),
+  ...(units === undefined ? [] : [toHex(units, { size: 32 })]),
 ];
 
 /** Money that the service handed to the network to be moved: whose, which way, and when. */
