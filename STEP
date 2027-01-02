@@ -1,3 +1,8 @@
-globalThis.say = print; const p = mm.t.page; globalThis.end = async (n = 420) => say((await kit.squash(p.locator('body'))).slice(55, 55 + n));
-await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(7000); await mm.t.snap('20-room'); await end(200);
-await p.getByText('Pay an invoice').first().click(); await kit.wait(4000); await mm.t.snap('21-bill'); await end(700);
+globalThis.say = print; const p = mm.t.page;
+await p.getByRole('textbox').first().fill(['Invoice INV-2042', 'Supplier: Test House', 'IBAN: DE09 0000 0000 0000 0000 01', 'Total: EUR 18.00', 'Due date: 2027-01-10', 'Reference: INV-2042'].join('\n')); await kit.wait(2000);
+await p.getByRole('button', { name: /Check account/ }).click(); await kit.wait(4500); await end(560); await mm.t.snap('22-bill-cut');
+await p.getByRole('button', { name: 'Connect again' }).last().click(); await kit.wait(1500); await yesAll('again'); await kit.wait(2500); await end(560);
+await hold(p, /Hold to pay/); await kit.wait(2500); await mm.t.snap('23-bill-asks'); await end(620);
+await yesAll('bill'); await kit.wait(6000); await end(500);
+await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(5000); await end(60);
+await cut(); await kit.wait(3000); await p.setViewportSize({ width: 393, height: 852 }); await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(6000); await mm.t.snap('24-narrow');
