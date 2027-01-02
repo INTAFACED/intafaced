@@ -1,2 +1,1 @@
-globalThis.dm=async()=>{const d=await day(); await M.goto('https://app.local-test.invalid/money'); await M.waitForTimeout(4500); const s=await S(M,14000); return d+' || '+now()+' '+s.match(/Came in .{0,70}/)?.[0];};
-await W(true); for(const w of [/^INTAFACED/,/^MetaMask/,/^INTAFACED/]){print(await toW(w)); print(await dm());}
+print('still OWN',await dm()); await M.waitForTimeout(8000); print('still OWN',await dm()); print('ETH',(await M.evaluate(async()=>{const r=await fetch('/api/v1/venue/tickers'); const j=await r.json(); return JSON.stringify(j.value?.['ETH-USDC']??'').slice(0,300);}).catch(e=>String(e).slice(0,100)))); print('act',(await act()).match(/All activity.{0,500}/)?.[0]);
