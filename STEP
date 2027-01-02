@@ -1,3 +1,6 @@
 const s = Date.now();
-await me.page.keyboard.type('Germany'); await me.page.waitForTimeout(200); await me.page.keyboard.press('Enter'); await me.page.waitForTimeout(500);
-const e = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('08'); return e;
+await me.page.mouse.click(720, 461); await me.page.waitForTimeout(300);
+await me.page.keyboard.type('Germany'); await me.page.waitForTimeout(200); await me.page.keyboard.press('Enter'); await me.page.waitForTimeout(300);
+await me.page.mouse.click(816, 509);
+await me.page.mouse.click(660, 557); await me.page.keyboard.type(me.who.password);
+const e = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('09'); return e;
