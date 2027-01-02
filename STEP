@@ -1,11 +1,5 @@
-const x = await kit.another('laptop','stranger'); const q = x.page;
-await q.goto(new URL('/money', q.url()).href); await q.waitForTimeout(12000);
-await q.getByRole('tab',{name:'People'}).click(); await q.waitForTimeout(1000);
-await q.getByRole('textbox',{name:'To'}).fill('@trader_a159d759e39f'); await q.waitForTimeout(3000);
-await q.getByRole('textbox',{name:/They get/}).fill('1'); await q.waitForTimeout(3000);
-const first = q.getByRole('button',{name:/@trader_a159d759e39f/});
-if (await first.count()) await first.first().click();
-await q.waitForTimeout(1000);
-const r = q.getByRole('button',{name:/^Review/}); if (await r.count() && await r.isEnabled()) { await r.click(); await q.waitForTimeout(5000); }
-await x.snap('118-stranger');
-return (await q.locator('body').innerText()).split('To an address').pop().slice(0,500);
+t = await open('phone'); const p = t.page;
+await p.goto(new URL('/money', p.url()).href); await p.waitForTimeout(12000);
+await p.getByRole('button',{name:'Pay',exact:true}).first().click(); await p.waitForTimeout(2000);
+await t.snap('119-phone-pay');
+return (await kit.pressable(p)).slice(-600);
