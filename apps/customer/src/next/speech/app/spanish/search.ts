@@ -224,6 +224,8 @@ export default {
   'New address': 'Dirección nueva',
   'Withdraw to an address': 'Retirar a una dirección',
   'Pays network fees': 'Paga las comisiones de red',
+  '{asset} for network fees, from INTAFACED': '{asset} para comisiones de red, de INTAFACED',
+  '{asset} for network fees, origin unknown right now': '{asset} para comisiones de red, origen desconocido por ahora',
   '{coin} pays your wallet’s network fees': '{coin} paga las comisiones de red de tu billetera',
   'From trading to your wallet or an address.': 'De trading a tu billetera o a una dirección.',
   'Exits not read': 'Salidas sin leer',

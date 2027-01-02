@@ -121,7 +121,16 @@ export function moveOf(one: Moved, now: Time): Move {
 
   const steps: MoveStep[] = [];
   if (start === null)
-    steps.push(step(one.grant ? `${one.asset === 'USDC' ? 'Dollars' : one.asset} added by INTAFACED` : 'Seen on the network', one.at));
+    steps.push(
+      step(
+        one.fromUs
+          ? `${one.asset} for network fees, from INTAFACED`
+          : one.grant
+            ? `${one.asset === 'USDC' ? 'Dollars' : one.asset} added by INTAFACED`
+            : 'Seen on the network',
+        one.at,
+      ),
+    );
   else if (asking || (spending && spending.status !== 'sent')) steps.push(step(`Leaving ${PLACE[start]}`, null, 'now'));
   else steps.push(step(`Left ${PLACE[start]}`, one.at));
   if (landing && !lost)
