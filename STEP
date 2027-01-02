@@ -1,11 +1,6 @@
 const pg = mm.t.page;
-const b = pg.getByRole('button', { name: /^Hold to/ }); const bb = await b.boundingBox(); await pg.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up();
-await pg.waitForTimeout(2500);
-const a = String(await mm.asks().catch(e=>'')).slice(0,120);
-await mm.yes(); await pg.waitForTimeout(25000);
-const a2 = String(await mm.asks().catch(e=>'')).slice(0,120);
-await mm.t.snap('mm-30-back');
-await mm.t.go('/money'); await pg.waitForTimeout(6000);
-await mm.t.snap('mm-31-money-after');
-const body = await pg.locator('body').innerText();
-return { a, a2, top: body.slice(0,400), rec: body.match(/Recent transfers[\s\S]{0,400}/)?.[0] };
+await pg.setViewportSize({ width: 390, height: 844 });
+await mm.t.go('/money'); await pg.waitForTimeout(4000);
+await pg.reload(); await pg.waitForTimeout(9000);
+await mm.t.snap('mm-40-phone-money');
+return { url: pg.url(), press: (await kit.pressable(pg)).slice(0,1500), text: (await pg.locator('body').innerText()).slice(0,600) };
