@@ -1,7 +1,9 @@
-const t = await home('laptop'), p = t.page; await p.setViewportSize({ width: 1710, height: 980 });
-await p.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await t.settle(); await kit.wait(2500);
-const mark = +(await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').match(/Mark ([\d,.]+) Index/)[1].replace(/,/g, '');
-const up = Math.round(mark * 1.025), s = `long eth $3000 if it breaks above ${up} stop ${Math.round(up * 0.98)}`;
-print('mark', mark, '>', s); print('search:', (await t.ask(s)).slice(0, 700)); await t.snap('after-search');
-await p.keyboard.press('ArrowDown'); await kit.wait(500); print('second choice:', (await kit.squash(p.locator('.waitDoes'))).slice(0, 500)); await p.keyboard.press('ArrowUp'); await kit.wait(300);
-await p.keyboard.press('Enter'); await kit.wait(2500); print('review:', (await kit.squash(p.locator('dialog.review'))).slice(0, 900)); await t.snap('after-review');
+const t = await kit.openTester({ size: 'phone', invited: kit.freshTester() });
+await t.page.goto(kit.PUBLIC + '/login'); await kit.wait(3000);
+const see = () => t.page.evaluate(() => ({ path: location.pathname, buttons: [...document.querySelectorAll('button')].filter((e) => e.checkVisibility()).map((e) => e.innerText.trim()).filter(Boolean).join(' | ').slice(0, 250), name: document.querySelector('input[name=username]')?.value, sent: /We sent a code to [^ ]+/.exec(document.body.innerText)?.[0] ?? null }));
+const press = (name) => t.page.evaluate((name) => { const e = [...document.querySelectorAll('button, a')].filter((e) => e.checkVisibility()).findLast((e) => e.innerText.trim() === name); e?.click(); return !!e; }, name);
+const type = (v) => t.page.evaluate((v) => { const e = [...document.querySelectorAll('input[name=username]')].find((e) => e.checkVisibility()); if (!e) return false; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })); return true; }, v);
+print('SEEN 1 ' + JSON.stringify(await see()));
+print('SEEN 2 create=' + (await press('Create an account'))); await kit.wait(1500); print('SEEN 3 ' + JSON.stringify(await see()));
+print('SEEN 4 typed=' + (await type('someone.typed@local-test.invalid'))); await kit.wait(300);
+print('SEEN 5 send=' + (await press('Send code'))); await kit.wait(2500); print('SEEN 6 ' + JSON.stringify(await see()));
