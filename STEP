@@ -1,1 +1,17 @@
-print(await K.both())
+const { sleep } = K;
+K.ph ??= await home('phone');
+const p = K.ph, pg = p.page;
+const acts = { close: () => p.close('BTC', { send: false }), market: () => p.long('ETH', 300, { stop: 2700, send: false }), limit: () => p.long('ETH', 300, { limit: 2900, stop: 2700, send: false }) };
+const holdIt = (kind) => pg.getByRole('button', { name: kind === 'close' ? /^Hold to (close|sell|buy)/i : /^Hold to (long|short)/i }).last().click({ delay: 1300 });
+K.phone = async (kind, { down = 1000 } = {}) => {
+  if (kind === 'close' && !(await K.size('BTC-PERP'))) await p.long('BTC', 1000, { stop: 55000 });
+  const n0 = (await K.orders()).length; await acts[kind]();
+  await K.arm(); await holdIt(kind); const lost = await K.killAt('before');
+  await sleep(down); const ready = await K.back(); const h = K.hears(pg);
+  const first = []; for (const end = Date.now() + 170000; Date.now() < end && !h.at; await sleep(1000)) { const w = (await pg.getByRole('dialog').last().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 130); if (first.at(-1) !== w) first.push(w); if (Date.now() - ready > 7000 && first.length > 20) break; }
+  await p.snap('phone-' + kind);
+  const before = JSON.stringify(await kit.venueBook(user)); let done = null, tries = 0, last = null;
+  for (const end = Date.now() + 170000; Date.now() < end && !done; ) { tries++; try { await acts[kind](); await holdIt(kind); for (const e2 = Date.now() + 6000; Date.now() < e2; await sleep(50)) { const b = await kit.venueBook(user); if (kind === 'close' ? !(await K.size('BTC-PERP')) : JSON.stringify(b.orders.length) !== JSON.stringify(JSON.parse(before).orders.length)) { done = Date.now(); break; } } } catch (e) { last = e.message.split('\n')[0].slice(0, 200); await sleep(200); } }
+  h.stop = true; await sleep(1500);
+  return JSON.stringify({ phone: kind, lost: lost.kind, heardAfter: h.at && +((h.at - ready) / 1000).toFixed(1), heard: h.words, doneAfter: done && +((done - ready) / 1000).toFixed(1), tries, last, lostAtExchange: await K.atExchange(lost.cloid), newAtExchange: (await K.orders()).length - n0, btc: await K.size('BTC-PERP'), said: first.slice(0, 3) });
+};
