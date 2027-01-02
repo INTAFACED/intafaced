@@ -1,8 +1,6 @@
-await kit.depth('SOL', 1000000); await kit.price('SOL', 150);
-const done = page.getByRole('button', {name:'Close', exact:true}); if (await kit.vis(done.first())) await done.first().click().catch(()=>{});
-print(await t.long('SOL', 1000, { stop: 145 }));
-print(await t.long('SOL', 600, { limit: 147, stop: false }));
-await page.getByRole('button', {name: /^Walk away/}).first().click(); await page.waitForTimeout(4000);
-print(await t.snap('n5-leave'));
-print((await kit.squash(page.locator('body'))).match(/Walk away.{0,500}/g)?.at(-1));
+print(await t.snap('n6-leave'));
+await page.getByRole('textbox', {name: /Cancel buy/}).first().uncheck().catch(async e=>{ print(kit.why(e)); await page.getByLabel(/Cancel buy/).first().click(); });
+await page.waitForTimeout(3000);
+print(await t.snap('n7-unticked'));
 print(await kit.pressable(page));
+print((await kit.squash(page.getByRole('dialog').first())).slice(0,800));
