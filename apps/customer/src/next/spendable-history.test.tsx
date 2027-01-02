@@ -305,10 +305,14 @@ async function open(plug: Plug): Promise<void> {
   }
 }
 const text = (name: string): string => roots.find((one) => one.name === name)!.box.textContent ?? '';
-/** The one leading figure of each surface, from what it drew. */
+/** What each surface drew right behind its words, and nothing that stands further on: another amount is never taken for it. */
 const drawn = (): Record<string, string | undefined> =>
-  Object.fromEntries(roots.map(({ name }) => [name, /You can spend(?: now)?\D*?(\$[\d,]+\.\d\d)/.exec(text(name))?.[1]]));
-const all = (figure: string): Record<string, string> => Object.fromEntries(Object.keys(SURFACES).map((name) => [name, figure]));
+  Object.fromEntries(
+    roots.map(({ name }) => [name, /You can spend(?: now)?[\s:]*(\$[\d,]+\.\d\d|nothing now)/i.exec(text(name))?.[1]?.toLowerCase()]),
+  );
+/** Where nothing can go, Money says so in words, beside all they have. Pay and Search write the zero. */
+const all = (figure: string): Record<string, string> =>
+  Object.fromEntries(Object.keys(SURFACES).map((name) => [name, figure === '$0.00' && name.startsWith('Money') ? 'nothing now' : figure]));
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
