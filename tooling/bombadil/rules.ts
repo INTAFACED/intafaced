@@ -206,7 +206,7 @@ const look = extract((state) => {
     everything: !moving ? all : null,
     // Dollars between two places stand in one of them or on their way: counted twice or not at all, the sum is off by them. What somebody else paid
     // in or took out of the wallet meanwhile is another question, and the wallet has its own limit for it.
-    way: moving && all === false ? truth!.wallet!.lately.some((one) => adds(one)) : moving ? all : null,
+    way: moving && all === false ? (truth?.wallet?.lately ?? []).some((one) => adds(one)) : moving ? all : null,
     spend: !hidden && canSpend !== null && truth?.wallet ? Number(canSpend) <= Number(truth.wallet.dollars) + 0.011 : null,
     exits: truth ? !truth.wrong.some((one) => one.rule === 'noExitWithoutTrade') : null,
     filled: !(body.length < 20 && window.location.pathname !== '/__world/begin'),
