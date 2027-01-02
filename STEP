@@ -1,6 +1,12 @@
-await page.mouse.click(520,300,{button:'right'});
-await kit.wait(600);
-await t.snap('05-menu');
-await page.getByText('VWAP from this candle').first().click({timeout:5000});
+// the fix isn't here yet: the other way in, Draw > VWAP
+await page.keyboard.press('Escape');
+await page.getByRole('button',{name:'Draw',exact:true}).first().click();
+await kit.wait(700);
+await t.snap('07-draw');
+await page.getByText('VWAP from a candle').first().click({timeout:5000});
+await kit.wait(300);
+await page.mouse.move(470,300,{steps:5}); await kit.wait(400);
+await t.snap('08-ghost');
+await page.mouse.click(470,300);
 await kit.wait(1500);
-await t.snap('06-vwap');
+await t.snap('09-vwap');
