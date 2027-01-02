@@ -1,6 +1,4 @@
 const pg = mm.t.page;
-const panel = pg.locator('input[inputmode=decimal]:visible').first();
-await pg.getByText('$0', {exact:true}).first().click().catch(()=>{});
-await pg.keyboard.type('150'); await pg.waitForTimeout(2000);
-await mm.t.snap('mm-24-typed');
-return { press: (await kit.pressable(pg)).slice(-1200) };
+await pg.getByRole('button', { name: /^Review/ }).click(); await pg.waitForTimeout(2500);
+await mm.t.snap('mm-25-review');
+return { dlg: (await pg.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,900), press: (await kit.pressable(pg)).slice(-500) };
