@@ -1,6 +1,7 @@
 import { expect } from './journey.mjs';
 import { toUnits } from './stack.mjs';
 import { sameDecimal } from './venue.mjs';
+import { lateAnswer } from './hl-late-answer.mjs';
 import { acceptWider, accountShown, allowStops, answer, numbersIn, positionsShown, review, send, sidesShown } from './next-front.mjs';
 
 /** The review names these figures, and nothing leaves the browser before Send. Then it is sent, with an impatient second press. */
@@ -21,8 +22,25 @@ export async function reviewedAndSent(page, one, figures, { wider = false } = {}
   expect(sent, 'a review sends nothing').toEqual([]);
   if (wider) await acceptWider(page);
   await send(one);
-  const { result, words: said } = await answer(one);
+  const first = await answer(one);
+  const { result, words: said } = first.result === 'unanswered' ? await foundOut(page, first) : first;
   expect(result, said).toBe('accepted');
+}
+
+/** "We are asking the exchange": the same window says by itself what became of the order. It stays unanswered when that takes longer than this. */
+async function foundOut(page, unanswered) {
+  const since = Date.now();
+  const look = () =>
+    page.locator('dialog.review').evaluateAll((all) => all.map((one) => ({ name: one.ariaLabel, words: one.innerText })).at(0) ?? null);
+  for (let seen = await look(); seen && Date.now() - since < 90_000; seen = await look()) {
+    const result = lateAnswer(seen.name, seen.words);
+    if (result) {
+      console.log(`the exchange showed this order ${Math.round((Date.now() - since) / 1000)}s late: ${seen.words.replace(/\s+/g, ' ')}`);
+      return { result, words: seen.words };
+    }
+    await page.waitForTimeout(500);
+  }
+  return unanswered;
 }
 
 /**
