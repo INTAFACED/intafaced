@@ -1,6 +1,5 @@
-t = await open('phone');
 const pg = t.page;
-await pg.goto(`${kit.PUBLIC}/uc/account`);
-await pg.waitForTimeout(6000);
+await pg.getByRole('button', { name: /^Protect your money/ }).click();
+await pg.waitForTimeout(5000);
 await t.snap('p-protect');
-return { url: pg.url(), btns: (await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')), text: (await pg.locator('body').innerText()).slice(-900), inputs: await pg.locator('input').evaluateAll(e=>e.map(x=>x.placeholder||x.getAttribute('aria-label'))) };
+return { btns: (await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')), text: (await pg.locator('body').innerText()).slice(-1200), inputs: await pg.locator('input').evaluateAll(e=>e.map(x=>x.placeholder||x.getAttribute('aria-label'))) };
