@@ -1,8 +1,7 @@
-await page.getByRole('button',{name:'Choose a name'}).click(); await page.waitForTimeout(2000);
-const inp = page.locator('input:visible').last(); await inp.fill('Late Opening'); await page.waitForTimeout(500);
-print((await kit.pressable(page)).slice(-400));
-await page.getByRole('button',{name:/^(Save|Use|Done|Set|Choose this)/}).last().click().catch(async()=>{ await inp.press('Enter'); }); await page.waitForTimeout(5000);
-await t.snap('41-till-named');
+await page.getByRole('textbox',{name:'Customers see'}).fill('Opening'); await page.waitForTimeout(800);
+await page.getByRole('button',{name:'Take it'}).click(); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:'Back to the till'}).click().catch(()=>{}); await page.waitForTimeout(3000);
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+await t.snap('42-till-named');
 print((await page.locator('body').innerText()).slice(-700));
-print((await kit.pressable(page)).slice(-900));
-print(await page.locator('input:visible').evaluateAll(e=>e.map(i=>[i.getAttribute('aria-label')||i.placeholder||i.name, i.value])));
+print((await kit.pressable(page)).slice(-700));
