@@ -1,0 +1,20 @@
+const g = globalThis;
+g.press = (p, name) => p.getByRole('button', { name, exact: true }).filter({ visible: true }).first().click();
+g.text = async (p) => (await p.locator('.till-box').allInnerTexts()).join('\n---\n');
+await page.goto(`${kit.PUBLIC}/my/shop`);
+await page.getByLabel('Shop name').fill('Kopi Satu');
+await page.getByLabel('Town').fill('Ubud');
+await g.press(page, 'Open the shop');
+await g.press(page, 'Cashiers');
+g.links = {};
+for (const [name, pin] of [['Ayu', '246810'], ['Made', '135790']]) {
+  await page.getByLabel('Name', { exact: true }).fill(name);
+  await page.getByLabel('PIN').fill(pin);
+  await g.press(page, 'Add cashier');
+  await page.getByRole('heading', { name, exact: true }).waitFor();
+  if (name === 'Ayu') await g.press(page, 'Make Ayu a manager'), await page.getByRole('button', { name: 'Make Ayu a cashier' }).waitFor();
+  await t.snap(`owner-${name}`);
+  await g.press(page, 'All cashiers');
+}
+print(await g.text(page));
+await t.snap('owner-cashiers');
