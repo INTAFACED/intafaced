@@ -469,11 +469,18 @@ it('waits no more for a wallet they went back from, and says that its question c
     gone = new AbortController(),
     first = sign({ kind: 'message', message: 'one' }, 84532, undefined, gone.signal);
   await vi.waitFor(() => expect(answers).toHaveLength(1));
+  expect(askingThem.read()).not.toMatchObject({ value: { stays: true } });
   gone.abort();
   expect(await first).toEqual({ status: 'rejected' });
   expect(askingThem.read()).toMatchObject({ value: { name: 'MetaMask', left: true } });
   answers[0]!('0x11');
   await vi.waitFor(() => expect(askingThem.read()).toMatchObject({ value: null }));
+  // Asked without a way back, as for what it sends by itself: every page hears that.
+  const sends = sign({ kind: 'transaction', to: ME, value: '0x0' }, 84532);
+  expect(askingThem.read()).toMatchObject({ value: { name: 'MetaMask', stays: true } });
+  await vi.waitFor(() => expect(answers).toHaveLength(2));
+  answers[1]!(`0x${'22'.repeat(32)}`);
+  expect(await sends).toMatchObject({ status: 'sent' });
 });
 // Catches: "Rejected in your wallet" to somebody who rejected nothing.
 it('tells a wallet that was cut off from one in which they said no', async () => {
