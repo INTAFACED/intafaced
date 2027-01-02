@@ -1,4 +1,15 @@
-await page.getByRole('button', { name: 'Desk' }).first().click().catch(async () => { await page.getByText('Desk', { exact: true }).click(); });
-await page.waitForTimeout(6000);
-await t.snap('desk-1');
-return { text: (await page.locator('body').innerText()).slice(-1500), btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,80) };
+await page.getByText('What can hurt me?').click();
+await page.waitForTimeout(3000);
+await t.snap('desk-exposure');
+const a = (await page.locator('body').innerText());
+const i = a.indexOf('If every stop');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(800);
+const out = { exp: a.slice(Math.max(0,i-900), i+300) };
+for (const [k,q] of [['lose','how much can I lose'], ['d30','how much did I make in the last 30 days']]) {
+  await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+  await page.keyboard.type(q); await page.waitForTimeout(3500);
+  await t.snap('desk-' + k);
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+}
+return out;
