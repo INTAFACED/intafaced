@@ -1,10 +1,4 @@
-const out = {};
-for (const [k, q] of [['lose', 'how much can I lose'], ['safe', 'Am I safe?'], ['last', 'my last trade']]) {
-  await t.ask(q);
-  await page.waitForTimeout(3000);
-  await t.snap('ask-' + k);
-  out[k] = (await page.locator('[role=dialog]').last().innerText().catch(() => 'no dialog')).slice(0, 700);
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-  await page.waitForTimeout(800);
-}
-return out;
+await page.getByRole('button', { name: 'Desk' }).first().click().catch(async () => { await page.getByText('Desk', { exact: true }).click(); });
+await page.waitForTimeout(6000);
+await t.snap('desk-1');
+return { text: (await page.locator('body').innerText()).slice(-1500), btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,80) };
