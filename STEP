@@ -1,12 +1,14 @@
-globalThis.statement = async (t, name) => {
-  const p = t.page;
-  await p.getByRole('button',{name:'Close',exact:true}).first().click({timeout:2000}).catch(()=>{});
-  const nav = p.getByRole('button',{name:'Activity',exact:true}).or(p.getByRole('tab',{name:'Activity',exact:true})).filter({visible:true}).first();
-  await nav.click(); await p.waitForTimeout(5000);
-  const d = p.locator('details.cash-day').first();
-  await d.scrollIntoViewIfNeeded(); await d.locator('summary').first().click();
-  for (let i=0;i<14;i++){ await p.waitForTimeout(2000); if (/Free cash now|unknown/.test(await d.innerText())) break; }
-  print(name, p.url(), (await d.innerText()).replace(/\s+/g,' '));
-  await t.snap(name);
-};
-await statement(old,'statement-laptop');
+const p = old.page;
+await old.go('/money'); await p.waitForTimeout(1500);
+await p.getByRole('tab', { name: /^(Move|Withdraw)$/ }).click().catch(()=>{});
+await p.getByRole('radiogroup',{name:'From',exact:true}).getByRole('radio',{name:'Trading',exact:true}).click(); await p.waitForTimeout(500);
+await p.getByRole('radiogroup',{name:'To',exact:true}).getByRole('radio',{name:'Your wallet',exact:true}).click();
+const pane = p.getByRole('region', { name: 'Move, send, add', exact: true });
+await pane.getByRole('textbox', { name: /^Amount/ }).fill('11.005'); await p.waitForTimeout(1500);
+await pane.getByRole('button',{name:/^Review\b/}).click(); await p.waitForTimeout(1500);
+for (const r of await p.getByRole('checkbox').all()) await r.check().catch(()=>{});
+const hold = p.getByRole('button',{name:/^Hold to/}).last(); print(await hold.innerText());
+const b = await hold.boundingBox(); await p.mouse.move(b.x+b.width/2,b.y+b.height/2); await p.mouse.down(); await p.waitForTimeout(1600); await p.mouse.up();
+await p.waitForTimeout(40000);
+await statement(old,'statement-laptop-2');
+print((await (async()=>{await old.go('/money');await p.waitForTimeout(3000);return p.locator('body').innerText()})()).replace(/\s+/g,' ').match(/You can spend.{0,90}/)?.[0]);
