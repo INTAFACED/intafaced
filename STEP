@@ -1,2 +1,58 @@
-const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
-await step({ kit, print, job: {"minutes":4,"start":"day","mood":"storm"}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAqpzszKszv1TBka54Hh6/\n8kjnQX8mAAjSMzVU/RH4psU/sF3CudEr12Px9OtgEC36HECzt15UzrUb/aKyr5ky\nrxV5rJ6N0aDvbQUioxRl70T1yW9unnupxvEZdGTLm+RbcWKjyfxZRekcaIA+0vC1\nD5GLHrvgil3BNe5vs9fCi/icj51cWvvnJak0bNfj1gSgzId1jKzaE4Vs4/oSAK/O\nRnwUI+xdgrflU1KPTjaH4PBafQw5A+JMzi02GgIzvDIixBqeU5ddEhsbPX3YBl6Z\nYMP9thPYVvbiMhnkYv00apOb1NQlgBQKUlNCKZAHDD+4ytYl12FSnslWbZ1CpdDk\ny7buBTXGPKbVSqGbvAxDDRgYY2Dnk2lL2bHfVjJQJ/K6w3luJeVND6tkIxRggABH\ndCdo5gZoo7arArg3TDJlGFHjxhBQp1vX44Ltr7E5YY+l/C7o8aVkHiKtXfXWsipi\nQeCkp4tr7HzxvWNW0hBSl3YkMC93oc9pGSjfkOCsPQeSyKIlocyO1be8oMijk5oQ\nQLcu2W6lIEZOEW3Lt4bKakaksU0sxsuOcUDNmKyaskHLdDiEzNzF+f8Ruv05QFr3\nMVnixRmEqYHvKWb1EcztNXJu//OQtLXLkr8ZjfEshtEsfNyOPTUoOkdBDu1aB4NY\nu1McU+oSZHQRwic46ip7yD0CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
+const got = await t.snap('probe'); const dir = typeof got === 'string' ? got.replace(/\/[^/]+$/, '') : typeof got?.[0] === 'string' ? got[0].replace(/\/[^/]+$/, '') : null; print('snap gives', typeof got, String(dir));
+const step = async (name, fn) => { try { await fn(); } catch (e) { print('STEP FAIL', name, e.message.slice(0, 500)); } };
+const home0 = new URL('/my/get-paid', page.url()).href;
+const words = async (b, n = 1000) => (await b.locator('body').innerText()).replace(/0x[0-9a-fA-F…]{6,}/g, '0x…').replace(/\n+/g, ' | ').slice(0, n);
+const mid = async (b, n = 500) => { const x = await words(b, 5000); const i = x.indexOf('wallet’s address') ; const j = x.indexOf('Signed by the seller'); return x.slice(j < 0 ? 0 : j, (j < 0 ? 0 : j) + n); };
+const shot = async (b, name) => { if (!dir) return; await b.screenshot({ path: `${dir}/${name}.png`, fullPage: true, timeout: 60000 }).catch((e) => print('shot', name, e.message.slice(0, 80))); };
+const make = async (text) => {
+  await page.goto(home0); await page.waitForTimeout(4000);
+  await page.getByLabel('Product and price').fill(text); await page.waitForTimeout(800);
+  await page.getByRole('button', { name: 'Create link' }).click(); await page.waitForTimeout(5000);
+  return page.locator('a[href*="/pay/"]').first().evaluate((x) => x.href);
+};
+const browser = (await kit.webShop()).browser;
+const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, ignoreHTTPSErrors: true };
+const buyer = async (url, opts = phone) => {
+  const c = await browser.newContext(opts); const s = { c, sends: 0, mode: 'ok', log: [] };
+  await c.route('**/*', async (r) => { const d = r.request().postData() ?? '';
+    if (d.includes('"eth_sendRawTransaction"')) { s.sends++; s.log.push(s.mode);
+      if (s.mode === 'no') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: JSON.parse(d).id ?? 1, error: { code: 4001, message: 'User rejected the request.' } }) });
+      if (s.mode === 'hold') return r.abort(); }
+    return r.fallback(); });
+  s.b = await c.newPage(); await s.b.goto(url); await s.b.waitForTimeout(6000); return s;
+};
+const press = async (b, re) => { const h = b.getByRole('button', { name: re }).first(); await h.waitFor({ timeout: 30000 }); await h.click(); };
+
+await step('signed and closed', async () => {
+  const url = await make('Tea tin 9');
+  const s = await buyer(url);
+  await press(s.b, /^Use a new wallet/); await s.b.waitForTimeout(6000);
+  s.mode = 'stall';
+  await s.c.route('**/*', async (r) => { const d = r.request().postData() ?? ''; if (s.mode === 'stall' && d.includes('"eth_sendRawTransaction"')) { s.sends++; s.log.push('stall'); return; } return r.fallback(); });
+  await press(s.b, /^Pay \$/); await s.b.waitForTimeout(8000);
+  print('WHILE HELD', await mid(s.b), 'sends', s.log.join()); await shot(s.b, 'c0-held'); s.mode = 'closed'; await s.b.close();
+  const other = await buyer(url); print('OTHER BROWSER', await mid(other.b));
+  await press(other.b, /^Use a new wallet/); await other.b.waitForTimeout(7000); print('OTHER WALLET', await mid(other.b)); await shot(other.b, 'c1-other');
+  const p = other.b.getByRole('button', { name: /^Pay \$/ }); if (await p.count()) { await p.first().click(); await other.b.waitForTimeout(9000); print('OTHER PRESSED', await mid(other.b), 'sends', other.log.join()); await shot(other.b, 'c1b-other-pressed'); }
+  s.mode = 'ok'; s.b = await s.c.newPage(); await s.b.goto(url); await s.b.waitForTimeout(10000);
+  print('BACK', await mid(s.b), 'sends', s.log.join()); await shot(s.b, 'c2-back');
+  const send = s.b.getByRole('button', { name: /^Send \$/ }); if (await send.count()) { await send.first().click(); await s.b.waitForTimeout(25000); print('SENT', await mid(s.b), 'sends', s.log.join()); await shot(s.b, 'c3-sent'); }
+  await s.b.waitForTimeout(30000); print('BACK LATER', await mid(s.b), 'sends', s.log.join());
+  await page.goto(home0); await page.waitForTimeout(8000); await t.snap('c4-seller'); print('SELLER', await words(page, 900));
+});
+
+await step('refund whole', async () => {
+  const url = await make('Desk lamp 12');
+  const s = await buyer(url);
+  await press(s.b, /^Use a new wallet/); await s.b.waitForTimeout(6000); await press(s.b, /^Pay \$/); await s.b.waitForTimeout(40000);
+  print('PAID', await mid(s.b), 'sends', s.log.join());
+  await page.goto(home0); await page.waitForTimeout(6000);
+  await page.locator('.gr-row', { hasText: /Desk lamp/ }).first().click(); await page.waitForTimeout(3000);
+  await press(page, /^Refund/); await page.waitForTimeout(2000);
+  const hold = page.getByRole('button', { name: /^Hold to refund/ }); await hold.waitFor();
+  const bx = await hold.boundingBox(); await page.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+  for (let i = 1; i <= 8; i++) { await page.waitForTimeout(20000); const a = await words(page, 900); await s.b.reload(); await s.b.waitForTimeout(6000); const b = await mid(s.b, 300);
+    print('t', i * 26, 'SELLER', a.slice(a.indexOf('From Somebody'), a.indexOf('From Somebody') + 500), '|| BUYER', b); if (/Refunded/.test(b)) break; }
+  await shot(s.b, 'n7-refunded'); await t.snap('n8-seller-after');
+  await page.goto(home0); await page.waitForTimeout(6000); print('SELLER HOME', await words(page, 900)); await t.snap('n9-seller-home');
+});
