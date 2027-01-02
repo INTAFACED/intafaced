@@ -1,7 +1,5 @@
-await page.getByRole('button',{name:'Cerrar',exact:true}).filter({hasNot:page.locator('td')}).nth(0).isVisible();
-const f=page.locator('.field').filter({hasText:'Cerrar'}).first();
-await f.locator('button, [role=combobox]').last().click({timeout:6000}); await page.waitForTimeout(400);
-await page.locator('[data-unit=base]').first().click({timeout:6000}); await page.waitForTimeout(500);
-const box=f.locator('input').first(); await box.fill('50',{timeout:6000}); await page.waitForTimeout(1500); await t.snap('s-over');
-const tx=await page.evaluate(()=>document.body.innerText); print('OVER', (tx.match(/[^\n]*(posición es|Tu posición)[^\n]*/g)||['no sentence']).join(' | ').slice(0,300), '| kept:', await box.inputValue());
-print('book', kit.bookLine(await kit.venueBook(user)));
+const box=page.locator('.field').filter({hasText:'Cerrar'}).first().locator('input').first();
+await box.fill('4.12',{timeout:6000}); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^Revisar · cerrar/}).click({timeout:8000}); await page.waitForTimeout(2000); await t.snap('s-halfreview');
+await page.getByRole('button',{name:/^(Confirmar|Cerrar 4)/}).first().click({timeout:8000}); await page.waitForTimeout(6000);
+print('book', kit.bookLine(await kit.venueBook(user))); await t.snap('s-half');
