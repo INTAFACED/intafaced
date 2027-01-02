@@ -288,13 +288,17 @@ it('400 people: the faults on top with the sum beside them, what changed on top 
   lines.splice(121, 0, '');
   await check(page, 'Everybody', lines.join('\r\n'));
   await page.sees('To fix first', '.now');
-  const onTop = (of: Page, n: number) => of.all('.the-list .row').map((r) => Number(r.dataset.line)).slice(0, n); // prettier-ignore
-  expect(onTop(page, 5)).toEqual([253, 303, 352, 402, 2]);
+  const rowsNow = page.all('.the-list .row').map((r) => Number(r.dataset.line));
+  expect(rowsNow.slice(0, 5)).toEqual([253, 303, 352, 402, 2]);
   // 397 times 12.50 can be read, and the page says what is missing in it.
   expect(amountIn(page.text('.hero .fig'))).toBe(parseAmount('4962.5'));
   expect(page.text('.hero .read')).toContain('No total yet: 3 amounts');
   // With both signs in it an amount has one meaning only, and that is one press away.
-  for (const line of [253, 303]) page.all(`.the-list .row[data-line="${line}"] .why button`).find((b) => b.textContent === '1234.56').click();
+  for (const line of [253, 303])
+    page
+      .all(`.the-list .row[data-line="${line}"] .why button`)
+      .find((b) => b.textContent === '1234.56')
+      .click();
   await page.fill('[aria-label="address, line 352"]', people[349]!.address);
   await page.fill('[aria-label="amount, line 402"]', '7.25');
   const all = parseAmount('12.5') * 397n + parseAmount('1234.56') * 2n + parseAmount('7.25');
@@ -331,8 +335,14 @@ it('400 people: the faults on top with the sum beside them, what changed on top 
   await page.press('Back to the desk');
   await page.sees('399 of 400 paid, 1 came back', '.now');
   expect(page.all('.the-list .row')[0].textContent).toContain(unlucky.name);
-  const file = await (await fetch(`${w.server.url}/v1/payouts/${payout!.id}/statement.csv`, { headers: { authorization: `Bearer ${key}` } })).text();
-  const got = file.trim().split('\r\n').slice(1).map((r) => r.split(','));
+  const file = await (
+    await fetch(`${w.server.url}/v1/payouts/${payout!.id}/statement.csv`, { headers: { authorization: `Bearer ${key}` } })
+  ).text();
+  const got = file
+    .trim()
+    .split('\r\n')
+    .slice(1)
+    .map((r) => r.split(','));
   expect(got).toHaveLength(400);
   expect(got.filter((r) => r[6] !== 'paid').map((r) => [r[1], r[5]])).toEqual([[unlucky.name, '0']]);
 });
