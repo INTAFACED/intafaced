@@ -64,7 +64,7 @@ const lying = (at: number, block: number, wallet: string, trading = '9938'): Lyi
   { id: 'trading', where: 'trading', coins: [{ asset: 'USDC', amount: trading }], worth: trading, at: Date.now() },
 ];
 
-// Catches: "Checking your account…" for over 20 seconds on a page opened while a transfer waited for a block (project-state#6190): the wallet's time is that
+// Catches: "Checking your account…" for over 20 seconds on a page opened while a transfer waited for a block: the wallet's time is that
 // of its block, and no answer of a quiet network is ever later than the transfer. Wallet and list were both read up to the same block, so they can tell.
 it('knows at once that the wallet still has what no block has taken out of it', () => {
   vi.useFakeTimers({ now: 1800000000000 });

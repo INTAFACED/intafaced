@@ -761,7 +761,7 @@ describe('whose money it is', () => {
     }
   });
 
-  // Catches: "Checking your account…" without an end, and $1,000.00 in the wallet for 16 s after $401.50 of it had left (project-state#6190): while two
+  // Catches: "Checking your account…" without an end, and $1,000.00 in the wallet for 16 s after $401.50 of it had left: while two
   // answers didn't agree about one transfer, every figure of the page waited with the sum.
   it('lets every place go on after ten seconds in which nobody could tell where a transfer lies, and says no sum of now', async () => {
     account('0xann', 'ann', '9938');
