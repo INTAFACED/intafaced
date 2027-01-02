@@ -6,7 +6,7 @@ import path from 'node:path';
 import { plain } from './compare.mjs';
 import { play } from './play.mjs';
 import { beganAt, core, likely, pressed, shorten } from './shorten.mjs';
-import { belongs, reached, RULES, shortStory, story } from './tested.mjs';
+import { amountsOf, belongs, reached, RULES, shortStory, story } from './tested.mjs';
 import { STARTS } from './world.mjs';
 
 const statesOf = (run) =>
@@ -115,6 +115,44 @@ export function startsAfter(last) {
 }
 
 /**
+ * report.md: first each fault in a line, then how the hunt went, then each with its steps. It says amounts, so it is sealed wherever a fault is near money, and
+ * the line with them is made here alone: a fault itself doesn't carry it, as some of those go on to found-*.json.
+ */
+export function reportOf(facts, faults, mood) {
+  const title = (f) => RULES[f.rule]?.is ?? f.rule;
+  const amounts = (f) => amountsOf(f.rule, f.seen, facts.phone);
+  return [
+    faults.length ? `${faults.length} broken` : 'Nothing broken',
+    ...faults.map((f) => `- ${title(f)}. ${amounts(f) ?? f.says}`.trim()),
+    `${facts.states} steps in ${facts.games} games, orders ${JSON.stringify(facts.orders)}, transfers ${JSON.stringify(facts.transfers)}, weather ${JSON.stringify(facts.weather)}`,
+    ...(mood === 'two people' ? [`People at this browser, in how many games: ${JSON.stringify(facts.people)}`] : []),
+    `Put to the test, by rule: ${Object.entries(facts.tested)
+      .map(([rule, n]) => `${rule} ${n}`)
+      .join(', ')}`,
+    `Began at ${facts.starts.join(', ')}. ${reached([facts])}`,
+    `Behind the truth for so many seconds at most: ${JSON.stringify(facts.longest)}`,
+    ...(facts.anew
+      ? [
+          `Began with new people, as those before could no longer trade, had taken their dollars out or never got a game to begin: ${facts.anew} of ${facts.games} games`,
+        ]
+      : []),
+    ...(Object.keys(facts.held).length ? [`Told to ask again later: ${JSON.stringify(facts.held)}`] : []),
+    ...(facts.untested.length ? [`NOT TESTED, so nothing is known about them: ${facts.untested.join(', ')}`] : []),
+    ...faults.map((f) =>
+      [
+        `\n## ${title(f)}`,
+        ...(amounts(f) ? [amounts(f)] : []),
+        `In ${f.games} of ${facts.games} games, this one began at "${f.start}". ${f.says}`,
+        f.again ? 'The shortest way there:' : 'It could not be played again, so these are only the last steps:',
+        ...f.steps,
+        ...(f.error ? ['', f.error.slice(0, 1200)] : []),
+        `Pictures: ${f.pictures.join(', ')}`,
+      ].join('\n'),
+    ),
+  ].join('\n');
+}
+
+/**
  * Many short games, as a long one takes too long to make short again. Each begins at the next of `starts`, the first at number `from`, or all at `start`. `minutes` of them, and `within` minutes everything is over,
  * the making short too. `into` gets report.md, the faults as JSON and a picture of each. Who may read it is left to the caller.
  */
@@ -192,6 +230,8 @@ export async function hunt({
       folded: look.folded,
       orders: look.orders,
       free: look.free,
+      leaving: look.leaving,
+      noCoins: look.noCoins,
       money: { trading: look.equity, wallet: look.walletDollars, everything: look.everything, canSpend: look.canSpend },
       waiting: look.waiting,
       wrongFor: look.wrongFor,
@@ -250,33 +290,7 @@ export async function hunt({
       return most;
     }, {}),
   };
-  const report = [
-    faults.length ? `${faults.length} broken` : 'Nothing broken',
-    `${facts.states} steps in ${facts.games} games, orders ${JSON.stringify(facts.orders)}, transfers ${JSON.stringify(facts.transfers)}, weather ${JSON.stringify(facts.weather)}`,
-    ...(how.mood === 'two people' ? [`People at this browser, in how many games: ${JSON.stringify(facts.people)}`] : []),
-    `Put to the test, by rule: ${Object.entries(facts.tested)
-      .map(([rule, n]) => `${rule} ${n}`)
-      .join(', ')}`,
-    `Began at ${facts.starts.join(', ')}. ${reached([facts])}`,
-    `Behind the truth for so many seconds at most: ${JSON.stringify(facts.longest)}`,
-    ...(facts.anew
-      ? [
-          `Began with new people, as those before could no longer trade, had taken their dollars out or never got a game to begin: ${facts.anew} of ${facts.games} games`,
-        ]
-      : []),
-    ...(Object.keys(facts.held).length ? [`Told to ask again later: ${JSON.stringify(facts.held)}`] : []),
-    ...(facts.untested.length ? [`NOT TESTED, so nothing is known about them: ${facts.untested.join(', ')}`] : []),
-    ...faults.map((f) =>
-      [
-        `\n## ${RULES[f.rule]?.is ?? f.rule}`,
-        `In ${f.games} of ${facts.games} games, this one began at "${f.start}". ${f.says}`,
-        f.again ? 'The shortest way there:' : 'It could not be played again, so these are only the last steps:',
-        ...f.steps,
-        ...(f.error ? ['', f.error.slice(0, 1200)] : []),
-        `Pictures: ${f.pictures.join(', ')}`,
-      ].join('\n'),
-    ),
-  ].join('\n');
+  const report = reportOf(facts, faults, how.mood);
   writeFileSync(path.join(into, 'report.md'), report);
   writeFileSync(path.join(into, 'faults.json'), JSON.stringify({ ...facts, faults }, null, 1));
   return { ...facts, faults, report };
