@@ -26,7 +26,6 @@ import { changedHands, pageSession, signOut } from '../features/session/page-ses
 import { layDesk } from './base/around-desk';
 import { tellAtTheDoor } from './base/ended-by-freeze';
 import { around } from './base/around';
-import { begunOrder } from './base/begun-order';
 import { phoneAround } from './base/phone-around';
 import type { Visit } from './base/house';
 import { useBorrowed } from './base/borrowed';
@@ -68,7 +67,7 @@ import { opensAhead } from '../data/page-away.ts';
 import { lastOfTheFilm } from './enter/last-of-the-film';
 import { useLate, whenStuck } from './enter/late';
 import { Waiting } from './enter/waiting';
-import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, joinIn, opensHome, otherDoor, signInAt, visitAt, whereIs } from './places';
+import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, joinIn, otherDoor, signInAt, visitAt, whereIs } from './places';
 import type { Live, Plug } from './plug';
 import type { PayCame } from './plug/pay';
 import type { AtDoor, DoorPart, In } from './ui/door';
@@ -127,6 +126,7 @@ const FIGURES_MS = 2_000;
 const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
 const TellHost = lazy(() => import('./ui/alerts/TellHere'));
+const Leaving = lazy(() => import('./ui/rooms/leaves-anywhere'));
 const Manual = lazy(() => import('./manual/Sheet'));
 
 /** Nothing keeps two fingers from enlarging it. Every field is written in 16 pixels or more, so an iPhone doesn't enlarge the page by itself. */
@@ -250,6 +250,7 @@ function Tells({ plug, desk }: { plug: Plug; desk: boolean }) {
   return soon ? (
     <Suspense fallback={null}>
       <TellHost plug={plug} desk={desk} go={openAt} />
+      <Leaving plug={plug} />
     </Suspense>
   ) : null;
 }
@@ -615,9 +616,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     }, [go, room]);
   /** Signed in: to the room they pressed, or back to where they were. `new` in what they come with says that the account was just made: whatever stands between that and a first room, stands here. */
   const goOn = useCallback(
-    ({ back, new: isNew }: In) => {
-      const asked = back ?? hrefOf({ room: 'home' }),
-        to = isNew && opensHome(visitAt(new URL(asked, location.origin)), begunOrder.any()) ? hrefOf({ room: 'home' }) : asked,
+    ({ back }: In) => {
+      const to = back ?? hrefOf({ room: 'home' }),
         at = visitAt(new URL(to, location.origin));
       // Somebody else was in here before: nothing of theirs may stand on a page that is this person's.
       if (changedHands()) return location.replace(to);

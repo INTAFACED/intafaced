@@ -438,7 +438,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
       routes.push({ method, url: route.url, body: (route.schema as { body?: unknown } | undefined)?.body });
     }
   });
-  const refreshCookieOf = installRefreshCookieHooks(app);
+  const refreshCookieOf = installRefreshCookieHooks(app, { localStack: true });
   app.addHook('onRequest', (req, _reply, done) => {
     const rawIp = req.headers['x-intafaced-client-ip'] ?? req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'];
     const forwarded = Array.isArray(rawIp) ? rawIp[0] : rawIp;
@@ -912,7 +912,7 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   health: 'b330fe90ac80f016b1fbbc65efd4b1dd9058f911811d22333703a48d5fb89224',
   'kyc.approve': '44fa291f9f05c1f1f996e9df9fd12721ed2b8b1bcd325c5c58807456f4f8e94b',
   'kyc.attempts.read': 'c4817cc2c09e79a300258e2c6c5e0fdfbf28d5495e056fb00e28061c7c22afb8',
-  'kyc.bindDocument': '379ec5cc71e0e617076e493d435c9854a4f4b7be3651212cefb6c456f8cca6e7',
+  'kyc.bindDocument': '0acfd48d3d924e307479dcb48ce675312ffe3c8d0d49dddd6ec3a33cfce00e00',
   'kyc.capabilities.get': 'b9eddba68ac09cb876ec83691e5207dbca8d88b79573d276de47cd20fc3d9dac',
   'kyc.capabilities.getFor': 'd6ad0fe12e53f4268a4521816d8e8ed7f09ee872f22d628e0a45c8bfffaa8f46',
   'kyc.capabilities.set': '3e93f25c001926b6bf535c1eda1a6224b9b652a9f060d93a690c3eeb071d8b91',
@@ -941,7 +941,7 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'kyc.selfie.read': '8de3850bc4cced6cdd10679a0ef89db08637a82e9afbf223d2b97a2ebb0cde95',
   'kyc.selfie.submit': '24ac8e1a95abb48fb8ad84070399291a4be5f082652d404dc2819068a137a9fb',
   'kyc.status': '6e30b7a213871ba45c6392c08dbed99c491cca12eec5dc404f4fe2fc47440176',
-  'kyc.storeDocument': '02d7493b784caadfe3547e98e0a47b8be4aaf238388baae25b06f6e103b8fc5c',
+  'kyc.storeDocument': 'd3ef6596188c5362630205a3a6b7fbcc174431a62a5d827ed686a4c8568bd02d',
   'kyc.submit': '5ad8b48056c3d64560fb74e5dcf3e5c64b6fc97d5b7c7099223ac640794ea2a3',
   'kyc.tradingChecks.read': '1d05db557afd7647cf28b62c8c2acf53559db798180af9db11b1c527a5792434',
   'kyc.tradingChecks.run': 'fdc774dc868109bb966e335cfaa81276a54d310726c44a7f1e9b39e73d3336f1',

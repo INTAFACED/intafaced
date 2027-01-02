@@ -40,7 +40,7 @@ export const PRACTICE_SHOPS: readonly PracticeShop[] = [
   {
     id: 'cinema-five',
     name: 'Cinema Five',
-    about: 'Never answers, so your money comes back after 5 minutes',
+    about: 'Never answers, so your money comes back after a day',
     sells: { min: 500n, max: 10_000n, step: 1n },
     silent: 'always',
   },
@@ -92,6 +92,17 @@ export class PracticeSupplier implements Supplier {
     if (!was) return null;
     if (this.sold({ id: payment, terms, agreed })?.silent === 'always') throw new Error('the answer got lost');
     return this.word(at, id, was.made);
+  }
+  async end(order: Order): Promise<Made> {
+    const id = spendId(order.at, order.terms);
+    await transact(this.sql, async (tx) => {
+      // The same lock as in `make`, so one of the two comes first and the other one finds it.
+      await tx`SELECT pg_advisory_xact_lock(hashtext('practice_supplier'), hashtext(${id}))`;
+      await tx`INSERT INTO practice_supplier (id, shop, made) VALUES (${id}, '', false) ON CONFLICT (id) DO NOTHING`;
+    });
+    const its = await this.found(order);
+    if (its === null) throw new Error('what was just written down isn’t there');
+    return its;
   }
   private async word(at: Order['at'], id: Hex, made: boolean): Promise<Made> {
     const { domain, types, primaryType, message } = made ? paidTypedData(at, id) : notPaidTypedData(at, id);

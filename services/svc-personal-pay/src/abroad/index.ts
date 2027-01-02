@@ -146,13 +146,13 @@ export class ShopsAbroad {
   /** One round: whoever's dollars are held is paid for, and the partner's word is handed on. Both can be said again, and count once. */
   async look(): Promise<void> {
     const { app } = this;
-    // Whoever waited longest since the last try comes first, so that payments nobody answers for never keep the others waiting. Without a word, one that is
-    // past its time for asking isn't begun any more (`askBefore` in spends.ts). What was begun is asked about for as long as a word counts.
+    // Whoever waited longest since the last try comes first, so that payments nobody answers for never keep the others waiting. One that is past its
+    // time for beginning is ended by the partner (`askBefore` in spends.ts). Each is asked about for as long as a word counts.
     const rows = await app.sql<{ id: string; word: 'made' | 'not_made' | null; word_signature: Hex | null; ordered_at: Date | null }[]>`
       UPDATE abroad_payments SET asked_at = clock_timestamp() WHERE id IN (
         SELECT a.id FROM abroad_payments a JOIN spends s ON s.id = a.id
         WHERE s.seen = 'held' AND s.said IS NULL AND s.outcome IS NULL
-          AND (a.word IS NOT NULL OR s.until - CASE WHEN a.ordered_at IS NULL THEN ceil(s.open_for / 3.0) ELSE 0 END > ${Math.floor(Date.now() / 1000)})
+          AND (a.word IS NOT NULL OR s.until > ${Math.floor(Date.now() / 1000)})
           AND (a.asked_at IS NULL OR a.asked_at < clock_timestamp() - ${AGAIN_MS} * interval '1 millisecond')
         ORDER BY COALESCE(a.asked_at, a.created_at), a.id LIMIT ${AT_ONCE} FOR UPDATE OF a SKIP LOCKED)
       RETURNING id, word, word_signature, ordered_at`;
@@ -167,7 +167,7 @@ export class ShopsAbroad {
       }),
     );
   }
-  /** Null: it isn't certain yet that the dollars are held, it is too late for the partner's word to count, or their account was paused before the partner heard of it. */
+  /** Null: it isn't certain yet that the dollars are held, or nobody can say right now whether it may go. */
   private async ask(id: string, wasTold: boolean): Promise<{ word: 'made' | 'not_made'; signature: Hex } | null> {
     const { app } = this;
     const { spend, askBefore } = await seen(app, { id });
@@ -179,6 +179,7 @@ export class ShopsAbroad {
       ...{ row, before: order.before, wasTold },
       tells: async () => void (await app.sql`UPDATE abroad_payments SET ordered_at = now() WHERE id = ${id} AND ordered_at IS NULL`),
       ...{ found: () => inTime(this.partner.found(order)), tell: () => inTime(this.partner.pay(order)) },
+      end: () => inTime(this.partner.end(order)),
     });
     if (its === null) return null;
     const { made, signature } = its;

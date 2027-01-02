@@ -34,6 +34,15 @@ export const LEFT_BLANK = {
   "The address of a room that starts only when the owner names it (ROOMS). These two can't show our other services who they are yet.": `
     ONCHAIN_DESK_URL SAVINGS_URL TRADE_ONCHAIN_DESK_URL`,
 
+  'Known only once the two founders have opened their accounts: `host.mjs founders` then writes them into the settings.': `
+    IDENTITY_FOUNDER_NITRO_USER_ID IDENTITY_FOUNDER_PHANTOM_USER_ID`,
+
+  "Letters from our invitation site: who answers them, when, and how long we keep them is the owners' to say. Blank, none is taken.": `
+    OPS_OUTREACH_CONFIG`,
+
+  'Read only for those letters. docker-compose.outreach.yml, which takes them, makes it with the fixed address it gives the edge. Without that file the edge has none towards svc-ops, so a value here would trust an address that is not the edge.': `
+    OPS_TRUSTED_PROXY_CIDRS`,
+
   'The payout desk inside the app pays on a practice network beside it, and there is none here.': `PAYOUTS_URL`,
 
   "Trying an idea on past prices, and following a trader: both need a reader of the market's past beside them, and only the practice exchange is one.": `
@@ -56,7 +65,8 @@ export const LEFT_BLANK = {
     TRADE_QUANT_LIVE TRADE_QUANT_LIVE_HEARTBEAT_MS TRADE_STRATEGY_MAX_ORDER_NOTIONAL TRADE_STRATEGY_RUNS`,
 
   'Our own money, and the key that moves it.': `
-    TRADE_BUILDER_KEY_SEED TRADE_OWN_FUNDS_FLOAT TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS TRADE_OWN_FUNDS_WALLET`,
+    TRADE_BUILDER_KEY_SEED TRADE_OWN_FUNDS_FLOAT TRADE_OWN_FUNDS_PUT_IN_VENUE TRADE_OWN_FUNDS_PUT_IN_WALLET
+    TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS TRADE_OWN_FUNDS_WALLET TRADE_OWN_FUNDS_WALLET_COIN TRADE_OWN_FUNDS_WALLET_RPC_URL`,
 
   'The bank and the card are stand-ins until a real partner is there.': `
     BANK_ACCOUNT_CURRENCIES BANK_ACCOUNT_DETAILS_CURRENCIES BANK_ADDRESS_APPROVAL_LINK_MINUTES BANK_ADDRESS_BOOK_CAP

@@ -28,6 +28,7 @@ const CODES: Partial<Record<ClientFailure, number>> = {
   frozen: UNAUTHORIZED,
   sign_in_again: UNAUTHORIZED,
   unsupported: UNSUPPORTED_METHOD,
+  no_passkeys: UNSUPPORTED_METHOD,
   real_network: UNSUPPORTED_METHOD,
   down: DISCONNECTED,
   freeze_unread: DISCONNECTED,

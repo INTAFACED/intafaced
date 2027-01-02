@@ -44,6 +44,8 @@ export type ClientFailure =
   | 'passkey_here'
   | 'busy'
   | 'unsupported'
+  /** Our till app was asked, whose window has no passkeys. */
+  | 'no_passkeys'
   /** The month's signatures are used up, also those kept to end things. */
   | 'spent'
   /** This person's share of them is. What only takes something away still goes. */

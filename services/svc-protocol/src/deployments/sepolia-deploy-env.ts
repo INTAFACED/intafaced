@@ -14,6 +14,13 @@ export function assertNotDevKey(key: Hex): void {
 const TEST_NETWORK_ONLY_DEPLOYERS = new Set<string>(['0xedc808aacf685c713c50dfdfa0888420c59b9d2d']);
 const TEST_NETWORK_CHAIN_IDS = new Set<number>([SEPOLIA_CHAIN_ID, 31337]);
 
+/** Until an outside audit, our own contracts go to test networks only, whoever deploys them. */
+export function assertTestNetwork(chainId: number): void {
+  if (!TEST_NETWORK_CHAIN_IDS.has(chainId)) {
+    throw new Error(`deploy refused: these contracts go to test networks only, and chain ${chainId} is not one`);
+  }
+}
+
 export function assertDeployerForChain(deployer: Address, chainId: number): void {
   if (TEST_NETWORK_ONLY_DEPLOYERS.has(deployer.toLowerCase()) && !TEST_NETWORK_CHAIN_IDS.has(chainId)) {
     throw new Error(`deploy refused: ${deployer} deploys to test networks only, and chain ${chainId} is not one; use a fresh deployer`);

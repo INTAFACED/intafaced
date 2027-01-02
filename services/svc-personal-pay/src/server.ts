@@ -73,9 +73,9 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     sends: relayer === null ? null : ('on' as const),
     links: await network.isThere(network.vault),
     spends: await network.spendsThere(),
-    cards: await network.isThere(network.card),
+    cards: practice && (await network.hasCards('card')),
     together: settings.savingsUrl !== null && (await network.isThere(network.together)),
-    moreCards: await network.isThere(network.moreCards),
+    moreCards: practice && (await network.hasCards('moreCards')),
     wake: () => undefined,
     nextRound: async () => undefined,
   };

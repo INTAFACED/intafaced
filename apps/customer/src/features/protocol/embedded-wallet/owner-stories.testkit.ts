@@ -707,6 +707,7 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
         refused: heard.has('refused'),
         fee_rose: heard.has('fee_rose'),
         unsupported: false,
+        no_passkeys: false,
         real_network: false,
         not_as_shown: run.tampered,
         // Once it was out, it can still come in when the newest blocks are replaced.

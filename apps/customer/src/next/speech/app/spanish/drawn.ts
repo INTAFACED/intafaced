@@ -53,6 +53,7 @@ export default {
   'Drag the stop loss': 'Arrastra el stop loss',
   'Edit take profits': 'Editar take profits',
   'Everything, before fees': 'Todo, antes de comisiones',
+  'The open wallet, before fees': 'La billetera abierta, antes de comisiones',
   'Exponential average': 'Media exponencial',
   'Fee inside it': 'Comisión incluida',
   'Fill price': 'Precio de ejecución',

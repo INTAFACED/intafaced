@@ -102,6 +102,39 @@ export async function orders(sql, now) {
   return found;
 }
 
+const OURS = {
+  venue_apart: 'another sum lies at the exchange than our books say',
+  wallet_apart: 'another sum lies in our wallet than our books say',
+  wallet_unread: 'nobody can read what our wallet holds',
+  withdrawal_unexplained: 'money left our account at the exchange and our books do not say where to',
+  sweep_waits: 'the transfer from the exchange to our wallet stands still',
+  claim_waits: 'our fees wait at the exchange and nobody collects them',
+  fees_apart: 'the exchange counts other fees than our books',
+};
+/**
+ * Our own money, which svc-trade holds against the exchange and our wallet (builder-fee/own-money.ts). It counts once two looks half an hour apart
+ * have found it, because what is on its way is over by then. Nobody's trade hangs on it, so it waits for the morning.
+ */
+export async function ownMoney(sql) {
+  const rows = await sql`
+    SELECT DISTINCT kind FROM trade.own_money_troubles WHERE looks >= 2 AND since < now() - interval '30 minutes' ORDER BY kind`;
+  const kinds = rows.map(({ kind }) => kind);
+  if (kinds.length === 0) return [];
+  const said = kinds.map((kind) => (Object.hasOwn(OURS, kind) ? OURS[kind] : kind)).join('; ');
+  return [
+    {
+      id: 'own-money',
+      title: "Our own money doesn't add up",
+      cause: `${said[0].toUpperCase()}${said.slice(1)}. No customer's money is in it.`,
+      step: 'trade.own_money_troubles says how much and since when. Compare it with the account and the wallet before anything is booked.',
+      after: 0,
+      parts: kinds,
+      once: true,
+      waits: true,
+    },
+  ];
+}
+
 /** The founders live in Bali. `hours` is "22-7", by their clock, or "none". */
 export function isNight(hours, now) {
   const [, from, to] = /^(\d{1,2})-(\d{1,2})$/.exec(hours ?? '') ?? (hours === 'none' ? [null, 0, 0] : [null, 22, 7]);
@@ -148,6 +181,13 @@ const SHOPS = {
     title: (many) => `The partner lacks the dollars for ${many} shop ${many > 1 ? 'payments' : 'payment'}`,
     cause: () => 'It paid the shop after the dollars had gone back to the customer.',
     step: 'Sort it out with the partner, then press Settled in the console: Bank operations, Paying shops, Alarms. It names the payment.',
+  },
+  dollars_late: {
+    ...MORNING,
+    title: (many) => `${many} ${many > 1 ? 'refunds are' : 'refund is'} more than an hour late`,
+    cause: () =>
+      'Customers were told that their dollars are on their way back. The partner signs nothing, or what we send does not get through.',
+    step: 'Look whether the partner answers and whether svc-personal-pay can send. It goes on by itself: send nobody these dollars another way.',
   },
   guest_dollars: {
     ...MORNING,

@@ -18,7 +18,8 @@ const CODE = 'abcdefghijkl',
   ID = '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11',
   KEY = 'k'.repeat(43),
   AT = '2026-12-31T05:00:00.000Z',
-  WALLET = `0x${'ab'.repeat(20)}`;
+  WALLET = `0x${'ab'.repeat(20)}`,
+  OTHER = `0x${'ee'.repeat(20)}`;
 const leader = { handle: 'maya', since: AT, wallet: WALLET, trading: null };
 const page = (more: Partial<Page> = {}): Page => ({
   code: CODE,
@@ -134,6 +135,7 @@ test.each([
   ['an invoice that is paid', `/pay/${CODE}`, page({ kind: 'invoice', every: null, group: null, shut: 'paid' }), 'Already paid'],
   ['one that is too late', `/pay/${CODE}`, page({ kind: 'invoice', every: null, group: null, shut: 'overdue' }), 'Payment link expired'],
   ['one whose seller is paid into another wallet by now', `/pay/${CODE}`, page({ shut: 'moved' }), 'This link is out of date'],
+  ['one whose seller has paused their links', `/pay/${CODE}`, page({ shut: 'paused' }), 'This link is paused'],
   ['a service that sends nothing', `/pay/${CODE}`, page({ shut: 'service' }), 'Payments are paused right now'],
   ['a service that is off', `/pay/${CODE}`, null, 'This page can’t be loaded right now'],
 ])('%s says so, offers nothing to pay, and says which money this is', async (_, address, says, title) => {
@@ -461,6 +463,46 @@ test.each([
   else if (cheaper) await sees(() => expect(sent).toEqual([[ID.replace(/.$/, '1')]]));
   else await sees(() => expect(at.textContent).toContain('The price just changed. Review it again. Nothing was signed.'));
   expect(sent).toHaveLength(cheaper && !done ? 1 : 0);
+});
+
+// Catches: a member who bought from the seller, and whose next months are signed to somebody else.
+test.each([
+  ['the link names another address than the page', `#to=${WALLET}`, OTHER],
+  ['they bought it from another wallet', '', WALLET],
+])('going on signs nothing when %s', async (_, hash, boughtFrom) => {
+  let wallet = '';
+  const went: string[] = [];
+  const named = { ...leader, wallet: OTHER };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, { body = '{}' }: { body?: string }) => {
+      if (path.endsWith('/dollars')) {
+        ({ wallet } = JSON.parse(body));
+        return new Response(JSON.stringify({ has: '600' }));
+      }
+      if (path.includes('/pages/')) return new Response(JSON.stringify(page({ every: 'month', leader: named })));
+      if (path.endsWith('/sign')) went.push(path);
+      const all = await toSign(wallet || WALLET);
+      for (const { sign } of all) sign.typedData.message.to = OTHER;
+      const now = purchase({
+        every: 'month',
+        asks: 'again',
+        leader: { ...leader, wallet: boughtFrom },
+        payments: [payment({ id: ID.replace(/.$/, '9'), n: 0, state: 'paid' }), ...all.map((a) => a.pays)],
+      });
+      return new Response(JSON.stringify(path.endsWith('/words') ? { purchase: now, toSign: all.map((a) => a.sign) } : now));
+    }),
+  );
+  rememberBought(CODE, { id: ID, key: KEY, kept: true });
+  madeKey.keep(`0x${'1'.repeat(64)}`);
+  history.replaceState(null, '', `/pay/${CODE}${hash}`);
+  const at = document.createElement('div');
+  document.body.append(at);
+  root = createRoot(at);
+  await act(async () => root?.render(<PayPage />));
+  await press(at, 'Renew');
+  await sees(() => expect(at.textContent).toContain('This page names another address than the seller gave. Nothing was signed.'));
+  expect(went).toEqual([]);
 });
 
 test('a page for real money makes no wallet of its own', async () => {

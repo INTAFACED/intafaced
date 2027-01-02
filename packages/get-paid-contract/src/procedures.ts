@@ -6,6 +6,7 @@ import {
   amountSchema,
   backSchema,
   backToSignSchema,
+  backWaitsSchema,
   cardSaleSchema,
   counterSaleSchema,
   walletCardSaleSchema,
@@ -159,7 +160,10 @@ export const TRADING_SHOW = defineProcedure({
     { verdict: 'refuse', input: { wallet: WALLET, at: 1_798_700_000 } },
   ],
 });
-/** From now on they are paid into this wallet of theirs, which has signed `paidIntoData` less than ten minutes ago. Older links say that they are old. */
+/**
+ * They want to be paid into this wallet of theirs, which has signed `paidIntoData` less than ten minutes ago. It counts a day later (`next`), and then older
+ * links say that they are old. Whoever has sold nothing yet is paid into it at once.
+ */
 export const PAID_INTO_SET = defineProcedure({
   ...base,
   name: 'get_paid.paid_into.set',
@@ -183,7 +187,7 @@ export const PAID_INTO_SET = defineProcedure({
     { verdict: 'refuse', input: { wallet: WALLET, at: 1_798_700_000 } },
   ],
 });
-/** Into the wallet that the app gave them again. */
+/** Into the wallet that the app gave them again, which waits the same day. `id`: of this press, so that one that comes twice asks once. */
 export const PAID_INTO_OURS = defineProcedure({
   ...base,
   name: 'get_paid.paid_into.ours',
@@ -191,9 +195,65 @@ export const PAID_INTO_OURS = defineProcedure({
   path: '/v1/paid-into/ours',
   access: signedIn,
   refusals: { ...WHO, ...INPUT, ...NAMES, ...FREEZE },
-  input: nothing,
+  input: z.object({ id: idSchema.optional() }).strict(),
   output: paidIntoSchema,
-  samples: nothingSamples,
+  samples: [
+    { verdict: 'accept', input: { id: ID } },
+    { verdict: 'refuse', input: { id: 'x' } },
+  ],
+});
+/** The wallet of before has signed `agreeData` for this change, so it counts at once. */
+export const PAID_INTO_AGREE = defineProcedure({
+  ...base,
+  name: 'get_paid.paid_into.agree',
+  method: 'POST',
+  path: '/v1/paid-into/agree',
+  access: signedIn,
+  refusals: {
+    ...WHO,
+    ...INPUT,
+    ...OVER,
+    ...FREEZE,
+    ...NOT_FOUND,
+    'get_paid.names_unavailable': 'SERVICE_UNAVAILABLE',
+    'get_paid.signature_wrong': 'BAD_REQUEST',
+  },
+  input: z.object({ id: idSchema, signature: signatureSchema }).strict(),
+  output: paidIntoSchema,
+  samples: [
+    { verdict: 'accept', input: { id: ID, signature: SIGNED } },
+    { verdict: 'refuse', input: { id: ID } },
+  ],
+});
+/** This change never counts. Also somebody whose account is frozen can say so. One that counts already is refused. */
+export const PAID_INTO_STOP = defineProcedure({
+  ...base,
+  name: 'get_paid.paid_into.stop',
+  method: 'POST',
+  path: '/v1/paid-into/stop',
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, ...OVER, ...NOT_FOUND },
+  input: z.object({ id: idSchema }).strict(),
+  output: paidIntoSchema,
+  samples: [
+    { verdict: 'accept', input: { id: ID } },
+    { verdict: 'refuse', input: {} },
+  ],
+});
+/** None of their links takes a payment until they say so. What a member has signed before goes on. */
+export const LINKS_PAUSE = defineProcedure({
+  ...base,
+  name: 'get_paid.links.pause',
+  method: 'POST',
+  path: '/v1/links/pause',
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT },
+  input: z.object({ paused: z.boolean() }).strict(),
+  output: paidIntoSchema,
+  samples: [
+    { verdict: 'accept', input: { paused: true } },
+    { verdict: 'refuse', input: {} },
+  ],
 });
 const offerInput = z
   .object({
@@ -447,6 +507,16 @@ export const BACK_CANCEL = defineProcedure({
   input: nothing,
   output: backSchema,
   samples: nothingSamples,
+});
+/** Every refund of theirs that waits to be sent, the one that ends first first, however many sales came since. */
+export const BACKS_WAITING = defineProcedure({
+  ...base,
+  name: 'get_paid.backs.waiting',
+  method: 'GET',
+  path: '/v1/backs/waiting',
+  access: signedIn,
+  refusals: WHO,
+  output: z.object({ waiting: z.array(backWaitsSchema) }),
 });
 /** Right before the seller's wallet sends a refund that it signed: one more look, and what it hands to the token. Null: it is there already. */
 export const BACK_SEND = defineProcedure({

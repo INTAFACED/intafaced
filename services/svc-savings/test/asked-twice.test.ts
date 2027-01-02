@@ -42,3 +42,23 @@ it('nobody sees or moves what is somebody else’s', async () => {
   expect((await w.see(eve)).moves.some((move) => hers.has(move.id))).toBe(false);
   expect(await w.no(null, call.SAVINGS_READ)).toMatch(/^401 /);
 });
+
+// Catches: savings that are said to be on, while the network takes nothing any more that was signed for them.
+it('a yes that comes after its words ran out switches nothing on, and new words do', async () => {
+  const kim = await w.person({ dollars: 500 });
+  await w.look(kim, 'the network to be seen', (seen) => seen.asOf !== null && seen.savings !== null);
+  const body = { id: randomUUID(), keep: '200' };
+  await w.ok(kim, call.SAVINGS_WORDS, { body });
+  if (w.running === null) throw new Error('nothing runs');
+  const { sql } = w.running.app;
+  // They had an hour. Half a minute of it is left, which is too little for the network to get them.
+  await sql`UPDATE plans SET permit_until = permit_until - 3570 WHERE id = ${body.id}`;
+  const { toSign } = await w.ok(kim, call.SAVINGS_WORDS, { body });
+  const signatures = await w.signed(kim, toSign);
+  expect(await w.no(kim, call.SAVINGS_SIGN, { at: { id: body.id }, body: { signatures } })).toMatch(/ savings\.plan_over$/);
+  const [kept] = await sql`SELECT signature, for_dollars, for_shares FROM plans WHERE id = ${body.id}`;
+  expect(kept).toEqual({ signature: null, for_dollars: null, for_shares: null });
+  expect(await w.see(kim)).toMatchObject({ state: 'off' });
+  expect(await w.has(kim)).toBe(usd(500));
+  await w.switchOn(kim, { keep: '200' });
+});

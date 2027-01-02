@@ -292,7 +292,9 @@ export default {
   'Wallet card': 'Tarjeta de la billetera',
   'Can’t read this card.': 'No se puede leer esta tarjeta.',
   'Check your card before trying again.': 'Revisa tu tarjeta antes de intentarlo de nuevo.',
-  '{cash} spent today · resets at midnight UTC': '{cash} gastados hoy · se reinicia a medianoche UTC',
+  '{cash} spent in the last 24 hours': '{cash} gastados en las últimas 24 horas',
+  '· more left from {time}': '· queda más desde las {time}',
+  '· more left from tomorrow {time}': '· queda más desde mañana a las {time}',
   Freeze: 'Congelar',
   'Wallet card limits': 'Límites de la tarjeta de la billetera',
   'Set limits or freeze this card. You approve each change in your wallet.':
@@ -312,7 +314,9 @@ export default {
   'New single-use card': 'Nueva tarjeta de un solo uso',
   'Create single-use card': 'Crear tarjeta de un solo uso',
   'Single-use cards': 'Tarjetas de un solo uso',
-  'resets at {time}, midnight UTC': 'se reinicia a las {time}, medianoche UTC',
+  'any 24 hours': 'cualquier periodo de 24 horas',
+  'more from {time}': 'más desde las {time}',
+  'more from tomorrow {time}': 'más desde mañana a las {time}',
   'Share a card': 'Compartir una tarjeta',
   'Share card': 'Compartir tarjeta',
   'Sharing card': 'Compartiendo la tarjeta',
@@ -323,7 +327,7 @@ export default {
   'Checking name': 'Comprobando el nombre',
   'Left today': 'Queda hoy',
   'Stop {who}': 'Quitar a {who}',
-  '{who} · {left} of {limit} left today': '{who} · quedan {left} de {limit} hoy',
+  '{who} · {left} of {limit} left': '{who} · quedan {left} de {limit}',
   '{who} · Ended': '{who} · Terminada',
   '{who} · Not created': '{who} · No creada',
   'Comes out of your wallet. Above the limit you’re asked each time, and no answer is a no.':
@@ -335,6 +339,11 @@ export default {
   '{who} asks for {amount}': '{who} pide {amount}',
   '{who} asks to give {amount} back': '{who} pide devolver {amount}',
   '{who} asks for a refund': '{who} pide una devolución',
+  'A refund isn’t sent yet': 'Un reembolso aún no se ha enviado',
+  'Refund of {amount} not sent yet': 'Reembolso de {amount} sin enviar',
+  'Sends while the app is open, until {time}': 'Se envía con la app abierta, hasta las {time}',
+  'Send it from your wallet until {time}': 'Envíalo desde tu billetera hasta las {time}',
+  'Send it once the sale is confirmed, until {time}': 'Envíalo cuando la venta esté confirmada, hasta las {time}',
   'Only you can give it back': 'Solo tú puedes devolverlo',
   'A cashier asks for a refund': 'Un cajero pide una devolución',
   '{who} asks to give {amount} of a sale back. Only you can do it. Nothing has gone back yet.':
@@ -343,7 +352,7 @@ export default {
   '{shop} · answer by {time}': '{shop} · responde antes de las {time}',
   'answer by': 'responde antes de las',
   'Doesn’t count toward the card’s daily limit.': 'No cuenta para el límite diario de la tarjeta.',
-  'Left today without asking': 'Queda hoy sin preguntar',
+  'Left without asking': 'Queda sin preguntar',
   'Approved by you': 'Aprobado por ti',
   'Approved by {who}': 'Aprobado por {who}',
   'Hold to pay {amount}': 'Mantén pulsado para pagar {amount}',
@@ -594,10 +603,42 @@ export default {
   'Your INTAFACED wallet, {wallet}': 'Tu billetera de INTAFACED, {wallet}',
   'No wallet yet.': 'Aún no tienes billetera.',
   'New links pay the new wallet.': 'Los enlaces nuevos pagan a la billetera nueva.',
-  'Your open link stops working and says so. New links pay the new wallet.':
-    'Tu enlace abierto deja de funcionar y lo dice. Los enlaces nuevos pagan a la billetera nueva.',
-  'Your {n} open links stop working and say so. New links pay the new wallet.':
-    'Tus {n} enlaces abiertos dejan de funcionar y lo dicen. Los enlaces nuevos pagan a la billetera nueva.',
+  'Your links pay the wallet you have now for 24 more hours, and you can stop the change until then.':
+    'Tus enlaces pagan a la billetera actual durante 24 horas más, y puedes detener el cambio hasta entonces.',
+  'After that, new links pay the new wallet.': 'Después, los enlaces nuevos pagan a la billetera nueva.',
+  'After that, your open link stops working and says so. New links pay the new wallet.':
+    'Después, tu enlace abierto deja de funcionar y lo dice. Los enlaces nuevos pagan a la billetera nueva.',
+  'After that, your {n} open links stop working and say so. New links pay the new wallet.':
+    'Después, tus {n} enlaces abiertos dejan de funcionar y lo dicen. Los enlaces nuevos pagan a la billetera nueva.',
+  'Until then your links pay the wallet you have now. Not you? Stop it and freeze your account.':
+    'Hasta entonces tus enlaces pagan a la billetera actual. ¿No fuiste tú? Detenlo y congela tu cuenta.',
+  'Your sales go to another wallet from {when}': 'Tus ventas irán a otra billetera desde el {when}',
+  'Until then your links pay the wallet you have now. If this wasn’t you, stop it and freeze your account.':
+    'Hasta entonces tus enlaces pagan a la billetera actual. Si no fuiste tú, detenlo y congela tu cuenta.',
+  'Your sales go to another wallet now': 'Tus ventas van ahora a otra billetera',
+  'Links from before have stopped and say so. If this wasn’t you, pause your links and freeze your account.':
+    'Los enlaces de antes dejaron de funcionar y lo dicen. Si no fuiste tú, pausa tus enlaces y congela tu cuenta.',
+  'Your payment links are paused': 'Tus enlaces de pago están en pausa',
+  'Nobody can pay you by them until you resume them. If this wasn’t you, freeze your account.':
+    'Nadie puede pagarte con ellos hasta que los reanudes. Si no fuiste tú, congela tu cuenta.',
+  'Stop this change': 'Detener este cambio',
+  'Use it now': 'Usarla ya',
+  'Open {wallet} to use it now': 'Abre {wallet} para usarla ya',
+  'Pause all my links': 'Pausar todos mis enlaces',
+  'Resume my links': 'Reanudar mis enlaces',
+  'Your links are paused': 'Tus enlaces están en pausa',
+  'Your links are paused. They take no payments until you resume them.':
+    'Tus enlaces están en pausa. No reciben pagos hasta que los reanudes.',
+  'They take no payments until you resume them.': 'No reciben pagos hasta que los reanudes.',
+  'Paused with all your links.': 'En pausa, como todos tus enlaces.',
+  'Paid into {wallet} from {when}': 'Cobras en {wallet} desde el {when}',
+  'Not you? Stop it here.': '¿No fuiste tú? Detenlo aquí.',
+  'Stops working {when}, when your new wallet counts.': 'Deja de funcionar el {when}, cuando empieza tu billetera nueva.',
+  'Open the wallet you’re paid into now. Nothing was signed.': 'Abre la billetera en la que cobras ahora. No se firmó nada.',
+  'The new wallet counts already. Pause your links, then change it back.':
+    'La billetera nueva ya cuenta. Pausa tus enlaces y luego vuelve a la anterior.',
+  'This change was stopped. Nothing was changed.': 'Este cambio se detuvo. No cambió nada.',
+  'The seller takes no payments for now. Nothing was sent.': 'El vendedor no recibe pagos por ahora. No se envió nada.',
   'Connect your online shop again, and give cashiers a new link. Members keep the payments they signed, into the old wallet.':
     'Conecta de nuevo tu tienda en línea y da un enlace nuevo a los cajeros. Los miembros mantienen los pagos que firmaron, a la billetera anterior.',
   'Keep this one': 'Dejar esta',
@@ -676,8 +717,17 @@ export default {
   'Another limit in dollars': 'Otro límite en dólares',
   '{brief} a day is the most for everybody.': '{brief} al día es lo máximo para todos.',
   'No limit any more': 'Ya sin límite',
-  'More holds 24 hours after you ask for it, so nobody who has your phone for an hour can use it.':
-    'Un límite más alto vale 24 horas después de pedirlo, así nadie que tenga tu teléfono una hora puede usarlo.',
+  'You can raise it to {brief}.': 'Puedes subirlo a {brief}.',
+  'That counts 24 hours after you ask.': 'Vale 24 horas después de que lo pidas.',
+  'Your {brief} a day counts from {clock}.': 'Tu límite de {brief} al día vale desde las {clock}.',
+  'Your {brief} a day counts from tomorrow {clock}.': 'Tu límite de {brief} al día vale desde mañana a las {clock}.',
+  'Your {brief} a day counts from {day}, {clock}.': 'Tu límite de {brief} al día vale desde el {day}, {clock}.',
+  'Raise your daily limit': 'Subir tu límite diario',
+  'Raise to {brief} a day': 'Subir a {brief} al día',
+  'If you ask now, it counts from tomorrow at {clock}.': 'Si lo pides ahora, vale desde mañana a las {clock}.',
+  'We tell you at once on every device and address you switched on, and one press stops it.':
+    'Te avisamos al instante en cada dispositivo y dirección que activaste, y lo detienes con un toque.',
+  'Your account is frozen, so your limit can’t go up.': 'Tu cuenta está congelada, así que tu límite no puede subir.',
   'Less holds at once.': 'Uno más bajo vale al instante.',
   'Not seen on the network yet': 'Aún no se ve en la red',
   'Can’t go before {said}': 'No puede salir antes de {said}',
@@ -943,6 +993,14 @@ export default {
     'Esto llegó a la tienda después de que pagaras de otra forma. {back} están de vuelta en {into}.',
   '{costs} left {from}. The shop gave back {back}, and it is in {into}.':
     '{costs} salieron de {from}. La tienda devolvió {back}, y están en {into}.',
+  '{costs} left {from}. {cash} is on its way to {into}. Usually there within a minute.':
+    '{costs} salieron de {from}. {cash} en camino a {into}. Suele llegar en un minuto.',
+  '{costs} left {from}. {cash} is on its way to {into} and takes longer than usual. It arrives by itself.':
+    '{costs} salieron de {from}. {cash} en camino a {into}, pero tarda más de lo normal. Llega solo.',
+  '{costs} left {from}. The shop gave back {back}, and it is in {into}. {cash} is on its way to {into2}. Usually there within a minute.':
+    '{costs} salieron de {from}. La tienda devolvió {back}, y están en {into}. {cash} en camino a {into2}. Suele llegar en un minuto.',
+  '{costs} left {from}. The shop gave back {back}, and it is in {into}. {cash} is on its way to {into2} and takes longer than usual. It arrives by itself.':
+    '{costs} salieron de {from}. La tienda devolvió {back}, y están en {into}. {cash} en camino a {into2}, pero tarda más de lo normal. Llega solo.',
   'This payment was stopped. {costs} is in your Spending.': 'Este pago se detuvo. {costs} están en tu Spending.',
   'The shop couldn’t be paid. {costs} is back in {into}.': 'No se pudo pagar a la tienda. {costs} están de vuelta en {into}.',
   'If this went through too, you get {costs} back. You don’t have to stay here.':

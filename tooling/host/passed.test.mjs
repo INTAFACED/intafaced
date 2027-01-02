@@ -58,6 +58,11 @@ test('production takes a version of main that passed everything, and no other', 
   // A later pass doesn't clear a short walk that failed: it moves money.
   const again = github([WALKS, sha('a'), 'failure', [job(SHORT_WALK, 'failure')]], ...green(sha('a')));
   await assert.rejects(may('production', again), /failed on/);
+  // Nor one of CI's tests, or a long walk: which of them is about money doesn't stand in its name.
+  const twice = [{ ...job('Rust (svc-ledger)', 'failure') }, { ...job('Rust (svc-ledger)'), run_attempt: 2 }];
+  await assert.rejects(may('production', github([WALKS, sha('a'), 'success'], [CI, sha('a'), 'success', twice])), /svc-ledger\) failed on/);
+  const walked = [{ ...job('Journeys (3/9)', 'failure') }, { ...job('Journeys (3/9)'), run_attempt: 2 }];
+  await assert.rejects(may('production', github([WALKS, sha('a'), 'success', walked], [CI, sha('a'), 'success'])), /failed on/);
 });
 
 test('what cannot be read counts as not passed', async () => {

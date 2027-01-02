@@ -28,8 +28,9 @@ import {
   type Hex,
 } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
+import { deployedCodeMatches, loadArtifact } from '../src/chain/artifacts.js';
 import { renewKeeper } from '../src/chain/keeper-in-place.js';
-import { ensureSignedPayments } from '../src/chain/test-dollars.js';
+import { ensureNewestDollars } from '../src/chain/test-dollars.js';
 
 const PUBLIC_ANVIL_DEV_MNEMONIC = 'test test test test test test test test test test test junk';
 // LOCAL TEST the two support judges: anvil's public dev accounts 1 and 2.
@@ -175,8 +176,8 @@ async function seed(out: string) {
         const claimEscrow = await seedClaimLinkParts(clients());
         writeFileSync(out, `${JSON.stringify({ ...record, tokens: TEST_TOKENS, claimEscrow }, null, 2)}\n`);
       }
-      for (const symbol of await ensureSignedPayments(clients(), artifact('TestToken'), [TEST_TOKENS.USD, TEST_TOKENS.USDC]))
-        console.log(`${symbol}: takes signed payments now`);
+      for (const symbol of await ensureNewestDollars(publicClient, artifact('TestToken'), [TEST_TOKENS.USD, TEST_TOKENS.USDC]))
+        console.log(`${symbol}: has the newest code now`);
       const accounts = await ensureAccountParts(clients(), out);
       if (accounts) console.log(`smart accounts: factory ${accounts.accountFactory}`);
       const venue = await ensureVenueParts(clients(), out);
@@ -460,8 +461,8 @@ async function ensureAccountKeeper({ publicClient, walletClient }: Clients, out:
   const { abi, bytecode } = artifact('AccountKeeper');
   const code = keccak256(bytecode);
   if (record.accountKeeper && record.accountKeeperCode === code) {
-    const there = await publicClient.getCode({ address: record.accountKeeper });
-    if (there && there !== '0x') return null;
+    // The chain is asked, not the record: one that went back to an earlier copy runs the code from before.
+    if (deployedCodeMatches(loadArtifact('AccountKeeper'), await publicClient.getCode({ address: record.accountKeeper }))) return null;
   }
   // Safe's own code at its own addresses, as the public networks have it.
   const safe = JSON.parse(readFileSync(new URL('../contracts/keeper/safe-1.4.1.json', import.meta.url), 'utf8')) as Record<

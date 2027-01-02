@@ -8,6 +8,7 @@ import { TOKEN_ABI } from '../src/network.js';
 import { USD } from './support/chain.js';
 import { until, usd, World, type Human } from './support/world.js';
 
+const A_DAY = 86_401n;
 /** Somebody pays a shop that takes nothing of ours, with the real svc-money and the real contract. Only the supplier and its shops are made up. */
 let w: World;
 beforeAll(async () => {
@@ -113,7 +114,7 @@ it('a lost answer gives one pass, and a shop that has none gives the dollars bac
 });
 
 // Catches: a code that turns up after the dollars went back and is shown all the same, or takes them a second time.
-it('a supplier that stays silent keeps nothing, and its late code changes nothing', async () => {
+it('a supplier that stays silent for a day keeps nothing, and its late code changes nothing', async () => {
   const dan = await w.person('dan', { dollars: 40 });
   const id = await buys(dan, chosen('cinema-five', '15'));
   await is(dan, id, 'held');
@@ -126,7 +127,7 @@ it('a supplier that stays silent keeps nothing, and its late code changes nothin
   const { supplier } = passes();
   const row = await w.app.sql<{ agreed: string }[]>`SELECT agreed FROM spends WHERE id = ${id}`;
   expect(row[0]?.agreed).toContain('cinema-five');
-  await w.wait(301n);
+  await w.wait(A_DAY);
   await is(dan, id, 'returned');
   expect(await w.balance(dan)).toBe(usd(40));
   await w.chain.finish();
@@ -140,6 +141,7 @@ it('a supplier that stays silent keeps nothing, and its late code changes nothin
       shops: supplier.shops,
       make: async (order) => (asked.push(order), Promise.reject(new Error('asked again'))),
       found: async (order) => (asked.push(order), Promise.reject(new Error('asked again'))),
+      end: async (order) => (asked.push(order), Promise.reject(new Error('asked again'))),
     },
     new Box('x'),
   );
@@ -172,7 +174,7 @@ it('twenty silent passes, and a supplier that hangs, keep nobody else waiting', 
   } finally {
     supplier.make = make;
   }
-  await w.wait(301n);
+  await w.wait(A_DAY);
   await until('the dollars to be back', () => w.balance(hal), { good: (now) => now === usd(200) });
 }, 120_000);
 
@@ -206,16 +208,13 @@ it('a freeze after the signature asks no supplier, and the dollars go back once'
     supplier.make = (order) => (asked.push(order.id), make(order));
     await w.app.sql`UPDATE shop_passes SET asked_at = NULL WHERE id = ${id}`;
     await w.rounds(4);
-    expect([asked, await w.balance(lea)]).toEqual([[], usd(20)]);
+    // It never goes any more, so the supplier signs that there is no pass, and nobody waits a day for their own dollars.
+    await is(lea, id, 'returned');
     // What was signed before it ended needs a new yes, here as everywhere.
     w.frozen.delete(lea.id);
     w.thawed.set(lea.id, new Date());
     await w.app.sql`UPDATE shop_passes SET asked_at = NULL WHERE id = ${id}`;
     await w.rounds(4);
-    expect([asked, await w.balance(lea)]).toEqual([[], usd(20)]);
-    await w.wait(301n);
-    await is(lea, id, 'returned');
-    await w.rounds(3);
     expect([asked, await w.balance(lea), (await listed(lea, id))?.left]).toEqual([[], usd(30), '0']);
     const next = await buys(lea, chosen('coffee-two', '10'));
     await is(lea, next, 'paid');

@@ -38,13 +38,12 @@ export function deedWords(it: Deed): string {
       return 'Unknown change';
   }
 }
-const friendsWords = ({
-  guardians,
-  need,
-  overrule,
-}: Pick<ProtectedOrder & { do: 'guardians' }, 'guardians' | 'need' | 'overrule'>): string =>
+const friendsWords = (
+  { guardians, need, overrule }: Pick<ProtectedOrder & { do: 'guardians' }, 'guardians' | 'need' | 'overrule'>,
+  say = whole,
+): string =>
   guardians.length
-    ? `Friends: ${guardians.map(whole).join(', ')}. ${need} recover the account, ${overrule ? `${overrule} overrule a stolen key` : 'and nobody can overrule a stolen key'}`
+    ? `Friends: ${guardians.map(say).join(', ')}. ${need} recover the account, ${overrule ? `${overrule} overrule a stolen key` : 'and nobody can overrule a stolen key'}`
     : 'No friends: nobody can recover the account';
 /** What waits, as the order that asked for it: whoever finishes it confirms the same words, with every number that is signed. */
 function askedAs(it: Exclude<Deed, { what: 'unknown' }>, account: string): ProtectedOrder {
@@ -63,6 +62,27 @@ function askedAs(it: Exclude<Deed, { what: 'unknown' }>, account: string): Prote
       return { ...it, do: 'guardians', account };
     case 'heir':
       return { ...it, do: 'heir', account };
+  }
+}
+/** What a friend is asked to agree to, with every number and all of an address. Somebody else than the owner reads it, so nothing here is "yours". */
+export function askedWords(it: Deed): string {
+  switch (it.what) {
+    case 'pay':
+      return `Withdraw ${many(it.amount, 18)} ${it.asset} to ${inFull(it.to)}`;
+    case 'limit':
+      return `Daily limit: ${many(it.aDay, 18)} ${it.asset}. To one address: ${many(it.perPayee, 18)} ${it.asset}`;
+    case 'cap':
+      return `Daily limit to ${inFull(it.payee)}: ${many(it.aDay, 18)} ${it.asset}`;
+    case 'guardians':
+      return friendsWords(it, inFull);
+    case 'heir':
+      return it.heir ? `New heir: ${inFull(it.heir)}` : 'Heir: none';
+    case 'main key':
+      return `New main key: ${it.to}`;
+    case 'leave':
+      return `The whole account goes to ${it.to}`;
+    case 'unknown':
+      return 'Unknown change';
   }
 }
 /** `account`: null for one that isn't there yet. `key`: the main key on this device. `noHeirs`: whoever is named can't ask for it yet. */
@@ -105,6 +125,8 @@ export function orderWords(it: ProtectedOrder, account: Account | null, key: str
       if (!one) return 'The request is no longer pending';
       return one.deed.what === 'unknown' ? deedWords(one.deed) : orderWords(askedAs(one.deed, it.account), account, key, noHeirs);
     }
+    case 'agree':
+      return 'Agree to this request';
     case 'stop':
       return 'Cancel all pending requests';
     case 'stop all':

@@ -186,6 +186,11 @@ export interface PayItem {
   url?: string | null;
 }
 
+/** How far they can raise their limit for 24 hours, a day after they ask, and the one that waits already. `waits.day` null: none at all. */
+export interface Raise {
+  to: Dec;
+  waits: { day: Dec | null; from: Time } | null;
+}
 export interface PayNow {
   /** In dollars, what can go now. Null: it couldn't be read. */
   most: Dec | null;
@@ -200,11 +205,19 @@ export interface PayNow {
   /** Signed away in links and payments that are due, and still in the wallet. `most` is without it. Left out: nothing is. */
   promised?: Dec;
   /** What their limit for 24 hours lets go now, whatever the wallet has, and when more of it fits. `limit`: the whole of it, where the service says it. `later`: what fits after `more`, each how much more; left out, nothing does. Left out: nobody has said that there is one. */
-  today?: { left: Dec; limit?: Dec; more: { from: Time; amount: Dec } | null; later?: readonly { from: Time; amount: Dec }[] };
+  today?: {
+    left: Dec;
+    limit?: Dec;
+    more: { from: Time; amount: Dec } | null;
+    later?: readonly { from: Time; amount: Dec }[];
+    raise?: Raise;
+  };
   /** They stopped payments from their wallet, so nothing goes before they let them go again. Left out: nobody has said so. */
   stopped?: true;
   /** The name of the open wallet, where it is one they brought: `most` is what lies in it, and it signs what is paid by name. Left out: it is ours, or none is open. */
   brought?: string;
+  /** That one isn't connected any more, or it is locked: `cant` says so, and both ways on are the steps of `Who.next`. Left out: it is open, or ours pays. */
+  shut?: true;
   /** Why that one pays nobody, said before they start. Left out: it can. */
   cant?: string;
   /** That one isn't connected to their account yet, so the first payment asks it for that first: one signature more. */
@@ -239,7 +252,14 @@ export interface PayCame {
   /** Nothing is left to do with it here, so it is shown once: `Pay.shown`. */
   over?: true;
 }
+/** A wallet they brought shows a question and waits for their yes. `older`: one that nobody here waits for any more stands before it. */
+export interface PayAsking {
+  readonly name: string;
+  readonly older: boolean;
+}
 export interface Pay {
+  /** Null: no wallet of theirs is asked for anything. */
+  asking?: Live<PayAsking | null>;
   /** Whether its service runs. Until it does a screen looks complete without it: no empty place, no press that leads nowhere. */
   here: Live<boolean>;
   now: Live<PayNow>;

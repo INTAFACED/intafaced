@@ -35,9 +35,10 @@ import type { SignRequest, SignResult } from '../../../features/protocol/plain';
 import { walletTypedData } from '../../../features/trade/venue-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { dateWords, timeWords } from '../../base/locale';
-import { dollars, freesOf, limitSays } from './limit-says';
+import { dollars, freesOf, limitSays, raiseOf } from './limit-says';
+import { raiseSays } from '../../base/raise.ts';
 import { STOPPED } from '../../base/stopped.ts';
-import { cantOf, onceFrom, onlyOurs } from '../../base/brought.ts';
+import { cantOf, cutWords, onceFrom, onlyOurs } from '../../base/brought.ts';
 import type { Dec, Known, Refused } from '../../plug';
 import type {
   AskDraft,
@@ -75,7 +76,7 @@ import {
   wrongWithLink,
 } from './may-sign';
 import { addressOfSecret, cameLink, forgetLink, letLinkGo, makeSecret, signClaim, urlOf, type Secrets } from './link';
-import { AWAY, refusalOf } from './words';
+import { AWAY, otherWallet, refusalOf } from './words';
 
 const PATH = 'people-pay';
 const ASK_DAYS = 7;
@@ -100,6 +101,8 @@ export interface PayDeps {
   readonly asksThem: () => boolean;
   /** Its name, while that one is open. */
   readonly brought?: Store<string | null>;
+  /** The one they chose lets nobody in, and none is open. `asks`: it is being asked right now. */
+  readonly shut?: Store<{ readonly name: string; readonly asks: boolean } | null>;
   /** Connects that one to their account: it signs one message, and then it can pay. `detail`: why it didn't, where somebody said so. */
   readonly connect?: (address: string) => Promise<{ readonly ok: true } | { readonly ok: false; readonly detail: string | null }>;
   readonly read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number) => Store<Reading<T>>;
@@ -172,7 +175,6 @@ interface Sealed {
 const no = (refused: string, words: string): Refused => ({ refused, words });
 const UNCOLLECTED = no('next.not_loaded', 'A part of the app didn’t load, so this press did nothing. Reload the page and try again.');
 const OTHER = no('next.other_account', 'Another account is open now. Nothing was sent.');
-const OTHER_WALLET = no('next.other_wallet', 'Another wallet is open now. Nothing was sent. Review it again.');
 /** The wallet isn't connected to their account any more, or is again under another connection. What it signed before counts for nothing. */
 const UNSTANDS = new Set(
   ['not_your_wallet', 'other_account', 'held_back', 'wallet_is_contract', 'over'].map((one) => `personal_pay.${one}`),
@@ -208,6 +210,9 @@ export function createPay(deps: PayDeps): Pay {
   /** The wallet they brought, while that one is open: then it pays, and what there is to pay with is its own. Null: the one we made does. */
   const nameNow = (get: Get): string | null => (deps.brought ? get(deps.brought) : null);
   const fromNow = (get: Get): string | null => (nameNow(get) === null ? null : get(deps.address));
+  const shutNow = (get: Get) => (deps.shut ? get(deps.shut) : null);
+  /** Why what was read under one wallet isn't signed now. */
+  const isOther = (): Refused => otherWallet(shutNow((one) => one.read()));
   const fromHere = (): { from?: string } => {
     const from = fromNow((one) => one.read());
     return from === null ? {} : { from };
@@ -230,7 +235,7 @@ export function createPay(deps: PayDeps): Pay {
     );
   const whose = (get: Get): string => get(userId) ?? '';
   /** What there is to pay with belongs to one wallet as well, and is never shown under another one. */
-  const whoseWallet = (get: Get): string => `${whose(get)} ${fromNow(get) ?? ''}`;
+  const whoseWallet = (get: Get): string => `${whose(get)} ${fromNow(get) ?? shutNow(get)?.name ?? ''}`;
   const overview = (get: Get): Answer<Overview> => {
     const user = get(userId);
     if (user === null) return { missing: 'unread', why: 'Sign in to pay people.', over: true };
@@ -527,12 +532,14 @@ export function createPay(deps: PayDeps): Pay {
   const keepsOf = (day: Overview['day']): Pick<PayNow, 'stopped' | 'today' | 'keeps'> => {
     if (day?.off) return { stopped: true, keeps: { left: '0', words: STOPPED } };
     if (!day?.limited || day.left === null) return {};
-    const today = { left: day.left, ...(day.limit ? { limit: day.limit } : {}), ...freesOf(day.frees) };
+    const today = { left: day.left, ...(day.limit ? { limit: day.limit } : {}), ...freesOf(day.frees), ...raiseOf(day.raise) };
     return { today, keeps: { left: day.left, words: limitSays(today) } };
   };
   /** The wallet they brought, and why it can't pay, or that it has to be connected first. */
-  const named = (o: Overview, get: Get): Pick<PayNow, 'brought' | 'cant' | 'connects'> => {
-    const brought = nameNow(get);
+  const named = (o: Overview, get: Get): Pick<PayNow, 'brought' | 'shut' | 'cant' | 'connects'> => {
+    const brought = nameNow(get),
+      shut = shutNow(get);
+    if (shut) return { brought: shut.name, shut: true, cant: cutWords(shut.name, shut.asks) };
     if (brought === null) return {};
     const why = isAbout(o, fromNow(get)) ? o.wallet?.cant : 'other';
     if (why === 'not_connected' && deps.connect) return { brought, connects: true };
@@ -541,22 +548,24 @@ export function createPay(deps: PayDeps): Pay {
   /** What the wallet we made has, while another one is open that pays instead. */
   const oursNow = (get: Get): Pick<PayNow, 'ours'> => {
     const user = get(userId),
-      said = user === null || nameNow(get) === null ? null : dec(get(reading(user, null)).data?.free ?? null);
+      said = user === null || (nameNow(get) === null && !shutNow(get)) ? null : dec(get(reading(user, null)).data?.free ?? null);
     return said === null ? {} : { ours: str(said) };
   };
+  /** The wallet we made pays. What fills that one, and what only that one can do, helps no other. */
+  const isOurs = (get: Get): boolean => nameNow(get) === null && !shutNow(get);
   const now = live(whoseWallet, (get): Answer<PayNow> =>
     map(overview(get), ({ standing: s, held, day, ...o }) => ({
       ...keepsOf(day),
       most: withSavings(get),
-      ...asSaved(joins(get)),
-      ...(s.fromSavings && nameNow(get) === null ? { beside: true as const } : {}),
-      ...stateOfSavings(get),
+      ...(isOurs(get) ? asSaved(joins(get)) : {}),
+      ...(s.fromSavings && isOurs(get) ? { beside: true as const } : {}),
+      ...(isOurs(get) ? stateOfSavings(get) : {}),
       ...((dec(held) ?? ZERO) > ZERO ? { promised: held } : {}),
       chainId: s.chainId,
       ...named({ standing: s, held, day, ...o }, get),
       ...oursNow(get),
       // A wallet that somebody brought pays an address by itself (`moves/sending`).
-      ...(s.addresses && !deps.asksThem() ? { addresses: true as const } : {}),
+      ...(s.addresses && isOurs(get) && !deps.asksThem() ? { addresses: true as const } : {}),
       ...(!get(deps.runs) || (s.service !== 'off' && !s.seesNetwork) ? { away: true as const } : {}),
       ...(get(deps.runs) && s.stopped ? { halted: true as const } : {}),
       off: !get(deps.runs)
@@ -569,7 +578,7 @@ export function createPay(deps: PayDeps): Pay {
               : null
             : 'The network can’t be read right now, so nothing can be paid. Asking still works.',
       // A link is put in and taken back by the wallet we made.
-      links: s.links && nameNow(get) === null,
+      links: s.links && isOurs(get),
     })),
   );
   /** What the wallet itself has for a payment, and what can join it from the savings this second. */
@@ -695,7 +704,10 @@ export function createPay(deps: PayDeps): Pay {
     if (here?.off) all.push({ field: 'account', words: here.off, weight: 'stops' });
     else if (here?.cant) all.push({ field: 'account', words: here.cant, weight: 'stops' });
     else if (here?.brought && isOnlyOurs(d)) all.push({ field: 'account', words: onlyOurs(d.do), weight: 'stops' });
-    if (n !== null && most !== null && compare(n, dec(most)!) > 0)
+    // Before what is missing: more dollars don't help against a limit.
+    if (n !== null && here?.today && compare(n, dec(here.today.left)!) > 0)
+      all.push({ field: 'amount', words: limitSays(here.today) + raiseSays(here.today.raise, amount), weight: 'stops' });
+    else if (n !== null && most !== null && compare(n, dec(most)!) > 0)
       all.push({
         field: 'amount',
         words:
@@ -706,8 +718,6 @@ export function createPay(deps: PayDeps): Pay {
               : `You can pay with ${dollars(most)} now, your savings included.`,
         weight: 'stops',
       });
-    else if (n !== null && here?.today && compare(n, dec(here.today.left)!) > 0)
-      all.push({ field: 'amount', words: limitSays(here.today), weight: 'stops' });
     return all;
   }
 
@@ -895,13 +905,13 @@ export function createPay(deps: PayDeps): Pay {
       address = deps.address.read(),
       stands = valueOf(standing.read());
     if (user === null) return no('next.signed_out', 'Sign in first.');
-    if (address === null) return no('next.no_wallet', 'Open your wallet first.');
+    if (address === null) return shutNow((one) => one.read()) ? isOther() : no('next.no_wallet', 'Open your wallet first.');
     if (!stands) return no('next.pay_away', AWAY);
     const name = nameNow((one) => one.read()),
       from = name === null ? null : address;
     if (name !== null && isOnlyOurs(d)) return no('next.only_ours', `${onlyOurs(d.do)} Nothing was sent.`);
     /** Another person, or another wallet of theirs, since they pressed. */
-    const moved = (): Refused | null => (userId.read() !== user ? OTHER : deps.address.read() !== address ? OTHER_WALLET : null);
+    const moved = (): Refused | null => (userId.read() !== user ? OTHER : deps.address.read() !== address ? isOther() : null);
     let to = 'to' in d ? d.to : null;
     // What stood in front of them when they pressed.
     const asked = d.do === 'answer' ? find(d.item) : null;
@@ -1035,7 +1045,7 @@ export function createPay(deps: PayDeps): Pay {
     const done: Signed[] = [];
     for (const { id, typedData } of all) {
       if (userId.read() !== user) return OTHER;
-      if (deps.address.read() !== address) return OTHER_WALLET;
+      if (deps.address.read() !== address) return isOther();
       const answer = await deps.sign(
         { kind: 'typedData', typedData: walletTypedData(typedData as Parameters<typeof walletTypedData>[0]) },
         typedData.domain.chainId,
@@ -1102,7 +1112,7 @@ export function createPay(deps: PayDeps): Pay {
     // Confirmed before, and nobody has said yet what became of it: that one goes on, and nothing is signed a second time.
     const open = waitingFor(r.id);
     if (open && !(s.heldAt !== null && open.sentAt < s.heldAt)) return dropsOld(s, await resend(s.user, open));
-    if (deps.address.read() !== s.address) return refuse(OTHER_WALLET);
+    if (deps.address.read() !== s.address) return refuse(isOther());
     if (Date.now() >= r.until) return refuse(no('next.review_old', 'Review expired. Nothing was sent. Review it again.'));
     if (r.must.some((m) => !agreed.includes(m.id))) return refuse(no('next.not_agreed', 'Accept the change first. Nothing was sent.'));
     if (r.open.length && !agreed.includes(PAY_ANYWAY))

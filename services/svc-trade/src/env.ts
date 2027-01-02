@@ -90,6 +90,12 @@ export const tradeEnvSchema = serviceEnvSchema
       TRADE_OWN_FUNDS_FLOAT: z.string().default(''),
       TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS: z.string().default(''),
       TRADE_OWN_FUNDS_WALLET: z.string().default(''),
+      /** Where our wallet is read, and which coin there: `<chain id>:<0xcoin>:<decimals>`. Blank: what it holds is unknown, and that is said. */
+      TRADE_OWN_FUNDS_WALLET_RPC_URL: z.string().default(''),
+      TRADE_OWN_FUNDS_WALLET_COIN: z.string().default(''),
+      /** What we put there ourselves and no fee of ours explains, in USDC. Blank: nothing. */
+      TRADE_OWN_FUNDS_PUT_IN_VENUE: z.string().default(''),
+      TRADE_OWN_FUNDS_PUT_IN_WALLET: z.string().default(''),
       TRADE_BUILDER_KEY_SEED: z.string().default(''),
 
       TRADE_USER_VENUE_TEST_LISTINGS: z.string().default(''),

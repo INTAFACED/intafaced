@@ -65,10 +65,15 @@ export const ALLOWED_PUSH_KINDS = new Set([
   'bank.shop.other_number',
   'bank.shop.refund_asked',
   'money.card_asks',
+  'money.guard.higher_limit',
+  // Where a seller's sales go, only to that seller (project-state decision PR #6092).
+  'money.guard.paid_into_asked',
+  'money.guard.paid_into_counts',
   // Only to the owner of the account (project-state decision PR #6092). A friend's or an heir's warning has another name and is refused here (project-state#5944).
   'protocol.protected_account.own.payment_asked',
   'protocol.protected_account.own.leave_asked',
   'protocol.protected_account.own.change_asked',
+  'protocol.protected_account.own.friend_agreed',
   'protocol.protected_account.own.daily_changed',
   'protocol.protected_account.own.allowance_given',
   'protocol.protected_account.own.all_stopped',

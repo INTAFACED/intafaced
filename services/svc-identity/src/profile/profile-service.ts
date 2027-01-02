@@ -1,3 +1,4 @@
+import { readsAsOurs } from '@intafaced/contracts/our-names';
 import { transaction } from '@intafaced/db';
 import { SUPPORTED_LOCALES } from '@intafaced/i18n';
 import type { Sql } from 'postgres';
@@ -88,7 +89,7 @@ export class ProfileService {
   }): Promise<ProfileRow> {
     if (input.region !== undefined) throw new ProfileError('identity.region_change_requires_review');
     const nextName = input.displayName === undefined ? undefined : normaliseDisplayName(input.displayName);
-    if (input.displayName !== undefined && nextName === null) throw new ProfileError('identity.display_name_invalid');
+    if (nextName === null) throw new ProfileError('identity.display_name_invalid');
     if (input.locale !== undefined && !isSupportedLocale(input.locale)) throw new ProfileError('identity.locale_unsupported');
 
     return transaction(
@@ -110,7 +111,7 @@ export class ProfileService {
           const clash = await tx<Array<{ id: string }>>`
             SELECT id FROM users WHERE handle = ${nextName} AND id <> ${input.userId} LIMIT 1
           `;
-          if (clash[0]) throw new ProfileError('identity.handle_impersonation');
+          if (clash[0] || readsAsOurs(nextName)) throw new ProfileError('identity.handle_impersonation');
         }
 
         const displayName = nextName === undefined ? row.display_name : nextName;

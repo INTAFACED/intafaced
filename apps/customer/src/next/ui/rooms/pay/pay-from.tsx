@@ -8,7 +8,9 @@ import { HALTED } from '../../../base/stopped.ts';
 import { known, useLive } from '../../../base/use-live.ts';
 import type { Dec } from '../../../plug.ts';
 import type { PayNow } from '../../../plug/pay.ts';
+import { ENGLISH } from '../../../speech/speech.ts';
 import { cash, usePlug } from '../../columns/kit.tsx';
+import { limitWords, overLimit, useRaise } from '../../pay/limit-words.ts';
 import { canUse } from '../family.tsx';
 import './pay-from.css';
 
@@ -60,7 +62,16 @@ export const shortSays = (now: PayNow, short: Dec, alone = false): string =>
       : `Your wallet and savings are ${cash(noLess(short))} short.`;
 /** Their limit for 24 hours, where it lets less go than this: how much goes now, and when more does. Null: it isn't in the way. */
 export const limitNo = (now: PayNow | null | undefined, costs: Dec): string | null =>
-  now?.today && cmp(costs, now.today.left) > 0 ? (now.keeps?.words ?? `Your limit lets ${canUse(now.today.left)} go now.`) : null;
+  now && overLimit(now, costs) ? limitWords(now, ENGLISH, costs) : null;
+/** Under that sentence: the page where they ask for a higher one. Nothing where that wouldn't let this go. */
+export function RaiseLimit({ costs }: { costs: Dec | null }): JSX.Element | null {
+  const step = useRaise(costs);
+  return step ? (
+    <button type="button" className="press quiet" onClick={() => void step.start()}>
+      {step.words}
+    </button>
+  ) : null;
+}
 /** Before what leaves it: which wallet that is. */
 export const fromSays = (of: { readonly brought?: string | null | undefined } | null | undefined): string =>
   of?.brought ? `From ${of.brought}` : 'From your wallet';
@@ -69,6 +80,8 @@ export interface OwnWallet {
   readonly has: Dec | null | undefined;
   /** Its name, where it is one they brought. Null: it is the one we made. */
   readonly brought: string | null;
+  /** That one isn't connected any more: why, for `WalletCut`, which has both ways on. Null: it is open. */
+  readonly shut: string | null;
   /** Payments are paused for everybody, so Spending can't pay a shop or a bill either. */
   readonly halted: boolean;
   /** Why this much can't go from it, in one sentence. Null: it can. */
@@ -98,6 +111,7 @@ export function useOwnWallet(way: Extract<WayId, 'shop' | 'bill' | 'pass'> = 'sh
   return {
     has,
     brought: now?.brought ?? null,
+    shut: now?.shut ? (now.cant ?? null) : null,
     halted: !!now?.halted,
     parts,
     brings: (lacks) => bringFor(now, lacks, alone),

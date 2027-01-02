@@ -127,6 +127,8 @@ describe('what each event says', () => {
     expect(asked('setOwner', [MINE, at(6)])).toEqual({ warning: 'change_asked', from });
     expect(warningOf({ name: 'Asked', args: { from: 1_800_086_400, call: '0xdeadbeef' } })).toEqual({ warning: 'change_asked', from });
     expect(warningOf({ name: 'Paid', args: {} })).toBeNull();
+    // Catches: an owner who believes they have a week, while a friend's yes made it a day.
+    expect(warningOf({ name: 'Agreed', args: { from: 1_800_086_400, guardian: at(5) } })).toEqual({ warning: 'friend_agreed', from });
   });
 
   // Catches: friends who never hear that somebody stopped them, while the account waits for them; or an owner told to stop what the key alone can't.

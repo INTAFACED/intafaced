@@ -1441,6 +1441,12 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     limit = has.entry[0]?.n ?? null;
   /** "1.000" where it can only be dollars: one of them, or a thousand. A price and a number of coins stay as they were typed, so they never come here. */
   const which = (one: Num): string | null => (one.unit === '%' ? null : whichDollars(one.uses.find((t) => t.n !== null)!.text)),
+    /**
+     * "1.500 sol" is a coin and a half or fifteen hundred, by where somebody learned to write. It is asked wherever the larger one is possible as well.
+     * "Exactly 1.500 sol" and "1.50 sol" say which.
+     */
+    whichCoins = (one: Num, could: (many: Amount) => boolean): string | null =>
+      exactly || one.unit !== '' || !could(one.n * 1000n) ? null : which(one),
     unsure = risk && which(risk);
   if (unsure) return no('size', unsure);
   if (limit !== null && atMarket) return no('price', `At ${num(limit)} or at market? Keep one.`);
@@ -1602,7 +1608,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     if (named.length > 1) return no('market', 'Choose one coin.');
     if (!spare('size to')) return done(null);
     if (!size || size.unit === '%') return no('size', 'How much?');
-    const asks = asset === 'USDC' ? which(size) : null;
+    const asks = asset === 'USDC' ? which(size) : whichCoins(size, () => true);
     if (asks) return no('size', asks);
     if (!address) {
       on('to 0x');
@@ -1889,7 +1895,9 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     if (part > ONE || (size?.unit === '%' && size.n > 100n * ONE)) return no('size', 'Choose up to 100% to close.');
     if (size) {
       if (size.n === 0n) return no('size', 'Enter a price and size above zero.');
-      const worth = mul(have, mark);
+      const worth = mul(have, mark),
+        asks = size.unit === '$' ? which(size) : whichCoins(size, (many) => many <= have);
+      if (asks) return no('size', asks);
       if (size.unit === '$' ? size.n > worth : size.unit === '' && size.n > have) {
         return no(
           'size',
@@ -2073,7 +2081,9 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     // "buy 100 btc" is far more often $100 than $4.9M. Where all they have couldn't pay for that many coins it is asked, and never changed.
     const worth = mul(size.n, start),
       most = mostOf(m),
-      all = free && s.coins.reduce((sum, one) => sum + mul(one.amount, look.mark(one.market) ?? 0n), free.equity + (s.beside ?? 0n));
+      all = free && s.coins.reduce((sum, one) => sum + mul(one.amount, look.mark(one.market) ?? 0n), free.equity + (s.beside ?? 0n)),
+      asks = whichCoins(size, (many) => !all || most === null || mul(many, start) <= all * most);
+    if (asks) return no('size', asks);
     if (size.n >= ONE && !exactly && all && all > 0n && most !== null && worth > all * most)
       return no(
         'size',

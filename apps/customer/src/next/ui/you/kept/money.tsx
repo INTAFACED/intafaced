@@ -15,11 +15,11 @@ import {
   toStop,
 } from '../../../base/protected-said.ts';
 import type { Dec } from '../../../plug.ts';
-import type { Account, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
+import type { Account, Offer, ProtectedOrder, Someone, WaitingDeed } from '../../../plug/protected.ts';
 import { many, useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
-import { atLeast, friendsWords, linkHelp, linkTo, long, ONE_MORE, proposed } from './ends.ts';
+import { atLeast, canAgree, friendsWords, linkHelp, linkTo, long, ONE_MORE, proposed, soonerWords, soonest } from './ends.ts';
 import { Copy } from './copy.tsx';
 import { helpedNow } from './helping.tsx';
 import { Order } from './order.tsx';
@@ -47,6 +47,19 @@ function whoStops({ key, next, stand }: Account): string {
 const unknownKey = ({ key }: Account): boolean => key === null || key === 'other';
 /** Then the way to it stands beside what it stops, and not below everything that a freeze has to say. */
 const findsInWarning = (account: Account): boolean => alarmed(account) && unknownKey(account) && !account.next?.yours;
+/** How what waits comes sooner, and who made it so. */
+function Sooner({ account, one }: { account: Account; one: WaitingDeed }): JSX.Element | null {
+  const waits = useKnown(usePlug().protected?.offer)?.waits,
+    from = waits ? soonest(account, one, waits) : null;
+  if (one.agreed) return <p>{named(one.agreed)} agreed to it, so it can be confirmed sooner.</p>;
+  if (from === null) return null;
+  return (
+    <>
+      <p>In a hurry? Call a friend of this account. If they agree, you can confirm it from {at(from)}.</p>
+      <Copy of={linkHelp(account.address)}>Copy link for a friend</Copy>
+    </>
+  );
+}
 /** Whatever is on its way and can still be stopped. It stands above everything else, and Stop is as wide as the page. */
 export function Warnings({ account, phone, go }: { account: Account; phone: boolean; go?: Go }): JSX.Element | null {
   const { next, waiting, heir } = account,
@@ -102,6 +115,7 @@ export function Warnings({ account, phone, go }: { account: Account; phone: bool
               ? `Requested by your ${owns}. You can confirm it from ${at(one.from)}. Not you? Stop it.`
               : `Requested by your ${owns}. You can confirm it until ${at(one.until)}. Not you? Stop it.`}
           </p>
+          <Sooner account={account} one={one} />
           {canStop && account.restsUntil === null && account.now >= one.from ? (
             <Order
               order={{ do: 'finish', account: account.address, id: one.id }}
@@ -181,7 +195,7 @@ const Tell = ({ account, who }: { account: Account; who: string }): JSX.Element 
 /** What the easiest theft gets. With one of their wallets as its owner, as after an inheritance, that is all of it, and no everyday wallet stands before it. */
 export const riskOf = (account: Account, offer: Offer | null): string =>
   account.key === 'wallet' || account.key === 'wallet, closed'
-    ? `Anyone with ${account.key === 'wallet' ? 'the wallet open here' : 'the wallet that owns it'} can withdraw ${sum(account.byMainKey.aDay)} a day, and everything ${offer ? `after ${long(offer.waits.slow)}` : 'later'}`
+    ? `Anyone with ${account.key === 'wallet' ? 'the wallet open here' : 'the wallet that owns it'} can withdraw ${sum(account.byMainKey.aDay)} a day, and everything ${offer ? `after ${long(offer.waits.slow)}${offer.waits.agreed !== undefined && canAgree(account).length ? `, or ${long(offer.waits.agreed)} if a friend agrees` : ''}` : 'later'}`
     : !paysDaily(account)
       ? account.allowances === null || running(account).length > 0
         ? 'Your main key can take something out of it, and so can whoever has an allowance'
@@ -603,6 +617,8 @@ function Change({
     shut = (tooMuch || over) && !signs,
     higher = !pays && typed && coin !== undefined && cmp(amount, coin.aDay) > 0,
     after = long(offer.waits.slow),
+    /** Only of what has to wait, or would. */
+    sooner = shut || (!pays && !higher) ? '' : soonerWords(account, offer.waits),
     order: ProtectedOrder = pays
       ? { do: 'pay', ...of, asset, amount, to: to ?? '', ...(asked ? { slowly: true as const } : {}) }
       : { do: 'limit', ...of, asset, aDay: amount, perPayee: amount };
@@ -658,6 +674,7 @@ function Change({
               : `${asks ? 'No everyday wallet is named. Enter the receiving wallet, never one that was stolen.' : `To your ${account.everyday ? 'everyday wallet' : 'wallet open here'}.`} Above today’s limit: needs ${account.key === 'wallet' ? '' : 'your main key and '}${after}.`
           : `A lower limit applies immediately, a higher one after ${after}, so you have time to stop a thief.`}
       </p>
+      {sooner ? <p className="y-say">{sooner}</p> : null}
       <Order
         order={order}
         hold={pays ? (asked ? 'Hold to request withdrawal' : 'Hold to withdraw') : higher ? 'Hold to request limit' : 'Hold to set limit'}

@@ -150,6 +150,7 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
       // Where the dollars go straight to the partner, its address is made for one wallet, and for no other one afterwards.
       const payer = straight ? deps.address.read() : undefined;
       if (payer === null) throw new BankRefusal('Open your wallet first. Nothing was signed.');
+      if (!straight && !partner) throw new Error('The price named nobody who pays the shop');
       const goes = () => request(() => api().call(BANK_PAY_SCHEDULE, { ...plan, from: 'wallet', ...(payer && { payer }) }));
       const { stage } = await goes().catch((error: unknown) => {
         if (error instanceof BankRefusal || signed.has(plan.id)) throw error;

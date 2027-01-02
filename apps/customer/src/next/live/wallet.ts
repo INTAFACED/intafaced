@@ -1,6 +1,7 @@
 import { announcedWallet } from '../../features/protocol/embedded-wallet/announced-wallet';
 import { announce, FIRST_WALLET_RDNS } from '../../features/protocol/embedded-wallet/embedded-provider';
 import {
+  asksOlder,
   createEmbeddedWalletApi,
   lateDoor,
   networkLabel,
@@ -17,7 +18,7 @@ import { cell } from './cell';
 import { chosenOf } from './chosen';
 import { api, choice, made, madeWallet, passkeyHere, signIn, userId, wallet, walletNow } from './services';
 import type { Get } from './store';
-import { shutWords, foundShut, isShut, shutWallet, walletName } from './wallet-shut';
+import { lateWords, shutWords, foundShut, isShut, shutWallet, walletName } from './wallet-shut';
 
 const OWN = 'INTAFACED wallet';
 const FIRST = 'INTAFACED wallet with a passkey';
@@ -150,9 +151,11 @@ export async function connect(): Promise<Refused | null> {
 
 /**
  * The wallet they chose stands shut. `name`: which one. `line`: the same as `words`, for where the balance itself stands beside it. `other`: the one we made opens at once, and where there is none the card has every way on.
- * Null: nothing stands shut.
+ * `asks`: it is being asked right now. Null: nothing stands shut.
  */
-export function shutNow(get: Get = (one) => one.read()): { name: string; line: string; words: string; other: OtherWay } | null {
+export function shutNow(
+  get: Get = (one) => one.read(),
+): { name: string; line: string; words: string; other: OtherWay; asks: boolean } | null {
   const { wallets, status, connecting } = get(walletNow),
     one = chosenOf(wallets, get(choice));
   get(shutWallet);
@@ -164,16 +167,17 @@ export function shutNow(get: Get = (one) => one.read()): { name: string; line: s
     line: asked ?? `${name} is closed.`,
     words: asked ?? shutWords(name),
     other: otherWay(wallets),
+    asks: asked !== null,
   };
 }
 /** The one we made, opened from a press that says so. Where this browser has none of ours, the card has every way on. */
 export const openOurs = (): Promise<void> => otherWay(walletNow.read().wallets).start();
-type OtherWay = { words: string; start(): Promise<void> };
+type OtherWay = { words: string; ours?: true; start(): Promise<void> };
 /** Beside what their open or chosen wallet asks: the one we made opens at once, and where that one is open or there is none the card has every way on. */
 function otherWay(wallets: readonly DiscoveredWallet[]): OtherWay {
   const own = wallets.find(isOurs);
   return own && walletNow.read().connected?.provider !== own.provider
-    ? { words: `Use your ${OWN}`, start: async () => void (await use(own)) }
+    ? { words: `Use your ${OWN}`, ours: true, start: async () => void (await use(own)) }
     : { words: 'Use another wallet', start: async () => pick(true) };
 }
 /** The open wallet was never connected for trading, so the exchange's answer for it is nobody's to see: said where the balance would stand. `refused`: why the last press didn't change that. */
@@ -242,6 +246,16 @@ async function signByFirst(request: SignRequest, chainId: number, address: strin
   await one.provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: `0x${chainId.toString(16)}` }] });
   return runSignRequest(one.provider, first!.wallet.address, request, undefined, chainId);
 }
+/** It was asked to switch, and given the network if it never heard of it. It stays elsewhere: the card has ours, which is on the right one by itself. */
+function elsewhere(answer: SignResult, chainId: number, theirs: string): SignResult {
+  if (answer.status !== 'failed' || answer.reason !== 'chain_mismatch') return answer;
+  pick(true);
+  const { known, name } = networkLabel(chainId);
+  return {
+    ...answer,
+    message: `${theirs} is on another network. Switch it to ${known ? name : 'the right one'}, or choose another wallet, then press again. Nothing was signed or sent.`,
+  };
+}
 /** `by`: the address that has to sign, where that can be the wallet they had before. Left out: the open one. */
 export async function sign(request: SignRequest, chainId: number, by?: string): Promise<SignResult> {
   const { connected: held, address, chainId: on } = walletNow.read();
@@ -258,21 +272,39 @@ export async function sign(request: SignRequest, chainId: number, by?: string): 
     pick(true);
     return { status: 'failed', reason: 'not_connected', message: 'Choose on the card how your wallet opens, then press again.' };
   }
-  if (on !== chainId) await wallet.switchNetwork(chainId);
-  const answer = await runSignRequest(held.provider, address, request, undefined, chainId);
-  // It was asked to switch, and given the network if it never heard of it. It stays elsewhere: the card has ours, which is on the right one by itself.
-  if (answer.status === 'failed' && answer.reason === 'chain_mismatch' && !isOurs(held)) {
-    pick(true);
-    const { known, name } = networkLabel(chainId),
-      theirs = walletName(held.info.name);
-    return {
-      ...answer,
-      message: `${theirs} is on another network. Switch it to ${known ? name : 'the right one'}, or choose another wallet, then press again. Nothing was signed or sent.`,
-    };
+  const asks = async (): Promise<SignResult> => {
+    if (on !== chainId) await wallet.switchNetwork(chainId);
+    return runSignRequest(held.provider, address, request, undefined, chainId);
+  };
+  if (!isOurs(held)) {
+    const theirs = walletName(held.info.name),
+      said = await whileAsking(theirs, asksOlder(held.provider, address, request), asks);
+    // A transaction may have gone all the same, and whoever asked for it looks for it. A signature that comes late is heard by nobody.
+    if (said.status === 'failed' && said.reason === 'timeout' && request.kind !== 'transaction')
+      return { ...said, message: lateWords(theirs) };
+    return elsewhere(said, chainId, theirs);
   }
+  const answer = await asks();
   // They closed the question, or it isn't here after all: the card has the way on without it.
   if (answer.status === 'rejected' && maybeElsewhere) pick(true);
   return answer;
+}
+
+/**
+ * The wallet they brought shows a question and waits for their yes. `older`: another one that nobody here waits for any more stands before it. Null: it is
+ * asked for nothing. Our own wallet asks in this page, so nobody has to be sent to it.
+ */
+export const askingThem = cell<{ readonly name: string; readonly older: boolean } | null>({ is: 'known', value: null, at: 0 });
+/** One question after another can be open at once, so each takes back only its own word. */
+async function whileAsking<T>(name: string, older: boolean, work: () => Promise<T>): Promise<T> {
+  const mine = { name, older };
+  askingThem.set({ is: 'known', value: mine, at: Date.now() });
+  try {
+    return await work();
+  } finally {
+    const now = askingThem.read();
+    if ('value' in now && now.value === mine) askingThem.set({ is: 'known', value: null, at: Date.now() });
+  }
 }
 
 const SHOWN = 24;

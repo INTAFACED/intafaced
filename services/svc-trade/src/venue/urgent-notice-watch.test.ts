@@ -118,6 +118,8 @@ function makeHarness(state: {
   failPositions?: boolean;
   failLoanNotice?: boolean;
   failLoans?: boolean;
+  /** How old the list of orders is that the exchange's server gives. */
+  ordersOldMs?: number;
   moves?: Record<string, UserVenueOwnMove[]>;
   failSoldNotice?: boolean;
   /** What is owed on coins. Left out: this exchange lends nothing. */
@@ -173,7 +175,7 @@ function makeHarness(state: {
     }),
     openOrders: vi.fn(async (a: UserVenueAccount) => {
       calls.openOrders++;
-      return { venueId: VENUE_ID, asOf: new Date(nowMs), value: state.orders[a.owner.toLowerCase()] ?? [] };
+      return { venueId: VENUE_ID, asOf: new Date(nowMs - (state.ordersOldMs ?? 0)), value: state.orders[a.owner.toLowerCase()] ?? [] };
     }),
     accountSummary: vi.fn(async (a: UserVenueAccount) => {
       calls.accountSummary++;
@@ -612,6 +614,27 @@ describe('UrgentNoticeWatch', () => {
     await h.watch.tick();
     expect(h.published).toHaveLength(2);
     expect(h.published[1]?.alertKey).toBe(`urgent:${ALICE}:${VENUE_ID}:${WALLET_A}:-:BTC-PERP:unprotected:1`);
+  });
+
+  // Catches: a stop that was taken back at the exchange, still counted from a list that was read before that, so that its person hears nothing.
+  it('takes no stop from an old list, looks again, and says what it then sees', async () => {
+    const state: Parameters<typeof makeHarness>[0] = {
+      positions: { [WALLET_A]: [makePosition()] },
+      orders: { [WALLET_A]: [makeStop()] },
+      ordersOldMs: 5 * 60_000,
+    };
+    const h = makeHarness(state);
+    await h.watch.tick();
+    h.advance(ACTIVE_POS_AGAIN_MS + 1_000);
+    await h.watch.tick();
+    // It counted for nothing, so it is asked for again with every look and not in five minutes.
+    expect(h.calls.openOrders).toBe(2);
+    expect(h.published).toHaveLength(0);
+    state.ordersOldMs = 0;
+    state.orders[WALLET_A] = [];
+    h.advance(ACTIVE_POS_AGAIN_MS + 1_000);
+    await h.watch.tick();
+    expect(h.published).toMatchObject([{ userId: ALICE, symbol: 'BTC-PERP', danger: 'no_stop' }]);
   });
 
   // Catches: a loss of $687 sent to somebody whose account holds $300, because the read of what it holds failed.

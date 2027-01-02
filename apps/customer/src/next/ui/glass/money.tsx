@@ -16,7 +16,8 @@ import {
   type ReactNode,
 } from 'react';
 import { add, apportion, cmp, toPixel } from '../../base/dec.ts';
-import { useBeside } from '../columns/beside.tsx';
+import { missingOf } from '../../base/elsewhere.ts';
+import { linesElsewhere, useBeside, useElsewhere } from '../columns/beside.tsx';
 import { KEPT_ROW, useKeptCount, useKeptSilent } from '../columns/doors.tsx';
 import { useFrozen } from '../../base/frozen.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -337,6 +338,7 @@ interface Slice {
   /** Nobody holds it: it lies in their own wallet, and no way out of there begins here. */ stays?: true;
   /** It earns, and comes back by itself when they pay. */ earns?: true;
   /** The whole sentence, where the name is shorter. */ words?: string;
+  /** In another wallet of theirs: it counts, and nothing of it can be used while this one is open. */ apart?: true;
   /** Beside a copied account: it stands in the list, and has no share of the total. */ aside?: true;
   to: Page;
 }
@@ -368,6 +370,7 @@ function useSlices(): readonly Slice[] {
     holdings = useSomeRead(plug.holdings),
     moves = useSomeRead(plug.money?.moves),
     gaps = useKnown(plug.money?.gaps) ?? [],
+    elsewhere = useElsewhere(plug),
     byName = useByName(places.find((p) => p.where === 'wallet')),
     frozen = useFrozen(plug),
     /** While a place or a price is missing there is no sum for the parts to come to. */ even =
@@ -430,13 +433,19 @@ function useSlices(): readonly Slice[] {
         to: m ? { k: 'move', id: m.id } : { k: 'activity' },
       });
     });
+  // None of it can be used from here: who wants to opens that wallet.
+  for (const x of elsewhere.flatMap(linesElsewhere))
+    if (x.amount !== null)
+      all.push({ id: x.id, name: x.name, amount: x.amount, is: x.id.endsWith('-way') ? 'way' : 'held', apart: true, to: { k: 'worth' } });
   return all.filter((x) => toPixel(x.amount) >= CENT);
 }
 const SAYS = { held: 'held', earns: 'earns', way: 'coming', stays: 'stays there' } as const,
   /** `kept`: their limit or a stop holds it back from others, and between their own places it moves. */
-  says = ({ is, was, leaves, byName, stays, earns }: Slice, brief: boolean, kept: boolean): string =>
+  says = ({ is, was, leaves, byName, stays, earns, apart }: Slice, brief: boolean, kept: boolean): string =>
     is !== 'free'
-      ? SAYS[stays ? 'stays' : earns ? 'earns' : is]
+      ? apart && is === 'held'
+        ? 'not open'
+        : SAYS[stays ? 'stays' : earns ? 'earns' : is]
       : byName
         ? `${leaves ? `${cash(leaves)} ` : ''}${brief || kept ? 'by name' : 'can be paid by name'}`
         : `${leaves ? `${cash(leaves)} ` : ''}${was ? 'could' : 'can'} ${kept && !was ? 'move' : brief ? 'go' : 'leave'}`;
@@ -448,7 +457,7 @@ function Total(): JSX.Element {
     may = useAllLeaves(),
     wallet = useKnown(plug.money?.places)?.find((p) => p.where === 'wallet' && !p.aside),
     byName = useByName(wallet),
-    gaps = useKnown(plug.money?.gaps) ?? [],
+    gaps = useKnown(missingOf(plug)) ?? [],
     unread = useUnread(),
     /** One calm line for all places that don't answer. What may leave one of them isn't said a second time. */ others = gaps.filter(
       (g) => !unread.some((x) => x.id === g.id) && !(unread.length && g.id.startsWith('leaves-')),
@@ -457,7 +466,7 @@ function Total(): JSX.Element {
     shut = useShut(plug),
     had = useHad(),
     gap = useGap(plug.account),
-    beside = useBeside(plug),
+    beside = useBeside(plug, true),
     unkept = useKeptCount(plug) === 0,
     silentKept = useKeptSilent(plug),
     { leave } = useContext(HouseIs),

@@ -100,6 +100,10 @@ export interface WaitingDeed {
   /** From then on the main key can finish it, and until then it can be stopped. */
   readonly from: Time;
   readonly until: Time;
+  /** When it was asked for. Absent: an older service, which doesn't say it. */
+  readonly since?: Time;
+  /** The friend who agreed to it, so that it can be done sooner. `from` says so already. */
+  readonly agreed?: Someone;
 }
 export interface Account {
   readonly address: string;
@@ -182,6 +186,8 @@ export interface Offer {
   /** Seconds. */
   readonly waits: {
     readonly slow: number;
+    /** The same once one friend agrees, counted from the asking. Absent: nobody makes it shorter there. */
+    readonly agreed?: number;
     readonly recovery: number;
     readonly appeal: number;
     readonly overrule: number;
@@ -277,6 +283,8 @@ export type ProtectedOrder =
   | ({ do: 'draw'; asset: string; amount: Dec; to: string } & Of)
   /** The second time, once the wait is over. */
   | ({ do: 'finish'; id: string } & Of)
+  /** One thing that waits at a friend's account can be done sooner: with the wallet that is open here, which is one of their friends. */
+  | ({ do: 'agree'; id: string } & Of)
   /** Voids everything that waits, and ends a claim. One that overrules the main key only with the guardians who signed what `ask` made. */
   | ({ do: 'stop' } & Of)
   /** The one stop, on the network itself: the everyday wallet and every allowance end, and all that waits is void. Either key can do it. A claim that the main key alone can't stop goes on. */

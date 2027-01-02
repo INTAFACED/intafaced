@@ -89,6 +89,16 @@
   & .atPointer.wide{width:236px}
   & .atPointer.tight{width:158px;padding:6px 9px}
   & .picked{position:absolute;top:3px;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:2px;padding:2px 4px;background:var(--glass);border:1px solid var(--edge);border-radius:var(--corner);box-shadow:var(--shadow)}
+  /* The one that has the keyboard: a selected chart for an interval or a market, else the order for its keys. */
+  & .chart:focus-within::after,& .workArea[data-order-keys] .ticket::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:var(--active-box);pointer-events:none;z-index:6}
+  & .plot>canvas:focus-visible{outline:none}
+  & .typed{position:absolute;z-index:7;top:60px;left:50%;translate:-50%;width:212px;max-width:calc(100% - 16px);padding:3px;display:grid;background:var(--glass);border:1px solid var(--edge);border-radius:var(--corner);box-shadow:var(--shadow)}
+  & .typed input:focus-visible{outline:none}
+  & .typed input{height:26px;padding:0 8px;background:none;border:0;color:var(--fg);font-weight:520;min-width:0}
+  & .typed .pickRow{height:var(--tr)}
+  & .typed .lit{background:var(--hover);color:var(--fg)}
+  & .typed .pickRow small{grid-column:2/4}
+  & .typed>small{padding:5px 8px}
   & .note{position:absolute;z-index:5;height:26px;width:200px;padding:0 9px;font-size:var(--body);color:var(--fg);background:var(--glass);border:1px solid var(--edge);border-radius:var(--corner);outline:none}
   & .plot .markKeys{position:absolute;left:0;top:0}
 }

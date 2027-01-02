@@ -36,11 +36,16 @@ const USDC = withdrawalAssetOf({}, PERP_COLLATERAL_ASSET);
 const signer: VenueSigner = { role: 'owner', address: OWNER };
 
 type Answer = object | 'lost';
-async function real({ endsAt = '2027-01-11T12:00:00Z', accounts = [OWNER], appEnv = 'prod' } = {}) {
+async function real({
+  endsAt = '2027-01-11T12:00:00Z',
+  accounts = [OWNER],
+  appEnv = 'prod',
+  allows = ['trade'] as ('trade' | 'send')[],
+} = {}) {
   const text = releaseText({
     commit: COMMIT,
     network: 'mainnet',
-    allows: ['trade'],
+    allows,
     accounts,
     largest: a('100'),
     largestPerDay: a('150'),
@@ -221,6 +226,28 @@ describe('the real exchange, behind the lock', () => {
     expect(world.sent).toHaveLength(3);
   });
 
+  // Catches: an order that goes out a second time under its old name, and beside a day that is full.
+  it('one name stands for one signature, until the exchange has refused it', async () => {
+    const { go, prepare, send, world } = await real();
+    const again = order('order:real:again', { type: 'market', timeInForce: 'IOC' });
+    const [first, second] = [await prepare(again), await prepare(again)];
+    world.answers.push('lost');
+    await send(first);
+    expect(await send(second)).toEqual({ definite: false, reason: 'already_submitted' });
+    expect(world.sent, 'the second one never left').toHaveLength(1);
+    expect(await locked(go(again))).toMatch(/another amount, account or signature/);
+    world.answers.push(refusedBy('Order could not immediately match against any resting orders.'));
+    await send(first);
+    expect(world.sent, 'the same signature may go again').toHaveLength(2);
+
+    const refused = order('order:real:refused');
+    const once = await prepare(refused);
+    const then = await prepare(refused);
+    world.answers.push(refusedBy('Insufficient margin to place order.'), answered(resting(2)));
+    await send(once);
+    expect(await send(then)).toMatchObject({ definite: true, accepted: true });
+  });
+
   it('of several orders signed together, each that opens counts, and one too many stops them all', async () => {
     const { go, world } = await real();
     const together = (...orders: PlaceUserOrderIntent[]): VenueIntent => ({
@@ -269,6 +296,36 @@ describe('the real exchange, behind the lock', () => {
     ];
     for (const intent of out) await go(intent);
     expect(world.sent.map(({ action }) => action.type)).toEqual(['order', 'cancelByCloid', 'cancelByCloid', 'withdraw3']);
+  });
+
+  // Catches: money that leaves for somebody else's address under the name of a withdrawal, while the lock lets nothing be sent.
+  it('money always goes home to the own wallet, and to no other address without a release to send', async () => {
+    const chain = REAL.circle.chains[0];
+    if (chain === undefined) throw new Error('TEST no network to withdraw to');
+    const withdrawal = (destination: string, amount: string, key: string, over: { readonly viaCircle?: boolean } = {}): VenueIntent => ({
+      kind: 'withdraw',
+      asset: USDC,
+      amount: a(amount),
+      destination,
+      withdrawalKey: `withdraw:real:${key}`,
+      ...(over.viaCircle ? { route: { chainId: chain.chainId, networkFee: a('1'), openingFee: a('0') } } : {}),
+    });
+    const stranger = strangerKey.address;
+    const shut = await real();
+    for (const viaCircle of [false, true])
+      expect(await locked(shut.go(withdrawal(stranger, '5', `a${viaCircle}`, { viaCircle })))).toMatch(/does not allow/);
+    shut.world.file = null;
+    for (const viaCircle of [false, true]) {
+      expect(await locked(shut.go(withdrawal(stranger, '5', `b${viaCircle}`, { viaCircle })))).toMatch(/there is no release/);
+      await shut.go(withdrawal(OWNER, '5000', `c${viaCircle}`, { viaCircle }));
+    }
+    expect(shut.world.sent.map(({ action }) => action.type)).toEqual(['withdraw3', 'sendToEvmWithData']);
+
+    const sends = await real({ allows: ['send'] });
+    expect(await locked(sends.go(withdrawal(stranger, '101', 'd')))).toMatch(/largest single amount/);
+    await sends.go(withdrawal(stranger, '100', 'e'));
+    expect(await locked(sends.go(withdrawal(stranger, '51', 'f', { viaCircle: true })))).toMatch(/largest total/);
+    expect(sends.world.sent).toHaveLength(1);
   });
 
   it('a file that is taken away or changed shuts at once, without a restart', async () => {

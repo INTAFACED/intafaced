@@ -1,5 +1,6 @@
 /** What stands at the door, one step at a time. Each step has one thing to do, in white; the other ways stand beside it, and a refusal stands at the field it is about. */
 import { useLayoutEffect, useRef, useState, type JSX } from 'react';
+import { isAppWithoutPasskeys } from '../../../shared/passkeys-here.ts';
 import type { Door, Proof } from '../../plug/person.ts';
 import { hour } from '../../base/locale.ts';
 import { About } from './about.tsx';
@@ -121,15 +122,17 @@ function Name({
         {waits === 'send a code' ? 'Sending…' : waits === 'use a password' ? 'Checking…' : secret ? 'Sign in' : 'Send code'}
       </Main>
       <div className="dr-ways" role="group" aria-label="Other ways to sign in">
-        <button
-          type="button"
-          className="press quiet"
-          onClick={() => void give({ do: 'use a passkey', name })}
-          aria-busy={waits === 'use a passkey'}
-        >
-          <Icon of="passkey" />
-          Passkey
-        </button>
+        {isAppWithoutPasskeys() ? null : (
+          <button
+            type="button"
+            className="press quiet"
+            onClick={() => void give({ do: 'use a passkey', name })}
+            aria-busy={waits === 'use a passkey'}
+          >
+            <Icon of="passkey" />
+            Passkey
+          </button>
+        )}
         <button
           type="button"
           className="press quiet"
@@ -279,7 +282,10 @@ function Code({
 
 const PROOF: Partial<Record<Proof, string>> = { passkey: 'Passkey', authenticator: 'Authenticator', 'recovery code': 'Recovery code' };
 function Second({ at, enter, help }: { at: Extract<Door, { at: 'second step' }>; enter: Enter; help: Help }): JSX.Element {
-  const [by, choose] = useState<Proof>(at.good[0] ?? 'authenticator'),
+  const good = isAppWithoutPasskeys() ? at.good.filter((one) => one !== 'passkey') : at.good,
+    // Only a passkey finishes it, and this app has none.
+    isElsewhere = good.length === 0 && at.good.length > 0;
+  const [by, choose] = useState<Proof>(good[0] ?? 'authenticator'),
     [code, set] = useState(''),
     { no, waits, give, clear } = useOrder(enter),
     busy = waits !== null;
@@ -290,6 +296,18 @@ function Second({ at, enter, help }: { at: Extract<Door, { at: 'second step' }>;
     clear();
     set(v);
   };
+  if (isElsewhere)
+    return (
+      <form onSubmit={submit(() => void enter({ do: 'step back' }))}>
+        <Head title="Verify your identity">This app can’t use passkeys. Open INTAFACED in your browser to sign in.</Head>
+        <Main>Back to sign in</Main>
+        <footer>
+          <button type="button" className="dr-text" onClick={() => help('second step')}>
+            Can’t use these methods?
+          </button>
+        </footer>
+      </form>
+    );
   return (
     <form onSubmit={submit(() => void (!busy && send(by === 'passkey' ? undefined : code)))}>
       <Head title="Verify your identity" back={() => void enter({ do: 'step back' })}>
@@ -330,9 +348,9 @@ function Second({ at, enter, help }: { at: Extract<Door, { at: 'second step' }>;
       <Main busy={busy} off={by === 'authenticator' ? code.length < 6 : by === 'recovery code' ? !code.trim() : false}>
         {busy ? 'Checking…' : by === 'passkey' ? 'Use your passkey' : 'Sign in'}
       </Main>
-      {at.good.length > 1 ? (
+      {good.length > 1 ? (
         <div className="dr-ways" role="group" aria-label="Other proofs">
-          {at.good
+          {good
             .filter((one) => one !== by)
             .map((one) => (
               <button

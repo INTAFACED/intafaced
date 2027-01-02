@@ -6,6 +6,7 @@ import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
 import type { DeskRoom, PayoutsPart, RoomPayout } from '../../../plug/rooms/payouts.ts';
 import type { Plug } from '../../../plug.ts';
+import type { PayNow } from '../../../plug/pay.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Payouts } from './laptop.tsx';
@@ -53,7 +54,14 @@ const desk = (joined: boolean): DeskRoom['desk'] => ({
   wallet: SAM,
   approver: { handle: 'sam', joined, code: 'abcdefgh' },
 });
-async function shown(Room: typeof Payouts, at: string, engine: Partial<PayoutsPart>, now = room(), user: string | null = 'me') {
+async function shown(
+  Room: typeof Payouts,
+  at: string,
+  engine: Partial<PayoutsPart>,
+  now = room(),
+  user: string | null = 'me',
+  pays?: Partial<PayNow>,
+) {
   const host = document.createElement('div'),
     props = partial<ScreenProps<PayoutsPart>>({
       at,
@@ -67,7 +75,14 @@ async function shown(Room: typeof Payouts, at: string, engine: Partial<PayoutsPa
     });
   await act(async () =>
     createRoot(host).render(
-      <HouseIs.Provider value={partial<House>({ plug: partial<Plug>({}) })}>
+      <HouseIs.Provider
+        value={partial<House>({
+          plug: partial<Plug>(
+            pays ? { pay: partial<NonNullable<Plug['pay']>>({ now: still({ is: 'known', value: partial<PayNow>(pays), at: 1 }) }) } : {},
+          ),
+          leave,
+        })}
+      >
         <Room {...props} />
       </HouseIs.Provider>,
     ),
@@ -75,6 +90,7 @@ async function shown(Room: typeof Payouts, at: string, engine: Partial<PayoutsPa
   const button = (words: string) => [...host.querySelectorAll('button')].find((one) => one.textContent?.includes(words));
   return { host, props, button, text: () => host.textContent ?? '' };
 }
+const leave = vi.fn();
 const BOTH = [
   ['laptop', Payouts],
   ['phone', PayoutsPhone],
@@ -112,6 +128,41 @@ it.each(BOTH)('the owner approves only once the second person is there, on the %
   const noted = await shown(Room, ID, { look: async () => ({ ...draft, warnings: 1 }) }, room({ desk: desk(true) }));
   expect(noted.button('Hold to approve')?.getAttribute('aria-disabled')).toBe('true');
 });
+
+// Catches: "Most in one payout $250,000" to somebody whose wallet lets $1,000 go in a day, and a list of $1,250 that is refused only once they have approved it.
+it.each(BOTH)(
+  'says what their daily limit lets one payout be, and offers the higher one before anybody approves, on the %s',
+  async (_, Room) => {
+    const pays = (raise?: NonNullable<PayNow['today']>['raise'], left = '1000'): Partial<PayNow> => ({
+        most: '9000',
+        off: null,
+        today: { left, limit: '1000', more: null, ...(raise ? { raise } : {}) },
+        keeps: { left, words: 'Your limit lets $1,000.00 go now.' },
+      }),
+      raise = { to: '5000', waits: null },
+      home = await shown(Room, '', {}, room({ desk: desk(true) }), 'me', pays(raise));
+    expect(home.text()).toContain('$1,000, 400 people');
+    expect(home.text()).not.toMatch(/250,000|You can pay now/);
+    expect(home.text()).toContain('You can raise it to $5,000. That counts 24 hours after you ask.');
+    await act(async () => home.button('Raise your daily limit')!.click());
+    expect(leave).toHaveBeenCalledWith({ room: 'more', part: 'limits' });
+    expect((await shown(Room, '', {}, room({ desk: desk(true) }), 'me', pays(raise, '250'))).text()).toContain('You can pay now$250');
+
+    const draft = (total: string) => ({ look: async () => payout({ role: 'owner', state: 'draft', waitsForMe: false, total }) }),
+      over = await shown(Room, ID, draft('1250'), room({ desk: desk(true) }), 'me', pays(raise));
+    expect(over.text()).toContain('Your limit lets $1,000.00 go now. You can raise it to $5,000.');
+    expect(over.button('Raise your daily limit')).toBeDefined();
+    expect(over.button('Hold to approve')?.getAttribute('aria-disabled')).toBe('true');
+    // More than anybody can have: nothing is offered that wouldn't help.
+    const far = await shown(Room, ID, draft('5001'), room({ desk: desk(true) }), 'me', pays(raise));
+    expect(far.button('Raise your daily limit')).toBeUndefined();
+    const fits = await shown(Room, ID, draft('1000'), room({ desk: desk(true) }), 'me', pays(raise));
+    expect(fits.button('Hold to approve')?.getAttribute('aria-disabled')).toBeNull();
+    // The second person's own limit says nothing about this payout: it isn't their wallet.
+    const second = await shown(Room, ID, { look: async () => payout() }, room(), 'me', pays(raise, '0'));
+    expect(second.button('Hold to approve')?.getAttribute('aria-disabled')).toBeNull();
+  },
+);
 
 // Catches: a button that the service always refuses, and words that promise one.
 it.each(BOTH)('a list can be used again where the service takes it, and only there, on the %s', async (_, Room) => {

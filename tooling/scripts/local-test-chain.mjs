@@ -6,7 +6,7 @@ import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHAIN_KEEP_BUDGET_MS, chainKeptPath, keepChainEvery } from './local-test-chain-kept.mjs';
+import { CHAIN_KEEP_BUDGET_MS, chainKeptPath, keepChainEvery, watchChain } from './local-test-chain-kept.mjs';
 import { hasPaid, OtherTerms, paidList, sendOnce } from './local-test-chain-once.mjs';
 import { CHAIN_HOST, CHAIN_PORTS, GATE_URL, TEST_CHAIN_ID, chainRecordPath } from './local-test-facts.mjs';
 
@@ -207,6 +207,17 @@ export async function serveChain(env = process.env, { standalone = false } = {})
     file: chainKeptPath(),
     seeded: () => fs.existsSync(chainRecordPath()),
   });
+  // Asked directly: a journey may have shut the gate. One that stands still hears no SIGTERM, and its end is the crash the stack already goes on from.
+  // On the beta this process is only docker's client: the round that follows removes the container itself (`stopLeftoverAnvils`).
+  const stopWatching = watchChain({
+    ask: anvilRpc,
+    frozen: (ms) => {
+      console.error(
+        `anvil runs and has not answered for ${Math.round(ms / 1000)} s; it is ended, and the next start goes on from what was kept`,
+      );
+      primary.kill('SIGKILL');
+    },
+  });
 
   const gate = makeGate(CHAIN_PORTS.gate, CHAIN_PORTS.anvil);
   const second = makeGate(SECOND_CHAIN_PORTS.gate, SECOND_CHAIN_PORTS.anvil, { beforeConnect: ensureSecondAnvil });
@@ -259,6 +270,7 @@ export async function serveChain(env = process.env, { standalone = false } = {})
     if (closePromise) return closePromise;
     stopping = true;
     stopKeeping();
+    stopWatching();
     closePromise = (async () => {
       await Promise.all([gate.close(), second.close(), closeHttp(controlServer), closeHttp(relayServer)]);
       const running = [...anvils];

@@ -185,6 +185,15 @@ export default {
   '{name} is closed, so your balance can’t be read.': '{name} está cerrada, así que no se puede leer tu saldo.',
   'Open {name} to see it.': 'Abre {name} para verlo.',
   '{name} is closed.': '{name} está cerrada.',
+  '{name} isn’t connected any more.': '{name} ya no está conectada.',
+  '{name} isn’t connected any more. Nothing was sent.': '{name} ya no está conectada. No se envió nada.',
+  '{name} still shows an older question. Reject that one, then confirm this.':
+    '{name} todavía muestra una solicitud anterior. Recházala y luego confirma esta.',
+  '{name} didn’t answer in time. Nothing was sent. The question may still be open there, and a yes to it now does nothing. Reject it, then try again.':
+    '{name} no respondió a tiempo. No se envió nada. La solicitud puede seguir abierta allí, y aprobarla ahora no hace nada. Recházala e inténtalo de nuevo.',
+  'Connect again': 'Conectar de nuevo',
+  'Not sent yet': 'Aún sin enviar',
+  'Pay from your INTAFACED wallet': 'Pagar desde tu billetera de INTAFACED',
   '{name} is on another network. Switch it to {name2}, or choose another wallet, then press again. Nothing was signed or sent.':
     '{name} está en otra red. Cámbiala a {name2}, o elige otra billetera, y pulsa de nuevo. No se firmó ni se envió nada.',
   '{name} is on another network. Switch it to the right one, or choose another wallet, then press again. Nothing was signed or sent.':
@@ -1314,6 +1323,13 @@ export default {
   'Closing everything would have cost this account {cash} more': 'Cerrar todo le habría costado {cash} más a esta cuenta',
   'Adds up to the cent': 'Cuadra al centavo',
   'This app can’t save files.': 'Esta app no puede guardar archivos.',
+  'This app can’t use passkeys.': 'Esta app no puede usar llaves de acceso.',
+  'Open INTAFACED in your browser to confirm this.': 'Abre INTAFACED en tu navegador para confirmarlo.',
+  'Open INTAFACED in your browser to sign in.': 'Abre INTAFACED en tu navegador para iniciar sesión.',
+  'Open INTAFACED in your browser to create your wallet.': 'Abre INTAFACED en tu navegador para crear tu billetera.',
+  'Open INTAFACED in your browser to do this.': 'Abre INTAFACED en tu navegador para hacerlo.',
+  'Open INTAFACED in your browser to add one.': 'Abre INTAFACED en tu navegador para añadir una.',
+  'You can also sign in with an email code': 'También puedes iniciar sesión con un código por correo',
   'It works inside your limits.': 'Funciona dentro de tus límites.',
   'This isn’t open right now.': 'Esto no está abierto ahora.',
   'We can’t check right now': 'Ahora no podemos comprobarlo',
@@ -1631,6 +1647,8 @@ export default {
   'The new leverage in {coin} did reach the exchange.': 'El nuevo apalancamiento de {coin} sí llegó al exchange.',
   '{n} of {m} friends recover it, and that key can’t stop them.': '{n} de {m} amigos la recuperan, y esa clave no puede detenerlos.',
   'They have {time}.': 'Tienen {time}.',
+  'They have {time}, or {time2} if one of them agrees to what the thief requests.':
+    'Tienen {time}, o {time2} si uno de ellos aprueba lo que solicita el ladrón.',
   'After that, everything can be gone.': 'Después puede haberse perdido todo.',
   'The same {n} could also take your account.': 'Esos mismos {n} también podrían tomar tu cuenta.',
   'Main key copied: neither of you can withdraw.': 'Clave principal copiada: ninguno de los dos puede retirar.',

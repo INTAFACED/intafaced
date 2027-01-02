@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import type { Plugin, Rolldown } from 'vite';
 import { askEarly } from '../shared/early-question';
 import { askAhead } from './ask-ahead';
+import { asksAround } from './asks-around';
 import { watchFiles } from './late-files';
-import { comesNew } from './comes-new';
 import { MANUAL, NARROW, NEXT_PATHS, OPEN_PAGES, pageAt, type NextPage } from './next-paths';
 
 /** The files that each page of the app starts with, beside those that every page needs. */
@@ -99,11 +99,11 @@ export const bootScript = (
   var path = location.pathname.replace(/(.)\\/+$/, '$1');
   if (${MANUAL}.test(path) || ${OPEN_PAGES}.test(path)) return;
   var page = ${JSON.stringify(PAGES)}[path] || 'home';
-  // Somebody new is shown around first, over the desk that this ends at. What this visit keeps from now on says nothing about that any more.
+  // Whoever asks for it is shown around first, over the desk that this ends at.
   // A phone gets its own (\`next/ui/phone-around/\`), and the film's link leads it elsewhere.
   var isNew = false, shows = narrow ? ${JSON.stringify(aroundPhone ?? '')} : ${JSON.stringify(around[0] ?? '')};
   if (shows && !(narrow && /[?&]from=film(&|$)/.test(location.search))) try {
-    isNew = window.__ifcAround = (${comesNew})(location, Object.keys(localStorage));
+    isNew = window.__ifcAround = (${asksAround})(location);
     // It begins at the beginning, also where this tab was in the middle of it.
     if (isNew) sessionStorage.removeItem('intafaced.next.around.at');
     isNew = isNew || ((narrow ? /^[/](home|trade([/]futures)?)?$/ : /^[/](home|trade[/]futures)?$/).test(path) && sessionStorage.getItem('intafaced.next.around.at') !== null);
@@ -288,7 +288,7 @@ const NEXT_PAGE: Readonly<Record<NextPage, RegExp>> = {
 const REST = /\/src\/next\/frame\/run\.ts$/;
 /** What shows somebody their own last picture. Only where one is kept, so a first visit never loads it. */
 const LAST = /\/src\/next\/frame\/last-run\.ts$/;
-/** The welcome to somebody new. Nobody else ever loads it. */
+/** The way around, for whoever asks for it. Nobody else ever loads it. */
 const AROUND = /\/src\/next\/ui\/around\/first-run\.ts$/;
 const AROUND_PHONE = /\/src\/next\/ui\/phone-around\/run\.ts$/;
 /** What says those in Spanish. Only whoever chose it loads this file. */
