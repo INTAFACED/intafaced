@@ -3,7 +3,7 @@
 # decide the build, `--locked` refuses a lockfile that does not match. The binary serves (`svc-ledger`) and applies the
 # `ledger` schema's migrations (`svc-ledger migrate`), which compose runs once before the service starts.
 
-FROM rust:1.100.0-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126 AS build
+FROM rust:1.100.1-slim-bookworm@sha256:47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a AS build
 WORKDIR /src
 COPY rust-toolchain.toml Cargo.toml Cargo.lock ./
 COPY crates ./crates
