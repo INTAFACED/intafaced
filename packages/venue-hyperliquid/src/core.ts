@@ -13,7 +13,8 @@ import {
   type UserVenueFeeTerms,
   type VenueRefusalCode,
 } from '@intafaced/venue-contracts';
-import { AccountFeed, type AccountMove } from './account-feed.js';
+import { AccountFeed, PUSH_FRESH_MS, type AccountMove } from './account-feed.js';
+import { AccountSeats } from './account-seats.js';
 import { carriesAnOrder, WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
 import { deployedMarketTerms, spotPairTerms } from './fee-rates.js';
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
@@ -88,6 +89,11 @@ const MODE_READS = new Set(['userAbstraction']);
 const ACCOUNT_HISTORY_READS = new Set(['portfolio', 'userFunding', 'userNonFundingLedgerUpdates']);
 const NAMED_READS = new Set([...RARE_READS, ...ACCOUNT_HISTORY_READS]);
 const APPROVALS: ReadonlySet<string> = new Set(['approveAgent', 'approveBuilderFee']);
+const PUSHED_BY: Readonly<Record<AccountMove['what'], readonly string[]>> = {
+  state: ['clearinghouseState', 'spotClearinghouseState'],
+  orders: ['frontendOpenOrders', 'openOrders'],
+  fills: ['userFillsByTime'],
+};
 const ORDER_ACTIONS: ReadonlySet<string> = new Set([
   'order',
   'cancel',
@@ -224,6 +230,8 @@ export interface HyperliquidOptions {
         readonly after?: (ms: number, run: () => void) => () => void;
         readonly reconnectMs?: number;
       };
+  /** So many accounts that send orders are followed over a live connection of their own. Left out: none. */
+  readonly accountSeats?: number;
   readonly onAccountMoved?: (move: AccountMove) => void;
   readonly onAccountLive?: (user: string, live: boolean) => void;
   readonly onWeightMinute?: (spent: VenueWeightMinute) => void;
@@ -338,6 +346,7 @@ export abstract class HyperliquidCore {
   private readonly keepMs: Readonly<Record<string, number>>;
   private readonly ownRead: () => boolean;
   protected readonly marketStream: HyperliquidMarketStream | null;
+  private readonly seats: AccountSeats | null;
   /** Which kept answers about an account are still true. Null where no live connection tells of every trade. */
   private readonly standing: StandingAnswers | null;
   private marks: Map<string, string> | null = null;
@@ -454,24 +463,30 @@ export abstract class HyperliquidCore {
             this.forgetOutdated(move);
             onAccountMoved(move);
           });
-    this.marketStream =
+    const open =
       this.shareReads && stream !== undefined && openStream !== undefined
-        ? openStream({
-            url: `${this.baseUrl.replace(/^https:/, 'wss:')}/ws`,
-            clock: this.clock,
-            warn: (message) => this.warn(message),
-            ...(account === null ? {} : { account }),
-            ...(options.onAccountLive === undefined ? {} : { onAccountLive: options.onAccountLive }),
-            ...(stream === true
-              ? {}
-              : {
-                  connect: stream.connect,
-                  ...(stream.every ? { every: stream.every } : {}),
-                  ...(stream.after ? { after: stream.after } : {}),
-                  ...(stream.reconnectMs !== undefined ? { reconnectMs: stream.reconnectMs } : {}),
-                }),
-          })
+        ? (of: AccountFeed | null): HyperliquidMarketStream =>
+            openStream({
+              url: `${this.baseUrl.replace(/^https:/, 'wss:')}/ws`,
+              clock: this.clock,
+              warn: (message) => this.warn(message),
+              ...(of === null ? {} : { account: of }),
+              ...(options.onAccountLive === undefined ? {} : { onAccountLive: options.onAccountLive }),
+              ...(stream === true
+                ? {}
+                : {
+                    connect: stream.connect,
+                    ...(stream.every ? { every: stream.every } : {}),
+                    ...(stream.after ? { after: stream.after } : {}),
+                    ...(stream.reconnectMs !== undefined ? { reconnectMs: stream.reconnectMs } : {}),
+                  }),
+            })
         : null;
+    this.marketStream = open?.(account) ?? null;
+    this.seats =
+      open === null || account !== null || options.accountSeats === undefined
+        ? null
+        : new AccountSeats({ seats: options.accountSeats, clock: this.clock, open, moved: (move) => this.seatMoved(move) });
     const trades = this.marketStream;
     this.standing =
       trades === null || account !== null
@@ -559,10 +574,13 @@ export abstract class HyperliquidCore {
     const type = String(body.type);
     const rare = RARE_READS.has(type);
     // A rare read is good for minutes, so it opens a stream only for a caller that needs it newer than that.
-    const stream = rare && withinMs === undefined ? null : this.marketStream;
+    // What an order is judged by is asked for: an account can also move where no trade tells of it.
+    const isJudged = MONEY_READS.has(type) && carriesAnOrder(this.laneOf());
+    const seat = user === null || isJudged ? null : (this.seats?.of(user) ?? null);
+    const stream = seat?.stream ?? (rare && withinMs === undefined ? null : this.marketStream);
     // Orders and fills arrive on separate channels. Confirm a reduced order with a read started after that order.
     const confirmFills = fresh && type === 'userFillsByTime';
-    const streamed = confirmFills ? undefined : stream?.answer(body);
+    const streamed = confirmFills || seat !== null ? undefined : stream?.answer(body);
     if (streamed !== undefined) {
       if (rare) this.keep(key, { text: streamed, user, type });
       else if (user !== null) this.kept.delete(key);
@@ -570,17 +588,21 @@ export abstract class HyperliquidCore {
       return streamed;
     }
     const now = this.clock().getTime();
+    const pushed = confirmFills ? undefined : seat?.latest(body);
+    if (pushed !== undefined) this.keepPushed(key, { ...pushed, user, type });
     const kept = this.kept.get(key);
     const paidSince = type === 'predictedFundings' && kept && Math.floor(now / HOUR_MS) !== Math.floor(kept.atMs / HOUR_MS);
     if (!fresh && kept && !paidSince && now - kept.atMs < (withinMs ?? this.keepMs[type] ?? freshFor(type))) return kept.text;
-    // What an order is judged by is asked for: an account can also move where no trade tells of it.
-    const isJudged = MONEY_READS.has(type) && carriesAnOrder(this.laneOf());
     const trueMs = fresh || isJudged || user === null || !kept ? null : (this.standing?.trueUntil(key, user) ?? null);
     if (kept && trueMs !== null && now - trueMs < (withinMs ?? Number.POSITIVE_INFINITY)) {
       const text = this.textAt(body, kept, trueMs);
       const longest = forShorter ? undefined : this.longest.get(this.longestKey(body));
       if (longest !== undefined && longest.startTime === body.startTime) longest.wantedMs = now;
       if (text !== null) return text;
+    }
+    if (pushed !== undefined && now - pushed.atMs < Math.min(PUSH_FRESH_MS, withinMs ?? PUSH_FRESH_MS)) {
+      this.streamed(body, pushed.text);
+      return pushed.text;
     }
     const sinceOf = LISTS_SINCE[type];
     if (sinceOf && !fresh) {
@@ -604,9 +626,10 @@ export abstract class HyperliquidCore {
         startedMs = this.clock().getTime();
         return this.readOnce(body, { retry429: true, onRoom: () => (waitsForRoom = false), wanted });
       };
-      const live = confirmFills ? null : (stream?.untilLive(body) ?? null);
+      const soon = seat === null ? (stream?.untilLive(body) ?? null) : carriesAnOrder(this.laneOf()) ? null : seat.untilPushed(body);
+      const live = confirmFills ? null : soon;
       const onceLive = () => {
-        const text = stream?.answer(body);
+        const text = seat === null ? stream?.answer(body) : seat.latest(body)?.text;
         if (text === undefined) return send();
         this.streamed(body, text);
         return text;
@@ -684,6 +707,7 @@ export abstract class HyperliquidCore {
       for (const type of changed) epoch.named.set(type, (epoch.named.get(type) ?? 0) + 1);
       this.readsEpoch.set(u, { orders: epoch.orders + (approval ? 0 : 1), named: epoch.named });
       if (!approval) this.standing?.moved(u, this.clock().getTime());
+      this.seats?.sent(u);
     }
     for (const [k, v] of this.kept) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.kept.delete(k);
     for (const [k, v] of this.reading) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.reading.delete(k);
@@ -695,6 +719,22 @@ export abstract class HyperliquidCore {
     this.readsEpoch.set(user, { ...epoch, orders: epoch.orders + 1 });
     for (const reads of [this.kept, this.reading])
       for (const [k, v] of reads) if (v.user === user && outdated.includes(v.type)) reads.delete(k);
+  }
+
+  /** What the exchange pushed about an account is an answer like one that was asked for, as old as the push. */
+  private keepPushed(
+    key: string,
+    of: { readonly text: string; readonly atMs: number; readonly user: string | null; readonly type: string },
+  ) {
+    const { text, atMs, user, type } = of;
+    if (user === null || (this.kept.get(key)?.askedMs ?? Number.NEGATIVE_INFINITY) >= atMs) return;
+    this.kept.set(key, { text, user, type, atMs, askedMs: atMs });
+    this.standing?.learn({ key, user, type, text, askedMs: atMs, isPushed: true });
+  }
+
+  private seatMoved(move: AccountMove): void {
+    this.forgetOutdated(move);
+    for (const [k, v] of this.kept) if (v.user === move.user && PUSHED_BY[move.what].includes(v.type)) this.kept.delete(k);
   }
 
   /** A kept answer as it is at a later moment for which it is still true, or null where that can't be told. */
@@ -762,6 +802,7 @@ export abstract class HyperliquidCore {
   protected spendSent(action: string, weight: number, user: string): void {
     this.spend(`exchange:${action}`, weight);
     this.weightBudget?.sent(this.laneOf(), user, weight);
+    this.seats?.presses(user.toLowerCase(), { isOrder: ORDER_ACTIONS.has(action) || action === 'updateLeverage' });
   }
 
   /** What one address may ask of the exchange is counted here: what is left of it for a page right now. Null where nothing is counted. */
@@ -771,6 +812,7 @@ export abstract class HyperliquidCore {
 
   closeMarketStream(): void {
     this.marketStream?.close();
+    this.seats?.close();
   }
 
   protected markBookDropped(symbol: string): void {

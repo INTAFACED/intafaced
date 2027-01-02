@@ -15,6 +15,7 @@ import {
   type UserVenueDepositRoute,
   type VenueSignature,
 } from '@intafaced/venue-contracts';
+import { MOST_ACCOUNT_SEATS } from './account-seats.js';
 import { BOX_HISTORY_KEEP_MS, boxBudgetBeside, type VenueLane } from './budget.js';
 import {
   PERP_COLLATERAL_ASSET,
@@ -841,6 +842,7 @@ export async function startHyperliquidVenueServer(
           caller: requestCaller,
           keepMs: BOX_HISTORY_KEEP_MS,
           ...(opts.marketStream !== undefined ? { marketStream: opts.marketStream } : opts.fetch ? {} : { marketStream: true as const }),
+          accountSeats: MOST_ACCOUNT_SEATS,
           ...(opts.onStreamed ? { onStreamed: opts.onStreamed } : {}),
           onWeightMinute: (spent: VenueWeightMinute) =>
             process.stdout.write(`${JSON.stringify({ msg: 'hl.venue_weight_minute', limit: 1200, ...spent })}\n`),
