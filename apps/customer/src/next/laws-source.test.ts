@@ -3114,7 +3114,7 @@ live/moves/sending/send.ts
   reply() → done
   reviewFill() limit#1 → amount
   reviewIn() no#1 → stop
-  reviewTo() limit#1 → arrives
+  reviewTo() limitTo#2 → arrives
   trading through your wallet. It arrives#. → takes
   wroteArrival() → add#0:id
   your wallet to Spending. It can be spent#. → takes
@@ -4208,7 +4208,7 @@ live/protected/check.ts
   =to → to
 live/protected/index.ts
   .ahead → max·1 | max#1:nonce | ahead
-  .amount → amount ×2
+  .amount → amount ×2 | call.amount
   .chainId → value ×5
   .daily → wallet ×2
   .decimals → decimals
@@ -4230,11 +4230,13 @@ live/protected/index.ts
   .price → price
   .signs → by
   .silence → waits
+  .takes → takes
   .takesIn → value
   .threshold → need
-  .to → to ×5 | from
+  .to → to ×5 | from | call.to
   .waits → waits ×5
   .walletFill → value
+  .words → already
   =account → value ×2
   =accountIn → value
   =addresses → value
@@ -4248,7 +4250,7 @@ live/protected/index.ts
   =flying → from
   =follows → value
   =going → out
-  =had → from
+  =had → takes | from
   =handIn → out
   =heard → value
   =is → value
@@ -4306,6 +4308,7 @@ live/protected/view.ts
   .amount → decimals
   .coins → aDay
   .decimals → decimals ×2
+  .everydayHere → wallet
   .from → next.from | from
   .inside → worth
   .left → amount ×2 | left ×2
@@ -15424,6 +15427,7 @@ ui/you/kept/allow.tsx
 ui/you/kept/ends.ts
   =atLeast → round·floor | round#0:has
   =atMost → round·ceil | round#0:fee
+  =from → max#1:now
   =limitOf → aDay | canTake
   =linkOf → dollarsADay
 ui/you/kept/ends.tsx
@@ -15436,13 +15440,17 @@ ui/you/kept/friend.tsx
   The account → account ×2
   of → need
 ui/you/kept/hand-over.tsx
+  . Until then you can stop it. → waits
   . Your new phone must show the same one. You confirm it in → waits
   =asked → to
   The account moves to main key → to
   …Open “Protected money” on your new phone and take it over th → address
 ui/you/kept/helping.tsx
+  # agreed to it. → agreed ×2 | agreed.address
+  =waits → waits
   From # it can take over the acc → next.from
   Their account → account
+  They can confirm it from #. → from
   You can claim the account from → from
   onChange=What you call them → target.value | target
   …you help, and you are the heir you are the heir you help you → address
@@ -15469,6 +15477,7 @@ ui/you/kept/money.tsx
   # left today → left | canTake
   # of → need
   ## , and your allowance Your allowance Accounts on your list → left
+  , or # if a friend agrees → waits.agreed | waits
   . You can confirm it from #. Not you? Stop it. → from
   .Everyday wallet → everyday
   .Withdraw → holds
@@ -15479,7 +15488,9 @@ ui/you/kept/money.tsx
   =held → made
   =here → here
   =higher → aDay
+  =sooner → waits
   =tooMuch → left
+  =waits → waits
   A stolen everyday wallet could take # today → canTake
   Amount, # left today → left
   It would move to # → key
@@ -15493,11 +15504,15 @@ ui/you/kept/money.tsx
   onChange=Which coin → target.value | target
   waits=<NotCovered → waits
   …Some of this account’s data couldn’t be read. A coin or a pe → inside
+  …agreed to it, so it can be confirmed sooner. → agreed
 ui/you/kept/order.tsx
+  , or # if one of your friends a → agreed
   =after → after | waits
   =send → result | waits
+  =sooner → waits
+  =waits → waits
   Account → at
-  Available Effective → waits
+  Available Effective → waits ×3
   Up to → fee.amount | fee ×2
   sends your main key up to # → gift.amount
 ui/you/kept/protect.tsx
@@ -15532,6 +15547,7 @@ ui/you/kept/rescue.tsx
   # more → needed ×2
   # of your → needed ×2
   # of → needed
+  , or # if a friend agrees. Tell → waits.agreed | waits
   , theirs from → against.from | against
   , unless # friends sign before then → needed
   , unless # friends sign for your ne → needed
@@ -15556,7 +15572,7 @@ ui/you/kept/rescue.tsx
   Until # of → needed
   Your friends signed for key #, which we don’t know as → against.key | against
   Yours with a new key → inside
-  a day at most. Larger withdrawals wait #. → waits
+  a day at most. Larger withdrawals wait # → waits
   anges. Then withdrawals are blocked for #, so there is time to sto → waits
   can be withdrawn today, and → byMainKey.aDay
   have. Then withdrawals are blocked for #. Then it is yours. → waits
@@ -15572,25 +15588,27 @@ ui/you/kept/rescue.tsx
   …yours → inside
 ui/you/kept/said.ts
   # is your everyday wallet → everyday
-  . To one address: # → many·18 | perPayee
+  . To one address: # → many·18 ×2 | perPayee ×2
   .amount → amount
   .to → to ×3
   =named → address
   =whole → address ×2
-  Daily limit: # → many·18 ×3 | aDay ×3
+  Daily limit: # → many·18 ×4 | aDay ×4
   Everyday wallet: # → wallet
   Move the account to your new main key # → key
-  New main key: # → to ×2
-  The whole account goes to # → to ×2
-  Withdraw # → many·18 ×2 | amount ×2
+  New main key: # → to ×3
+  The whole account goes to # → to ×3
+  Withdraw # → many·18 ×3 | amount ×3
   Withdrawal: # → many·18 | amount
   a day without asking you, # → many·18 | total
+  askedWords() many#0 → aDay
+  askedWords() → many·18
   can withdraw up to # → many·18 | aDay
   deedWords() many#0 → aDay
   deedWords() → many·18
   orderWords() many#0 → aDay
   orderWords() → many·18
-  to # → to ×3
+  to # → to ×4
   your everyday wallet # → to
 ui/you/kept/send-in.tsx
   =isSafe → inside
@@ -15762,6 +15780,7 @@ live/door/back-in.ts → 1 | 1
 live/door/from-mail.ts → 1 | 0
 live/door/index.ts → 3 | 5
 live/door/mail-links.ts → 4 | 0
+live/door/sign-in.feature.ts → 0 | 2
 live/door/words.ts → 0 | 18
 live/follow/said.ts → 0 | 5
 live/follow/shape.ts → 0 | 2
@@ -15907,11 +15926,11 @@ live/pay/spend.ts → 2 | 2
 live/pay/spends-moved.ts → 3 | 0
 live/pay/words.ts → 0 | 5
 live/protected/check.ts → 0 | 2
-live/protected/index.ts → 66 | 16
+live/protected/index.ts → 68 | 17
 live/protected/later.ts → 0 | 1
 live/protected/stop-all.ts → 7 | 11
 live/protected/view.ts → 1 | 1
-live/protected/words.ts → 5 | 20
+live/protected/words.ts → 5 | 21
 live/reading/choose.ts → 1 | 0
 live/reading/habits.ts → 4 | 0
 live/reading/index.ts → 29 | 17
@@ -16456,11 +16475,11 @@ ui/you/kept/helping.tsx → 0 | 2
 ui/you/kept/index.tsx → 3 | 1
 ui/you/kept/main-key.tsx → 2 | 1
 ui/you/kept/money.tsx → 5 | 8
-ui/you/kept/order.tsx → 2 | 0
+ui/you/kept/order.tsx → 3 | 0
 ui/you/kept/protect.tsx → 0 | 2
 ui/you/kept/reach.tsx → 2 | 2
 ui/you/kept/rescue.tsx → 8 | 5
-ui/you/kept/said.ts → 0 | 3
+ui/you/kept/said.ts → 0 | 5
 ui/you/kept/send-in.tsx → 0 | 1
 ui/you/kept/unwarned.tsx → 0 | 2
 ui/you/kept/which.tsx → 4 | 0

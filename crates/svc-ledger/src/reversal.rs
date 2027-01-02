@@ -12,7 +12,6 @@ use crate::posting::rules::{AccountRef, Direction, Entry, PostRequest};
 pub const MODULE: &str = "ops";
 pub const REASON: &str = "operator.reversal";
 pub const ALREADY_REVERSED: &str = "ledger.reversal_already_reversed";
-pub const REVERSAL_FINAL: &str = "ledger.reversal_final";
 pub const TX_NOT_FOUND: &str = "ledger.tx_not_found";
 
 fn invalid(message: &str) -> Failure {
@@ -125,23 +124,38 @@ pub fn reversed_by(
     }
 }
 
-/// Whether this transaction is itself a reversal. None: there is no such transaction.
-pub fn is_reversal(c: &mut impl GenericClient, original: &str) -> Result<Option<bool>, StoreError> {
+/// The reversal that keeps this booking out of the books now. None: the booking stands. A reversal made by mistake is taken back by reversing it,
+/// and each transaction is reversed once (`ledger_tx_one_operator_reversal_idx`), so the links are one line without a fork: after one of them the
+/// booking is out, after two it is in again, once.
+pub fn taken_back_by(
+    c: &mut impl GenericClient,
+    booked: &str,
+) -> Result<Option<String>, StoreError> {
+    let mut out = None;
+    let mut last = booked.to_owned();
+    while let Some((next, _)) = reversed_by(c, &last)? {
+        out = match out {
+            None => Some(next.clone()),
+            Some(_) => None,
+        };
+        last = next;
+    }
+    Ok(out)
+}
+
+fn exists(c: &mut impl GenericClient, tx: &str) -> Result<bool, StoreError> {
     let rows = c.query(
-        "SELECT module = $2 AND reason = $3 FROM ledger.ledger_tx WHERE id = $1::text::uuid",
-        &[&original, &MODULE, &REASON],
+        "SELECT 1 FROM ledger.ledger_tx WHERE id = $1::text::uuid",
+        &[&tx],
     )?;
-    rows.first()
-        .map(|r| r.try_get(0))
-        .transpose()
-        .map_err(Into::into)
+    Ok(!rows.is_empty())
 }
 
 pub fn original_legs(
     c: &mut impl GenericClient,
     original: &str,
 ) -> Result<Option<Vec<Entry>>, StoreError> {
-    if is_reversal(c, original)?.is_none() {
+    if !exists(c, original)? {
         return Ok(None);
     }
     let rows = c.query(
@@ -200,7 +214,12 @@ fn text<'a>(input: &'a Value, key: &str) -> &'a str {
     input.get(key).as_str().unwrap_or("")
 }
 
-pub fn answer(store: &Store, posting: &Posting, input: &Value) -> (u16, Json) {
+pub fn answer(
+    store: &Store,
+    posting: &Posting,
+    input: &Value,
+    signed_at_s: Option<i64>,
+) -> (u16, Json) {
     let original = text(input, "originalTxId").to_ascii_lowercase();
     let ordinal = text(input, "ordinal");
     let key = match reversal_key(&original, ordinal) {
@@ -208,13 +227,9 @@ pub fn answer(store: &Store, posting: &Posting, input: &Value) -> (u16, Json) {
         Err(f) => return errors::http_error(&f),
     };
     let read = store.begin(IsolationLevel::RepeatableRead, true, |c| {
-        Ok((
-            original_legs(c, &original)?,
-            reversed_by(c, &original)?,
-            is_reversal(c, &original)?,
-        ))
+        Ok((original_legs(c, &original)?, reversed_by(c, &original)?))
     });
-    let (legs, first, reverses) = match read {
+    let (legs, first) = match read {
         Ok(r) => r,
         Err(_) => return errors::http_error(&Failure::Fault),
     };
@@ -224,12 +239,6 @@ pub fn answer(store: &Store, posting: &Posting, input: &Value) -> (u16, Json) {
             Json::Object(body(&format!("no transaction {original}"), TX_NOT_FOUND)),
         );
     };
-    // Reversing a reversal would book the original again, as often as somebody likes.
-    if reverses == Some(true) {
-        let message =
-            "A reversal is final, and what it took back is not booked again under its own key";
-        return (409, Json::Object(body(message, REVERSAL_FINAL)));
-    }
     if let Some((first, first_key)) = first
         && first_key != key
     {
@@ -242,7 +251,7 @@ pub fn answer(store: &Store, posting: &Posting, input: &Value) -> (u16, Json) {
         text(input, "reason"),
         text(input, "caseRef"),
     ) {
-        Ok(p) => p,
+        Ok(p) => PostRequest { signed_at_s, ..p },
         Err(Failure::Ledger { code, message }) if code == errors::INVALID_ENTRY => {
             return (400, Json::Object(body(&message, &code)));
         }

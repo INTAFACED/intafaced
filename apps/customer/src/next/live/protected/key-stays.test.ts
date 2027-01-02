@@ -1523,6 +1523,41 @@ describe('whose account it is', () => {
       expect('words' in said && said.words, why).not.toMatch(/You froze everything|claim|main key/);
     }
   });
+  // Catches: a friend who agrees to something else than they read, a yes that goes out twice, one from the heir or a stranger, and "you froze everything"
+  // about what the owner did.
+  it('lets a friend agree to exactly what waits, with their own wallet', async () => {
+    await known(plug.offer);
+    const all = [WALLET, ...friends.slice(1).map((one) => one.address)],
+      call = callData({ do: 'pay slowly', safe: SAFE, token: `0x${'0'.repeat(40)}`, to: SHOP, amount: 3n }),
+      asked = { what: 'pay', token: `0x${'0'.repeat(40)}`, to: SHOP, amount: '3' } as const,
+      one = { id: `0x${'c'.repeat(64)}`, from: NOW + 600_000, until: NOW + 900_000, call, asked, since: NOW - 5 },
+      order = { do: 'agree', account: SAFE, id: one.id } satisfies ProtectedOrder;
+    [state, waits] = [stateOf(other, other, all), [one]];
+    expect(await plug.help(SAFE, 'Nora')).toBe(true);
+    await vi.waitFor(async () => expect((await known(plug.helps))[0]?.account.waiting[0]?.since).toBe((NOW - 5) * 1000));
+    expect(await plug.review(order)).toMatchObject({ signs: 'everyday wallet', waits: null, gift: null });
+    expect(await press(order)).toMatchObject({ result: 'done' });
+    const agreed: KeeperCall = { do: 'agree', safe: SAFE, id: one.id, call, guardian: WALLET, deadline: NOW + 3_600 };
+    expect(walletSent.map(({ data }) => data)).toEqual([callData(agreed)]);
+    expect(sent).toEqual([]);
+
+    nextCheck = { is: 'refused', why: 'frozen' };
+    expect(await plug.review(order)).toMatchObject({ refused: 'protected.not_now', words: expect.stringContaining('ask your friend') });
+    nextCheck = { is: 'refused', why: 'not allowed' };
+    expect(await plug.review(order)).toMatchObject({ words: expect.stringContaining('already agreed to') });
+    nextCheck = null;
+    expect(await plug.review({ ...order, id: `0x${'d'.repeat(64)}` })).toMatchObject({ refused: 'protected.over' });
+    const now = async (change: () => void, refused: unknown) => {
+      change();
+      engine.again();
+      await vi.waitFor(async () => expect(await plug.review(order)).toMatchObject({ refused }));
+    };
+    // What is shown isn't the call that waits.
+    await now(() => (waits = [{ ...one, asked: { ...asked, amount: '2' } }]), expect.any(String));
+    await now(() => ([waits, state] = [[one], { ...state!, heir: WALLET }]), 'protected.heir_agrees_not');
+    await now(() => (state = { ...stateOf(other, other, all.slice(1)), heir: WALLET } as typeof state), 'protected.no_friend');
+    expect(walletSent).toHaveLength(1);
+  });
   // Catches: somebody who can never take their allowance, because our service doesn't know the wallet that they brought, and who is asked each time.
   it('lets a wallet that somebody brought say once whose it is before it takes an allowance, and tells them of an open request', async () => {
     await known(plug.offer);

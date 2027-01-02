@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { hashMessage, hashTypedData, recoverMessageAddress, recoverTypedDataAddress, type TypedDataDefinition } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, sign } from 'viem/accounts';
+import { CONFIRM_IN_BROWSER } from '../../../shared/passkeys-here';
 import { embeddedProvider } from './embedded-provider';
 import { walletOf } from './leaving';
 import { payWords } from './owner-words';
@@ -152,6 +153,21 @@ describe('the owner’s provider signs after the person’s passkey', () => {
       }).signMessage(WALLET.providerWalletId, 'm'),
     ).toEqual({ ok: false, failure: 'passkey' });
     expect(noPasskey.sent).toHaveLength(0);
+
+    // Our till app has no passkeys: nobody is asked for anything, and whoever refunds reads where they can.
+    vi.stubGlobal('window', { intafacedTill: {} });
+    const inApp = provider();
+    const wallet = embeddedProvider({
+      client: ownerProviderClient({ door: DOOR, wallet: WALLET, fetch: inApp.fetch }),
+      walletId: WALLET.providerWalletId,
+      address: WALLET.address,
+      authorised: true,
+    });
+    await expect(wallet.request({ method: 'eth_signTypedData_v4', params: [WALLET.address, TYPED] })).rejects.toMatchObject({
+      message: CONFIRM_IN_BROWSER,
+    });
+    vi.unstubAllGlobals();
+    expect(inApp.sent).toHaveLength(0);
 
     const cases: Array<[Parameters<typeof provider>[0], string]> = [
       [{ status: 500 }, 'down'],

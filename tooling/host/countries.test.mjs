@@ -39,3 +39,15 @@ test('when the pair of today does not fit, the newest kept pair that fits is tak
   there['intafaced/releases/download/countries-2026-12-31/user-country-cidr.csv.sha256'] = sumOf(today);
   await assert.rejects(lastKept(now), /none of the last 10 days/);
 });
+
+// Catches: no new machine for an hour or more each morning, and a list nobody vouches for getting in instead.
+test('a list newer than its checksum counts when GitHub wrote down the same sum for it', async (t) => {
+  const text = list('AA');
+  let digest = `sha256:${createHash('sha256').update(text).digest('hex')}`;
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (String(url).startsWith('https://api.github.com/')) return Response.json({ assets: [{ name: 'user-country-cidr.csv', digest }] });
+    return new Response(String(url).endsWith('.sha256') ? sumOf('the list of yesterday') : text);
+  });
+  assert.equal((await everybody()).length, 300_000);
+  for (digest of [`sha256:${'0'.repeat(64)}`, null]) await assert.rejects(everybody(), /is not the one that was published/);
+});

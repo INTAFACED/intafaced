@@ -5,6 +5,7 @@ export default {
   never: [
     '“Given back” is said only once the guest has the dollars. Until then both sides read that they are on their way.',
     'One refund is paid once: another number is tried only when the one before it can never arrive.',
+    'It is tried until the dollars are there, and after an hour our alarm rings.',
   ],
   reads: ['account'],
   changes: ['balance'],

@@ -94,7 +94,7 @@ const BLOCKS = 2_000n;
 const MADE_READS = 5;
 const MADE = parseAbiItem('event Made(address indexed safe, address indexed owner)');
 const { abi } = loadArtifact('AccountKeeper');
-const TOLD = ['Asked', 'DailySet', 'Allowed', 'StoppedAll', 'OwnerNamed', 'Stopped', 'OwnerChanged', 'HeirWaits'];
+const TOLD = ['Asked', 'Agreed', 'DailySet', 'Allowed', 'StoppedAll', 'OwnerNamed', 'Stopped', 'OwnerChanged', 'HeirWaits'];
 /** Nothing is said about these, but they begin or end that somebody is in it. */
 const CHANGES_WHO = ['Made', 'GuardiansSet', 'HeirSet', 'Cleared', 'Left'];
 const events = abi.filter((one) => one.type === 'event' && [...TOLD, ...CHANGES_WHO].includes(one.name));
@@ -186,6 +186,8 @@ export function warningOf({ name, args: told }: Pick<KeeperLog, 'name' | 'args'>
   switch (name) {
     case 'Asked':
       return { warning: askedFor(told.call), from: from() };
+    case 'Agreed':
+      return { warning: 'friend_agreed', from: from() };
     case 'OwnerNamed':
       return { warning: told.overrules === true ? 'owner_overruled' : 'owner_named', from: from() };
     case 'Stopped':
