@@ -1,9 +1,7 @@
-const pp = ph.page;
-await pp.goto(new URL('/fees', pp.url()).href); await pp.waitForTimeout(9000);
-await ph.snap('f-06-phone-top');
-const h = await pp.evaluate(()=>[document.documentElement.scrollWidth, innerWidth]);
-await pp.mouse.move(180,500); await pp.mouse.wheel(0, 700); await pp.waitForTimeout(1500);
-await ph.snap('f-07-phone-mid');
-await pp.mouse.wheel(0, 3000); await pp.waitForTimeout(1500);
-await ph.snap('f-08-phone-end');
-return { h, url: pp.url(), text: (await pp.locator('body').innerText()).slice(0,1500) };
+await page.goto(new URL('/uc/account', page.url()).href); await page.waitForTimeout(9000);
+await page.getByRole('button', { name: /^Language/ }).click(); await page.waitForTimeout(2000);
+const press = (await kit.pressable(page)).slice(-500);
+await page.getByRole('button', { name: /Español/ }).first().click().catch(async()=>page.getByText('Español').first().click());
+await page.waitForTimeout(6000);
+await t.snap('es-00-account');
+return { press, text: (await page.locator('body').innerText()).slice(0,1500) };
