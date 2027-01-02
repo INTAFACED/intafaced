@@ -1,1 +1,2 @@
-const p = g.page; await g.go('/pay').catch((e) => print('go ' + e.message.slice(0, 100))); await kit.wait(2500); print(at(), 'pay', p.url()); await g.snap('20-pay'); print((await kit.squash(p.locator('body'))).slice(0, 1500)); print('PRESS', (await kit.pressable(p)).slice(0, 1600));
+const p = g.page; await p.getByRole('button', { name: 'Close', exact: true }).last().click().catch(() => {}); await kit.wait(600);
+await p.getByRole('button', { name: 'Pay', exact: true }).filter({ visible: true }).first().click(); await kit.wait(2500); print(at(), 'pay', p.url()); await g.snap('20-pay'); print((await kit.squash(p.locator('body'))).slice(-1500)); print('PRESS', (await kit.pressable(p)).slice(0, 1600));
