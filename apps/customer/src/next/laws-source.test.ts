@@ -5160,7 +5160,7 @@ live/rooms/passes/index.ts
   =of → value
 live/rooms/pay/abroad.ts
   .amount → amount ×2
-  .dollars → amount
+  .dollars → dollars | amount
   .ours → price.ours | price | ours
   =agrees → hundredths#0:total | price.amount | price ×2 | amount | price.ours | ours | rate
   =moved → data.moved
@@ -15575,7 +15575,7 @@ live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 0
 live/pay/pay.feature.ts → 0 | 1
-live/pay/spend.ts → 1 | 1
+live/pay/spend.ts → 2 | 2
 live/pay/spends-moved.ts → 3 | 0
 live/pay/words.ts → 0 | 5
 live/protected/check.ts → 0 | 2
@@ -16057,7 +16057,7 @@ ui/rooms/pay/parts.tsx → 34 | 19
 ui/rooms/pay/pay-from.tsx → 1 | 4
 ui/rooms/pay/phone.tsx → 2 | 3
 ui/rooms/pay/received-invoice.ts → 1 | 3
-ui/rooms/pay/shop-pay.tsx → 0 | 16
+ui/rooms/pay/shop-pay.tsx → 0 | 19
 ui/rooms/pay/shops-paid.ts → 1 | 0
 ui/rooms/pay/state.ts → 8 | 13
 ui/rooms/payday/bill-account.tsx → 2 | 3

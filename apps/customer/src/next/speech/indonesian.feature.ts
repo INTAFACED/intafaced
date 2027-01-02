@@ -11,7 +11,7 @@ export default {
     'What people typed is never translated.',
     'A new sentence of the shop doesn’t compile without its Indonesian one.',
   ],
-  note: 'The rest of the app, its mails and the dollar shop have no Indonesian.',
+  note: 'A guest’s paying screen has Indonesian too. The rest of the app, its mails and the dollar shop have none.',
   reads: [],
   changes: [],
   on: { desktop: 'apps/customer/src/next/ui/rooms/shop/laptop.tsx', phone: 'apps/customer/src/next/ui/rooms/shop/phone.tsx' },
