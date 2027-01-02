@@ -30,7 +30,7 @@ registerHooks({
       ? { url: `data:text/javascript,${encodeURIComponent(fakes[name])}`, shortCircuit: true }
       : next(name, from),
 });
-const { live } = await import('./life.mjs');
+const { live, question } = await import('./life.mjs');
 const { Gap } = await import('./parts.mjs');
 
 const pays = { name: 'a friend gets dinner money', run: async () => {} };
@@ -124,4 +124,12 @@ test('half a day and a day without looking pass as what they are', async () => {
 test('a day on which Activity disagrees says so in its last line', async () => {
   const { words } = await lives({ ...person('25'), list: { there: true, wrong: '1.00 stands in no line' } });
   assert.match(words, /Activity or the app said something else after 1 steps/);
+});
+
+test('the same question about another payment is the same question, and its answer is lost only once', () => {
+  const ask = (id, end) => question(`http://127.0.0.1/api/people-pay/v1/reviews/${id}/${end}?x=1`);
+  const [one, two] = ['03269022-adee-4d00-801b-f69fd0663f16', '804d9122-0697-4784-88c8-08f20db0a877'];
+  assert.equal(ask(one, 'pressed'), '/api/people-pay/v1/reviews/:id/pressed');
+  assert.equal(ask(one, 'pressed'), ask(two, 'pressed'));
+  assert.notEqual(ask(one, 'pressed'), ask(one, 'sign'));
 });

@@ -986,10 +986,10 @@ test('asking about several versions at once still finds the try that failed, and
 
 // Catches: a beta that stands behind main while nobody is on it, one that restarts its services under somebody's hands, one that
 // holds back a change of the screens alone with them, and an ask for a move that waits all the same.
-test('the newest goes at once; a restart waits three minutes after the last move of whoever is on, and an ask does not', async () => {
+test('the newest goes at once; a restart waits twenty seconds after the last move of whoever is on, and an ask does not', async () => {
   const paths = home();
-  const at = Date.parse('2026-11-23T09:59:00Z');
-  const minutes = (n) => at + n * 60_000;
+  const at = Date.parse('2026-11-23T09:59:50Z');
+  const seconds = (n) => at + n * 1000;
   const moved = (time) => {
     const dir = path.join(paths.root, 'rewind', new Date(time).toISOString().slice(0, 13).replace('T', '-'));
     fs.mkdirSync(dir, { recursive: true });
@@ -1013,7 +1013,7 @@ test('the newest goes at once; a restart waits three minutes after the last move
     return [sha, waits];
   };
   changed[THIRD] = [...changed[NEW], 'services/svc-pay/src/c.ts'];
-  assert.deepEqual(await takes(minutes(0)), [THIRD, null], 'nobody is on');
+  assert.deepEqual(await takes(seconds(0)), [THIRD, null], 'nobody is on');
   moved(at);
   for (const file of [
     'services/svc-pay/src/c.ts',
@@ -1022,24 +1022,24 @@ test('the newest goes at once; a restart waits three minutes after the last move
     'tooling/scripts/a.mjs',
   ]) {
     changed[THIRD] = [...changed[NEW], file];
-    assert.deepEqual(await takes(minutes(2)), [NEW, THIRD], `${file}, with somebody on, over the hour`);
+    assert.deepEqual(await takes(seconds(15)), [NEW, THIRD], `${file}, with somebody on, over the hour`);
   }
-  assert.deepEqual(await takes(minutes(3)), [THIRD, null], 'three minutes without a move');
-  moved(minutes(2));
-  assert.deepEqual(await takes(minutes(3)), [NEW, THIRD], 'they went on');
-  assert.deepEqual(await takes(minutes(3), { asked: true }), [THIRD, null], '`move`');
+  assert.deepEqual(await takes(seconds(20)), [THIRD, null], 'twenty seconds without a move');
+  moved(seconds(15));
+  assert.deepEqual(await takes(seconds(20)), [NEW, THIRD], 'they went on');
+  assert.deepEqual(await takes(seconds(20), { asked: true }), [THIRD, null], '`move`');
   askMove(paths, { sha: NEW });
   fs.rmSync(paths.moveNow);
-  assert.deepEqual(await takes(minutes(3)), [THIRD, null], 'the first version that holds what was asked for');
+  assert.deepEqual(await takes(seconds(20)), [THIRD, null], 'the first version that holds what was asked for');
   fs.rmSync(paths.wanted);
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'down', sha: OLD }));
-  assert.deepEqual(await takes(minutes(3)), [THIRD, null], 'a beta that is down has nobody to disturb');
+  assert.deepEqual(await takes(seconds(20)), [THIRD, null], 'a beta that is down has nobody to disturb');
 
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD }));
-  const { io } = fakes(paths, { proven: { sha: NEW, run: 1, why: 'x', waits: THIRD }, at: new Date(minutes(3)).toISOString() });
+  const { io } = fakes(paths, { proven: { sha: NEW, run: 1, why: 'x', waits: THIRD }, at: new Date(seconds(20)).toISOString() });
   const end = await round(paths, io);
-  assert.deepEqual(end.rests, { sha: THIRD, until: new Date(minutes(5)).toISOString() });
-  assert.equal(host.nextRoundIn(end, 30, minutes(4)), 60_000, 'the round that takes it starts when their hands are off');
+  assert.deepEqual(end.rests, { sha: THIRD, until: new Date(seconds(35)).toISOString() });
+  assert.equal(host.nextRoundIn(end, 30, seconds(25)), 10_000, 'the round that takes it starts when their hands are off');
 });
 
 // Catches: a switch on a box that is full, which kept the door shut for 72 seconds and sign-in away (1 January 2027); and a busy box that
@@ -1083,10 +1083,39 @@ test('a tab left open is nobody; a press is somebody', () => {
   told(at, 'ui.press');
   for (let minute = 1; minute <= 5; minute += 1) told(at + minute * 60_000, 'belief');
   told(at + 5 * 60_000, 'ui.visibility');
-  assert.equal(host.handsOff(paths, at + 2 * 60_000), at + host.HANDS_OFF_MS, 'from the press, not from what the tab said since');
+  assert.equal(host.handsOff(paths, at + 10_000), at + host.HANDS_OFF_MS, 'from the press, not from what the tab said since');
   assert.equal(host.handsOff(paths, at + 5 * 60_000), null);
   told(at + 6 * 60_000, 'ui.key');
-  assert.equal(host.handsOff(paths, at + 7 * 60_000), at + 6 * 60_000 + host.HANDS_OFF_MS, 'they are back');
+  assert.equal(host.handsOff(paths, at + 6 * 60_000 + 10_000), at + 6 * 60_000 + host.HANDS_OFF_MS, 'they are back');
+});
+
+// Catches: a beta that stands still for as long as somebody trades on it, and one that restarts right under a press.
+test('a restart takes the first twenty seconds without a move, and with people on all the time it goes after three minutes', () => {
+  const paths = home();
+  const at = Date.parse('2026-11-23T09:10:00Z');
+  const tab = { sessionId: 'a'.repeat(24), actor: `a_${'b'.repeat(16)}` };
+  const second = (n) => at + n * 1000;
+  const press = (n) => {
+    const ts = second(n);
+    new RewindStore({ dir: path.join(paths.root, 'rewind'), now: () => ts }).appendEvents({
+      ...tab,
+      ts,
+      events: [{ kind: 'ui.press', ts }],
+    });
+  };
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD }));
+  const gitWith = (_cwd, ...args) => ({ status: args[0] === 'merge-base' ? 1 : 0, stdout: 'services/svc-pay/src/c.ts' });
+  const may = (n, sha = NEW) => host.mayTake(paths, OLD, { gitWith, now: second(n), disk: () => 0 })(sha);
+  press(0);
+  assert.equal(may(1), false, 'not right under a press');
+  assert.match(host.waitLine(paths), /waits for a moment in which nobody touches the app, .* at 09:13 UTC in any case/);
+  press(15);
+  assert.equal(may(21, THIRD), false, 'they went on');
+  assert.equal(host.handsOff(paths, second(21)), second(35), 'the next round starts in that moment');
+  assert.equal(may(35), true, 'twenty seconds without a move');
+  press(175);
+  assert.equal(may(180, THIRD), false);
+  assert.equal(may(181, THIRD), true, 'then it goes, and a newer version didn’t begin the wait again');
 });
 
 // Catches: a restart that waits for somebody taken for main moving on, which ends a hold or a refusal, so the beta goes back to the
