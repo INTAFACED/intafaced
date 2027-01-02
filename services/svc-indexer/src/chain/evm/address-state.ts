@@ -1,3 +1,4 @@
+import { isContractCode } from '@intafaced/contracts/wallet-code';
 import type { Hex, PublicClient } from 'viem';
 import { ChainUnavailableError, classifyChainError } from './availability.js';
 
@@ -55,7 +56,7 @@ export async function readAccount(
     if (typeof code !== 'string' || !/^0x(?:[0-9a-fA-F]{2})*$/.test(code)) {
       throw new ChainUnavailableError('indexer.malformed_block', `getCode(${address}) at ${rpcUrl} answered something that is not code.`);
     }
-    return { balanceWei: quantity(balance, `getBalance(${address})`, rpcUrl), isContract: code.length > 2 };
+    return { balanceWei: quantity(balance, `getBalance(${address})`, rpcUrl), isContract: isContractCode(code) };
   } catch (err) {
     if (err instanceof ChainUnavailableError) throw err;
     throw failure(err, `account(${address})`, height, rpcUrl);

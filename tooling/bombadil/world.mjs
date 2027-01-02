@@ -271,7 +271,7 @@ export async function world({
     // Coins bought in the last game are sold: kept, they would stand in every game after it. Less than the exchange takes stays, and is counted.
     for (const { asset, free, at } of await coinsOf(await ofAccount('/balances', one))) {
       const symbol = `${asset}-USDC`;
-      steps ??= new Map((await exchange('/markets', {})).value.map((m) => [m.symbol, m.lotSize]));
+      steps ??= new Map((await exchange('/markets', { account: one.account })).value.map((m) => [m.symbol, m.lotSize]));
       const size = inSteps(free, steps.get(symbol));
       if (Number(size) * at < 12) continue;
       await direct(market(symbol, 'sell', size, at, false, `world:${Date.now()}:coins:${asset}`), one);

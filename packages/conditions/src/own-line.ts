@@ -4,6 +4,7 @@
  * runs as code.
  */
 import { OWN_NAME_LENGTH, ownOf } from './own-id.js';
+import { each as step } from './running.js';
 import { atr, type Columns, deviation, ema, highest, type Line, lowest, rsi, sma, type Study, supertrend, wilder, wma } from './studies.js';
 
 const PRICES = ['open', 'high', 'low', 'close', 'volume', 'hl2', 'hlc3', 'ohlc4'] as const;
@@ -272,22 +273,14 @@ const LENGTHS: Record<Exclude<Over, 'change'>, (x: Line, n: number) => Line> = {
   highest,
   lowest,
 };
-function before(x: Line, ago: number): Line {
-  const out = new Float64Array(x.length).fill(NONE);
-  out.set(x.subarray(0, Math.max(0, x.length - ago)), Math.min(ago, x.length));
-  return out;
-}
+const before = (x: Line, ago: number): Line => step(x.length, (i) => x[i - ago] ?? NONE);
 /** The formula on every candle. */
 export function workedOut(is: Formula, c: Columns): Line {
-  const each = (f: (i: number) => number): Line => {
-    const out = new Float64Array(c.n);
-    for (let i = 0; i < c.n; i++) out[i] = f(i);
-    return out;
-  };
+  const each = (f: (i: number) => number): Line => step(c.n, f);
   const at = (x: Line, i: number): number => x[i] ?? NONE;
   const fixed = (e: Formula | undefined): number => (e && 'num' in e ? Number(e.num) : e && 'neg' in e ? -fixed(e.neg) : NONE);
   const go = (e: Formula): Line => {
-    if ('num' in e) return new Float64Array(c.n).fill(Number(e.num));
+    if ('num' in e) return each(() => Number(e.num));
     if ('price' in e)
       switch (e.price) {
         case 'open':
@@ -327,7 +320,7 @@ export function workedOut(is: Formula, c: Columns): Line {
     const [first, second] = e.args;
     if (e.fn === 'atr') return atr(c, fixed(first));
     if (e.fn === 'supertrend') return supertrend(c, fixed(first), fixed(second));
-    const given = (one: Formula | undefined): Line => (one ? go(one) : new Float64Array(c.n).fill(NONE));
+    const given = (one: Formula | undefined): Line => (one ? go(one) : each(() => NONE));
     const x = given(first);
     if (e.fn === 'abs') return each((i) => Math.abs(at(x, i)));
     if (e.fn === 'max' || e.fn === 'min' || e.fn === 'crossover' || e.fn === 'crossunder') {
