@@ -1,7 +1,8 @@
-await me.page.getByLabel('Full legal name').fill('TEST Walk Person');
-await me.page.getByLabel(/Birth date/).first().click();
-await me.page.keyboard.type('01051990', { delay: 60 });
-await me.page.getByLabel('Nationality').selectOption({ label: 'Philippines' });
-await me.page.waitForTimeout(700);
-await me.snap('07');
-return 'ok';
+await me.page.getByLabel('Country of residence').selectOption({ label: 'Philippines' });
+await me.page.getByText('No', { exact: true }).first().click({ timeout: 8000 });
+await me.page.getByLabel(/Choose a password/).first().fill(me.who.password);
+await me.snap('08');
+return cut(await watch(async () => {
+  await me.page.getByRole('button', { name: 'Create account', exact: true }).click({ timeout: 8000 });
+  globalThis.paid = kit.getFunded(me).catch((e) => String(e));
+}, 15000, '09'));
