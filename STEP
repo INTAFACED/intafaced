@@ -1,7 +1,10 @@
-const pp = ph.page;
-const now = async () => (await pp.locator('body').innerText());
-for (let i=0;i<3;i++) { const s = await now(); if (/Cerrar sesión|Idioma/.test(s)) break; await pp.getByRole('button', { name: /^(Bahasa|Language|Idioma)/ }).first().click({timeout:8000}); await pp.waitForTimeout(3000); }
-await pp.goto(new URL('/uc/account', pp.url()).href); await pp.waitForTimeout(8000);
-await ph.snap('esm-02-account');
-const t0 = await now();
-return { es: /Cerrar sesión|Idioma/.test(t0), odd: t0.match(/[^\n]*usad[oa][^\n]*/g), en: [...new Set(t0.split('\n').filter(s=>EN.test(s)))].slice(0,10) };
+const pp = ph.page; const out={};
+await pp.goto(new URL('/money', pp.url()).href); await pp.waitForTimeout(8000); await ph.snap('esm-03-money');
+out.money = [...new Set((await pp.locator('body').innerText()).split('\n').filter(s=>EN.test(s)))];
+await pp.goto(new URL('/my', pp.url()).href); await pp.waitForTimeout(6000); await ph.snap('esm-04-my');
+out.my = [...new Set((await pp.locator('body').innerText()).split('\n').filter(s=>EN.test(s)))];
+await pp.getByText('Dinero protegido', {exact:true}).first().click({timeout:8000}).catch(e=>out.e=e.message.slice(0,60)); await pp.waitForTimeout(7000); await ph.snap('esm-05-protected');
+const p = await pp.locator('body').innerText();
+out.min = p.match(/[^\n]*\bminute\b[^\n]*/gi); out.cut = p.match(/[^\n]*firman en[^\n]*/g);
+out.press = (await kit.pressable(pp)).slice(0,700);
+return out;
