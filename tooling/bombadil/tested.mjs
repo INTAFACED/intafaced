@@ -5,7 +5,7 @@ const of = (state, key) =>
 const some = (list) => (list?.length ?? 0) > 0;
 
 /**
- * Each rule in words. `in`: the only places that show it, of `desk`, `phone`, `money` and `two`, the desk where two people sign in one after the other. What is wrong about money or an order is `private`: this repository is public, and until it is repaired it could show a way to lose
+ * Each rule in words. `in`: the only places that show it, of `desk`, `phone`, `money` and `two`, where two people sign in one after the other. What is wrong about money or an order is `private`: this repository is public, and until it is repaired it could show a way to lose
  * money. What anybody sees on the screen is not.
  */
 export const RULES = {
@@ -43,9 +43,9 @@ export const RULES = {
 
 /** The rules of trading that have nothing to judge where somebody only looks after their money. */
 const TRADING = ['positionsAreReal', 'ordersAreReal', 'stopsAreReal', 'reviewedIsSent', 'sentOnlyAfterYes', 'sentWithStopHasStop'];
-export const belongs = (rule, place) => {
+export const belongs = (rule, place, two = false) => {
   const { in: only } = RULES[rule];
-  if (place === 'two') return !only || only.includes('two') || only.includes('desk');
+  if (two && only?.includes('two')) return true;
   return only ? only.includes(place) : place !== 'money' || !TRADING.includes(rule);
 };
 

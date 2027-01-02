@@ -127,12 +127,12 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     });
   }
   const tested = sum(games.map((one) => one.tested));
-  const where = how.mood === 'money' ? 'money' : how.mood === 'two people' ? 'two' : how.size?.[0] < 700 ? 'phone' : 'desk';
+  const where = how.mood === 'money' ? 'money' : how.size?.[0] < 700 ? 'phone' : 'desk';
   const facts = {
     states: games.reduce((n, one) => n + one.states, 0),
     games: games.length,
     tested,
-    untested: Object.keys(tested).filter((rule) => !tested[rule] && belongs(rule, where)),
+    untested: Object.keys(tested).filter((rule) => !tested[rule] && belongs(rule, where, how.mood === 'two people')),
     orders: sum(games.map((one) => one.orders)),
     transfers: sum(games.map((one) => one.transfers)),
     people: sum(games.map((one) => one.people)),

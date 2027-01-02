@@ -343,9 +343,7 @@ const drafts = offers(() =>
       )
     : [],
 );
-const thumbDrafts = offers(() =>
-  steps.current.small ? ['250', '1000', '4000'].flatMap((usd) => [2, 6].map((away) => thumbDraft(usd, away))) : [],
-);
+const thumbDrafts = offers(() => (steps.current.small ? amounts().flatMap((usd) => [2, 6].map((away) => thumbDraft(usd, away))) : []));
 /** A thumb that stays until the button is full. Now and then it leaves too early, and then nothing may be sent. */
 const holds = (ms) =>
   offers(() =>
