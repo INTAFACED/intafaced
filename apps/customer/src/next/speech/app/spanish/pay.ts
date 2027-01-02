@@ -26,19 +26,19 @@ export default {
   'Enter an amount in dollars, for example 200.': 'Escribe un importe en dólares, por ejemplo 200.',
   'Available to borrow: {cash} more.': 'Disponible para pedir: {cash} más.',
   'Available to borrow: {cash}, {share} of your {coin}’s value.': 'Disponible para pedir: {cash}, {share} del valor de tus {coin}.',
-  'Borrowing…': 'Pidiendo…',
+  'Borrowing…': 'Pidiendo prestado…',
   'No connection. Nothing was sent. Try again once you’re back online.':
     'Sin conexión. No se envió nada. Inténtalo de nuevo cuando vuelvas a tener conexión.',
   'Check the account, name, amount and date. No new transfer was started.':
     'Comprueba la cuenta, el nombre, el importe y la fecha. No se inició ninguna transferencia nueva.',
   'The bank refused this payment. Nothing was sent.': 'El banco rechazó este pago. No se envió nada.',
   'The bank couldn’t be reached. Nothing was sent. Try again.': 'No se pudo contactar con el banco. No se envió nada. Inténtalo de nuevo.',
-  'Hold to borrow': 'Mantén pulsado para pedir',
-  'Hold to borrow {brief}': 'Mantén pulsado para pedir {brief}',
+  'Hold to borrow': 'Mantén pulsado para pedir prestado',
+  'Hold to borrow {brief}': 'Mantén pulsado para pedir {brief} prestados',
   '{brief} repaid.': '{brief} devueltos.',
   'Paid from Trading. Your collateral is released as you repay.': 'Pagado desde Trading. Tu garantía se libera a medida que devuelves.',
   'Loan repaid. Your collateral is released.': 'Préstamo devuelto. Tu garantía está liberada.',
-  'Borrow more': 'Pedir más',
+  'Borrow more': 'Pedir más prestado',
   'Loan at checkout': 'Préstamo al pagar',
   'Off. Turn it on, and a shop payment you can’t cover offers a loan. Your wallet, savings and free dollars in Trading go first, and you sign each loan.':
     'Desactivado. Actívalo, y un pago en una tienda que no puedas cubrir ofrece un préstamo. Primero van tu billetera, tus ahorros y los dólares libres en Trading, y firmas cada préstamo.',
@@ -594,10 +594,42 @@ export default {
   'Your INTAFACED wallet, {wallet}': 'Tu billetera de INTAFACED, {wallet}',
   'No wallet yet.': 'Aún no tienes billetera.',
   'New links pay the new wallet.': 'Los enlaces nuevos pagan a la billetera nueva.',
-  'Your open link stops working and says so. New links pay the new wallet.':
-    'Tu enlace abierto deja de funcionar y lo dice. Los enlaces nuevos pagan a la billetera nueva.',
-  'Your {n} open links stop working and say so. New links pay the new wallet.':
-    'Tus {n} enlaces abiertos dejan de funcionar y lo dicen. Los enlaces nuevos pagan a la billetera nueva.',
+  'Your links pay the wallet you have now for 24 more hours, and you can stop the change until then.':
+    'Tus enlaces pagan a la billetera actual durante 24 horas más, y puedes detener el cambio hasta entonces.',
+  'After that, new links pay the new wallet.': 'Después, los enlaces nuevos pagan a la billetera nueva.',
+  'After that, your open link stops working and says so. New links pay the new wallet.':
+    'Después, tu enlace abierto deja de funcionar y lo dice. Los enlaces nuevos pagan a la billetera nueva.',
+  'After that, your {n} open links stop working and say so. New links pay the new wallet.':
+    'Después, tus {n} enlaces abiertos dejan de funcionar y lo dicen. Los enlaces nuevos pagan a la billetera nueva.',
+  'Until then your links pay the wallet you have now. Not you? Stop it and freeze your account.':
+    'Hasta entonces tus enlaces pagan a la billetera actual. ¿No fuiste tú? Detenlo y congela tu cuenta.',
+  'Your sales go to another wallet from {when}': 'Tus ventas irán a otra billetera desde el {when}',
+  'Until then your links pay the wallet you have now. If this wasn’t you, stop it and freeze your account.':
+    'Hasta entonces tus enlaces pagan a la billetera actual. Si no fuiste tú, detenlo y congela tu cuenta.',
+  'Your sales go to another wallet now': 'Tus ventas van ahora a otra billetera',
+  'Links from before have stopped and say so. If this wasn’t you, pause your links and freeze your account.':
+    'Los enlaces de antes dejaron de funcionar y lo dicen. Si no fuiste tú, pausa tus enlaces y congela tu cuenta.',
+  'Your payment links are paused': 'Tus enlaces de pago están en pausa',
+  'Nobody can pay you by them until you resume them. If this wasn’t you, freeze your account.':
+    'Nadie puede pagarte con ellos hasta que los reanudes. Si no fuiste tú, congela tu cuenta.',
+  'Stop this change': 'Detener este cambio',
+  'Use it now': 'Usarla ya',
+  'Open {wallet} to use it now': 'Abre {wallet} para usarla ya',
+  'Pause all my links': 'Pausar todos mis enlaces',
+  'Resume my links': 'Reanudar mis enlaces',
+  'Your links are paused': 'Tus enlaces están en pausa',
+  'Your links are paused. They take no payments until you resume them.':
+    'Tus enlaces están en pausa. No reciben pagos hasta que los reanudes.',
+  'They take no payments until you resume them.': 'No reciben pagos hasta que los reanudes.',
+  'Paused with all your links.': 'En pausa, como todos tus enlaces.',
+  'Paid into {wallet} from {when}': 'Cobras en {wallet} desde el {when}',
+  'Not you? Stop it here.': '¿No fuiste tú? Detenlo aquí.',
+  'Stops working {when}, when your new wallet counts.': 'Deja de funcionar el {when}, cuando empieza tu billetera nueva.',
+  'Open the wallet you’re paid into now. Nothing was signed.': 'Abre la billetera en la que cobras ahora. No se firmó nada.',
+  'The new wallet counts already. Pause your links, then change it back.':
+    'La billetera nueva ya cuenta. Pausa tus enlaces y luego vuelve a la anterior.',
+  'This change was stopped. Nothing was changed.': 'Este cambio se detuvo. No cambió nada.',
+  'The seller takes no payments for now. Nothing was sent.': 'El vendedor no recibe pagos por ahora. No se envió nada.',
   'Connect your online shop again, and give cashiers a new link. Members keep the payments they signed, into the old wallet.':
     'Conecta de nuevo tu tienda en línea y da un enlace nuevo a los cajeros. Los miembros mantienen los pagos que firmaron, a la billetera anterior.',
   'Keep this one': 'Dejar esta',
@@ -727,7 +759,7 @@ export default {
   '{saysOf} It is {dollars}.': '{saysOf} Son {dollars}.',
   'No response right now. Don’t pay this again.': 'Ahora no hay respuesta. No pagues esto de nuevo.',
   'Hide code': 'Ocultar código',
-  'On your phone, open Pay and press Scan.': 'En tu teléfono, abre Pay y pulsa Escanear.',
+  'On your phone, open Pay and press Scan.': 'En tu teléfono, abre Pagar y pulsa Escanear.',
   'in about {seconds} seconds': 'en unos {seconds} segundos',
   'Your transfers can’t be read right now, so money may already be on its way. Keep this page open.':
     'Ahora no se pueden leer tus transferencias, así que puede haber dinero en camino. Deja esta página abierta.',

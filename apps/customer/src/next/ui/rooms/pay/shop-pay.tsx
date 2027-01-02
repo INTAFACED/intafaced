@@ -26,6 +26,7 @@ import { Camera } from './camera.tsx';
 import { BACK_TO_WALLET, FromBoth, fromSays, PayFrom, useOwnWallet, type From } from './pay-from.tsx';
 import { useSpending } from './invoice.tsx';
 import { Abroad, AbroadLately, AbroadReceipt, AbroadTries, isAbroad, isPaidHere, receiptOf } from './abroad.tsx';
+import { ASKED, useAsking, WalletAsking, WalletCut } from '../../pay/wallet-asks.tsx';
 import { Top } from './shop-top.tsx';
 import './shop-pay.css';
 
@@ -319,6 +320,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
     // Only the wallet can pay it then, and our contract that joins a part out of savings isn't in between.
     straight = preview?.straight,
     own = useOwnWallet('shop', !!straight),
+    asks = useAsking(),
     partner = preview?.wallet,
     ownNo = costs ? own.no(costs) : null,
     split = costs && ownNo === null ? own.parts(costs) : null,
@@ -327,7 +329,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
       ? 'wallet'
       : !partner
         ? 'spending'
-        : (chosen ?? ((ownNo === null && !split) || !has || short ? 'wallet' : 'spending')),
+        : (chosen ?? (own.shut || (ownNo === null && !split) || !has || short ? 'wallet' : 'spending')),
     isOwn = from === 'wallet',
     both = isOwn ? split : null,
     // The bank has the money already, and the list of what is there is read a moment later: until then it isn't called short.
@@ -534,7 +536,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           {coming ? comingSays(coming) : isOwn ? ownNo : `Spending is ${cash(lacks)} short.`}
         </p>
       ) : null}
-      {isOwn && ownNo && !lacks && !own.halted && asked.lost === null ? (
+      {isOwn && ownNo && !own.shut && !lacks && !own.halted && asked.lost === null ? (
         <p className="rk-warn" role="status">
           {ownNo}
         </p>
@@ -590,8 +592,13 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           {brings ? <MoveCosts fee={brings.fee} more={fifty} isOwn={isOwn} /> : null}
           {isOwn && less && !own.savingsFirst ? <LoanFor lacks={less} /> : null}
         </>
+      ) : isOwn && own.shut ? (
+        <WalletCut words={own.shut} />
       ) : (
-        hold({ off: !ready, go: pay, words: busy ? 'Paying…' : costs ? `Hold to pay ${cash(costs)}` : 'Hold to pay' })
+        <>
+          <WalletAsking />
+          {hold({ off: !ready, go: pay, words: busy ? (asks ? ASKED : 'Paying…') : costs ? `Hold to pay ${cash(costs)}` : 'Hold to pay' })}
+        </>
       )}
     </>
   );

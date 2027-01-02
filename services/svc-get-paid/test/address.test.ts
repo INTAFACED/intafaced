@@ -29,6 +29,7 @@ const changes = async (seller: Human, own: ReturnType<typeof elsewhere>) => {
   const typedData = call.paidIntoData({ wallet: own.address, seller: seller.handle, at, network: (await morning(seller)).network });
   const { signatures } = await w.signed(own, [{ id: randomUUID(), typedData }]);
   await w.ok(seller, call.PAID_INTO_SET, { body: { wallet: own.address, at, signature: signatures[0]?.signature } });
+  await w.nextWalletCounts(seller);
 };
 const rest = async (sam: Stranger, id: string, to: string, amount: string, one = randomUUID()) => {
   const { toSign } = await w.ok(sam, call.OPEN_REST_CREATE, { params: { id }, body: { id: one, to, amount } });

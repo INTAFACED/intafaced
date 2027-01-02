@@ -874,7 +874,7 @@ export function MoneyRoom(): JSX.Element {
           </div>
         </Pane>
       )}
-      <Pane label="Transfers">
+      <Pane className="moved" label="Transfers">
         <Title>Transfers</Title>
         {done.map((m) => (
           <Line

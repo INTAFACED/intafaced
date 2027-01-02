@@ -1061,6 +1061,15 @@ body {
     margin-left: 0;
   }
 }
+/* "@trader_0123456789ab received $9.10": the amount stands behind a name of any length, so the line goes on under it. */
+.ph .moved .thin {
+  padding-block: 4px;
+  & .ln b {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+}
 .ph .coins .thin .lb b {
   color: var(--w1);
 }

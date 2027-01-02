@@ -3,7 +3,7 @@ import { termsSchema } from '@intafaced/follow-contract';
 import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import { parseAmount as $ } from '@intafaced/ledger-client/money';
 import { expect, it } from 'vitest';
-import { dollars, dollarsLost, percentLost, says, settledAnswer, soFarOf, sumTerms } from './answer.js';
+import { dollars, dollarsLost, percentLost, says, saysInCents, settledAnswer, soFarOf, sumTerms } from './answer.js';
 import type { AccountReading } from './source.js';
 
 const terms = termsSchema.parse({});
@@ -155,6 +155,26 @@ it('rounds against whoever hopes', () => {
   expect(told.join(' ')).toContain('the exchange’s fee, $36.12.');
   expect(told).toContain('The trader lost 3.6%, or $35.77 on your money.');
   expect(['0.1161', '0.116', '0'].map((text) => percentLost($(text)))).toEqual(['11.7%', '11.6%', '0%']);
+});
+
+// Catches: "our fee, $40.40" in the copied words beside a bar of −$40.39, which is cut so that all bars add up to the result (#23177).
+it('gives each amount the cents of its bar, also in an answer that was kept before', () => {
+  // 1,020.00 by the trader's trades, 1,300 in the end: the bars share out 280.00, and each cut by itself they would come to 279.98.
+  const steps = [
+    { step: 'start', amount: '320.396' },
+    { step: 'later', amount: '-0.0021' },
+    { step: 'app_fee', amount: '-40.3939' },
+  ] as const;
+  const got = Object.assign(gotWith('1020'), { theyMade: $('0.02') });
+  const told = says(got, market, [...steps]);
+  const [cost, avoided] = [
+    'Largest cost to you: our fee, $40.39.',
+    'Largest loss avoided: their losses on positions opened before you started, $320.39.',
+  ];
+  expect(told).toEqual(expect.arrayContaining([cost, avoided]));
+  const kept = { ...EXAMPLES.holder.answer!, began: '1020', left: '1300', steps: [...steps] };
+  const before = [cost.replace('.39.', '.40.'), avoided.replace('.39.', '.38.'), 'The trader made 2%, or $20 on your money.'];
+  expect(saysInCents({ ...kept, says: before })).toEqual([cost, avoided, before[2]]);
 });
 
 // Catches: "they made no trade" about somebody who trades ten thousand times an hour (a real one, 30 Dec 2026), or a trader who is still to be read

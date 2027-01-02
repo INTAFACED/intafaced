@@ -19,6 +19,9 @@ export const cantOf = (name: string, why: 'contract' | 'not_connected' | 'other_
         : why === 'unknown'
           ? `${name} can’t be checked right now, so nothing goes from it. Try again in a moment.`
           : otherOpen(name);
+/** The wallet they chose to pay with lets nobody in: it was disconnected, or it is locked. `asks`: it was just asked again. */
+export const cutWords = (name: string, asks = false): string =>
+  asks ? `Waiting for ${name}. Confirm there.` : `${name} isn’t connected any more.`;
 /** What is signed for later days, or lies in our contract until somebody takes it, leaves only from the wallet we made. */
 export const onlyOurs = (what: 'repeat' | 'link'): string =>
   what === 'repeat'

@@ -32,6 +32,7 @@ import screens from './screens.ts';
 import search from './search.ts';
 import searching from './searching.ts';
 import second from './second.ts';
+import seen from './seen.ts';
 import sending from './sending.ts';
 import sent from './sent.ts';
 import shared from './shared.ts';
@@ -72,6 +73,7 @@ export const ALL: Readonly<Record<string, string>> = {
   ...search,
   ...searching,
   ...second,
+  ...seen,
   ...sending,
   ...sent,
   ...shared,

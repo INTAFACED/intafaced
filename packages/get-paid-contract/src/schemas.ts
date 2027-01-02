@@ -156,8 +156,8 @@ export const pageSchema = z.object({
   dueAt: instantSchema.nullable(),
   /** Of an order of a web shop: where whoever has paid goes on. It lies at the shop itself. */
   backTo: z.object({ shop: z.string(), url: z.string() }).nullable().optional(),
-  /** Why nothing can be bought now. Null: it can. `busy`: somebody has signed to pay it, and it hasn't come yet. `moved`: its seller is paid into another wallet now. */
-  shut: z.enum(['closed', 'ended', 'paid', 'busy', 'overdue', 'door', 'service', 'moved']).nullable(),
+  /** Why nothing can be bought now. Null: it can. `busy`: somebody has signed to pay it, and it hasn't come yet. `moved`: its seller is paid into another wallet now. `paused`: its seller takes no payments for now. */
+  shut: z.enum(['closed', 'ended', 'paid', 'busy', 'overdue', 'door', 'service', 'moved', 'paused']).nullable(),
   /** With `busy`, where the buyer sends it: until then it is kept for whoever signed. Null: nobody can say. */
   busyUntil: instantSchema.nullable().optional(),
   /** With `busy`, where nobody is paying any more: a card's payment was refused, and its number can be used until then. Whose no it was isn't said. */
@@ -429,10 +429,61 @@ export const paidIntoData = (it: {
   },
 });
 /**
+ * What the wallet of before signs so that the next one counts at once. It names that one change (`ask`) and both wallets, so a yes to one is never a yes to
+ * another. It moves nothing.
+ */
+export const agreeData = (it: {
+  ask: string;
+  from: string;
+  wallet: string;
+  seller: string;
+  network: Pick<Page['network'], 'chainId' | 'token'>;
+}): ToSign['typedData'] => ({
+  domain: { name: 'INTAFACED Get paid', version: '1', chainId: it.network.chainId, verifyingContract: it.network.token },
+  types: {
+    EIP712Domain: [
+      { name: 'name', type: 'string' },
+      { name: 'version', type: 'string' },
+      { name: 'chainId', type: 'uint256' },
+      { name: 'verifyingContract', type: 'address' },
+    ],
+    AgreeToPayInto: [
+      { name: 'what', type: 'string' },
+      { name: 'from', type: 'address' },
+      { name: 'to', type: 'address' },
+      { name: 'seller', type: 'string' },
+      { name: 'change', type: 'string' },
+    ],
+  },
+  primaryType: 'AgreeToPayInto',
+  message: {
+    what: 'Pay what I sell into the new wallet from now on, and no longer into this one. This moves no money.',
+    from: it.from.toLowerCase(),
+    to: it.wallet.toLowerCase(),
+    seller: `@${it.seller}`,
+    change: it.ask,
+  },
+});
+/** Another wallet that they asked to be paid into. Until `counts` the one of before is paid, and only then this one. */
+export const nextWalletSchema = z.object({
+  id: idSchema,
+  wallet: addressSchema,
+  own: z.boolean(),
+  askedAt: instantSchema,
+  counts: instantSchema,
+});
+/**
  * Where what they sell is paid. `own`: a wallet that they brought, and not the one that the app gave them. Null: they have none yet. `seller`: the name that
  * a wallet signs for (`paidIntoData`). Null: nobody can look it up now.
  */
-export const paidIntoSchema = z.object({ wallet: addressSchema.nullable(), own: z.boolean(), seller: z.string().nullable() });
+export const paidIntoSchema = z.object({
+  wallet: addressSchema.nullable(),
+  own: z.boolean(),
+  seller: z.string().nullable(),
+  next: nextWalletSchema.optional(),
+  /** Since when they let none of their links take a payment. */
+  pausedAt: instantSchema.optional(),
+});
 export type PaidInto = z.infer<typeof paidIntoSchema>;
 /** What a seller's wallet signs about something they sell, so that a page can check where the money goes, how much it is and for what. It moves nothing. */
 export const offerData = (it: {

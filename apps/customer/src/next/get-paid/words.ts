@@ -291,6 +291,7 @@ export const SHUT: Record<NonNullable<Page['shut']>, readonly [Plain, Plain]> = 
   overdue: ['Payment link expired', 'Ask the sender for a new one.'],
   door: ['The group can’t accept members right now', 'Nobody is charged, and the seller knows. This page reopens automatically.'],
   service: ['Payments are paused right now', 'Nothing is charged. This page resumes automatically.'],
+  paused: ['This link is paused', 'The seller takes no payments right now. Nothing is charged. This page resumes automatically.'],
   moved: ['This link is out of date', 'The seller is paid into another wallet now. Ask them for a new link.'],
 };
 /** The most that can ever be taken by what is signed now. */

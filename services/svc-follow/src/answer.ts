@@ -1,4 +1,5 @@
 import type { FollowAnswer, SoFar, Terms } from '@intafaced/follow-contract';
+import { stepsInCents } from '@intafaced/follow-contract/cents';
 import {
   BEARS_MOST,
   countedFrom,
@@ -288,6 +289,33 @@ export function laterWords({ later, atTheirs }: Pick<Answer, 'later' | 'atTheirs
 }
 /** What stands against somebody is never cut to less. */
 const percentUp = (bps: Amount): string => fine(((bps + SCALE - 1n) / SCALE) * SCALE);
+/** What copying them one to one would have left. */
+const beganOf = ({ theyMade, theirTrades }: Pick<Answer, 'theyMade' | 'theirTrades'>, { money }: Pick<SumTerms, 'money'>): Amount =>
+  theyMade === null ? theirTrades : money + mul(money, theyMade, 'floor');
+/** What makes the two results differ the most, down and up, in the cents of the bars beside it. A cent of a hundred dollars explains nothing. */
+function largestOf({ steps, money, began, left }: Pick<FollowAnswer, 'steps' | 'money' | 'began' | 'left'>) {
+  const cents = stepsInCents({ steps, money, began, left });
+  const by = steps
+    .map(({ step, amount }, i) => ({ step, amount: parseAmount(amount), cents: parseAmount(cents[i]?.amount ?? amount) }))
+    .sort((a, b) => (a.amount < b.amount ? -1 : 1));
+  // A cost spares nobody anything: where it seems to, it only moved the day on which the loss limit ended it.
+  const [took, spared] = [by[0], by.filter(({ step }) => SPARES[step] !== undefined).at(-1)];
+  const least = parseAmount(money);
+  return {
+    took: took && -took.amount * 100n > least ? { step: took.step, words: dollarsLost(-took.cents) } : null,
+    spared: spared && spared.amount * 100n > least ? { step: spared.step, words: dollars(spared.cents) } : null,
+  };
+}
+const [TOOK, SPARED] = ['Largest cost to you:', 'Largest loss avoided:'];
+/** An answer from before those two were told in the cents of the bars keeps its words, and gets their amounts. */
+export function saysInCents(answer: FollowAnswer): string[] {
+  const { took, spared } = largestOf(answer);
+  const amount = (line: string): string | undefined => (line.startsWith(TOOK) ? took : line.startsWith(SPARED) ? spared : null)?.words;
+  return answer.says.map((line) => {
+    const now = amount(line);
+    return now === undefined ? line : line.replace(/\$[\d,]+(?:\.\d\d)?\.$/, () => `${now}.`);
+  });
+}
 export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): string[] {
   const { sum } = rests;
   const { follower, between, theyMade, starts, guessed, unsure } = got;
@@ -336,17 +364,19 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
     );
   const instead = inBitcoin(got, rests);
   if (instead !== null) out.push(`Buying and holding Bitcoin would have left you ${dollars(instead)}.`);
-  // What makes the two results differ the most, down and up. A cent of a hundred dollars explains nothing.
-  const by = steps.map(({ step, amount }) => ({ step, amount: parseAmount(amount) })).sort((a, b) => (a.amount < b.amount ? -1 : 1));
-  // A cost spares nobody anything: where it seems to, it only moved the day on which the loss limit ended it.
-  const [took, spared] = [by[0], by.filter(({ step }) => SPARES[step] !== undefined).at(-1)];
+  const { took, spared } = largestOf({
+    steps,
+    money: formatAmount(money),
+    began: formatAmount(beganOf(got, sum)),
+    left: formatAmount(follower.left),
+  });
   // Then the amounts between the two results only say how the way was cut, and this is what matters.
-  const named = (step: (typeof by)[number]['step'], names: Readonly<Partial<typeof TAKES>>): string | undefined =>
+  const named = (step: FollowAnswer['steps'][number]['step'], names: Readonly<Partial<typeof TAKES>>): string | undefined =>
     step === 'limits' ? limitsOf(follower, sum) : names[step];
   if (got.theirTrades <= ZERO) out.push('Copied one to one without your limits, their trades would have lost all your money.');
   else {
-    if (took && -took.amount * 100n > money) out.push(`Largest cost to you: ${named(took.step, TAKES)}, ${dollarsLost(-took.amount)}.`);
-    if (spared && spared.amount * 100n > money) out.push(`Largest loss avoided: ${named(spared.step, SPARES)}, ${dollars(spared.amount)}.`);
+    if (took) out.push(`${TOOK} ${named(took.step, TAKES)}, ${took.words}.`);
+    if (spared) out.push(`${SPARED} ${named(spared.step, SPARES)}, ${spared.words}.`);
   }
   if (follower.stopped > 0)
     out.push(
@@ -673,7 +703,7 @@ export function answerOf(got: Answer, rests: Rests): FollowAnswer {
     trader,
     inBitcoin: told(instead(got.untilMs)),
     steps,
-    began: formatAmount(onYourMoney === null ? got.theirTrades : sum.money + onYourMoney),
+    began: formatAmount(beganOf(got, sum)),
     paid: {
       exchangeFees: formatAmount(follower.lines.exchangeFees),
       appFees: formatAmount(follower.lines.appFees),

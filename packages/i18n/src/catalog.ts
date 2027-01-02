@@ -559,6 +559,14 @@ export const en = {
     'From {holdsFrom} (UTC) there is no limit for a day. If this wasn’t you, keep the old limit and freeze your account.',
   'notify.money.guard.payments_on.title': 'Payments from your wallet go again',
   'notify.money.guard.payments_on.body': 'You had stopped them. If this wasn’t you, stop them again and freeze your account.',
+  'notify.money.guard.paid_into_asked.title': 'Your sales go to another wallet from {holdsFrom} (UTC)',
+  'notify.money.guard.paid_into_asked.body':
+    'Until then your links pay the wallet you have now. If this wasn’t you, stop it and freeze your account.',
+  'notify.money.guard.paid_into_counts.title': 'Your sales go to another wallet now',
+  'notify.money.guard.paid_into_counts.body':
+    'Links from before have stopped and say so. If this wasn’t you, pause your links and freeze your account.',
+  'notify.money.guard.links_paused.title': 'Your payment links are paused',
+  'notify.money.guard.links_paused.body': 'Nobody can pay you by them until you resume them. If this wasn’t you, freeze your account.',
   'notify.bank.bill_new_payee.title': 'New bill of {amount} {assetId}',
   'notify.bank.bill_new_payee.body':
     '“{name}” is set up, and you’ve never paid them before. The money leaves on {leavesAt} (UTC) at the earliest. If this wasn’t you, cancel the bill and freeze your account.',

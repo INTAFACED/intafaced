@@ -5240,7 +5240,7 @@ live/rooms/get-paid/index.ts
   .backComing → add#0:backComing | add#1:toSend.amount
   .done → done ×9
   .id → sold
-  .network → value ×6 | done
+  .network → value ×7 | done
   .read → done
   .says → done.says | done
   .to → leader.wallet ×2 | leader ×2 | to
@@ -5253,6 +5253,7 @@ live/rooms/get-paid/index.ts
   =giveBack → done
   =going → add#0:back ×2
   =handOver → done
+  =into → value
   =kept → amount
   =leader → trading.leader | value.trading | value
   =leavesByItself → from ×2
@@ -9962,7 +9963,7 @@ ui/follow/words.ts
   , a stop loss # away → stop
   , or # on your money. → onYourMoney ×2
   , since #, the price → from
-  .amount → noBetter#0:amount | amount
+  .amount → amount
   .known → gain | least
   .least → sub#0:least | sub#1:of
   .most → sub#0:most | sub#1:of
@@ -9971,7 +9972,6 @@ ui/follow/words.ts
   .tone → short
   =after → seconds
   =all → from | to | range.least | range.most
-  =amounts → amount
   =at → add#0:at | add#1:amount
   =begins → sub#0:began | sub#1:money
   =costs → noLess#0:of
@@ -9985,7 +9985,7 @@ ui/follow/words.ts
   =isOpen → least | most
   =late → seconds
   =least → mul·floor | mul#0:money
-  =made → sub#0:of | sub#1:money ×2 | sub#0:inBitcoin
+  =made → sub#0:inBitcoin | sub#1:money
   =partWords → div·floor | sub#0:end | sub#1:of | div#1:of
   =percent → money· | signed
   =pulls → abs#0:amount ×3
@@ -9999,7 +9999,6 @@ ui/follow/words.ts
   =took → most
   =usedUp → began | add#0:began | add#1:amount
   =way → worse
-  =whole → sub#0:left | sub#1:began
   Bitcoin return .says → made
   Closed trades .value → orders.closed
   Funding paid → funding
@@ -12536,6 +12535,7 @@ ui/pay/glass.tsx
   pay . → filled
   value=<Share → shares.each | shares
   value=<input → value
+  words=<WalletCut → cut
   …of # is in# They ask for this → got | amount
 ui/pay/here.ts
   useAsksMe() filter#0 → cut
@@ -12577,6 +12577,7 @@ ui/pay/phone.tsx
   onChange=<input → target.value ×3 | target ×5
   paid .id → before
   press=<Hit → add#0:p
+  words=<WalletCut → cut
   …of # is in# They ask for this → got | amount
 ui/pay/shares.ts
   .mine → add#0:one | add#1:over
@@ -12586,6 +12587,9 @@ ui/pay/shares.ts
   =typed → add#0:n
   sameFor() → each
   sharesOf() set#1 → add#0:one | add#1:CENT
+ui/pay/wallet-asks.tsx
+  WalletCut() → shut.other
+  onClick=<button → shut.other
 ui/pay/words.ts
   # of → got
   .paid → add#1:amount
@@ -14418,10 +14422,15 @@ ui/rooms/get-paid/offer.tsx
   wallet=<PaysTo → wallet
   …Invoice # for ### per member# One-time payment → amount
 ui/rooms/get-paid/paid-into.tsx
+  =isNow → wallet
   =isOther → wallet
   =links → moved
   =open → wallet ×3
-  Paid into → wallet ×2
+  From → wallet
+  Open # to use it now → wallet
+  Paid into # from → wallet
+  Paid into → wallet
+  …From → wallet
 ui/rooms/get-paid/receipt.tsx
   =canTrade → wallet
   =leaving → leaving
@@ -14688,6 +14697,7 @@ ui/rooms/pay/invoice.tsx
   From your wallet · → sub#0:all | sub#1:is
   Only $# can still be set aside t → left
   Only $# more can leave Spending → left
+  data-text=<span → value
   off=<Hold → left
   onChange=<input → target ×3 | target.value
   onChange=Original invoice → target.value | target
@@ -16338,7 +16348,7 @@ live/rooms/card/wallet.ts → 0 | 4
 live/rooms/fees/index.ts → 3 | 2
 live/rooms/follow-bill.ts → 0 | 1
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
-live/rooms/get-paid/index.ts → 22 | 17
+live/rooms/get-paid/index.ts → 23 | 18
 live/rooms/get-paid/moved.ts → 4 | 0
 live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/group/index.ts → 12 | 17
@@ -16391,7 +16401,7 @@ live/waits/keep.ts → 5 | 2
 live/waits/plan.ts → 0 | 1
 live/waits/read.ts → 1 | 2
 live/waits/words.ts → 4 | 0
-live/wallet-shut.ts → 0 | 1
+live/wallet-shut.ts → 0 | 2
 live/wallet.ts → 5 | 5
 live/you/account.feature.ts → 0 | 1
 live/you/acts.ts → 1 | 0
@@ -16705,7 +16715,7 @@ ui/night/missing.tsx → 0 | 5
 ui/night/picture.tsx → 0 | 2
 ui/night/rows.tsx → 0 | 6
 ui/night/verdict.tsx → 2 | 4
-ui/pay/acts.ts → 8 | 11
+ui/pay/acts.ts → 8 | 12
 ui/pay/all-between.ts → 1 | 0
 ui/pay/between.tsx → 1 | 2
 ui/pay/brought.ts → 1 | 4

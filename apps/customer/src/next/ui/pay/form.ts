@@ -517,3 +517,6 @@ function partly(x: Dec): string {
     ? `This can be ${whole}${part} or ${whole}.${part}. Write it without the point, or with two digits after it.`
     : 'A payment has no part of a cent.';
 }
+/** Why the wallet that was to pay can't, where it isn't connected any more: both ways on stand in the place of the button. */
+export const cutNow = (f: Pick<PayForm, 'way' | 'stopped' | 'now'>): string | undefined =>
+  f.way === 'pay' && !f.stopped && f.now?.shut ? f.now.cant : undefined;

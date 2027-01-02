@@ -8,6 +8,7 @@ import { useContext, useCallback, useEffect, useRef, useState, type JSX } from '
 import type { BankHome, BankOrder, BankPlan } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { Hold } from '../../glass/hold.tsx';
+import { WalletAsking, WalletCut } from '../../pay/wallet-asks.tsx';
 import { useBring } from '../../pay/acts.ts';
 import { HALTED } from '../../../base/stopped.ts';
 import { FROZEN } from '../../pay/words.ts';
@@ -265,10 +266,13 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
       !!checked &&
       (!!home?.onlyWallet ||
         (!!partner &&
-          (chosen ?? ((ownNo === null && !split) || !spending || checked.preview.missing ? 'wallet' : 'spending')) === 'wallet')),
+          (chosen ?? (own.shut || (ownNo === null && !split) || !spending || checked.preview.missing ? 'wallet' : 'spending')) ===
+            'wallet')),
     both = isOwn ? split : null,
     // Paused for everybody: Spending can't pay it either, nor set it aside.
     stops = own.halted ? HALTED : isOwn ? (partner ? ownNo : (ownNo ?? 'This bill can’t be paid from your wallet right now.')) : null,
+    // Said with both ways on, where the button that pays would stand.
+    cut = isOwn && !own.halted && !frozen ? own.shut : null,
     lacks = isOwn && partner && !frozen && costs ? own.lacks(costs) : null,
     step = useBring(own.brings(lacks), (page) => {
       hand(source, me);
@@ -426,21 +430,31 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
         </div>
       ) : null}
       <strong>What we read</strong>
-      {keys.map((k) => (
-        <label key={k} className="rk-field">
-          <span>{labels[k]}</span>
-          <input
-            autoComplete="off"
-            disabled={busy}
-            value={fields[k]}
-            placeholder={k === 'bank' ? 'From the bank directory' : k === 'due' ? 'YYYY-MM-DD' : 'Couldn’t read this'}
-            onChange={(e) => {
-              action.hush();
-              edit({ ...fields, [k]: e.target.value });
-            }}
-          />
-        </label>
-      ))}
+      {keys.map((k) => {
+        const typed = {
+          autoComplete: 'off',
+          disabled: busy,
+          value: fields[k],
+          placeholder: k === 'bank' ? 'From the bank directory' : k === 'due' ? 'YYYY-MM-DD' : 'Couldn’t read this',
+          // An account takes as many lines as it needs, but a line break is never part of it.
+          onChange: (e: { target: { value: string } }) => {
+            action.hush();
+            edit({ ...fields, [k]: e.target.value.replace(/[\r\n]+/g, '') });
+          },
+        };
+        return (
+          <label key={k} className={k === 'account' ? 'rk-field inv-account' : 'rk-field'}>
+            <span>{labels[k]}</span>
+            {k === 'account' ? (
+              <span className="inv-whole" data-text={typed.value || typed.placeholder}>
+                <textarea rows={1} spellCheck={false} {...typed} />
+              </span>
+            ) : (
+              <input {...typed} />
+            )}
+          </label>
+        );
+      })}
       {reading?.prior && reading.prior.tail !== fields.account.replace(/[ -]/g, '').slice(-4) ? (
         <div className="inv-danger" role="alert">
           <strong>The account changed</strong>
@@ -599,7 +613,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                   {own.after(both) ? <p className="rk-note">{own.after(both)}</p> : null}
                   <p className="rk-note">{BACK_TO_WALLET} No fee.</p>
                 </>
-              ) : (
+              ) : isOwn && own.has === null ? null : (
                 <p className="rk-note">
                   {isOwn
                     ? `${own.brought ?? 'Your wallet'} has ${own.has && costs && cmp(costs, own.has) > 0 ? canUse(own.has) : afterSays(own.has, fromMinor(checked.terms.debit)).words}`
@@ -633,7 +647,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                   ]}
                 />
               ) : null}
-              {warning || action.busy === 'check' ? null : stops ? (
+              {warning || action.busy === 'check' || cut ? null : stops ? (
                 <p className="rk-warn" role="status">
                   {stops}
                 </p>
@@ -662,22 +676,27 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                     Check account with bank
                   </button>
                 </>
+              ) : cut ? (
+                <WalletCut words={cut} />
               ) : (
-                <Hold
-                  thumb
-                  off={
-                    busy ||
-                    needsRepeat ||
-                    Boolean(changed && !confirmed) ||
-                    (isOwn || stops
-                      ? stops !== null
-                      : (when === 'now' && !!checked.preview.missing) ||
-                        cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0)
-                  }
-                  go={send}
-                >
-                  {when === 'due' ? (checked.preview.missing ? 'Hold to schedule' : 'Hold to set aside') : 'Hold to pay'}
-                </Hold>
+                <>
+                  <WalletAsking />
+                  <Hold
+                    thumb
+                    off={
+                      busy ||
+                      needsRepeat ||
+                      Boolean(changed && !confirmed) ||
+                      (isOwn || stops
+                        ? stops !== null
+                        : (when === 'now' && !!checked.preview.missing) ||
+                          cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0)
+                    }
+                    go={send}
+                  >
+                    {when === 'due' ? (checked.preview.missing ? 'Hold to schedule' : 'Hold to set aside') : 'Hold to pay'}
+                  </Hold>
+                </>
               )}
               <button
                 type="button"

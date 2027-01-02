@@ -199,11 +199,12 @@ export const theySend = ({ settings }: App, { kind }: Pick<OfferRow, 'kind'>): b
 export function shutOf(
   app: App,
   offer: OfferRow,
-  { group, paid }: { group: Pick<GroupRow, 'chat_id' | 'trouble'> | null; paid: 'paid' | 'busy' | null },
+  { group, paid, paused }: { group: Pick<GroupRow, 'chat_id' | 'trouble'> | null; paid: 'paid' | 'busy' | null; paused: boolean },
 ): Page['shut'] {
   if (isOnlyOnce(offer) && paid === 'paid') return paid;
   // Also while somebody has signed it and hasn't sent it: nothing goes to the old wallet any more.
   if (offer.state !== 'ended' && offer.moved_at !== null) return 'moved';
+  if (offer.state !== 'ended' && paused) return 'paused';
   if (isOnlyOnce(offer) && paid !== null) return paid;
   if (offer.state !== 'open') return offer.state;
   if (offer.due_at !== null && offer.due_at.getTime() <= Date.now()) return 'overdue';
