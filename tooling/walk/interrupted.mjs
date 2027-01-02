@@ -420,7 +420,7 @@ export async function interrupted({ home, user, who, print, fault: planted = nul
     const parts = done.flatMap((row) => row.parts);
     const unseen = parts.filter((one) => one.state !== 'works' && one.what !== 'A card for shops');
     print(
-      `${parts.length - unseen.length} of ${parts.length} parts, one account, ${Math.round((performance.now() - began) / 1000)} real seconds: ${done.map((row) => `${row.row} ${row.seconds}`).join(', ')}`,
+      `${parts.filter((one) => one.state === 'works').length} of ${parts.length} parts work, one account, ${Math.round((performance.now() - began) / 1000)} real seconds: ${done.map((row) => `${row.row} ${row.seconds}`).join(', ')}`,
     );
     if (unseen.length) fail(`not as it should be: ${unseen.map((one) => one.what).join('; ')}`);
     return dollars(after.sofar().spendable);
