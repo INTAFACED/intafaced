@@ -38,6 +38,10 @@ test('what an earlier run sent excuses nothing once it has left, nor does what n
   const lost = { ...sent, went: 'never arrived' };
   assert.deepEqual(told({ before: [lost], left: [sent] }), ['leavesOnce']);
   assert.deepEqual(told({ yes: [pays], sent: [lost, { ...sent, went: 'accepted, answer lost' }], left: [sent] }), []);
+  // It went, and only the question about it got lost: it can still leave in the next game.
+  const went = { ...sent, went: 'accepted, answer lost' };
+  assert.deepEqual(told({ before: late([went, lost], []), left: [sent] }), []);
+  assert.deepEqual(told({ before: late([went, lost], []), left: [sent, sent] }), ['leavesOnce']);
 });
 test('another amount or another place than the review said is told', () => {
   assert.deepEqual(told({ yes: [pays], sent: [one('pay', FRIEND, '4.28')] }), ['reviewedIsMoved']);

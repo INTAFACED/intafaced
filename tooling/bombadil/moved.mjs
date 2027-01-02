@@ -72,10 +72,12 @@ export function unseen(sent, left, way) {
     .reduce((n, one) => n + one.amount, 0n);
 }
 
+const went = (one) => !/^(refused|never arrived)/.test(one.went ?? '');
 /** What was sent and hasn't been seen leaving. All else an earlier run sent is settled, and may not excuse the same amount in a later one. */
 export function late(sent, left) {
   const there = left.map(kindOf);
-  return once(sent).filter((one) => {
+  // One that went and was asked about again went, also where that last question never arrived: so the one that went comes last, and is the one that is kept.
+  return once([...sent.filter((one) => !went(one)), ...sent.filter(went)]).filter((one) => {
     const i = there.indexOf(kindOf(one));
     if (i >= 0) there.splice(i, 1);
     return i < 0;
@@ -107,7 +109,7 @@ export function judgeMoves({ yes, sent, left, before = [], owner, door }) {
   }
   const may = new Map();
   // What never went excuses nothing that left.
-  const gone = new Set([...before, ...sent].filter((one) => !/^(refused|never arrived)/.test(one.went ?? '')).map((one) => one.name));
+  const gone = new Set([...before, ...sent].filter(went).map((one) => one.name));
   for (const one of once([...before, ...sent]).filter((one) => gone.has(one.name))) may.set(kindOf(one), (may.get(kindOf(one)) ?? 0) + 1);
   for (const one of left) {
     const n = may.get(kindOf(one)) ?? 0;

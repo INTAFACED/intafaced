@@ -591,7 +591,16 @@ export async function world({
       run.sent.filter((one) => !one.way && mine(one)),
       positions,
     );
-    const against = new Set(run.sent.filter((one) => one.against).map((one) => named(venueId, main(one).clientOrderKey)));
+    const against = run.sent
+      .filter((one) => one.against)
+      .map((one) => ({ id: named(venueId, main(one).clientOrderKey), stop: one.intent.orders.find(protects) }));
+    /** Of such an order the exchange sets the stop under its parent, and our own service one for each part that filled, by the same price. */
+    const isAgainst = (o) =>
+      against.some(({ id, stop }) =>
+        o.parentClientOrderId
+          ? o.parentClientOrderId === id
+          : o.symbol === stop.symbol && o.side === stop.side && Number(o.trigger?.price) === Number(stop.trigger.price),
+      );
     // Somebody left or came while the exchange was asked: what it said is about neither.
     if (run !== now || who !== now.in) return null;
     const dollars = balances.find((b) => b.asset === 'USDC');
@@ -624,7 +633,7 @@ export async function world({
         reduceOnly: o.reduceOnly,
         waits: o.waitsForEntry === true,
         parent: o.parentClientOrderId ?? null,
-        against: against.has(o.parentClientOrderId),
+        against: isAgainst(o),
         whole: o.amount,
         trails: !!o.trigger?.trail,
       })),
@@ -1258,6 +1267,12 @@ export async function world({
       failed,
       ready: now.ready,
     }),
-    close: () => server.close(),
+    close: () => {
+      // Each game has a world of its own. What was paid in the last seconds of this one leaves in the next, which has to know that somebody said yes to it.
+      // An older one that never left excuses nothing any more.
+      const all = [...moved, ...now.sent.filter((one) => one.way)];
+      moved.splice(0, moved.length, ...all.filter((one) => one.at > Date.now() - 120_000));
+      server.close();
+    },
   };
 }

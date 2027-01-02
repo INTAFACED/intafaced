@@ -393,7 +393,9 @@ export const walletIsReal = within(WALLET_OLD, 'wallet');
 /** "Everything you have" is what the exchange and the chain hold together, each dollar once. */
 export const everythingIsReal = within(WALLET_OLD, 'everything');
 /** What is on its way between two places of theirs is counted once: never in both, never in neither. It is there after ten seconds, so the limit is short. */
-export const onItsWayOnce = within(8, 'way');
+// Where somebody else's dollars came or went between the same two looks at the wallet, its figure shows neither move. Then only the wallet's own list tells,
+// which the page reads every 15 seconds.
+export const onItsWayOnce = always(() => look.current.wrongFor.way <= (look.current.truth?.wallet?.lately?.length ? 17_000 : 8_000));
 /** "You can spend" is never more than is there. */
 export const spendIsThere = within(WALLET_OLD, 'spend');
 /** What can't be read is never shown as nothing. */
