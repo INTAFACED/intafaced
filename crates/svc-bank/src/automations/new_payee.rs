@@ -366,11 +366,11 @@ pub(crate) fn tell(d: &Deps<'_>, only: Option<&str>) -> Result<(), Refusal> {
                 // As svc-notify keeps it.
                 notice = Some(format!("{id}:{from}"));
             }
-            // Every date of one plan was set up in the same moment. One notice, for the first of them, is enough.
+            // One notice is enough for every date of one plan, which all have its sum. Another bill of the same moment has its own.
             c.execute(
                 "UPDATE bank.dated_bills b SET told=true,rang=$2,notice=$3,wait_from=a.wait_from,sure=$4 FROM bank.dated_bills a \
-                 WHERE a.id=$1::text::uuid AND NOT b.told AND (b.id=a.id \
-                 OR (b.bank_routed AND a.bank_routed AND b.user_id=a.user_id AND b.payee=a.payee AND b.set_up_at=a.set_up_at))",
+                 WHERE a.id=$1::text::uuid AND NOT b.told AND b.user_id=a.user_id AND b.set_up_at=a.set_up_at \
+                 AND (b.id=a.id OR b.id IN (SELECT o.id FROM bank.bank_orders o JOIN bank.bank_orders s ON s.plan=o.plan WHERE s.id=a.id))",
                 &[&id, &rings, &notice, &d.t.w.hears.is_none()],
             )
             .map(|_| ())
