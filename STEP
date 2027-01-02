@@ -1,0 +1,12 @@
+await page.setViewportSize({width:1710,height:980});
+await t.go('/trade'); await kit.wait(1500);
+await page.getByRole('button',{name:'Open the desk'}).first().click();
+await kit.wait(4500);
+await page.getByRole('button',{name:'15m',exact:true}).first().click(); await kit.wait(1500);
+await page.getByRole('button',{name:'Indicators'}).first().click(); await kit.wait(600);
+await page.getByRole('button',{name:/Asia, London, New York/}).first().click({timeout:5000}); await page.keyboard.press('Escape');
+await kit.wait(3500);
+await t.snap('01-15m');
+print(await page.evaluate(()=>[...document.querySelectorAll('.legend')].map(x=>x.innerText.replace(/\n/g,' ')).join(' || ')));
+await page.getByRole('button',{name:/Volume profile settings|POC/}).first().click({timeout:5000}); await kit.wait(600);
+await t.snap('02-menu');
