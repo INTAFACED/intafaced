@@ -203,8 +203,12 @@ export const teller = (wallets = new Set()) => {
 };
 /** The real MetaMask in a browser of its own (metamask.mjs). */
 export const metamask = async () => (await import('./metamask.mjs')).metamask();
+/** A partner behind the bank that takes a guest's dollars directly (straight.mjs). */
+export const straight = async () => (await import('./straight.mjs')).straight();
 /** One part of the trader's day (day.mjs), for somebody who walks it by hand. */
 export const day = async (...asked) => (await import('./day.mjs')).day(...asked);
+/** The same day with a lost answer, an assistant that is sent away and a fresh device (interrupted.mjs). */
+export const interrupted = async (asked) => (await import('./interrupted.mjs')).interrupted(asked);
 export const why = (e) =>
   unspoken(e?.message ?? e)
     .split('\n')[0]
@@ -243,7 +247,7 @@ export const pressable = (page) =>
   });
 /** Everything the page asked for has come and nothing has been asked for 300 ms, its letters are there, and what comes up on it stands. A loop that never ends doesn't count. */
 const asking = new WeakMap();
-function hearsAsking(page) {
+export function hearsAsking(page) {
   const open = new Set();
   const now = { open, since: performance.now() };
   asking.set(page, now);
@@ -259,6 +263,20 @@ export async function settlePage(page, most = 10_000) {
   for (const end = performance.now() + most; performance.now() < end; await wait(100))
     if (!now.open.size && performance.now() - now.since > 300 && !(await within(most, page.evaluate(comes), 'late').catch(() => true)))
       return;
+}
+/**
+ * The same for a page that stood still. While it did nothing was asked, which is no quiet: what got too old meanwhile is read again only now, and
+ * until it has come a button such as Review is off and swallows the press (#23410). A new timer comes after all that are overdue.
+ */
+export async function caughtUp(page, most) {
+  await within(
+    most,
+    page.evaluate(() => new Promise((done) => setTimeout(done))),
+    'late',
+  ).catch(noop);
+  const now = asking.get(page);
+  if (now) now.since = performance.now();
+  await settlePage(page, most);
 }
 
 let venue = null;
@@ -463,7 +481,7 @@ async function watch(page) {
   one.goesOn = async () => {
     one.asleep = false;
     signal([one.pid], 'SIGCONT');
-    await settlePage(page, 3000);
+    await caughtUp(page, 3000);
   };
   hearsAsking(page);
   pages.set(page, one);
