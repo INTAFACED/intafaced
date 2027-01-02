@@ -1,8 +1,13 @@
 const s = Date.now();
-await me.page.getByRole('button', { name: /Allow trading/ }).click({ timeout: 8000 });
+await me.page.mouse.move(195, 802); await me.page.mouse.down();
+await me.page.waitForTimeout(500);
+await me.snap('15');
+let held = 0;
+while (Date.now() - s < 4000) { if (!(await me.page.getByText('Hold to buy BTC').isVisible().catch(() => false))) { held = Date.now() - s; break; } await me.page.waitForTimeout(100); }
+await me.page.mouse.up();
 await me.page.waitForTimeout(700);
 const d = Date.now() - s;
-await me.snap('13');
-await me.page.waitForTimeout(2500);
-await me.snap('14');
-return [d, Date.now() - s];
+await me.snap('16');
+await me.page.waitForTimeout(1500);
+await me.snap('17');
+return [held, d, Date.now() - s];
