@@ -1,5 +1,12 @@
 const p = mm.t.page;
-for (let i = 0; i < 4; i++) { const a = await mm.yes(); print(i, a?.slice(0, 600)); await kit.wait(3500); if (!a) break; }
-await mm.t.snap('friend-review');
-print((await kit.squash(p.getByRole('dialog').last())).slice(-900));
-print((await kit.squash(p.locator('body'))).slice(-500));
+await hold(p, /Hold to pay/); await kit.wait(1500);
+print('sign', (await mm.yes())?.slice(0, 1500));
+await kit.wait(9000);
+await mm.t.snap('friend-paid');
+print((await kit.squash(p.locator('body'))).slice(-600));
+await t.page.goto(kit.PUBLIC + '/home'); await kit.wait(4000);
+await t.snap('friend-side');
+const b = await kit.squash(t.page.locator('body'));
+print('friend sees', b.match(/.{80}25\.00.{120}/g));
+await t.page.getByRole('button', { name: 'Pay', exact: true }).first().click(); await kit.wait(2500);
+print((await kit.squash(t.page.locator('body'))).slice(-500));
