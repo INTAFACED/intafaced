@@ -1,6 +1,4 @@
-await t.go('/money'); await page.getByRole('tab', { name: 'People' }).click(); await kit.wait(1000);
-await page.getByRole('textbox', { name: 'To' }).fill('@testpal_q7'); await kit.wait(1500);
-await page.getByRole('textbox', { name: 'They get $' }).fill('7.31');
-await page.getByRole('textbox', { name: 'For' }).fill('TEST lunch'); await kit.wait(1500);
-await t.snap('pay-name');
-print(JSON.stringify(await kit.pressable(page)).slice(-900));
+await page.getByRole('button', { name: /^Review/ }).click(); await kit.wait(6000);
+await t.snap('pay-name-review');
+print((await kit.squash(page.locator('body'))).match(/(Send|Pay) .{0,500}/)?.[0]?.slice(0,300));
+print(JSON.stringify(await kit.pressable(page)).slice(-500));
