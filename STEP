@@ -1,2 +1,5 @@
-const p = ph2.page; await p.reload(); await p.waitForTimeout(8000);
-return (await p.locator('button:visible').allInnerTexts()).join('|').replace(/\n/g,' ').slice(0,300);
+const p = ph2.page; await p.goto('https://app.local-test.invalid/uc/account'); await p.waitForTimeout(8000);
+await p.locator('button:visible',{hasText:/^Idioma/}).first().click({timeout:10000}); await p.waitForTimeout(4000);
+await p.locator('button:visible',{hasText:/^Bahasa/}).first().click({timeout:10000}); await p.waitForTimeout(4000);
+await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(8000);
+return (await p.locator('button:visible, [role=tab]:visible').allInnerTexts()).join('|').replace(/\n/g,' ').slice(0,400);
