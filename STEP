@@ -1,9 +1,9 @@
-await o.page.getByRole('radio',{name:/^Spending/}).check({force:true});
-await o.page.waitForTimeout(3000);
-await o.snap('invoice-spending-narrow');
-const b = o.page.getByRole('button',{name:'Hold to pay'});
-await b.evaluate(e=>e.scrollIntoView({block:'center'})); await o.page.waitForTimeout(1000);
-const r = await b.boundingBox(); await o.page.mouse.move(r.x+r.width/2, r.y+r.height/2); await o.page.mouse.down(); await o.page.waitForTimeout(3200); await o.page.mouse.up();
 await o.page.waitForTimeout(20000);
-await o.snap('invoice-receipt-narrow');
-return (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700);
+await o.page.getByRole('button',{name:'View Activity'}).click({force:true,timeout:6000});
+await o.page.waitForTimeout(8000);
+await o.snap('invoice-activity-narrow');
+const a = (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900);
+await o.page.getByText(/Test Cottage/).first().click({force:true,timeout:6000}).catch(()=>{});
+await o.page.waitForTimeout(5000);
+await o.snap('invoice-detail-narrow');
+return [a, (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-800)];
