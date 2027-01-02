@@ -1,7 +1,5 @@
-await page.keyboard.press('Escape');
-const p = globalThis.p = await home('phone'); await kit.wait(2500);
-await p.page.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(2500);
-await p.page.getByRole('textbox',{name:'To'}).fill(fname);
-await p.page.getByRole('textbox',{name:'They get'}).fill('200'); await kit.wait(4000);
-await p.snap('a9-phone-short');
-print((await p.page.locator('body').innerText()).match(/Every month[\s\S]{0,300}/)?.[0]);
+const pg = p.page;
+await pg.getByRole('textbox',{name:'Pay to'}).fill(fname); await kit.wait(2000);
+await pg.getByRole('button',{name:new RegExp('Find @'+fname)}).click(); await kit.wait(3000);
+print(JSON.stringify(await pg.evaluate(()=>[...document.querySelectorAll('input,textarea')].filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.placeholder))));
+await p.snap('a9-phone-form');
