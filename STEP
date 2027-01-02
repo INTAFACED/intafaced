@@ -1,12 +1,18 @@
 const leg=()=>page.evaluate(()=>[...document.querySelectorAll('.legend')].map(x=>x.innerText.replace(/\n/g,' ')).join(' || '));
-// the grip lies at the candle's typical price, on the line: find it in the picture by its start
-const box=await page.evaluate(()=>{const c=[...document.querySelectorAll('canvas')][0].getBoundingClientRect();return [c.x,c.y,c.width,c.height]});
-const bar=page.getByRole('button',{name:/^Bands/});
-print('bands buttons',await bar.allInnerTexts());
-let hit=null;
-for(let y=340;y<400&&!hit;y+=3){await page.mouse.move(469,y); await kit.wait(40); const c=await page.evaluate(([x,y])=>getComputedStyle(document.elementFromPoint(x,y)).cursor,[469,y]); if(!/default|crosshair|auto/.test(c)) hit=[y,c];}
-print('grip',JSON.stringify(hit));
-if(hit){await page.mouse.down();await page.mouse.move(560,hit[0]+10,{steps:8});await kit.wait(200);await page.mouse.up();await kit.wait(700);}
-await page.mouse.move(700,750); await kit.wait(400);
+const at=async()=>page.evaluate(()=>[...document.querySelectorAll('[role=menuitem]')].map(e=>e.innerText).join(' | '));
+await page.getByRole('button',{name:/^VWAP Thu/}).click(); await kit.wait(300);
+await page.mouse.move(469,363);await page.mouse.down();await page.mouse.move(650,420,{steps:8});await kit.wait(200);await page.mouse.up();await kit.wait(700);
+await page.mouse.move(650,760); await kit.wait(400);
 print('dragged',await leg());
 await t.snap('04-dragged');
+await page.keyboard.press('Escape');
+// second one on another candle
+await page.mouse.click(310,500,{button:'right'}); await kit.wait(700);
+await page.getByText('VWAP from this candle').first().click({timeout:5000}); await kit.wait(700);
+await page.mouse.move(650,760); await kit.wait(300);
+print('two',await leg());
+await t.snap('05-two');
+await page.reload(); await kit.wait(6000);
+print('after reload',await leg());
+await page.getByRole('button',{name:/^VWAP/}).first().click(); await kit.wait(400);
+print(await page.evaluate(()=>[...document.querySelectorAll('.floating button, .pop button')].filter(b=>b.offsetWidth).map(b=>b.ariaLabel||b.innerText).join(' | ')));
