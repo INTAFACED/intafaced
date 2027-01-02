@@ -1917,7 +1917,7 @@
     stroke-linejoin: round;
   }
   & .from {
-    stroke: var(--w4);
+    stroke: var(--rule);
     stroke-width: 1;
     stroke-dasharray: 1.5 4;
   }

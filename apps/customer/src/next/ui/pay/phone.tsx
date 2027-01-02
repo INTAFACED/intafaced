@@ -943,7 +943,12 @@ export function PhonePeople({ address }: { /** The way to an address outside, wh
       <Title more={address}>People</Title>
       <div className="pay-three">
         {TABS.map(([way, w]) => (
-          <button key={way} type="button" className="press" onClick={() => (way === 'pay' && room ? room() : open({ k: 'pay', way }, -1))}>
+          <button
+            key={way}
+            type="button"
+            className={way === 'pay' ? 'press' : 'press quiet'}
+            onClick={() => (way === 'pay' && room ? room() : open({ k: 'pay', way }, -1))}
+          >
             {w}
           </button>
         ))}

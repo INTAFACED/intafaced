@@ -71,7 +71,7 @@
     height: 22px;
     padding-inline: 6px;
     border-radius: calc(6px * var(--k));
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 560;
     letter-spacing: 0.04em;
     color: var(--w3);
@@ -561,7 +561,7 @@
     left: 50%;
     top: 100%;
     translate: -50% 3px;
-    font-size: 10.5px;
+    font-size: 11px;
     line-height: 15px;
     color: var(--w3);
     white-space: nowrap;

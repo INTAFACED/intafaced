@@ -28,7 +28,7 @@
   flex-direction: row;
   align-items: stretch;
   gap: 26px;
-  padding: 14px 22px 13px;
+  padding: 14px 18px 13px;
 }
 .activity .a-made {
   flex: none;
@@ -437,7 +437,7 @@
       left: 0;
       translate: -50% 0;
       bottom: 0;
-      font-size: 10.5px;
+      font-size: 11px;
       line-height: 14px;
       color: var(--w4);
     }
@@ -1171,7 +1171,7 @@
 .activity .a-begin {
   grid-area: begin;
   gap: 20px;
-  padding: 26px 30px 28px;
+  padding: 20px 18px 18px;
   & h2 {
     font-size: 17px;
     line-height: 23px;
@@ -1326,7 +1326,7 @@
       font-size: 14px;
     }
     & small {
-      font-size: 10.5px;
+      font-size: 11px;
       letter-spacing: -0.015em;
     }
   }
@@ -1447,7 +1447,7 @@
       line-height: 17px;
     }
     & small {
-      font-size: 10.5px;
+      font-size: 11px;
       line-height: 12px;
     }
   }
@@ -1456,7 +1456,7 @@
   .activity .a-worst .title {
     padding-inline: 10px 8px;
     & .asks {
-      font-size: 10.5px;
+      font-size: 11px;
       letter-spacing: -0.03em;
     }
   }

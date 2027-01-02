@@ -6,6 +6,12 @@
   gap: 11px;
   grid-template: minmax(0, 1fr) 262px / minmax(0, 1.32fr) minmax(0, 1fr) 404px;
   grid-template-areas: 'flow flow hand' 'lately months hand';
+  /* How the picture divides its width. Here and not on the picture, because what stands under it keeps to the same edges. */
+  --lead: 1.86fr;
+  --gap: 88px;
+  &:has(> .flow.few) {
+    --lead: 1.2fr;
+  }
 }
 /* How tall the lower row is in a low window. A long month that has something to explain gets room for its note, so that its last lines stay in sight. */
 .money {
@@ -37,19 +43,15 @@
 .money .flow {
   position: relative;
   display: grid;
-  --gap: 88px;
   gap: 11px 0;
-  grid-template: auto minmax(0, 1fr) / minmax(0, 1.86fr) var(--gap) minmax(0, 1fr);
+  grid-template: auto minmax(0, 1fr) / minmax(0, var(--lead)) var(--gap) minmax(0, 1fr);
   min-height: 0;
   touch-action: none;
 }
-.money .flow.few {
-  grid-template-columns: minmax(0, 1.2fr) var(--gap) minmax(0, 1fr);
-}
 /* Coins and trades beside each other need the width on a laptop: in the narrow card "BTC short" was cut to "BTC sh…" (#23143). */
 @media (max-width: 1900px) {
-  .money .flow.few:has(.v-two:not(.one)) {
-    grid-template-columns: minmax(0, 1.7fr) var(--gap) minmax(0, 1fr);
+  .money:has(> .flow.few .v-two:not(.one)) {
+    --lead: 1.7fr;
   }
 }
 .money .f-left,
@@ -87,7 +89,7 @@
   flex-direction: row;
   align-items: center;
   gap: 34px;
-  padding: 13px 20px 13px;
+  padding: 13px 18px;
   & .m-all {
     flex: none;
     min-width: 212px;
@@ -498,8 +500,10 @@
     flex: 1 0 30px;
     max-height: 44px;
   }
+  /* The day's line gives way before a name or its sign is cut. */
   & .have .name {
-    flex: 1 1 0;
+    flex: 1 0 auto;
+    max-width: 64%;
     min-width: min(98px, 27%);
   }
   & .have .way {
@@ -1949,7 +1953,7 @@
     white-space: nowrap;
   }
   & small {
-    font-size: 10.5px;
+    font-size: 11px;
     line-height: 13px;
     color: var(--w3);
   }
@@ -2179,7 +2183,7 @@
     height: 9px;
     margin-top: 4px;
     border-radius: 50%;
-    box-shadow: inset 0 0 0 1.5px var(--w4);
+    box-shadow: inset 0 0 0 1.5px var(--rule);
     z-index: 1;
   }
   & li:not(:last-child)::before {
@@ -2429,6 +2433,10 @@
   }
 }
 /* Under the last line, so the button never lies over a figure. */
+.money .mo-foot > button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .money .mo-foot {
   flex: none;
   display: flex;
@@ -2599,8 +2607,6 @@
   .money {
     grid-template: minmax(0, 1fr) 312px 124px / minmax(0, 1.28fr) minmax(0, 1fr) 460px;
     grid-template-areas: 'flow flow hand' 'lately months hand' 'lately years hand';
-  }
-  .money .flow {
     --gap: 124px;
   }
   .money .f-right :is(.outside, .wallet) {
@@ -2636,9 +2642,7 @@
   .money {
     grid-template: minmax(0, 1fr) 322px / minmax(0, 1fr) 860px 480px;
     grid-template-areas: 'flow lately hand' 'under lately hand';
-  }
-  .money .flow {
-    grid-template-columns: minmax(0, 2.3fr) var(--gap) minmax(0, 1fr);
+    --lead: 2.3fr;
   }
   .money .m-under {
     grid-area: under;
@@ -2698,6 +2702,8 @@
   }
   .money {
     grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr) 372px;
+    --gap: 74px;
+    --lead: 1.7fr;
   }
   .money .m-end {
     gap: 6px;
@@ -2708,10 +2714,6 @@
   }
   .money .m-end .m-side {
     width: 29px;
-  }
-  .money .flow {
-    --gap: 74px;
-    grid-template-columns: minmax(0, 1.7fr) var(--gap) minmax(0, 1fr);
   }
   .money .v-head {
     gap: 10px;
@@ -2930,6 +2932,19 @@
 @media (min-width: 1161px) and (max-width: 1660px) and (max-height: 800px), (min-width: 1161px) and (max-width: 1400px) {
   .money {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.14fr) 372px;
+  }
+}
+/* Everywhere else what moved lately ends where the trading account above it ends, and the months take the rest. */
+@media (min-width: 1401px) and (max-width: 2499px) and (min-height: 801px) {
+  .money {
+    --hand: 404px;
+    grid-template-columns: minmax(0, var(--lead)) calc(var(--gap) - 22px) minmax(0, 1fr) var(--hand);
+    grid-template-areas: 'flow flow flow hand' 'lately months months hand';
+    @media (max-width: 1660px) {
+      --hand: 372px;
+      /* A cost and its time fit beside each other on the way from trading. */
+      --gap: 86px;
+    }
   }
 }
 /* The heading gives its height to the lines. */

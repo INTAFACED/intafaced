@@ -1090,8 +1090,11 @@ test('the coins to buy give way before their heading lies on another, and the na
   // 11 over the card, 42 for its heading, 30 for a line and 10 under it make 93.
   expect(rules).toContain('@container rest (max-height: 92px) { .money .offers { display: none; } }');
   expect(readFileSync('src/next/ui/glass/money-picture.tsx', 'utf8')).toMatch(/<div className="f-rest">\s*<Pane className="offers"/);
-  const wide = /@media \(max-width: 1900px\) \{ \.money \.flow\.few:has\(\.v-two:not\(\.one\)\) \{([^}]*)/.exec(rules)?.[1];
-  expect(wide).toContain('minmax(0, 1.7fr)');
+  const wide = /@media \(max-width: 1900px\) \{ \.money:has\(> \.flow\.few \.v-two:not\(\.one\)\) \{([^}]*)/.exec(rules)?.[1];
+  expect(wide).toContain('--lead: 1.7fr;');
+  // The picture divides its width by it, and nothing later in the sheet gives the picture columns of its own.
+  const columns = [...rules.matchAll(/\.money \.flow(?:\.few)? \{([^}&]*)/g)].map((m) => m[1]!).filter((m) => m.includes('grid-template'));
+  expect(columns).toEqual([expect.stringContaining('/ minmax(0, var(--lead)) var(--gap) minmax(0, 1fr)')]);
 });
 
 // Catches: "Savi $283.65" under Pay somebody, and the three tiles there behind "Month by month", at 1440 × 900 (#23698).
