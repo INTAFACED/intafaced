@@ -1663,6 +1663,8 @@ export interface Plug {
   more?: import('./plug/more.ts').More;
   /** Payments above the limit of a card that they shared. Each waits a few minutes for their yes. */
   cardAsks?: Live<readonly import('./plug/rooms/card.ts').CardAsk[]>;
+  /** What cashiers of their shops ask them to give back. */
+  shopAsks?: Live<readonly import('./plug/rooms/shop.ts').RefundAsked[]>;
   /** What trades without them, such as a tested idea, and the press that stops all of it: `plug/alone.ts`. Absent where nothing can. */
   alone?: import('./plug/alone.ts').AlonePart;
   /** What of theirs is open beside the trades of the account: `plug/also.ts`. */

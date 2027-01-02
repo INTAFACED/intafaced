@@ -71,6 +71,8 @@ import {
   became,
   before,
   besideWords,
+  filledWords,
+  isBeside,
   BOTH_MAY_REST,
   closesAll,
   doesOf,
@@ -293,8 +295,8 @@ export type Sent =
       readonly parts?: readonly Part[];
     }
   | { readonly is: 'refused'; readonly refusal: Refusal }
-  /** `beside`: what else may stand until the answer comes. */
-  | { readonly is: 'unanswered'; readonly beside?: string };
+  /** `beside`: what else may stand until the answer comes. `known`: what is known by now, said in place of "no answer yet". */
+  | { readonly is: 'unanswered'; readonly beside?: string; readonly known?: string };
 
 const refused = ({ refused: code, words }: Refusal): Outcome => ({ result: 'refused', code, words });
 const nothingSent = (why: Refusal): Outcome => refused({ ...why, words: `${why.words} Nothing was sent.` });
@@ -1884,7 +1886,8 @@ export function createOrders(deps: OrdersDeps) {
       if (sent.is === 'unanswered') {
         // What was still to come never goes out by itself, so the person hears what isn't there.
         const left = [...(sent.beside ? [sent.beside] : []), ...leftUndone(steps, i, market)].filter((one) => !hold.words.includes(one));
-        hold = { ...hold, words: [hold.words, ...left].join(' '), lost: true };
+        const words = sent.known && !isBeside(hold.words) ? sent.known : hold.words;
+        hold = { ...hold, words: [words, ...left].join(' '), lost: true };
         try {
           holdsHere.put(hold);
         } catch {
@@ -2408,7 +2411,14 @@ export function createOrders(deps: OrdersDeps) {
     const named = (kind: ExitLeg[0]) => (kind === 'stop_loss' ? guard : 'take profit');
     const exits = await readExitsNow({ sent: withExits, answer: result, sentAt }, (id) => venue().orderByClientId(owner, id));
     if (exits.is === 'nothing') return turnedDown(NOT_FILLED);
-    if (exits.is === 'unread') return { is: 'unanswered' };
+    if (exits.is === 'unread') {
+      if (exits.what === 'order' || exits.waits) return { is: 'unanswered' };
+      const names = withExits.exits.map((one) => `${named(one.kind)} at ${shown(one.trigger)}`).join(' and the ');
+      return {
+        is: 'unanswered',
+        known: filledWords(market, { side: intent.side, filled: exits.filled, price: entry.price, exits: names }),
+      };
+    }
     const waits = exits.is === 'waiting' || (exits.is === 'missing' && exits.waits);
     const stands = ({ id }: { readonly id: string }) => exits.is !== 'missing' || !exits.gone.includes(id);
     const lines = withExits.exits.map((one) => {
@@ -2594,6 +2604,8 @@ export function createOrders(deps: OrdersDeps) {
     // A list can be behind, so what it doesn't show counts as missing only after a while. What can't be read by then is said to be just that.
     const settled = Date.now() - held.since >= LEG_SETTLES_MS;
     const shows = await by(own.find(({ key }) => came.some(({ id }) => legIds(key).includes(id)))!.id);
+    // The exchange took that order. While its list doesn't show even that one, the list is behind and says nothing about the stop.
+    if (shows === null) return null;
     const entry = shows === 'unread' ? null : shows;
     if (didNothing(entry)) return { entry, lines: [] };
     const lines: string[] = [];
