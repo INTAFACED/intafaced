@@ -1,0 +1,37 @@
+// A place can't be read while Home loads: the line ends where everything was counted.
+const seen = new Set();
+const look = (p) => p.on('request', (r) => { const u = new URL(r.url()); if (/\/api\//.test(u.pathname)) for (const a of u.pathname.endsWith('/together') ? u.searchParams.getAll('ask') : [u.pathname]) seen.add(a.split('?')[0]); });
+look(page);
+await t.long('BTC', 1000);
+await t.go('/');
+await page.waitForTimeout(8000);
+const f = await home('phone');
+await f.go('/');
+await f.page.waitForTimeout(6000);
+await t.snap('1-whole'); await f.snap('1-whole');
+const says = async (one) => print(one.size, (await one.page.locator('.hero-sum, .total').first().innerText().catch(() => 'none')).replace(/\s+/g, ' '), 'dot', await one.page.locator('.line-dot, .s-dot').count());
+await says(t); await says(f);
+const shut = /embeddedWallet\.read|protectedAccount\.held|strategyRuns\.list|savings\/v1\/overview/;
+const keep = /^$/;
+const handler = async (route) => {
+  const url = new URL(route.request().url());
+  const all = url.pathname.endsWith('/together') ? url.searchParams.getAll('ask') : [url.pathname];
+  const bad = all.map((a) => shut.test(a.split('?')[0]) && !keep.test(a.split('?')[0]));
+  if (!bad.includes(true)) return route.fallback();
+  const no = { status: 503, body: { code: 'unavailable', message: 'TEST: the walk lets this fail' } };
+  if (!url.pathname.endsWith('/together')) return route.fulfill({ status: 503, json: no.body });
+  try {
+    const r = await route.fetch(); const json = await r.json();
+    bad.forEach((b, i) => { if (b) json.answers[i] = no; });
+    await route.fulfill({ response: r, json });
+  } catch { await route.abort().catch(() => {}); }
+};
+for (const one of [t, f]) { await one.page.route('**/api/**', handler); await one.page.reload(); }
+await page.waitForTimeout(20000);
+await says(t); await says(f);
+await t.snap('2-part'); await f.snap('2-part');
+for (const name of ['Week']) for (const one of [t, f]) { const b = one.page.getByText(name, { exact: true }).first(); if (await b.isVisible().catch(() => false)) { await b.click(); await one.page.waitForTimeout(1500); await one.snap('3-part-' + name); } }
+for (const one of [t, f]) { await one.page.unroute('**/api/**', handler); }
+await page.waitForTimeout(45000);
+await says(t); await says(f);
+await t.snap('4-again'); await f.snap('4-again');
