@@ -1,5 +1,5 @@
-const s = globalThis.seller, p = s.page;
-await p.locator('main').last().locator('input:visible').first().pressSequentially('247000'); await p.waitForTimeout(800);
-await p.getByRole('button',{name:'Close the day'}).click(); await p.waitForTimeout(3000); await s.snap('close-1');
-const a=(await p.locator('body').innerText()).slice(100,1100)+'\n'+(await p.locator('button:visible').allInnerTexts()).join(' | ').slice(200,900);
-return a;
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Everything you can do/}).click(); await page.waitForTimeout(1200); await page.getByRole('button',{name:/^What can leave/}).first().click(); await page.waitForTimeout(4000); await t.snap('limits-2');
+const b=await page.locator('body').innerText();
+const r = await globalThis.seller.page.evaluate(async k => { const r = await fetch('/api/get-paid/v1/open/shop/orders/1042',{credentials:'omit',headers:{'x-get-paid-shop-key':k}}); const j=await r.json(); return [r.status,j.state,j.amount,j.received].join(' '); }, globalThis.skey);
+return b.slice(100,500)+'\norder '+r;
