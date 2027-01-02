@@ -1,10 +1,4 @@
-const hold = async (name, ms=2500) => { const b = page.getByRole('button',{name}).first(); const bb = await b.boundingBox(); await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(ms); await page.mouse.up(); };
-const body = async () => page.locator('body').innerText();
-await page.getByRole('button',{name:'Tu cuenta'}).click(); await page.waitForTimeout(1500);
-const lang = page.getByRole('button',{name:/^(Bahasa |Language |Idioma )/});
-for (let i=0;i<3;i++){ const x = await lang.innerText(); if (/^Language/.test(x)) break; await lang.click(); await page.waitForTimeout(2000); }
-await page.goto('https://app.local-test.invalid/my/pay/shop'); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:/Toko Tiga · Rp/}).click(); await page.waitForTimeout(3500);
-let all = await body(); print(all.slice(all.indexOf('Toko'), all.indexOf('Pending payments')));
-await hold(/Hold to pay/); await page.waitForTimeout(4000); await t.snap('e-lost-1'); all = await body(); print('AFTER:', all.slice(all.indexOf('Toko'), all.indexOf('Toko')+700));
-await page.waitForTimeout(45000); await t.snap('e-lost-2'); all = await body(); print('LATER:', all.slice(0,1100));
+await t.go('/money'); await page.waitForTimeout(3000); let all = await page.locator('body').innerText(); print(all.slice(all.indexOf('Your wallet\nOnly'), all.indexOf('Your wallet\nOnly')+120)); print(all.slice(all.indexOf('Recent transfers'), all.indexOf('Recent transfers')+300));
+globalThis.o = await kit.another('laptop','older',{older:true});
+await o.page.goto('https://app.local-test.invalid/my/pay'); await o.page.waitForTimeout(5000);
+await o.page.getByRole('button',{name:/^Pay an invoice/}).click(); await o.page.waitForTimeout(3000); await o.snap('f-bill-paste'); all = await o.page.locator('body').innerText(); print(all.slice(0,700)); print(JSON.stringify(await kit.pressable(o.page)).slice(0,1100));
