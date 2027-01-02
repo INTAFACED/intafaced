@@ -13,16 +13,25 @@ await pg.evaluate(() => { window.__clip = []; navigator.clipboard.writeText = as
 await hold(pg, pg.locator('button:visible', { hasText: /^Hold to make the link/ }).last());
 await new Promise(r=>setTimeout(r,25000)); await t.draws(30);
 await t.snap('l-link-made');
-const s = await body(pg); out.push(s.slice(-500), await els(pg));
+const s = await body(pg); out.push(s.match(/Your link.{0,60}/)?.[0]);
 const copy = pg.locator('button:visible', { hasText: /Copy/ }).last(); if (await copy.count()) await copy.click();
 await new Promise(r=>setTimeout(r,1000));
 const link = await pg.evaluate(() => window.__clip.at(-1));
-out.push(link ? link.replace(/([#=\/])[A-Za-z0-9_-]{16,}/g,'$1…') : 'no link copied');
+out.push(link ? 'link copied' : 'no link copied');
 if (link) {
   const other = await kit.another('laptop', 'friend', { older: true }); const op = other.page;
   await op.goto(link.match(/https?:\/\/\S+/)[0]); await new Promise(r=>setTimeout(r,8000)); await other.draws(30);
   await other.snap('o-collect');
-  out.push((await body(op)).slice(0,600), await els(op));
+  const skip = op.locator('button:visible', { hasText: /^Skip$/ }); if (await skip.count()) await skip.first().click();
+  const seen = [];
+  const cut = async (route) => { const r = route.request(); if (r.method() === 'GET') return route.fallback(); const u = r.url().replace(/^https?:\/\/[^/]+/,'').split('?')[0]; seen.push(u); if (/claim|collect|link/i.test(u)) { await route.fetch().catch(()=>{}); return route.abort(); } return route.fallback(); };
+  await op.route('**/api/**', cut);
+  await op.locator('button:visible', { hasText: /^Take \$5/ }).last().click();
+  await new Promise(r=>setTimeout(r,7000)); await other.draws(30); await other.snap('o-collect-noanswer');
+  let x = await body(op); out.push(x.match(/.{0,80}(Not certain|didn.t load|No answer|asks again).{0,100}/)?.[0] || x.slice(0,500), seen.slice(-6));
+  await op.unroute('**/api/**', cut);
+  await new Promise(r=>setTimeout(r,25000)); await other.draws(30); await other.snap('o-collect-later'); x = await body(op); out.push(x.slice(0,500), await els(op));
+  await other.go('/money'); await new Promise(r=>setTimeout(r,8000)); await other.draws(30); await other.snap('o-collect-money'); x = await body(op); out.push(x.match(/You can spend.{0,60}/)?.[0], x.match(/Everything you have.{0,40}/)?.[0], x.match(/Your wallet.{0,80}/)?.[0]);
 }
 } catch (e) { out.push('ERR ' + e.message.slice(0,700)); }
 return JSON.stringify(out);
