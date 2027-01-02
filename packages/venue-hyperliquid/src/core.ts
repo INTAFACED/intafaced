@@ -87,6 +87,7 @@ const RARE_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents', 'activeA
 /** Changed by an action we send ourselves, which drops them, or on the exchange's own page, where an order then says so. */
 const SETTLED_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents', 'subAccounts']);
 const MARKET_LISTS = new Set(['meta', 'spotMeta']);
+const STATE = 'clearinghouseState';
 /**
  * What goes before what: each goes ahead of whatever hasn't waited so much longer. Money weighs 2 and a list 20, so ten people see theirs for what
  * one list costs. Without somebody's mode their balance can't be told at all. And a figure that is there, only old, lets go before it what was never there.
@@ -399,6 +400,8 @@ export abstract class HyperliquidCore {
   private readonly grown = new GrownLists();
   private readonly waiting = new WaitingOrders();
   private readonly lackingSince = new Map<string, { readonly sinceMs: number; readonly askedMs: number }>();
+  /** Room that both halves of somebody's money are waiting for, by account. */
+  private readonly moneyRoom = new Map<string, { readonly halves: Set<string>; readonly admitted: ReturnType<WeightBudget['admit']> }>();
   private readonly seats: AccountSeats | null;
   /** Which kept answers about an account are still true. Null where no live connection tells of every trade. */
   private readonly standing: StandingAnswers | null;
@@ -720,6 +723,9 @@ export abstract class HyperliquidCore {
             text !== null && (isLeaving || (await this.coversAll(key, user, text))) ? text : whole(),
           );
         }
+        const isPageMoney = MONEY_READS.has(type) && user !== null && body.dex === undefined && this.laneOf() === 'person' && !hasRoom;
+        if (isPageMoney && (this.moneyRoom.has(user) || this.weightBudget?.hasRoom('person', user, 2) === false))
+          return this.moneyAtOnce(body, { ...how, user });
         if (!sinceOf || typeof body.startTime !== 'number') return this.readOnce(body, how);
         const list = {
           key,
@@ -836,6 +842,62 @@ export abstract class HyperliquidCore {
   private async coversAll(key: string, user: string, orders: string): Promise<boolean> {
     const dex = listOf(key);
     return stopsCover(await this.info({ type: 'clearinghouseState', user, ...(dex === '' ? {} : { dex }) }), parseJson(orders));
+  }
+
+  /**
+   * A page shows somebody's money from two reads. One that is there while the other still waits is too old by the time that comes, and is asked for
+   * again. So they wait as one and are asked for together.
+   */
+  private async moneyAtOnce(
+    body: Record<string, Json>,
+    {
+      user,
+      wanted,
+      ...how
+    }: { readonly user: string; readonly wanted: () => boolean; readonly retry429: boolean; readonly onRoom: () => void },
+  ): Promise<string> {
+    const budget = this.weightBudget;
+    if (budget === null) return await this.readOnce(body, { ...how, wanted });
+    const type = String(body.type);
+    const other = { ...body, type: type === STATE ? 'spotClearinghouseState' : STATE };
+    let room = this.moneyRoom.get(user);
+    const isFirst = room?.halves.has(type) !== true;
+    if (room === undefined) {
+      const place = this.placeOf(JSON.stringify({ ...body, type: STATE }), STATE);
+      const halves = new Set([type]);
+      const both = async () => {
+        // Whoever asks for both asks at the same moment.
+        await Promise.resolve();
+        const isShown = halves.has(other.type) || (this.kept.has(JSON.stringify(other)) && !this.isKnown(other, user));
+        const weight = isShown ? 4 : 2;
+        if (weight === 2) halves.add(other.type);
+        return await budget.admit('person', user, { weight, wanted, place });
+      };
+      room = { halves, admitted: both() };
+      this.moneyRoom.set(user, room);
+      void room.admitted.finally(() => this.moneyRoom.delete(user)).catch(() => {});
+    }
+    room.halves.add(type);
+    const admitted = await room.admitted;
+    if (!admitted.ok) throw this.noRoomFor(type, admitted.refusal);
+    // It waited for less than both.
+    if (!isFirst) return await this.readOnce(body, { ...how, wanted });
+    this.lackingSince.delete(JSON.stringify({ ...body, type: STATE }));
+    if (!room.halves.has(other.type)) {
+      room.halves.add(other.type);
+      void this.infoText(other, { hasRoom: true }).catch(() => {});
+    }
+    const text = await this.readOnce(body, { ...how, wanted, hasRoom: true });
+    budget.settle(admitted.entry, admitted.entry.weight);
+    return text;
+  }
+
+  /** Whether a page would be given the kept answer to this. */
+  private isKnown(body: Record<string, Json>, user: string): boolean {
+    const key = JSON.stringify(body);
+    const kept = this.kept.get(key);
+    if (kept === undefined) return false;
+    return this.clock().getTime() - kept.atMs < this.keptFor(kept.type) || (this.standing?.trueUntil(key, user) ?? null) !== null;
   }
 
   /** `of` hears when the first of the answers was asked for. What the exchange said of one after our last press needn't be asked again. */
