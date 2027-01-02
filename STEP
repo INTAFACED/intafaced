@@ -1,7 +1,7 @@
-globalThis.at = () => ((Date.now()-T0)/60000).toFixed(1)+' min';
-await me.page.getByRole('button',{name:'Buy Bitcoin',exact:true}).first().click();
-const t1=Date.now(); await me.settle(); print(at(), 'after', ((Date.now()-t1)/1000).toFixed(1)+'s', me.page.url());
-await me.snap('02-buy');
+await me.snap('03-before100');
+await me.page.getByRole('button',{name:/^\$100/}).filter({visible:true}).last().click();
+await me.settle(); await kit.wait(1500);
+print(at(), me.page.url()); await me.snap('04-100');
 const d = me.page.getByRole('dialog').last();
 print((await kit.squash((await d.count())? d : me.page.locator('body'))).slice(0,2500));
 print('PRESS', (await kit.pressable(me.page)).slice(0,1200));
