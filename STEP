@@ -1,3 +1,9 @@
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(12000);
-await t.snap('back');
-const x = await page.locator('body').innerText(); print((x.match(/[^\n]*(min away|away|order refused|order expired|order failed)[^\n]*(\n[^\n]*){0,4}/gi)||['none']).join(' || ').replace(/\n/g,' · ').slice(0,600));
+await page.getByRole('tab', {name:/^History/}).or(page.getByRole('button', {name:/^History/})).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('tab', {name:/^Orders/}).or(page.getByRole('button', {name:/^Orders/})).first().click().catch(()=>{}); await page.waitForTimeout(3000);
+await t.snap('history-orders');
+const x = await page.locator('body').innerText(); const i = x.indexOf('Placed'); print(x.slice(i-100, i+400).replace(/\n/g,' · '));
+print('PRICE/CLOCK', new Date().toISOString(), await page.evaluate(()=>new Date().toISOString()));
+const p = await home('phone'); await p.page.waitForTimeout(5000);
+await p.go('/activity').catch(()=>{}); await p.page.waitForTimeout(4000);
+await p.snap('phone-activity-refused');
+const y = await p.page.locator('body').innerText(); print('PHONE', (y.match(/[^\n]*(refused|away|Ended|Placed)[^\n]*/gi)||['none']).join(' || '));
