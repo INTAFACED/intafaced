@@ -1,5 +1,6 @@
+await me.page.keyboard.type(me.who.email);
 const s = Date.now();
-await me.page.getByRole('button', { name: 'Create an account' }).first().click({ timeout: 8000 });
+await me.page.getByRole('button', { name: 'Send code' }).first().click({ timeout: 8000 });
 await me.page.waitForTimeout(700);
-await me.snap('04');
-return Date.now() - s;
+await me.snap('05');
+return Date.now() - s + ' len ' + me.who.email.length + ' ' + me.who.password.length;
