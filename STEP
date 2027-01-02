@@ -1,11 +1,6 @@
 const B = 'https://app.local-test.invalid';
-await page.goto(B + '/home'); await kit.wait(2000);
-await page.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(2000);
-await page.getByRole('button', { name: /^Freeze everything/ }).first().click(); await kit.wait(1500);
-print(await page.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.innerText.replace(/\s+/g,' ')).filter((x) => /freeze/i.test(x))));
-const h = page.getByRole('button', { name: /^(Hold to )?freeze/i }).last();
-await h.click({ delay: 1400 }); await kit.wait(5000);
-print(await globalThis.limit());
-await page.getByRole('button', { name: '$5,000, the most' }).click(); await kit.wait(800);
-const s = await page.evaluate(() => document.body.innerText); print(s.match(/.*frozen.*/gi), await page.getByRole('button', { name: 'Raise to $5,000 a day' }).count());
-await t.snap('12-frozen');
+const ph = globalThis.ph = await home('phone');
+await ph.page.goto(B + '/money'); await kit.wait(4000);
+print(await ph.page.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.innerText.replace(/\s+/g,' ')).slice(0, 40)));
+print(await globalThis.limit(ph.page));
+await ph.snap('13-phone-limit');
