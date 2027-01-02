@@ -5,6 +5,7 @@ import { base, useFeed, usePlug, useShelf, useShell, useStored, val } from './co
 import { begins, chartInFocus } from './chart-focus';
 import { useStopMove } from './parts/StopKeys';
 import { useVisits } from './parts/TakeOver';
+import { toEntry } from '../../base/to-entry.ts';
 import { defaults, keysOf, shortcut } from './shortcuts';
 
 /** Something lies over the desk, also while its files are still on their way: then no key belongs to the desk. */
@@ -127,6 +128,12 @@ export function DeskKeys() {
     if (timer.current != null || p.mode === 'watching') return;
     if (action === 'Close all') {
       review({ do: 'close all' });
+      return;
+    }
+    if (action === 'All stops to entry') {
+      const all = val(p.positions.read());
+      if (all?.length) review(toEntry(all.map((r) => r.market)));
+      else tell(all ? 'No open positions.' : 'Your positions can’t be read right now.', true);
       return;
     }
     if (action === 'Cancel all orders' || action === 'Cancel market orders') {

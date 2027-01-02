@@ -1872,7 +1872,10 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
       );
       if (stays) stopAt = canonical(stays.trigger!.price);
     }
-    if (change.ok && draft.nearer && role === 'stop_loss') {
+    // One press for several trades never ends a trail that somebody chose for one of them.
+    if (change.ok && draft.nearer && wanted === 'entry' && exitsOn(position, f.orders, role).some((one) => trailOf(one)))
+      problems.push({ field, code: 'next.stop_trails', words: 'Its stop trails the price already.', weight: 'stops' });
+    else if (change.ok && draft.nearer && role === 'stop_loss') {
       const near = nearestOf(position, f.orders, stopAt);
       if (near !== null)
         problems.push({ field, code: 'next.stop_nearer', words: `Its stop at ${shown(near)} is nearer already.`, weight: 'stops' });

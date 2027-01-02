@@ -194,7 +194,11 @@ export default {
   'Stop loss on chart': 'Stop loss en el gráfico',
   'Stop loss to entry': 'Stop loss a la entrada',
   'Stop me after losing too much in a day': 'Detenerme si pierdo demasiado en un día',
+  'All stops to entry': 'Todos los stops a la entrada',
   'Stop to entry with fees': 'Stop a la entrada con comisiones',
+  'Stops to entry': 'Stops a la entrada',
+  'Every stop to where its trade ends without a loss, fees included':
+    'Cada stop donde su operación termina sin pérdida, comisiones incluidas',
   'TWAP orders are being checked. One may be running.': 'Se están comprobando las órdenes TWAP. Puede haber una en marcha.',
   'TWAP orders couldn’t be read. One may be running.': 'Las órdenes TWAP no se pudieron leer. Puede haber una en marcha.',
   'Take over a recorded trade': 'Tomar el control de una operación grabada',

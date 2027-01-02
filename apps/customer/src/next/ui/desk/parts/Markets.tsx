@@ -47,6 +47,7 @@ import { useLook } from '../look-up';
 import { NextFunding } from '../after';
 import { usePrices } from '../../../base/prices';
 import { useMarketPeek, useChartPriority } from './MarketPeek';
+import { useRowMenu } from './RowMenu';
 import { extra } from '../../columns/later';
 import { GuestAccount, useGuest } from './TakeOver';
 import { useRecorded } from '../recorded/now';
@@ -358,6 +359,8 @@ const WatchRow = memo(function WatchRow({
     <button
       className={'watchrow ' + (active ? 'selected' : '')}
       data-goes={`coin ${id}`}
+      data-row={id}
+      onContextMenu={hide}
       onClick={() => {
         hide();
         select(id);
@@ -449,6 +452,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
       ? popular.filter((id) => !ids?.includes(id)).slice(0, Math.max(12, visible - (ids?.length ?? 0)))
       : [];
   const { peek, hide, reveal } = useMarketPeek();
+  const rowMenu = useRowMenu((of) => ({ is: 'market', market: of.dataset.row! }));
   const lately = useFeed(p.lately ?? NO_DAYS),
     days = val(lately),
     hasBatch = !!p.lately,
@@ -500,6 +504,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
         <Tool name="search" label="Find a market" click={() => popup('search')} />
       </Head>
       {peek && <MarketPeek {...peek} />}
+      {rowMenu.menu}
       <div className="watchrow labels">
         <span>Market</span>
         <i className="trend" />
@@ -510,6 +515,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
         className="scroll"
         ref={scroll}
         {...ofScroll}
+        {...rowMenu.on}
         style={
           {
             '--watch-row': rowHeight + 'px',

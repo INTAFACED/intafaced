@@ -173,8 +173,8 @@ export default {
   'A closer stop keeps more of a gain, but an ordinary swing can close you out. Compare it with an ordinary day’s move.':
     'Un stop más cercano conserva más de una ganancia, pero una oscilación normal puede sacarte. Compáralo con el movimiento de un día normal.',
   'Move the stop to your entry': 'Mueve el stop a tu entrada',
-  'Press [[{name}]], or type `stop to entry`. It goes where the trade ends at about zero, fees included, once the price is past that. [[{name2}]] opens the review. A trade ahead by its risk offers it.':
-    'Pulsa [[{name}]], o escribe `stop to entry`. Va adonde la operación termina más o menos en cero, comisiones incluidas, cuando el precio ya lo pasó. [[{name2}]] abre la revisión. Una operación que ya gana lo que arriesga lo ofrece.',
+  'Press [[{name}]], or type `stop to entry`. It goes where the trade ends at about zero, fees included, once the price is past that. [[{name2}]] opens the review. A trade ahead by its risk offers it. [[{name3}]] moves every stop.':
+    'Pulsa [[{name}]], o escribe `stop to entry`. Va adonde la operación termina más o menos en cero, comisiones incluidas, cuando el precio ya lo pasó. [[{name2}]] abre la revisión. Una operación que ya gana lo que arriesga lo ofrece. [[{name3}]] mueve todos los stops.',
   'The price you get isn’t promised.': 'El precio que recibes no está garantizado.',
   'When the stop is reached, a market order goes out. In a fast market it can fill at a worse price. If the price jumps too far, some or all of the trade can stay open.':
     'Cuando se alcanza el stop, sale una orden a mercado. En un mercado rápido puede ejecutarse a un precio peor. Si el precio salta demasiado, parte o toda la operación puede quedar abierta.',

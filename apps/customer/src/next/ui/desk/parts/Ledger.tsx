@@ -8,13 +8,15 @@ import { stopNoun } from '../../../base/stop-words.ts';
 import { cmp, plain } from '../../../base/dec';
 import { targetFiredSays } from '../../../base/fired.ts';
 import { orderType } from '../../../base/distance.ts';
-import { TO_ENTRY, useEntryOffer, type EntryOffer } from '../../../base/stop-to-entry.ts';
+import { canGoToEntry, TO_ENTRY, useEntryOffer, type EntryOffer } from '../../../base/stop-to-entry.ts';
+import { toEntry as allToEntry } from '../../../base/to-entry.ts';
 import { listed } from '../../../base/keys';
 import { usePart } from '../../../base/use-live';
 import { ManualMark } from '../../../base/manual-mark';
 import { useStopKeys, useStopMove } from './StopKeys';
 import { useKeyOf } from '../key-of';
 import { RowExit } from './RowExit';
+import { useRowMenu } from './RowMenu';
 import { watchRows } from './steady';
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Account, Live, Position, Order } from '../../../plug';
@@ -118,6 +120,7 @@ const PositionRow = memo(function PositionRow({
   return (
     <>
       <tr
+        data-row
         data-market={r.market}
         tabIndex={-1}
         aria-keyshortcuts={stopKeys.ready ? 'S' : undefined}
@@ -297,7 +300,7 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
   const partial = filled !== null && cmp(filled, '0') > 0 && cmp(filled, r.size) < 0;
   const ref = r.venueId ?? r.id;
   return (
-    <tr className={market === r.market ? 'selected' : ''} data-order-ref={ref || undefined}>
+    <tr className={market === r.market ? 'selected' : ''} data-row={r.id} data-order-ref={ref || undefined}>
       <td>
         {selected != null && (
           <input
@@ -373,6 +376,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
     [],
   );
   const keep = useKeep(isPositions);
+  const rowMenu = useRowMenu((of) => (isPositions ? { is: 'position', market: of.dataset.market! } : { is: 'order', id: of.dataset.row! }));
   const guest = useGuest(),
     recorded = useRecorded();
   const [rows, extend] = useState(32);
@@ -413,6 +417,9 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
   const comingMarkets = useMemo(() => (isPositions && os?.length ? marketsComing(os) : null), [isPositions, os]);
   const against = useAgainst(isPositions ? ps : undefined);
   const offer = useEntryOffer(p, isPositions && !watching ? ps : null);
+  /** Two or more can go there now. For one alone the line under its row says it. */
+  const severalToEntry =
+    isPositions && visible.is === 'known' && !p.borrowed && p.replayAt === undefined && (ps?.filter(canGoToEntry).length ?? 0) > 1;
   const missing = ps?.find((r) => urgency(r) === -1)?.market;
   const scroll = useRef<HTMLDivElement>(null),
     panel = useRef<HTMLElement>(null);
@@ -494,6 +501,14 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                 )}
                 {!watching && !!ps?.length && (
                   <>
+                    {severalToEntry && (
+                      <button
+                        title={'Every stop to where its trade ends without a loss, fees included' + keyOf('All stops to entry')}
+                        onClick={() => review(allToEntry(ps.map((r) => r.market)))}
+                      >
+                        Stops to entry
+                      </button>
+                    )}
                     {p.walkAway && (
                       <button data-goes="leave" onClick={() => popup('leave')}>
                         Walk away
@@ -543,6 +558,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
         <div
           className="scroll"
           ref={scroll}
+          {...rowMenu.on}
           onClick={pressRow}
           onScroll={(e) => {
             const el = e.currentTarget;
@@ -667,6 +683,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
         )}
       </section>
       {keep.window}
+      {rowMenu.menu}
     </KeepContext.Provider>
   );
 }

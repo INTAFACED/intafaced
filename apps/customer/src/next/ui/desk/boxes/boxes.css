@@ -489,6 +489,12 @@
   & .deskPop button > kbd {
     margin-left: auto;
   }
+  & .rowMenu hr {
+    height: 1px;
+    margin: 4px 0;
+    border: 0;
+    background: var(--line);
+  }
   & .popName {
     display: block;
     padding: 7px 8px 4px;

@@ -5661,6 +5661,7 @@ live/say/on-every.ts
   =ONE → raw ×6
   =ONE_THEN → raw ×2
   =OPEN → raw
+  =SOME_TO_ENTRY → raw ×2
   =STOP → raw
   =THEN → raw ×3
 live/say/own-sale.ts
@@ -9120,6 +9121,7 @@ ui/desk/parts/Ledger.tsx
   =margin → value | margin
   =partial → size
   =pnl → openProfit
+  =severalToEntry → borrowed
   =threat → stop.trigger | stop
   =usual → entry
   Add or remove margin → margin
@@ -9135,9 +9137,9 @@ ui/desk/parts/Ledger.tsx
   Server Unsure trails ## Late / None → against
   Server Unsure → trigger
   Unknown → size
-  Unrealized PnL before fees Walk away Close all → waits
   aria-label=Select → trigger | price
   marketsComing() → add#0:id
+  nrealized PnL before fees Stops to entry Walk away Close all → waits
   of# → size
   onScroll=<div → max#0:n
   rows=<LastOrders → value
@@ -9377,6 +9379,15 @@ ui/desk/parts/Results.tsx
   won, # lost → lost
 ui/desk/parts/RowExit.tsx
   down() addEventListener#1 → target ×2
+ui/desk/parts/RowMenu.tsx
+  .onPointerEnter → near
+  .x → left
+  =on → target
+ui/desk/parts/RowMenuList.tsx
+  =left → max·4 | min#0:x
+  =top → max·4 | min#0:y
+  RowMenuList() useLayoutEffect#0 → style.left
+  name=<Lines → size | trigger | price
 ui/desk/parts/ScanMenu.tsx
   .floor → target.value | target
   .than → than
@@ -17093,7 +17104,7 @@ ui/columns/with-kept.ts → 1 | 0
 ui/desk/Answer.tsx → 11 | 16
 ui/desk/CommandRow.tsx → 12 | 0
 ui/desk/Commands.tsx → 8 | 10
-ui/desk/DeskKeys.tsx → 1 | 0
+ui/desk/DeskKeys.tsx → 1 | 1
 ui/desk/FirstTrade.tsx → 4 | 3
 ui/desk/Guards.tsx → 1 | 1
 ui/desk/Leave.tsx → 10 | 7
@@ -17166,7 +17177,7 @@ ui/desk/parts/IfItMoves.tsx → 0 | 1
 ui/desk/parts/Keep.tsx → 4 | 4
 ui/desk/parts/KeepReview.tsx → 2 | 2
 ui/desk/parts/LastVisit.tsx → 1 | 3
-ui/desk/parts/Ledger.tsx → 26 | 9
+ui/desk/parts/Ledger.tsx → 27 | 9
 ui/desk/parts/Levels.tsx → 3 | 2
 ui/desk/parts/Lists.tsx → 0 | 1
 ui/desk/parts/LookOnly.tsx → 3 | 3
@@ -17180,6 +17191,7 @@ ui/desk/parts/PriceStudy.tsx → 1 | 0
 ui/desk/parts/RealTrades.tsx → 2 | 10
 ui/desk/parts/RecordedTrade.tsx → 1 | 2
 ui/desk/parts/Results.tsx → 1 | 4
+ui/desk/parts/RowMenuList.tsx → 2 | 0
 ui/desk/parts/ScanMenu.tsx → 0 | 4
 ui/desk/parts/Scanner.tsx → 10 | 21
 ui/desk/parts/Shared.tsx → 11 | 14

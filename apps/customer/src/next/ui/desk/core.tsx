@@ -49,6 +49,8 @@ export type Intent = {
   stay?: boolean;
   action: string;
   market: string;
+  /** The next digit is how much: the cursor goes to Size. */
+  size?: true;
   example?: { amount: Dec; unit: 'base' | 'quote'; leverage: Dec; stop: Dec; side: 'long' | 'short' };
 };
 export type Place = { page: Page; market: MarketId };

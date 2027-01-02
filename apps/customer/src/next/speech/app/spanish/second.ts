@@ -957,6 +957,8 @@ export default {
     'Si se alcanzan todos, eso pierde unos {replace} desde los precios actuales, con las comisiones de cierre incluidas.',
   'If all of them are hit, that makes about {replace} from the prices now, the fees of closing included.':
     'Si se alcanzan todos, eso gana unos {replace} desde los precios actuales, con las comisiones de cierre incluidas.',
+  'From the prices now that gives back about {replace}.': 'Desde los precios actuales eso devuelve unos {replace}.',
+  'From the prices now that makes about {replace}.': 'Desde los precios actuales eso gana unos {replace}.',
   'At the prices now that loses about {replace}, fees included.': 'A los precios actuales eso pierde unos {replace}, comisiones incluidas.',
   'At the prices now that loses about {replace}, the fees of closing included.':
     'A los precios actuales eso pierde unos {replace}, con las comisiones de cierre incluidas.',

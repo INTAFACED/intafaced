@@ -958,6 +958,30 @@ describe('is right, and has to stay right', () => {
   refuses('stop on everything 100%', /can’t fall/i);
   refuses('stop on everything 0%', /./);
   refuses('no stop on everything', /one trade at a time/i);
+  // Catches: three trades that run well and three reviews to get every stop to its entry, or "move all stops to breakeven" read as a payment (2 Jan 2027).
+  const toEntry = (...of: (keyof typeof five)[]) => ({ do: 'protect all', stops: of.map((market) => ({ market, stop: entry })) });
+  for (const line of [
+    'stop to entry on everything',
+    'all stops to breakeven',
+    'move all stops to break even',
+    'move all my stops to entry',
+    'everything to breakeven',
+    'stops to be',
+    'put the stop on all my trades to entry',
+    'breakeven on all positions',
+    'todos los stops a la entrada',
+  ])
+    reads(line, toEntry(...every));
+  reads('stop to entry on all longs', toEntry(...every.filter((one) => one !== 'ETH-PERP' && one !== 'HYPE-PERP')));
+  reads('move stop on btc and eth to entry', toEntry('BTC-PERP', 'ETH-PERP'));
+  reads('stop to entry on everything except btc', toEntry(...every.filter((one) => one !== 'BTC-PERP')));
+  refuses('move stop on btc and doge to entry', /no doge/i);
+  reads(
+    'all stops to breakeven',
+    { do: 'protect', market: 'BTC-PERP', stop: entry, target: 'keep' },
+    { as: 'new', first: [{ market: 'BTC-PERP', side: 'long' }] },
+  );
+  refuses('all stops to breakeven', /no open position/i, [], { as: 'new' });
   refuses('stop on everything except doge 5%', /no doge/i);
   reads('btc stop to entry, half off', { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market', stopTo: 'entry' });
   reads('half of btc off, stop 44500', { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market', stopTo: '44500' });
