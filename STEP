@@ -1,4 +1,19 @@
-await page.getByRole('button',{name:'Refund', exact:true}).click(); await page.waitForTimeout(2000); await t.snap('33-refund-form');
-print((await page.locator('body').innerText()).slice(-600));
-print((await kit.pressable(page)).slice(-600));
-print(await page.locator('input:visible').evaluateAll(e=>e.map(i=>[i.getAttribute('aria-label')||i.placeholder||i.name, i.value])));
+// Keep answering with what the service said before the press, for 10 seconds, as a slow service would.
+const kept = new Map(); let holdUntil = 0, replayed = 0;
+await page.route('**/*', async (route) => {
+  const r = route.request(); const u = r.url();
+  if (r.method() !== 'GET' || !/\/v1\/(payments|sales|backs)/.test(u)) return route.fallback();
+  if (Date.now() < holdUntil && kept.has(u)) { replayed++; return route.fulfill(kept.get(u)); }
+  const res = await route.fetch(); const body = await res.body(); kept.set(u, { status: res.status(), headers: res.headers(), body }); return route.fulfill({ response: res, body });
+});
+await page.getByRole('button',{name:'Cancel'}).click(); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:'← Get paid'}).click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/\+\$120/}).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Refund', exact:true}).click(); await page.waitForTimeout(1000);
+await page.getByRole('textbox',{name:'Refund amount'}).fill('2.50'); await page.waitForTimeout(1500);
+holdUntil = Date.now() + 14000;
+await hold(page, /^Hold to refund/);
+const seen = [];
+for (let i=0;i<20;i++){ await page.waitForTimeout(1000); const s = await page.locator('body').innerText(); seen.push(i+': '+s.split('\n').filter(l=>/refund|sent|send|way|going back|keep it|leav/i.test(l)).join(' / ')); if(i===3) await t.snap('34-refund-onway'); }
+print(seen.join('\n')); print('replayed', replayed, [...kept.keys()].map(u=>new URL(u).pathname));
+await t.snap('35-refund-after'); await page.unroute('**/*');
