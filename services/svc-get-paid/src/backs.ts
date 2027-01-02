@@ -106,7 +106,7 @@ export async function createBack(
   const { back, pay } = await mine(app.sql, who, asked.id);
   const open = back.signature === null && back.dead_at === null && back.outcome === null && back.seen === null;
   // That a transfer was a sale only its seller says, so what goes back of it counts like any other payment out of this wallet.
-  if (open) await app.gate.take(paysOf(back));
+  if (open) await app.gate.take([paysOf(back)]);
   if (open && back.from_wallet === me.wallet && pay.hand_tx === null) await app.promises?.goesBack(back, pay);
   return { back: await backOf(app, back, pay), toSign: open ? [{ id: back.id, typedData: app.network.payData(termsOf(back)) }] : [] };
 }
@@ -120,7 +120,7 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
     const [me] = await app.sql<{ wallet: string | null }[]>`SELECT wallet FROM people WHERE user_id = ${who.id}`;
     const isOurs = back.from_wallet === me?.wallet;
     if (isOurs && app.gate.isReal) throw cannotLeave();
-    await app.gate.take(paysOf(back));
+    await app.gate.take([paysOf(back)]);
     await notFrozen(app, [who.id]);
     const promises = isOurs ? app.promises : null;
     if (promises && !(await promises.hears())) throw unseen();
