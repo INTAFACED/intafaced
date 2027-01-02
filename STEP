@@ -1,22 +1,14 @@
-const seen = []; globalThis.tvSeen = seen;
-await page.context().route(/tradingview\.com/, async (r) => { const q = r.request(); const h = await q.allHeaders().catch(() => q.headers()); seen.push({ url: q.url(), referer: h.referer ?? null }); await r.abort(); });
-await page.locator('button[data-goes="desk"]').first().click();
-const c = page.locator('canvas[aria-roledescription="chart"]').first();
-await c.waitFor({ state: 'visible', timeout: 30000 });
-await page.waitForTimeout(2500);
-print(await c.getAttribute('aria-label'));
-const b = await c.boundingBox();
-const menu = async () => { await page.mouse.click(b.x + b.width * 0.5, b.y + b.height * 0.5, { button: 'right' }); await page.waitForTimeout(500); return page.locator('[role=menu] a'); };
-let a = await menu();
-print(await a.count(), await a.first().evaluate((e) => e.outerHTML.slice(0, 200)).catch(String));
-await t.snap('desk-menu');
+const p = await home('phone'); const ph = p.page;
+const seen = [];
+await ph.context().route(/tradingview\.com/, async (r) => { const q = r.request(); const h = await q.allHeaders().catch(() => q.headers()); seen.push({ url: q.url(), referer: h.referer ?? null }); await r.abort(); });
+await ph.waitForTimeout(1500);
+await ph.getByRole('button', { name: /^Bitcoin/ }).first().click();
+await ph.waitForTimeout(1500);
+await ph.getByRole('button', { name: 'Indicators', exact: true }).first().click();
+await ph.waitForTimeout(1800);
+const a = ph.locator('.st-menu a');
+print(await a.count(), await a.first().evaluate((e) => e.outerHTML).catch(String), JSON.stringify(await a.first().boundingBox()));
+await p.snap('phone-menu');
 await a.first().click({ timeout: 3000 }).catch((e) => print(String(e).slice(0, 200)));
-await page.waitForTimeout(800);
-print('menu left open:', await page.locator('[role=menu]').count(), JSON.stringify(seen));
-for (const w of ['tradingview', 'open gold in tradingview', 'open sk hynix in tradingview']) {
-  await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
-  await page.keyboard.press('Control+a'); await page.keyboard.type(w); await page.waitForTimeout(900);
-  print(w, '=>', JSON.stringify(await page.locator('[role=option]').allInnerTexts()).slice(0, 400));
-  await t.snap('desk-search-' + w.split(' ').length + w.slice(-16, -12).trim());
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-}
+await ph.waitForTimeout(800);
+print(JSON.stringify(seen));
