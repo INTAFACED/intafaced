@@ -1,6 +1,5 @@
-globalThis.me = await kit.openTester({ size: 'laptop', shotName: (x) => `me-${x}.webp` });
-me.who = kit.freshTester();
-await me.page.goto('/');
-await me.page.waitForTimeout(1500);
-await me.snap('01');
-return me.who.email + ' ' + me.who.password;
+const s = Date.now();
+await me.page.getByRole('button', { name: 'Sign in' }).first().click({ timeout: 8000 });
+await me.page.waitForTimeout(700);
+await me.snap('02');
+return Date.now() - s;
