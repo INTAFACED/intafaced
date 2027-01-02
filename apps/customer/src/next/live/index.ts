@@ -1721,6 +1721,9 @@ const plug: Plug = {
       }),
     ),
   ),
+  intoWaits: lazyLive(() =>
+    import('./rooms/get-paid/waits').then((m) => m.intoWaits({ api: () => api.read(), userId, read, running: nextDoor })),
+  ),
   shopAsks: lazyLive(() => import('./rooms/shop/asks').then((m) => m.shopAsks({ api: () => api.read(), userId, read }))),
   more: {
     rooms: rooms.live((now) => now.rooms),

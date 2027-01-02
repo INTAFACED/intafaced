@@ -16868,7 +16868,7 @@ live/rooms/follow-bill.ts → 0 | 1
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
 live/rooms/get-paid/index.ts → 20 | 16
 live/rooms/get-paid/moved.ts → 4 | 0
-live/rooms/get-paid/waits.ts → 2 | 0
+live/rooms/get-paid/waits.ts → 3 | 0
 live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/group/index.ts → 12 | 17
 live/rooms/group/page.ts → 0 | 6
