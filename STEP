@@ -1,11 +1,5 @@
-page.setDefaultTimeout(20000);
-await kit.depth('SOL', 500000); await kit.price('SOL', 146.9); await page.waitForTimeout(4000);
-print(JSON.stringify(await t.long('ETH', 2000, { leverage: 3, stop: 2900 })));
-// walks away again, and then comes back and places something: nothing may ring when the stop is gone afterwards
-await page.getByRole('button', { name: 'Walk away', exact: true }).first().click(); await page.waitForTimeout(7000);
-print(await page.locator('.leaving').innerText()); await page.keyboard.press('Escape');
-const n = kit.phone().length;
-t = await home('phone'); page = t.page; page.setDefaultTimeout(20000); await page.waitForTimeout(2500);
-await page.getByRole('button', { name: 'Skip' }).first().click({ timeout: 3000 }).catch(() => {});
-print(await t.snap('ph-home'));
-print((await page.locator('body').innerText()).slice(0, 1500)); print(n);
+page.setDefaultTimeout(15000);
+await page.goto('/trade/positions'); await page.waitForTimeout(5000);
+print((await page.getByRole('button').allInnerTexts()).filter((x) => /walk|close/i.test(x)).join(' | '));
+await page.getByRole('button', { name: /Walk away/ }).first().click(); await page.waitForTimeout(8000);
+print(await page.locator('.sure').last().innerText().catch(() => 'no sheet')); print(await t.snap('ph-go'));
