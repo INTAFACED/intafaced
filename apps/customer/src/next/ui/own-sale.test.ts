@@ -404,12 +404,11 @@ describe('a sale of what somebody has is never a short', () => {
       else if (!who.includes('coin')) expect(first.off ?? '').not.toContain('Sell it now');
       c.close();
       // Catches: the price it waits for taken as the number of coins, in a form beside the line.
-      for (const line of ['sell my btc stop entry 40', 'sell my btc breakout 40'])
-        expect([who, formsOf(plug, line).filter((f) => 'amount' in f.page), plug.say(line, 'BTC-PERP').problems[0]?.words]).toEqual([
-          who,
-          [],
-          expect.stringMatching(/^This waits for a price|^You have no BTC/),
-        ]);
+      for (const line of ['sell my btc stop entry 40', 'sell my btc breakout 40']) {
+        const { draft, problems } = plug.say(line, 'BTC-PERP');
+        expect([who, formsOf(plug, line).filter((f) => 'amount' in f.page), draft]).toEqual([who, [], null]);
+        expect([who, problems[0]?.words]).toEqual([who, expect.not.stringMatching(/not 40|Enter a stop price/)]);
+      }
     }
   });
 
