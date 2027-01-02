@@ -1,8 +1,10 @@
-await page.goto(`${kit.PUBLIC}/my/pay/shop`);
-await page.locator('.py-tries .py-hit').first().waitFor({timeout:20000});
-const tries = (await page.locator('.py-tries .py-hit').allInnerTexts()).map(x=>x.replace(/\n/g,' '));
-await page.getByRole('button', { name: /^Warung Dua/ }).first().click();
-await page.getByLabel('Amount in rupiah').fill('1050000').catch(e=>null);
-await page.waitForTimeout(5000);
-await t.snap('shop-read');
-return { tries, till: (await page.locator('.py-till').innerText()) };
+const b = page.getByRole('button', { name: /^Hold to pay/ }).first();
+await b.click({ delay: 2000 });
+await page.waitForTimeout(15000);
+await t.snap('paid');
+const after = await page.locator('.py-till, main').first().innerText();
+await page.goto(`${kit.PUBLIC}/money`);
+await page.waitForTimeout(15000);
+await t.snap('after-pay');
+const body = await page.locator('body').innerText();
+return { after: after.slice(0,900), money: body.slice(0,700), recent: body.match(/Recent transfers[\s\S]{0,500}/)?.[0] };
