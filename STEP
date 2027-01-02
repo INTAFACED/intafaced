@@ -1,6 +1,1 @@
-await t.go('/home?x=' + Date.now()); await kit.wait(2500); print((await t.names()).slice(0, 200));
-await t.tap('Markets'); await kit.wait(1500); await t.tap(/^(Bitcoin|BTC)/); await kit.wait(1500); await t.tap('Long'); await kit.wait(1500); await P.log(); print(t.snap('hold-0'));
-const f = 'Worth'; await t.tap(f, { box: true }); await kit.wait(1500); await t.keys('100'); await kit.wait(800); print(t.snap('hold-1'), await t.state());
-const a = await t.js(() => { const h = [...document.querySelectorAll('.sh')].at(-1); const r = h.querySelector('.sh-head').getBoundingClientRect(); return { x: r.left + 60, y: r.top + 60, top: visualViewport.offsetTop }; }); print(a);
-await t.js(() => { window.__ev.length = 0; setTimeout(() => document.activeElement.blur(), 2500); return 1; });
-await t.device.touch(60, 62 + (a.y - a.top), 4000); await kit.wait(1500); print(t.snap('hold-2')); print('sheets', await t.js(() => document.querySelectorAll('.sh.on').length)); print((await t.js(() => window.__ev)).join(' / ').slice(0, 2500));
+await t.go('/home?y=' + Date.now()); await kit.wait(2500); const n = await t.names(); print(n.slice(0, 900)); await t.tap('Buy'); await kit.wait(1800); await P.log(); print((await t.names()).slice(0, 600), t.snap('low-0'));
