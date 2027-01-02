@@ -234,10 +234,10 @@ describe('S2S key-pair mode in production posture', () => {
   });
 
   it('a process that calls nobody needs no key, and one that has a key uses it', () => {
-    for (const mode of ['keypair', undefined]) expect(productionPostureS2sIssues(realProd({ S2S_AUTH_MODE: mode }))).toEqual([]);
+    for (const mode of ['keypair', undefined])
+      expect(productionPostureS2sIssues(realProd({ S2S_AUTH_MODE: mode, S2S_KEYRING: 'the public halves' }))).toEqual([]);
     for (const mode of ['off', 'dual', ''])
       expect(productionPostureS2sIssues(realProd({ S2S_AUTH_MODE: mode })).join(' ')).toMatch(/must be exactly "keypair"/);
-    for (const key of ['S2S_KEYRING', 'S2S_SIGNING_KEY'])
-      expect(productionPostureS2sIssues(realProd({ S2S_AUTH_MODE: undefined, [key]: 'some-key' }))).toHaveLength(1);
+    expect(productionPostureS2sIssues(realProd({ S2S_AUTH_MODE: undefined, S2S_SIGNING_KEY: 'some-key' }))).toHaveLength(1);
   });
 });

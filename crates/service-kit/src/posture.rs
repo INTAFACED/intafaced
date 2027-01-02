@@ -388,11 +388,11 @@ pub fn production_posture_s2s_issues(env: &BTreeMap<String, String>) -> Vec<Stri
         .get("INTERNAL_SERVICE_SECRET")
         .filter(|s| !js_trim(s).is_empty());
     // A staging host may still run on the shared secret while its keys are handed out; production never does.
-    // Without the secret and without a key a process calls nobody and may say nothing; one that has a key and doesn't use it is set up wrong.
-    let holds_key = ["S2S_KEYRING", "S2S_SIGNING_KEY"].iter().any(|name| {
-        env.get(*name)
-            .is_some_and(|value| !js_trim(value).is_empty())
-    });
+    // Without the secret and without a key to sign with, a process calls nobody and may say nothing, also where it holds everybody's public
+    // halves (S2S_KEYRING). One that has a key and doesn't use it is set up wrong.
+    let holds_key = env
+        .get("S2S_SIGNING_KEY")
+        .is_some_and(|value| !js_trim(value).is_empty());
     let may_be_off = env.get("APP_ENV").map(String::as_str) == Some("staging")
         || (secret.is_none() && mode.is_none() && !holds_key);
     let mut issues = Vec::new();
