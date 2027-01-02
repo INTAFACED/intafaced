@@ -1,3 +1,3 @@
 const s = globalThis.s; const p = s.page;
-await p.waitForTimeout(45000); await s.draws(20);
-return JSON.stringify({on: await p.getByRole('button', { name: 'Close the day' }).isEnabled(), short: 1});
+const txt = async (n=900) => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop().slice(0,n);
+await p.getByRole('button', { name: 'Close the day' }).click(); await p.waitForTimeout(6000); await s.draws(20); await s.snap('l-closed'); return await txt(1500);
