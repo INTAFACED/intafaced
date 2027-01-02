@@ -25,7 +25,7 @@
   "devDependencies": {
     "@types/node": "^22.20.8",
     "prettier": "^3.10.3",
-    "rimraf": "^6.1.5",
+    "rimraf": "^6.1.7",
     "solc": "0.8.28",
     "typescript": "^7.0.2",
     "vitest": "^4.1.12"
