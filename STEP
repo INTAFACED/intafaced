@@ -1,21 +1,9 @@
 const g = globalThis;
-g.press = (p, name) => p.getByRole('button', { name, exact: true }).filter({ visible: true }).first().click();
-g.text = async (p) => (await p.locator('.till-box').allInnerTexts()).join('\n---\n');
-const staff = {}; g.staff = staff;
-page.on('response', async (r) => { if (/tillSales/.test(r.url())) { const s = JSON.stringify(await r.json().catch(() => null)); for (const m of s.matchAll(/"id":"([0-9a-f-]{36})","name":"(\w+)"/g)) staff[m[2]] = m[1]; } });
-await page.goto(`${kit.PUBLIC}/my/shop`);
-await page.getByLabel('Shop name').fill('Kopi Satu');
-await page.getByLabel('Town').fill('Ubud');
-await g.press(page, 'Open the shop');
-await g.press(page, 'Cashiers');
-for (const [name, pin] of [['Made', '135790'], ['Ayu', '246810']]) {
-  await page.getByLabel('Name', { exact: true }).fill(name);
-  await page.getByRole('textbox', { name: 'PIN' }).fill(pin);
-  await g.press(page, 'Add cashier');
-  await page.getByRole('heading', { name, exact: true }).waitFor();
-  if (name === 'Ayu') { await g.press(page, 'Make Ayu a manager'); await page.getByRole('button', { name: 'Make Ayu a cashier' }).waitFor(); await t.snap('owner-ayu'); }
-  await g.press(page, 'All cashiers');
-}
-await page.waitForTimeout(1500);
-print(await g.text(page));
-await t.snap('owner-limits-none');
+const set = async (one, day) => { const f = page.locator('section[aria-label="Refunds by managers"] input'); await f.nth(0).fill(one); await f.nth(1).fill(day); };
+await set('600000', '500000');
+await page.waitForTimeout(300);
+print(await g.text(page)); await t.snap('owner-limits-wrong');
+await set('100000', '500000');
+await g.press(page, 'Save');
+await page.waitForTimeout(2500);
+print(await g.text(page)); await t.snap('owner-limits');
