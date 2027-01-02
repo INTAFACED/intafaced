@@ -50,6 +50,10 @@ export const passkeyReach = (frozen: boolean): string =>
   `A freeze doesn’t lock this wallet: anyone who can use its passkey can still send from it without our app. If someone else might have it, ${frozen ? 'unfreeze your account and send your money to another wallet' : 'send your money to another wallet first'}.`;
 /** At an account that is there, where the wallet that is open here only signs. */
 export const CANT_SEND = 'Your wallet can’t send this yet.';
+/** Whether paying with the everyday wallet still keeps the heir out: for a time after the main key was last used, by the network's own clock. */
+export const everydayShows = ({ heir, now }: Pick<Account, 'heir' | 'now'>): boolean =>
+  heir?.everydayShows === undefined || now < heir.everydayShows;
+export const ONLY_MAIN_SHOWS = 'Your everyday wallet no longer shows that you are active.';
 /** Before the first step, by the one rule in the engine: nothing begins with a wallet that can't send, or of which nobody knows it. */
 export const NOT_YET = 'Your wallet can’t send yet. You can set up protected money once it can.';
 /** The same for a wallet they brought, while only the one we make can be the everyday one. */
