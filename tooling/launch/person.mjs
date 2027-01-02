@@ -201,6 +201,23 @@ export class Person {
       throw new Error(`${intent.kind} was not made ready: ${ready.status} ${JSON.stringify(ready.body).slice(0, 400)}`);
     return this.sign(ready.body, this.desk);
   }
+  /** As the app moves a stop: the exchange takes one step after another until the new one stands and the old one is gone. */
+  async movesStop(symbol, venueClientOrderId, triggerPrice) {
+    const signer = { role: 'agent', address: this.desk.address.toLowerCase() };
+    const body = { owner: this.owner, signer, symbol, venueClientOrderId, triggerPrice };
+    const until = Date.now() + 120_000;
+    for (;;) {
+      const ready = await this.call('POST', '/api/v1/venue/protections/move', body);
+      if (uncertain(ready) && Date.now() < until) {
+        await pause(500);
+        continue;
+      }
+      if (ready.status !== 200) throw new Error(`a stop was not moved: ${ready.status} ${JSON.stringify(ready.body).slice(0, 400)}`);
+      const sent = await this.sign(ready.body, this.desk);
+      if (ready.body.does === 'place') this.stopNow = ready.body.prepared.venueClientOrderId;
+      if (sent.outcome?.accepted !== true || ready.body.next === 'done') return sent;
+    }
+  }
   /** One order of the desk's key: `{ key, outcome }`. */
   async order({ side, amount, price, waits = false, closes = false }) {
     const key = (this.lastKey = `launch:order:${this.owner}:${(this.orders += 1)}`);

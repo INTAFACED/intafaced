@@ -2,6 +2,8 @@
 // an aggregated weight limit of 1200 per minute"), a growing crowd keeps its desks open, and twenty of them trade all the time. Then the same with
 // services that die, an exchange that is slow, and one that refuses everybody for five minutes.
 import { randomBytes } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { cpus } from 'node:os';
 import { Worker } from 'node:worker_threads';
 import { kill } from './bad-day.mjs';
 import { loadProfile } from '../scripts/owner-settings.mjs';
@@ -9,7 +11,7 @@ import { exchange, pause } from './stack.mjs';
 import { stranger } from './stranger.mjs';
 
 const TRADERS = 20;
-/** Each of them goes in, moves the stop, takes an order back and goes out again in this time: six presses. */
+/** Each of them goes in, moves the stop, takes an order back and goes out again in this time: five presses, six signed requests. */
 const ROUND_MS = Number(process.env.ROUND_SECONDS || '45') * 1_000;
 const PEOPLE = (process.env.PEOPLE || '10,50,100,300').split(',').map(Number);
 /** With so many the exchange is also slow, silent and restarted. It is the number the launch has to hold. */
@@ -32,6 +34,31 @@ const ask = async (path, body = {}) => {
 };
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const at = (sorted, share) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))] ?? 0;
+
+/** Everything stands on one small machine here, and a press that waits for its turn there says nothing about the exchange. So: how busy is it, and with what? */
+function work() {
+  const now = () => {
+    const ps = execFileSync('ps', ['-eo', 'pid=,cputimes=,args='], { encoding: 'utf8' });
+    const rows = [...ps.matchAll(/^ *(\d+) +(\d+) (.*)$/gm)].map(([, pid, spent, args]) => [pid, { spent: Number(spent), args }]);
+    return {
+      cores: cpus().map(({ times }) => [times.idle, Object.values(times).reduce((n, one) => n + one, 0)]),
+      each: new Map(rows),
+      at: Date.now(),
+    };
+  };
+  const sum = (cores, i) => cores.reduce((n, core) => n + core[i], 0);
+  const before = now();
+  return () => {
+    const after = now();
+    const idle = (sum(after.cores, 0) - sum(before.cores, 0)) / (sum(after.cores, 1) - sum(before.cores, 1));
+    const lasted = (after.at - before.at) / 1_000;
+    const most = [...after.each]
+      .map(([pid, { spent, args }]) => [((spent - (before.each.get(pid)?.spent ?? 0)) * 100) / lasted, args])
+      .sort(([a], [b]) => b - a)
+      .slice(0, 8);
+    return `${after.cores.length} cores ${((1 - idle) * 100).toFixed(0)}% busy; of one core ${most.map(([share, args]) => `${share.toFixed(0)}% ${args.slice(0, 90)}`).join(' | ')}`;
+  };
+}
 
 /** What was asked, each part by itself and how often in a minute, whether it came alone or with others. */
 function partsOf(calls) {
@@ -107,6 +134,7 @@ export async function limits({ note, fail, ca, report }) {
   async function look(name, ms, during = async () => {}) {
     everybody('afresh');
     await ask('/test/spent');
+    const worked = work();
     const from = Date.now();
     const meanwhile = during(from);
     await pause(ms);
@@ -165,6 +193,7 @@ export async function limits({ note, fail, ca, report }) {
         .map(([what, { asked, weight }]) => `${what} ${asked}× ${weight}`)
         .join(', ')}`,
     );
+    console.log(`  this machine: ${worked()}`);
     const noes = new Map();
     for (const words of mine.flatMap((one) => [...one.noes, ...(one.why ? [one.why] : [])].map((why) => `${one.pressed}: ${why}`)))
       noes.set(words, (noes.get(words) ?? 0) + 1);
