@@ -1,8 +1,8 @@
-await page.waitForTimeout(8000);
+await page.getByText('Home', { exact: true }).first().click();
+await page.waitForTimeout(7000);
 await t.snap('home-3');
-const out = { home: (await page.locator('body').innerText()).slice(0,900) };
 const h = await page.locator('body').innerText();
-out.upc = h.slice(h.indexOf('Upcoming'), h.indexOf('Moving most'));
+const out = { upc: h.slice(h.indexOf('In the last 24'), h.indexOf('Moving most')), open: h.slice(h.indexOf('Open positions'), h.indexOf('Open positions')+200) };
 for (const [k,q] of [['last','my last trade'],['win','win rate'],['btc','what did I make on BTC today'],['btcm','how much did I make on BTC this month'],['d7','how much did I make in the last 7 days'],['d30','how much did I make in the last 30 days'],['lose','how much can I lose']]) {
   await t.ask(q); await page.waitForTimeout(3000);
   await t.snap('a2-' + k);
