@@ -172,7 +172,13 @@
     grid-template-columns: repeat(3, 1fr);
     gap: 6px;
   }
-  & button {
+  & .st-all a {
+    display: grid;
+    place-items: center;
+    text-decoration: none;
+  }
+  & button,
+  & .st-all a {
     height: 44px;
     text-align: center;
     border-radius: var(--r);
@@ -517,7 +523,7 @@
     & .st-menu .st-all {
       grid-template-columns: repeat(5, 1fr);
     }
-    & .st-menu .st-all button {
+    & .st-menu .st-all :is(button, a) {
       height: 38px;
     }
     & .st-menu.st-drawn {

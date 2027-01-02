@@ -295,6 +295,12 @@ export function backFrom({ search, origin }: Pick<Location, 'search' | 'origin'>
   }
 }
 /**
+ * A new account begins on Home, where somebody new and somebody who trades already each find their way, when they came from the desk or Markets as these
+ * open by themselves. An order they began to write (`begun`) and a market they chose keep them where they were.
+ */
+export const opensHome = (from: Visit, begun: boolean): boolean =>
+  !begun && !from.part && (from.room === 'desk' || from.room === 'markets') && (!from.market || from.market === 'BTC-PERP');
+/**
  * The room behind the door, for somebody on their way to `back`. Where they press "Sign in" in a room, that room `stands`, and stays. Whoever comes to
  * the door by its own address gets a room behind it that isn't empty without an account.
  */

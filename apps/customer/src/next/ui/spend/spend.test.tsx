@@ -179,10 +179,10 @@ it('puts what can go now in the figure, says the limit or the stop that keeps th
     expect(draw(known({ ...NOW, today: '100' }), known(TRADING), phone, ['long'], undefined, day)).toMatch(
       /holds back \$1,416\.40\. \$50\.00 of it can go from /,
     );
-    // Catches: "Your limit is $100.00 in 24 hours, so …" to somebody who has used some of it, and "for now" to somebody who hasn't.
+    // Catches: "At most $100.00 can leave in 24 hours, so …" to somebody who has used some of it, and "for now" to somebody who hasn't.
     const whole = (left: string): string =>
       draw(known({ ...NOW, today: '100' }), known(TRADING), phone, ['long'], undefined, { left, limit: '100', more: null });
-    expect(whole('100')).toContain('Your limit is $100.00 in 24 hours, so $1,416.40 has to wait.');
+    expect(whole('100')).toContain('At most $100.00 can leave in 24 hours, so $1,416.40 has to wait.');
     expect(whole('99')).toContain('holds back $1,416.40 for now.');
     // Spending has a limit of its own: when the wallet's lets more go says nothing about this sum.
     expect(draw(known({ ...NOW, today: '412.4' }), known(TRADING), phone, ['long'], undefined, { ...day, limit: '100' })).toContain(

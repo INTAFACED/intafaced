@@ -6,7 +6,7 @@ import { frozen } from './freeze.js';
 import { toAmount, toUnits } from './money.js';
 import { otherAccount } from './people.js';
 import type { LinkRow, PaymentRow } from './rows.js';
-import { isFixed, payerOfSpend, type Fixed, type SpendRow } from './spends.js';
+import { isFixed, isStraight, payerOfSpend, type Fixed, type SpendRow } from './spends.js';
 
 const PAGE = 100;
 
@@ -51,7 +51,7 @@ const termsOfLink = (l: LinkRow, vault: Address): Terms => ({
 const termsOfSpend = (s: Fixed, pay: Address): Terms => ({
   key: spendKey(s),
   amount: toAmount(BigInt(s.units)),
-  to: hexOf(pay.toLowerCase()),
+  to: isStraight(s) ? s.partner : hexOf(pay.toLowerCase()),
   toUser: null,
   nonce: s.spend_id,
   validFrom: null,
@@ -291,7 +291,13 @@ export class Promises {
       WHERE telling IS DISTINCT FROM back_told ORDER BY created_at LIMIT ${PAGE}`;
     for (const s of all)
       try {
-        const { sure } = await door.cameBack({ userId: s.owner, wallet: s.from_wallet ?? '', key: spendKey(s), transactions: s.txs });
+        const { sure } = await door.cameBack({
+          userId: s.owner,
+          wallet: s.from_wallet ?? '',
+          key: spendKey(s),
+          transactions: s.txs,
+          ...(isStraight(s) && { straight: true }),
+        });
         // It may not have seen yet that this is for good. Then it is told again.
         if (s.sure && !sure) continue;
         await sql`UPDATE spends SET back_told = ${s.txs.join(' ') + (s.sure ? ' sure' : '')} WHERE id = ${s.id}`;

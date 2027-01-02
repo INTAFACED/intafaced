@@ -153,3 +153,44 @@ it('practice starts only in dev, as the beta runs it, and in tests, and only wit
     undo();
   }
 });
+
+// Catches: the desk of the app on a network where money is real, or one that pays although nobody could say whether an account is frozen.
+it('inside the app it starts only on a network of ours, and only with everybody it has to ask', () => {
+  const { undo } = settings();
+  try {
+    const all = {
+      APP_ENV: 'dev',
+      PAYOUT_DESK_IN_APP: 'on',
+      PAYOUT_DESK_CONTRACT: '',
+      PAYOUT_DESK_SECRET_FILE: '',
+      PAYOUT_DESK_RPC_URL: 'http://127.0.0.1:1',
+      PAYOUT_DESK_TOKEN: `0x${'0'.repeat(36)}d011`,
+      PAYOUT_DESK_MONEY_URL: 'http://127.0.0.1:2',
+      IDENTITY_URL: 'http://127.0.0.1:3',
+      PROTOCOL_URL: 'http://127.0.0.1:4',
+      LEDGER_URL: 'http://127.0.0.1:5',
+      INTERNAL_SERVICE_SECRET: 's'.repeat(32),
+      PAYOUT_DESK_RELAY_MAX_GAS: '15000000',
+      PAYOUT_DESK_RELAY_MAX_ETH_PER_DAY: '1',
+      PAYOUT_DESK_RELAY_MAX_ETH_PER_FIRM_PER_DAY: '1',
+    };
+    for (const [name, value] of Object.entries(all)) vi.stubEnv(name, value);
+    const { relayer, room, contract } = readSettings();
+    expect(room?.token).toBe(all.PAYOUT_DESK_TOKEN);
+    // After a restart it is the same account that sends, and the same contract.
+    expect([readSettings().relayer?.address, readSettings().contract]).toEqual([relayer?.address, contract]);
+    const without = (name: string, value: string, answer: string) => {
+      vi.stubEnv(name, value);
+      expect(() => readSettings(), name).toThrow(answer);
+      vi.stubEnv(name, all[name as keyof typeof all]);
+    };
+    without('PAYOUT_DESK_RPC_URL', 'https://node.example', 'payout_desk.in_app_refused');
+    without('PAYOUT_DESK_TOKEN', '', 'payout_desk.token_unset');
+    for (const name of ['PAYOUT_DESK_MONEY_URL', 'IDENTITY_URL', 'PROTOCOL_URL', 'LEDGER_URL', 'INTERNAL_SERVICE_SECRET'])
+      without(name, '', 'payout_desk.room_unset');
+    vi.stubEnv('PAYOUT_DESK_PRACTICE', 'on');
+    expect(() => readSettings()).toThrow('payout_desk.in_app_refused');
+  } finally {
+    undo();
+  }
+});
