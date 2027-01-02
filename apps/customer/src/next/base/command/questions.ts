@@ -567,10 +567,10 @@ function soldReply({ sold, now }: QuestionFacts, de: boolean): Reply {
   const [did, way] = sold.side === 'short' ? ['zurückgekauft', 'höher'] : ['verkauft', 'niedriger'];
   const then =
     sold.than === 'further' && sold.by !== null
-      ? `Der Kurs ist jetzt für deine ${size} um ${cost(sold.by, true)} ${way}`
+      ? `Der Kurs ist jetzt ${german(sold.now)} USD: ${size} ${sold.side === 'short' ? `kosten ${cost(sold.by, true)} mehr` : `sind ${cost(sold.by, true)} weniger wert`}`
       : sold.than === 'not further'
         ? `Der Kurs ist jetzt nicht ${way}`
-        : `Der Kurs ist jetzt für diese Menge um weniger als einen Cent ${way}`;
+        : `Der Kurs ist jetzt ${way}, für diese Menge um weniger als einen Cent`;
   // The size stands once: here, or in the sentence after it.
   const what = sold.than === 'further' ? '' : `${size} `;
   return reply(`Dein ${stopDe} hat ${what}${sold.average ? 'im Schnitt ' : ''}bei ${german(sold.price)} USD ${did}. ${then}`);

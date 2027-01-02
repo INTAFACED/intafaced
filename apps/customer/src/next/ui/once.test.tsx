@@ -201,6 +201,35 @@ test.each<[string, JSX.Element]>([
   expect(sent).toHaveLength(1);
 });
 
+// Catches: a review whose time runs out under the thumb, as on a phone that wakes: nothing goes out and nobody is told, or the next hold sends twice.
+test.each<[string, (source: Plug) => JSX.Element]>([
+  ['an order on the Mac', (source) => inHouse(<MacOrder draft={close} />, source)],
+  ['an order on the phone', (source) => inHouse(<PhoneSure draft={close} at={0} />, source)],
+  ['money on the phone', (source) => inHouse(<PhoneSureMoney draft={move} at={0} />, source)],
+  ['a sale on the phone', (source) => inHouse(<PhoneSureSell ask={ask} at={0} />, source)],
+])('%s: a hold that its review ended says that nothing was sent, and the next one sends once', async (_, page) => {
+  await act(async () => root.render(page(plug)));
+  await pass(700);
+  const hold = () => box.querySelector('button.hold')!;
+  // Nobody answers until its time is over, and then the answer is there at once.
+  away = true;
+  await pass(29_000);
+  await hand(hold(), 'pointerdown');
+  await pass(200);
+  await act(async () => vi.setSystemTime(Date.now() + 5_000));
+  away = false;
+  await pass(3_000);
+  await hand(hold(), 'pointerup');
+  await pass(3_000);
+  expect(sent).toHaveLength(0);
+  expect(hold().textContent).toContain('Not sent. Hold to');
+  await press();
+  expect(sent).toHaveLength(1);
+  expect(box.textContent).not.toContain('Not sent.');
+  await press();
+  expect(sent).toHaveLength(1);
+});
+
 // Catches: a review that opens as a small empty sheet and jumps up a quarter of a second later, and figures that nobody has checked yet being sent.
 test.each<[string, (source: Plug) => JSX.Element]>([
   ['the Mac', (source) => inHouse(<MacOrder draft={close} />, source)],

@@ -917,7 +917,13 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           />
         )}
         {futuresSize && (
-          <small>{byRisk ? 'Risk · % of equity' : '% of available ' + m.quote + ' as order value · Max with leverage'}</small>
+          <small>
+            {byLoss && LOSS_SHARES.every(([, share]) => riskOf(t.a ?? null, share))
+              ? 'Risk amount'
+              : byRisk
+                ? 'Risk · % of equity'
+                : '% of available ' + m.quote + ' as order value · Max with leverage'}
+          </small>
         )}
         {byRisk ? (
           <div className="chips" data-size-chips>
