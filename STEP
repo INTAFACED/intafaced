@@ -1,0 +1,32 @@
+// From an open trade on the phone to the review of Reverse, for a long and for a short, and the same on the desk. Nothing is sent.
+const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
+const phone = await open('phone');
+const desk = await open('laptop');
+const seen = async () => (await phone.page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ');
+for (const side of ['long', 'short']) {
+  const coin = side === 'long' ? 'ETH' : 'SOL';
+  print(side, await desk[side](coin, 400, side === 'long' ? { stop: 2900, target: 3200 } : { stop: 155, target: 140 }));
+  await phone.page.goto(kit.PUBLIC + '/coin/' + coin);
+  await phone.settle();
+  const more = phone.page.getByRole('button', { name: 'More', exact: true }).filter({ visible: true }).last();
+  await more.tap();
+  await phone.snap(`${side}-1-menu`);
+  await phone.page.getByRole('button', { name: /^(Reverse|Turn around)$/ }).filter({ visible: true }).last().tap();
+  await phone.page.getByRole('button', { name: /^Hold to/ }).last().waitFor();
+  await kit.wait(1500);
+  await phone.snap(`${side}-2-review`);
+  print('phone', side, await seen());
+  await phone.page.getByRole('button', { name: /^Hold to/ }).last().scrollIntoViewIfNeeded();
+  await phone.snap(`${side}-3-hold`);
+  await phone.page.goBack();
+  await kit.wait(1500);
+  await phone.snap(`${side}-4-back`);
+  await desk.go('/trade/futures');
+  await desk.settle();
+  const r = await front.review(front.reverse(desk.page, coin + '-PERP'));
+  print('desk', side, r.words.replace(/\s+/g, ' '));
+  await desk.snap(`${side}-5-desk`);
+  await front.windowsAway(desk.page);
+}
+const now = await kit.venueBook(user());
+print('open at the end, not reversed:', kit.bookLine(now));
