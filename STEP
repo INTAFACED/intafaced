@@ -1,7 +1,10 @@
-const k = me.page.viewportSize().width/1170;
-await me.page.mouse.click(828*k, 1816*k);
-await me.page.mouse.click(400*k, 1985*k);
-await me.page.keyboard.type(me.who.password);
+const s = Date.now();
+await me.page.getByRole('button', { name: 'Create account' }).first().click({ timeout: 8000 });
+globalThis.t0 = Date.now();
+globalThis.paid = kit.getFunded(me).catch((e) => String(e));
 await me.page.waitForTimeout(700);
-await me.snap('10');
-return 'ok';
+const d = Date.now() - s;
+await me.snap('11');
+await me.page.waitForTimeout(2000);
+await me.snap('11b');
+return d;
