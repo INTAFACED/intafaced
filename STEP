@@ -1,0 +1,7 @@
+const out = {};
+const urls = new Set(); page.on('request', r => { const u = new URL(r.url()); if (r.resourceType()==='fetch' || r.resourceType()==='xhr') urls.add(r.method() + ' ' + u.host.split(':')[0].replace(/^www\./,'') + u.pathname.replace(/0x[0-9a-fA-F]+/g,'0x')); });
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(9000);
+const head = () => page.evaluate(() => { const h=[...document.querySelectorAll('body *')].find(e=>e.childElementCount===0 && /^(Everything you have|What could be read|What you had .*)$/.test(e.textContent.trim())); return h?.parentElement.innerText.replace(/\s+/g,' ').slice(0,110) ?? null; });
+out.full = await head();
+out.urls = [...urls].filter(u=>!/tickers|candles|markets/.test(u)).slice(0,50);
+return JSON.stringify(out);
