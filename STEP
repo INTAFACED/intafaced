@@ -1,3 +1,1 @@
-const p = L.page; await p.bringToFront(); print('warned', await till(p, /claimed your account/, 40000), (await p.locator('.k-warn').innerText()).replace(/\n+/g,' / ').replace(/0x\w{6,}/g,'0x…')); await L.snap('owner-warned');
-await hold(p, /Hold to end the heir/); print('ended', await (async()=>{ for(let i=0;i<60;i++){ if(!(await p.locator('.k-warn').count())) return true; await p.waitForTimeout(500);} return false; })(), await flat(p, -500)); await L.snap('owner-ended');
-await page.waitForTimeout(6000); print('HEIR', await flat(page, -420)); await t.snap('heir-after');
+const h = page; await tap(h.getByRole('button',{name:/People you help/}).last()); await h.waitForTimeout(3500); print('HEIR', await flat(h, -900)); print('buttons', (await h.locator('button').allInnerTexts()).slice(-12).join(' | ').replace(/\n/g,' ').replace(/0x\w{6,}/g,'0x…'));
