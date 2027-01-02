@@ -1,5 +1,5 @@
 const out={};
-await page.goto(new URL('/login', page.url()).href); await t.draws(15);
+for(let k=0;k<10;k++){await t.draws(5); await new Promise(r=>setTimeout(r,1500));}
 const box=page.getByRole('textbox',{name:'Email, phone or handle'}); out.n=await box.count();
 if(out.n){ await box.fill('trader_521f10f02fbb'); await page.getByRole('button',{name:'Passkey'}).click(); for(let k=0;k<8;k++){await t.draws(5); await new Promise(r=>setTimeout(r,700));} }
 let s=await page.locator('body').innerText(); out.url=new URL(page.url()).pathname; out.s=s.slice(0,700); await t.snap('p-frozen-account');
