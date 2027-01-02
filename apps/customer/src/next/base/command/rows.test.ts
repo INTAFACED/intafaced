@@ -1357,7 +1357,8 @@ describe('what somebody earned, in other words than "make"', () => {
       'How much did I pay in fees today?',
       'How much funding did I pay this week?',
     ]) {
-      expect(says(line, [failed]), line).toBe('Your past trades can’t be read right now.');
+      // and it names the list, so that somebody knows what is missing (#23192)
+      expect(says(line, [failed]), line).toBe(`Your past trades can’t be read right now. ${failed}.`);
       expect(says(line, [loading]), line).toBe('Reading your account…');
       expect(says(line, [loading, failed]), line).toBe('Reading your account…');
     }

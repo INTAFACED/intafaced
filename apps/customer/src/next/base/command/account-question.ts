@@ -324,7 +324,7 @@ function read(s: Seen, names: Shelf, q: Question): Row {
       // A list that failed stands in `coming` too, and it can stay like that for as long as its service is down.
       const loads = value?.coming?.some(stillLoading) ?? false;
       reads ||= loads;
-      facts.pastUnread = !loads && !!value?.coming?.length;
+      facts.pastUnread = loads ? null : (value?.coming?.[0] ?? null);
       // What closed is exact by itself. The trades only say whether something is still open, and for that the last answer is good enough.
       if (q.intent === 'result') {
         const open = p.positions.read();

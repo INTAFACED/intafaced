@@ -2794,6 +2794,9 @@ describe('whose money it is', () => {
     expect(page.value.days[0]).toMatchObject({ missingFees: 1 });
     expect(page.value.days.at(-2)).toMatchObject({ fees: '-1.23', booked: '-1.23' });
     expect(page.value.weeks.filter((day) => day.missingFees)).toHaveLength(1);
+    // Catches: Search refusing every past period over that one charge, while Activity showed them all (#23192).
+    expect(moneyWith().days!('ALL').read()).toMatchObject({ is: 'known', value: page.value.days });
+    expect(moneyWith().days!('ALL', 'week').read()).toMatchObject({ is: 'known', value: page.value.weeks });
     expect(moneyWith().activity({}).read()).toMatchObject({ value: { sums: { missingFees: 1, fees: '-1.23', funding: '0' } } });
     expect(
       moneyWith()
