@@ -1,7 +1,3 @@
-const sale = page.url();
-const read = async () => { await t.go('/money'); await page.waitForTimeout(6000); const s = (await page.locator('body').innerText()); return { all: s.match(/Everything you have\n\$[\d,]+\n?\.\d\d|Everything you have\n\$[\d,.]+/)?.[0], eth: s.match(/Ethereum\n[\d.]+\n\$[\d,.]+/)?.[0], wallet: s.match(/Dollars\n\$[\d,.]+/g) }; };
-const before = await read();
-await page.goto(sale); await page.waitForTimeout(8000);
-await page.getByRole('button',{name:'Refund a part'}).click(); await page.waitForTimeout(2500);
-await t.snap('85-refund-part');
-return { before, press: (await kit.pressable(page)).split('Open the desk"')[1]?.slice(0,900), sale: sale.replace(/pay\/.*|sale\/.*/,'…') };
+await page.getByRole('textbox',{name:'Amount to refund in dollars'}).fill('1.50'); await page.waitForTimeout(2000);
+await t.snap('86-refund-typed');
+return { press: (await kit.pressable(page)).split('Open the desk"')[1]?.slice(0,900), text:(await page.locator('body').innerText()).slice(60,600) };
