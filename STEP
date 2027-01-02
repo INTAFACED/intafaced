@@ -1,6 +1,6 @@
 t = await open('phone');
 const pg = t.page;
-await pg.keyboard.press('Escape');
+await pg.getByRole('button', { name: 'Close this page' }).click().catch(()=>{}); await pg.waitForTimeout(1000);
 await t.go('/activity');
 await pg.waitForTimeout(3000);
 await pg.getByText('Why did my cash change today?').first().click();
