@@ -1,11 +1,15 @@
-// 1. the answer of a cancel gets lost: reached the exchange, never comes back
-const cdp = await t.ctx.newCDPSession(page); let lost=0, sends=[];
-cdp.on('Fetch.requestPaused', async ({requestId, request}) => { const d=(request.postData||''); const c=/cancel/.test(d.slice(0,80)); sends.push(d.slice(14,70)); const drop = c && !lost; if (drop) lost++;
-  await cdp.send(drop?'Fetch.failRequest':'Fetch.continueRequest',{requestId, ...(drop&&{errorReason:'ConnectionReset'})}).catch(()=>{}); });
-await cdp.send('Fetch.enable',{patterns:[{urlPattern:'*/api/v1/venue/submit*',requestStage:'Response'}]});
-await page.getByRole('button',{name:/Set 1 stop loss/}).click();
-for (const s of [1500,2500,4000,8000]) { await page.waitForTimeout(s); print('--- after', s, (await page.locator('.receipt').innerText().catch(()=>'no receipt')).replace(/\n+/g,' | ')); if(s===1500) await t.snap('lost-early'); }
-await t.snap('lost-late');
-print('lost', lost, sends.map(x=>x.replace(/0x[0-9a-f]+/g,'w')).join('\n'));
-await cdp.detach();
+await page.keyboard.press('Enter');
+await t.long('ETH', 500, {stop:false});
+await t.long('SOL', 800, {limit:130, stop:false});
+await t.long('XRP', 300, {limit:1.9, stop:false}).catch(e=>print('xrp '+e.message.slice(0,200)));
+// two windows of one person, both with the same review open, both pressed
+const w2 = await ctx.newPage(); await w2.goto(page.url()); 
+for (const w of [page,w2]) { const b=w.getByRole('button',{name:'Walk away',exact:true}).first(); await b.waitFor({timeout:20000}); await b.click(); await w.getByRole('button',{name:/^Set 1 stop loss/}).waitFor({timeout:20000}); }
+const sends=[]; for (const w of [page,w2]) w.on('request',r=>{ if(/venue\/submit/.test(r.url())) sends.push((w===page?'A ':'B ')+(r.postData()||'').slice(14,60).replace(/0x[0-9a-f]+/g,'w')); });
+await Promise.all([page,w2].map(w=>w.getByRole('button',{name:/^Set 1 stop loss/}).click()));
+await page.waitForTimeout(9000);
+for (const w of [page,w2]) print('---', (await w.locator('.receipt, .review, [role=dialog]').first().innerText().catch(()=>'none')).replace(/\n+/g,' | ').slice(0,900));
+print(sends.join('\n'));
 print(await t.book());
+await w2.screenshot({path:'x.png'}).catch(()=>{});
+await w2.close();
