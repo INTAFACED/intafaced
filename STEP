@@ -1,3 +1,6 @@
-const sleep = (n) => new Promise((r) => setTimeout(r, n)); const s = globalThis.s, o = s.page;
-await kit.btn(o, 'Choose a name').click(); await sleep(1500); await s.snap('j5-name'); const d = o.getByRole('dialog').last(); print('name form', (await kit.squash(d)).slice(0, 300));
-const box = d.getByRole('textbox').first(); await box.fill('kopi_walk_' + Date.now().toString(36).slice(-4)); await sleep(1800); const b = d.getByRole('button', { name: /^(Take|Choose|Save|Use|Hold|Change)/ }).last(); print('button', await b.innerText()); await b.click(); await sleep(3500); print('then', (await kit.squash(o.locator('body'))).slice(0, 400)); await s.snap('j6-form');
+const sleep = (n) => new Promise((r) => setTimeout(r, n)); const s = globalThis.s, o = s.page, q = globalThis.ph.page;
+const good = o.getByRole('dialog').last().getByRole('button', { name: 'Good' }); if (await good.count()) { await good.click(); await sleep(900); } await s.snap('j7-form');
+await o.evaluate(() => { const w = navigator.clipboard.writeText.bind(navigator.clipboard); window.__c = ''; navigator.clipboard.writeText = async (x) => { window.__c = x; return w(x).catch(() => {}); }; });
+await o.getByRole('button', { name: /^Show code/ }).click(); await sleep(4500); print('shop', o.url(), (await kit.squash(o.locator('.till'))).slice(0, 300)); await s.snap('j8-code');
+const c = o.getByRole('button', { name: /copy|link/i }).first(); if (await c.count()) { await c.click(); await sleep(500); } const link = await o.evaluate(() => window.__c); print('link', link.replace(/0x[0-9a-f]+/i, '0x…'));
+await q.goto(link || `${kit.PUBLIC}/my/till/pay/${o.url().split('/').pop()}`); await sleep(5000); print('customer', q.url().replace(/0x[0-9a-f]+/i, '0x…'), (await kit.squash(q.locator('body'))).slice(0, 500)); await globalThis.ph.snap('j9-pays');
