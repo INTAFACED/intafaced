@@ -1,2 +1,1 @@
-for (const w of ['long sol $1500 at 66 stop 2%', 'long sol $1500 at 64 stop 2%', 'compra sol $1500 si rompe 66 stop 2%', 'long sol $1500 at 66 stop 2%', 'long sol $1500 at 66 stop 60', 'long sol $1500 at 50 stop 2%']) print('PHONE', w, '\n   =>', await phoneSay(w));
-await ph.snap('at'); for (const w of ['long sol $1500 at 66 stop 2%']) print('LAPTOP', w, '\n   =>', (await typeIt(t, w)).slice(0, 200));
+return kit.day('after', { home, user: () => user, print });
