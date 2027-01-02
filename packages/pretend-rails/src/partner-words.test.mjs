@@ -78,5 +78,11 @@ test('the partner gives its word on what its own book says, and gives back no do
   at.now += 1000;
   assert.equal(asks('back', '5400000'), null, 'a second one while the first can still go');
   assert.equal(asks('all', '16200000', { elsewhere: true }), null, 'more than it got');
-  assert.ok(asks('all', '10800000', { elsewhere: true }).sign);
+  assert.ok(asks('all', '10799999', { elsewhere: true }).sign);
+  // The contract shares out what was rounded by what came back before, so after another part the same refund can be one millionth more or less.
+  at.now += 600_000;
+  assert.equal(asks('back', '5400002'), null, 'another refund');
+  assert.ok(asks('back', '5400001').sign, 'its time ran out, and its share moved by one');
+  assert.equal(asks('back', '5400000'), null, 'two that can both still go');
+  assert.equal(asks('more', '1', { elsewhere: true }), null, 'more than it got');
 });
