@@ -475,7 +475,7 @@ describe('one confirmation takes money out once', () => {
     expect([...w.prepared.values()]).toMatchObject([{ withdrawn: true }]);
     // An app without passkeys sends them to their browser. Left here, the same payment could go out a second time.
     w.state.wallet_ = 'no passkeys';
-    expect(await tab.send(await reviewed(tab))).toMatchObject({ result: 'refused', code: 'wallet.no_passkeys' });
+    expect(await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS)).toMatchObject({ result: 'refused', code: 'wallet.no_passkeys' });
     expect(w.row().move).toMatchObject({ state: 'stopped', needs: null });
     w.state.wallet_ = 'signs';
     const made = await reviewed(tab);
