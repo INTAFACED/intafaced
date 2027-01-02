@@ -1,3 +1,3 @@
 const s = Date.now();
-await me.page.mouse.click(266, 356); await me.page.waitForTimeout(300);
-const e = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('11'); return e;
+await me.page.mouse.click(1278, 197); await me.page.waitForTimeout(300);
+const e = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('12'); return e;
