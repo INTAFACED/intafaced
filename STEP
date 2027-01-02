@@ -1,0 +1,7 @@
+t = await home('laptop'); page = t.page; page.setDefaultTimeout(6000); await page.setViewportSize({ width: 5120, height: 1310 });
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(3500);
+globalThis.bar = async () => (await page.locator('.pastBar').innerText().catch(() => 'no bar')).replace(/\n+/g, ' ; ').replace(/1m ; 5m.*30× speed ; /, '');
+const at = Date.now();
+await page.getByRole('button', { name: /^Replay/ }).first().click(); await page.waitForTimeout(300); print((await page.getByRole('menuitem').allInnerTexts()).join(' / ').slice(0, 200));
+await page.getByRole('menuitem', { name: /From a candle/ }).click(); await page.waitForTimeout(300); print(await t.snap('j-hint'));
+const c = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox(); await page.mouse.click(c.x + c.width * 0.5, c.y + c.height * 0.4); await page.waitForTimeout(6000); print(await bar(), await t.snap('k-wide'));
