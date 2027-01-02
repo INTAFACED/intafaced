@@ -1,0 +1,6 @@
+globalThis.P = { s: async (n) => { await kit.wait(900); return t.snap(n); } };
+await t.js((e) => { document.cookie = `walk-passed=${e}; path=/; secure`; }, t.who.email);
+await t.go('/'); await kit.wait(3000); print(await P.s('01-open'), await t.names()); print(await t.state());
+print('facts', await t.js(() => { const d = document.createElement('div'); d.style.cssText = 'user-select:none;position:fixed;backdrop-filter:blur(3px)'; document.body.append(d); const s = getComputedStyle(d), o = { us: s.webkitUserSelect, bd: s.backdropFilter, filter: 'filter' in CanvasRenderingContext2D.prototype, idle: typeof requestIdleCallback, push: typeof PushManager, ua: navigator.userAgent, top: getComputedStyle(document.querySelector('.ph') ?? document.body).getPropertyValue('--top') }; d.remove(); return o; }));
+await t.tap(/^Buy Bitcoin/); await kit.wait(2000); print(await P.s('02-buy'));
+await t.type('Worth', '100'); print(await P.s('03-keys'), await t.names()); print(await t.state());
