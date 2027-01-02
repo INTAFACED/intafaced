@@ -564,6 +564,7 @@ export async function world({
     positions: [],
     orders: [],
     free: null,
+    usable: null,
     leaves: null,
     total: null,
     wallet: null,
@@ -653,6 +654,8 @@ export async function world({
         trails: !!o.trigger?.trail,
       })),
       free: dollars?.free ?? null,
+      // What a new trade may use: what the open ones make counts there, and for a coin or to leave it doesn't.
+      usable: summary.free ?? null,
       // What may leave trading now. Null: the exchange can't tell.
       leaves: summary.withdrawable ?? null,
       total: dollars?.total ?? null,
