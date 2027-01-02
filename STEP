@@ -1,7 +1,5 @@
 const B='https://app.local-test.invalid'; const txt=async(q)=>(await q.locator('body').innerText()).replace(/\n+/g,' | ');
-const ph = await home('phone');
 const seller = await kit.another('laptop','seller',{});
 await Promise.all([
- (async()=>{ try{ print('ORDER', JSON.stringify(await ph.long('BTC',200)).slice(0,200)); }catch(e){ print('ORDER failed', String(e).slice(0,300)); }
-  print('KEYS', JSON.stringify(await ph.page.evaluate(()=>Object.keys(localStorage).filter(k=>/by-hand/.test(k)).map(k=>[k,localStorage.getItem(k)])))); await ph.snap('after-order'); })(),
- (async()=>{ await seller.page.goto(B+'/my/till'); await seller.page.waitForTimeout(9000); await seller.snap('till'); print('TILL', (await txt(seller.page)).slice(0,900)); })()]);
+ (async()=>{ await page.goto(B+'/'); await page.waitForTimeout(3000); try{ print('ORDER', JSON.stringify(await t.long('SOL',200)).slice(0,300)); }catch(e){ print('ORDER failed', String(e).slice(0,400)); } await page.waitForTimeout(3000); print('KEYS', JSON.stringify(await page.evaluate(()=>Object.entries(localStorage).filter(([k,v])=>/hand|"sent"/.test(k+v)).map(([k,v])=>[k,v.slice(0,200)])))); print('ALLKEYS', JSON.stringify(await page.evaluate(()=>Object.keys(localStorage).slice(0,60)))); await t.snap('laptop-after-order'); })(),
+ (async()=>{ const s=seller.page; await s.getByRole('button',{name:'Not now'}).click({timeout:8000}).catch(()=>{}); await s.waitForTimeout(800); const inp=s.locator('main input:visible, .till input:visible'); print('INPUTS', JSON.stringify(await inp.evaluateAll(a=>a.map(x=>[x.getAttribute('aria-label'),x.placeholder,x.type])))); print('BUTTONS', JSON.stringify((await s.getByRole('button').evaluateAll(a=>a.map(x=>x.getAttribute('aria-label')||x.innerText.trim()))).slice(0,50))); await seller.snap('till2'); })()]);
