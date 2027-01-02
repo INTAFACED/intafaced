@@ -1,8 +1,5 @@
-await me.page.keyboard.press('Escape');
-await me.page.getByLabel('Nationality').selectOption({ label: 'Kenya' }, { timeout: 8000 });
-await me.page.getByLabel('Country of residence').selectOption({ label: 'Kenya' }, { timeout: 8000 });
-await me.page.getByText('No', { exact: true }).click({ timeout: 8000 });
-await me.page.mouse.click(160, 661);
-await me.page.keyboard.type(me.who.password);
+const s = Date.now();
+await me.page.getByRole('button', { name: 'Create an account' }).click({ timeout: 8000 });
 await me.page.waitForTimeout(700);
 await me.snap('10');
+return Date.now() - s;
