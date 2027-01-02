@@ -167,9 +167,19 @@ export async function world({
     }
     // Coins bought in the last game are sold: kept, they would stand in every game after it. Less than the exchange takes stays, and is counted.
     for (const { asset, free, at } of await coinsOf(await ofAccount('/balances', one))) {
-      const size = (Math.floor(Number(free) * 1000 + 1e-6) / 1000).toFixed(3);
-      if (Number(size) * at < 12) continue;
-      await direct(market(`${asset}-USDC`, 'sell', size, at, false, `world:${Date.now()}:coins:${asset}`), one);
+      // Each coin is sold in steps of its own, so the finest that the exchange takes is tried out.
+      for (let places = 3; places >= 0; places--) {
+        const size = (Math.floor(Number(free) * 10 ** places + 1e-6) / 10 ** places).toFixed(places);
+        if (Number(size) * at < 12) break;
+        const finer = await direct(market(`${asset}-USDC`, 'sell', size, at, false, `world:${Date.now()}:coins:${asset}`), one).then(
+          () => false,
+          (e) => {
+            if (places && /size is finer than/.test(kit.why(e))) return true;
+            throw e;
+          },
+        );
+        if (!finer) break;
+      }
     }
   }
 
@@ -653,7 +663,8 @@ export async function world({
           return gone(res);
         }
       }
-      if (api) open.set(req, { path: at.pathname, at: Date.now() });
+      // A page that is gone waits for nothing: taken back while the weather held it, its question would count as open for good.
+      if (api && !(res.stream ?? res).destroyed) open.set(req, { path: at.pathname, at: Date.now() });
       res.on('close', () => open.delete(req));
       const headers = Object.fromEntries(Object.entries(req.headers).filter(([name]) => !name.startsWith(':') && !OF_ONE_LINE.has(name)));
       const from = await ask(req.method, req.url, { ...headers, 'accept-encoding': 'identity' }, sending);
