@@ -3,13 +3,6 @@ globalThis.hold = async (pg, name) => { const b = pg.getByRole('button', { name 
 globalThis.yesAll = async (tag, n = 300) => { for (let i = 0; i < 5; i++) { const a = await mm.yes(); if (!a) break; say(tag, i + 1, a.slice(0, n)); await kit.wait(3000); } };
 globalThis.wal = async (name) => { const p = mm.t.page; await p.goto(kit.PUBLIC + '/home'); await kit.wait(3000); await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1200); await p.getByRole('button', { name: /^Your wallet/ }).first().click(); await kit.wait(1800); await p.getByRole('dialog').last().getByRole('button', { name }).click(); await kit.wait(3500); };
 globalThis.text = async (pg, n = 900) => say((await kit.squash(pg.locator('body'))).slice(0, n));
-const pool = await rpc('eth_getBlockByNumber', ['latest', true]); 
-let relay = null; for (let n = Number(await rpc('eth_blockNumber')), i = 0; i < 400 && !relay; i++, n--) { const b = await rpc('eth_getBlockByNumber', ['0x' + n.toString(16), true]); relay = b?.transactions?.find((x) => x.from.startsWith('0xd24f49'))?.from ?? null; }
-const had = await rpc('eth_getBalance', [relay, 'latest']); say(relay, had); await rpc('anvil_setBalance', [relay, '0x0']);
-const f0 = await usdc(addr);
-await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(5000); await fill('6 stop this'); await yesAll('review', 100);
-await hold(p, /Hold to pay/); await kit.wait(3000); say('PAY', !!(await mm.yes())); await kit.wait(6000); await text(p, 300);
-await p.getByRole('button', { name: 'Stop', exact: true }).last().click().catch((e) => say(kit.why(e))); await kit.wait(2500); say('STOP', (await mm.yes())?.slice(0, 190)); await kit.wait(4000); await text(p, 420);
-await rpc('anvil_setBalance', [relay, had]); 
-for (let i = 0; i < 9; i++) { await kit.wait(20000); await rpc('evm_mine'); const s = await kit.squash(p.locator('body')); if (!/Being stopped/.test(s)) break; }
-await text(p, 500); await mm.t.snap('e4-stopped'); say('usdc', f0, await usdc(addr), JSON.stringify(await rpc('evm_mine')));
+await text(p, 420); say('usdc', await usdc(addr));
+const pool = await rpc('txpool_content'); say(JSON.stringify(pool).slice(0, 500));
+for (let n = Number(await rpc('eth_blockNumber')), i = 0; i < 400; i++, n--) { const b = await rpc('eth_getBlockByNumber', ['0x' + n.toString(16), true]); for (const x of b?.transactions ?? []) if (x.from.startsWith('0xd24f49')) { const r = await rpc('eth_getTransactionReceipt', [x.hash]); say(n, x.nonce, x.input.slice(0, 10), r.status); } }
