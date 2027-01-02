@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import { encodeVenueWire } from '@intafaced/venue-contracts';
-import { letsKeys, orderWrite, privateRead, privateWrite } from '../route-inventory.js';
+import { letsKeys, privateRead, privateWrite, stopWrite } from '../route-inventory.js';
 import { ProtectionError, type VenueProtections } from './protections.js';
 import { UserVenueDoorError } from './user-venue-door.js';
 import { venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
@@ -60,7 +60,7 @@ export function attachProtectionRoutes(
     return answer(reply, async (p) => ({ protections: await p.list(principal, owner, restsOn === 'engine' ? restsOn : undefined) }));
   });
 
-  app.post(PROTECTIONS_PATH, letsKeys('trades', orderWrite), async (req, reply) => {
+  app.post(PROTECTIONS_PATH, letsKeys('trades', stopWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(
@@ -70,19 +70,19 @@ export function attachProtectionRoutes(
     );
   });
 
-  app.post(`${PROTECTIONS_PATH}/breakeven`, letsKeys('trades', orderWrite), async (req, reply) => {
+  app.post(`${PROTECTIONS_PATH}/breakeven`, letsKeys('trades', stopWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, (p) => p.breakeven(principal, raw(req)));
   });
 
-  app.post(`${PROTECTIONS_PATH}/move`, letsKeys('only_tighter', orderWrite), async (req, reply) => {
+  app.post(`${PROTECTIONS_PATH}/move`, letsKeys('only_tighter', stopWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, (p) => p.move(principal, raw(req)));
   });
 
-  app.delete<{ Params: { id: string } }>(`${PROTECTIONS_PATH}/:id`, orderWrite, async (req, reply) => {
+  app.delete<{ Params: { id: string } }>(`${PROTECTIONS_PATH}/:id`, stopWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, (p) => p.cancel(principal, req.params.id));
