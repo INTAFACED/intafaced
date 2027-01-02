@@ -1,11 +1,9 @@
+await dp.close();
 const out=[];
-globalThis.dp = await page.context().newPage();
-await dp.setViewportSize({width:1440,height:900});
 for (const [n,u] of [['desks','https://desks.local-test.invalid'],['payouts','https://payouts.local-test.invalid'],['record','https://record.local-test.invalid']]) {
-  await dp.goto(u).catch(e=>out.push(e.message)); await dp.waitForTimeout(8000);
-  const { writeFileSync } = {};
-  await dp.screenshot({ path: '/tmp/x.png' }).catch(()=>{});
-  await t.snap('side-'+n+'-app').catch(()=>{});
-  out.push([n, dp.url(), (await kit.pressable(dp)).slice(0,600), (await dp.locator('body').innerText()).slice(0,300)]);
+  await page.goto(u); await page.waitForTimeout(8000); await t.snap('side-'+n);
+  await ph.page.goto(u); await ph.page.waitForTimeout(8000); await ph.snap('side-'+n);
+  const bare = await page.evaluate(()=>[...document.querySelectorAll('button,[role=tab]')].filter(b=>b.offsetParent).map(b=>{const s=getComputedStyle(b); return [b.textContent.trim().slice(0,24), s.backgroundColor, s.borderTopWidth+' '+s.borderTopColor]}).slice(0,14));
+  out.push([n,bare]);
 }
-return { out, snapFn: String(t.snap).slice(0,300), keys: Object.keys(t) };
+return out;
