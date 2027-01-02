@@ -298,7 +298,8 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
             ? say('{wallet} has {has}, and this needs {needs}.', { wallet: name, has: money(there(most)), needs: money(sum(wants)) })
             : say('Your wallet has {has}, and this needs {needs}.', { has: money(there(most)), needs: money(sum(wants)) })),
     most,
-    waits: speech.heard(waits, 'One moment…'),
+    // Without that wallet nothing is read any more, and why stands beside the way on.
+    waits: cut ? say('Nothing was sent.') : speech.heard(waits, 'One moment…'),
     who: r?.to ?? ('to' in draft ? draft.to : (asked?.who ?? null)),
     step: inWords(
       look.retired

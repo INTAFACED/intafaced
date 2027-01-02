@@ -133,6 +133,7 @@ export default {
   // The wallet they brought.
   'Waiting for {name}. Confirm there.': 'Menunggu {name}. Setujui di sana.',
   'Not sent yet': 'Belum dikirim',
+  'Nothing was sent.': 'Belum ada yang dikirim.',
   '{name} still shows a question you went back from. A yes to it now does nothing.':
     '{name} masih menampilkan permintaan yang sudah Anda tinggalkan. Menyetujuinya sekarang tidak berpengaruh.',
   '{name} still shows an older question. Reject that one, then confirm this.':
