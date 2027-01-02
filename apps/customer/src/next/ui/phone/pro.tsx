@@ -3,7 +3,7 @@
  * own ticket (`usePlan`): the same rules, the same words for what is missing and the same order in the end. Here it is only drawn for one thumb.
  */
 import { useLayoutEffect, useEffectEvent, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
-import type { Counts } from '../../base/command/field-number.ts';
+import { unsureIn, type Counts } from '../../base/command/field-number.ts';
 import { slipSaid } from '../../base/slippage.ts';
 import { noBetter } from '../../base/cents.ts';
 import { div, sub, toPixel } from '../../base/dec.ts';
@@ -28,6 +28,7 @@ import { OrderNote } from '../columns/note.tsx';
 import { SpreadField, useSlips } from '../columns/spread.tsx';
 import { MoreTargets, TargetList } from '../columns/target-list.tsx';
 import { known } from '../columns/trail.ts';
+import { WhichNumber } from '../columns/which-number.tsx';
 import { DeskEvents, Engine, Shell, type DeskEventState } from '../desk/core.tsx';
 import { DraftKeeper, makeDrafts, useDraftEpoch, type Drafts, type Typed } from '../desk/drafts.ts';
 import { asMeant, RUNGS, shifted, usePlan, valid, type Plan } from '../desk/parts/plan.ts';
@@ -269,7 +270,7 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
       : sums.margin && t.free && valid(t.free)
         ? (toPixel(sums.margin) / toPixel(t.free)) * 100
         : 0,
-    empty = t.sizeText === '' && t.issue === EMPTY,
+    empty = (t.sizeText === '' || unsureIn(t.sizeText) !== null) && t.issue === EMPTY,
     issue = t.issue && !empty ? plain(t.issue) : null,
     targetAt = t.targets.fields.length > 0 ? null : t.targetValue || null,
     now = (what: Edit, [, above, below]: readonly [string, string, string], higher: boolean): Dec | '' => {
@@ -278,6 +279,13 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
     };
   const chips = (what: Edit, higher: boolean): readonly (readonly [string, string])[] =>
     AWAY[what].map((x) => [`${higher ? '+' : '−'}${x[0]}`, now(what, x, higher)] as const);
+  const typed = (x: string): void => {
+    if (slid && !selected) {
+      t.unitTo(slid);
+      t.sizeTo(x);
+      slides(null);
+    } else t.typeSize(x);
+  };
   const unitTo = (to: Plan['unit']): void => {
     // The same order counted the other way, in the figures the engine has for it.
     const next = to === 'base' ? v?.size : to === 'quote' ? v?.value && noBetter(v.value) : null,
@@ -511,13 +519,7 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
                 label={selected ? 'How much to close' : byLoss ? 'Loss' : 'Size'}
                 value={t.sizeText}
                 counts={t.sizeCounts}
-                set={(x) => {
-                  if (slid && !selected) {
-                    t.unitTo(slid);
-                    t.sizeTo(x);
-                    slides(null);
-                  } else t.typeSize(x);
-                }}
+                set={typed}
               />
               <small>
                 {v?.size
@@ -529,6 +531,7 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
                     : '–'}
               </small>
             </div>
+            <WhichNumber value={t.sizeText} pick={typed} unit={t.sizeCounts === 'dollars' ? '$' : base} />
             {byLoss ? (
               <Chips
                 of={(t.unit === 'loss' ? LOSS_SHARES : RISKS.map((x) => [pct(x, 1, false).replace('.0%', '%'), x] as const))

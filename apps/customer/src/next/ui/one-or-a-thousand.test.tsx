@@ -16,6 +16,7 @@ import { TicketLink } from './desk/Link.tsx';
 import { Ticket } from './desk/parts/Ticket.tsx';
 import { Form as MacMoney, type Till } from './glass/money-form.tsx';
 import { SwapForm } from './glass/stage-forms.tsx';
+import type { PayAsked } from './pay/form.ts';
 import { GlassPay } from './pay/glass.tsx';
 import { PhonePay } from './pay/phone.tsx';
 import { ShiftForm } from './phone/forms.tsx';
@@ -41,6 +42,7 @@ it.each<[string, Counts | undefined, string]>([
   ['1,234', { near: '1.2' }, '1.234'],
   ['1.500', { most: '10' }, '1.500'],
   ['1.500', { most: '2000' }, '1.500?'],
+  ['1,200', { most: '10' }, '1200'],
   ['$1.000', { most: '10' }, '$1.000?'],
   ['1.500 btc', 'dollars', '1.500 btc?'],
 ])('reads %s, where it counts %o, as %s', (typed, counts, is) => expect(fieldReads(typed, counts)).toBe(is));
@@ -177,6 +179,22 @@ describe.each<[name: string, () => JSX.Element, string]>([
       expect(two()).toEqual([]);
     }
   });
+});
+
+// Catches: "1,500" of a shared bill of $1,000 read as $1.50, with the rest asked of the others.
+it.each([
+  ['the laptop', (a: PayAsked) => <GlassPay asked={a} address={() => {}} flows={() => {}} />],
+  ['the phone', (a: PayAsked) => <PhonePay asked={a} at={1} />],
+])('a share on %s is asked like any amount, and one above the bill is refused', async (_, page) => {
+  const bob = partial<Payee>({ handle: 'bob' });
+  await draw(house(page({ way: 'split', amount: '1000', who: [...ann, bob] })));
+  const share = () => box.querySelector<HTMLInputElement>('input[aria-label$=" pays"]')!;
+  await type(share(), '1,500');
+  expect(two()).toEqual([]);
+  expect(box.textContent).toMatch(/more than the bill/);
+  await type(share(), '1.000');
+  expect(two().map((b) => b.textContent)).toEqual(['$1', '$1,000']);
+  expect([...box.querySelectorAll('button')].some((b) => b.textContent?.startsWith('Which amount do you mean?'))).toBe(true);
 });
 
 // Catches: "$1.000" in a form that counts coins, answered with "1,000", and then 1,000 coins on the way to the market instead of 1,000 dollars of them.

@@ -6,7 +6,7 @@ export default {
   for: 'Reads 1.000,50 and 1,000.50 alike, and asks with two buttons where a number can mean one or a thousand.',
   never: [
     'An amount with two readings is asked, never chosen for the person.',
-    'Until it is answered, nothing is worked out from it and nothing can be sent.',
+    'While the question stands, the field holds no amount.',
     'A price is the reading near the market.',
   ],
   note: 'Every field reads through `fieldReads`. Pay, shop and till in Spanish read 1.000 as a thousand and say it in words.',

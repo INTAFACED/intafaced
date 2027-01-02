@@ -23,7 +23,7 @@ export function fieldReads(typed: string, counts?: Counts): string {
     return counts.near ? as(cmp(mul(counts.near, counts.near, 'floor'), mul(small, large, 'floor')) < 0 ? small : large) : plainly(t);
   if (!counts.most) return plainly(t);
   if (cmp(large, counts.most) <= 0) return unclear;
-  return as(mark === ',' && rest === '000' ? large : small);
+  return as(mark === ',' ? large : small);
 }
 /** The two amounts such a field waits between, the smaller one first. */
 export function unsureIn(value: string): readonly [string, string] | null {

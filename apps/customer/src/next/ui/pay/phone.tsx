@@ -425,7 +425,6 @@ function SharesOf({ f }: { f: Form }): JSX.Element {
           name={nameOf(p)}
           value={share(p)}
           own={f.own.get(keyOf(p)) ?? null}
-          most={f.amount}
           set={(t) => f.share(p, t)}
           drop={() => f.drop(p)}
         />
@@ -444,19 +443,17 @@ function ShareLine({
   name,
   value,
   own,
-  most,
   set,
   drop,
 }: {
   name: string;
   value: Dec | null;
   own: string | null;
-  /** What is shared: no share is more. */ most: Dec | null;
   set(t: string | null): void;
   drop(): void;
 }): JSX.Element {
   const [types, begin] = useState(false),
-    typed = useNumber(own ?? '', (t) => set(t || null), { counts: { most } }),
+    typed = useNumber(own ?? '', (t) => set(t || null), { counts: 'dollars' }),
     unsure = unsureIn(own ?? '') !== null;
   return (
     <div className="fct">
