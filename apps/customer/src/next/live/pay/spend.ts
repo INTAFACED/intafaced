@@ -61,6 +61,8 @@ export function createSpends({ api, userId, address, sign, alone, moved }: Spend
   /** What this page handed in, whether an answer came or not. */
   const handedIn = new Set<string>();
   const signOnce = async (id: string, read: SpendRead, user: string, from: string): Promise<Spend | Refused> => {
+    // Asked beside the words, so that somebody at a till waits for one answer and not for two.
+    const opens = api().scopedRest('money', '/v1/open', openSchema);
     const words = await ask(SPEND_WORDS, { id }, read.savings === undefined ? {} : { fromSavings: read.savings });
     // Without its words the wallet has signed nothing, so nobody has to wonder whether it went through.
     if (!words.ok) return isLost(words) && !handedIn.has(id) ? no('next.pay_unsigned', UNSIGNED) : refusalOf(words);
@@ -79,7 +81,7 @@ export function createSpends({ api, userId, address, sign, alone, moved }: Spend
       savings: savings && { ...savings, amount: read.savings ?? '0' },
     });
     if (wrong) return no('next.pay_differs', wrong);
-    const open = await api().scopedRest('money', '/v1/open', openSchema),
+    const open = await opens,
       why = open.ok ? wardSays(open.data.ward, spend.amount) : null;
     if (why) return no('next.ward', why);
     const given: string[] = [];
