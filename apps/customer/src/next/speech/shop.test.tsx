@@ -483,7 +483,7 @@ it.each([
   [
     'the laptop',
     (draft: never) => <Speaks>{<GlassSurePay draft={draft} />}</Speaks>,
-    (one: string) => <Speaks>{<GlassPaid id={one} />}</Speaks>,
+    (one: string) => <Speaks>{<GlassPaid id={one} leave={() => undefined} />}</Speaks>,
   ],
   ['the phone', (draft: never) => <PhoneSurePay draft={draft} at={0} />, (one: string) => <PhonePaid id={one} at={0} />],
 ] as const)('leaves nothing of a payment to a supplier in English, on %s', async (_on, Sure, Paid) => {
