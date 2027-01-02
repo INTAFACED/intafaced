@@ -23,7 +23,7 @@ import type { Dec, Known, Refused } from '../../plug';
 import type { AloneAnswer, AloneAsk, AlonePart, AloneStarted, AloneTell, PermissionNow } from '../../plug/alone';
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
-import { AWAY, isLost, isSaid, OTHER, SILENT, wordsAtStart, wordsOf, type Failure } from './said';
+import { AWAY, CLOSED_IN_FREEZE, isLost, isSaid, OTHER, SILENT, wordsAtStart, wordsOf, type Failure } from './said';
 import type { Allowed } from './may-sign';
 import { asksItsTrades } from '../money/ideas';
 import { madeKey, OVER_MS } from '../money/ideas-reads';
@@ -448,6 +448,18 @@ export function createAlone(deps: AloneDeps): AlonePart {
       }
       return held;
     };
+    /** A freeze lets them close and moves no money. Its "nothing was sent" is about the money, so the closes are said, once our list shows them. */
+    let isFrozen = false;
+    const closedInFreeze = async (): Promise<boolean> => {
+      if (!isFrozen || closed.size === 0) return false;
+      for (const ms of [0, ...AGAIN_MS]) {
+        if (ms) await wait(ms);
+        const list = await api().call(STRATEGY_RUNS_LIST, {});
+        if (userId.read() !== user) return false;
+        if (list.ok && list.data.runs.find((one) => one.runId === id)?.open?.length === 0) return true;
+      }
+      return false;
+    };
     const user = userId.read();
     /** Right after a stop our service still settles what the idea had sent, and says so for a few seconds. */
     const isSettling = (answer: ApiResult<unknown>): boolean => !answer.ok && closes && answer.code === 'quant.signal_account_in_use';
@@ -466,8 +478,10 @@ export function createAlone(deps: AloneDeps): AlonePart {
         return answer;
       },
       {
-        no: (answer) =>
-          isSettling(answer) ? 'Its last order is still being confirmed. Nothing was signed. Press again in a moment.' : null,
+        no: (answer) => {
+          isFrozen = answer.code === 'trade.account_frozen_self';
+          return isSettling(answer) ? 'Its last order is still being confirmed. Nothing was signed. Press again in a moment.' : null;
+        },
         next: async (run, { amount, sign, closing, takesBack, permission: stands }) => {
           if (sign && takesBack) {
             permission = 'gone';
@@ -499,7 +513,8 @@ export function createAlone(deps: AloneDeps): AlonePart {
         },
       },
     );
-    return done.ok ? { ok: true, amount: moved, ...(permission && { permission }) } : done;
+    if (done.ok) return { ok: true, amount: moved, ...(permission && { permission }) };
+    return (await closedInFreeze()) ? { ok: false, words: CLOSED_IN_FREEZE } : done;
   }
   const renew = (id: string): Promise<AloneAnswer> =>
     settle(id, (_, with_) => api().call(STRATEGY_RUNS_RENEW, { runId: id, signed: with_ }), {
