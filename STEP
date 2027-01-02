@@ -1,3 +1,4 @@
-const f = globalThis.friend, fp = f.page; await f.go('/money'); await fp.waitForTimeout(3000);
-await fp.getByRole('button', { name: /^Get paid/ }).first().click(); await fp.waitForTimeout(6000); await f.snap('getpaid');
-return (await fp.locator('body').innerText()).slice(0,900) + '\nINPUTS ' + (await fp.locator('input:visible').evaluateAll(a=>a.map(i=>(i.getAttribute('aria-label')||i.placeholder)+'='+i.value).join(' | '))) + '\nBTN ' + (await fp.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).slice(-12).join(' | ');
+const f = globalThis.friend, fp = f.page;
+await fp.getByRole('button', { name: /^Take a payment/ }).click(); await fp.waitForTimeout(5000); await f.snap('take');
+const inputs = await fp.locator('input:visible').evaluateAll(a=>a.map(i=>(i.getAttribute('aria-label')||i.placeholder||i.name)+'='+i.value).join(' | '));
+return (await fp.locator('body').innerText()).slice(-700) + '\nINPUTS ' + inputs + '\nBTN ' + (await fp.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).slice(-12).join(' | ');
