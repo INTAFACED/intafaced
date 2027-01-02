@@ -5,10 +5,13 @@ import { billSays, type BillLike } from '../../../base/bill-goes.ts';
 import { useFrozen } from '../../../base/frozen.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
+import type { Page } from '../../columns/trail.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import type { PaydayReply } from '../../../plug/payday.ts';
 import { cash } from '../../columns/figure.ts';
 import { usePlug } from '../../columns/kit.tsx';
+import { PayWaited } from './waited.tsx';
+import { receiptLine } from './received-invoice.ts';
 import { fromMinor, Letter, Sum, useAsked, useOne } from '../family.tsx';
 
 /** What the bank said to a bill that it keeps itself. Null: it is stopped. */
@@ -20,7 +23,17 @@ function noStop(said: PaydayReply): string | null {
 }
 const OPEN: ReadonlySet<BillLike['stage']> = new Set(['waiting', 'reserved', 'checking']);
 
-export function StopBill({ engine, id, back }: { engine: PayPart; id: string; back: () => void }): JSX.Element {
+export function StopBill({
+  engine,
+  id,
+  back,
+  bring,
+}: {
+  engine: PayPart;
+  id: string;
+  back: () => void;
+  bring?: (page: Page) => void;
+}): JSX.Element {
   const plug = usePlug(),
     { bank } = engine,
     plan = useLive(plug.payPlan ?? NOT_YET),
@@ -37,7 +50,8 @@ export function StopBill({ engine, id, back }: { engine: PayPart; id: string; ba
       8_000,
     ),
     bill = 'value' in plan ? plan.value.bills?.find((one) => one.id === id) : undefined,
-    order = desk.is?.orders.find((one) => one.id === id),
+    // One that waited its day and is being paid since has its payment in its place.
+    order = desk.is?.orders.find((one) => one.id === id) ?? desk.is?.orders.find((one) => one.waited === id),
     is: BillLike | undefined = order ?? bill,
     payee = desk.is?.payees.find((one) => one.id === order?.payee),
     unread = desk.lost !== null || !!desk.is?.unavailable || plan.is === 'unknown',
@@ -45,7 +59,7 @@ export function StopBill({ engine, id, back }: { engine: PayPart; id: string; ba
     stop = (): void =>
       void act.run('stop', async () => {
         let held = false;
-        if (order && bank) await bank.cancel(order.plan);
+        if (order && bank) await bank.cancel(order.waited ?? order.plan);
         else if (bill && !bill.bankRouted && plug.editPayday) {
           const { name, amount, dueAt } = bill,
             said = await plug.editPayday({ kind: 'bill', action: 'cancel', id, name, amount, dueAt }),
@@ -94,10 +108,15 @@ export function StopBill({ engine, id, back }: { engine: PayPart; id: string; ba
       <p className="py-state" role="status">
         {is.stage === 'cancelled'
           ? 'Cancelled. Nothing leaves.'
-          : goes.is === 'over' || goes.is === 'sent'
-            ? 'It has left already, so it can’t be cancelled any more.'
-            : billSays(now, Date.now(), frozen)}
+          : order?.fromWallet
+            ? receiptLine(order, frozen)
+            : goes.is === 'over' || goes.is === 'sent'
+              ? 'It has left already, so it can’t be cancelled any more.'
+              : billSays(now, Date.now(), frozen)}
       </p>
+      {pressed === null && bank && desk.is && order ? (
+        <PayWaited bank={bank} order={order} home={desk.is} paid={desk.again} bring={bring} />
+      ) : null}
       {may && monthly ? <p className="rk-note">It comes every month. This ends all of them.</p> : null}
       {may ? (
         <button type="button" className="press" disabled={!!act.busy} onClick={stop}>

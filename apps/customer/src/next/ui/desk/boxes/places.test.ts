@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { kinds } from './desks.ts';
 import { groupOf, stand } from './layout.ts';
-import { makesRoom, places } from './places.ts';
+import { makesRoom, numbersAt, places } from './places.ts';
 import { Store } from './store.ts';
 
 const screens = [
@@ -39,3 +39,33 @@ test.each(screens)(
     }
   },
 );
+
+// Catches: a number that is offered and lies behind the picker, or on another one, whichever place is shown.
+test.each([
+  ['small laptop', 1432, 838, 'execution', 6],
+  ['small laptop', 1432, 838, 'open', 6],
+  ['widest', 5112, 1380, 'execution', 9],
+  ...screens,
+] as const)('on the %s (%i × %i, %s) every number can be seen beside the open picker', (_, w, h, on, most) => {
+  const { desk } = new Store(kinds, null, undefined, () => [], undefined, on, { w, h }).read();
+  for (const kind of kinds.keys()) {
+    const all = places(desk, kind, { x: 0, y: 0, w, h }, kinds, [], most);
+    for (const width of [700, 1010])
+      for (const x of [4, w / 2 - width / 2, w - width - 4]) {
+        const cover = { x, y: -4, w: width, h: 190 };
+        for (const at of all.keys()) {
+          const numbers = numbersAt(all, at, cover, { w, h });
+          const hidden = numbers.filter(
+            (p, i) =>
+              (p.x + 11 > cover.x && p.x - 11 < cover.x + cover.w && p.y + 11 > cover.y && p.y - 11 < cover.y + cover.h) ||
+              p.x < 11 ||
+              p.y < 11 ||
+              p.x > w - 11 ||
+              p.y > h - 11 ||
+              numbers.some((o, j) => j !== i && Math.abs(o.x - p.x) < 22 && Math.abs(o.y - p.y) < 22),
+          );
+          expect([kind, x, at, hidden]).toEqual([kind, x, at, []]);
+        }
+      }
+  }
+});
