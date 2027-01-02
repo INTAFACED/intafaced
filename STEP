@@ -1,25 +1,7 @@
-const { g } = globalThis; const p = g.page; const T = Date.now();
-await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
-const form = p.getByRole('form', { name: /^Order for SOL/ });
-await form.getByRole('button', { name: /^Allow trading/ }).click(); 
-await form.locator('button[type="submit"]').waitFor({ timeout: 20000 }).catch(() => {});
-await form.getByRole('textbox', { name: 'Size' }).fill('5000'); await kit.wait(800);
-print('ticket', (await kit.squash(form)).slice(0, 900));
+const { g } = globalThis; const p = g.page;
 const box = p.locator('[data-box="chart1"]'); const chart = box.locator('canvas[role="application"]').first();
-print('lines', JSON.stringify(await box.locator('[aria-label*="Arrows"]').evaluateAll((a) => a.map((e) => e.getAttribute('aria-label')))));
-globalThis.lineAt = (near) => chart.evaluate((el, near) => { const r = el.getBoundingClientRect(), x = r.left + r.width / 3, hits = []; for (let y = Math.floor(r.bottom) - 30; y > r.top + 5; y -= 1) { el.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'mouse', bubbles: true })); if (getComputedStyle(el.parentElement).cursor === 'ns-resize') hits.push(y); } const groups = []; for (const y of hits) { const g = groups.at(-1); if (g && g.at(-1) - y < 3) g.push(y); else groups.push([y]); } return { x, ys: groups.map((g) => (g[0] + g.at(-1)) / 2) }; }, near);
-const stop = () => form.getByRole('textbox', { name: /^Stop loss price$/ }).inputValue();
-const at0 = await lineAt(); print('grab rows', JSON.stringify(at0), 'stop', await stop());
+const r = await chart.boundingBox(); print('canvas', JSON.stringify(r));
 await g.snap('10-before-drags');
-let y = at0.ys[0]; const x = at0.x; const rows = [];
-const moves = [30, -18, 25, -40, 12, 35, -22, -15, 48, -30];
-for (const [i, by] of moves.entries()) {
-  await p.mouse.move(x, y); await kit.wait(80); const before = +(await stop()); await p.mouse.down(); const seen = [];
-  for (let k = 1; k <= 10; k++) { await p.mouse.move(x, y + (by * k) / 10); await kit.wait(25); seen.push(+(await stop())); }
-  await p.mouse.up(); const held = +(await stop()); await kit.wait(900); const after = +(await stop());
-  const now = await lineAt(); const ny = now.ys.reduce((a, b) => (Math.abs(b - y - by) < Math.abs(a - y - by) ? b : a), 1e9);
-  const steps = seen.map((v, k) => v - (k ? seen[k - 1] : before)); const wrong = steps.filter((d) => Math.sign(d) === Math.sign(by)).length, most = Math.max(...steps.map(Math.abs));
-  rows.push({ i: i + 1, by, before, last: seen.at(-1), held, after, perPx: +((seen.at(-1) - before) / by).toFixed(4), back: wrong, biggestStep: +most.toFixed(3), lineOff: +(ny - y - by).toFixed(1) }); y = ny < 1e9 ? ny : y + by;
-}
-for (const r of rows) print(JSON.stringify(r));
-await g.snap('11-after-drags'); print('ms', Date.now() - T, 'mark', (await kit.squash(box)).slice(0, 200));
+const x = Math.round(r.x + r.width / 3); const hits = [];
+for (let y = Math.round(r.y + 40); y < r.y + r.height - 20; y += 3) { await p.mouse.move(x, y); await kit.wait(18); const c = await p.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return [getComputedStyle(e).cursor, getComputedStyle(e.parentElement).cursor, e.tagName + '.' + e.className]; }, [x, y]); if (c.includes('ns-resize')) hits.push(y); else if (y % 90 < 3) print(y, JSON.stringify(c)); }
+print('rows', JSON.stringify(hits));
