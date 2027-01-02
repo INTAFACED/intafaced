@@ -1,8 +1,11 @@
-for (const p of page.context().pages()) if (p !== page) await p.close();
-await page.bringToFront();
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await t.ask('long btc risk 100 stop 46000'); await page.waitForTimeout(1500); await t.snap('a7-risk-search');
-const a = await page.getByRole('dialog').last().innerText();
-await page.keyboard.press('Enter'); await page.waitForTimeout(3000); await t.snap('a8-risk-review');
-const first = await page.getByRole('dialog').last().innerText().catch(()=>'(none)');
-return [a.slice(0,600), first.slice(0,900)];
+const seen = [];
+for (let n=0;n<16;n++) {
+  const d = await page.getByRole('dialog').last().innerText().catch(()=>'(none)');
+  const s = (d.match(/Buy [\d.]+ BTC|The size went[^\n]*|Valid for \d+s|Review again|expired[^\n]*/gi)||[]).join(' | ');
+  seen.push(s);
+  if (/The size went/.test(d)) { await t.snap('a9-size-went'); break; }
+  const again = page.getByRole('dialog').last().getByRole('button', { name: /review again|again/i });
+  if (await again.count()) await again.first().click().catch(()=>{});
+  await page.waitForTimeout(5000);
+}
+return seen;
