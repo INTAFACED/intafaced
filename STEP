@@ -1,1 +1,12 @@
-console.log("hello"); return "ret";
+await t.go('/money');
+await page.waitForTimeout(1000);
+await page.keyboard.press('Escape');
+await page.waitForTimeout(500);
+await page.keyboard.press('Escape');
+await page.waitForTimeout(800);
+const before = await page.evaluate(() => document.activeElement?.tagName);
+await page.keyboard.press('Shift+W');
+await page.waitForTimeout(3000);
+const at = await page.evaluate(() => { const a = document.activeElement; return a && [a.tagName, a.getAttribute('aria-label'), a.getAttribute('placeholder'), a.closest('label')?.innerText].join(' | '); });
+await t.snap('send-keyed');
+return {before, at};
