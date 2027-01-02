@@ -41,8 +41,8 @@ export default {
     {
       title: 'Get ready in one press',
       has: [
-        'Press **Walk away** beside or under your open trades, or type `walk away`. One review lists the waiting orders it would cancel and the [stop loss](stop-loss) for each trade that lacks one. Untick what you don’t want. It closes nothing.',
-        '**You can go** is said only after your account was read again.',
+        'Press **Walk away** beside or under your open trades, or type `walk away`. One review lists waiting orders to cancel and missing [stop losses](stop-loss). Untick what you don’t want. It closes nothing.',
+        '**You can go** is said only after your account was read again. Your phone tells you once if a stop loss is gone, a trade opens uncovered, or your stops can lose much more.',
       ],
     },
     {

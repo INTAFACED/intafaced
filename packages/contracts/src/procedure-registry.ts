@@ -175,6 +175,7 @@ import * as m_trade_venue_demo_procedures from './trade-venue-demo-procedures.js
 import * as m_trade_venue_freeze_procedures from './trade-venue-freeze-procedures.js';
 import * as m_trade_venue_order_labels_procedures from './trade-venue-order-labels-procedures.js';
 import * as m_trade_venue_own_actions_procedures from './trade-venue-own-actions-procedures.js';
+import * as m_trade_walk_away_procedures from './trade-walk-away-procedures.js';
 
 import type { ProcedureRecord } from './procedure.js';
 
@@ -1331,6 +1332,8 @@ const part_trade_venue_order_labels_procedures: readonly ProcedureRecord[] = [
 
 const part_trade_venue_own_actions_procedures: readonly ProcedureRecord[] = [m_trade_venue_own_actions_procedures.VENUE_OWN_ACTIONS_LIST];
 
+const part_trade_walk_away_procedures: readonly ProcedureRecord[] = [m_trade_walk_away_procedures.WALK_AWAY_START];
+
 /** Every call recorded in this package. */
 export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_add_money_2_procedures,
@@ -1509,4 +1512,5 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_venue_freeze_procedures,
   ...part_trade_venue_order_labels_procedures,
   ...part_trade_venue_own_actions_procedures,
+  ...part_trade_walk_away_procedures,
 ];
