@@ -66,6 +66,10 @@ export default {
   'Your main key is stolen': 'Te roban la clave principal',
   'All {friends} friends sign within {long}': 'Los {friends} amigos firman en {long}',
   '{overrule} of your {friends} friends sign within {long}': '{overrule} de tus {friends} amigos firman en {long}',
+  'All {friends} friends sign within {long}, and none agrees to what the thief requests':
+    'Los {friends} amigos firman en {long}, y ninguno aprueba lo que solicite el ladrón',
+  '{overrule} of your {friends} friends sign within {long}, and none agrees to what the thief requests':
+    '{overrule} de tus {friends} amigos firman en {long}, y ninguno aprueba lo que solicite el ladrón',
   'You and one of them stop it': 'Tú y uno de ellos lo detenéis',
   'You and {stand} of them stop it': 'Tú y {stand} de ellos lo detenéis',
   'If this happens': 'Si pasa esto',
