@@ -1,4 +1,10 @@
-await t.go('/money');
-print(page.url());
-print(await page.evaluate(() => [...document.querySelectorAll('main button, [role=main] button, nav button, a')].map((b) => b.getAttribute('aria-label') || b.innerText.replace(/\s+/g,' ')).filter(Boolean).slice(0, 70)));
-print(await page.evaluate(() => [...new Set([...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.innerText.replace(/\s+/g,' ')))].filter((x)=>/limit|leave|more|pay|safe/i.test(x))));
+await page.goto('https://app.local-test.invalid/my/limits');
+await kit.wait(4000);
+const words = () => page.evaluate(() => document.body.innerText);
+print((await words()).slice(-2600));
+await t.snap('01-limit-start');
+const f = globalThis.friend = await kit.another('laptop', 'friend');
+await f.page.goto('https://app.local-test.invalid/money');
+await f.page.getByRole('button', { name: 'Let others find me', exact: true }).click();
+await kit.wait(3000);
+print(/You are @(\w+)/.exec(await f.page.evaluate(() => document.body.innerText))?.[1]);
