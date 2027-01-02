@@ -1,7 +1,6 @@
 const s = Date.now();
-await me.page.mouse.move(195, 560);
-await me.page.mouse.wheel(0, 500);
+await me.page.getByRole('button', { name: 'Create an account' }).first().click({ timeout: 8000 });
 await me.page.waitForTimeout(700);
 const r = Date.now() - s;
-await me.snap('05');
+await me.snap('06');
 return r;
