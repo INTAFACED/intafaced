@@ -228,7 +228,11 @@ async function game({
   if (plant && !again && (!result.broken[PLANTS[plant].rule] || Object.keys(result.broken).length > 1))
     writeFileSync(
       `${out}.missed.json`,
-      JSON.stringify({ looks: beside(seen, PLANTS[plant].rule), judge: w.log().looked, weather: w.log().weather }),
+      JSON.stringify({
+        looks: beside(seen, PLANTS[plant].rule, Object.keys(result.broken)),
+        judge: w.log().looked,
+        weather: w.log().weather,
+      }),
     );
   return { code, out, bin, start, log: w.log(), said, ...result };
 }
