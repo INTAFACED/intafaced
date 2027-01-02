@@ -17,7 +17,7 @@ import { limitNo, RaiseLimit } from '../pay/pay-from.tsx';
 import { Top } from '../pay/shop-top.tsx';
 import type { HoldOf } from '../pay/shop-pay.tsx';
 import { changedList, listOf, withHeading } from './list.ts';
-import { exact, isMoving, nowSays, peopleSays, short, stateSays, TELLS, twoSays } from './words.ts';
+import { exact, heldSays, isMoving, nowSays, peopleSays, short, stateSays, TELLS, twoSays } from './words.ts';
 import '../pay/pay.css';
 import './payouts.css';
 
@@ -337,7 +337,7 @@ export function Payout(props: OneProps): JSX.Element {
     asked = useAsked(
       useCallback(async () => {
         const now = await engine.look(id);
-        set(now && isMoving(now) ? 2_000 : 10_000);
+        set(now && (isMoving(now) || now.held.some((one) => one.stopping)) ? 2_000 : 10_000);
         return now;
       }, [engine, id]),
       every,
@@ -429,6 +429,11 @@ function Stands({
       <dl className="po-sums">
         <Row name={isOwner ? 'From' : 'Paid by'}>{isOwner ? `Your wallet · ${of.firm}` : of.firm}</Row>
         <Row name="People">{of.people}</Row>
+        {heldSays(of, Date.now()).map((words) => (
+          <Row key={words} name="On hold">
+            {words}
+          </Row>
+        ))}
       </dl>
       <People of={of} />
       {asksWhy ? (
@@ -479,6 +484,11 @@ function Stands({
           {of.state === 'awaiting_approval' || of.state === 'approved' ? (
             <button type="button" className="m-copy" disabled={!!one.busy} onClick={() => does('back', () => engine.takeBack(of.id))}>
               {one.busy === 'back' ? 'Cancelling…' : 'Cancel payout'}
+            </button>
+          ) : null}
+          {of.held.some((one) => one.toStop) ? (
+            <button type="button" className="m-copy" disabled={!!one.busy} onClick={() => does('free', () => engine.release(of))}>
+              {one.busy === 'free' ? 'Releasing…' : 'Release now'}
             </button>
           ) : null}
           {of.state === 'withdrawn' || of.state === 'expired' ? (

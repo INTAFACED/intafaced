@@ -7,7 +7,7 @@ import { paidOutIn } from '../../pay/payouts-moved';
 import { betweenIn, type Moved } from '../../money/moved';
 import type { RoomDeps } from '../index';
 import { createPayouts, waitsSays } from './index';
-import { wrongPayout } from './may-sign';
+import { wrongPayout, wrongStop } from './may-sign';
 
 /** Worked out by the service's own code (`src/chain/desk.ts`), for these two people and until this moment. */
 const OWNER = '0x2222222222222222222222222222222222222222',
@@ -68,6 +68,7 @@ const asked = (more: Partial<Both> = {}): Both => ({
   terms: { payout: PAYOUT, firm: OWNER, second: SECOND },
   newer: [],
   stoppedBy: null,
+  held: [],
   transaction: null,
   ...more,
 });
@@ -190,6 +191,70 @@ it('after a lost answer the same call goes out again, and a yes nobody confirmed
   expect((answer as { words: string }).words).toMatch(/only once/);
   expect(silent.sign).toHaveBeenCalledOnce();
   vi.useRealTimers();
+});
+
+const LIST = '0xc27201ce5480bd874e83624e32e8a6f929b5b57ef4fdfb147cb09e6f2183fc1a',
+  stop = {
+    domain: owners.domain,
+    types: { EIP712Domain: DOMAIN, CancelAuthorization: field('authorizer:address nonce:bytes32') },
+    primaryType: 'CancelAuthorization',
+    message: { authorizer: OWNER, nonce: NUMBER },
+  };
+const held = (more: Partial<Both['held'][0]> = {}): Both['held'][0] => ({
+  version: 1,
+  amount: '12.500001',
+  until: '2030-03-17T17:46:40.000Z',
+  stopping: false,
+  toStop: stop,
+  terms: { payout: PAYOUT, second: SECOND, ends: String(ENDS), list: LIST },
+  ...more,
+});
+const cancelled = (more: Partial<Both> = {}): Both =>
+  asked({ state: 'withdrawn', waitsForMe: false, toSign: null, terms: null, held: [held()], ...more });
+
+// Catches: a wallet that ends another payment of theirs, or pays something, where it should only end the payout they cancelled.
+it('a cancelled payout is ended by its own number, and the wallet signs nothing else for it', () => {
+  expect(wrongStop(held(), cancelled(), OWNER)).toBeNull();
+  const but = (change: object) => held({ toStop: { ...stop, ...change } as never });
+  const wrong = [
+    but({ message: { authorizer: OWNER, nonce: `0x${'1'.repeat(64)}` } }),
+    but({ message: { authorizer: EVE, nonce: NUMBER } }),
+    but({ domain: { ...stop.domain, verifyingContract: EVE } }),
+    but({ domain: { ...stop.domain, chainId: 8453 } }),
+    held({ toStop: owners }),
+    held({ toStop: null }),
+    held({ terms: { ...held().terms, ends: String(ENDS + 1) } }),
+    held({ terms: { ...held().terms, list: `0x${'1'.repeat(64)}` } }),
+  ];
+  wrong.forEach((one, i) => expect(wrongStop(one, cancelled(), OWNER), String(i)).toMatch(/Nothing was signed/));
+  expect(wrongStop(held(), cancelled(), EVE)).toMatch(/Nothing was signed/);
+  // The list it is said to be is the one on the screen.
+  expect(wrongStop(held(), cancelled({ lines: [asked().lines[0]!] }), OWNER)).toMatch(/Nothing was signed/);
+});
+
+// Catches: a cancel that the page calls failed because the wallet declined, or dollars of it that nobody can have back before tomorrow.
+it('a cancel stands whatever the wallet says, and its dollars can be released again after it', async () => {
+  const back = cancelled({ held: [] }),
+    answers = { [`${AT}/withdraw`]: () => ok(cancelled()), [`${AT}/stop`]: () => ok(back) };
+  const fine = desk(answers);
+  expect(await fine.engine.takeBack(ID)).toMatchObject({ is: { state: 'withdrawn', held: [] } });
+  expect(fine.calls).toEqual([
+    [`${AT}/withdraw`, {}],
+    [`${AT}/stop`, { version: 1, signature: '0x11' }],
+  ]);
+  const declined = desk(answers);
+  declined.sign.mockImplementation(async () => ({ status: 'rejected' }));
+  const kept = await declined.engine.takeBack(ID);
+  expect(kept).toMatchObject({ is: { state: 'withdrawn', held: [{ amount: '12.500001' }] } });
+  expect(declined.calls).toHaveLength(1);
+  const { is: page } = kept as { is: RoomPayout };
+  expect(await declined.engine.release(page)).toMatchObject({ refused: 'next.wallet_rejected' });
+  declined.sign.mockImplementation(async () => ({ status: 'signed', signature: '0x11' }));
+  expect(await declined.engine.release(page)).toMatchObject({ is: { held: [] } });
+  // One that nobody had signed asks the wallet for nothing.
+  const unsigned = desk({ [`${AT}/withdraw`]: () => ok(back) });
+  await unsigned.engine.takeBack(ID);
+  expect(unsigned.sign).not.toHaveBeenCalled();
 });
 
 // Catches: an answer for the person before, shown to whoever is signed in by now.

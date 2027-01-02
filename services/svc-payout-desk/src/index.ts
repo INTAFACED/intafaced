@@ -14,6 +14,7 @@ import { readiness } from './readiness.js';
 import { dollarAt, makeReady } from './room/network.js';
 import { People, whoReader } from './room/people.js';
 import { Promises } from './room/promises.js';
+import { Stops } from './room/stops.js';
 import { registerRoom } from './room/routes.js';
 import { registerApi } from './routes/api.js';
 import { registerPages } from './routes/pages.js';
@@ -74,6 +75,7 @@ const app: App = {
   relayerAddress: relayerAccount?.address,
 };
 const webhooks = new Webhooks(app);
+const stops = inApp === null || dollar === undefined ? null : new Stops({ sql, node, dollar, log: server.log });
 const relayer = relayerAccount === null ? null : new Relayer(app, relayerAccount);
 // Before the first payout can be approved, so that nothing can happen in front of the point we read from. A desk that has such a point
 // opens at once: after a long time away it can take minutes to prove the way to the newest block, and until then `/ready` says no.
@@ -134,6 +136,7 @@ const loops = [
   }),
   loop('search', env.PAYOUT_DESK_POLL_MS, () => searchMissing(app)),
   ...(room === null ? [] : [loop('promises', 2_000, () => room.promises.round())]),
+  ...(stops === null ? [] : [loop('stops', 1_000, () => stops.round())]),
   loop('webhooks', Math.min(env.PAYOUT_DESK_POLL_MS, 1_000), () => webhooks.tick()),
 ];
 // Usually the first round takes a moment only. After a long time away it does not hold up the pages.
