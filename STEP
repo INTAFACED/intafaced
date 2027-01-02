@@ -1,2 +1,0 @@
-const body = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ');
-print((await body()).slice(60, 900));
