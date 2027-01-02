@@ -1,0 +1,50 @@
+const vis = (p) => p.filter({ visible: true }).last();
+const me = user.toLowerCase?.() ?? user;
+print('me', String(me).slice(0, 6));
+// The first person sells a membership and nothing else.
+await page.goto(`${kit.PUBLIC}/my/get-paid`);
+await vis(page.getByLabel('Product and price')).fill('Trading group 50 a month');
+await vis(page.getByRole('button', { name: 'Create link', exact: true })).click();
+await vis(page.getByText('Group access', { exact: true })).waitFor();
+const link = new URL(page.url()).pathname;
+// The second one only has a till.
+const b = await kit.another('laptop', 'till');
+await b.page.goto(`${kit.PUBLIC}/my/till`);
+const later = vis(b.page.getByRole('button', { name: 'Not now', exact: true }));
+if (await later.waitFor({ timeout: 8000 }).then(() => true, () => false)) await later.click();
+print(await kit.squash(b.page.getByRole('main')));
+await vis(b.page.getByRole('textbox')).waitFor();
+await b.page.getByRole('textbox').filter({ visible: true }).first().fill('15');
+await b.snap('till-form');
+await b.page.keyboard.press('Enter');
+await b.page.waitForURL(/sale\//, { timeout: 15000 });
+// Each sends the other dollars by their own wallet, without any link.
+const p = await kit.straight();
+print('membership', (await p.sends(b.user, me, 50_000_000)).length, 'till', (await p.sends(me, b.user, 15_000_000)).length);
+await vis(page.getByRole('button', { name: 'It paid for this', exact: true })).waitFor({ timeout: 30000 });
+await t.snap('1-membership');
+print(await t.both(link, 'membership-both'));
+await b.page.goto(`${kit.PUBLIC}/my/get-paid`);
+await vis(b.page.getByText('1 transfer to match or refund.')).waitFor({ timeout: 30000 });
+await b.snap('2-till-home');
+await vis(b.page.getByText('1 transfer to match or refund.')).click();
+await vis(b.page.getByRole('button', { name: 'Refund it', exact: true })).waitFor();
+await b.snap('3-till-transfers');
+const ph = await kit.sameAt('phone', b, b.who, { shotName: (x) => `till-phone-${x}.webp` });
+await ph.page.goto(`${kit.PUBLIC}/my/get-paid`);
+await vis(ph.page.getByText('1 transfer to match or refund.')).waitFor({ timeout: 30000 });
+await ph.snap('4-till-home');
+await ph.page.goto(`${kit.PUBLIC}/my/get-paid/transfers`);
+await vis(ph.page.getByRole('button', { name: 'Refund it', exact: true })).waitFor();
+await ph.snap('5-till-transfers');
+await vis(b.page.getByRole('button', { name: 'It paid for this', exact: true })).click();
+await vis(b.page.getByText('No transfers left to match.')).waitFor({ timeout: 15000 });
+await b.snap('6-till-done');
+// It paid for the membership: counted, and nobody is a member.
+await page.goto(`${kit.PUBLIC}${link}`);
+await vis(page.getByRole('button', { name: 'It paid for this', exact: true })).click();
+await vis(page.getByRole('button', { name: 'It paid for this', exact: true })).waitFor({ state: 'detached', timeout: 15000 });
+await page.getByText('No members yet.', { exact: false }).first().waitFor();
+await kit.wait(4000);
+await t.snap('7-membership-taken');
+print(await kit.squash(page.getByRole('main')));
