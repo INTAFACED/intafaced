@@ -1,10 +1,2 @@
 t = await open('phone'); const p = t.page; const d = p.getByRole('dialog').last();
-const hold = async (name) => { const h = d.getByRole('button', {name}).first(); await h.scrollIntoViewIfNeeded(); await h.hover(); await p.mouse.down(); await p.waitForTimeout(2300); await p.mouse.up(); };
-await d.getByRole('button', {name:'Deposit'}).click(); await p.waitForTimeout(2000);
-await d.getByRole('textbox', {name:'Amount to deposit'}).fill('700'); await d.getByRole('button', {name:'Review', exact:true}).click(); await p.waitForTimeout(3000);
-await d.getByRole('checkbox').first().check(); await hold('Hold to deposit'); await p.waitForTimeout(30000);
-print((await d.innerText()).split('\n').filter(l=>/^\$|Deposited|left today/.test(l)).join(' / '));
-await d.getByRole('button', {name:/^Withdraw/}).first().click(); await p.waitForTimeout(2000);
-await d.getByRole('textbox').last().fill('505'); await p.waitForTimeout(1500); await d.getByRole('button', {name:'Review', exact:true}).last().click(); await p.waitForTimeout(3000);
-await hold('Hold to request withdrawal'); await p.waitForTimeout(80000);
-print((await d.innerText()).slice(0,300)); print((await kit.pressable(p)).slice(0,300));
+await t.snap('pm-dep-again'); print((await d.innerText()).slice(0,700));
