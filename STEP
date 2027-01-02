@@ -1,6 +1,8 @@
-await page.locator('button:visible',{hasText:/^0x5fc0/}).first().click({timeout:8000}); await page.waitForTimeout(5000);
-const b = (await page.locator('button:visible').allInnerTexts()).filter(x=>/copy|copying/i.test(x));
-const txt = await page.locator('body').innerText();
-const i = txt.search(/Start copying|Copy this|Copying/); 
-await t.snap('18-trader');
-return b.join(' | ') + '\n' + (i>=0? txt.slice(Math.max(0,i-600), i+600) : 'no copy words');
+const r=[];
+await page.locator('button:visible',{hasText:/^Home$/}).first().click({timeout:8000}).catch(e=>r.push(e.message.slice(0,200))); await page.waitForTimeout(1500);
+await page.locator('button:visible',{hasText:/Backtest an idea/}).first().click({timeout:8000}); await page.waitForTimeout(3500);
+await t.snap('19-idea');
+r.push(page.url());
+r.push((await page.locator('body').innerText()).slice(0,1500));
+r.push((await page.locator('button:visible').allInnerTexts()).join(' | ').slice(-1200));
+return r.join('\n');
