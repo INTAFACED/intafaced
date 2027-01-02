@@ -1,12 +1,8 @@
+const a = await t.long('BTC', 1000, { stop: false });
+const b = await t.long('ETH', 600, { stop: false });
 await page.keyboard.press('Escape');
-await page.getByRole('button', { name: 'Open the desk' }).click();
-await page.waitForTimeout(4000);
-await page.keyboard.press('Escape');
-await page.waitForTimeout(500);
-await page.keyboard.press('Shift+W');
+await t.ask('which trades have no stop loss');
 await page.waitForTimeout(3000);
-const at = await page.evaluate(() => { const a = document.activeElement; return a && [a.tagName, a.getAttribute('aria-label'), a.getAttribute('placeholder'), a.closest('label')?.innerText].join(' | '); });
-await page.keyboard.type('0x12');
-await page.waitForTimeout(500);
-await t.snap('send-keyed');
-return {at};
+await t.snap('nostop');
+const txt = await page.locator('body').innerText();
+return {a, b, answer: txt.split('\n').filter(x=>/stop/i.test(x)).slice(0,10)};
