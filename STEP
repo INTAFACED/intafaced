@@ -1,7 +1,3 @@
-await me.page.mouse.click(190, 437);
-await me.page.keyboard.type('TEST Walk Person');
-await me.page.mouse.click(100, 493);
-await me.page.keyboard.type('01051990');
-await me.page.mouse.click(280, 493);
-await me.page.waitForTimeout(700);
-await me.snap('09');
+await me.page.keyboard.type('Spain');
+await me.page.waitForTimeout(500);
+await me.snap('10');
