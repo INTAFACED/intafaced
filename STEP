@@ -1,8 +1,6 @@
-await s.go('/home'); await kit.wait(1000);
-await s.ask('invoice'); await kit.wait(1500);
-print(JSON.stringify(await kit.pressable(s.page)).slice(0,300));
-await s.page.keyboard.press('Enter'); await kit.wait(3500);
+await s.page.getByRole('combobox',{name:'Search or say what to do'}).click(); await s.page.keyboard.type('get paid'); await kit.wait(1500);
+await s.page.getByRole('option',{name:/^Get paid/}).click(); await kit.wait(3500);
 print(s.page.url());
-await s.snap('s41-getpaid');
-print((await s.page.locator('body').innerText()).slice(200,1200));
-print(JSON.stringify(await kit.pressable(s.page)).slice(200,1200));
+await s.snap('s42-getpaid');
+print((await s.page.locator('body').innerText()).slice(100,900));
+print(JSON.stringify(await kit.pressable(s.page)).slice(250,1200));
