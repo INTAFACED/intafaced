@@ -35,6 +35,10 @@ const ask = async (path, body = {}) => {
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const at = (sorted, share) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))] ?? 0;
 
+/** A program and the file it runs. Whatever else stands on its line could be a secret, and this log is public. */
+const nameOf = (args) =>
+  [args.split(/[ :]/)[0], ...args.split(' ').filter((word) => /^[\w@./-]+\.[cm]?[jt]s$/.test(word))].slice(0, 2).join(' ');
+
 /** Everything stands on one small machine here, and a press that waits for its turn there says nothing about the exchange. So: how busy is it, and with what? */
 function work() {
   const now = () => {
@@ -56,7 +60,7 @@ function work() {
       .map(([pid, { spent, args }]) => [((spent - (before.each.get(pid)?.spent ?? 0)) * 100) / lasted, args])
       .sort(([a], [b]) => b - a)
       .slice(0, 8);
-    return `${after.cores.length} cores ${((1 - idle) * 100).toFixed(0)}% busy; of one core ${most.map(([share, args]) => `${share.toFixed(0)}% ${args.slice(0, 90)}`).join(' | ')}`;
+    return `${after.cores.length} cores ${((1 - idle) * 100).toFixed(0)}% busy; of one core ${most.map(([share, args]) => `${share.toFixed(0)}% ${nameOf(args)}`).join(' | ')}`;
   };
 }
 
