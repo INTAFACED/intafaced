@@ -1,0 +1,6 @@
+const a = await t.long('BTC', 1000, { stop: 2 }).catch(async () => await t.long('BTC', 1000));
+await t.snap('long-l');
+const b = await t.close('BTC', { half: true }); const c = await t.close('BTC');
+await t.go('/money'); await page.waitForTimeout(4000); await t.snap('after-trade-l');
+const s = await page.locator('body').innerText();
+return JSON.stringify(a).slice(0,500) + '\nHALF ' + JSON.stringify(b).slice(0,250) + '\nCLOSE ' + JSON.stringify(c).slice(0,250) + '\n' + s.split('Everything you have').pop().slice(0,80) + ' | ' + s.split('Month by month').pop().slice(0,400);
