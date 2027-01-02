@@ -14,7 +14,9 @@ sed -i "s/as === 'rehearsal' ? \[\] : \[80, 443\]/[]/" /opt/intafaced/tooling/ho
 cd /root; say 'the one command'
 T=$SECONDS; O=/tmp/launch-outside
 # The page's box, with the stand-ins named behind it.
-COMMIT=$COMMIT sh begin.sh owner.env production --also tooling/launch/stand-in.yml,tooling/launch/base.yml --certificate $O/site.pem,$O/site.key --store-ca $O/ca.pem --outside-ca $O/ca.pem > make.log 2>&1 || { tail -90 make.log; exit 1; }
+make_it(){ COMMIT=$COMMIT sh begin.sh owner.env production --also tooling/launch/stand-in.yml,tooling/launch/base.yml --certificate $O/site.pem,$O/site.key --store-ca $O/ca.pem --outside-ca $O/ca.pem; }
+# The page says: anything else, paste the box again. So a line that breaks gets its second try, and the log says so.
+make_it > make.log 2>&1 || { tail -30 make.log; say "pasted again"; make_it > make.log 2>&1 || { tail -90 make.log; exit 1; }; }
 tail -6 make.log; say "the platform stands after $((SECONDS-T)) s"
 # Rehearsal: the walkers come from this machine's own network, which no country list knows.
 cd /opt/intafaced; node tooling/launch/link-country.mjs
