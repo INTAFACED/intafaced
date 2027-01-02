@@ -1,16 +1,2 @@
-await t.go('/money');
-const read = () => page.evaluate(() => document.querySelector('.m-spend')?.innerText.replace(/\s+/g, ' ') ?? 'none');
-for (let i = 0; i < 20 && !/spend .*\$1,000/.test(await read()); i++) await page.waitForTimeout(500);
-print('online: ' + (await read()));
-const began = Date.now(); let was = '';
-await page.context().setOffline(true);
-while (Date.now() - began < 170000) {
-  const is = await read();
-  if (is !== was) print(((Date.now() - began) / 1000).toFixed(1) + ' s: ' + is);
-  was = is;
-  await page.waitForTimeout(500);
-}
-await t.snap('offline-long');
-await page.context().setOffline(false);
-await page.waitForTimeout(8000);
-print('back: ' + (await read()));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":5,"start":"day","room":"/money","mood":"money","phone":false}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEApqt1s1BpCEnu7L4F8BMG\n6Rq8NP6KHlXR1BD8efNc19U1NCAEZpHyA+2Dio6xvKJDUHvc6foDk8ZVXm25e+/0\nIB7qYtLNNVjk8TDC/lZIUArdhblU7dKuwGqTOZyNsYmlODmeFzW+na+TsnoRU0HJ\nldw/DFwqr0WYbZNwd/D2nMsqVWUNlGjjicUxwOB331iBpSPcS72etvr1G/PxiEZp\nsVpkVyvyle22bFRfaWePkwGu7KjMi/l7ewAqDKH3hk03by9lPINX/Uma/lxnPTDY\nlzjRjbUh4pA0dPosQh3GvCphzRlkZlydB7xLOJ1E7XhZLKDfWrSbu492WgMK8sBk\n1Lh8kIe6yTGOJFE4qqM7BHllglD8qDJp8NVGHKE/AwA3Ticy8Pmbnvjhkim516VI\nuAU2K5oyOsfx34tvgbzr7j35bo+dmqz538kYy6QHzvOjwGlb1uEFbKJpY602sC8C\n9kdF09bmJA3jpOqclJvdecD6JCXQo7AHbttaJOVSFRhnDR8sZuWdu4E0bJ7sjQ8/\nCg2gDlFXzA2Jhmz6opKpq6NAiulygG8HbWjDn1rYwZXBDUsZM9steYj6Bq7Dpqie\ndd9avG/kLB2PW51UrrY7A4lKbfTr3ZZyxJaDio4suCymZ7FKMxKtNKRDRwEJlBk2\nM/+rcKn9zh10fAPHbBHbJOsCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
