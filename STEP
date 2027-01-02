@@ -1,0 +1,4 @@
+globalThis.S=async(p,n=900,f=0)=>(await p.locator('body').innerText()).replace(/\s+/g,' ').slice(f,f+n); globalThis.BT=async p=>(await p.getByRole('button').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,70)+(e.disabled?'(off)':'')))).filter(Boolean).join(' | ');
+globalThis.UN=async(p,re,s=15)=>{for(let i=0;i<s*4;i++){if(re.test(await S(p,9000).catch(()=>'')))return true;await p.waitForTimeout(250);}return false;};
+globalThis.A=page; const o=await kit.another('laptop','second'); print(Object.keys(o).join(',').slice(0,300)); globalThis.OB=o; globalThis.B2=o.page??o.t?.page; 
+const me=async p=>{await p.goto('https://app.local-test.invalid/my/pay'); await UN(p,/@trader_\w+|find me/,15); return (await S(p,3000)).match(/@trader_\w+/)?.[0]}; globalThis.HA=await me(A); globalThis.HB=await me(B2); print(HA,HB);
