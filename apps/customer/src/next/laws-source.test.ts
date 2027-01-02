@@ -9379,6 +9379,15 @@ ui/desk/parts/Results.tsx
   won, # lost → lost
 ui/desk/parts/RowExit.tsx
   down() addEventListener#1 → target ×2
+ui/desk/parts/RowMenu.tsx
+  .onPointerEnter → near
+  .x → left
+  =on → target
+ui/desk/parts/RowMenuList.tsx
+  =left → max·4 | min#0:x
+  =top → max·4 | min#0:y
+  RowMenuList() useLayoutEffect#0 → style.left
+  name=<Lines → size | trigger | price
 ui/desk/parts/ScanMenu.tsx
   .floor → target.value | target
   .than → than
@@ -17182,6 +17191,7 @@ ui/desk/parts/PriceStudy.tsx → 1 | 0
 ui/desk/parts/RealTrades.tsx → 2 | 10
 ui/desk/parts/RecordedTrade.tsx → 1 | 2
 ui/desk/parts/Results.tsx → 1 | 4
+ui/desk/parts/RowMenuList.tsx → 2 | 0
 ui/desk/parts/ScanMenu.tsx → 0 | 4
 ui/desk/parts/Scanner.tsx → 10 | 21
 ui/desk/parts/Shared.tsx → 11 | 14

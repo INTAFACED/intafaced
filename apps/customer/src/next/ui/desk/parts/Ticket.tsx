@@ -673,6 +673,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
       t.ladderTo(false);
       t.sideChange(action.startsWith('Buy') ? 'long' : 'short');
       t.kindTo(action.endsWith('limit') ? 'limit' : 'market');
+      if (instruction.size && !instruction.stay) focusSize(form.current);
     }
   });
   // An instruction is carried out once, on the ticket as it stands then, synchronously before paint so buffered keys land on Frame 1.
