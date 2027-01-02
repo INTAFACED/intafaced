@@ -6,7 +6,7 @@ export default {
   for: 'Limits the most a person pays in a day, lists what can still go, stops new payments.',
   never: [
     'What was signed can still go after “stop”, and stands there until it can’t.',
-    'A lower limit holds at once, a higher one after 24 hours.',
+    'A lower limit holds at once, a higher one 24 hours after its owner could hear of it.',
     '“Stopped” is said only once the service has it.',
     'While frozen nobody raises it; “Can still go” lists only what nothing holds.',
     'What a payment was for reads “not known” when it isn’t, and its line stays.',

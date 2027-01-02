@@ -448,9 +448,8 @@ fn step(d: &Deps<'_>, id: &str, user: &str, cancel: bool) -> Result<Bill, Refusa
                 bill.due.0
             } else {
                 let retry = now.0.saturating_add(30_000);
-                let eligible = bill
-                    .start(now)
-                    .saturating_add(crate::partner::NEW_PAYEE_WAIT_MS);
+                // When its day is over, also while nobody has said that it was heard of: then they have said it.
+                let eligible = bill.from.saturating_add(crate::partner::NEW_PAYEE_WAIT_MS);
                 if eligible > now.0 {
                     retry.min(eligible)
                 } else {

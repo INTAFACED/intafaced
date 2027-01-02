@@ -734,7 +734,7 @@ fn a_monthly_rent_waits_until_its_owner_had_a_day_and_every_later_month_goes_on_
         ..Wiring::none()
     });
     k.money().fund(HOLDER, None, "USDC", "5000");
-    CLOCK.set(at("2027-01-30T12:00:00Z"));
+    CLOCK.set(at("2027-01-29T12:00:00Z"));
     call(
         &k,
         HOLDER,
@@ -762,12 +762,14 @@ fn a_monthly_rent_waits_until_its_owner_had_a_day_and_every_later_month_goes_on_
     assert_eq!((told(&k), sent(&k)), (1, 0));
     // Nobody heard of it. So its day runs anew, with a notice of its own.
     notify.says(Ok(None));
+    run(&k, "2027-01-30T12:00:00Z");
+    assert_eq!((told(&k), sent(&k)), (2, 0));
+    // Its due time comes before that day is over.
+    run(&k, "2027-01-30T23:10:00Z");
+    run(&k, "2027-01-31T11:59:00Z");
+    assert_eq!((told(&k), sent(&k)), (2, 0));
+    notify.says(Ok(Some("2027-01-30T12:00:01Z")));
     run(&k, "2027-01-31T12:00:00Z");
-    assert_eq!((told(&k), sent(&k)), (2, 0));
-    run(&k, "2027-02-01T11:59:59Z");
-    assert_eq!((told(&k), sent(&k)), (2, 0));
-    notify.says(Ok(Some("2027-01-31T12:00:01Z")));
-    run(&k, "2027-02-01T12:00:00Z");
     assert_eq!((told(&k), sent(&k)), (2, 1));
     notify.says(Err("nobody has to be asked a second time"));
     run(&k, "2027-02-27T23:10:00Z");
