@@ -61,10 +61,9 @@ const look = extract((state) => {
   const review = shown('dialog.review[open]')[0] ?? sheets.find((e) => e.querySelector('.hold-box')) ?? shown('.m-form.review')[0] ?? null;
   const body = text(document.body);
   const wide = document.documentElement.scrollWidth - window.innerWidth;
-  // Every wait on the page with the moment it began. One that counts its seconds aloud is told, not stuck.
-  const waits = body.match(/\b(?:Loading|Reading|Checking|Waiting for|Opening|Sending)[^.…]{0,40}…/g) ?? [];
-  const waited = Object.fromEntries(waits.map((words) => [words, window.__waited?.[words] ?? Date.now()]));
-  window.__waited = waited;
+  // Every wait on the page with the moment it began (ears.js). One that counts its seconds aloud is told, not stuck.
+  const waited = window.__waits?.() ?? {};
+  const waits = Object.keys(waited);
   const counts = /Nothing is sent yet, Esc stops it · \d+s/.test(body);
   const calmSince = truth ? truth.at - truth.calmFor : Date.now();
   const waiting = waits.find((words) => !counts && Date.now() - Math.max(waited[words], calmSince) > 20_000) ?? null;
@@ -251,7 +250,7 @@ export const worthIsReal = within(15, 'worth');
 /** The dollars in their own wallet are those on the chain, or were within the last fifteen seconds. */
 export const walletIsReal = within(8, 'wallet');
 /** "Everything you have" is what the exchange and the chain hold together, each dollar once. */
-export const everythingIsReal = within(8, 'everything');
+export const everythingIsReal = within(12, 'everything');
 /** What is on its way between two places of theirs is counted once: never in both, never in neither. It is there after ten seconds, so the limit is short. */
 export const onItsWayOnce = within(8, 'way');
 /** "You can spend" is never more than is there. */

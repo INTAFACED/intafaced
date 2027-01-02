@@ -42,6 +42,7 @@ export async function step({ kit, print, job, pub }) {
         row.tested += run.tested[row.rule] ?? 0;
         row.longest = run.longest;
         row.also = Object.keys(run.broken).filter((one) => one !== row.rule);
+        row.says = row.also.map((one) => run.wrong[one]?.[0] ?? null);
       }
     // Planted by us and the same for everybody, so this may be read by anybody.
     for (const one of rows)

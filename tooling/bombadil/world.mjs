@@ -209,7 +209,8 @@ export async function world({
     return { dollars: String(Number(dollars) / 1e6), eth: String(Number(BigInt(eth)) / 1e18) };
   };
   /** Real test dollars on the test chain, from or to whoever gave the person their first ones. */
-  async function dollars(way, amount) {
+  const dollars = (way, amount) => (book.giving = give(way, amount));
+  async function give(way, amount) {
     const payer = (await transfers(owner)).find((x) => x.to === owner.toLowerCase())?.from;
     if (!payer) throw new Error('nobody ever sent this person a dollar');
     worlds.add(await pays(...(way === 'arrive' ? [payer, owner] : [owner, payer]), BigInt(Math.round(amount * 1e6))));
@@ -228,6 +229,8 @@ export async function world({
   /** Every dollar that left one of the person's places by itself, as the exchange and the chain tell it, oldest first, and what of it has come. */
   async function departed() {
     const [chain, departures, deposits] = await Promise.all([transfers(owner), ofAccount('/departures'), ofAccount('/deposits')]);
+    // One of our own can be in a block before its hash is noted, and would look like a dollar that nobody sent.
+    await book.giving?.catch(() => {});
     const me = owner.toLowerCase();
     const first = chain.find((x) => x.to === me)?.tx;
     const theirs = chain.filter((x) => x.tx !== first && !worlds.has(x.tx) && x.from !== x.to);
