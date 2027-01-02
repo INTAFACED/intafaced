@@ -1,5 +1,5 @@
 import vm from 'node:vm';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { walletPage } from './wallet-page.js';
 
 const owner = `0x${'1'.repeat(40)}`;
@@ -68,12 +68,11 @@ it('goes on after the line broke, and asks the wallet once for each step, over a
     // The wallet sent, the line is gone for good, and the page is loaded again.
     broken.answer = Infinity;
     const third = send();
-    while (first.asked.filter((m) => m === 'eth_sendTransaction').length < 3) await new Promise((d) => setTimeout(d, 5));
-    await new Promise((d) => setTimeout(d, 20));
+    await vi.waitFor(() => expect(first.asked.filter((m) => m === 'eth_sendTransaction').length).toBe(3));
+    await vi.waitFor(() => expect([...kept.values()].join()).toMatch(/\b3\b.*0x22/));
     first.close();
     const again = await opened(address, { breaks: () => null, kept });
     expect(await third).toBe('0x22');
-    await new Promise((d) => setTimeout(d, 30));
     expect(again.asked).toEqual([]);
     again.close();
     page.close();
