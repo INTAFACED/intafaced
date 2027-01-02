@@ -1,10 +1,18 @@
-const g=globalThis.g, p=g.page;
-const log=[]; let t0=0;
-const on=(r)=>{ if(!['fetch','xhr'].includes(r.resourceType())) return; const u=new URL(r.url()); let d=r.postData()||''; const meth=(d.match(/"method":"([^"]+)"/)||[])[1]||''; log.push([t0?Date.now()-t0:-1, r.method(), u.host.replace(/^[^.]*\./,'')+u.pathname.slice(0,70), meth]); };
-p.context().on('request',on);
-await globalThis.hold(); t0=Date.now(); await p.mouse.up();
-await p.getByText('Paid',{exact:true}).waitFor({timeout:40000}).catch(()=>{});
-const paidAt=Date.now()-t0;
-p.context().off('request',on);
-await p.waitForTimeout(1500);
-return [paidAt, await globalThis.gtext(), await globalThis.ctext(), log.filter(l=>l[0]>=0).slice(0,40)];
+const g=globalThis.g, p=g.page, ctx=p.context();
+const code=await globalThis.newCode('45.000','Meja 3');
+await globalThis.toPrice(code);
+let hit=0;
+await p.route('**/spends/*/words', async r=>{ hit++; await ctx.setOffline(true); await r.abort('internetdisconnected'); });
+await globalThis.hold(); await p.mouse.up();
+await p.waitForTimeout(8000);
+await g.snap('cut2-offline');
+const out=[hit, await globalThis.gtext(), 'TILL '+await globalThis.ctext()];
+await p.unroute('**/spends/*/words');
+await ctx.setOffline(false);
+await p.waitForTimeout(7000);
+await g.snap('cut2-back');
+out.push(await globalThis.gtext(), 'TILL '+await globalThis.ctext(), await p.locator('main:visible button:visible').allInnerTexts());
+await globalThis.c.snap('cut2-till-back');
+const hb=p.getByRole('button',{name:/Hold to pay/});
+if(await hb.isVisible()){ await globalThis.hold(); const t0=Date.now(); await p.mouse.up(); await p.waitForTimeout(9000); await g.snap('cut2-paid'); out.push('AGAIN '+await globalThis.gtext(), 'TILL '+await globalThis.ctext()); }
+return out;
