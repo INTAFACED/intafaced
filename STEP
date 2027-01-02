@@ -1,0 +1,10 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+await page.goto('/my/group');
+await page.getByText('Lead a group of your own').waitFor();
+await t.snap('01-no-group');
+await page.getByLabel('Group name').fill('Night desk');
+await page.getByLabel('Your name there').fill('@nightdesk');
+await page.getByRole('button', { name: 'Start group' }).click();
+await page.getByText('You lead').waitFor();
+await t.snap('02-empty-leader');
+print(page.url());
