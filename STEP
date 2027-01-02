@@ -1,19 +1,7 @@
 const pg=page; await pg.setViewportSize({width:1710,height:980});
-// label and line of the stop, from pixels: gold text rows in the gutter, gold dashes in the chart
-const box=await pg.evaluate(()=>{const b=[...document.querySelectorAll('.chart')].sort((a,b)=>b.getBoundingClientRect().width-a.getBoundingClientRect().width)[0]; const c=[...b.querySelectorAll('canvas')].map(c=>c.getBoundingClientRect()).sort((a,b)=>b.width*b.height-a.width*a.height)[0]; return {x:c.x,y:c.y,w:c.width,h:c.height}}); print(box);
-const see=()=>pg.evaluate(()=>{const big=[...document.querySelectorAll('.chart')].sort((a,b)=>b.getBoundingClientRect().width-a.getBoundingClientRect().width)[0]; const line=[],lab=[];
- for(const c of big.querySelectorAll('canvas')){const r=c.getBoundingClientRect(); if(r.width<300) continue; const k=c.height/r.height; const g=c.getContext('2d'); const row=(x,w,f)=>{const d=g.getImageData(Math.round(x*k),0,Math.round(w*k),c.height).data,W=Math.round(w*k);const o=[];for(let y=0;y<c.height;y++){let n=0;for(let i=0;i<W;i++){const p=(y*W+i)*4,R=d[p],G=d[p+1],B=d[p+2],A=d[p+3]; if(A>f&&R>G+10&&G>B+20&&R-G<90) n++;} o.push(n);}return o;};
-  row(14,430,40).forEach((n,y)=>{if(n>430*k*0.3) line.push(+(r.y+y/k).toFixed(1))});
-  const rows=row(r.width-125,120,150); let s=-1; rows.forEach((n,y)=>{ if(n>1&&s<0) s=y; if((n<=1)&&s>=0){ if(y-s>=6*k) lab.push(+(r.y+(s+y)/2/k).toFixed(1)); s=-1; }}); }
- return {line,lab};});
-await pg.mouse.move(box.x+200,box.y+150); await pg.waitForTimeout(300); print('rest',await see());
-const X=box.x+box.w-60;
-for(const d of [-12,10,-20,14,-30,25,30,-40,8,-9]){
- const r=await see(); const y=r.lab.at(-1); if(y===undefined){print('no label');break}
- await pg.mouse.move(X,y); await pg.waitForTimeout(150); await pg.mouse.down(); for(let i=1;i<=8;i++){await pg.mouse.move(X,y+d*i/8); await pg.waitForTimeout(30);} await pg.waitForTimeout(80);
- const h=await see(); await pg.mouse.up(); await pg.waitForTimeout(700); const a=await see(); if(d===-12||d===-20) await t.snap("lab"+d);
- await pg.keyboard.press('Enter'); await pg.waitForTimeout(3000); const p=await see(); await pg.mouse.move(box.x+200,box.y+150); await pg.waitForTimeout(300); const e=await see();
- print('pull',d,'mouse',y+d,'hand',h,'asked',a,'yes',p,'end',e,(await kit.venueBook(user)).orders.map(o=>o.trigger?.price)[0]);
- await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
-}
-await t.snap('j1');
+const q0=await pg.evaluate(()=>{const b=[...document.querySelectorAll('.chart')].sort((a,b)=>b.getBoundingClientRect().width-a.getBoundingClientRect().width)[0].getBoundingClientRect(); return {x:b.x,y:b.y,w:b.width}}); const X=q0.x+q0.w-60;
+const lab=()=>pg.evaluate(()=>{const big=[...document.querySelectorAll('.chart')].sort((a,b)=>b.getBoundingClientRect().width-a.getBoundingClientRect().width)[0]; let out=null; for(const c of big.querySelectorAll('canvas')){const r=c.getBoundingClientRect(),k=c.height/r.height,W=Math.round(120*k); const d=c.getContext('2d').getImageData(Math.round((r.width-125)*k),0,W,c.height).data; let s=-1; for(let y=0;y<c.height;y++){let n=0;for(let i=0;i<W;i++){const p=(y*W+i)*4,R=d[p],G=d[p+1],B=d[p+2],A=d[p+3]; if(A>150&&R>G+10&&G>B+20&&R-G<90)n++;} if(n>1&&s<0)s=y; if(n<=1&&s>=0){if(y-s>=6*k) out=r.y+(s+y)/2/k; s=-1;}}} return out});
+const y=await lab(); await pg.mouse.move(X,y); await pg.waitForTimeout(150); await pg.mouse.down(); for(let i=1;i<=8;i++){await pg.mouse.move(X,y+12*i/8); await pg.waitForTimeout(30);} await pg.mouse.up(); await pg.waitForTimeout(900); await t.snap('down-asked');
+print(await pg.evaluate(()=>(document.activeElement?.innerText||document.activeElement?.tagName||'').slice(0,80)));
+await pg.keyboard.press('Enter'); await pg.waitForTimeout(3000); await t.snap('down-enter'); print((await kit.venueBook(user)).orders.map(o=>o.trigger?.price));
+await pg.keyboard.press('Escape');
