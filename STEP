@@ -1,13 +1,10 @@
-const P = 'https://app.local-test.invalid/my/pay', sq = (s) => s.filter((x) => x.trim()).join(' || ').replace(/\s+/g, ' ');
-const pg = async (n) => { await page.goto(P); await page.waitForTimeout(3500); print(n, 'form covered by:', sq(await page.locator('.veil, .pay-paid, .m-note').allInnerTexts()) || 'nothing', await page.locator('.veil').count(), '| trail', JSON.stringify(await page.evaluate(() => history.state?.s?.trail ?? null))); };
-await pg('before');
-await page.locator('.py-open .py-head', { hasText: 'Key' }).first().click(); await page.waitForTimeout(1500);
-print('WINDOW', sq(await page.locator('.pay-paid').allInnerTexts()));
-await t.snap('before-leave');
-await page.getByRole('button', { name: /^Leave it/ }).first().click(); await page.waitForTimeout(3000);
-print('LEFT: windows', await page.locator('.pay-paid').count(), 'gone words', await page.getByText('This isn’t here any more.').count());
-await t.snap('after-leave');
-await page.reload(); await page.waitForTimeout(3500);
-print('RELOAD: gone words', await page.getByText('This isn’t here any more.').count(), sq(await page.locator('.py-open').allInnerTexts()));
-await pg('next visit');
-print(new Date().toISOString());
+const P = 'https://app.local-test.invalid/my/pay', sq = (s) => s.join(' || ').replace(/\s+/g, ' ');
+await page.goto(P); let was = '';
+for (let i = 0; i < 22; i++) {
+  await page.waitForTimeout(10000);
+  const now = sq(await page.locator('.py-open').allInnerTexts()) || 'NOTHING PENDING';
+  if (now !== was) print(new Date().toISOString(), now);
+  was = now;
+  if (!now.includes('Being stopped')) { await page.waitForTimeout(1000); print(sq(await page.locator('.py-lately').allInnerTexts())); await t.snap('stopped'); break; }
+}
+print('end', new Date().toISOString());
