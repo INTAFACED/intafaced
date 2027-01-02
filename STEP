@@ -1,8 +1,12 @@
+const k = me.page.viewportSize().width/1170;
 const s = Date.now();
-await me.page.getByRole('button', { name: /Allow trading/ }).first().click({ timeout: 8000 });
+await me.page.mouse.move(585*k, 2406*k);
+await me.page.mouse.down();
+await me.page.waitForTimeout(1800);
+await me.page.mouse.up();
+const h = Date.now() - s;
 await me.page.waitForTimeout(700);
-const d = Date.now() - s;
-await me.snap('13');
+await me.snap('14');
 await me.page.waitForTimeout(2500);
-await me.snap('13b');
-return d;
+await me.snap('14b');
+return h;
