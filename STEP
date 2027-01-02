@@ -1,1 +1,1 @@
-await M.getByRole('button',{name:/^Abrí tu billetera de INTAFACED/}).last().click({timeout:5000}); await UN(M,/Mantené/,10); await M.waitForTimeout(1000); print((await S(M,330,40)).replace(/pay\/\S+/g,'')); await HO(M,/^Mant/,2300); await UN(M,/Recibido|otra vez|Volvé/,12); print((await S(M,330,40)).replace(/pay\/\S+/g,'')); print('MM '+String(await mm.asks()).slice(0,90)); 
+globalThis.R=tH.page; await GO(H,'/my/shop',/./,6); await H.waitForTimeout(2500); print(await LOOK(H,'shop-open-es',700)); print(await BT(H)); print(await IN(H));
