@@ -1,2 +1,0 @@
-globalThis.P = page;
-print(new Date().toISOString(), 'NOW', await now());
