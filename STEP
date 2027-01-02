@@ -1,0 +1,43 @@
+const need = process.getBuiltinModule('node:module').createRequire(process.cwd() + '/services/svc-payout-desk/package.json');
+const fs = process.getBuiltinModule('node:fs'), cp = process.getBuiltinModule('node:child_process'), cr = process.getBuiltinModule('node:crypto');
+const viem = await import(need.resolve('viem'));
+const L = (globalThis.L = {});
+L.need = need; L.fs = fs; L.cp = cp; L.viem = viem;
+L.client = viem.createPublicClient({ transport: viem.http('http://127.0.0.1:6242') });
+L.TOKEN = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
+L.transfers = async () => {
+  const logs = await L.client.getLogs({ address: L.TOKEN, event: viem.parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)'), fromBlock: 0n, toBlock: 'latest' });
+  return logs.map((l) => ({ from: l.args.from.toLowerCase(), to: l.args.to.toLowerCase(), value: l.args.value, tx: l.transactionHash, block: l.blockNumber }));
+};
+L.usd = (units) => `${units / 1000000n}.${String(units % 1000000n).padStart(6, '0')}`;
+L.addr = () => viem.getAddress('0x' + cr.randomBytes(20).toString('hex'));
+const first = 'Ada Bram Citra Dewi Emil Farah Goran Hana Ines Jonas Katya Liam Mira Noah Olga Pablo Rosa Sven Tara Uma'.split(' ');
+const last = 'Alder Brandt Costa Dietz Eriksen Fontana Gupta Hartono Ivanov Jensen Keller Lindqvist Moreau Nilsson Okafor Putri Quint Rossi Santos Tanaka'.split(' ');
+L.people = (n, tag = cr.randomBytes(2).toString('hex')) => Array.from({ length: n }, (_, i) => ({
+  name: `${first[i % 20]} ${last[Math.floor(i / 20) % 20]}`, address: L.addr(), reference: `${tag}-${i + 1}`,
+  units: BigInt(100 + ((i * 37) % 900)) * 1000000n + BigInt((i * 7919) % 100) * 10000n }));
+L.t = Date.now(); L.lap = () => { const s = ((Date.now() - L.t) / 1000).toFixed(1); L.t = Date.now(); return s + ' s'; };
+L.url = 'https://payouts.local-test.invalid';
+L.text = (p, s) => p.locator(s).allInnerTexts().then((x) => x.join(' | ').replace(/\s+/g, ' '));
+const p = page; L.lap();
+await kit.within(150000, (async () => { for (;;) { try { await p.goto(L.url + '/desk'); if (await p.locator('.door').count()) break; } catch {} await kit.wait(1500); } })(), 'no desk');
+await p.locator('.door input').first().fill('Breaker Works');
+await p.getByRole('button', { name: 'Sign in with this wallet' }).click();
+await p.locator('.new').first().waitFor(); await kit.wait(3500);
+L.ppl = L.people(400);
+L.csv = (ppl) => ['name,address,reference,amount', ...ppl.map((x) => [x.name, x.address, x.reference, L.usd(x.units).slice(0, -4)].join(','))].join('\n');
+// what people get first: a comma list as Excel in the US writes it, without quotes
+const wrong = L.csv(L.ppl).split('\n'); wrong[200] = wrong[200].replace(/,[^,]+$/, ',1,234.56');
+await p.getByLabel('The list').fill(wrong.join('\n'));
+await p.getByRole('button', { name: 'Check the list' }).click(); await kit.wait(1500);
+print('unquoted 1,234.56:', await L.text(p, '.new .err'));
+await t.snap('01-cut');
+await p.getByLabel('The list').fill(L.csv(L.ppl)); await p.getByLabel('Title').fill('January wages');
+L.lap(); await p.getByRole('button', { name: 'Check the list' }).click();
+await p.getByText('It takes a second person').waitFor(); print('checked after', L.lap());
+print(await L.text(p, '.hero .h-head'));
+await p.getByRole('button', { name: /^Take my second practice wallet and go on/ }).click();
+await p.getByRole('button', { name: 'Open the approval page' }).waitFor(); print('asked after', L.lap());
+L.api = (m, u, b, h = {}) => p.evaluate(async ([m, u, b, h]) => { const key = JSON.parse(sessionStorage.getItem('payout-desk:session')); const r = await fetch(u, { method: m, headers: { authorization: 'Bearer ' + key, ...(b ? { 'content-type': 'application/json' } : {}), ...h }, body: b ? JSON.stringify(b) : undefined }); return { status: r.status, body: await r.json() }; }, [m, u, b, h]);
+const all = await L.api('GET', '/v1/payouts'); L.id = all.body.payouts[0].id; L.code = all.body.payouts[0].approveUrl.split('/').pop();
+print('state', all.body.payouts[0].state, all.body.payouts[0].total);
