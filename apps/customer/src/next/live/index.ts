@@ -81,12 +81,10 @@ import { fromWalletLater } from './from-wallet/later';
 import { createLasts, type Counted } from './lasts';
 import type { HeldBack, NoticeMemory } from './lines';
 import type { Lines } from '../plug/lines';
-import type { SafeMoneyPart } from '../plug/safe-money';
+import type { SafeMoneyPart, SafeMoneyStatus } from '../plug/safe-money';
 import { still } from '../base/still';
 import { bigDates } from './big-dates';
-import { createDoor, type AtDoor } from './door';
-import { takeFromMail } from './door/from-mail';
-import { ownWallet } from './door/own-wallet';
+import type { AtDoor } from './door';
 import { withFailed } from './moves/owned';
 import { became, next as nextFrom, nodeFor, pay as payFrom, paysAhead, paysItself, waits as waitsFrom } from './moves/sending/pay';
 import { createMoves } from './moves';
@@ -1225,24 +1223,23 @@ const setting = perKey((id: MarketId) =>
 const practice = (): boolean => access.status()?.venue.practice ?? market.prices.read() === 'real';
 const madeOne = () => reloadVenueReads(`next-made-wallet:${userId.read()}`);
 const settings = createSettings();
-const person = later(() =>
-  import('./you').then(({ createPerson }) =>
-    createPerson({
-      api: () => api.read(),
-      userId,
-      own,
-      said: derive((get) => {
-        const user = get(userId);
-        const now = user === null ? null : get(madeWallet(user));
-        return now ? map(told(now, 'Your wallet can’t be read right now.'), ({ value }) => value) : LOADING;
-      }),
-      readAgain: madeOne,
-      settle: () => ownWallet(api.read(), madeOne),
-      picking,
-      trading: access,
+const person = later(async () => {
+  const [{ createPerson }, { ownWallet }] = await Promise.all([import('./you'), import('./door/own-wallet')]);
+  return createPerson({
+    api: () => api.read(),
+    userId,
+    own,
+    said: derive((get) => {
+      const user = get(userId);
+      const now = user === null ? null : get(madeWallet(user));
+      return now ? map(told(now, 'Your wallet can’t be read right now.'), ({ value }) => value) : LOADING;
     }),
-  ),
-);
+    readAgain: madeOne,
+    settle: () => ownWallet(api.read(), madeOne),
+    picking,
+    trading: access,
+  });
+});
 const acts = later(async () => {
   const [{ createActs }, { everyStop }, { stopsToo }, { sharedCardsStop }, now] = await Promise.all([
     import('./you/acts'),
@@ -1396,11 +1393,42 @@ const sentences = later(async () => {
   });
   return { safeMoney, heldBack, ...oneLine, stopSold: createStopSold(soldFrom) };
 });
+const NO_SAFE_STATUS: Known<SafeMoneyStatus> = {
+  is: 'known',
+  value: {
+    configured: false,
+    explicitTarget: null,
+    billsTotal: null,
+    target: null,
+    suggestedFromBills: null,
+    extraCushion: '0',
+    outsideSafe: null,
+    inTransitToSafe: '0',
+    shortfall: null,
+    covered: false,
+    singleBalanceExchange: false,
+    maxSafeWithdraw: null,
+    moveOffer: null,
+    unknownReason: null,
+  },
+  at: 0,
+};
+const NO_LINE: Known<null> = { is: 'known', value: null, at: 0 };
+const NO_SOON: Known<'no'> = { is: 'known', value: 'no', at: 0 };
+/** A visitor has no personal sentences or safe-money status, so never download the sentences chunk until signed in. */
+const forSignedIn = <T>(empty: Known<T>, source: Live<T>): Live<T> => derive((get) => (get(userId) === null ? empty : get(source)));
+
 /** What they set is there at once. What it comes to is worked out with the sentences. */
 const safeMoney: SafeMoneyPart = {
   setting: safeMoneyStore,
-  status: sentences.live((part) => part.safeMoney.status),
-  line: sentences.live((part) => part.safeMoney.line),
+  status: forSignedIn(
+    NO_SAFE_STATUS,
+    sentences.live((part) => part.safeMoney.status),
+  ),
+  line: forSignedIn(
+    NO_LINE,
+    sentences.live((part) => part.safeMoney.line),
+  ),
   setTarget: (amount) => safeMoneyStore.setTarget(amount, Date.now()),
   addPot: (name, amount) => safeMoneyStore.addPot?.(name, amount, Date.now()) ?? false,
   removePot: (id) => safeMoneyStore.removePot?.(id, Date.now()) ?? false,
@@ -1422,8 +1450,14 @@ const safeMoney: SafeMoneyPart = {
 const lines: Lines = lineOn
   ? {
       on: true,
-      now: sentences.live((part) => part.lines.now),
-      soon: sentences.live((part) => part.lines.soon!),
+      now: forSignedIn(
+        NO_LINE,
+        sentences.live((part) => part.lines.now),
+      ),
+      soon: forSignedIn(
+        NO_SOON,
+        sentences.live((part) => part.lines.soon!),
+      ),
       worstDay: liveWorstDay,
       stops: risk.sharedStops,
       withDraft: (draft, preview) => sentences.here()?.lines.withDraft?.(draft, preview) ?? null,
@@ -1436,6 +1470,7 @@ const lines: Lines = lineOn
 const SENTENCES_AGAIN_MS = 20_000;
 function startSentences(): () => void {
   let over = false;
+  let started = false;
   let stop = (): void => {};
   const go = (): void =>
     void sentences.get().then(
@@ -1448,9 +1483,16 @@ function startSentences(): () => void {
         stop = () => clearTimeout(again);
       },
     );
-  go();
+  const check = (): void => {
+    if (over || started || userId.read() === null) return;
+    started = true;
+    go();
+  };
+  check();
+  const stopUser = userId.watch(check);
   return () => {
     over = true;
+    stopUser();
     stop();
   };
 }
@@ -1640,7 +1682,10 @@ const plug: Plug = {
     return import('./risk/away').then(({ watchAway }) => watchAway(api.read(), address)).catch(() => null);
   },
   lines,
-  stopSold: sentences.live((part) => part.stopSold),
+  stopSold: forSignedIn(
+    { is: 'known', value: { is: 'none' as const }, at: 0 },
+    sentences.live((part) => part.stopSold),
+  ),
   shared,
   pay,
   fromWallet: { ...fromWallet, sends: derive((get): Known<boolean> => ({ is: 'known', value: get(walletSends), at: 0 })) },
@@ -1775,20 +1820,37 @@ const plug: Plug = {
   }),
 };
 
-const door = createDoor({
-  api: () => api.read(),
-  signedIn: () => userId.read() !== null,
-  watch(onChange) {
-    const stops = [userId.watch(onChange), endedByFreeze.watch(onChange)];
-    return () => stops.forEach((stop) => stop());
-  },
-  endedByFreeze: () => toldAtTheDoor() || endedByFreeze.read(),
-  arrive: pageSession.commit,
-  look: () => pageSession.retryRestore(),
-  wallet: () => whileMaking(() => ownWallet(api.read(), madeOne, () => pick(true))),
-  fromMail: () => takeFromMail(location, (to) => history.replaceState(history.state, '', to)),
-  leads: (code) => import('./rooms/group/door').then((m) => m.leads(api.read(), code)).catch(() => null),
+/** Sign-in, sign-up and recovery flows live in their own chunk so opening Home, Markets, Desk or a Coin page never downloads or parses them. */
+const doorLater = later(async () => {
+  const [{ createDoor }, { takeFromMail }, { ownWallet }] = await Promise.all([
+    import('./door'),
+    import('./door/from-mail'),
+    import('./door/own-wallet'),
+  ]);
+  return createDoor({
+    api: () => api.read(),
+    signedIn: () => userId.read() !== null,
+    watch(onChange) {
+      const stops = [userId.watch(onChange), endedByFreeze.watch(onChange)];
+      return () => stops.forEach((stop) => stop());
+    },
+    endedByFreeze: () => toldAtTheDoor() || endedByFreeze.read(),
+    arrive: pageSession.commit,
+    look: () => pageSession.retryRestore(),
+    wallet: () => whileMaking(() => ownWallet(api.read(), madeOne, () => pick(true))),
+    fromMail: () => takeFromMail(location, (to) => history.replaceState(history.state, '', to)),
+    leads: (code) => import('./rooms/group/door').then((m) => m.leads(api.read(), code)).catch(() => null),
+  });
 });
+const door: AtDoor = {
+  door: doorLater.live((part) => part.door),
+  removal: doorLater.live((part) => part.removal),
+  enter: (order) =>
+    doorLater.get().then(
+      (part) => part.enter(order),
+      () => ({ result: 'refused' as const, code: 'next.not_loaded', words: LOST.words }),
+    ),
+};
 
 /** Keeps this browser's Web Push subscription isolated across sign-out and account switches. */
 function startPushOwnerGuard(): () => void {
@@ -1823,8 +1885,9 @@ export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): v
     }),
   );
   // An address that opens somebody's account needs all of it: asked for only once that room stands, its answers would come a file later.
-  if (!visitor && ['account', 'alerts'].includes(visitAt(location).room))
-    for (const one of [person, around, acts]) void one.get().catch(() => undefined);
+  const startAt = visitAt(location).room;
+  if (startAt === 'door') void doorLater.get().catch(() => undefined);
+  if (!visitor && ['account', 'alerts'].includes(startAt)) for (const one of [person, around, acts]) void one.get().catch(() => undefined);
   const stops = [
     payLinks,
     remember(),
