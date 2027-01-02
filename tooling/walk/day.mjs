@@ -131,18 +131,18 @@ export async function bySentence(t, words) {
   else await t.page.keyboard.press('Enter');
   await holds(t);
 }
-/** The exchange has the order, and its answer never comes back to the page. `of`: another call whose answer is lost; `sent` hears the status it had. */
-export async function losesTheAnswer(t, sent, work, of = '*/api/v1/venue/submit*') {
+/** The exchange has the order, and its answer never comes back to the page. */
+export async function losesTheAnswer(t, sent, work) {
   const cdp = await t.ctx.newCDPSession(t.page);
   let lost = 0;
-  cdp.on('Fetch.requestPaused', async ({ requestId, responseStatusCode }) => {
-    const drop = !lost && (await sent(responseStatusCode).catch(() => false));
+  cdp.on('Fetch.requestPaused', async ({ requestId }) => {
+    const drop = !lost && (await sent().catch(() => false));
     if (drop) lost++;
     await cdp
       .send(drop ? 'Fetch.failRequest' : 'Fetch.continueRequest', { requestId, ...(drop && { errorReason: 'ConnectionReset' }) })
       .catch(() => {});
   });
-  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: of, requestStage: 'Response' }] });
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/venue/submit*', requestStage: 'Response' }] });
   const said = await work().then(() => 'the page took it as answered', why);
   await cdp.detach();
   if (!lost) fail(`no answer was lost: ${said}`);
