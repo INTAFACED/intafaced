@@ -16,6 +16,10 @@
     flex: none;
     margin: 0 8px;
   }
+  /* The two answers stay side by side, under the question. */
+  .summit & > span {
+    flex: 1 0 100%;
+  }
   & button {
     min-height: 24px;
     padding: 0 10px;
