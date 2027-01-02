@@ -1,0 +1,43 @@
+const one = await open('phone');
+const p = one.page;
+await p.addInitScript(() => {
+  const real = window.fetch.bind(window);
+  window.__heights = [];
+  window.fetch = async (input, init) => {
+    const url = decodeURIComponent(String(input?.url ?? input));
+    const mode = sessionStorage.getItem('walk-mode');
+    if (!url.includes('explorer.address.txs')) return real(input, init);
+    if (mode === 'down') return new Response(JSON.stringify({ code: 'unavailable' }), { status: 503, headers: { 'content-type': 'application/json' } });
+    const r = await real(input, init);
+    const json = await r.clone().json().catch(() => null);
+    const data = json?.result?.data;
+    if (data) window.__heights.push([data.asOfHeight, data.networkHeight]);
+    if (!data || !mode) return r;
+    data.networkHeight = data.asOfHeight + 42288;
+    if (mode === 'empty') Object.assign(data, { rows: [], nextCursor: null });
+    return new Response(JSON.stringify(json), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+});
+const set = (m) => p.evaluate((x) => (x ? sessionStorage.setItem('walk-mode', x) : sessionStorage.removeItem('walk-mode')), m);
+const text = () => p.evaluate(() => document.body.innerText);
+const WORDS = /catching up|No transfers yet|can’t be read|couldn’t be read|more list|Nothing has happened|What you do shows/i;
+const until = async (ok, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (ok(await text())) return true; await p.waitForTimeout(400); } return false; };
+const look = async (name, room) => {
+  await one.go(room); await p.reload();
+  await until((x) => WORDS.test(x), 8000); await p.waitForTimeout(1200);
+  print(name, JSON.stringify([...new Set((await text()).split('\n').filter((l) => WORDS.test(l)))]));
+  await one.snap(name);
+};
+for (const m of ['behind', 'empty', 'down']) {
+  await set(m);
+  await look(`${m}-money`, '/money');
+  await look(`${m}-activity`, '/activity');
+}
+await set('behind');
+await one.go('/money'); await p.reload();
+print('says it', await until((x) => /catching up/i.test(x), 15000));
+await set(null);
+print('gone without a reload', await until((x) => !/catching up/i.test(x), 45000));
+await p.waitForTimeout(800);
+await one.snap('whole-money');
+print('heights the service gave', JSON.stringify((await p.evaluate(() => window.__heights)).slice(-2)));
