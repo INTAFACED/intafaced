@@ -29,17 +29,22 @@ const move = async (what = ['trade', 'identity', 'protocol', 'venue'], { onShut 
 const shape = (p) => p.evaluate(() => [...new Set(document.body.innerText.split('\n').map((x) => x.replace(/\d[\d.,]*/g, '#').trim()).filter((x) => x.length > 3))]).catch(() => null);
 const eye = (p, name, ms = 150) => { let was = null, on = true; const go = (async () => { while (on) { const now = await shape(p); if (now && was) { const a = now.filter((x) => !was.includes(x)).slice(0, 5), b = was.filter((x) => !now.includes(x)).slice(0, 4); if (a.length || b.length) say(name, a.length ? `+ ${a.join(' | ').slice(0, 240)}` : '', b.length ? `- ${b.join(' | ').slice(0, 160)}` : ''); } was = now ?? was; await new Promise((r) => setTimeout(r, ms)); } })(); return () => { on = false; return go; }; };
 const wires = (p, n) => { const posts = []; p.on('request', (r) => { if (r.method() === 'POST' && /\/api\/v1\/|submit|order|pay/.test(r.url())) { posts.push(new URL(r.url()).pathname); say(n, 'sends', new URL(r.url()).pathname); } }); p.on('response', (r) => { if (r.request().method() === 'POST' && /\/api\/v1\/|submit|order|pay/.test(r.url())) say(n, 'answer', r.status(), new URL(r.url()).pathname); else if (r.status() >= 500) say(n, r.status(), new URL(r.url()).pathname); }); p.on('framenavigated', (f) => f === p.mainFrame() && say(n, 'PAGE LOADED', new URL(f.url()).pathname)); return posts; };
-// An order that is already on its way when the door shuts, then Close held while it is shut, then an old page after the move.
-await frontLike(page.context()); const posts = wires(page, 'page');
-say('start', kit.bookLine(await kit.venueBook(user)));
-await t.long('ETH', 600, { stop: 2900, send: false });
+// The stop's line on the chart, dragged, and let go while the door is shut. Then a hold on Close while it is shut.
+await frontLike(page.context()); wires(page, 'page');
+say('open', String(await t.long('BTC', 1000, { stop: 58000 })).slice(-120));
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+const tag = await page.evaluate(() => { const c = [...document.querySelectorAll('button,[role=slider],[draggable],div,span')].filter((e) => e.getClientRects().length && /^Stop/.test(e.innerText?.trim() ?? '') && /58,000/.test(e.innerText) && e.innerText.length < 40).map((e) => { const r = e.getBoundingClientRect(); return { tag: e.tagName, role: e.getAttribute('role'), cls: String(e.className).slice(0, 40), text: e.innerText.replace(/\s+/g, ' '), x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width }; }); return c.slice(0, 8); });
+say('stop tags', JSON.stringify(tag));
+await t.snap('s3-before');
+const one = tag.find((x) => x.role || x.tag === 'BUTTON') ?? tag.at(-1);
 const stop = eye(page, 'screen', 200);
-await move(['trade', 'identity', 'protocol', 'venue'], {});
-say('now the same page, one version behind: close BTC');
+if (one) {
+  await page.mouse.move(one.x, one.y); await page.mouse.down(); await page.mouse.move(one.x, one.y + 8, { steps: 4 });
+  say('dragging');
+  await move(['trade', 'venue'], { onShut: async () => { await page.mouse.move(one.x, one.y + 22, { steps: 4 }); await page.mouse.up(); say('let go with the door shut'); await page.waitForTimeout(400); await t.snap('s3-shut'); } });
+  await page.waitForTimeout(3000); await t.snap('s3-after');
+}
 await stop();
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-const again = eye(page, 'screen', 200);
-say('close', String(await t.close('BTC').catch((e) => 'FAILED ' + String(e.message).slice(0, 300))).slice(0, 300));
-await again();
-say('end', kit.bookLine(await kit.venueBook(user)), 'posts', posts.length, 'held', JSON.stringify(held).slice(0, 300));
-await t.snap('s2-after');
+say('exchange', kit.bookLine(await kit.venueBook(user)), 'held', JSON.stringify(held).slice(0, 250));
+const near = await page.getByRole('button').evaluateAll((b) => b.filter((x) => x.getClientRects().length && /stop|move|confirm|hold|close|half/i.test(x.innerText + (x.getAttribute('aria-label') ?? ''))).map((x) => (x.innerText || x.getAttribute('aria-label')).replace(/\s+/g, ' ').slice(0, 50)).slice(0, 20));
+say('buttons', JSON.stringify(near));
