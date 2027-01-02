@@ -75,7 +75,9 @@ const steps = extract((state) => {
   /** Where somebody trades or moves money. On every other page they only got lost, and what was refused or answered is put away as well. */
   const works = /^(coin|deal|trade|exit|close|order|swap|sell|sure|suresell|leave|shift|people|send|suremoney)$/.test(page);
   if (sheet) {
-    add('hold', inSheet('.hold-box button.hold:not([aria-disabled=true]), .f-go button.hold:not([aria-disabled=true])'));
+    add('hold', inSheet('.hold-box button.hold:not([aria-disabled=true])'));
+    // One-click trading has its hold at the foot of the order. On the account's page a hold there freezes it or ends its keys, this world's own with them.
+    if (page === 'trade') add('hold', inSheet('.f-go button.hold:not([aria-disabled=true])'));
     if (works) add('review', inSheet('button.go:not([aria-disabled=true])'));
     if (page === 'move') add('goes on', inSheet('button.go:not([aria-disabled=true])', /^(Sign it|Go on)$/));
     if (/^(coin|deal)$/.test(page)) {
