@@ -1,18 +1,5 @@
 const pg = p.page;
-await pg.addInitScript(() => {
-  for (const name of ['create','get']) {
-    const own = navigator.credentials[name].bind(navigator.credentials);
-    navigator.credentials[name] = async (o) => {
-      const c = await own(o); if (!o?.publicKey?.extensions?.prf) return c;
-      const r = c.getClientExtensionResults();
-      c.getClientExtensionResults = () => ({ ...r, prf: { enabled: true, results: { first: new Uint8Array(32).fill(5).buffer } } });
-      return c;
-    };
-  }
-});
-await pg.goto('https://app.local-test.invalid/uc/account'); await kit.wait(6000);
-await pg.getByRole('button',{name:/^Protect your money/}).click(); await kit.wait(3000);
 await pg.getByRole('button',{name:'Create main key'}).click(); await kit.wait(12000);
 await p.snap('b7-phone-key');
-print((await pg.locator('body').innerText()).slice(-600));
-print(JSON.stringify(await kit.pressable(pg)).slice(0,600));
+print((await pg.locator('body').innerText()).slice(-900));
+print(JSON.stringify(await kit.pressable(pg)).slice(0,800));
