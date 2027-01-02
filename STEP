@@ -1,19 +1,12 @@
-const ids = 'card close desk find home leaders pay-a-shop pay share-and-replay shop-pass volume walk-away'.split(' ');
-const p = await home('phone'); const base = new URL(page.url()).origin; const out = [];
-for (const [size, who, w, h] of [['l', t, 1440, 900], ['p', p, 390, 844]]) {
-  const pg = who.page;
-  for (const id of ids) {
-    await pg.setViewportSize({ width: w, height: h });
-    await pg.goto(base + '/manual/' + id); await pg.waitForTimeout(1500);
-    const m = await pg.evaluate(() => {
-      const wide = [...document.querySelectorAll('body *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 1 || r.left < -1) && !e.closest('table'); }).length;
-      const art = document.querySelector('article') || document.querySelector('main') || document.body;
-      return { n: art.innerText.length, wide };
-    });
-    if (m.n < 300 || m.wide) out.push(size + ' ' + id + ' ' + JSON.stringify(m));
-    await pg.setViewportSize({ width: w, height: size === 'l' ? 2000 : 2600 }); await pg.waitForTimeout(500);
-    await who.snap(size + '-page-' + id);
-    await pg.setViewportSize({ width: w, height: h });
-  }
-}
-return 'done ' + out.join('; ');
+const { live } = await import(`${process.cwd()}/tooling/life/life.mjs`);
+const { sum } = await import(`${process.cwd()}/tooling/life/sum.mjs`);
+const { said, cents } = await import(`${process.cwd()}/tooling/life/adds.mjs`);
+const messages = [];
+const { w, faults } = await live({ t, kit, goes: 'well', bad: 'all', print: line => {
+  if (line.includes('THE RECEIPTS SAY SOMETHING ELSE')) messages.push(line);
+  print(line);
+}});
+const { spendingToday, parts } = await sum(w.me, w.life);
+const { ward } = await w.me.wallet('/open');
+print(`Day used ${ward.used}, card ${said(parts['paid by card'])}, bank ${said(parts['paid by the bank'])}, card and bank including holds ${said(spendingToday)}, receipt warnings ${messages.length}`);
+if (faults.length || messages.length || cents(ward.used) !== cents('40') + spendingToday || parts['paid by card'] !== cents('25.75')) throw new Error(`${faults.length} faults, ${messages.length} receipt warnings. Check the daily total.`);
