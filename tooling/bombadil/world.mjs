@@ -69,6 +69,7 @@ export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day'
   });
 
   async function clean() {
+    for (const coin of Object.keys(PRICES)) await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: '50000' });
     for (let go = 0; go < 4; go++) {
       const orders = await ofAccount('/open-orders');
       if (orders.length)

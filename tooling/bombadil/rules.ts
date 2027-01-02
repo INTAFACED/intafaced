@@ -1,7 +1,7 @@
 // What must always hold while Bombadil uses the desk in ways nobody would think of: `node tooling/bombadil/bombadil.mjs --help`.
 // Each rule compares what a person reads with what the exchange holds at the same moment (world.mjs). A rule that looks at something rare has a
 // count beside it of how often it really looked (tested.mjs), because a rule that never looked at anything also never fails.
-import { always, eventually, now } from '@antithesishq/bombadil';
+import { always } from '@antithesishq/bombadil';
 import { extract } from '@antithesishq/bombadil/browser';
 
 export { actions } from './moves.ts';
@@ -37,74 +37,72 @@ const look = extract((state) => {
   const body = text(document.body);
   const wide = document.documentElement.scrollWidth - window.innerWidth;
   const waiting = /\b(Loading|Reading|Checking|Waiting for|Opening|Sending)[^.]{0,40}…/.exec(body)?.[0] ?? null;
+  const free = pair('Available');
+  const tallies = { positions: count('Positions'), orders: count('Open orders') };
+
+  // Each fact the desk shows beside the exchange's: true, false, or null where neither can be seen right now.
+  const plain = (n) => (n === null ? null : String(Number(n)));
+  const same = (one, other) => JSON.stringify([...one].sort()) === JSON.stringify([...other].sort());
+  const trade = (p) => `${p.market} ${p.side} ${plain(p.size)}`;
+  const seen = positions ?? (tally('Positions') === '0' ? [] : null);
+  const waits = orders ?? (tally('Open orders') === '0' ? [] : null);
+  const agrees = {
+    positions: seen && truth && same(seen.map(trade), truth.positions.map(trade)),
+    tallies: tallies.positions !== null && truth ? Number(tallies.positions) === truth.positions.length : null,
+    orders: waits && truth && same(waits.map((o) => o.ref), truth.orders.map((o) => o.ref)),
+    // "3 levels" says that there are several: then no single price is read.
+    stops: seen?.length && truth ? seen.every((p) => {
+      const real = truth.orders.filter((o) => o.market === p.market && o.role === 'stop_loss' && !o.waits).map((o) => plain(o.price));
+      return real.length > 1 || (p.stop === null ? real.length === 0 : real.includes(plain(p.stop)));
+    }) : null,
+    free: free !== null && truth?.free ? Math.abs(Number(free) - Number(truth.free)) <= 1 + Number(truth.free) * 0.002 : null,
+    exits: truth ? !truth.wrong.some((one) => one.rule === 'noExitWithoutTrade') : null,
+    wait: waiting === null ? true : waiting === window.__waited ? false : null,
+    filled: !(body.length < 20 && window.location.pathname !== '/__world/begin'),
+    width: wide <= 2,
+  };
+  window.__waited = waiting;
+  // For how long each has been wrong without a break, in milliseconds. Out of sight is no proof that it came right, and bad weather begins it anew.
+  const since = (window.__since ??= {});
+  const wrongFor = {};
+  for (const [name, holds] of Object.entries(agrees)) {
+    if (holds === true) delete since[name];
+    else if (holds === false) since[name] ??= Date.now();
+    else if (name === 'wait') delete since[name];
+    if (since[name] && truth && name !== 'width') since[name] = Math.max(since[name], truth.at - truth.calmFor);
+    wrongFor[name] = holds === false && since[name] ? Date.now() - since[name] : 0;
+  }
   return {
     at: Date.now(),
     path: window.location.pathname,
     truth,
-    positions: positions ?? (tally('Positions') === '0' ? [] : null),
-    orders: orders ?? (tally('Open orders') === '0' ? [] : null),
-    tallies: { positions: count('Positions'), orders: count('Open orders') },
+    positions: seen,
+    orders: waits,
+    tallies,
     equity: shown('section.wallet strong data')[0]?.value ?? null,
-    free: pair('Available'),
+    free,
     review: review ? { label: review.ariaLabel, words: text(review).slice(0, 600) } : null,
     nonsense: /(?:^|[\s($:])(?:NaN|undefined|null|Infinity)(?=$|[\s),.%])|\[object Object\]/.exec(body)?.[0] ?? null,
     crashed: /Something went wrong|Unexpected Application Error/.exec(body)?.[0] ?? null,
-    empty: body.length < 20 && window.location.pathname !== '/__world/begin',
-    wide,
     waiting,
+    wrongFor,
     broken: window.__brokenStep ?? null,
     signedOut: /^\/(login|register)/.test(window.location.pathname),
   };
 });
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const plain = (n) => (n === null ? null : String(Number(n)));
-/** Good weather for a while: what bad weather shows in between is judged by the rules that say `always`, and the rest has to come back. */
-const calm = (ms = 0) => (look.current.truth?.calmFor ?? 0) > ms;
-const soon = (holds, seconds) => eventually(() => !calm() || holds()).within(seconds, 'seconds');
-
-const positionsTrue = () => {
-  const { positions, truth } = look.current;
-  if (!positions || !truth) return true;
-  const of = (all) => all.map((p) => `${p.market} ${p.side} ${plain(p.size)}`).sort();
-  return same(of(positions), of(truth.positions));
-};
+/** In good weather the desk may be behind for so many seconds, and no longer. */
+const within = (seconds, name) => always(() => look.current.wrongFor[name] <= seconds * 1000);
 /** The trades on the desk are the trades at the exchange. */
-export const positionsAreReal = always(now(() => !positionsTrue()).implies(soon(positionsTrue, 12)));
-
-const ordersTrue = () => {
-  const { orders, truth } = look.current;
-  if (!orders || !truth) return true;
-  return same(orders.map((o) => o.ref).sort(), truth.orders.map((o) => o.ref).sort());
-};
-/** The waiting orders on the desk are the ones at the exchange. */
-export const ordersAreReal = always(now(() => !ordersTrue()).implies(soon(ordersTrue, 12)));
-
-const talliesTrue = () => {
-  const { tallies, truth } = look.current;
-  return !truth || tallies.positions === null || Number(tallies.positions) === truth.positions.length;
-};
+export const positionsAreReal = within(12, 'positions');
 /** The number beside "Positions" is how many trades are open, whichever list is in front. */
-export const talliesAreReal = always(now(() => !talliesTrue()).implies(soon(talliesTrue, 12)));
-
-const stopsTrue = () => {
-  const { positions, truth } = look.current;
-  if (!positions || !truth) return true;
-  return positions.every((p) => {
-    const real = truth.orders.filter((o) => o.market === p.market && o.role === 'stop_loss' && !o.waits).map((o) => plain(o.price));
-    // "3 levels" says that there are several: then no single price is read.
-    return p.stop === null ? real.length === 0 || real.length > 1 : real.includes(plain(p.stop)) || real.length > 1;
-  });
-};
+export const talliesAreReal = within(12, 'tallies');
+/** The waiting orders on the desk are the ones at the exchange. */
+export const ordersAreReal = within(12, 'orders');
 /** A stop the desk shows stands at the exchange, and a trade shown without one has none. */
-export const stopsAreReal = always(now(() => !stopsTrue()).implies(soon(stopsTrue, 12)));
-
-const freeTrue = () => {
-  const { free, truth } = look.current;
-  return free === null || !truth?.free || Math.abs(Number(free) - Number(truth.free)) <= 1 + Number(truth.free) * 0.002;
-};
+export const stopsAreReal = within(12, 'stops');
 /** "Available" is what the exchange lets them use. */
-export const availableIsReal = always(now(() => !freeTrue()).implies(soon(freeTrue, 15)));
+export const availableIsReal = within(15, 'free');
 
 const judged = (rule) => () => !(look.current.truth?.wrong ?? []).some((one) => one.rule === rule);
 /** No order leaves without a press of its own, in any weather. */
@@ -112,19 +110,16 @@ export const sentOnlyAfterYes = always(judged('sentOnlyAfterYes'));
 /** Side, market and amount of an order are those of the review a person confirmed. */
 export const reviewedIsSent = always(judged('reviewedIsSent'));
 export const exitsPointOut = always(judged('exitsPointOut'));
-export const noExitWithoutTrade = always(now(() => !judged('noExitWithoutTrade')()).implies(soon(judged('noExitWithoutTrade'), 15)));
+export const noExitWithoutTrade = within(15, 'exits');
 export const sentWithStopHasStop = always(judged('sentWithStopHasStop'));
 
 /** A step of our own that finds its button gone says so, or a renamed button would leave every night green. */
 export const ourStepsWork = always(() => look.current.broken === null);
 export const nothingReadsNonsense = always(() => look.current.nonsense === null);
 export const nothingCrashes = always(() => look.current.crashed === null);
-export const neverEmpty = always(now(() => look.current.empty).implies(eventually(() => !look.current.empty).within(10, 'seconds')));
-export const noSideways = always(now(() => look.current.wide > 2).implies(eventually(() => look.current.wide <= 2).within(2, 'seconds')));
+export const neverEmpty = within(10, 'filled');
+export const noSideways = within(2, 'width');
 export const staysSignedIn = always(() => !look.current.signedOut);
 /** "Checking…" ends: with an answer, or by saying that there is none. */
-export const waitingEnds = always(() => {
-  const words = look.current.waiting;
-  return now(() => words !== null && calm(3000)).implies(soon(() => look.current.waiting !== words, 10));
-});
+export const waitingEnds = within(8, 'wait');
 export { noUncaughtExceptions, noUnhandledPromiseRejections } from '@antithesishq/bombadil/browser/defaults/properties';

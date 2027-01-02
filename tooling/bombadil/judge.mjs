@@ -41,10 +41,10 @@ export function judge({ at, positions, orders, yes, sent, elsewhere = 0 }) {
   for (const one of meant.values()) {
     const o = main(one);
     const words = one.said?.review ?? '';
-    if (!/^Confirm/.test(one.said?.words ?? '') || !words || o.reduceOnly || /reverse/i.test(one.said.words + one.said.label)) continue;
+    if (!/^Confirm/.test(one.said?.words ?? '') || !words || (o.reduceOnly && /\ball\b/i.test(`${one.said.words} ${one.said.label}`))) continue;
     const coin = o.symbol.replace(/^\w+:/, '').split('-')[0];
     const amounts = (words.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(units);
-    const side = o.side === 'buy' ? /\b(buy|long|reverse|add)\b/i : /\b(sell|short|reverse|add)\b/i;
+    const side = o.reduceOnly ? /\b(close|half|reduce|sell|buy|reverse)/i : o.side === 'buy' ? /\b(buy|long|reverse|add)\b/i : /\b(sell|short|reverse|add)\b/i;
     if (!words.includes(coin) || !side.test(words) || !amounts.includes(units(o.amount)))
       say('reviewedIsSent', `the review said "${words.slice(0, 120)}", sent was ${o.side} ${o.amount} ${o.symbol}`);
   }
@@ -59,7 +59,7 @@ export function judge({ at, positions, orders, yes, sent, elsewhere = 0 }) {
 
   // An order that says it protects does: what a person sent with a stop has one a moment after it filled.
   for (const trade of positions) {
-    const last = [...meant.values()].filter((one) => main(one).symbol === trade.market && !main(one).reduceOnly && one.went.startsWith('accepted')).at(-1);
+    const last = [...meant.values()].filter((one) => main(one).symbol === trade.market && !main(one).reduceOnly && (main(one).side === 'buy') === (trade.side === 'long') && one.went.startsWith('accepted')).at(-1);
     const withStop = last && ordersOf(last.intent).some((o) => o.trigger?.role === 'stop_loss');
     const has = orders.some((o) => o.market === trade.market && o.role === 'stop_loss' && o.reduceOnly);
     const since = sent.some((one) => one.at > last?.at && /cancel|order|exit|protect|change/i.test(one.intent?.kind ?? one.name));
