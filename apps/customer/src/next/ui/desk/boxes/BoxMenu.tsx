@@ -61,6 +61,8 @@ export function BoxMenu({ id }: { id: Id }) {
       label={name + ' box'}
       data-menu={id}
       className="tool boxMore"
+      onPointerEnter={Inside.near}
+      onFocus={Inside.near}
       face={
         <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
           <circle cx="5" cy="12" r="1.9" />

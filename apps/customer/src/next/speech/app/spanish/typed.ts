@@ -3,6 +3,7 @@
  * (`order.ts`). What an order means is read in one place, and that place reads English.
  */
 import { orderInEnglish } from './order.ts';
+import { payInEnglish } from './pays.ts';
 
 const COIN = '([a-z][a-z0-9]{1,9})';
 /** What somebody asks the meaning of, as Search explains it. */
@@ -119,5 +120,7 @@ export function inEnglish(typed: string): string | null {
     const [hit, ...by] = line.exec(text) ?? [];
     if (hit) return typeof says === 'string' ? says : says(...by);
   }
-  return orderInEnglish(text);
+  const order = orderInEnglish(text);
+  // "Send 40 to maya" is read everywhere. With a note, or the name in front, it is read from here.
+  return order === null || (/^send /.test(order) && !/^send \S+(?: \S+)? to \S+$/.test(order)) ? (payInEnglish(typed) ?? order) : order;
 }

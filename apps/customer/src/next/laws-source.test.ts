@@ -7839,6 +7839,9 @@ ui/desk/boxes/AddPanel.tsx
   =where → by
   AddPanel() useLayoutEffect#0 → style.left
   ref=<i → style.left
+ui/desk/boxes/BoxMenu.tsx
+  onFocus=box → near
+  onPointerEnter=box → near
 ui/desk/boxes/BoxMenuInside.tsx
   onChange=Find market → target.value | target
   onClick=<button → add#0:kind | add#2:undefined | add#3:id
@@ -8011,6 +8014,8 @@ ui/desk/boxes/places.ts
   =s → min·0.35
   =suits → min·1 ×2
   =tree → add#0:tree | add#1:id | add#2:spot | add#3:r | add#4:know
+ui/desk/boxes/said-at.ts
+  =off → max·0
 ui/desk/boxes/say.ts
   .h → max·150 | max#1:least.h | max#1:least
   .least → least

@@ -1,5 +1,9 @@
 /** The app in Spanish, with "tú" and without the words of one country. English on the left is what the screens say. */
 export default {
+  // Lines to try, read as the same payment (`pays.ts`).
+  'maya 40 dinner': 'maya 40 cena',
+  'split 120 with ana and leo': 'divide 120 con ana y leo',
+  'ask tomas for 24': 'pide 24 a tomas',
   'Change due': 'Cambio',
   'At most in seven days in rupiah': 'Máximo en siete días, en rupias',
   'Receipt copied. Paste it into a message.': 'Recibo copiado. Pégalo en un mensaje.',

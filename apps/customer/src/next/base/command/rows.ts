@@ -32,7 +32,7 @@ import type {
   Time,
   Trade,
 } from '../../plug.ts';
-import type { MoneyDraft } from '../../plug/money.ts';
+import type { MoneyDraft, Where } from '../../plug/money.ts';
 import type { PersonOrder } from '../../plug/person.ts';
 import type { SaleAsk } from './sale.ts';
 import type { WaitLook } from '../../plug/waits.ts';
@@ -132,6 +132,8 @@ export interface Host {
   money?(draft: MoneyDraft): void;
   /** What has to happen before that move can go, where its review offers it in one press. Null: there is nothing that helps, or nothing is missing. */
   before?(draft: MoneyDraft): string | null;
+  /** The place a payment to somebody leaves from where the sentence names none, as the forms choose it: the wallet where it can pay. */
+  pays?(asset: string): Where;
   /** The product's own review for selling a coin of the wallet. Without it those words stay an order for the market. */
   sale?(ask: SaleAsk): void;
   /** The product's own form for a change to the account. Without it the box asks in a sheet, and leads to the room for a password. */

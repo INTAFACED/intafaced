@@ -157,7 +157,10 @@
       pointer-events: none;
     }
   }
-  /* The square is small, the place to press is not. */
+  /* The button and the square are small, the places to press are not. They end where the other begins. */
+  & .feedback .reach {
+    inset: -9px -1px -9px -5px;
+  }
   & .ov-x {
     right: 14px;
     top: 17px;
