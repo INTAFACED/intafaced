@@ -1,15 +1,12 @@
 const ph = globalThis.cl;
 const p = ph.page;
 const lines = async () => (await p.locator('body').innerText()).split('\n').filter(Boolean);
-await p.getByRole('button', { name: /Hold to close it/ }).click({ delay: 2500 });
-await p.waitForTimeout(5000);
-await ph.snap('close-asked');
-const asked = (await lines()).filter(l=>/clos|keep/i.test(l)).slice(-6);
-await p.getByRole('button', { name: /Keep my account|Good/ }).first().click().catch(()=>{});
-await p.waitForTimeout(2500);
-let keep = p.getByRole('button', { name: /Keep my account/ });
-if (await keep.count()) { await keep.last().click(); await p.waitForTimeout(3000); }
+await ph.ask('close my account'); await p.waitForTimeout(1500); await p.keyboard.press('Enter'); await p.waitForTimeout(3500);
+await ph.snap('close-again');
+const before = (await lines()).filter(l=>/clos|keep/i.test(l)).slice(-5);
+const keep = p.getByRole('button', { name: /Keep my account/ });
+if (await keep.count()) { await keep.last().click(); await p.waitForTimeout(2500); }
 const conf = p.getByRole('button', { name: /Confirm with my passkey/ });
 if (await conf.count()) { await conf.last().click({ delay: 2500 }); await p.waitForTimeout(5000); }
-await ph.snap('close-kept');
-return { asked, kept: (await lines()).filter(l=>/clos|keep|stays open/i.test(l)).slice(-6) };
+await ph.snap('close-kept2');
+return { before, after: (await lines()).filter(l=>/clos|keep|stays open/i.test(l)).slice(-5) };
