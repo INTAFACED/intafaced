@@ -690,7 +690,6 @@ export async function signUp(t, who) {
   await fill('Birth date · DDMMYYYY', '01051990');
   for (const list of ['Nationality', 'Country of residence']) await field(p, list).selectOption('DE');
   await p.getByRole('radio', { name: 'No', exact: true }).check();
-  await btn(p, 'Choose a password').click();
   await fill('Choose a password', who.password);
   await btn(p, 'Create account').click();
   await letIn(p, 'after "About you"');

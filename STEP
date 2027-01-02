@@ -1,8 +1,0 @@
-const who = su.who, t2 = await kit.openTester({ size: 'phone' }); const p = t2.page;
-await p.goto(`${kit.PUBLIC}/login?redirect=/home`); await t2.settle();
-await kit.field(p, 'Email').fill(who.email).catch(() => kit.field(p, 'Email, phone or handle').fill(who.email));
-const before = await t2.newestCode(who.email, 'login-code');
-await p.locator('button[type=submit]').first().click();
-await kit.field(p, '6-digit code').fill(await t2.mailedCode(who.email, 'login-code', before));
-await p.waitForURL((u) => !/^\/(login|register)/.test(u.pathname)); await t2.settle(); await t2.snap('9-back-in');
-print(p.url(), (await kit.squash(p.locator('body'))).slice(0, 500));
