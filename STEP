@@ -1,12 +1,5 @@
-const path=(await import('node:path')).default, {pathToFileURL}=await import('node:url');
-const F=await import(pathToFileURL(path.resolve('tooling/scripts/local-test-facts.mjs')).href);
-const rpc=async(method,params)=>(await (await fetch(F.GATE_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).text());
-const me='0x'+user.slice(2).padStart(64,'0'), T='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
-const token='0x000000000000000000000000000000000000d011';
-print(await rpc('eth_call',[{to:token,data:'0x70a08231'+me.slice(2)},'latest']));
-for(const topics of [[T,me],[T,null,me]]) { const r=JSON.parse(await rpc('eth_getLogs',[{address:token,fromBlock:'0x0',toBlock:'latest',topics}])); print(r.error??r.result.map(l=>[l.topics[1].slice(-8),l.topics[2].slice(-8),BigInt(l.data).toString(),l.blockNumber,l.transactionHash.slice(0,8)]));}
 const {venue}=await (await fetch(kit.here.exchange+'/venue')).json();
-for (const [r,m] of [['/withdrawals',{}],['/withdrawals',{since:new Date(0).toISOString()}],['/positions',{}],['/open-orders',{}],['/account-summary',{}]]) { const q=await fetch(kit.here.exchange+r,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({account:{venueId:venue.id,owner:user,subAccount:null},...m})}); print(r,q.status,(await q.text()).slice(0,1200)); }
-const seen={};
-t.page.on('response', async r=>{ const u=new URL(r.url()); const b=await r.json().catch(()=>null); if(!/money\/v1/.test(u.href))return; print(u.pathname+u.search, JSON.stringify(b).slice(0,2500));});
-for(const r of ['/my/limits','/my/safety','/my/rules']){await t.page.goto(kit.PUBLIC+r);await kit.settlePage(t.page);await kit.wait(1000);print(r,t.page.url())}
+for (const [r,m] of [['/departures',{past:{since:new Date(0).toISOString()}}],['/departures',{since:new Date(0).toISOString()}],['/arrivals',{past:{since:new Date(0).toISOString()}}]]) { const q=await fetch(kit.here.exchange+r,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({account:{venueId:venue.id,owner:user,subAccount:null},...m})}); print(r,q.status,(await q.text()).slice(0,1500)); }
+let n=0;
+t.page.on('response', async r=>{ const u=new URL(r.url()); if(/money\/v1\/open/.test(u.href))print('OPEN HEARD',t.page.url(),r.request().method(), r.status())});
+for(const r of ['/my/limits','/money']){await t.page.goto(kit.PUBLIC+r);await kit.settlePage(t.page);await kit.wait(1500)}
