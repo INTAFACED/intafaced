@@ -1,4 +1,8 @@
 const p = globalThis.p, mm = globalThis.mm;
-print((await p.getByRole('button', { name: /wallet|passkey|address/i }).allInnerTexts()).map((x) => x.replace(/\n/g, ' ')).join(' | ').slice(0, 1200));
-const body = (await p.locator('body').innerText()).replace(/\n+/g, ' · '); const i = body.lastIndexOf('Its address'); print(body.slice(Math.max(0, i - 500), i + 1800));
-await p.locator('text=Its address').last().scrollIntoViewIfNeeded(); await mm.t.snap('wallet-page2');
+await p.keyboard.press('Escape'); await p.goto('/home'); await p.waitForTimeout(3000);
+await p.getByRole('button', { name: /Your account/ }).first().click(); await p.waitForTimeout(2000);
+const names = async () => (await p.locator('button:visible, a:visible').allInnerTexts()).map((x) => x.replace(/\n/g, ' ').trim()).filter(Boolean).join(' | ');
+print((await names()).slice(0, 1500));
+const w = p.locator('button:visible').filter({ hasText: /^Your wallet|Wallet/ }).first(); print('w ' + (await w.count()));
+if (await w.count()) { await w.click(); await p.waitForTimeout(3000); print(p.url() + ' ' + (await names()).slice(0, 1500)); }
+await mm.t.snap('account-wallet');
