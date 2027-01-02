@@ -4,6 +4,7 @@ import { afterEach, expect, it } from 'vitest';
 import { alsoCalled, asOffered, heard, hearIn } from '../../base/command/heard.ts';
 import { plug } from '../../ui/desk/hundred-person.testkit.ts';
 import { createRoomCommand } from '../../ui/room-command.ts';
+import { propsSaid } from './says.ts';
 import { said } from './spanish/said.ts';
 import { inEnglish } from './spanish/typed.ts';
 
@@ -35,6 +36,10 @@ it('understands the questions of every day, with and without their accents and m
     ['puedo irme', 'can i walk away'],
     ['ayuda', 'help'],
     ['qué es el apalancamiento', 'what is leverage'],
+    ['por qué estoy perdiendo', 'why am i down'],
+    ['cuánto puedo perder', 'how much can i lose'],
+    ['mi peor día', 'worst day'],
+    ['está subiendo gold', 'is gold up'],
     ['¿y si btc cae 7,5%?', 'what if btc falls 7.5%'],
     ['¿y si todo sube 10 %?', 'what if everything rises 10%'],
     ['cuánto gané ayer', 'how did i do yesterday'],
@@ -102,6 +107,10 @@ it('says an answer that is put together from parts', () => {
     ['BTC is liquidated, ETH ends at its stop loss', 'BTC se liquida, ETH termina en su stop loss'],
     ['When BTC rises to 110, close half of BTC', 'Cuando BTC suba a 110: cerrar la mitad de BTC'],
     ['Waits, and sends it by itself: close 25% of BTC, at 62,000.', 'Espera, y la envía sin preguntar: cerrar el 25% de BTC, a 62,000.'],
+    [
+      '0.01054 BTC at 40,000. Loses $75.92, the fee of leaving included. Monitoring continues until 5 Jan 00:10, even with the app closed.',
+      '0.01054 BTC a 40,000. Pierde $75.92, con la comisión de salida incluida. La vigilancia sigue hasta el 5 ene 00:10, también con la app cerrada.',
+    ],
     ['Move BTC bids up 1%', 'Subir las órdenes de compra de BTC 1%'],
     ['Move BTC asks down 1%', 'Bajar las órdenes de venta de BTC 1%'],
     ['Day limit 300 USDC from tomorrow 00:59', 'Límite del día 300 USDC desde mañana a las 00:59'],
@@ -111,4 +120,8 @@ it('says an answer that is put together from parts', () => {
   // One part that has no Spanish leaves the whole sentence English.
   for (const english of ['That is $5 in dollars in trading and $2 in a drawer', 'When BTC rises to 110, dance around'])
     expect(said(english)).toBe(english);
+});
+// Catches: "Now 47,159" among Spanish words on the phone, where the style sheet writes the name of the column.
+it('says the name of a column that stands in front of its figure', () => {
+  expect(propsSaid('span', { 'data-name': 'Now', children: '47,159' }, said, Symbol('fragment'))).toMatchObject({ 'data-name': 'Ahora' });
 });

@@ -53,7 +53,9 @@ const LINES: readonly (readonly [line: string, says: Says])[] = [
     (what, way, n) =>
       `what if ${/^(?:todo|el mercado)$/.test(what!) ? 'everything' : what!} ${/^sub/.test(way!) ? 'rises' : 'falls'} ${n!.replace(',', '.')}%`,
   ],
+  ['cuanto puedo perder(?: hoy)?', 'how much can i lose'],
   // ---- results
+  ['(?:cual (?:es|fue) )?(?:mi )?peor dia', 'worst day'],
   ['por que (?:estoy )?(?:pierdo|perdiendo|perdi|voy perdiendo|estoy en perdidas)', 'why am i down'],
   ['por que (?:estoy )?(?:gano|ganando|gane|voy ganando)(?: hoy)?', 'why am i up today'],
   [`como me (?:fue|va|ha ido)(?: ${TIME})?`, (when) => `how did i do ${WHEN[when ?? ''] ?? 'this week'}`],
@@ -74,6 +76,8 @@ const LINES: readonly (readonly [line: string, says: Says])[] = [
   // ---- markets
   [`(?:a cuanto esta |precio (?:de|del) |cuanto (?:vale|cuesta) (?:el |un )?)${COIN}`, (coin) => `${coin!} price`],
   [`(?:tasa de )?funding (?:de|del) ${COIN}`, (coin) => `${coin!} funding`],
+  [`(?:esta subiendo|sube) ${COIN}`, (coin) => `is ${coin!} up`],
+  [`(?:esta bajando|cae|baja) ${COIN}`, (coin) => `is ${coin!} down`],
   ['(?:las |los )?que mas suben(?: hoy)?|(?:los )?mayores ganadores', 'top gainers'],
   ['(?:las |los )?que mas (?:caen|bajan)(?: hoy)?|(?:los )?mayores perdedores', 'biggest losers today'],
   [

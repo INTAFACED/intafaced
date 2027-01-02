@@ -276,7 +276,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     // "Long · 5× · BTC" is three labels, and two sentences are two.
     for (const [cut, glue] of [
       [' · ', ' · '],
-      [/(?<=[.?!]) (?=[\p{Lu}\d“$])/u, ' '],
+      [/(?<=[.?!]) (?=[\p{Lu}\d“$≈])/u, ' '],
     ] as const) {
       const parts = text.split(cut);
       if (parts.length < 2) continue;
@@ -368,6 +368,8 @@ const HEARD = [
   'placeholder',
   'alt',
   'label',
+  // A column's name that the style sheet writes in front of its figure on a narrow screen.
+  'data-name',
 ];
 /** What stands in these is no text of ours. */
 export const OWN: ReadonlySet<string> = new Set(['style', 'script', 'textarea', 'input', 'code', 'pre']);
