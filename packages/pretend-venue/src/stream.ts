@@ -63,7 +63,20 @@ const MOST_SUBSCRIPTIONS = 1_000;
 const MINUTE_MS = 60_000;
 const LIQUIDATOR = `0x${'6'.repeat(40)}`;
 
-const OF_USER = new Set(['userFills', 'orderUpdates', 'userEvents', 'userFundings', 'userNonFundingLedgerUpdates']);
+const OF_USER = new Set([
+  'userFills',
+  'orderUpdates',
+  'userEvents',
+  'userFundings',
+  'userNonFundingLedgerUpdates',
+  'clearinghouseState',
+  'openOrders',
+  'spotState',
+]);
+/** They name no market: each tells of all of them. */
+const OF_ALL = new Set(['allMids', 'assetCtxs', 'fastAssetCtxs']);
+/** What an account has comes at every change, and as often as this without one. */
+const STATE_MS = 5_000;
 /** The venue confirms a subscription with these added. */
 const FILLED_IN: Readonly<Record<string, Dict>> = {
   l2Book: { nSigFigs: null, mantissa: null, fast: false },
@@ -234,11 +247,12 @@ export class Stream {
     const isOfUser = OF_USER.has(type);
     const isReadable = isOfUser
       ? /^0x[0-9a-f]{40}$/.test(user)
-      : type === 'allMids' || (coin !== '' && (type !== 'candle' || Object.hasOwn(INTERVALS, interval)));
+      : OF_ALL.has(type) || (coin !== '' && (type !== 'candle' || Object.hasOwn(INTERVALS, interval)));
     // Rounded books are not made here: better none than one that is not rounded.
-    if (!feed || !isReadable || (wanted.nSigFigs ?? null) !== null) return say('error', `Invalid subscription ${JSON.stringify(wanted)}`);
+    if (!feed || !isReadable || (wanted.nSigFigs ?? null) !== null || word(wanted.dex) !== '')
+      return say('error', `Invalid subscription ${JSON.stringify(wanted)}`);
 
-    const key = [type, isOfUser ? user : type === 'allMids' ? '' : coin, type === 'candle' ? interval : '']
+    const key = [type, isOfUser ? user : OF_ALL.has(type) ? '' : coin, type === 'candle' ? interval : '']
       .filter((part) => part !== '')
       .join('|');
     const subscription = { ...FILLED_IN[type], ...wanted };
@@ -247,7 +261,7 @@ export class Stream {
       return say('subscriptionResponse', { method: 'unsubscribe', subscription });
     }
     if (line.subs.has(key)) return say('error', `Already subscribed: ${JSON.stringify(wanted)}`);
-    if (!isOfUser && type !== 'allMids' && !this.hasMarket(coin)) {
+    if (!isOfUser && !OF_ALL.has(type) && !this.hasMarket(coin)) {
       if (this.unknownMarket === 'close') return line.ws.terminate();
       return say('error', `Invalid subscription ${coin}`);
     }
@@ -295,6 +309,22 @@ export class Stream {
   }
   private rowsOf(user: string, list: 'fills' | 'funding' | 'ledger'): () => readonly Row[] {
     return () => this.world.known(user)?.[list] ?? [];
+  }
+
+  /** What one read would answer, now, when the account's own doing changed it, and every so often. */
+  private stateOf(user: string, { type, start }: { type: string; start: View }, say: (answer: unknown) => void): (view: View) => void {
+    const news = [newRows(this.rowsOf(user, 'fills')), newRows(this.rowsOf(user, 'funding')), newRows(this.rowsOf(user, 'ledger'))];
+    const orders = orderNews(this.world, user, start);
+    for (const one of news) one(start);
+    let toldAt = -Infinity;
+    const look = (view: View): void => {
+      const moved = [...news.map((one) => one(view)), orders(view)].some((rows) => rows.length > 0);
+      if (!moved && view.time - toldAt < STATE_MS) return;
+      toldAt = view.time;
+      say(info(this.world, view, { type, user }));
+    };
+    look(start);
+    return look;
   }
 
   private readonly feeds: Readonly<Record<string, Feed>> = {
@@ -361,7 +391,34 @@ export class Stream {
       tell(start);
       return tell;
     },
+    /** Not in the documentation, seen on the test network: what every market of a list is at, in the order of its listing. */
+    assetCtxs: (_asked, start, say) => {
+      const tell = every(CONTEXT_MS, -Infinity, (view) => say({ dex: '', ctxs: assetCtxs(this.world, view) }));
+      tell(start);
+      return tell;
+    },
+    /** Every market first, then the ones that moved. */
+    fastAssetCtxs: (_asked, start, say) => {
+      const told = new Map<string, string>();
+      const tell = every(CONTEXT_MS, -Infinity, (view) => {
+        const moved = this.world.markets.flatMap(({ name }) => {
+          const mark = text(this.world.mark(name, view.change));
+          if (told.get(name) === mark) return [];
+          told.set(name, mark);
+          return [[name, { markPx: mark }] as const];
+        });
+        if (moved.length > 0) say(deflateRawSync(JSON.stringify(Object.fromEntries(moved))).toString('base64'));
+      });
+      tell(start);
+      return tell;
+    },
 
+    clearinghouseState: ({ user }, start, say) =>
+      this.stateOf(user, { type: 'clearinghouseState', start }, (clearinghouseState) => say({ dex: '', user, clearinghouseState })),
+    openOrders: ({ user }, start, say) =>
+      this.stateOf(user, { type: 'frontendOpenOrders', start }, (orders) => say({ dex: '', user, orders })),
+    spotState: ({ user }, start, say) =>
+      this.stateOf(user, { type: 'spotClearinghouseState', start }, (spotState) => say({ user, spotState })),
     userFills: ({ user }, start, say) => {
       const news = newRows(this.rowsOf(user, 'fills'));
       const past = news(start).map((r) => r.row);
