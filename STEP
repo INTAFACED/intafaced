@@ -1,4 +1,3 @@
-await m.getByRole('button',{name:/^Protected money/}).first().click({force:true, timeout:10000}).catch(e=>e.message.slice(0,200));
-await m.waitForTimeout(8000);
-await m.screenshot({ path: '/tmp/w5988v/gh/m-protect.webp', type: 'png' }).catch(()=>{});
-return (await m.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1000);
+await m.getByRole('button',{name:'Create main key'}).click({force:true});
+await m.waitForTimeout(15000);
+return [(await m.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900), (await kit.pressable(m)).slice(-400), await m.locator('input').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder))];
