@@ -615,6 +615,16 @@ export default {
   'Your sales go to another wallet from {when}': 'Tus ventas irán a otra billetera desde el {when}',
   'Until then your links pay the wallet you have now. If this wasn’t you, stop it and freeze your account.':
     'Hasta entonces tus enlaces pagan a la billetera actual. Si no fuiste tú, detenlo y congela tu cuenta.',
+  'New bill of {amount} USDC': 'Nueva factura de {amount} USDC',
+  '“{name}” is set up, and you’ve never paid them before. The money leaves on {when} at the earliest. If this wasn’t you, cancel the bill and freeze your account.':
+    '“{name}” está preparada, y nunca le has pagado. El dinero sale el {when} como pronto. Si no fuiste tú, cancela la factura y congela tu cuenta.',
+  'This bill can’t be read right now.': 'Ahora no se puede leer esta factura.',
+  'This bill isn’t on your list any more.': 'Esta factura ya no está en tu lista.',
+  'Cancelled. Nothing leaves.': 'Cancelada. No sale nada.',
+  'It has left already, so it can’t be cancelled any more.': 'Ya salió, así que ya no se puede cancelar.',
+  'It comes every month. This ends all of them.': 'Se repite cada mes. Esto las termina todas.',
+  'The bank didn’t confirm. Press again in a moment.': 'El banco no lo confirmó. Pulsa otra vez en un momento.',
+  'The bank can’t be reached. Press again in a moment.': 'No se puede contactar con el banco. Pulsa otra vez en un momento.',
   'Your sales go to another wallet now': 'Tus ventas van ahora a otra billetera',
   'Links from before have stopped and say so. If this wasn’t you, pause your links and freeze your account.':
     'Los enlaces de antes dejaron de funcionar y lo dicen. Si no fuiste tú, pausa tus enlaces y congela tu cuenta.',
