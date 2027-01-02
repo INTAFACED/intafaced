@@ -1,3 +1,5 @@
 const s = globalThis.seller, p = s.page;
-await p.getByRole('button',{name:'Paid in cash'}).click(); await p.waitForTimeout(3000); await s.snap('cash-open');
-return (await p.locator('body').innerText()).slice(100,900)+'\n'+(await p.locator('button:visible').allInnerTexts()).join(' | ').slice(200,900)+'\n'+await p.locator('input:visible').evaluateAll(a=>a.map(i=>i.placeholder+'/'+(i.labels?.[0]?.innerText||i.getAttribute('aria-label'))+'='+i.value));
+await p.locator('main').last().locator('input:visible').first().pressSequentially('200000'); await p.getByRole('button',{name:'Open the drawer'}).click(); await p.waitForTimeout(3000); await s.snap('cash-give');
+const a=(await p.locator('body').innerText()).slice(100,700);
+await p.getByRole('button',{name:'Rp 50,000'}).click().catch(()=>{}); await p.waitForTimeout(800); await s.snap('cash-change');
+return a+'\n---\n'+(await p.locator('body').innerText()).slice(100,700)+'\n'+(await p.locator('button:visible').allInnerTexts()).join(' | ').slice(200,900);
