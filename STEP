@@ -1,4 +1,5 @@
-const o = globalThis.php, p = o.page;
-await p.getByRole('button', { name: 'Frozen' }).first().click(); await p.waitForTimeout(5000); await o.snap('frozen-top');
-const dl = p.locator('[role=dialog]'); 
-return new URL(p.url()).pathname + ' dialogs ' + await dl.count() + '\n' + (await dl.first().innerText()).slice(0,1000) + '\nBTN ' + (await dl.first().getByRole('button').allInnerTexts()).filter(x=>x&&x.length<60).slice(0,6).join(' | ');
+const o = globalThis.php, p = o.page; const dl = p.locator('[role=dialog]').first();
+await dl.getByText('Your stop loss on SOL at 142.5').click(); await p.waitForTimeout(5000); await o.snap('stop-open');
+const t1 = (await p.locator('[role=dialog]').last().innerText()).slice(0,600);
+const rm = p.getByRole('button', { name: /cancel|remove|take|delete/i }).last();
+return new URL(p.url()).pathname + '\n' + t1 + '\nBTN ' + (await p.locator('[role=dialog]').last().getByRole('button').allInnerTexts()).filter(x=>x&&x.length<60).slice(0,12).join(' | ');
