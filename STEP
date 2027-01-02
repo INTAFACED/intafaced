@@ -1,9 +1,0 @@
-await page.getByRole('button',{name:'5m',exact:true}).first().click(); await kit.wait(2500);
-await page.mouse.move(700,600);
-const ask=async(x,y)=>{await page.mouse.click(x,y,{button:'right'});await kit.wait(350);const h=await page.evaluate(()=>document.querySelector('.here h4')?.innerText);await page.keyboard.press('Escape');await kit.wait(150);return h};
-const out=[];for(let y=484;y<=550;y+=6) out.push(y+': '+await ask(690,y));
-print(out.join('\n'));
-print(await page.evaluate(()=>document.querySelector('.legend').innerText.replace(/\n/g,' ')));
-await page.getByRole('button',{name:/Volume profile settings|POC/}).first().click({timeout:5000}); await kit.wait(500);
-await page.getByRole('button',{name:/Alert at VAL/}).click(); await kit.wait(2000);
-await t.snap('08-alert');
