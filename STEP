@@ -1,6 +1,6 @@
 const two = await kit.another('laptop', 'two'); page = two.page;
-await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(6000);
-await page.getByRole('button', { name: /^Language/ }).first().click({ noWaitAfter: true, timeout: 10000 }).catch((e) => print('lang: ' + e.message.slice(0, 100))); await page.waitForTimeout(1500);
-await page.getByText('Español', { exact: true }).first().click({ noWaitAfter: true, timeout: 10000 }).catch((e) => print('es: ' + e.message.slice(0, 100))); await page.waitForTimeout(3000);
-const t1 = await open('phone'); const link = await t1.page.evaluate(() => window.__copied); print(link.length);
-await page.goto(link); await page.waitForTimeout(7000); await two.snap('10-two-shared-es');
+await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
+await page.goto('https://app.local-test.invalid/'); await page.waitForTimeout(8000); await two.snap('11-two-home');
+print(Object.keys(two));
+const s = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+for (const w of ['BTC', 'Open positions', 'stop loss stays']) { const i = s.indexOf(w); print(w, i < 0 ? 'NO' : s.slice(Math.max(0, i - 60), i + 120)); }
