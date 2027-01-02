@@ -57,6 +57,10 @@ export const MONEY_READS: ReadonlySet<string> = new Set(['clearinghouseState', '
 const ORDERS = 'frontendOpenOrders';
 /** What somebody ordered. It changes without any trade, and then nothing but a reading or a push tells of it. */
 export const ORDER_LISTS: ReadonlySet<string> = new Set([ORDERS, 'openOrders', 'historicalOrders', 'twapHistory']);
+/** Soon while the minute has room, and late when it has hardly any. `spent` goes from 0 to 1. */
+export const laterWhenFull = (spent: number, [soonMs, lateMs]: readonly [number, number]): number =>
+  soonMs + (lateMs - soonMs) * Math.min(1, Math.max(0, (spent - ROOM[0]) / (ROOM[1] - ROOM[0])));
+
 /** Funding is paid at the full hour and at no other time. */
 const FUNDING = 'userFunding';
 /** Orders over time and their pieces. Somebody who never had one gets none by trading or by any other order. */
@@ -146,16 +150,18 @@ export class StandingAnswers {
     readonly isPushed?: boolean;
   }): void {
     const { key, user, type, text, askedMs, isPushed = false } = read;
-    const knowsMs = isPushed ? askedMs + SETTLE_MS : askedMs;
     if (!STANDS.has(type)) return;
     const person = this.person(user);
     const last = person.answers.get(key);
     if (last !== undefined && last.askedMs > askedMs) return;
-    person.answers.set(key, { type, askedMs, knowsMs, isNone: text === '[]' });
     const said = type === ORDERS || MONEY_READS.has(type) ? saidBy(type, text) : undefined;
-    if (said === undefined) return;
     const at = `${type}:${listOf(key)}`;
     const before = person.known.get(at);
+    // The list that was worked out from an order of ours, now read: the exchange said the same twice.
+    const isConfirmed = last?.isCarried === true && type === ORDERS && before !== undefined && before.figures === said?.figures;
+    const knowsMs = Math.max(isPushed ? askedMs + SETTLE_MS : askedMs, isConfirmed ? last.knowsMs : 0);
+    person.answers.set(key, { type, askedMs, knowsMs, isNone: text === '[]' });
+    if (said === undefined) return;
     if (said === null) return void person.known.delete(at);
     const counts = before !== undefined && before.knowsMs >= person.movedMs;
     const isSame = counts && before.figures === said.figures;
@@ -256,6 +262,12 @@ export class StandingAnswers {
     return ORDER_LISTS.has(answer.type) ? answer.askedMs : Math.max(untilMs, answer.askedMs);
   }
 
+  /** When something was last heard of this account that no order of ours explains. */
+  elsewhereMs(user: string): number {
+    const person = this.people.get(user);
+    return person === undefined ? 0 : Math.max(person.overTimeMs, person.paidMs);
+  }
+
   /** People who left and markets that nobody needs. */
   tidy(): void {
     const now = this.now();
@@ -296,15 +308,16 @@ export class StandingAnswers {
   }
 
   private againMs(type: string): number {
-    const [soon, late] = MONEY_READS.has(type)
-      ? LIGHT_AGAIN_MS
-      : type === ORDERS || type === 'openOrders'
-        ? ORDERS_AGAIN_MS
-        : type === 'historicalOrders'
-          ? ENDED_AGAIN_MS
-          : PAST_AGAIN_MS;
-    const full = Math.min(1, Math.max(0, (this.of.spent() - ROOM[0]) / (ROOM[1] - ROOM[0])));
-    return soon + (late - soon) * full;
+    return laterWhenFull(
+      this.of.spent(),
+      MONEY_READS.has(type)
+        ? LIGHT_AGAIN_MS
+        : type === ORDERS || type === 'openOrders'
+          ? ORDERS_AGAIN_MS
+          : type === 'historicalOrders'
+            ? ENDED_AGAIN_MS
+            : PAST_AGAIN_MS,
+    );
   }
 
   private follow(coin: string): Followed {

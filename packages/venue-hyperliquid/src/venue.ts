@@ -1352,6 +1352,7 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
     const counted = await this.takeFromLock({ action: built.action, owner: prepared.account.owner, nonce: prepared.nonce });
     if (counted === 'maybe_sent') return { definite: false, reason: 'already_submitted' };
     const before = this.standsNow(this.user(prepared.account));
+    this.goesOut(before.user, built.action);
     const outcome = await this.sendAndRead(prepared, { body, accounts, type: String(built.action.type) });
     try {
       const press = this.quietPress(prepared, outcome);
@@ -1616,7 +1617,7 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
       }
     } finally {
       clearTimeout(timer);
-      this.forgetReads(accounts, actionType);
+      this.forgetReads(accounts, actionType, { isTold: true });
     }
   }
 }

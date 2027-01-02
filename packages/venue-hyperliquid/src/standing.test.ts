@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOX_WEIGHT_BUDGET, type VenueLane } from './budget.js';
+import { isObj } from './account-feed.js';
 import type { FetchLike, Json } from './core.js';
 import type { MarketStreamSocket } from './market-stream.js';
 import { waitingRow, type QuietPress } from './own-press.js';
@@ -15,11 +16,16 @@ class Probe extends HyperliquidTestnetUserVenue {
   sends(action: string) {
     this.forgetReads([ME], action);
   }
+  /** Orders of ours go out under these names. */
+  orders(names: readonly string[]) {
+    this.goesOut(ME, { type: 'order', orders: names.map((c) => ({ c })) });
+    this.forgetReads([ME], 'order', { isTold: true });
+  }
   /** An order of ours is sent and answered: it traded nothing. `meanwhile` happens before the answer. */
   quiet(press: QuietPress, meanwhile = () => {}) {
     const before = this.standsNow(ME);
     meanwhile();
-    this.sends('order');
+    this.orders('added' in press && isObj(press.added) ? [String(press.added.cloid)] : []);
     this.afterQuietPress(before, press);
   }
 }
@@ -50,6 +56,15 @@ const STATE = { type: 'clearinghouseState', user: ME };
 const ORDERS = { type: 'frontendOpenOrders', user: ME };
 const FILLS = { type: 'userFillsByTime', user: ME, startTime: START - 3_600_000 };
 
+/** As the exchange answers for one order, by its number or by our name for it. */
+const statusOf = ({ orders, gone }: { readonly orders: readonly Json[]; readonly gone: readonly Json[] }, oid: Json | undefined): Json => {
+  const find = (among: readonly Json[]) => among.find((one) => isObj(one) && (one.oid === oid || one.cloid === oid));
+  const order = find(orders) ?? find(gone);
+  return order === undefined
+    ? { status: 'unknownOid' }
+    : { status: 'order', order: { order, status: orders.includes(order) ? 'open' : 'canceled', statusTimestamp: START } };
+};
+
 function setup({ held = false } = {}) {
   let now = START;
   const calls: string[] = [];
@@ -57,19 +72,21 @@ function setup({ held = false } = {}) {
   const later: Array<{ readonly at: number; readonly run: () => void }> = [];
   const ticks = new Set<() => void>();
   const caller: { lane: VenueLane } = { lane: 'person' };
-  const account = { cash: '100.0', orders: [ORDER] as Json[] };
-  const answers: Record<string, () => Json> = {
+  const account = { cash: '100.0', orders: [ORDER] as Json[], gone: [] as Json[] };
+  const answers: Record<string, (asked: Record<string, Json>) => Json> = {
     clearinghouseState: () => ({
       marginSummary: { accountValue: account.cash, totalRawUsd: account.cash },
       assetPositions: held ? [{ type: 'oneWay', position: { coin: 'ETH', szi: '1' } }] : [],
       time: now,
     }),
     frontendOpenOrders: () => account.orders,
+    orderStatus: ({ oid }) => statusOf(account, oid),
   };
   const fetch: FetchLike = async (_url, init) => {
-    const type = String((JSON.parse(init.body) as Record<string, Json>).type);
+    const asked = JSON.parse(init.body) as Record<string, Json>;
+    const type = String(asked.type);
     calls.push(type);
-    return { ok: true, status: 200, text: async () => JSON.stringify(answers[type]?.() ?? []) };
+    return { ok: true, status: 200, text: async () => JSON.stringify(answers[type]?.(asked) ?? []) };
   };
   const venue = new Probe({
     appEnv: 'test',
@@ -165,31 +182,33 @@ describe('an account that nothing happens to', () => {
   it('shows a page an order list again for five minutes at most, however full the minute is', async () => {
     const s = setup();
     await s.settle();
-    const readAt = [s.now()];
+    const [readAt, wholeAt] = [[s.now()], [s.now()]];
     for (const from = s.now(); s.now() - from < 900_000; await s.pass(4_000)) {
       for (let i = 0; i < 2; i += 1) await s.venue.read({ type: 'meta', i: s.now() + i }).catch(() => null);
-      if ((await s.look(STATE, ORDERS)).includes('frontendOpenOrders')) readAt.push(s.now());
+      const asked = await s.look(STATE, ORDERS);
+      if (asked.includes('frontendOpenOrders')) wholeAt.push(s.now());
+      if (asked.includes('frontendOpenOrders') || asked.includes('orderStatus')) readAt.push(s.now());
     }
-    const gaps = readAt.slice(1).map((at, n) => at - (readAt[n] ?? 0));
-    expect(Math.max(...gaps)).toBeGreaterThan(100_000);
-    expect(Math.max(...gaps, s.now() - (readAt.at(-1) ?? 0))).toBeLessThanOrEqual(304_000);
+    const longest = (all: readonly number[]) => Math.max(...all.slice(1).map((at, n) => at - (all[n] ?? 0)), s.now() - (all.at(-1) ?? 0));
+    expect(longest(readAt)).toBeGreaterThan(100_000);
+    expect(longest(readAt)).toBeLessThanOrEqual(304_000);
+    expect(longest(wholeAt)).toBeLessThanOrEqual(904_000);
   });
 
   // Catches: a stop that went off, and a page that still shows it waiting, or a position that is gone.
   it.each([
-    ['a trade that names them', (s: ReturnType<typeof setup>) => s.trade(OTHER, ME)],
-    ['something we sent for them', (s: ReturnType<typeof setup>) => s.venue.sends('order')],
+    ['a trade that names them', 'frontendOpenOrders', (s: ReturnType<typeof setup>) => s.trade(OTHER, ME)],
+    ['something we sent for them', 'orderStatus', (s: ReturnType<typeof setup>) => s.venue.sends('order')],
   ])(
     'is asked for everything again after %s, also once more when the first answer came so soon that it may be from before',
-    async (_, happens) => {
+    async (_, orders, happens) => {
       const s = setup();
       await s.settle();
       happens(s);
       await s.pass(1_000);
-      const all = ['clearinghouseState', 'frontendOpenOrders', 'userFillsByTime'];
-      expect(await s.look(STATE, ORDERS, FILLS)).toEqual(all);
+      expect(await s.look(STATE, ORDERS, FILLS)).toEqual(['clearinghouseState', 'frontendOpenOrders', 'userFillsByTime']);
       await s.pass(16_000);
-      expect(await s.look(STATE, ORDERS, FILLS)).toEqual(all);
+      expect(await s.look(STATE, ORDERS, FILLS)).toEqual(['clearinghouseState', orders, 'userFillsByTime']);
       await s.pass(16_000);
       expect(await s.look(ORDERS, FILLS)).toEqual([]);
     },
@@ -304,7 +323,7 @@ describe('an account that nothing happens to', () => {
     await s.settle();
     s.sockets.at(-1)!.onclose?.();
     await s.pass(4_000);
-    expect(await s.look(ORDERS)).toEqual(['frontendOpenOrders']);
+    expect(await s.look(ORDERS)).toEqual(['orderStatus']);
   });
 
   // Catches: a connection that is open and says nothing, which proves nothing about the last ten seconds.
@@ -312,7 +331,7 @@ describe('an account that nothing happens to', () => {
     const s = setup();
     await s.settle();
     await s.pass(10_000, { isSilent: true });
-    expect(await s.look(ORDERS)).toEqual(['frontendOpenOrders']);
+    expect(await s.look(ORDERS)).toEqual(['orderStatus']);
   });
 
   // Catches: money that came in, and a list of payments that doesn't know it.
@@ -336,6 +355,74 @@ describe('an account that nothing happens to', () => {
   });
 });
 
+describe('the orders that wait, asked for one by one', () => {
+  const waits = (oid: number, more: Record<string, Json> = {}) => ({ ...ORDER, oid, cloid: `0x${oid}`, sz: '1', origSz: '1', ...more });
+  /** Long enough that a page asks again. */
+  const later = async (s: ReturnType<typeof setup>) => {
+    await s.pass(20_000);
+    s.venue.orders([]);
+    return { asked: await s.look(ORDERS), rows: await s.venue.read(ORDERS), at: s.venue.of(ORDERS) };
+  };
+  const began = async (orders: readonly Json[]) => {
+    const s = setup();
+    Object.assign(s.account, { orders });
+    await s.settle();
+    return s;
+  };
+
+  // Catches: a stop that somebody took back on the exchange's own page and that our page goes on showing, and the old price of one that trails.
+  it('are each as they are now', async () => {
+    const [stays, trails, part, back] = [waits(1), waits(2, { triggerPx: '1900' }), waits(3), waits(4)];
+    const s = await began([stays, trails, part, back]);
+    const now = [stays, { ...trails, triggerPx: '1950' }, { ...part, sz: '0.4' }];
+    Object.assign(s.account, { orders: now, gone: [back] });
+    expect(await later(s)).toEqual({ rows: now, asked: Array.from({ length: 4 }, () => 'orderStatus'), at: s.now() });
+  });
+
+  // Catches: an entry with its stop that traded at once, and a page that says there is no stop because it knows only the orders from before.
+  it('with what we sent since: the entry that traded is not among them, its stop is', async () => {
+    const s = await began([waits(1)]);
+    s.venue.orders(['0x2', '0x3']);
+    Object.assign(s.account, { orders: [waits(3), waits(1)], gone: [waits(2)] });
+    expect(await s.look(ORDERS)).toEqual(['orderStatus', 'orderStatus', 'orderStatus']);
+    expect(await s.venue.read(ORDERS)).toEqual([waits(3), waits(1)]);
+    expect((await later(s)).asked).toEqual(['orderStatus', 'orderStatus']);
+  });
+
+  // Catches: an order the exchange took a moment to know, and that is never looked for again.
+  it('with one that the exchange does not know yet, as soon as it does', async () => {
+    const s = await began([]);
+    s.venue.orders(['0x2']);
+    expect(await s.venue.read(ORDERS)).toEqual([]);
+    Object.assign(s.account, { orders: [waits(2)] });
+    expect((await later(s)).rows).toEqual([waits(2)]);
+  });
+
+  // Catches: an entry that waits with a stop of its own, shown as if that stop protected something already.
+  it.each([
+    ['one waits with exits of its own', [waits(1)], ['0x2'], [waits(2, { children: [waits(3)] }), waits(1)]],
+    ['one of them is in no answer', [waits(1)], [], []],
+    ['there are many', [1, 2, 3, 4, 5, 6, 7].map((oid) => waits(oid)), [], [1, 2, 3, 4, 5, 6, 7].map((oid) => waits(oid))],
+  ])('are read as a list where %s', async (_, orders, sent, now) => {
+    const s = await began(orders);
+    s.venue.orders(sent);
+    Object.assign(s.account, { orders: now });
+    expect((await s.look(ORDERS)).at(-1)).toBe('frontendOpenOrders');
+    expect(await s.venue.read(ORDERS)).toEqual(now);
+  });
+
+  // Catches: whoever watches over a stop, or sends an order, deciding from a list that lacks what was placed at the exchange itself.
+  it.each(['watch', 'order', 'exit', 'background'] as const)('are always read as a list for whoever decides: %s', async (lane) => {
+    const s = await began([waits(1)]);
+    await s.pass(20_000);
+    s.venue.orders([]);
+    const page = s.venue.read(ORDERS);
+    s.caller.lane = lane;
+    expect(await s.look(ORDERS)).toContain('frontendOpenOrders');
+    await page;
+  });
+});
+
 describe('an order of ours that traded nothing', () => {
   const STOP = { coin: 'ETH', side: 'A', limitPx: '1800', sz: '1', origSz: '1', oid: 8, cloid: '0xb', isTrigger: true, children: [] };
   /** The answer, and what was asked of the exchange for it. */
@@ -344,24 +431,27 @@ describe('an order of ours that traded nothing', () => {
     return { oids: (await s.venue.read(ORDERS)) as Json, asked };
   };
 
-  // Catches: everybody who sets a stop or takes an order back paying 40 points for two lists, so that twenty people fill the minute.
-  it('stands in the list of what waits, or is gone from it, and nothing is asked for again', async () => {
+  // Catches: everybody who sets a stop or takes an order back paying 40 points for two lists, so that twenty people fill the minute, and a page
+  // that goes on checking because its list is from before the press.
+  it('stands in the list of what waits, or is gone from it, and only that list is asked for, order by order', async () => {
     const s = setup();
     await s.settle();
-    const readAt = s.venue.of(ORDERS);
     await s.pass(3_000);
     await s.look(STATE);
+    s.account.orders = [STOP, ORDER];
     s.venue.quiet({ added: STOP });
-    expect(await list(s)).toEqual({ oids: [STOP, ORDER], asked: [] });
-    expect(s.venue.of(ORDERS)).toBe(readAt);
+    expect(await list(s)).toEqual({ oids: [STOP, ORDER], asked: ['orderStatus', 'orderStatus'] });
+    expect(s.venue.of(ORDERS)).toBe(s.now());
     await s.look(STATE);
     await s.pass(16_000);
     await s.look(STATE);
     expect(await list(s)).toEqual({ oids: [STOP, ORDER], asked: [] });
+    Object.assign(s.account, { orders: [STOP], gone: [ORDER] });
     s.venue.quiet({ gone: ['7'] });
-    expect(await list(s)).toEqual({ oids: [STOP], asked: [] });
+    expect(await list(s)).toEqual({ oids: [STOP], asked: ['orderStatus', 'orderStatus'] });
     await s.pass(3_000);
     await s.look(STATE);
+    Object.assign(s.account, { orders: [], gone: [ORDER, STOP] });
     s.venue.quiet({ gone: ['0xb'] });
     expect(await list(s)).toEqual({ oids: [], asked: [] });
   });
@@ -398,12 +488,14 @@ describe('an order of ours that traded nothing', () => {
         s.venue.quiet({ gone: ['7', '9'] });
       },
     ],
-  ])('proves nothing where %s: the list is read', async (_, happens) => {
+  ])('proves nothing where %s: the orders and the trades are asked for', async (_, happens) => {
     const s = setup();
     await s.settle();
     happens(s);
     await s.pass(16_000);
-    expect((await s.look(ORDERS, FILLS))[0]).toBe('frontendOpenOrders');
+    const asked = await s.look(ORDERS, FILLS);
+    expect(['orderStatus', 'frontendOpenOrders']).toContain(asked[0]);
+    expect(asked.at(-1)).toBe('userFillsByTime');
   });
 
   // Catches: a list that was only ever worked out, and is never compared with the exchange in a busy minute.

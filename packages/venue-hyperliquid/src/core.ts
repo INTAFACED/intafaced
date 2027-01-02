@@ -25,7 +25,8 @@ import { HL_TESTNET, type HlNetwork } from './network.js';
 import { HyperliquidNetworkRefusedError } from './signing.js';
 import { atMarks } from './reprice.js';
 import { afterQuietPress, holdsAny, sparesMoneyOf, type QuietPress } from './own-press.js';
-import { CARRIED_READS, listOf, MONEY_READS, ORDER_LISTS, OVER_TIME_READS, StandingAnswers } from './standing.js';
+import { CARRIED_READS, laterWhenFull, listOf, MONEY_READS, ORDER_LISTS, OVER_TIME_READS, StandingAnswers } from './standing.js';
+import { WaitingOrders } from './waiting-orders.js';
 import { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
 
 export { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
@@ -85,6 +86,10 @@ const NEWCOMERS_MS = 4_000;
 const LACKED_MS = 60_000;
 /** With the two seconds between two looks of a page no figure of it is older than ten. */
 const MONEY_KEPT_MS = 6_000;
+/** Money that was read so lately and is known to be true since is what an order is judged by, where more than half of the minute is spent. */
+const JUDGED_BY_MS = 30_000;
+/** A page asks for its waiting orders one by one, and so often for the whole list: what was placed at the exchange itself is only there. */
+const WHOLE_AGAIN_MS = [60_000, 600_000] as const;
 const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
   approveAgent: ['extraAgents'],
   approveBuilderFee: ['maxBuilderFee'],
@@ -186,6 +191,8 @@ interface Kept {
   readonly askedMs: number;
   readonly user: string | null;
   readonly type: string;
+  /** Worked out from what we sent since it was read: a page that shows it asks again first. */
+  readonly isCarried?: boolean;
 }
 /** What was known to be true of an account at a moment. */
 export interface StandsNow {
@@ -201,6 +208,8 @@ export interface VenueWeightMinute {
   readonly streamed?: Readonly<Record<string, number>>;
   readonly subscriptions?: number;
 }
+/** A perp DEX's markets carry its name, as in `xyz:TSLA`. */
+const dexOf = (coin: string): string => (coin.includes(':') ? coin.slice(0, coin.indexOf(':')) : '');
 const freshFor = (type: string) =>
   LIGHT_READS.has(type)
     ? READ_FRESH_MS.light
@@ -377,6 +386,7 @@ export abstract class HyperliquidCore {
   private readonly ownRead: () => boolean;
   protected readonly marketStream: HyperliquidMarketStream | null;
   private readonly grown = new GrownLists();
+  private readonly waiting = new WaitingOrders();
   private readonly lackingSince = new Map<string, { readonly sinceMs: number; readonly askedMs: number }>();
   private readonly seats: AccountSeats | null;
   /** Which kept answers about an account are still true. Null where no live connection tells of every trade. */
@@ -608,7 +618,11 @@ export abstract class HyperliquidCore {
     // A rare read is good for minutes, so it opens a stream only for a caller that needs it newer than that.
     // What an order is judged by is asked for: an account can also move where no trade tells of it. In a full minute it is judged by what is known
     // to be true, because a close that waits costs more than it can know better.
-    const isJudged = MONEY_READS.has(type) && carriesAnOrder(this.laneOf()) && this.weightBudget?.hasRoom(this.laneOf(), user, 2) !== false;
+    const isJudged =
+      MONEY_READS.has(type) &&
+      carriesAnOrder(this.laneOf()) &&
+      this.weightBudget?.hasRoom(this.laneOf(), user, 2) !== false &&
+      !(this.fullness() >= 0.5 && this.clock().getTime() - (this.kept.get(key)?.askedMs ?? Number.NEGATIVE_INFINITY) < JUDGED_BY_MS);
     const seat = user === null || isJudged ? null : (this.seats?.of(user) ?? null);
     const stream = seat?.stream ?? (rare && withinMs === undefined ? null : this.marketStream);
     // Orders and fills arrive on separate channels. Confirm a reduced order with a read started after that order.
@@ -626,7 +640,7 @@ export abstract class HyperliquidCore {
     const kept = this.kept.get(key);
     const paidSince = type === 'predictedFundings' && kept && Math.floor(now / HOUR_MS) !== Math.floor(kept.atMs / HOUR_MS);
     // Whether a stop still waits is never answered from before, except to a page, which says of when it is.
-    const wantsRead = ORDER_LISTS.has(type) && this.laneOf() !== 'person';
+    const wantsRead = ORDER_LISTS.has(type) && (this.laneOf() !== 'person' || kept?.isCarried === true);
     const gotMs = kept && (wantsRead ? kept.askedMs : kept.atMs);
     if (!fresh && kept && !paidSince && now - (gotMs ?? 0) < (withinMs ?? this.keptFor(type))) return kept.text;
     const isAsked = fresh || isJudged || wantsRead;
@@ -656,7 +670,11 @@ export abstract class HyperliquidCore {
           return JSON.stringify(rows.filter((row) => int(sinceOf(row), `${type} time`) >= Number(body.startTime)));
       }
     }
-    let inFlight = fresh ? undefined : this.reading.get(key);
+    // Only a page is content with each order by itself: whoever decides from the list doesn't join it.
+    const isOneByOne =
+      type === 'frontendOpenOrders' && !fresh && user !== null && this.laneOf() === 'person' && this.knowsOrders(key, user);
+    const readKey = isOneByOne ? `${key} one by one` : key;
+    let inFlight = fresh ? undefined : this.reading.get(readKey);
     if (carriesAnOrder(this.laneOf()) && inFlight?.waitsForRoom() === true) inFlight = undefined;
     if (!inFlight) {
       const epoch = this.epochOf(user, type);
@@ -667,6 +685,15 @@ export abstract class HyperliquidCore {
       const send = () => {
         startedMs = this.clock().getTime();
         const how = { retry429: true, onRoom: () => (waitsForRoom = false), wanted };
+        if (type === 'frontendOpenOrders' && user !== null) {
+          const whole = async () => {
+            const askedMs = (startedMs = this.clock().getTime());
+            const text = await this.readOnce(body, how);
+            if (epoch === this.epochOf(user, type)) this.waiting.whole({ key, user, askedMs }, text);
+            return text;
+          };
+          return isOneByOne ? this.ordersOneByOne(key, body).then((text) => text ?? whole()) : whole();
+        }
         if (!sinceOf || typeof body.startTime !== 'number') return this.readOnce(body, how);
         const list = {
           key,
@@ -700,10 +727,10 @@ export abstract class HyperliquidCore {
           return text;
         })
         .finally(() => {
-          if (this.reading.get(key)?.read === read) this.reading.delete(key);
+          if (this.reading.get(readKey)?.read === read) this.reading.delete(readKey);
         });
       inFlight = { read, user, type, waitsForRoom: () => waitsForRoom, callers };
-      this.reading.set(key, inFlight);
+      this.reading.set(readKey, inFlight);
     }
     inFlight.callers.add(caller);
     try {
@@ -747,7 +774,8 @@ export abstract class HyperliquidCore {
     this.longest.set(key, { startTime: body.startTime, wantedMs: forShorter && known ? known.wantedMs : now });
   }
 
-  protected forgetReads(users: readonly string[], actionType?: string): void {
+  /** `isTold`: `goesOut` heard of it, so its orders are known by name. */
+  protected forgetReads(users: readonly string[], actionType?: string, { isTold = false } = {}): void {
     const forget = new Set(users.map((u) => u.toLowerCase()));
     const named = actionType !== undefined && Object.hasOwn(RARE_CHANGED_BY, actionType) ? RARE_CHANGED_BY[actionType] : undefined;
     const approval = actionType !== undefined && APPROVALS.has(actionType);
@@ -762,9 +790,33 @@ export abstract class HyperliquidCore {
       this.readsEpoch.set(u, { orders: epoch.orders + (approval ? 0 : 1), named: epoch.named });
       if (!approval) this.standing?.sent(u, { isOverTime, isOrder: order });
       this.seats?.sent(u);
+      if (!isTold) this.waiting.forget(u);
     }
     for (const [k, v] of this.kept) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.kept.delete(k);
     for (const [k, v] of this.reading) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.reading.delete(k);
+  }
+
+  /** Whether the list of what waits was read whole lately enough to go on from there. */
+  private knowsOrders(key: string, user: string): boolean {
+    const wholeMs = this.waiting.wholeMs(key);
+    return (
+      wholeMs !== null &&
+      this.clock().getTime() - wholeMs < laterWhenFull(this.fullness(), WHOLE_AGAIN_MS) &&
+      wholeMs > (this.standing?.elsewhereMs(user) ?? Number.POSITIVE_INFINITY)
+    );
+  }
+
+  private async ordersOneByOne(key: string, { user = null }: Record<string, Json>): Promise<string | null> {
+    return await this.waiting.again(key, {
+      ask: (oid) => this.info({ type: 'orderStatus', user, oid }, { fresh: true }),
+      isHere: (coin) => listOf(key) === dexOf(coin),
+      now: () => this.clock().getTime(),
+    });
+  }
+
+  /** What goes out now can add to the orders that wait. */
+  protected goesOut(user: string, action: unknown): void {
+    this.waiting.sent(user, action, this.clock().getTime());
   }
 
   /** The last answer to this read, if one is kept. */
@@ -789,8 +841,7 @@ export abstract class HyperliquidCore {
   protected afterQuietPress({ user, atMs, epoch, answers }: StandsNow, press: QuietPress): void {
     if (this.standing === null || this.epochOf(user, 'userFillsByTime') !== epoch + 1) return;
     const coin = 'added' in press && isObj(press.added) ? String(press.added.coin) : null;
-    // A perp DEX's markets carry its name, as in `xyz:TSLA`.
-    const dex = coin === null ? null : coin.includes(':') ? coin.slice(0, coin.indexOf(':')) : '';
+    const dex = coin === null ? null : dexOf(coin);
     const lists = [...answers.values()].filter(({ type }) => type === 'frontendOpenOrders').map(({ text }) => parseJson(text));
     const sparesMoney = sparesMoneyOf(lists, press);
     for (const [key, one] of answers) {
@@ -812,6 +863,7 @@ export abstract class HyperliquidCore {
           text,
           atMs: this.clock().getTime(),
           askedMs: isMoney || ORDER_LISTS.has(one.type) ? one.askedMs : atMs,
+          ...(ORDER_LISTS.has(one.type) ? { isCarried: true } : {}),
         });
     }
   }
@@ -1014,7 +1066,8 @@ export abstract class HyperliquidCore {
     const sinceMs = this.lackingSince.get(key)?.sinceMs ?? now;
     this.lackingSince.set(key, { sinceMs, askedMs: now });
     if (MONEY_READS.has(type)) return { key, sinceMs: sinceMs - MONEY_AHEAD_MS, isLater: false };
-    const isNew = MODE_READS.has(type) || MARKET_LISTS.has(type) || (type === 'frontendOpenOrders' && !this.kept.has(key));
+    const isNew =
+      MODE_READS.has(type) || MARKET_LISTS.has(type) || type === 'orderStatus' || (type === 'frontendOpenOrders' && !this.kept.has(key));
     return { key, sinceMs: isNew ? sinceMs : sinceMs + NEWCOMERS_MS, isLater: !isNew && (RARE_READS.has(type) || isLongList(type)) };
   }
 
