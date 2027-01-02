@@ -255,6 +255,9 @@ const draft = ownStep('write an order', async (document, window, side, type, dol
     if (here() && tick?.checked) tick.click();
     await frame();
   }
+  // Several orders across a price range have no one limit price.
+  button('− Ladder')?.click();
+  await frame();
   // The ticket says the mark only while no whole order stands in it, so what was written before goes first.
   await write('Size', '');
   const told = () => {
@@ -479,9 +482,14 @@ const signsIn = ownStep('signs in', async (document, window, i) => {
   if (!seen('input[name=username]').length) return;
   if (!seen('input[type=password]').length) button('Password')?.click();
   for (let n = 0; n < 15 && !seen('input[type=password]').length; n++) await frame();
-  const { identifier, password } = await (await window.fetch(`/__world/who?i=${i}`)).json();
+  const { identifier, password, changes } = await (await window.fetch(`/__world/who?i=${i}`)).json();
   // A robot that pressed elsewhere meanwhile is no longer at the door.
-  if (!write('input[name=username]', identifier) || !write('input[type=password]', password)) return;
+  if (!write('input[name=username]', identifier)) return;
+  // The app may say it back at the door ("We sent a code to …"): for as long as nobody came in, and only then, rules.ts lets it.
+  const told = JSON.parse(window.sessionStorage.getItem('typed at the door') ?? 'null');
+  const names = told?.changes === changes ? told.names : [];
+  window.sessionStorage.setItem('typed at the door', JSON.stringify({ changes, names: [...names, identifier] }));
+  if (!write('input[type=password]', password)) return;
   await frame();
   button('Sign in')?.click();
 });

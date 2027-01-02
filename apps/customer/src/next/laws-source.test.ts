@@ -9086,7 +9086,7 @@ ui/desk/parts/Levels.tsx
   =mark → quote.mark
   =marketOrdersKey → price | size
   =past → preview.price
-  =quoteKey → quote.mark | quote.last | quote.index | quote.high24h | quote.low24h | quote.ask | quote.bid
+  =quoteKey → quote.mark ×2 | quote.high24h ×2 | quote.low24h ×2 | quote.last | quote.index | quote.ask | quote.bid
   =rows → value ×2
   =was → profit
   AtLevels() nearestOf#1 → quote.mark
@@ -16699,7 +16699,7 @@ live/moves/coin-ask.ts → 3 | 5
 live/moves/coin-figures.ts → 0 | 3
 live/moves/coin-stops.ts → 3 | 4
 live/moves/coins.ts → 9 | 13
-live/moves/index.ts → 6 | 6
+live/moves/index.ts → 7 | 6
 live/moves/left-behind.ts → 0 | 1
 live/moves/listed.ts → 9 | 1
 live/moves/owned.ts → 11 | 6

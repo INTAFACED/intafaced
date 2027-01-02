@@ -940,7 +940,10 @@ const part_notify_telegram_procedures: readonly ProcedureRecord[] = [
   m_notify_telegram_procedures.NOTIFY_TELEGRAM_SET_PROFIT_TARGET,
 ];
 
-const part_notify_ways_procedures: readonly ProcedureRecord[] = [m_notify_ways_procedures.NOTIFY_WAY_GONE];
+const part_notify_ways_procedures: readonly ProcedureRecord[] = [
+  m_notify_ways_procedures.NOTIFY_WAY_GONE,
+  m_notify_ways_procedures.NOTIFY_HEARD,
+];
 
 const part_ops_alerts_procedures: readonly ProcedureRecord[] = [
   m_ops_alerts_procedures.OPS_ALERTS_LIST,

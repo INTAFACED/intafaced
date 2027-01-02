@@ -7,7 +7,7 @@ import path from 'node:path';
 import { PLANTS } from './plants.mjs';
 import { asked } from './shorten.mjs';
 import { beside, told } from './tested.mjs';
-import { world } from './world.mjs';
+import { EMPTY, world } from './world.mjs';
 
 /** One version, checked against the sum GitHub publishes with it. */
 export const BOMBADIL = {
@@ -120,15 +120,15 @@ async function twoPeople(kit, room) {
 }
 
 /**
- * A game can end the permission to trade: somebody signs out, or takes it back. Every game after it needs people who may trade, so it begins with new ones,
- * once. `anew` says so in the report: a permission that goes by itself would show there as a number that is too high.
+ * A game can end the permission to trade: somebody signs out, or takes it back. Another takes every dollar out of trading. The game after it needs people who
+ * can trade, so it begins with new ones, once. `anew` says so in the report: a permission or money that goes by itself would show there as a number that is too high.
  */
-const wasTaken = (why) => /signer_not_authorised/.test(String(why));
+const cannotTrade = (why) => String(why).includes('signer_not_authorised') || String(why).includes(EMPTY);
 export async function play(how) {
   try {
     return await game(how);
   } catch (e) {
-    if (!wasTaken(e?.message)) throw e;
+    if (!cannotTrade(e?.message)) throw e;
     globalThis.__ready = null;
     return { ...(await game(how)), anew: 1 };
   }

@@ -129,6 +129,7 @@ const RUST_READS = new Set([
   'packages/contracts/procedures/svc-bank.schema.json',
   'packages/config/src/local-test-guard.ts',
   'packages/contracts/src/service-keys.ts',
+  'packages/contracts/src/bank-ops-procedures.ts',
 ]);
 const RUST_READS_UNDER = ['packages/ledger-client/src/'];
 const RECORDS_FILE = /^packages\/[^/]+\/procedures\/([^/]+)\.schema\.json$/;
