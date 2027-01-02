@@ -1,6 +1,9 @@
-await t.ask('Write to Support');
-await page.getByRole('button',{name:/^Open/}).first().click();
-await page.waitForTimeout(3000);
-print(page.url()); print((await page.locator('body').innerText()).slice(0,600).replace(/\n/g,' · '));
-await t.snap('support');
-print((await kit.pressable(page)).slice(0,900));
+const txt = await page.locator('body').innerText();
+const i = txt.search(/Write to|Support|Ask us|Your requests/i);
+print(txt.slice(Math.max(0,i-200), i+900).replace(/\n/g,' · '));
+print(await page.evaluate(()=>[...document.querySelectorAll('textarea,input,form')].map(e=>e.tagName+':'+(e.labels?.[0]?.innerText||e.getAttribute('aria-label')||e.placeholder||'')).join(' | ')));
+const all = await kit.pressable(page);
+print((all.match(/[^,]*(Support|Send|request|Write|help)[^,]*/gi)||[]).join(','));
+await page.getByText(/Write to support|Support/i).last().scrollIntoViewIfNeeded().catch(e=>print(e.message.slice(0,100)));
+await page.waitForTimeout(800);
+await t.snap('support2');
