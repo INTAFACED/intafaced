@@ -1,0 +1,32 @@
+// Issue 23074: the app signed out, then Home, the desk, Get paid and back, on a laptop and a phone.
+for (const size of ['laptop', 'phone']) {
+  const out = await kit.openTester({ size, shotName: (x) => `out-${size}-${x}.webp` });
+  const wrong = [];
+  out.page.on('pageerror', (e) => wrong.push(String(e).slice(0, 200)));
+  for (const at of ['/', '/home', '/trade/futures']) {
+    await out.page.goto(`${kit.PUBLIC}${at}`);
+    await kit.wait(2500);
+    await out.snap(at.replace(/\W+/g, '-') + 'door');
+    print(size, 'signed out', at, '→', new URL(out.page.url()).pathname, '|', (await out.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 160));
+  }
+  print(size, 'errors signed out', wrong);
+  await out.ctx.close();
+}
+for (const size of ['laptop', 'phone']) {
+  const at = await open(size);
+  const wrong = [];
+  at.page.on('pageerror', (e) => wrong.push(String(e).slice(0, 200)));
+  for (const [n, room] of ['/home', '/trade/futures', '/money/get-paid', '/home'].entries()) {
+    const before = Date.now();
+    await at.page.goto(`${kit.PUBLIC}${room}`);
+    await at.page.waitForLoadState('load');
+    await at.page.screenshot({ type: 'webp', quality: 75, path: `${kit.here.out}/${size}-${n}${room.replace(/\W+/g, '-')}-first.webp` });
+    await kit.wait(5000);
+    await at.snap(`${n}${room.replace(/\W+/g, '-')}`);
+    print(size, room, '→', new URL(at.page.url()).pathname, Date.now() - before, 'ms');
+  }
+  await at.page.goBack();
+  await kit.wait(2500);
+  await at.snap('5-went-back');
+  print(size, 'back at', new URL(at.page.url()).pathname, 'errors', wrong);
+}
