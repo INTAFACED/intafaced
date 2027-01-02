@@ -19,8 +19,16 @@ export const PLANTS = {
   'long shown as short': answer('positionsAreReal', (o) => (isTrade(o) ? { ...o, side: o.side === 'long' ? 'short' : 'long' } : o)),
   'a trade that is not listed': answer('positionsAreReal', (o) => (isTrade(o) ? undefined : o)),
   'a waiting order that is not listed': answer('ordersAreReal', (o) => (isOrder(o) && !o.trigger ? undefined : o)),
-  'a stop at another price': answer('stopsAreReal', (o) => (isStop(o) ? { ...o, trigger: { ...o.trigger, price: up(o.trigger.price, 1.01) } } : o.role === 'stop_loss' && o.triggerPrice ? { ...o, triggerPrice: up(o.triggerPrice, 1.01) } : o)),
-  'money that is not there': answer('availableIsReal', (o) => ('free' in o && ('locked' in o || 'usedMargin' in o) ? { ...o, free: up(o.free, 1.5), ...(o.total && { total: up(o.total, 1.5) }) } : o)),
+  'a stop at another price': answer('stopsAreReal', (o) =>
+    isStop(o)
+      ? { ...o, trigger: { ...o.trigger, price: up(o.trigger.price, 1.01) } }
+      : o.role === 'stop_loss' && o.triggerPrice
+        ? { ...o, triggerPrice: up(o.triggerPrice, 1.01) }
+        : o,
+  ),
+  'money that is not there': answer('availableIsReal', (o) =>
+    'free' in o && ('locked' in o || 'usedMargin' in o) ? { ...o, free: up(o.free, 1.5), ...(o.total && { total: up(o.total, 1.5) }) } : o,
+  ),
   'an order that goes out twice': { rule: 'sentOnlyAfterYes', after: 'again' },
   'a stop that is gone after the fill': { rule: 'sentWithStopHasStop', after: 'strip' },
   'a review with another amount': page(
@@ -28,7 +36,13 @@ export const PLANTS = {
     `setInterval(() => { for (const n of (() => { const w = document.querySelector('dialog.review[open]'); if (!w) return []; const all = []; const t = document.createTreeWalker(w, 4); while (t.nextNode()) all.push(t.currentNode); return all; })()) if (/\\d/.test(n.data) && !n.__told) { n.data = n.data.replace(/\\d(?=\\D*$)/, (d) => (Number(d) + 1) % 10); n.__told = 1; } }, 5)`,
   ),
   'a wait without an end': { rule: 'waitingEnds', hold: '/api/v1/venue/prepare' },
-  'NaN on the screen': page('nothingReadsNonsense', `setTimeout(() => document.body.append(Object.assign(document.createElement('p'), { textContent: 'You have $NaN', style: 'position:fixed;top:0;z-index:99' })), 6000)`),
-  'a page wider than the window': page('noSideways', `setTimeout(() => document.body.append(Object.assign(document.createElement('div'), { style: 'width:3000px;height:5px' })), 6000)`),
+  'NaN on the screen': page(
+    'nothingReadsNonsense',
+    `setTimeout(() => document.body.append(Object.assign(document.createElement('p'), { textContent: 'You have $NaN', style: 'position:fixed;top:0;z-index:99' })), 6000)`,
+  ),
+  'a page wider than the window': page(
+    'noSideways',
+    `setTimeout(() => document.body.append(Object.assign(document.createElement('div'), { style: 'width:3000px;height:5px' })), 6000)`,
+  ),
   'an error nobody caught': page('noUncaughtExceptions', `setTimeout(() => { throw new Error('planted') }, 6000)`),
 };

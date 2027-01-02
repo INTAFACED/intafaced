@@ -4,8 +4,8 @@ import { extract, getFingerprint, registerCustomAction, actions as offers, weigh
 import { isAction } from '@antithesishq/bombadil/actions';
 import { back, clicks, forward, hovers, inputs, reload, scroll, waitOnce } from '@antithesishq/bombadil/browser/defaults/actions';
 
-/** Pressing these ends the run for a reason that is no fault. */
-const ENDS = /\b(sign|log) ?out\b|\b(close|delete|freeze|lock)\b.*\baccount\b|language|sign in with|start over/i;
+/** Pressing these ends the run for a reason that is no fault, or makes the robot blind: behind dots no figure can be compared. */
+const ENDS = /hide my amounts|\b(sign|log) ?out\b|\b(close|delete|freeze|lock)\b.*\baccount\b|language|sign in with|start over/i;
 const called = (f) => [f.accessibleName, f.textContent].filter(Boolean).join(' ');
 
 /** The buttons of a trade that can be pressed now, each with what it is. */
@@ -34,13 +34,32 @@ const steps = extract((state) => {
   add('field', all('form[aria-label^="Order for"] .field input, dialog[open] .field input, [role=dialog] .field input'));
   add('position', all('table.openPositions .rowActions button, table.openPositions td:nth-child(9) button'));
   add('order', all('table.openOrders tbody button:not([data-goes])'));
-  add('window', all('dialog[open] button').filter((e) => /^Review/.test(e.innerText)));
-  add('market', all('[data-goes^="coin "]').filter((e) => /^coin (BTC|ETH|SOL)\b/.test(e.dataset.goes)));
-  add('list', all('[role=tab]').filter((e) => /^(Positions|Open orders)/.test(e.innerText.trim())));
+  add(
+    'window',
+    all('dialog[open] button').filter((e) => /^Review/.test(e.innerText)),
+  );
+  add(
+    'market',
+    all('[data-goes^="coin "]').filter((e) => /^coin (BTC|ETH|SOL)\b/.test(e.dataset.goes)),
+  );
+  add(
+    'list',
+    all('[role=tab]').filter((e) => /^(Positions|Open orders)/.test(e.innerText.trim())),
+  );
   // Every other room has the same door back to the desk.
-  if (!form) add('desk', all('button').filter((e) => e.innerText.trim() === 'Desk'));
+  if (!form)
+    add(
+      'desk',
+      all('button').filter((e) => e.innerText.trim() === 'Desk'),
+    );
   const box = document.activeElement;
-  return { found, typing: box?.matches?.('input[inputmode=decimal], input[inputmode=numeric]') ?? false, form: !!form, review: !!document.querySelector('dialog.review[open]'), mood: window.__truth?.mood ?? '' };
+  return {
+    found,
+    typing: box?.matches?.('input[inputmode=decimal], input[inputmode=numeric]') ?? false,
+    form: !!form,
+    review: all('dialog.review[open]').some((e) => e.checkVisibility()),
+    mood: window.__truth?.mood ?? '',
+  };
 });
 const press = (is, as = 'Click') => offers(() => steps.current.found.filter((one) => one.is === is).map((one) => ({ [as]: one.at })));
 
@@ -114,7 +133,16 @@ const sky = (kind) =>
     if (!said.ok) throw new Error(`the world said ${said.status}`);
   });
 const COINS = ['BTC', 'ETH', 'SOL'];
-const [lost, never, slow, down, half, cut, price, thin] = ['lost answer', 'never arrives', 'slow', 'down', 'half', 'cut', 'price', 'thin book'].map(sky);
+const [lost, never, slow, down, half, cut, price, thin] = [
+  'lost answer',
+  'never arrives',
+  'slow',
+  'down',
+  'half',
+  'cut',
+  'price',
+  'thin book',
+].map(sky);
 const [closes, halves, adds, cancels] = ['elsewhere closes', 'elsewhere halves', 'elsewhere adds', 'elsewhere cancels'].map(sky);
 
 const SIZE = '(100|250|1000|5000|9999|0\\.5%|2k|0|-5|0\\.00001|1e5|=1000/3|12,5|100000|[0-9]{1,5}(\\.[0-9]{1,6})?)';
@@ -124,23 +152,32 @@ const filling = offers(() =>
   writes()
     ? [
         ...['100', '250', '1000', '5000', '9999', '0.5%', '2k', '0'].map((v) => fill('Size', v)),
-        ...['57000', '59000', '60500', '63000', '2900', '3050', '140', '149', '151'].flatMap((v) => [fill('Limit price', v), fill('Stop loss price', v)]),
+        ...['57000', '59000', '60500', '63000', '2900', '3050', '140', '149', '151'].flatMap((v) => [
+          fill('Limit price', v),
+          fill('Stop loss price', v),
+        ]),
       ]
     : [],
 );
 const drafts = offers(() =>
   writes()
-    ? ['long', 'short'].flatMap((side) => ['market', 'limit'].flatMap((type) => ['250', '1000', '4000'].flatMap((usd) => [0, 2, 6].map((away) => draft(side, type, usd, away)))))
+    ? ['long', 'short'].flatMap((side) =>
+        ['market', 'limit'].flatMap((type) =>
+          ['250', '1000', '4000'].flatMap((usd) => [0, 2, 6].map((away) => draft(side, type, usd, away))),
+        ),
+      )
     : [],
 );
 const typing = offers(() => (steps.current.typing ? [SIZE, PRICE].map((Regexp) => ({ TypeText: { text: { Regexp } } })) : []));
-const keys = offers(() => [13, 27, 83, 77, 66, 72, 67, 82, 191].map((code) => ({ PressKey: { code } })));
+const keys = offers(() => [13, 27, 83, 77, 66, 67, 82, 191].map((code) => ({ PressKey: { code } })));
 const markets = offers(() => COINS.flatMap((coin) => [0.9, 0.97, 0.995, 1.005, 1.03, 1.1].map((by) => price(coin, by))));
 const books = offers(() => ['ETH', 'SOL'].flatMap((coin) => [50, 1000000].map((dollars) => thin(coin, dollars))));
 /** Each run has a mood (world.mjs): in a storm all the time nobody ever gets a trade, and in fine weather nobody meets a lost answer. */
 const mood = (...some) => some.includes(steps.current.mood);
 const storms = offers(() => (!mood('storm', 'all') ? [] : [lost, never, slow, down, half, cut].map((storm) => storm('BTC', 1))));
-const others = offers(() => !mood('two devices', 'all') ? [] : COINS.flatMap((coin) => [closes, halves, adds, cancels].map((does) => does(coin, 1))));
+const others = offers(() =>
+  !mood('two devices', 'all') ? [] : COINS.flatMap((coin) => [closes, halves, adds, cancels].map((does) => does(coin, 1))),
+);
 
 const safe = clicks.filter((one) => !(isAction(one, 'Click') && (ENDS.test(called(one.Click.fingerprint)) || steps.current.review)));
 /** In a review a person mostly reads on until its button is there. Everything else in it, Dismiss too, comes now and then. */

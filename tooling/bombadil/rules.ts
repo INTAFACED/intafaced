@@ -14,7 +14,10 @@ const look = extract((state) => {
   const shown = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility());
   const truth = window.__truth ?? null;
   const table = (name, row) => {
-    const now = shown(`table.${name}:not([data-last]) > tbody > tr`);
+    // A trade or an order can have a second row under it, which says more about it.
+    const now = shown(`table.${name}:not([data-last]) > tbody > tr`).filter(
+      (tr) => name !== 'openPositions' || tr.querySelector('.marketLink'),
+    );
     return now.length ? now.map(row) : null;
   };
   const tab = (name) => shown('[role="tab"]').find((e) => text(e).startsWith(name));
@@ -27,13 +30,19 @@ const look = extract((state) => {
       side: /Long/.test(text(tr.cells[0])) ? 'long' : 'short',
       size: number(text(tr.cells[1])),
       entry: tr.querySelector('.entryPrice data')?.value ?? null,
-      stop: number(exits[0]),
-      target: number(exits[1] ?? ''),
+      stop: exits[0].trim(),
     };
   });
-  const orders = table('openOrders', (tr) => ({ ref: tr.dataset.orderRef ?? null, price: number(text(tr.cells[3])), size: number(text(tr.cells[4])) }));
-  const pair = (name) => shown('section.wallet .pair').find((e) => text(e).startsWith(name))?.querySelector('data')?.value ?? null;
-  const review = document.querySelector('dialog.review[open]');
+  const orders = table('openOrders', (tr) => ({
+    ref: tr.dataset.orderRef ?? null,
+    price: number(text(tr.cells[3])),
+    size: number(text(tr.cells[4])),
+  }));
+  const pair = (name) =>
+    shown('section.wallet .pair')
+      .find((e) => text(e).startsWith(name))
+      ?.querySelector('data')?.value ?? null;
+  const review = shown('dialog.review[open]')[0] ?? null;
   const body = text(document.body);
   const wide = document.documentElement.scrollWidth - window.innerWidth;
   const waiting = /\b(Loading|Reading|Checking|Waiting for|Opening|Sending)[^.]{0,40}…/.exec(body)?.[0] ?? null;
@@ -44,18 +53,30 @@ const look = extract((state) => {
   const plain = (n) => (n === null ? null : String(Number(n)));
   const same = (one, other) => JSON.stringify([...one].sort()) === JSON.stringify([...other].sort());
   const trade = (p) => `${p.market} ${p.side} ${plain(p.size)}`;
-  const seen = positions ?? (tally('Positions') === '0' ? [] : null);
+  const hidden = body.includes('••');
+  const seen = hidden ? null : (positions ?? (tally('Positions') === '0' ? [] : null));
   const waits = orders ?? (tally('Open orders') === '0' ? [] : null);
   const agrees = {
     positions: seen && truth && same(seen.map(trade), truth.positions.map(trade)),
     tallies: tallies.positions !== null && truth ? Number(tallies.positions) === truth.positions.length : null,
-    orders: waits && truth && same(waits.map((o) => o.ref), truth.orders.map((o) => o.ref)),
-    // "3 levels" says that there are several: then no single price is read.
-    stops: seen?.length && truth ? seen.every((p) => {
-      const real = truth.orders.filter((o) => o.market === p.market && o.role === 'stop_loss' && !o.waits).map((o) => plain(o.price));
-      return real.length > 1 || (p.stop === null ? real.length === 0 : real.includes(plain(p.stop)));
-    }) : null,
-    free: free !== null && truth?.free ? Math.abs(Number(free) - Number(truth.free)) <= 1 + Number(truth.free) * 0.002 : null,
+    orders:
+      waits &&
+      truth &&
+      same(
+        waits.map((o) => o.ref),
+        truth.orders.map((o) => o.ref),
+      ),
+    // A stop on a part, or several, stands there without a price of its own: then it counts that one is named at all.
+    stops:
+      seen?.length && truth
+        ? seen.every((p) => {
+            const real = truth.orders.filter((o) => o.market === p.market && o.role === 'stop_loss' && !o.waits).map((o) => plain(o.price));
+            const said = (p.stop.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => plain(n.replace(/,/g, '')));
+            if (!real.length) return !said.length;
+            return real.some((one) => said.includes(one)) || /part|level|of|%/i.test(p.stop);
+          })
+        : null,
+    free: !hidden && free !== null && truth?.free ? Math.abs(Number(free) - Number(truth.free)) <= 1 + Number(truth.free) * 0.002 : null,
     exits: truth ? !truth.wrong.some((one) => one.rule === 'noExitWithoutTrade') : null,
     wait: waiting === null ? true : waiting === window.__waited ? false : null,
     filled: !(body.length < 20 && window.location.pathname !== '/__world/begin'),
@@ -87,6 +108,7 @@ const look = extract((state) => {
     waiting,
     wrongFor,
     broken: window.__brokenStep ?? null,
+    rejected: window.__rejected ?? null,
     signedOut: /^\/(login|register)/.test(window.location.pathname),
   };
 });

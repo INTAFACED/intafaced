@@ -29,7 +29,16 @@ const parsed = (text) => {
  * it trades with among it), `owner` is their wallet. `mood` says what a run may meet: 'fair', 'storm', 'two devices' or 'all'. `plant` makes one thing
  * wrong on purpose (plants.mjs).
  */
-export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day', plant = null, keys = path.join(process.env.RUNNER_TEMP, 'door') }) {
+export async function world({
+  kit,
+  owner,
+  jar,
+  kept,
+  mood = 'all',
+  start = 'day',
+  plant = null,
+  keys = path.join(process.env.RUNNER_TEMP, 'door'),
+}) {
   const [host, port] = kit.here.door.split(':');
   const exchange = async (at, more) => {
     const r = await fetch(kit.here.exchange + at, {
@@ -46,7 +55,19 @@ export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day'
   const signer = privateKeyToAccount(agent.privateKey);
 
   /** One run's memory. A new one begins with each browser. */
-  const fresh = () => ({ began: Date.now(), yes: [], sent: [], weather: [], sky: null, until: 0, lose: 0, never: 0, elsewhere: 0, prices: { ...PRICES }, runs: now.runs + 1 });
+  const fresh = () => ({
+    began: Date.now(),
+    yes: [],
+    sent: [],
+    weather: [],
+    sky: null,
+    until: 0,
+    lose: 0,
+    never: 0,
+    elsewhere: 0,
+    prices: { ...PRICES },
+    runs: now.runs + 1,
+  });
   const failed = [];
   let now = { runs: 0 };
   now = fresh();
@@ -54,7 +75,9 @@ export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day'
   async function direct(intent) {
     const by = { role: 'agent', address: agent.address };
     const prepared = await exchange('/prepare', { account, signer: by, intent }).catch((e) => {
-      throw new Error(`${e.message} (${intent.kind} ${intent.side ?? ''} ${intent.amount ?? ''} ${intent.symbol ?? ''} ${intent.clientOrderKey ?? ''})`);
+      throw new Error(
+        `${e.message} (${intent.kind} ${intent.side ?? ''} ${intent.amount ?? ''} ${intent.symbol ?? ''} ${intent.clientOrderKey ?? ''})`,
+      );
     });
     const { domain, types, primaryType, message } = prepared.typedData;
     const signature = await signer.signTypedData({ domain, types, primaryType, message });
@@ -64,20 +87,34 @@ export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day'
   const mark = (coin, price) => exchange('/test/set-mark', { symbol: `${coin}-PERP`, price: String(price) });
 
   const market = (symbol, side, amount, at, reduceOnly, clientOrderKey) => ({
-    kind: 'place_order', symbol, side, type: 'market', amount, price: String(Number((Number(at) * (side === 'buy' ? 1.1 : 0.9)).toPrecision(5))),
-    timeInForce: 'IOC', reduceOnly, clientOrderKey, builderFee: null,
+    kind: 'place_order',
+    symbol,
+    side,
+    type: 'market',
+    amount,
+    price: String(Number((Number(at) * (side === 'buy' ? 1.1 : 0.9)).toPrecision(5))),
+    timeInForce: 'IOC',
+    reduceOnly,
+    clientOrderKey,
+    builderFee: null,
   });
 
   async function clean() {
     for (const coin of Object.keys(PRICES)) await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: '50000' });
-    for (let go = 0; go < 4; go++) {
+    for (let go = 0; go <= 3; go++) {
       const orders = await ofAccount('/open-orders');
       if (orders.length)
-        await direct({ kind: 'cancel_orders', orders: orders.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId })) }).catch(() => {});
+        await direct({
+          kind: 'cancel_orders',
+          orders: orders.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId })),
+        }).catch(() => {});
       const positions = await ofAccount('/positions');
       if (!orders.length && !positions.length) break;
+      if (go === 3) throw new Error(`the account does not come clean: ${positions.length} trades and ${orders.length} orders stay`);
       for (const p of positions) {
-        await direct(market(p.symbol, p.side === 'long' ? 'sell' : 'buy', p.size, p.markPrice, true, `world:${now.runs}:${go}:${p.symbol}`));
+        await direct(
+          market(p.symbol, p.side === 'long' ? 'sell' : 'buy', p.size, p.markPrice, true, `world:${Date.now()}:${go}:${p.symbol}`),
+        );
       }
     }
     for (const [coin, price] of Object.entries(PRICES)) await mark(coin, price);
@@ -97,12 +134,32 @@ export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day'
       const limit = near(coin, stop * (side === 'buy' ? 0.9 : 1.1));
       await direct(market(symbol, side, amount, PRICES[coin], false, entry));
       await direct({
-        kind: 'place_order', symbol, side: out, type: 'market', amount: covered, price: limit, timeInForce: 'IOC', reduceOnly: true, clientOrderKey: `${entry}:stop`,
-        trigger: { price: near(coin, stop), source: 'mark', role: 'stop_loss' }, builderFee: null,
+        kind: 'place_order',
+        symbol,
+        side: out,
+        type: 'market',
+        amount: covered,
+        price: limit,
+        timeInForce: 'IOC',
+        reduceOnly: true,
+        clientOrderKey: `${entry}:stop`,
+        trigger: { price: near(coin, stop), source: 'mark', role: 'stop_loss' },
+        builderFee: null,
       });
     };
     const waits = (coin, side, amount, by) =>
-      direct({ kind: 'place_order', symbol: `${coin}-PERP`, side, type: 'limit', amount, price: near(coin, by), timeInForce: 'GTC', reduceOnly: false, clientOrderKey: key(`${coin}:waits`), builderFee: null });
+      direct({
+        kind: 'place_order',
+        symbol: `${coin}-PERP`,
+        side,
+        type: 'limit',
+        amount,
+        price: near(coin, by),
+        timeInForce: 'GTC',
+        reduceOnly: false,
+        clientOrderKey: key(`${coin}:waits`),
+        builderFee: null,
+      });
     await trade('BTC', 'buy', '0.02', '0.02', 0.96);
     await trade('SOL', 'sell', '8', '4', 1.05);
     await waits('ETH', 'buy', '0.3', 0.97);
@@ -112,7 +169,10 @@ export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day'
   /** Asks the app itself, past this world. */
   const ask = (method, at, headers, sending) =>
     new Promise((ok, no) => {
-      const r = https.request({ host, port, servername: kit.HOST, ca: kit.here.cert, method, path: at, headers: { ...headers, host: kit.HOST } }, ok);
+      const r = https.request(
+        { host, port, servername: kit.HOST, ca: kit.here.cert, method, path: at, headers: { ...headers, host: kit.HOST } },
+        ok,
+      );
       r.on('error', no);
       r.end(sending);
     });
@@ -132,14 +192,28 @@ export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day'
       calmFor: calm() ? Date.now() - Math.max(now.until, now.began) : 0,
       positions: positions.map((p) => ({ market: p.symbol, side: p.side, size: p.size, entry: p.entryPrice, pnl: p.unrealisedPnl })),
       orders: orders.map((o) => ({
-        ref: o.venueOrderId, id: o.venueClientOrderId, market: o.symbol, side: o.side, left: o.remaining, price: o.trigger?.price ?? o.price,
-        role: o.trigger?.role ?? null, state: o.trigger?.state ?? null, reduceOnly: o.reduceOnly, waits: o.waitsForEntry === true, parent: o.parentClientOrderId ?? null,
+        ref: o.venueOrderId,
+        id: o.venueClientOrderId,
+        market: o.symbol,
+        side: o.side,
+        left: o.remaining,
+        price: o.trigger?.price ?? o.price,
+        role: o.trigger?.role ?? null,
+        state: o.trigger?.state ?? null,
+        reduceOnly: o.reduceOnly,
+        waits: o.waitsForEntry === true,
+        parent: o.parentClientOrderId ?? null,
       })),
       free: dollars?.free ?? null,
       total: dollars?.total ?? null,
       prices: now.prices,
     };
-    return { ...seen, wrong: judge({ ...seen, yes: now.yes, sent: now.sent, elsewhere: now.elsewhere }), sends: now.sent.length, yeses: now.yes.length };
+    return {
+      ...seen,
+      wrong: judge({ ...seen, yes: now.yes, sent: now.sent, elsewhere: now.elsewhere }),
+      sends: now.sent.length,
+      yeses: now.yes.length,
+    };
   }
 
   /** The same person on another device, which this page only hears about from the exchange. */
@@ -148,11 +222,14 @@ export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day'
     now.elsewhere = Date.now();
     if (does === 'cancels') {
       const all = (await ofAccount('/open-orders')).filter((o) => o.symbol === symbol);
-      if (all.length) await direct({ kind: 'cancel_orders', orders: all.map((o) => ({ symbol, venueClientOrderId: o.venueClientOrderId })) });
+      if (all.length)
+        await direct({ kind: 'cancel_orders', orders: all.map((o) => ({ symbol, venueClientOrderId: o.venueClientOrderId })) });
     } else if (trade) {
       const amount = does === 'closes' ? trade.size : String(Number((Number(trade.size) / 2).toPrecision(3)));
       const buys = (trade.side === 'long') === (does === 'adds');
-      await direct(market(symbol, buys ? 'buy' : 'sell', amount, trade.markPrice, does !== 'adds', `elsewhere:${now.runs}:${now.weather.length}`));
+      await direct(
+        market(symbol, buys ? 'buy' : 'sell', amount, trade.markPrice, does !== 'adds', `elsewhere:${Date.now()}:${now.weather.length}`),
+      );
     }
   }
 
@@ -187,7 +264,8 @@ export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day'
     strip: async () => {
       await kit.wait(300);
       const stops = (await ofAccount('/open-orders')).filter((o) => o.trigger?.role === 'stop_loss');
-      if (stops.length) await direct({ kind: 'cancel_orders', orders: stops.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId })) });
+      if (stops.length)
+        await direct({ kind: 'cancel_orders', orders: stops.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId })) });
     },
   };
 
@@ -196,21 +274,27 @@ export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day'
     await clean();
     if (start === 'day') await day();
     now = { ...fresh(), runs: now.runs };
-    return { cookies: [...jar.values()], page: `<!doctype html><title>begin</title><script>
+    return {
+      cookies: [...jar.values()],
+      page: `<!doctype html><title>begin</title><script>
       localStorage.clear(); sessionStorage.clear();
       for (const [k, v] of Object.entries(${JSON.stringify(kept).replace(/</g, '\\u003c')})) localStorage.setItem(k, v);
-      location.replace(${JSON.stringify(room)});</script>` };
+      location.replace(${JSON.stringify(room)});</script>`,
+    };
   };
 
   const ours = async (req, res, at) => {
-    const json = (what, status = 200) => res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(what));
+    const json = (what, status = 200) =>
+      res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(what));
     if (at.pathname === '/__world/begin') {
       const { cookies, page } = await begin(at.searchParams.get('room') ?? '/trade/futures');
       return res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store', 'set-cookie': cookies }).end(page);
     }
     if (at.pathname === '/__world/truth') return json(await truth());
     if (at.pathname === '/__world/ears.js')
-      return res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }).end(readFileSync(new URL('./ears.js', import.meta.url)));
+      return res
+        .writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' })
+        .end(readFileSync(new URL('./ears.js', import.meta.url)));
     if (at.pathname === '/__world/plant.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(plant?.page ?? '');
     const said = parsed((await body(req)).toString());
     if (at.pathname === '/__world/yes') now.yes.push({ ...said, at: Date.now() });
@@ -220,7 +304,11 @@ export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day'
 
   /** What an order that leaves the browser is, kept under its own name. */
   const intents = new Map();
-  const server = http2.createSecureServer({ key: readFileSync(path.join(keys, 'key.pem')), cert: readFileSync(path.join(keys, 'cert.pem')), allowHTTP1: true });
+  const server = http2.createSecureServer({
+    key: readFileSync(path.join(keys, 'key.pem')),
+    cert: readFileSync(path.join(keys, 'cert.pem')),
+    allowHTTP1: true,
+  });
   server.on('request', async (req, res) => {
     try {
       const at = new URL(req.url, kit.PUBLIC);
@@ -239,7 +327,12 @@ export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day'
       }
       let entry = null;
       if (at.pathname === '/api/v1/venue/submit' && said?.actionKey) {
-        entry = { at: Date.now(), name: said.actionKey, ...(intents.get(said.actionKey) ?? { intent: said.intent ?? null }), went: 'on its way' };
+        entry = {
+          at: Date.now(),
+          name: said.actionKey,
+          ...(intents.get(said.actionKey) ?? { intent: said.intent ?? null }),
+          went: 'on its way',
+        };
         mine.sent.push(entry);
         if (mine.never) {
           mine.never--;
@@ -254,7 +347,11 @@ export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day'
       if (entry) {
         const whole = await body(from);
         const answer = parsed(whole.toString());
-        entry.went = /"accepted":true/.test(whole.toString()) ? 'accepted' : answer?.outcome?.definite ? 'refused' : `HTTP ${from.statusCode}`;
+        entry.went = /"accepted":true/.test(whole.toString())
+          ? 'accepted'
+          : answer?.outcome?.definite
+            ? 'refused'
+            : `HTTP ${from.statusCode}`;
         if (plant?.after && entry.went === 'accepted') await AFTER[plant.after](entry).catch((e) => console.log(`world: ${kit.why(e)}`));
         if (mine.lose) {
           mine.lose--;
@@ -266,7 +363,11 @@ export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day'
       const html = /text\/html/.test(from.headers['content-type'] ?? '');
       if (html || (plant?.answer && api && /json/.test(from.headers['content-type'] ?? ''))) {
         let text = (await body(from)).toString();
-        if (html) text = text.replace(/<head[^>]*>/i, (head) => `${head}<script src="/__world/ears.js"></script>${plant?.page ? '<script src="/__world/plant.js"></script>' : ''}`);
+        if (html)
+          text = text.replace(
+            /<head[^>]*>/i,
+            (head) => `${head}<script src="/__world/ears.js"></script>${plant?.page ? '<script src="/__world/plant.js"></script>' : ''}`,
+          );
         else if (/^[[{]/.test(text)) text = JSON.stringify(plant.answer(JSON.parse(text)));
         delete back['content-length'];
         return void res.writeHead(from.statusCode, back).end(text);
@@ -290,8 +391,17 @@ export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day'
       if (head.length) up.write(head);
       up.pipe(socket).pipe(up);
     });
-    for (const [a, b] of [[up, socket], [socket, up]]) a.on('error', () => b.destroy()).on('close', () => b.destroy());
+    for (const [a, b] of [
+      [up, socket],
+      [socket, up],
+    ])
+      a.on('error', () => b.destroy()).on('close', () => b.destroy());
   });
   await new Promise((up) => server.listen(0, '127.0.0.1', up));
-  return { at: `127.0.0.1:${server.address().port}`, truth, log: () => ({ yes: now.yes, sent: now.sent, weather: now.weather, runs: now.runs, failed }), close: () => server.close() };
+  return {
+    at: `127.0.0.1:${server.address().port}`,
+    truth,
+    log: () => ({ yes: now.yes, sent: now.sent, weather: now.weather, runs: now.runs, failed }),
+    close: () => server.close(),
+  };
 }
