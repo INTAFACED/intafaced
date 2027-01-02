@@ -1,0 +1,42 @@
+const one = await open('phone');
+const p = one.page;
+await p.addInitScript(() => {
+  const real = window.fetch.bind(window);
+  window.__heights = [];
+  window.fetch = async (input, init) => {
+    const url = decodeURIComponent(String(input?.url ?? input));
+    const mode = sessionStorage.getItem('walk-mode');
+    if (!url.includes('explorer.address.txs')) return real(input, init);
+    if (mode === 'down') return new Response(JSON.stringify({ code: 'unavailable' }), { status: 503, headers: { 'content-type': 'application/json' } });
+    const r = await real(input, init);
+    const json = await r.clone().json().catch(() => null);
+    const data = json?.result?.data;
+    if (data) window.__heights.push([data.asOfHeight, data.networkHeight]);
+    if (!data || !mode) return r;
+    data.networkHeight = data.asOfHeight + 42288;
+    if (mode === 'empty') Object.assign(data, { rows: [], nextCursor: null });
+    return new Response(JSON.stringify(json), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+});
+const set = (m) => p.evaluate((x) => (x ? sessionStorage.setItem('walk-mode', x) : sessionStorage.removeItem('walk-mode')), m);
+const text = () => p.evaluate(() => document.body.innerText);
+const WORDS = /catching up|No transfers yet|can’t be read|couldn’t be read|more list|Nothing has happened|What you do shows/i;
+
+const lines = async () => JSON.stringify([...new Set((await text()).split('\n').filter((l) => /catching|aren|No transfers|read right now|couldn|more list|Nothing (has|yet)|happened|Received|network fees/i.test(l)))]);
+// how long "You can spend" has no figure after a load, with the service's own answer and with one that is behind
+for (const m of [null, 'behind', null, 'behind']) {
+  await set(m); await one.go('/money'); await p.reload();
+  const t0 = Date.now(); let gap = 0, last = 'never';
+  while (Date.now() - t0 < 7000) { if (/Your wallet can’t be read right now/.test(await text())) { gap++; last = Date.now() - t0; } await p.waitForTimeout(250); }
+  print(m ?? 'own answer', 'looks without a figure', gap, 'last at ms', last);
+}
+for (const m of ['behind', 'empty', 'down']) {
+  await set(m); await one.go('/money'); await p.reload(); await p.waitForTimeout(6000);
+  const title = p.getByText('Recent transfers').last();
+  if (await title.count()) { await title.scrollIntoViewIfNeeded(); await p.mouse.wheel(0, 300); await p.waitForTimeout(500); }
+  print(m, 'money', await lines()); await one.snap(`${m}-money`);
+  await p.getByText('Activity', { exact: true }).last().click(); await p.waitForTimeout(3500);
+  print(m, new URL(p.url()).pathname, await lines()); await one.snap(`${m}-activity`);
+  const money = p.getByRole('button', { name: /^(Money|Transfers)/ }).or(p.getByRole('tab', { name: /^(Money|Transfers)/ }));
+  if (await money.count()) { await money.first().click({ timeout: 3000 }).catch((e) => print('no press', e.message.slice(0, 100))); await p.waitForTimeout(1500); print(m, 'its money part', new URL(p.url()).pathname, await lines()); await one.snap(`${m}-activity-money`); }
+}
