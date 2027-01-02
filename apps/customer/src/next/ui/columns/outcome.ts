@@ -148,7 +148,11 @@ export function outcomeOf(m: Move): Outcome {
     paid = (m.to.where === 'somebody' || (m.to.where === 'outside' && m.to.name !== undefined)) && !link,
     /** Somebody they know by name, or a link: whom it came from says more than where it lies. */
     whose = m.kind === 'receive' && m.from.where === 'outside' && m.from.name !== undefined,
-    gone = m.kind === 'receive' ? `From ${from}` : `${paid ? `You paid ${upTo}` : `${big(upTo)} left ${from}`}${feeWords(m)}`,
+    gone = m.forFees
+      ? `For network fees, from ${from}`
+      : m.kind === 'receive'
+        ? `From ${from}`
+        : `${paid ? `You paid ${upTo}` : `${big(upTo)} left ${from}`}${feeWords(m)}`,
     should =
       got === null
         ? 'Received amount not known yet'
@@ -167,7 +171,16 @@ export function outcomeOf(m: Move): Outcome {
         return { lead: sentFrom, figure: left, under: `Arrived. Received amount unknown`, line: `${listLeft} to ${to}, arrived` };
       return paid
         ? { lead: `${big(to)} received`, figure: got, under: gone, line: `${big(to)} received ${listGot}` }
-        : { lead: `Arrived ${there}`, figure: got, under: gone, line: whose ? `${listGot} from ${from}` : `${listGot} arrived ${there}` };
+        : {
+            lead: `Arrived ${there}`,
+            figure: got,
+            under: gone,
+            line: m.forFees
+              ? `${listGot} for network fees, from ${from}`
+              : whose
+                ? `${listGot} from ${from}`
+                : `${listGot} arrived ${there}`,
+          };
     case 'moving':
       if (got === null)
         return { lead: hasLeft(m) ? sentFrom : `Leaving ${liesIn(m)}`, figure: left, under: should, line: `${listLeft} to ${to}` };

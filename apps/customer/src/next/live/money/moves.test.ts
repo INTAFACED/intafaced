@@ -56,14 +56,15 @@ describe('where money is that moves', () => {
     const plain = told(came);
     expect(told(came, ours)).toEqual({
       ...plain,
-      words: 'ETH for network fees, from INTAFACED',
-      more: null,
+      words: 'ETH for network fees',
+      more: 'From INTAFACED',
       name: 'INTAFACED',
       fromUs: true,
     });
     expect(first({ passed: [came], ...ours })).toMatchObject({
       from: { where: 'outside', name: 'INTAFACED' },
       amount: '0.001',
+      forFees: true,
       steps: [{ words: 'ETH for network fees, from INTAFACED' }, { words: 'Reached your wallet' }],
     });
     for (const other of [
@@ -75,7 +76,7 @@ describe('where money is that moves', () => {
     ])
       expect(told(other, ours)).toEqual(told(other));
     // what the person calls that address doesn't hide who it is
-    expect(namedIn([told(came, ours)], new Map([[ours.feesFrom, 'Mara']]))[0]!.words).toBe('ETH for network fees, from INTAFACED');
+    expect(namedIn([told(came, ours)], new Map([[ours.feesFrom, 'Mara']]))[0]!.words).toBe('ETH for network fees');
   });
 
   it('tells what leaves, what it costs and what lands, and those add up', () => {

@@ -1086,7 +1086,7 @@ export function movedOf(all: Lists): Moved[] {
         words: one.failed
           ? `${one.amount} ${asset} didn’t leave your wallet`
           : ours
-            ? `${asset} for network fees, from INTAFACED`
+            ? `${asset} for network fees`
             : `${asset} ${flies ? 'on its way' : door ? `moved to ${place}` : swap ? (one.way === 'in' ? 'got' : 'given') : whose ? `moved ${one.way === 'in' ? 'from' : 'to'} ${whose}` : one.way === 'in' ? 'received' : 'sent'}${forFees ? ' to your main key' : ''}`,
         more: !one.sure
           ? 'It has no price, so it isn’t in your total'
@@ -1109,7 +1109,7 @@ export function movedOf(all: Lists): Moved[] {
                 : forFees
                   ? 'It pays the network’s fees there'
                   : ours
-                    ? null
+                    ? 'From INTAFACED'
                     : `${one.way === 'in' ? 'From' : 'To'} ${short(one.with)}`,
         asset,
         // a move between one's own places takes nothing away, so it has no minus

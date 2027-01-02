@@ -331,6 +331,8 @@ export interface Move {
   paid?: 'bill' | 'card' | 'name';
   /** Out of the wallet, and we pay its network. */
   weSend?: true;
+  /** Into the wallet: the coin that INTAFACED put there for its network's fees. */
+  forFees?: true;
   from: End;
   to: End;
   startedAt: Time;
