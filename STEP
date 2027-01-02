@@ -1,8 +1,14 @@
 const p = await open('phone');
 const pg = p.page;
-await pg.keyboard.press('Escape'); await pg.waitForTimeout(500);
-await p.go('/money'); await pg.waitForTimeout(800);
-await pg.getByRole('button', { name: 'Pay', exact: true }).first().click(); await pg.waitForTimeout(1500);
-await pg.getByRole('button', { name: /Scan a shop/ }).click(); await pg.waitForTimeout(2500);
-await p.snap('26-scan');
-return (await pg.locator('body').innerText()).slice(0, 900) + '\n' + JSON.stringify((await pg.getByRole('button').allInnerTexts()).slice(0,16));
+const hold = async (loc) => { await loc.scrollIntoViewIfNeeded(); const r = await loc.boundingBox(); await pg.mouse.move(r.x + r.width/2, r.y + r.height/2); await pg.mouse.down(); await pg.waitForTimeout(1600); await pg.mouse.up(); };
+await pg.getByRole('button', { name: /Kopi Satu · Rp 45,000/ }).click(); await pg.waitForTimeout(3000);
+await p.snap('27-shop-review');
+const rv = (await pg.locator('body').innerText()).slice(0, 500) + JSON.stringify((await pg.getByRole('button').allInnerTexts()).slice(0,8));
+const b = pg.getByRole('button', { name: /^Hold/ }).last();
+if (await b.count()) { await hold(b); await pg.waitForTimeout(30000); }
+await p.snap('28-shop-paid');
+const after = (await pg.locator('body').innerText()).slice(0, 500);
+await p.go('/money'); await pg.waitForTimeout(2500);
+await p.snap('29-money-shop');
+const m = await pg.locator('body').innerText();
+return rv + '\n--- AFTER\n' + after + '\n--- MONEY\n' + m.slice(0, 90) + '\n' + m.slice(m.indexOf('Transfers'), m.indexOf('Transfers') + 200);
