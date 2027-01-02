@@ -114,6 +114,48 @@ if (!(await postgresAvailable(URL))) {
     });
   });
 
+  // Catches: a new account without a password that its owner can't stop, and a code that stops somebody else's.
+  it('lets whoever has neither a password nor a passkey stop everything with a mailed code, and nobody else', async () => {
+    auth.useLoginCodePolicy({
+      codeTtlSeconds: 600,
+      maxAttempts: 3,
+      resendSeconds: 60,
+      requestMax: 20,
+      requestWindowSeconds: 3600,
+      sourceRequestMax: 100,
+    });
+    const made = async (password: boolean) => {
+      const handle = `mp${process.pid}x${++n}`,
+        email = `${handle}@example.com`;
+      const { userId } = await auth.register({ handle, email, password: PASSWORD });
+      await db.sql`UPDATE users SET email_verified_at = now(), password_set = ${password} WHERE id = ${userId}`;
+      const code = async () => {
+        const { flowId } = await auth.loginCodeRequest({ identifier: email, mayJoin: () => true });
+        const [mail] = await db.sql<Array<{ code: string }>>`SELECT code FROM mail_outbox WHERE flow_id = ${flowId}`;
+        return { flowId, code: mail!.code };
+      };
+      return { userId, email, code };
+    };
+    const freeze = (userId: string, proof: { flowId: string; code: string }) =>
+      auth.selfFreeze({ userId, actor: me, reason: 'personal', ...proof });
+    const [a, b, c] = [await made(false), await made(false), await made(true)];
+
+    // Another person's code, and one for an account with a password of its own.
+    await expect(freeze(a.userId, await b.code())).rejects.toMatchObject({ code: 'auth.invalid_credentials' });
+    await expect(freeze(c.userId, await c.code())).rejects.toMatchObject({ code: 'auth.invalid_credentials' });
+    // With a passkey the passkey is asked for.
+    await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json([softPasskey().stored] as never)} WHERE id = ${b.userId}`;
+    await expect(freeze(b.userId, await b.code())).rejects.toMatchObject({ code: 'auth.invalid_credentials' });
+    // A wrong code, and the right one once.
+    const mine = await a.code();
+    await expect(freeze(a.userId, { ...mine, code: mine.code === '000000' ? '000001' : '000000' })).rejects.toMatchObject({
+      code: 'auth.code_invalid',
+    });
+    for (const one of [a, b, c]) expect(await frozen(one.userId)).toBe(false);
+    await expect(freeze(a.userId, mine)).resolves.toMatchObject({ frozen: true });
+    await expect(freeze(a.userId, mine)).rejects.toMatchObject({ code: 'auth.code_invalid' });
+  });
+
   it("refuses another person's passkey, a sign-in answer and an answer to another person's challenge", async () => {
     const a = await passwordless();
     const b = await passwordless();

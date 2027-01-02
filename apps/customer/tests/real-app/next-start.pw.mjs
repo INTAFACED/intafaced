@@ -40,6 +40,7 @@ async function begin(page) {
   await field(page, 'Birth date · DDMMYYYY').fill('01051990');
   await field(page, 'Nationality').selectOption('DE');
   await field(page, 'Country of residence').selectOption('DE');
+  await page.getByRole('button', { name: 'Choose a password', exact: true }).click();
   await field(page, 'Choose a password').fill(password);
   return { email, password };
 }

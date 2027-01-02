@@ -6154,6 +6154,7 @@ live/you/orders.ts
   =opensAt → data.ask
   =s → max·1
   =silenceOthers → told | result
+  owned() get#0 → ask
 live/you/telling.ts
   =readLocalPushBrave → value
   =readLocalPushEndpoint → value
@@ -16880,7 +16881,7 @@ live/you/letters.ts → 0 | 6
 live/you/lock.ts → 2 | 4
 live/you/my-data.ts → 0 | 1
 live/you/notices.feature.ts → 0 | 1
-live/you/orders.ts → 13 | 19
+live/you/orders.ts → 13 | 20
 live/you/parts.ts → 0 | 18
 live/you/programs-and-keys.feature.ts → 0 | 1
 live/you/reads.ts → 0 | 1

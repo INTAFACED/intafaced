@@ -14,6 +14,7 @@ import {
 } from '@intafaced/contracts/identity-account-closure-procedures';
 import {
   IDENTITY_AUTH_CHANGE_PASSWORD,
+  IDENTITY_AUTH_LOGIN_CODE_REQUEST,
   IDENTITY_AUTH_SELF_FREEZE,
   IDENTITY_AUTH_STEP_UP_OPTIONS,
 } from '@intafaced/contracts/identity-auth-procedures';
@@ -73,6 +74,7 @@ import { has, type Answer as Reading } from '../store';
 import { endedAt, hiddenMail, lockOf, secondStep, type Facts } from './facts';
 import { canUnfreeze, ONLY_SUPPORT } from './standing';
 import { CAN } from './can';
+import { mailLang } from '../mail-lang';
 import { addPasskey, alone, needsProof, settle, startAuthenticator, type Approved, type OrProof } from './lock';
 import { approval, badCode, done, failed, mayHaveHappened, notYet, SIGN_IN_COPY, refused, secret, UNANSWERED, wordsOf } from './parts';
 import type { Reads } from './reads';
@@ -220,17 +222,41 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       });
     return step;
   }
-  /** What stops everything is proved with the password or a passkey: whoever has no second step must be able to stop it too. */
-  function owned(
+  /**
+   * What stops everything is proved with the password or a passkey: whoever has no second step must be able to stop it too. Whoever has neither of them
+   * proves it with a code we mail them.
+   */
+  async function owned(
     words: string,
     run: (
-      proof: { password: string } | { passkey: Extract<Awaited<ReturnType<typeof requestOwnerPasskey>>, { ok: true }>['data'] },
+      proof:
+        | { password: string }
+        | { passkey: Extract<Awaited<ReturnType<typeof requestOwnerPasskey>>, { ok: true }>['data'] }
+        | { flowId: string; code: string },
     ) => Promise<Answer>,
-  ): Answer {
+  ): Promise<Answer> {
     const good: Proof[] = [
       ...((now('factors')?.passkeys.count ?? 0) > 0 ? (['passkey'] as const) : []),
       ...(now('factors')?.password === false ? [] : (['password'] as const)),
     ];
+    if (!good.length) {
+      const identifier = now('methods')?.emailCode.address;
+      if (!identifier) return refused('no_mail', 'This needs your email address, which can’t be read right now. Try again in a minute.');
+      let flowId = '';
+      const send = async (): Promise<Answer | null> => {
+        const sent = await api().call(IDENTITY_AUTH_LOGIN_CODE_REQUEST, { identifier, ...mailLang() });
+        if (!sent.ok) return notYet(sent);
+        flowId = sent.data.flowId;
+        return null;
+      };
+      const no = await send();
+      if (no) return no;
+      const asked = asks(words, ['mailed code'], (proof) => run({ flowId, code: (proof.code ?? '').trim() }), {
+        sentTo: hiddenMail(identifier),
+      });
+      if (asked.result === 'asks') open.get(asked.ask.id)!.send = send;
+      return asked;
+    }
     return asks(words, good, async (proof) => {
       if (proof.with === 'password') return run({ password: proof.code ?? '' });
       const signed = await requestOwnerPasskey(api());

@@ -142,7 +142,7 @@ export type Door =
   | { at: 'new device'; sentTo: string | null; until: Time; tip?: string }
   /**
    * A new person, whose address is proved. The rules come with the step, so that a screen makes up none of them: `password` says what one must
-   * have. `minAge` is null where our service says it only in its answer.
+   * have, for whoever wants one. `minAge` is null where our service says it only in its answer.
    */
   | {
       at: 'about you';
@@ -194,7 +194,8 @@ export type DoorOrder =
       province?: string;
       nationality: string;
       usPerson: boolean | null;
-      password: string;
+      /** Left out: they chose none, and sign in with a mailed code. */
+      password?: string;
     }
   /** Always the same answer, whether or not the account exists. */
   | { do: 'forgot password'; email: string }

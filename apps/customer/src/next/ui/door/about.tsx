@@ -89,7 +89,8 @@ export function About({ at, enter }: { at: At; enter: Enter }): JSX.Element {
     [country, setCountry] = useState(was?.country ?? at.here ?? ''),
     [province, setProvince] = useState(was?.province ?? ''),
     [usPerson, setUs] = useState<boolean | null>(was?.usPerson ?? null),
-    [password, setPassword] = useState(''),
+    /** Null: none, and they sign in with a mailed code. */
+    [password, setPassword] = useState<string | null>(null),
     { no, waits, give, clear } = useOrder(enter),
     busy = waits !== null,
     form = useRef<HTMLFormElement>(null),
@@ -122,7 +123,7 @@ export function About({ at, enter }: { at: At; enter: Enter }): JSX.Element {
             country,
             nationality,
             usPerson,
-            password,
+            ...(password === null ? {} : { password }),
             ...(provinces && province ? { province } : {}),
           });
       })}
@@ -196,24 +197,29 @@ export function About({ at, enter }: { at: At; enter: Enter }): JSX.Element {
           </label>
         ))}
       </div>
-      {/* Whose password it is. Without it an iPhone saves the password under no name, and can't fill it in at the next sign-in. */}
-      <input name="username" autoComplete="username" value={at.email} readOnly hidden />
-      <Secret
-        label="Choose a password"
-        value={password}
-        set={type(setPassword)}
-        wrong={wrong('password')}
-        busy={busy}
-        rule="dr-rule"
-        fresh
-      />
-      {no ? (
-        <Refusal no={no} />
-      ) : (
-        <p className="dr-no dr-rule" id="dr-rule">
-          {at.password}
-        </p>
+      {password === null ? null : (
+        <>
+          {/* Whose password it is. Without it an iPhone saves the password under no name, and can't fill it in at the next sign-in. */}
+          <input name="username" autoComplete="username" value={at.email} readOnly hidden />
+          <Secret
+            label="Choose a password"
+            value={password}
+            set={type(setPassword)}
+            wrong={wrong('password')}
+            busy={busy}
+            rule="dr-rule"
+            first
+            fresh
+          />
+        </>
       )}
+      {no ? <Refusal no={no} /> : null}
+      <div className="dr-code">
+        <p id="dr-rule">{password === null ? 'You sign in with a code we email you.' : no ? null : at.password}</p>
+        <button type="button" className="dr-text" disabled={busy} onClick={() => type(setPassword)(password === null ? '' : null)}>
+          {password === null ? 'Choose a password' : 'No password'}
+        </button>
+      </div>
       <Main busy={busy}>{busy ? 'Creating account…' : 'Create account'}</Main>
       <footer>
         <span className="dr-who">{at.invite ? at.invite.words : at.email}</span>

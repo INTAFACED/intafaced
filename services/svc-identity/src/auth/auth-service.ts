@@ -501,6 +501,7 @@ const PinnedRow = z.object({ pinned: z.boolean() });
 const IntCountRow = z.object({ n: z.number() });
 const TextCountRow = z.object({ n: z.string() });
 const HandleEmailRow = z.object({ handle: z.string(), email: z.string() });
+const MailedProofRow = z.object({ status: UserStatus, password_set: z.boolean(), webauthn_creds: z.unknown() });
 const PasswordStatusRow = z.object({ password_hash: z.string(), status: UserStatus });
 const SecondStepUserRow = z.object({
   id: z.string(),
@@ -649,6 +650,8 @@ function toKycRecord(row: KycRow): KycRecordView {
 
 const TIER_ORDER: Readonly<Record<KycTier, number>> = { none: 0, basic: 1, full: 2, institutional: 3 };
 const STEP_UP_TTL_SECONDS = 300;
+/** A code that was mailed to sign in. It proves the owner only where the account has neither a password nor a passkey, and only to stop everything. */
+export type MailedProof = { readonly flowId: string; readonly code: string };
 export type OwnerProof = { readonly password: string } | { readonly passkey: AuthenticationResponseJSON };
 
 const SECOND_STEP_CHALLENGE_TTL_MS = 120_000;
@@ -946,7 +949,9 @@ export class AuthService {
   }): Promise<{ session: SessionTokens; checked: T }> {
     this.assertCountryListSet();
     const { userId, account } = await finishSignUp(this.signUpDeps(), input, (tx, a) =>
-      this.insertNewUser(tx, { handle: a.handle, email: a.email, password: '', region: a.country }, a.passwordHash),
+      this.insertNewUser(tx, { handle: a.handle, email: a.email, password: '', region: a.country }, a.passwordHash, {
+        passwordSet: a.passwordSet,
+      }),
     );
     const checked = await input.check(userId);
     const session = await this.finishRegistration(userId, {
@@ -980,7 +985,9 @@ export class AuthService {
     input.mayOpen();
     try {
       const { userId, account } = await openOuterLoginAccount(this.signUpDeps(), input, (tx, a) =>
-        this.insertNewUser(tx, { handle: a.handle, email: a.email, password: '', region: a.country }, a.passwordHash),
+        this.insertNewUser(tx, { handle: a.handle, email: a.email, password: '', region: a.country }, a.passwordHash, {
+          passwordSet: a.passwordSet,
+        }),
       );
       await input.check(userId);
       const session = await this.finishRegistration(userId, {
@@ -1442,7 +1449,12 @@ export class AuthService {
   }
 
   /** `ours`: a founder's or a colleague's account, made with an invitation from us. Nobody else gets a name that reads as ours. */
-  private async insertNewUser(tx: Queryable, input: RegisterInput, passwordHash: string, ours = false): Promise<string> {
+  private async insertNewUser(
+    tx: Queryable,
+    input: RegisterInput,
+    passwordHash: string,
+    { ours = false, passwordSet = true }: { ours?: boolean; passwordSet?: boolean } = {},
+  ): Promise<string> {
     if (!ours && readsAsOurs(input.handle)) throw new AuthError('That handle is taken', 'auth.handle_taken');
     const handleLower = input.handle.toLowerCase();
     const emailLower = input.email.toLowerCase();
@@ -1461,7 +1473,8 @@ export class AuthService {
     let inserted: Array<{ id: string }>;
     try {
       inserted = IdRow.array().parse(
-        await tx`INSERT INTO users (handle, email, password_hash) VALUES (${input.handle}, ${input.email}, ${passwordHash}) RETURNING id`,
+        await tx`INSERT INTO users (handle, email, password_hash, password_set)
+          VALUES (${input.handle}, ${input.email}, ${passwordHash}, ${passwordSet}) RETURNING id`,
       );
     } catch (err) {
       if (isUniqueViolation(err) && /users_email/.test(uniqueConstraintName(err))) {
@@ -1491,7 +1504,7 @@ export class AuthService {
     let userId: string;
     try {
       userId = await transaction(this.sql, async (tx) => {
-        const id = await this.insertNewUser(tx, { handle, email: input.email, password: input.password }, passwordHash, true);
+        const id = await this.insertNewUser(tx, { handle, email: input.email, password: input.password }, passwordHash, { ours: true });
         await tx`UPDATE users SET email_verified_at = now() WHERE id = ${id}`;
         await claim(tx, id);
         return id;
@@ -1572,7 +1585,7 @@ export class AuthService {
           await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`founder-invite:${hash}`}, 0))`;
           if (await this.founderPairPinned(tx)) throw closed();
           if (await this.founderInviteSpent(tx, hash)) throw usedError();
-          const id = await this.insertNewUser(tx, input, passwordHash, true);
+          const id = await this.insertNewUser(tx, input, passwordHash, { ours: true });
           const claimed = HashRow.array().parse(
             await tx`INSERT INTO founder_invites_used (hash, user_id) VALUES (${hash}, ${id}) ON CONFLICT (hash) DO NOTHING RETURNING hash`,
           );
@@ -2331,23 +2344,23 @@ export class AuthService {
   }
 
   async selfFreeze(
-    input: { userId: string; actor: FactorActor; reason: SelfFreezeReason } & OwnerProof,
+    input: { userId: string; actor: FactorActor; reason: SelfFreezeReason } & (OwnerProof | MailedProof),
   ): Promise<{ frozen: true; reason: SelfFreezeReason; since: Date; changed: boolean }> {
     if (input.actor.delegated) {
       throw new AuthError('Sign in yourself to freeze your account; an API key or sub-account cannot', 'auth.mfa_required');
     }
-    await this.proveOwner(input.userId, input);
+    await this.proveMayStop(input.userId, input);
     const result = await transaction(this.sql, (tx) => applySelfFreeze(tx, input.userId, input.reason));
     if (result.changed) await syncNavigatorSessionsClosedForUser(this.sql, input.userId);
     this.log.warn({ userId: input.userId, reason: result.reason, changed: result.changed }, 'auth.self_frozen');
     return { frozen: true, reason: result.reason, since: result.since, changed: result.changed };
   }
 
-  async startCompromise(input: { userId: string; actor: FactorActor } & OwnerProof): Promise<OpenedCase> {
+  async startCompromise(input: { userId: string; actor: FactorActor } & (OwnerProof | MailedProof)): Promise<OpenedCase> {
     if (input.actor.delegated) {
       throw new AuthError('Sign in yourself to secure your account; an API key or sub-account cannot', 'auth.mfa_required');
     }
-    await this.proveOwner(input.userId, input);
+    await this.proveMayStop(input.userId, input);
     const opened = await transaction(this.sql, (tx) => openCompromiseCase(tx, input.userId));
     if (opened.sessionsEnded > 0) await syncNavigatorSessionsClosedForUser(this.sql, input.userId);
     this.log.warn({ userId: input.userId, caseId: opened.caseId, changed: opened.changed }, 'identity.compromise_started');
@@ -2368,6 +2381,25 @@ export class AuthService {
     const challenge = generateChallenge();
     await this.challenges.put('owner-proof', challenge, user.id);
     return createAuthenticationOptions(this.webauthn, credentialsFor(creds, 'security_change'), challenge);
+  }
+
+  /** Who may stop everything. A mailed code counts only where there is nothing else to ask for: it opens the account anyway. */
+  private async proveMayStop(userId: string, proof: OwnerProof | MailedProof): Promise<void> {
+    if (!('flowId' in proof)) return this.proveOwner(userId, proof);
+    const refuse = (): never => {
+      throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
+    };
+    const rows = MailedProofRow.array().parse(await this.sql`SELECT status, password_set, webauthn_creds FROM users WHERE id = ${userId}`);
+    const user = rows[0];
+    if (!user) throw new AuthError('User not found', 'auth.not_found');
+    if (user.status === 'closed') throw new AuthError('Account is closed', 'auth.account_frozen');
+    if (user.password_set || asCredentialList(user.webauthn_creds).length > 0) return refuse();
+    const deps = this.loginCodeDeps();
+    const owner = await this.sql<Array<{ id: string }>>`
+      SELECT id FROM auth_flows WHERE id = ${proof.flowId} AND kind = 'login_code' AND user_id = ${userId}`;
+    if (!owner[0]) return refuse();
+    const { codeHash } = await checkLoginCode(deps, proof);
+    await consumeLoginCode(deps, { flowId: proof.flowId, codeHash });
   }
 
   private async proveOwner(userId: string, proof: OwnerProof): Promise<void> {

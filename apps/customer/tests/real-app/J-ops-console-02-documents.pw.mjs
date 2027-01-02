@@ -115,7 +115,7 @@ test('J-ops-console-02 #5 the documents list shows each document with its status
     await expect(deskB.getByTestId('step-reply')).toContainText('Approved.', { timeout: 60_000 });
     // The approver cannot open it: the document opens only for the founder who asked.
     await expect(deskB.getByRole('button', { name: 'Run the approved request' })).toBeDisabled();
-    await expect(deskB).toContainText('Only the founder who made the request can run it.');
+    await expect(deskB).toContainText('Only the founder who asked to open this document can open it.');
 
     // A runs it: the viewer opens with the image identity decrypted, on A's page only.
     await deskA.getByLabel(/to approve or run it$/).fill(phrase);

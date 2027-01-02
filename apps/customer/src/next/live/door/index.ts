@@ -42,6 +42,7 @@ import { NEXT_JOIN } from '../../../app/next-paths';
 import { standing } from '../you/standing';
 import { done, failed, mayHaveHappened, refused } from '../you/parts';
 import { createBackIn } from './back-in';
+import { mailLang } from '../mail-lang';
 import { countries, homeOf } from './countries';
 import type { FromMail } from './from-mail';
 import { keep, keptCode, type Waiting } from './kept';
@@ -88,8 +89,6 @@ const OVER = new Set([
 ]);
 /** After these, only signing in or a new code helps. */
 const AGAIN = new Set(['identity.signup_expired', 'identity.signup_code_used', 'auth.email_taken']);
-/** The mail with the code speaks the language of the page it was asked for on. */
-const mailed = (): { lang?: 'es' } => (globalThis.document?.documentElement.lang === 'es' ? { lang: 'es' } : {});
 const pause = (ms: number) => new Promise<void>((go) => setTimeout(go, ms));
 const NONE_DUE = refused('nothing_waits', 'That step is over. Start again.');
 
@@ -256,7 +255,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
     if (fresh ? !MAIL.test(name) : /\s/.test(name))
       return refused('no_email', 'Enter a valid email, like you@example.com.', { field: 'name' });
     const mine = turn;
-    const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_REQUEST, { identifier: name, ...mailed() }, { signal: signal() });
+    const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_REQUEST, { identifier: name, ...mailLang() }, { signal: signal() });
     if (mine !== turn) return NONE_DUE;
     if (!answer.ok) return no(answer, 'name');
     toCode({
@@ -272,7 +271,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
     const was = sent,
       mine = turn;
     if (!was) return NONE_DUE;
-    const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_RESEND, { flowId: was.flowId, ...mailed() }, { signal: signal() });
+    const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_RESEND, { flowId: was.flowId, ...mailLang() }, { signal: signal() });
     if (mine !== turn) return NONE_DUE;
     if (!answer.ok) return no(answer, 'code');
     toCode({ ...was, againAt: Date.now() + answer.data.resendAfterSeconds * 1000, until: Date.parse(answer.data.expiresAt) });
@@ -350,12 +349,12 @@ export function createDoor(deps: DoorDeps): AtDoor {
     if (!it.country) return refused('no_country', 'Choose the country you live in.', { field: 'country' });
     if (provinces && !it.province) return refused('no_province', 'Choose the province you live in.', { field: 'province' });
     if (it.usPerson === null) return refused('not_said', US_REQUIRED, { field: 'us person' });
-    if (it.password.length < 12) return refused('short_password', RULE, { field: 'password' });
+    if (it.password !== undefined && it.password.length < 12) return refused('short_password', RULE, { field: 'password' });
     // Never cut off halfway: whoever goes back meanwhile may have an account already.
     const answer = await deps.api().call(IDENTITY_AUTH_SIGN_UP_FINISH, {
       ...who,
       legalName,
-      password: it.password,
+      ...(it.password === undefined ? {} : { password: it.password }),
       country: it.country,
       ...(it.province ? { subdivision: it.province } : {}),
       nationality: it.nationality,

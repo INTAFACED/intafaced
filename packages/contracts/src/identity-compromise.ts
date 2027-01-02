@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { withOwnerProof } from './identity-call-schemas.js';
+import { withOwnerProofOrMail } from './identity-call-schemas.js';
 
 export const COMPROMISE_CHECKLIST_ITEMS = ['password', 'second_factor', 'devices', 'api_keys', 'addresses'] as const;
 export type CompromiseChecklistItem = (typeof COMPROMISE_CHECKLIST_ITEMS)[number];
@@ -11,7 +11,7 @@ export const COMPROMISE_NOTE_KINDS = ['stolen_funds'] as const;
 
 export const COMPROMISE_NOTE_MAX = 4_000;
 
-export const compromiseStartInputSchema = withOwnerProof({});
+export const compromiseStartInputSchema = withOwnerProofOrMail({});
 export const compromiseStartOutputSchema = z.object({
   caseId: z.string().uuid(),
   openedAt: z.string(),

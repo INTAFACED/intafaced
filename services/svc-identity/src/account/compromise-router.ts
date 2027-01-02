@@ -1,7 +1,8 @@
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError, type AuthService } from '../auth/auth-service.js';
 import { factorActor } from '../auth/factor-gate.js';
-import { toTrpcError } from '../router.js';
+import { LoginCodeError } from '../auth/login-code.js';
+import { mailedProofTrpcError, toTrpcError } from '../router.js';
 import { userCopy } from '../user-copy.js';
 import { CompromiseError } from './compromise.js';
 import {
@@ -17,6 +18,7 @@ function toTrpc(err: unknown): never {
   if (err instanceof CompromiseError) {
     throw new TRPCError({ code: 'PRECONDITION_FAILED', message: userCopy(err.code), cause: err });
   }
+  if (err instanceof LoginCodeError) throw mailedProofTrpcError(err);
   if (err instanceof AuthError && err.code === 'auth.invalid_credentials') {
     throw new TRPCError({ code: 'FORBIDDEN', message: userCopy(err.code), cause: err });
   }
