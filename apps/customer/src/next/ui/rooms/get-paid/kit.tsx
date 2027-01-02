@@ -93,7 +93,7 @@ export function Copy({ of, words = 'Copy' }: { of: string; words?: string }): JS
         )
       }
     >
-      {said ?? words}
+      <span aria-live="polite">{said ?? words}</span>
     </button>
   );
 }
