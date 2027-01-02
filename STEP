@@ -1,1 +1,2 @@
-const p = page; await p.getByRole('button', {name:/Verify your wallet/}).click(); await p.waitForTimeout(8000); print((await kit.pressable(p)).slice(0,1500));
+const p = page; await p.getByRole('tab', {name:'Limit'}).click(); await p.waitForTimeout(1500);
+await p.getByRole('textbox', {name:/You pay/}).fill('100'); await p.waitForTimeout(2500); print((await kit.pressable(p)).slice(300,1500)); await t.snap('fw-lim');
