@@ -1,4 +1,6 @@
-await page.getByRole('combobox').first().press('Escape'); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:'4 times'}).click({timeout:8000}).catch(e=>print('blocked', e.message.slice(0,60)));
-await page.getByRole('button',{name:/Verify your wallet/}).click(); await page.waitForTimeout(8000);
-print('after verify', (await kit.pressable(page)).slice(0,1200)); await t.snap('recurring2');
+await page.getByRole('button',{name:/Put \$10,000/}).click(); await page.waitForTimeout(15000);
+await page.getByRole('button',{name:'4 times'}).click({timeout:8000}).catch(e=>print('blocked'));
+await page.getByRole('textbox',{name:/Each order/}).fill('20'); await page.waitForTimeout(4000);
+print((await kit.pressable(page)).slice(-600)); await t.snap('recurring3');
+await page.getByRole('button',{name:/^Review/}).click({timeout:10000}).catch(e=>print('review blocked', e.message.slice(0,80))); await page.waitForTimeout(6000);
+print((await page.locator('body').innerText()).slice(-900).replace(/\n/g,' · ')); print((await kit.pressable(page)).slice(-500)); await t.snap('recurring-review');
