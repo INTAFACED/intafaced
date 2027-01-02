@@ -177,6 +177,7 @@ export async function hunt({
       money: { trading: look.equity, wallet: look.walletDollars, everything: look.everything, canSpend: look.canSpend },
       waiting: look.waiting,
       wrongFor: look.wrongFor,
+      unseen: look.unseen,
       truth: look.truth,
     };
     faults.push({

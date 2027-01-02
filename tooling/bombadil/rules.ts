@@ -198,6 +198,10 @@ const look = extract((state) => {
   /** `less`: what the page hasn't read yet of the wallet. */
   const adds = (less = 0) => between(everything, whole - less - Number(truth?.wallet?.paying), whole - less, 1 + whole * 0.0005);
   const all = !hidden && !wouldBe && everything !== null && truth?.wallet ? adds() : null;
+  // Dollars that came while at least half as many went, between the same two looks at the wallet, are seen by nobody in its figure. So are those that left.
+  const off = Number(everything) - whole;
+  const unseen =
+    all === false && !!truth?.wallet?.others && (off > 0 ? truth.wallet.others.went : truth.wallet.others.came) >= Math.abs(off) / 2;
   const moving = Number(truth?.wallet?.way ?? 0) > 8;
   // What is typed at the door is the name of whoever signs in, and not read here.
   // Two people at one browser: what of the one who is in the page shows, and what of the other. In a text, in a field, or painted on a chart.
@@ -359,6 +363,7 @@ const look = extract((state) => {
     waits: waits.length,
     waiting,
     wrongFor,
+    unseen,
     broken: window.__brokenStep ?? null,
     rejected: window.__rejected ?? null,
     // Where two people share the browser they leave by themselves.
@@ -393,9 +398,8 @@ export const walletIsReal = within(WALLET_OLD, 'wallet');
 /** "Everything you have" is what the exchange and the chain hold together, each dollar once. */
 export const everythingIsReal = within(WALLET_OLD, 'everything');
 /** What is on its way between two places of theirs is counted once: never in both, never in neither. It is there after ten seconds, so the limit is short. */
-// Where somebody else's dollars came or went between the same two looks at the wallet, its figure shows neither move. Then only the wallet's own list tells,
-// which the page reads every 15 seconds.
-export const onItsWayOnce = always(() => look.current.wrongFor.way <= (look.current.truth?.wallet?.lately?.length ? 17_000 : 8_000));
+// Where somebody else's dollars hide them in the wallet's figure, only its own list tells, which the page reads every 15 seconds.
+export const onItsWayOnce = always(() => look.current.wrongFor.way <= (look.current.unseen ? 17_000 : 8_000));
 /** "You can spend" is never more than is there. */
 export const spendIsThere = within(WALLET_OLD, 'spend');
 /** What can't be read is never shown as nothing. */

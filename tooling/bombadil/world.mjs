@@ -575,6 +575,12 @@ export async function world({
       .reverse()
       .map(({ by }) => (sum += by));
   };
+  /** How many dollars this world put into their wallet in that time, and how many it took out. */
+  const others = () => {
+    const all = now.gave.filter((one) => Date.now() - one.at < 24_000).map(({ by }) => by);
+    const sum = (way) => all.filter((by) => by * way > 0).reduce((n, by) => n + by * way, 0);
+    return { came: sum(1), went: sum(-1) };
+  };
   async function truth() {
     const [run, who] = [now, now.in];
     if (who === null) return nobody();
@@ -642,7 +648,7 @@ export async function world({
       leaves: summary.withdrawable ?? null,
       total: dollars?.total ?? null,
       coins: (await coinsOf(balances)).reduce((sum, c) => sum + Number(c.total) * c.at, 0),
-      wallet: own && { ...own, ...way, lately: lately() },
+      wallet: own && { ...own, ...way, lately: lately(), others: others() },
       prices: now.prices,
       guarded: turn(orders),
       /** Nobody sent an order yet that waits with its stop, or not one for each turn: the robot writes one first. */
