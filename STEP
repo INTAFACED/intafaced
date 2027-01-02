@@ -1,6 +1,13 @@
-const T = globalThis.f || (globalThis.f = await kit.another('phone', 'follower')); const p = T.page;
-await p.context().grantPermissions(['clipboard-read','clipboard-write']);
-const u = new URL(p.url()); 
-await p.goto(u.origin + '/follow'); await p.waitForTimeout(9000);
-await T.snap('30-phone-follow');
-return { url: u.origin, text: (await p.locator('body').innerText()).split('\n').join(' | ').slice(0,1500), press: JSON.stringify(await kit.pressable(p)).slice(0,1500) };
+const T = globalThis.f; const p = T.page;
+await p.getByRole('button',{name:/^0x5fc0/}).click();
+for (let i=0;i<70;i++){ await p.waitForTimeout(3000); if (await p.getByRole('button',{name:'Copy the answer'}).count() && /0x5fc0…4137/.test(await p.locator('body').innerText()) && !/Loading|Reading/.test((await p.locator('body').innerText()).slice(0,1500))) break; }
+await p.waitForTimeout(3000);
+await T.snap('31-phone-answer');
+const copy = p.getByRole('button',{name:'Copy the answer'});
+if (!(await copy.count())) return (await p.locator('body').innerText()).split('\n').join(' | ').slice(0,2000);
+await copy.click(); await p.waitForTimeout(700);
+const clip = await p.evaluate(()=>navigator.clipboard.readText());
+const s = await p.locator('body').innerText();
+const amt = x => [...x.matchAll(/\$\d[\d,]*(?:\.\d\d)?/g)].map(m=>m[0]);
+const on = new Set(amt(s));
+return clip + '\nNOT ON SCREEN: ' + amt(clip).filter(a=>!on.has(a)&&!on.has(a+'.00')).join(' ') + '\n---SCREEN\n' + s.split('\n').join(' | ').slice(0,2600) + '\n' + JSON.stringify(await kit.pressable(p)).match(/button \\"[^"]*[Cc]opy[^"]*\\"/g);
