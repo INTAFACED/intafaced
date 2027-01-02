@@ -861,6 +861,16 @@
   & .level i + span {
     text-align: left;
   }
+  & .depth {
+    contain: layout style;
+  }
+  & .depth .level {
+    contain: layout style;
+  }
+  & .depth .level i {
+    width: 100%;
+    transform-origin: right center;
+  }
   & .asks i {
     background: var(--down-depth);
   }
@@ -870,6 +880,7 @@
     align-items: center;
     justify-content: space-between;
     border-block: 1px solid var(--line);
+    contain: layout style;
   }
   & .mid b {
     font-size: var(--mid);
@@ -888,9 +899,11 @@
     opacity: 0.7;
   }
   & .ratio i {
+    width: 100%;
     height: 100%;
     display: block;
     background: var(--up);
+    transform-origin: left center;
   }
   & .depthcurve {
     width: 100%;
