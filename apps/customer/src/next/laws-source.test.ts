@@ -1693,9 +1693,11 @@ live/money/cash-record.ts
   =earned → earned
   =n → amount
   =oldSavings → worth
+  =oldWallet → wallet
   =receipt → proof.value
   =ref → proof.value
   =savings → closes.worth
+  =wallet → closes.wallet
   cashRecord() → add#0:id ×3
 live/money/cents.ts
   .cents → value
@@ -2771,18 +2773,20 @@ live/moves/owned.ts
   .up → up
   .value → fee | value ×2
   =costOf → bought.cost | amount | div·ceil | div#0:cost | div#1:amount
-  =failed → mul·ceil | mul#0:whole | mul#1:triggerPrice | least
   =held → add#0:sum | add#1:remaining
   =last → stops | triggerPrice
   =live → stops | triggerPrice ×2
   =mine → value
   =own → spot.takerFeeBps | value
   =rate → takerFeeBps
+  =rest → mul·ceil | mul#0:whole | mul#1:triggerPrice | least
   =row → data.value
   =salesIn → trigger | price ×2
   =size → amount
+  =sold → stops
   =target → price
   =totalOf → total
+  =whole → lot
   =withFailed → value
   at # triggered and didn’t sel → stop
   coinFee() → value
@@ -6012,11 +6016,11 @@ ui/columns/cash-entries.tsx
   Trading fees .amount → sub#0:fees | sub#1:fees
   amount=<Pair → amount | abs#0:amount
   amount=On the way → stillComing
-  amount=Savings → savingsCash
+  amount=Savings → savings
   amount=Set aside · → amount
-  amount=Spending → spendingCash
   amount=Started with Started with · before wallet promises → openingCash
   amount=Still promised in your wallet → neg#0:promised
+  amount=Wallet → wallet
   amount=bills · next Set aside for · due → bills.amount
   amount=· until · until settled or released → amount
   more fits from → from
@@ -6638,6 +6642,7 @@ ui/columns/stands.ts
   =differs → left
   =filled → size | filled
   =t → max·0
+  Your stop loss sold .warn → sold.rest | sold
 ui/columns/state.tsx
   =Did → what | of
   =n → add#0:n | add#1:effect
@@ -9564,7 +9569,7 @@ ui/follow/copy.tsx
 ui/follow/index.tsx
   of=<Fit → unknown
 ui/follow/parts.tsx
-  #ch → max·2 | max#1:money.length
+  #ch → max·2 | max#1:value.length | max#1:value
   , and → amount
   , at worst # → least
   .width → max·2 | max#1:percent ×2 | max·3
@@ -9576,11 +9581,13 @@ ui/follow/parts.tsx
   Based on only #, so it may be luck. → orders.closed
   Begun on #: likely → from
   Costs() dollars#0 → least
+  DrawnRows() → lot
   Facts() map#0 → value
   Known so far: → soFar
   Paid to INTAFACED → paid.app | paid.funding
   Paid to the exchange → paid.exchange
   Progress and elapsed time → percent
+  Show all → lot
   Started : likely , at worst → from ×2
   Starts() dollars#0 → left | least
   Starts() shortDay#0 → from
@@ -9597,8 +9604,10 @@ ui/follow/parts.tsx
   key=<button → says
   key=Begun on #: likely #, at worst ### → from
   of=<Elsewhere → elsewhere
-  onChange=<input → target.value ×2 | target ×2
+  onBlur=<input → left
+  onChange=<input → target.value | target
   onFocus=<input → target
+  value=<input → value
 ui/follow/phone.tsx
   of=<Lines → unknown
 ui/follow/words.ts
@@ -11844,7 +11853,7 @@ ui/lab/index.tsx
 ui/lab/parts.tsx
    this, so the Lab filled it in. Is it right? You chose this. → part
   # to → from
-  #ch → max·2 | max#1:length
+  #ch → max·2 | max#1:value.length | max#1:value
   .coin → target.value | target
   =all → gross | net | to | ideas
   =changed → value
@@ -11886,10 +11895,12 @@ ui/lab/parts.tsx
   held → coinPercent
   key=<Ask → about
   of=<Lit → changed | says
+  onBlur=<input → left
   onChange=<input → target.value ×2 | target ×2
   onChange=<textarea → target.value | target
   onFocus=<input → target
   short → net
+  value=<input → value
   wait=<Longer → waits ×2
   …Testing → netPercent
   …held → netPercent
@@ -14612,6 +14623,7 @@ ui/rooms/savings/parts.tsx
   =came → noBetter#0:amount
   =changed → plan.keep
   =first → plan.keep | offers.keep
+  =wallet → wallet ×3
   Available in wallet → free
   Interest earned → earned
   Kept in wallet → keep

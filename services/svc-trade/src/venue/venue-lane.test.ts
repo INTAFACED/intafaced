@@ -50,4 +50,21 @@ describe('svc-trade names the lane of each venue read', () => {
     for (const asked of pages) expect(await laneOf(asked)).toBe(`${asked}: person`);
     await app.close();
   });
+
+  // Catches: "You can go", a closed account or a frozen one decided by orders that were read minutes before the press.
+  it('a call that changes something has it read anew, whatever its address, and one that only reads does not', async () => {
+    const app = Fastify();
+    installRequestLane(app);
+    const answer = async () => ({ lane: requestLane() });
+    app.route({ method: ['GET', 'POST'], url: '/trpc/:path', handler: answer });
+    app.delete('/one', answer);
+    app.post('/read', { config: { venueLane: 'person' } }, answer);
+    const laneOf = async (method: 'GET' | 'POST' | 'DELETE', url: string) =>
+      (await app.inject({ method, url })).json<{ lane: string }>().lane;
+    expect(await laneOf('POST', '/trpc/walkAway.start')).toBe('order');
+    expect(await laneOf('DELETE', '/one')).toBe('order');
+    expect(await laneOf('GET', '/trpc/venueOrderLabels.list')).toBe('person');
+    expect(await laneOf('POST', '/read')).toBe('person');
+    await app.close();
+  });
 });

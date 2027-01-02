@@ -1209,7 +1209,13 @@ fn a_bill_sent_back_on_its_last_day_comes_back_once_the_partner_answers_again() 
             return;
         };
         let id = uuid();
-        holds_to(&k, HOLDER, &id, &invoice(&k, "Test Return", "00000002", "1001")).ok();
+        holds_to(
+            &k,
+            HOLDER,
+            &id,
+            &invoice(&k, "Test Return", "00000002", "1001"),
+        )
+        .ok();
         wallet.is(&id, "held");
         tick(&k);
         goes_on(&k, &bank, "31000");

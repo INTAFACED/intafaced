@@ -38,6 +38,8 @@ export interface Held {
   readonly fired?: Fired;
   /** The same of its take profit. */
   readonly targetFired?: Fired;
+  /** A coin's stops that sold, while none stands. */
+  readonly sold?: Owned['sold'];
   /** `unknown`: nobody may say "no stop". */
   readonly read: 'known' | 'old' | 'unknown';
 }
@@ -65,8 +67,20 @@ export function heldIn(
     };
   const o = owned?.find((x) => x.market === market);
   if (!o) return null;
-  const { size, value, cost, stop, target, stopsRead } = o;
-  return { market, coin: true, side: 'long', size, value, entry: cost, leverage: null, stop, target, read: stopsRead };
+  const { size, value, cost, stop, target, stopsRead, sold } = o;
+  return {
+    market,
+    coin: true,
+    side: 'long',
+    size,
+    value,
+    entry: cost,
+    leverage: null,
+    stop,
+    target,
+    ...(sold ? { sold } : {}),
+    read: stopsRead,
+  };
 }
 /** How much of it its stop closes. */
 const coverIn = ({ read, guards, ...h }: Held): Cover => coverOf({ ...h, guards: guards && [...guards], guardsRead: read });

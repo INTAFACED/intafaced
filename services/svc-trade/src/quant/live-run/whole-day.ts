@@ -1,13 +1,13 @@
 import { add, compare, div, isNegative, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   hasSubAccountReads,
-  standsAsExit,
   type UserVenue,
   type UserVenueAccount,
   type UserVenueOrder,
   type UserVenuePosition,
 } from '@intafaced/venue-contracts';
 import { startOfUtcDay, type DayCounter } from '../../venue/daily-loss.js';
+import { stopsOf } from '../../venue/urgent-notice-math.js';
 import { lossAtStop, type Exposure } from './run-limits.js';
 
 /** Something the figures need can't be read right now. Its words are for the person. */
@@ -15,8 +15,9 @@ export class Unreadable extends Error {}
 
 export interface OpenPosition extends Exposure {
   readonly position: UserVenuePosition;
-  /** The stops that stand at the exchange now and close it. Together they are at least as large as it. */
-  readonly stops: readonly UserVenueOrder[];
+  /** The prices of the stops that count for it (`coverOfStops`), each closing a part of it. */
+  readonly stops: readonly Amount[];
+  /** Together they close all of it. */
   readonly covered: boolean;
 }
 /** What was set aside for a position and what that one made since, where nothing else stands behind it. That money stands behind no other one. */
@@ -41,20 +42,20 @@ export type FeeBps = (symbol: string) => Promise<Amount>;
 
 const notionalOf = (p: UserVenuePosition): Amount => mul(p.size, p.markPrice, 'ceil');
 
-/** One position with the stops that stand for it. Without a whole stop it can lose everything it is worth, so that is what it counts for. */
+/**
+ * One position with the stops that protect it, by the one definition the screens and the notices use too. Without a whole stop it can lose everything it
+ * is worth, so that is what it counts for. Where a stop stands and nobody knows whether the forced close comes before it, this throws: guessed either way,
+ * a run would add to a trade nothing protects, or close one that is protected.
+ */
 export async function openPosition(position: UserVenuePosition, orders: readonly UserVenueOrder[], feeBps: FeeBps): Promise<OpenPosition> {
-  const stops = orders.filter((o) => standsAsExit(position, o, 'stop_loss'));
-  const covered =
-    compare(
-      stops.reduce((sum, o) => add(sum, o.remaining), ZERO),
-      position.size,
-    ) >= 0;
+  const { kind, parts, weak } = stopsOf(position, orders);
+  const covered = kind === 'whole';
+  if (!covered && weak.some(({ worth }) => worth === 'unsure'))
+    throw new Unreadable(`the exchange doesn't say where ${position.symbol} would be liquidated`);
+  const stops = parts.map(({ exit }) => exit.trigger);
   const notional = notionalOf(position);
-  const farthest = stops.reduce<Amount | null>((far, { trigger }) => {
-    if (!trigger) return far;
-    if (far === null) return trigger.price;
-    return compare(trigger.price, far) < 0 === (position.side === 'long') ? trigger.price : far;
-  }, null);
+  // The price meets them in this order.
+  const farthest = stops.at(-1) ?? null;
   const every = { symbol: position.symbol, position, stops, notional, ...setAside(position) };
   if (!covered || farthest === null) return { ...every, covered: false, lossAtStop: notional };
   // A stop on the winning side of the price can only cost what closing costs.

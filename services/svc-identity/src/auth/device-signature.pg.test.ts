@@ -1,9 +1,8 @@
-import { createPrivateKey, generateKeyPairSync, randomBytes, sign as nodeSign, type KeyObject } from 'node:crypto';
+import { createPrivateKey, generateKeyPairSync, randomBytes, sign as nodeSign } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import type { SamePersonActionType } from '@intafaced/contracts';
 import { agentLimitsStepUpFields, ownAgentLimitsStepUpFields } from '@intafaced/contracts/agent-limits-step-up';
 import { doorForScope } from '@intafaced/contracts/customer-step-up';
@@ -16,12 +15,12 @@ import {
   deviceApprovalMessage,
   deviceKeyProofMessage,
   hybridKeyFingerprint,
-  hybridSignedText,
   type HybridPublicKey,
   type HybridSignature,
 } from '@intafaced/contracts/device-signature';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
+import { hybridPair } from './hybrid-pair.testkit.js';
 import { ActionApprovalService } from './action-approval-service.js';
 import { SqlActionApprovalStore } from './action-approval-store.js';
 import { AuthService } from './auth-service.js';
@@ -46,27 +45,6 @@ const tokenConfig = {
 const webauthnConfig = { rpID: 'localhost', rpName: 'INTAFACED', origin: 'http://localhost:3000' };
 
 const b64 = (bytes: Uint8Array | Buffer) => Buffer.from(bytes).toString('base64url');
-
-function hybridPair() {
-  const seed = randomBytes(32);
-  const mldsa = ml_dsa65.keygen(new Uint8Array(seed));
-  const ec = generateKeyPairSync('ec', { namedCurve: 'P-256' });
-  const jwk = ec.publicKey.export({ format: 'jwk' });
-  const publicKey: HybridPublicKey = {
-    alg: HYBRID_ALG,
-    mldsa: b64(mldsa.publicKey),
-    p256: { kty: 'EC', crv: 'P-256', x: String(jwk.x), y: String(jwk.y) },
-  };
-  const sign = (message: string): HybridSignature => {
-    const text = Buffer.from(hybridSignedText(HYBRID_ALG, message), 'utf8');
-    return {
-      alg: HYBRID_ALG,
-      mldsa: b64(ml_dsa65.sign(new Uint8Array(text), mldsa.secretKey)),
-      p256: b64(nodeSign('sha256', text, { key: ec.privateKey as KeyObject, dsaEncoding: 'ieee-p1363' })),
-    };
-  };
-  return { publicKey, sign };
-}
 
 function flip(signature: HybridSignature, half: 'mldsa' | 'p256'): HybridSignature {
   const bytes = Buffer.from(signature[half], 'base64url');
