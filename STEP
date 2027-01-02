@@ -1,4 +1,4 @@
-globalThis.mm = await kit.metamask();
 const t2 = mm.t;
+await t2.page.waitForTimeout(5000);
 await t2.snap('m1-start');
-return [Object.keys(mm), Object.keys(t2), (await t2.page.locator('body').innerText()).slice(0,900), await mm.asks().catch(e=>String(e))];
+return [t2.page.url(), (await t2.page.locator('button:visible').allInnerTexts()).slice(0,20), (await t2.page.locator('body').innerText()).slice(0,900)];
