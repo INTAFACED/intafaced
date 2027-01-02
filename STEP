@@ -1,4 +1,4 @@
-globalThis.sell = async (sum) => { const p=c.page; await p.getByLabel('Amount in dollars').fill(sum); await p.getByRole('button',{name:'Show code'}).click(); await kit.wait(4000); return p; };
-const p = await sell('30'); await c.snap('code'); print((await p.locator('body').innerText()).slice(0,1200));
-print(await p.locator('a').evaluateAll(a=>a.map(x=>x.href).filter(x=>!/you|home/.test(x)).join(' ')));
-print((await p.content()).match(/https?:[^"'\\ ]*\/(?:s|p|till|sale|pay)[^"'\\ <]*/g)?.slice(0,8));
+globalThis.linkOf = async () => { const p=c.page; await p.evaluate(()=>{ navigator.clipboard.writeText = async (x)=>{ window.__c = x; }; }); await p.getByRole('button',{name:'Copy link'}).click(); await kit.wait(300); return p.evaluate(()=>window.__c); };
+const url = await linkOf(); print(url);
+const q=b.page; await q.goto(kit.nameHere(url)); await kit.wait(6000); print(q.url(), (await q.locator('body').innerText()).slice(0,1500)); await b.snap('pay30');
+print(await q.locator('[role=radio]').evaluateAll(e=>e.map(x=>x.innerText+' '+x.getAttribute('aria-checked'))));
