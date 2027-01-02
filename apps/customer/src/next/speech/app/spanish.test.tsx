@@ -781,6 +781,10 @@ it.each([
   ['Checking what you have of it…', 'Comprobando lo que tienes…'],
   ['Reading your trades…', 'Leyendo tus operaciones…'],
   ['Still reading your orders…', 'Leyendo todavía tus órdenes…'],
+  [
+    'Your own wallet, protected money and wallet for orders, $24,181.95, aren’t counted here',
+    'Sin contar aquí: billetera, dinero protegido y billetera para órdenes, $24,181.95',
+  ],
   ['ETH reversed', 'Posición de ETH dada la vuelta'],
   ['Realized PnL +$12.00', 'PnL realizado +$12.00'],
   [
