@@ -1,5 +1,2 @@
-const p = globalThis.kp; await p.bringToFront();
-await p.getByRole('button', {name:/Protect your money/}).click({force:true}); await p.waitForTimeout(6000);
-await p.getByRole('button', {name:'Create main key'}).click({force:true}); await p.waitForTimeout(15000);
-print((await p.getByRole('dialog').last().innerText({timeout:10000}).catch(()=>'no dialog')).slice(0,1200)); print((await kit.pressable(p)).slice(0,900));
-await p.screenshot({path:'/tmp/beta-look/g/phone-kp-key.png', timeout:20000, animations:'disabled'}).catch(e=>print('no shot'));
+globalThis.F = await kit.another('laptop','friend'); print('friend ready');
+globalThis.H = await kit.another('laptop','heir'); print('heir ready');
