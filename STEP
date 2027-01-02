@@ -1,5 +1,9 @@
-await me.page.mouse.click(700,370); await me.page.keyboard.type('TEST Walk Person');
-await me.page.mouse.click(628,413); await me.page.keyboard.type('01051990');
-await me.page.mouse.click(812,413);
-await me.page.waitForTimeout(700); await me.snap('12');
-return await me.page.evaluate(()=>document.activeElement.tagName);
+await me.page.keyboard.press('Escape');
+const sel = me.page.locator('select:visible');
+const n = await sel.count();
+await me.page.getByLabel('Nationality').selectOption({ label: 'Portugal' });
+await me.page.getByLabel('Country of residence').selectOption({ label: 'Portugal' });
+await me.page.getByRole('button', { name: 'No', exact: true }).click({ timeout: 3000 }).catch(()=>me.page.mouse.click(815,510));
+await me.page.mouse.click(660,558); await me.page.keyboard.type(me.who.password);
+await me.page.waitForTimeout(500); await me.snap('13');
+return [n, me.who.password.length];
