@@ -1,10 +1,10 @@
-await page.getByRole('button', { name: '$12.345', exact: true }).click();
+await page.getByRole('textbox', { name: /They get/ }).fill('12.34');
 await page.waitForTimeout(2500);
 const b = await page.locator('body').innerText();
-await t.snap('name-form2');
-const form = b.slice(b.indexOf('They get'), b.indexOf('They get') + 600);
-await page.getByRole('button', { name: /^(Review|Pay|Send)\b/ }).last().click().catch(e=>{});
+const form = b.slice(b.indexOf('They get'), b.indexOf('They get') + 500);
+await t.snap('name-form3');
+await page.getByRole('button', { name: /^(Review|Pay \$|Send)/ }).last().click();
 await page.waitForTimeout(3000);
 const c = await page.locator('body').innerText();
 await t.snap('name-review');
-return { form, review: c.slice(c.indexOf('Export as a file'), c.indexOf('Export as a file') + 1200) };
+return { form, review: c.slice(c.indexOf('Export as a file'), c.indexOf('Export as a file') + 1200), press: (await kit.pressable(page)).slice(-500) };
