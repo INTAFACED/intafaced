@@ -34,8 +34,14 @@ export const isFree = (where: Where): where is 'wallet' | 'spending' => where ==
  * - Malformed active bills flag `status: 'unknown'` instead of silently dropping them.
  * - When `explicitTarget` is `null` and active bills exist, the figure is pre-filled from `billsTotal`.
  * - When both exist, `effectiveTarget = max(explicitTarget, billsTotal)` so bills are always covered.
+ * - Money with a name of its own (`pots`) is never also the money for a bill: with pots, their own figure is at least the bills and the pots together.
  */
-export function resolveSafeTarget(explicitTargetRaw: Dec | null, bills: readonly Bill[], now: number): SafeTargetResult {
+export function resolveSafeTarget(
+  explicitTargetRaw: Dec | null,
+  bills: readonly Bill[],
+  now: number,
+  pots: readonly { readonly amount: Dec }[] = [],
+): SafeTargetResult {
   let explicitTarget: bigint | null = null;
   if (explicitTargetRaw !== null) {
     const parsed = parseExactDec(explicitTargetRaw, true);
@@ -70,6 +76,24 @@ export function resolveSafeTarget(explicitTargetRaw: Dec | null, bills: readonly
       };
     }
     billsTotal += amt;
+  }
+  if (explicitTarget !== null && pots.length) {
+    let named = 0n;
+    for (const { amount } of pots) {
+      const one = parseExactDec(amount, true);
+      if (one === null)
+        return {
+          status: 'unknown',
+          explicitTarget,
+          billsTotal,
+          effectiveTarget: null,
+          suggestedFromBills: null,
+          extraCushion: 0n,
+          reason: 'Your safe-money figure couldn’t be read.',
+        };
+      named += one;
+    }
+    explicitTarget = maxBig(explicitTarget, billsTotal + named);
   }
 
   if (explicitTarget === null && billsTotal === 0n) {

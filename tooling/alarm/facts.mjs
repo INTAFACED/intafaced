@@ -201,6 +201,12 @@ const SHOPS = {
     cause: () => 'It paid the shop after the dollars had gone back to the customer.',
     step: 'Sort it out with the partner, then press Settled in the console: Bank operations, Paying shops, Alarms. It names the payment.',
   },
+  refund_open: {
+    ...MORNING,
+    title: (many) => `${many} shop ${many > 1 ? 'refunds have' : 'refund has'} no answer from the partner`,
+    cause: () => 'For more than an hour nobody knows whether the partner gave the rupiah back.',
+    step: 'Look in the partner’s own statement, then say in the console whether it did: Bank operations, Paying shops, Alarms.',
+  },
   dollars_late: {
     ...MORNING,
     title: (many) => `${many} ${many > 1 ? 'refunds are' : 'refund is'} more than an hour late`,

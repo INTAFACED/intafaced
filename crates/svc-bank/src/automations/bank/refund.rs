@@ -132,22 +132,20 @@ impl Bank {
             )
             .map_err(|e| pg(&e))?;
             // Its dollars never came to us or to a contract of ours, so only the partner can give any of them back. Whether it does, the shop heard with the code.
-            let straight = tx
+            let (is_straight, is_reversed) = tx
                 .query_opt(
-                    "SELECT o.stage FROM bank.bank_orders o JOIN bank.shop_payments s ON s.plan=o.plan WHERE o.id::text=$1 AND s.straight",
+                    "SELECT s.straight,CASE WHEN s.straight THEN o.stage IN ('returning','returned') ELSE o.stage='returned' AND NOT o.wallet END
+                     FROM bank.bank_orders o JOIN bank.shop_payments s ON s.plan=o.plan WHERE o.id::text=$1",
                     &[&paid],
                 )
                 .map_err(|e| pg(&e))?
-                .map(|r| r.get::<_, String>(0));
-            if straight.is_some() && sold.get::<_, bool>(3) {
+                .map_or((false, false), |r| (r.get(0), r.get(1)));
+            if is_straight && sold.get::<_, bool>(3) {
                 return Err(no(
                     "This sale can’t be given back here. Give the money back in cash.",
                 ));
             }
-            if straight
-                .as_deref()
-                .is_some_and(|stage| matches!(stage, "returning" | "returned"))
-            {
+            if is_reversed {
                 return Err(no(
                     "This payment was reversed. There is nothing to give back.",
                 ));
@@ -165,7 +163,7 @@ impl Bank {
                 .ok_or_else(unavailable)?;
             let (debit, ours): (i64, i64) = (paid_with.get(0), paid_with.get(1));
             let cents = share(debit, whole, before, minor, returned)?;
-            if straight.is_some() && cents == 0 {
+            if is_straight && cents == 0 {
                 return Err(no("This is less than a cent. Give it back in cash."));
             }
             tx.execute(
@@ -202,15 +200,33 @@ impl Bank {
             else {
                 return Ok(());
             };
-            let (minor, number, paid, cents): (i64, String, String, i64) =
+            let (minor, number, paid, asked): (i64, String, String, i64) =
                 (row.get(3), row.get(6), row.get(7), row.get(8));
             if row.get::<_, Option<i64>>(5).is_none() {
-                let Some(gave) = self.ask_back(d, user, &number, (&paid, minor, cents))? else {
-                    return mark(d, user, id, "refused_ms", d.now().0);
-                };
-                mark(d, user, id, "gave_ms", gave)?;
+                let gave = self
+                    .ask_back(d, user, &number, (&paid, minor, asked))
+                    .inspect_err(|_| {
+                        // Nobody has to wait for a log line: the next round raises it just the same.
+                        let _next = super::rail::unanswered(d, &paid, &number);
+                    })?;
+                let (what, at) = gave.map_or(("refused_ms", d.now().0), |at| ("gave_ms", at));
+                // First the alarm, then the answer. Stopped in between, the next round asks again. The other way round nobody would ever end it.
+                super::rail::answered(d, &paid, &number)?;
+                mark(d, user, id, what, at)?;
+                if gave.is_none() {
+                    return Ok(());
+                }
             }
             super::rail::gave_back(d, &paid)?;
+            // Read only now. If the whole payment came back first, these dollars went with it.
+            let cents = with(d.store(), |c| {
+                c.query_one(
+                    "SELECT cents FROM bank.shop_refunds WHERE ref=$1::text::uuid",
+                    &[&number],
+                )
+                .map(|r| r.get(0))
+                .map_err(|e| pg(&e))
+            })?;
             let sure = self.credit(d, &paid, &number, cents)?;
             mark(d, user, id, "back_ms", d.now().0)?;
             if sure {

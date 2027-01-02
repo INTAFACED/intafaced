@@ -171,6 +171,7 @@ export async function hunt({
       path: look.path,
       strangers: look.strangers,
       positions: look.positions,
+      folded: look.folded,
       orders: look.orders,
       free: look.free,
       money: { trading: look.equity, wallet: look.walletDollars, everything: look.everything, canSpend: look.canSpend },
