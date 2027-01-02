@@ -386,10 +386,13 @@ pub struct InternalServiceEnv {
     pub body_bind: String,
 }
 
+/// Where every service has a key of its own nobody needs the word they used to share, and it stays empty: nothing is signed or opened with it.
 pub fn internal_service(f: &mut Fields<'_>) -> InternalServiceEnv {
-    let v = f
-        .get("INTERNAL_SERVICE_SECRET")
-        .map_or(Err(REQUIRED_STRING.to_owned()), |v| min_len(v, 32));
+    let v = match f.blank("INTERNAL_SERVICE_SECRET") {
+        None if f.get("S2S_AUTH_MODE") == Some("keypair") => Ok(String::new()),
+        None => Err(REQUIRED_STRING.to_owned()),
+        Some(v) => min_len(v, 32),
+    };
     let secret = f.field("INTERNAL_SERVICE_SECRET", v, String::new());
     let v = f
         .get("INTERNAL_SERVICE_BODY_BIND")

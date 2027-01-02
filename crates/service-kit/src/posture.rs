@@ -375,6 +375,10 @@ pub fn production_posture_issues(env: &BTreeMap<String, String>) -> Vec<String> 
     issues
 }
 
+/// The same words as in packages/config/src/production-posture.ts.
+const SHARED_WORD_ISSUE: &str = "INTERNAL_SERVICE_SECRET must not be set here: every service has a key of its own, so nobody needs a word that all \
+     of them know. Fix: take it out of the settings, as tooling/host/settings.mjs does";
+
 pub fn production_posture_s2s_issues(env: &BTreeMap<String, String>) -> Vec<String> {
     if !is_production_posture(env) {
         return Vec::new();
@@ -384,7 +388,13 @@ pub fn production_posture_s2s_issues(env: &BTreeMap<String, String>) -> Vec<Stri
         .get("INTERNAL_SERVICE_SECRET")
         .filter(|s| !js_trim(s).is_empty());
     // A staging host may still run on the shared secret while its keys are handed out; production never does.
-    let may_be_off = secret.is_none() || env.get("APP_ENV").map(String::as_str) == Some("staging");
+    // Without the secret and without a key to sign with, a process calls nobody and may say nothing, also where it holds everybody's public
+    // halves (S2S_KEYRING). One that has a key and doesn't use it is set up wrong.
+    let holds_key = env
+        .get("S2S_SIGNING_KEY")
+        .is_some_and(|value| !js_trim(value).is_empty());
+    let may_be_off = env.get("APP_ENV").map(String::as_str) == Some("staging")
+        || (secret.is_none() && mode.is_none() && !holds_key);
     let mut issues = Vec::new();
     match mode {
         Some("keypair") => {}
@@ -399,6 +409,13 @@ pub fn production_posture_s2s_issues(env: &BTreeMap<String, String>) -> Vec<Stri
              (dual accepts the shared secret as well as the key) or is not a known mode, and neither may run on a real server",
             if other == "dual" { "dual" } else { "that value" }
         )),
+    }
+    if secret.is_some()
+        && mode == Some("keypair")
+        && env.get("APP_ENV").map(String::as_str) != Some("staging")
+    {
+        issues.push(SHARED_WORD_ISSUE.to_owned());
+        return issues;
     }
     if secret.is_none()
         || env.get("INTERNAL_SERVICE_BODY_BIND").map(String::as_str) == Some("require")
@@ -695,6 +712,17 @@ mod tests {
             ("INTERNAL_SERVICE_SECRET", "x".repeat(40).as_str()),
         ]);
         assert!(e.message.contains(S2S_BODY_BIND_REFUSE_CODE));
+        let e = refused(&[
+            ("APP_ENV", "prod"),
+            ("S2S_AUTH_MODE", "keypair"),
+            ("INTERNAL_SERVICE_SECRET", "x".repeat(40).as_str()),
+            ("INTERNAL_SERVICE_BODY_BIND", "require"),
+        ]);
+        assert_eq!(e.issues, vec![SHARED_WORD_ISSUE]);
+        for idle in [("S2S_AUTH_MODE", "off"), ("S2S_SIGNING_KEY", "some-key")] {
+            let e = refused(&[("APP_ENV", "prod"), idle]);
+            assert!(e.message.contains(S2S_BODY_BIND_REFUSE_CODE));
+        }
         assert!(
             refused(&[("APP_ENV", "prod"), ("RPC_URL", "http://127.0.0.1:8545")]).issues[0]
                 .contains("local chain node (127.0.0.1)")

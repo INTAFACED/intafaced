@@ -258,7 +258,10 @@ export function productionPostureS2sIssues(env: Env = process.env): string[] {
   const secret = env.INTERNAL_SERVICE_SECRET;
   const calls = typeof secret === 'string' && secret.trim() !== '';
   // A staging host may still run on the shared secret while its keys are handed out; production never does.
-  const mayBeOff = !calls || env.APP_ENV === 'staging';
+  // Without the secret and without a key to sign with, a process calls nobody and may say nothing, also where it holds everybody's public
+  // halves (S2S_KEYRING). One that has a key and doesn't use it is set up wrong.
+  const holdsKey = typeof env.S2S_SIGNING_KEY === 'string' && env.S2S_SIGNING_KEY.trim() !== '';
+  const mayBeOff = env.APP_ENV === 'staging' || (!calls && mode === undefined && !holdsKey);
   const doors =
     mode === 'keypair' ? Object.keys(env).filter((key) => key.endsWith('_READ_SECRET') && env[key] && String(env[key]).trim() !== '') : [];
   const known = mode === 'keypair' || ((mode === undefined || mode === 'off') && mayBeOff);
@@ -276,6 +279,12 @@ export function productionPostureS2sIssues(env: Env = process.env): string[] {
       `${key} opens a door by a shared secret, where every service has a key of its own: whoever holds it speaks for any of them`,
     );
   if (!calls) return modeIssues;
+  if (mode === 'keypair' && env.APP_ENV !== 'staging')
+    return [
+      ...modeIssues,
+      'INTERNAL_SERVICE_SECRET must not be set here: every service has a key of its own, so nobody needs a word that all ' +
+        'of them know. Fix: take it out of the settings, as tooling/host/settings.mjs does',
+    ];
   if (env.INTERNAL_SERVICE_BODY_BIND === 'require') return modeIssues;
   return [
     ...modeIssues,

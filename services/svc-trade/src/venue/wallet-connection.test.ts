@@ -348,11 +348,10 @@ describe('wireUserVenue wires walletConnection from PROTOCOL_URL and fails close
     process.env.NODE_ENV = 'test';
     process.env.DATABASE_URL = 'postgres://svc_trade@127.0.0.1:5432/svc_trade_test';
     process.env.PGPASSWORD = 'unit-pass-not-a-secret-0123456789';
-    process.env.INTERNAL_SERVICE_SECRET = '1'.repeat(64);
+    delete process.env.INTERNAL_SERVICE_SECRET;
     process.env.JWT_ACCESS_SECRET = '2'.repeat(64);
     process.env.EDGE_PRINCIPAL_SECRET = '3'.repeat(64);
     process.env.IDENTITY_ADMISSION_SECRET = '4'.repeat(64);
-    process.env.INTERNAL_SERVICE_BODY_BIND = 'require';
     process.env.S2S_AUTH_MODE = 'keypair';
     process.env.TRADE_USER_VENUE_URL = 'http://127.0.0.1:1';
     process.env.TRADE_USER_VENUE_URLS = '';

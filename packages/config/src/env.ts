@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { assertProductionPosture, isProductionPosture } from './production-posture.js';
 import { assertBetaPosture } from './beta-posture.js';
@@ -118,11 +119,22 @@ export class EnvError extends Error {
   }
 }
 
-export function loadEnv<T extends z.ZodTypeAny>(schema: T, source: Record<string, unknown> = process.env): z.infer<T> {
-  assertProductionPosture(source);
-  assertBetaPosture(source);
-  assertBetaShortcuts(source);
-  assertNoLocalTestFixtures(source);
+/**
+ * Where every service has a key of its own, nobody gets the word they used to share. Code that still reads it finds one that only this
+ * process knows, for this one run: what it signs with that opens no door anywhere.
+ */
+function withoutSharedWord(source: Record<string, unknown>): Record<string, unknown> {
+  const word = source.INTERNAL_SERVICE_SECRET;
+  if (source.S2S_AUTH_MODE !== 'keypair' || (typeof word === 'string' && word.trim() !== '')) return source;
+  return { ...source, INTERNAL_SERVICE_SECRET: randomBytes(32).toString('hex') };
+}
+
+export function loadEnv<T extends z.ZodTypeAny>(schema: T, given: Record<string, unknown> = process.env): z.infer<T> {
+  assertProductionPosture(given);
+  assertBetaPosture(given);
+  assertBetaShortcuts(given);
+  assertNoLocalTestFixtures(given);
+  const source = withoutSharedWord(given);
   const result = schema.safeParse(source);
   const shape = 'shape' in schema && typeof schema.shape === 'object' && schema.shape !== null ? schema.shape : undefined;
   const missingEdgeAuth =
