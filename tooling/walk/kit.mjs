@@ -203,8 +203,6 @@ export const teller = (wallets = new Set()) => {
 };
 /** The real MetaMask in a browser of its own (metamask.mjs). */
 export const metamask = async () => (await import('./metamask.mjs')).metamask();
-/** A partner behind the bank that takes a guest's dollars directly (straight.mjs). */
-export const straight = async () => (await import('./straight.mjs')).straight();
 /** One part of the trader's day (day.mjs), for somebody who walks it by hand. */
 export const day = async (...asked) => (await import('./day.mjs')).day(...asked);
 /** The same day with a lost answer, an assistant that is sent away and a fresh device (interrupted.mjs). */
