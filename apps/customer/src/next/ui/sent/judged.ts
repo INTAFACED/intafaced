@@ -2,7 +2,7 @@
  * What became of one order, worked out once for every place that says it: the receipt in full and the small line after an order (`line.ts`). The answer of the
  * exchange is history; whether the trade is open and its stop stands comes from what the exchange lists since.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { answerTo } from '../../base/answer-to.ts';
 import { cmp, isDec } from '../../base/dec.ts';
 import { waitingSize } from '../../base/waiting-size.ts';
@@ -16,6 +16,7 @@ import { becameOf, madeBy, type Made } from '../columns/made.ts';
 import { base, units, useFeed, val } from '../desk/core.tsx';
 import { coverage, type Cover } from '../desk/protection.ts';
 import { toldOf } from '../desk/told.ts';
+import { cancelHeard, sentOf } from './sent.ts';
 
 const NONE = { is: 'known', value: [], at: 0 } as const,
   /** Where the engine keeps no such list. One answer for good: a new one at every look would draw the page without end. */
@@ -47,8 +48,9 @@ export interface Asked {
   /** Position side held before this order was sent, used before the post-order position is read (especially for flip and protect). */
   readonly beforeSide?: Side | undefined;
   readonly accountUnread?: boolean;
+  /** Whose order it is, where that is known. */ readonly scope?: string | undefined;
 }
-export function useJudged(p: Plug, { out: answer, sealed, since, heard, beforeSide, accountUnread = false }: Asked) {
+export function useJudged(p: Plug, { out: answer, sealed, since, heard, beforeSide, accountUnread = false, scope }: Asked) {
   const positions = useFeed(accountUnread ? NOT_YET : p.positions),
     orders = useFeed(accountUnread ? NOT_YET : p.orders),
     holds = useFeed(p.holds);
@@ -188,6 +190,18 @@ export function useJudged(p: Plug, { out: answer, sealed, since, heard, beforeSi
     between,
     reads,
   };
+  // Their own cancel leaves the list of what was sent after a few seconds, and what it did stays true.
+  const sent = useSyncExternalStore(sentOf(p).watch, sentOf(p).read).all,
+    [cancelAt, cancels] = useState<number | null>(null),
+    cancelNow = out.result === 'accepted' ? cancelHeard(sent, { orders: out.orders, market, since, scope }) : null;
+  if (cancelAt === null && cancelNow !== null) cancels(cancelNow);
+  /** An order that waited leaves the list before anybody hears why: its fill, or the answer to a cancel, can come a moment later. */
+  const [place, moves] = useState<'never' | 'waits' | 'left' | 'over'>('never');
+  useEffect(() => {
+    if (place !== 'left') return;
+    const t = setTimeout(() => moves('over'), READ_AGAIN_MS);
+    return () => clearTimeout(t);
+  }, [place]);
   if (out.result !== 'accepted') return { ...all, is: 'no' as const, out };
   const filled = cmp(out.filled, '0') > 0,
     requested = sealed.preview.size;
@@ -204,6 +218,27 @@ export function useJudged(p: Plug, { out: answer, sealed, since, heard, beforeSi
         o.role !== 'target' &&
         cmp(waitingSize(o), '0') > 0,
     );
+  if (rest && place !== 'waits') moves('waits');
+  else if (!rest && place === 'waits' && orders.is === 'known') moves('left');
+  const looks = early || place === 'left';
+  /**
+   * An order that filled nothing and is cancelled. `own`: they did it themselves, and the exchange says that nothing filled before. `reads`: they did, and it
+   * hasn't said that yet. `ended`: the exchange lists it as cancelled, and this page knows of no cancel of theirs.
+   */
+  const end = made.record?.state,
+    // What the exchange lists as waiting is waiting, whatever was sent here.
+    cancelled =
+      filled || rest
+        ? null
+        : end === 'cancelled'
+          ? cancelAt !== null && !made.record?.why
+            ? ('own' as const)
+            : ('ended' as const)
+          : cancelAt === null || (end && end !== 'waits')
+            ? null
+            : !p.records || (records.is === 'known' && records.at >= cancelAt + READ_AGAIN_MS)
+              ? ('own' as const)
+              : ('reads' as const);
   const waitingStop =
     rest && orders.is === 'known' && orders.value.some((o) => o.market === rest.market && o.role === 'stop' && o.waitsFor === rest.id);
   /**
@@ -232,49 +267,51 @@ export function useJudged(p: Plug, { out: answer, sealed, since, heard, beforeSi
     !holds.value.length;
   const title = failed
     ? 'Check each result'
-    : partial
-      ? 'Partially filled'
-      : d.do === 'open'
-        ? filled
-          ? 'Order filled'
-          : rest
-            ? d.when
-              ? 'Stop entry placed · Waiting for trigger'
-              : 'Order placed · Waiting to fill'
-            : early
-              ? 'Checking fill…'
-              : 'Can’t confirm the fill yet. Check open orders.'
-        : d.do === 'close'
+    : cancelled === 'own' || cancelled === 'ended'
+      ? 'Order cancelled'
+      : partial
+        ? 'Partially filled'
+        : d.do === 'open'
           ? filled
-            ? became === 'closed'
-              ? 'Position closed'
-              : became === 'smaller'
-                ? 'Position reduced'
-                : 'Close filled'
-            : 'Close order accepted'
-          : d.do === 'close all'
-            ? flat
-              ? 'No open positions or orders'
-              : 'Check remaining positions'
-            : d.do === 'protect'
-              ? coinStop
-                ? d.stop === 'none'
-                  ? 'Stop removal accepted'
-                  : 'Stop change accepted'
-                : (fresh && pos) || reads
-                  ? 'Exit change accepted'
-                  : 'Check exits'
-              : d.do === 'cancel'
-                ? 'Cancellation accepted'
-                : d.do === 'withdraw'
-                  ? 'Withdrawal accepted'
-                  : d.do === 'flip'
-                    ? pos
-                      ? (pos.side === 'long' ? 'Long ' : 'Short ') + units(pos.size) + ' ' + base(pos.market) + ' open'
-                      : reads
-                        ? 'Change accepted'
-                        : 'Check positions'
-                    : 'Change accepted';
+            ? 'Order filled'
+            : rest
+              ? d.when
+                ? 'Stop entry placed · Waiting for trigger'
+                : 'Order placed · Waiting to fill'
+              : looks
+                ? 'Checking fill…'
+                : 'Can’t confirm the fill yet. Check open orders.'
+          : d.do === 'close'
+            ? filled
+              ? became === 'closed'
+                ? 'Position closed'
+                : became === 'smaller'
+                  ? 'Position reduced'
+                  : 'Close filled'
+              : 'Close order accepted'
+            : d.do === 'close all'
+              ? flat
+                ? 'No open positions or orders'
+                : 'Check remaining positions'
+              : d.do === 'protect'
+                ? coinStop
+                  ? d.stop === 'none'
+                    ? 'Stop removal accepted'
+                    : 'Stop change accepted'
+                  : (fresh && pos) || reads
+                    ? 'Exit change accepted'
+                    : 'Check exits'
+                : d.do === 'cancel'
+                  ? 'Cancellation accepted'
+                  : d.do === 'withdraw'
+                    ? 'Withdrawal accepted'
+                    : d.do === 'flip'
+                      ? pos
+                        ? (pos.side === 'long' ? 'Long ' : 'Short ') + units(pos.size) + ' ' + base(pos.market) + ' open'
+                        : reads
+                          ? 'Change accepted'
+                          : 'Check positions'
+                      : 'Change accepted';
   // A mark at a trigger can arrive before the account reflects the fill.
   const live = quote.is === 'known' && quote.at >= since ? quote.value.mark : null;
   const reached = (trigger: string) =>
@@ -297,6 +334,8 @@ export function useJudged(p: Plug, { out: answer, sealed, since, heard, beforeSi
     requested,
     partial,
     rest,
+    looks,
+    cancelled,
     waitingStop,
     ended,
     nothing,

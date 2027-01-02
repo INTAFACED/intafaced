@@ -320,7 +320,7 @@ export default {
   'You copy {copies} traders.': 'Copias a {copies} traders.',
   'Wallet orders': 'Órdenes de la billetera',
   'Order from your own wallet': 'Orden desde tu propia billetera',
-  'Set a buy price and let the order wait.': 'Pon un precio de compra y deja la orden esperando.',
+  'Set a buy price and let the order wait.': 'Pon un precio de compra y espera.',
   '{orders} open order.': '{orders} orden abierta.',
   '{orders} open orders.': '{orders} órdenes abiertas.',
   'Set a daily withdrawal limit.': 'Pon un límite diario de retiro.',

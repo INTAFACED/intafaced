@@ -304,7 +304,7 @@ export default {
   'A payment has no part of a cent.': 'Un pago no tiene fracciones de centavo.',
   'A price gap can push losses past the strategy’s limit. The full {cash} allocation is at risk. Your daily loss limit also applies.':
     'Un salto de precio puede llevar las pérdidas más allá del límite de la estrategia. Los {cash} asignados están en riesgo por completo. Tu límite de pérdida diaria también se aplica.',
-  'A quarter': 'Un trimestre',
+  'A quarter': 'Un cuarto',
   'A separate group where made-up people join and pay. See it from both sides.':
     'Un grupo aparte donde personas inventadas se unen y pagan. Míralo desde los dos lados.',
   'A stolen everyday wallet could take {cash} today.': 'Una billetera diaria robada podría sacar {cash} hoy.',
