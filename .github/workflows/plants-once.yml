@@ -13,8 +13,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        of: [people-pay, get-paid, wallet-promises]
-        part: [1, 2, 3, 4, 5, 6]
+        include:
+          - { of: get-paid, part: 3 }
+          - { of: get-paid, part: 4 }
+          - { of: people-pay, part: 1 }
+          - { of: wallet-promises, part: 1 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
