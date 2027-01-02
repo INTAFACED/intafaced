@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { asksOf } from './gathered.mjs';
@@ -8,7 +9,18 @@ import { expectFront, STEP_WEIGHT } from './next-front.mjs';
 import * as NEEDS from './hl-daily-needs.mjs';
 import { onPriceRule, upToLot } from './signing-walk.mjs';
 import { wallet } from './next-venue.mjs';
-import { testVenue, testVenueMinuteHasRoom, venuePace, venueRecord, venueRoom, LIVE_STEP } from './venue.mjs';
+import { hlLiveKey } from './hl-file-run.mjs';
+import {
+  otherTraderSecret,
+  testDeposit,
+  testVenue,
+  testVenueMinuteHasRoom,
+  venueInfo,
+  venuePace,
+  venueRecord,
+  venueRoom,
+  LIVE_STEP,
+} from './venue.mjs';
 import { saidOnVenue, signedOnVenue, venueNow } from './venue-door.mjs';
 
 // What every walk of the new front on Hyperliquid's own test network starts from, and what it leaves: one person whose account has the new
@@ -215,6 +227,7 @@ export function nextOnHyperliquid(name, open, { buysCoins = false } = {}) {
       under: (percent) => at(bid, percent),
       over: (percent) => at(ask, percent),
       halfAt: (price) => upToLot((toUnits(HALF_WORTH) * SCALE) / toUnits(price), lotSize),
+      middle: onPriceRule((toUnits(bid) + toUnits(ask)) / 2n, tickSize, false),
       twice: (size) => fromUnits(toUnits(size) * 2n),
     };
   }
@@ -229,5 +242,33 @@ export function nextOnHyperliquid(name, open, { buysCoins = false } = {}) {
   const margined = async (privateKey, symbol, leverageBps, marginMode) =>
     signedOnVenue(await venueNow(), privateKeyToAccount(privateKey), { kind: 'update_leverage', symbol, leverageBps, marginMode });
 
-  return { run, venue, exchange, pace, trader, around, quiet, margined };
+  /** Somebody else, who takes the other side of an order that waits. Live it is the daily run's own fourth wallet, and it leaves with nothing open. */
+  async function somebodyElse(symbol) {
+    const name = `next-hl-${randomBytes(6).toString('hex')}`;
+    const key = privateKeyToAccount(exchange.live ? hlLiveKey({ ...process.env, HL_DAILY_WALLET: '4' }) : otherTraderSecret(name));
+    const owner = key.address.toLowerCase();
+    if (exchange.live) await clear(key);
+    else
+      expect(await testDeposit(owner, 'USDC', '3000', `${(await venueInfo()).chainId}:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+    const at = await venueNow();
+    await signedOnVenue(at, key, { kind: 'update_leverage', symbol, leverageBps: 50_000, marginMode: 'isolated' });
+    return {
+      sells: (amount, price) =>
+        saidOnVenue(at, key, {
+          kind: 'place_order',
+          symbol,
+          side: 'sell',
+          type: 'limit',
+          timeInForce: 'IOC',
+          amount,
+          price,
+          reduceOnly: false,
+          clientOrderKey: `test-else:${owner}:${Date.now()}`,
+          builderFee: null,
+        }),
+      leaves: () => (exchange.live ? clear(key) : undefined),
+    };
+  }
+
+  return { run, venue, exchange, pace, trader, around, quiet, margined, somebodyElse };
 }
