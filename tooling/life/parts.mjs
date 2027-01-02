@@ -367,6 +367,7 @@ const signs = (p, typedData) =>
 /** Somebody who knows a link and nothing else, with a key of their own. */
 export async function buy(code, amount) {
   const need = createRequire(path.resolve('services/svc-get-paid/package.json'));
+  const { createWalletClient, custom, defineChain } = need('viem');
   const { generatePrivateKey, privateKeyToAccount } = need('viem/accounts');
   const wallet = privateKeyToAccount(generatePrivateKey());
   const key = randomBytes(32).toString('base64url');
@@ -389,6 +390,14 @@ export async function buy(code, amount) {
     }),
   );
   await open(`/buys/${id}/sign`, { signatures });
+  // Their own wallet hands it to the network, as the page has it do on practice.
+  const { send } = await open(`/buys/${id}/send`, {});
+  if (!send) throw new Error('the buyer has signed, and there is nothing to send');
+  const request = async ({ method, params = [] }) =>
+    JSON.parse((await open('/practice/network', { method, params: JSON.stringify(params) })).result);
+  const nativeCurrency = { name: 'Ether', symbol: 'ETH', decimals: 18 };
+  const chain = defineChain({ id: send.chainId, name: 'practice', nativeCurrency, rpcUrls: { default: { http: [] } } });
+  await createWalletClient({ account: wallet, chain, transport: custom({ request }) }).sendTransaction({ to: send.to, data: send.data });
 }
 /** An assistant on the person's computer: it knows its own key, and the person lets that key in for an hour. */
 export async function assistant(p, wish) {
