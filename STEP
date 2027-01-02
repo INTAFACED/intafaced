@@ -1,5 +1,6 @@
 const p = g.page; const b = (n) => p.getByRole('button', { name: n }).filter({ visible: true }).last();
-await b(/^Open market/).click(); await kit.wait(1200); await b(/^Close now|^Close all|^Close BTC|^Close position/).click({ timeout: 2500 }).catch(async () => { print('CLOSE?', await kit.pressable(p)); await p.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true }).nth(1).click({ timeout: 2500 }); });
-await kit.wait(2000); print(at(), 'close review'); await g.snap('14-close-review');
-await b(/^Hold to/).click({ delay: 1200 }); await kit.wait(4500); print(at(), 'closed'); await g.snap('15-closed'); print((await kit.squash(p.locator('body'))).slice(-900));
-await p.keyboard.press('Escape'); await kit.wait(600); await p.keyboard.press('Escape'); await kit.wait(1000); print(at(), 'home flat'); await g.snap('16-home-flat'); print((await kit.squash(p.locator('body'))).slice(0, 700));
+await p.getByRole('button', { name: 'Withdraw', exact: true }).first().click(); await kit.wait(2000); print(at(), 'withdraw form', p.url()); await g.snap('17-withdraw');
+await p.getByRole('textbox', { name: /^Amount/ }).filter({ visible: true }).last().fill('50'); await kit.wait(1200); await g.snap('18-withdraw-50'); print('PRESS', (await kit.pressable(p)).slice(0, 1500));
+await b(/^Review/).click(); await kit.wait(1800); await g.snap('19-withdraw-review');
+await b(/^Hold to/).click({ delay: 1200 }); await kit.wait(6000); print(at(), 'sent'); await g.snap('20-withdrawn');
+await p.keyboard.press('Escape'); await g.go('/money'); await kit.wait(1500); print(at(), 'money'); await g.snap('22-money'); print((await kit.squash(p.locator('body'))).slice(0, 2200));
