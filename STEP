@@ -1,1 +1,1 @@
-for(const p of [X,H]) await p.goto('about:blank'); print('clock',JSON.stringify(await kit.clock('2027-01-24T12:24:00Z'))); 
+await GO(X,'/my/limits',/can leave/,20); await X.waitForTimeout(2000); print('L',await LI()); print('N', new Date().toISOString(), await X.evaluate(()=>new Date().toISOString()));
