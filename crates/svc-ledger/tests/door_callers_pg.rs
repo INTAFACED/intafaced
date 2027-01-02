@@ -183,15 +183,23 @@ const OPERATOR_DOORS: [(&str, &str, &[&str]); 16] = [
     ),
     ("GET", "/operator/accounts", &READERS),
     ("GET", "/operator/stats", &READERS),
-    ("GET", "/operator/freeze", &["admin:treasury"]),
+    ("GET", "/operator/freeze", &["admin:treasury", "ledger:ops"]),
     ("GET", "/operator/assets", &["admin:treasury"]),
     (
         "GET",
         "/operator/reconciliation/controls",
         &["admin:treasury", "admin:compliance"],
     ),
-    ("POST", "/operator/freeze", &["admin:treasury"]),
-    ("POST", "/operator/unfreeze", &["admin:treasury"]),
+    (
+        "POST",
+        "/operator/freeze",
+        &["admin:treasury", "ledger:ops"],
+    ),
+    (
+        "POST",
+        "/operator/unfreeze",
+        &["admin:treasury", "ledger:ops"],
+    ),
     ("POST", "/operator/reconcile", &["admin:treasury"]),
     ("POST", "/operator/assets/apply-edit", &["admin:treasury"]),
     (
@@ -250,6 +258,7 @@ fn every_operator_door_wants_a_token_its_scope_and_a_second_factor() {
             "admin:read",
             "admin:treasury",
             "admin:compliance",
+            "ledger:ops",
         ] {
             if !opens.contains(&scope) {
                 assert_eq!(

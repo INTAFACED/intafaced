@@ -196,7 +196,8 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
       process.env.LOCAL_STACK_IDENTITY_STREAM_TOKEN_TTL === 'off' ? '' : testValue('IDENTITY_STREAM_TOKEN_TTL_SECONDS'),
     IDENTITY_KYC_DOC_KEY: secrets.identityKycDoc,
     ...(process.env.LOCAL_STACK_IDENTITY_PAY_QR_KEY === 'off' ? {} : { IDENTITY_PAY_QR_KEY: `local-test:${secrets.identityPayQr}` }),
-    IDENTITY_FOUNDER_SESSION_SCOPES: 'admin:read,admin:write,admin:compliance,market:ops,support:ops,support:lookup,campaigns:ops',
+    IDENTITY_FOUNDER_SESSION_SCOPES:
+      'admin:read,admin:write,admin:compliance,market:ops,support:ops,support:lookup,campaigns:ops,ledger:ops',
     IDENTITY_MAX_SUB_ACCOUNTS: '10',
     IDENTITY_WATCHLIST_LIST_CAP: '10',
     IDENTITY_WATCHLIST_SYMBOL_CAP: '100',

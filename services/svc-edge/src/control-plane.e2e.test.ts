@@ -282,6 +282,33 @@ describe('the ledger freeze — the switch that halts all value movement', () =>
     expect(calls).toEqual([]);
   });
 
+  it('a founder with ledger:ops stops the books and reads them, without the second factor neither, and opens nothing else of the treasury', async () => {
+    const { calls, call } = stubLedger();
+    const h = await edge(call);
+    const ask = async (method: 'GET' | 'POST', url: string, mfa: boolean) =>
+      (
+        await h.app.inject({
+          method,
+          url,
+          headers: { authorization: await bearer(['ledger:ops'], mfa) },
+          ...(method === 'POST' ? { payload: { reason: WHY, approvalId: 'appr-1', operationId: 'op-1' } } : {}),
+        })
+      ).statusCode;
+    for (const [method, url] of [
+      ['GET', '/admin/ledger/freeze'],
+      ['POST', '/admin/ledger/freeze'],
+      ['POST', '/admin/ledger/unfreeze'],
+    ] as const) {
+      const before = calls.length;
+      expect(await ask(method, url, false), url).toBe(401);
+      expect(calls).toHaveLength(before);
+      expect(await ask(method, url, true), url).toBe(200);
+    }
+    const before = calls.length;
+    expect(await ask('POST', '/admin/ledger/reconcile', true)).toBe(403);
+    expect(calls).toHaveLength(before);
+  });
+
   it('accepts admin:treasury and forwards the operator OWN token', async () => {
     const { calls, call } = stubLedger();
     const h = await edge(call);

@@ -139,6 +139,7 @@ const DESK_QUERY_VALUE_MAX = 256;
 export interface AdminApi {
   authenticate(header: string | undefined): Promise<Principal>;
   authenticateTreasury(header: string | undefined): Promise<Principal>;
+  authenticateBooks(header: string | undefined): Promise<Principal>;
   authenticateLookup(header: string | undefined): Promise<Principal>;
   read(): KillSwitchSnapshot;
   honesty(): ControlPlaneHonesty;
@@ -209,6 +210,14 @@ export function createAdminApi(state: KillSwitchState, deps: AdminApiDeps): Admi
     async authenticateTreasury(header) {
       const principal = await verify(header);
       requireScope(principal, 'admin:treasury');
+      if (deps.sessionLive) await deps.sessionLive(principal);
+      return principal;
+    },
+
+    async authenticateBooks(header) {
+      const principal = await verify(header);
+      requireScope(principal, 'ledger:ops');
+      requireMfa(principal);
       if (deps.sessionLive) await deps.sessionLive(principal);
       return principal;
     },

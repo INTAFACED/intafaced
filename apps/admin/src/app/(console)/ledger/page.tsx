@@ -16,11 +16,11 @@ export default async function LedgerOpsPage({ searchParams }: { searchParams: Pr
   const founder = await requireFounderPage();
   const status = readConsoleStatus();
   const initial = ledgerQueryFromParams(await searchParams);
-  const initialFreeze = await readFreeze();
+  const initialFreeze = await readFreeze(founder.session);
   const initialReadAt = new Date().toISOString();
   return (
     <div className="adm-stack">
-      <LedgerOps treasury={status.treasury} initialFreeze={initialFreeze} initialReadAt={initialReadAt} userId={founder.session.userId} />
+      <LedgerOps treasury={status.module} initialFreeze={initialFreeze} initialReadAt={initialReadAt} userId={founder.session.userId} />
       <LedgerDesk />
       <LedgerLookup key={initial ? JSON.stringify(initial) : ''} initial={initial} userId={founder.session.userId} />
       <ReconciliationControls treasuryParked={treasuryUnconfigured()} userId={founder.session.userId} />

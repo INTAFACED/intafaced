@@ -7,6 +7,7 @@ import { chmodSync, copyFileSync, mkdtempSync, readFileSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sql } from './bad-day.mjs';
+import { booksStand, foundersChangeTheBooks } from './founders.mjs';
 import { MARKET, Person } from './person.mjs';
 import { phones } from './phone.mjs';
 import { OUTSIDE as KEPT, SITE } from './settings.mjs';
@@ -119,6 +120,27 @@ async function shopAlarms({ ring, answer, heard, note, fail }) {
     fail('a phone rang for the silent partner of shops that are switched off');
 }
 
+/** The books stopped by themselves over the line that didn't add up. It is put right, and only the two founders together start them again. */
+async function booksGoOn({ founders, wrongLine, note, fail }) {
+  const stopped = await booksStand(founders[0]);
+  if (!stopped.frozen) return fail("the ledger doesn't add up and goes on booking");
+  sql(`SET session_replication_role = replica; UPDATE ledger.ledger_entries SET amount = amount - 1 WHERE id = '${wrongLine}';`);
+  const from = Date.now();
+  await foundersChangeTheBooks(founders, 'unfreeze');
+  const took = seconds(Date.now() - from);
+  await pause(130_000); // it proves its whole book every minute, and would stop again over anything that is still wrong
+  const after = await booksStand(founders[0]);
+  if (after.frozen) return fail(`the books stopped again after they were put right: ${after.reason}`);
+  note(
+    `the books had stopped by themselves ("${stopped.reason}"); put right, two founders started them again in ${took}, one alone could not, and they went on`,
+  );
+  const byHand = Date.now();
+  await foundersChangeTheBooks(founders, 'freeze', 'the rehearsal of a stop by hand');
+  const stood = seconds(Date.now() - byHand);
+  await foundersChangeTheBooks(founders, 'unfreeze');
+  note(`by hand two founders stopped the books in ${stood}, and started them again`);
+}
+
 export async function alarms({ note, fail, founders }) {
   const { phone, heard, close } = await phones();
   const second = await new Person('second-person').signUp();
@@ -178,6 +200,7 @@ export async function alarms({ note, fail, founders }) {
   const died = (from = Date.now());
   compose(['stop', 'svc-trade'], { quiet: true });
   const planted = Date.now();
+  const [[wrongLine]] = sql('SELECT id FROM ledger.ledger_entries LIMIT 1');
   sql(`INSERT INTO trade.user_venue_actions (user_id, business_key, venue_id, kind, prepared, digest, signature, signed_at, created_at)
        VALUES ('${secondId}', 'launch:planted', 'planted', 'place_order', '{}', 'planted', '{}', now(), now());
        INSERT INTO trade.user_venue_entry_exits
@@ -185,7 +208,7 @@ export async function alarms({ note, fail, founders }) {
        VALUES (gen_random_uuid(), '${secondId}', 'planted', '0x${'0'.repeat(40)}', 'planted', 'planted', 'BTC-PERP', 'stop_loss', 'sell', 1, 'mark', 'EU',
          'waiting', 1, now(), now());
        SET session_replication_role = replica;
-       UPDATE ledger.ledger_entries SET amount = amount + 1 WHERE ctid = (SELECT ctid FROM ledger.ledger_entries LIMIT 1);
+       UPDATE ledger.ledger_entries SET amount = amount + 1 WHERE id = '${wrongLine}';
        REVOKE SELECT ON bank.shop_alarms FROM watcher;
        REVOKE SELECT (id, kind, at_ms, ended_ms) ON bank.shop_alarms FROM watcher;`);
   run('docker', ['stop', 'launch-store'], { quiet: true });
@@ -214,6 +237,8 @@ export async function alarms({ note, fail, founders }) {
     if (heard.some((one) => one.alarm?.id === 'app-down' && one.at > since + 6_000)) fail('it rang on after somebody had answered');
     else note('after that answer it was quiet');
   }
+
+  await booksGoOn({ founders, wrongLine, note, fail });
 
   // As production stands until its owner says PUSH=on: it pushes to no phone itself, and the copy rings the phones that said yes there.
   process.env.WATCH_PUSHES = 'off';

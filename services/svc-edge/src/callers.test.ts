@@ -59,7 +59,7 @@ async function liveSessionOnly(principal: Principal): Promise<void> {
   }
 }
 
-type AdminGate = 'module' | 'treasury' | 'controlRead' | 'lookup';
+type AdminGate = 'module' | 'treasury' | 'books' | 'controlRead' | 'lookup';
 
 const GATE_RULES: Record<
   AdminGate,
@@ -70,6 +70,7 @@ const GATE_RULES: Record<
 > = {
   module: { allowedScopes: ['admin:write'], mfaRequiredScopes: ['admin:write'] },
   treasury: { allowedScopes: ['admin:treasury'], mfaRequiredScopes: ['admin:treasury'] },
+  books: { allowedScopes: ['admin:treasury', 'ledger:ops'], mfaRequiredScopes: ['admin:treasury', 'ledger:ops'] },
   controlRead: { allowedScopes: ['admin:treasury', 'admin:compliance'], mfaRequiredScopes: ['admin:treasury'] },
   lookup: { allowedScopes: ['admin:read'], mfaRequiredScopes: ['admin:read'] },
 };
@@ -136,7 +137,7 @@ const ADMIN_DOORS: readonly AdminDoor[] = [
     route: 'GET /admin/ledger/freeze',
     method: 'GET',
     url: '/admin/ledger/freeze',
-    gate: 'treasury',
+    gate: 'books',
     expectedLedgerPath: '/operator/freeze',
     expectedPrivilegedStatus: 200,
   },
@@ -144,7 +145,7 @@ const ADMIN_DOORS: readonly AdminDoor[] = [
     route: 'POST /admin/ledger/:action',
     method: 'POST',
     url: '/admin/ledger/freeze',
-    gate: 'treasury',
+    gate: 'books',
     payload: { reason: 'caller proof halt ledger posting', approvalId: 'appr-1', operationId: 'op-1' },
     expectedLedgerPath: '/operator/freeze',
     expectedPrivilegedStatus: 200,
@@ -153,7 +154,7 @@ const ADMIN_DOORS: readonly AdminDoor[] = [
     route: 'POST /admin/ledger/:action',
     method: 'POST',
     url: '/admin/ledger/unfreeze',
-    gate: 'treasury',
+    gate: 'books',
     payload: { approvalId: 'appr-1', operationId: 'op-1' },
     expectedLedgerPath: '/operator/unfreeze',
     expectedPrivilegedStatus: 200,

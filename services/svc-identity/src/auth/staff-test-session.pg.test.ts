@@ -18,7 +18,16 @@ const profile = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../../tooling/profiles/test-owner-values/identity.json'), 'utf8'),
 ) as { values: Record<string, { value: string }> };
 const ROSTER = parseStaffTestRoster(profile.values.IDENTITY_STAFF_TEST_ROSTER!.value, 'test')!;
-const STAFF_SCOPES = ['admin:read', 'admin:write', 'admin:compliance', 'market:ops', 'support:ops', 'support:lookup', 'campaigns:ops'];
+const STAFF_SCOPES = [
+  'admin:read',
+  'admin:write',
+  'admin:compliance',
+  'market:ops',
+  'support:ops',
+  'support:lookup',
+  'campaigns:ops',
+  'ledger:ops',
+];
 
 const drizzleDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)

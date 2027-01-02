@@ -312,7 +312,7 @@ export function makeSettings({ as, owner, compose }) {
       IDENTITY_TRADE_ADMISSION_SECRET: pair.trade,
       IDENTITY_SHARE_TAG_KEY: secret(),
       IDENTITY_PAY_QR_KEY: secret(),
-      IDENTITY_FOUNDER_SESSION_SCOPES: 'admin:read,admin:write',
+      IDENTITY_FOUNDER_SESSION_SCOPES: 'admin:read,admin:write,ledger:ops',
       IDENTITY_ACTION_APPROVAL_TTL_SECONDS: '3600',
     },
     'svc-protocol': { PROTOCOL_WALLET_SESSION_SECRET: secret(), PROTOCOL_WALLET_SESSION_ORIGINS: `https://${site}` },

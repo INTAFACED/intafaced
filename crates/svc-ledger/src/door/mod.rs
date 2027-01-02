@@ -75,6 +75,8 @@ impl Slice {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Authority {
     Treasury,
+    /// Stops our books and starts them again, and nothing else: every such change also carries the yes of a second founder.
+    Books,
     Lookup,
     ControlList,
 }
@@ -161,7 +163,7 @@ const ACCOUNTS: Input = Input::Lookup(
 );
 const STATS: Input = Input::Lookup("stats", LookupFrom::Nothing, "The counts take no input.");
 
-use Authority::{ControlList, Lookup, Treasury};
+use Authority::{Books, ControlList, Lookup, Treasury};
 use Slice::{
     Assets, Balances, Controls, Desk, Freeze, History, OpsReads, PostRecipe, Posting, Reconcile,
     Store,
@@ -226,18 +228,18 @@ pub const ROUTES: [Route; 32] = [
         Input::Body("transactionsExist"),
         OpsReads,
     ),
-    op("GET", "/operator/freeze", Treasury, Input::None, Freeze),
+    op("GET", "/operator/freeze", Books, Input::None, Freeze),
     op(
         "POST",
         "/operator/freeze",
-        Treasury,
+        Books,
         Input::OperatorBody("freeze"),
         Freeze,
     ),
     op(
         "POST",
         "/operator/unfreeze",
-        Treasury,
+        Books,
         Input::BodyOrEmpty("unfreeze"),
         Freeze,
     ),
@@ -858,6 +860,7 @@ fn authorize(
     let refused = |r: service_kit::access::Refused| (r.message, r.code);
     match authority {
         Authority::Treasury => require_scope(p, "admin:treasury").map_err(refused),
+        Authority::Books => require_scope(p, "ledger:ops").map_err(refused),
         Authority::Lookup => {
             require_scope(p, "admin:read").map_err(refused)?;
             require_mfa(p).map_err(refused)

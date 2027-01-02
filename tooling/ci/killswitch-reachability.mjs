@@ -140,7 +140,7 @@ if (!edgeIndex) {
 if (!adminApi) {
   failures.push('services/svc-edge/src/admin-api.ts is missing — the control plane has no authorisation');
 } else {
-  for (const scope of ['admin:write', 'admin:treasury']) {
+  for (const scope of ['admin:write', 'admin:treasury', 'ledger:ops']) {
     if (!adminApi.includes(scope)) {
       failures.push(
         `svc-edge/src/admin-api.ts does not require "${scope}" — halting a market and halting the money plane are different authorities`,
@@ -158,11 +158,12 @@ if (!ledgerRoutes || !ledgerFreeze) {
   failures.push('crates/svc-ledger/src/door/mod.rs or door/freeze.rs is missing');
 } else {
   for (const path of ['/operator/freeze', '/operator/unfreeze']) {
-    const routed = new RegExp(`op\\(\\s*"POST",\\s*"${path}",\\s*Treasury,`).test(ledgerRoutes);
+    const routed = new RegExp(`op\\(\\s*"POST",\\s*"${path}",\\s*Books,`).test(ledgerRoutes);
+    const ownAuthority = ledgerRoutes.includes('Authority::Books => require_scope(p, "ledger:ops")');
     const answered = ledgerFreeze.includes(`("POST", "${path}") =>`);
-    if (!routed || !answered) {
+    if (!routed || !ownAuthority || !answered) {
       failures.push(
-        `svc-ledger does not serve POST ${path} behind admin:treasury — \`posting_freeze\` is durable and attributed but ` +
+        `svc-ledger does not serve POST ${path} behind ledger:ops — \`posting_freeze\` is durable and attributed but ` +
           'unreachable, so the platform emergency stop needs a redeploy (§4.2, §14.6)',
       );
     }
@@ -186,7 +187,7 @@ if (!e2e) {
     ['REFUSES a new order', 'that a halted market refuses new orders'],
     ['STILL LETS A USER CANCEL', 'that a halted market still lets a user out'],
     ['edge.kill_switch_undecidable', 'that an errored switch check behaves as engaged'],
-    ['admin:treasury', 'that the money-plane freeze needs its own authority'],
+    ['ledger:ops', 'that the money-plane freeze needs its own authority'],
     ['previous:', 'that the audit trail records the prior state'],
     ['money modules — same kill surface (D26-P2-10)', 'that every live money module is armed from /admin/kill-switches'],
     ['REFUSES each money module sample door once killed', 'that pay/bank/p2p/trade refuse under kill'],

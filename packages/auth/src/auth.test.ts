@@ -69,7 +69,7 @@ describe('scopes', () => {
     expect(expandScopes(['support:ops', 'support:read'])).toEqual(new Set(['support:ops', 'support:read']));
     expect(hasScope(['support:ops', 'support:read'], 'support:read')).toBe(true);
 
-    expect(expandScopes(['admin:treasury'])).toEqual(new Set(['admin:treasury', 'admin:read']));
+    expect(expandScopes(['admin:treasury'])).toEqual(new Set(['admin:treasury', 'admin:read', 'ledger:ops']));
     expect(expandScopes(['admin:compliance'])).toEqual(new Set(['admin:compliance', 'admin:read']));
     expect(hasScope(['trade:write'], 'pay:write')).toBe(false);
   });

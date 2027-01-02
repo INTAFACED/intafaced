@@ -14,7 +14,7 @@ Customer app http://localhost:8090, founder console http://localhost:3100 (use `
 4. Repeat step 2; svc-identity pins the founder pair. Log in at /login as `local_nitro` or `local_phantom`; code via `pnpm local:founder code nitro`.
 
 - The pin is permanent for that database. To start over: `pnpm platform:reset`, `init --force --force-new-db`, then steps 2 to 4. Never use these flags on a database that still has founders: the new `IDENTITY_TOTP_SECRET_KEY` locks them out.
-- Without `ADMIN_ORIGIN` and `ADMIN_SESSION_SECRET`, every login answers `admin.session_unconfigured`; ledger-freeze reads also need `ADMIN_TREASURY_TOKEN`.
+- Without `ADMIN_ORIGIN` and `ADMIN_SESSION_SECRET`, every login answers `admin.session_unconfigured`; the ledger's reconciliation controls also need `ADMIN_TREASURY_TOKEN`.
 
 ### Optional investor outreach runtime
 
