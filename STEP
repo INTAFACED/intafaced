@@ -1,12 +1,4 @@
-const c=globalThis.c, m=c.page.locator('main.rm');
-await m.getByRole('textbox').first().fill('150000');
-await m.getByRole('textbox').nth(1).fill('Meja 1');
-await m.getByRole('button',{name:'Tampilkan QRIS'}).click(); await c.page.waitForTimeout(5000);
-await c.snap('cashier-qris-1');
-await c.page.evaluate(()=>{ window.__c=[]; navigator.clipboard.writeText = async (s)=>{window.__c.push(s)}; });
-await m.getByRole('button',{name:'Salin kode'}).click(); await c.page.waitForTimeout(500);
-globalThis.code1=await c.page.evaluate(()=>window.__c.at(-1));
-const g = await kit.another('phone','guest'); globalThis.g=g;
-await g.go('/pay').catch(e=>0); await g.page.waitForTimeout(3000);
-await g.snap('guest-pay-room');
-return [await m.innerText(), String(globalThis.code1).slice(0,30)+'… len '+String(globalThis.code1).length, g.page.url().replace(/^https?:\/\/[^/]+/,''), (await g.page.locator('main.rm, body').first().innerText()).slice(0,900)];
+const g=globalThis.g, p=g.page;
+await p.getByRole('button',{name:'Pay',exact:true}).first().click(); await p.waitForTimeout(3000);
+await g.snap('guest-pay');
+return [p.url().replace(/^https?:\/\/[^/]+/,''), (await p.locator('main.rm').first().innerText()).slice(0,1200), await p.locator('main.rm button, main.rm input, main.rm textarea').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||e.type)))];
