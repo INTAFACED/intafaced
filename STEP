@@ -1,0 +1,30 @@
+const life = `${process.cwd()}/tooling/life`;
+const { begin } = await import(`${life}/parts.mjs`);
+const w = await begin(t, kit);
+const { page } = w.me.t;
+const ways = async (when) => print(`${when}: ${JSON.stringify(await page.getByRole('radio').evaluateAll((all) => all.map((r) => `${r.closest('[role=radiogroup]')?.ariaLabel}: ${r.ariaLabel || r.innerText}${r.ariaChecked === 'true' ? '*' : ''}${r.ariaDisabled === 'true' || r.disabled ? ' off' : ''}`)))}`);
+await w.me.t.out(501);
+const { takeCard, toMoney } = await import(`${life}/steps.mjs`);
+await toMoney(w.me);
+await page.getByRole('tab', { name: /^(Move|Withdraw)$/ }).click();
+await kit.wait(6000);
+await ways('opened');
+await page.getByRole('radiogroup', { name: 'From', exact: true }).getByRole('radio', { name: 'Your wallet', exact: true }).click();
+await kit.wait(1500);
+await ways('from the wallet');
+await w.me.t.snap('ways');
+const to = page.getByRole('radiogroup', { name: 'To', exact: true }).getByRole('radio', { name: 'Spending', exact: true });
+if (await to.count()) {
+  await to.click({ timeout: 5000 }).catch((e) => print(e.message.slice(0, 300)));
+  await kit.wait(1500);
+  await ways('to Spending');
+  await page.getByRole('textbox', { name: /^Amount/ }).first().fill('100');
+  await kit.wait(1500);
+  await w.me.t.snap('to-spending');
+}
+await page.goto('/my/card');
+await w.me.t.settle();
+await kit.wait(3000);
+await w.me.t.snap('card-none');
+await takeCard(w.me, crypto.randomUUID());
+await w.me.t.snap('card-made');
