@@ -317,6 +317,8 @@ export function makeSettings({ as, owner, compose }) {
         }
       : {}),
     ...(getPaid ? { GET_PAID_URL: 'http://svc-get-paid:4064' } : {}),
+    // The owner's file asks once who the founders are, for svc-trade. The lock of the payment links hears it from compose.
+    ...(owner.own['svc-trade']?.REAL_MONEY_FOUNDERS ? { REAL_MONEY_FOUNDERS: owner.own['svc-trade'].REAL_MONEY_FOUNDERS } : {}),
     IDENTITY_MAIL_TRANSPORT: 'http-gateway',
     IDENTITY_MAIL_LINK_BASE: `https://${site}/`,
     WEBAUTHN_RP_ID: site,
