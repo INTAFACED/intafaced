@@ -1,5 +1,5 @@
-await page.goto('/pay'); await page.waitForTimeout(5000);
-print(page.url() + ' ' + (await page.locator('button').allInnerTexts()).join(' | ').replace(/\n/g, ' ').slice(0, 1800));
-await t.snap('pay');
-await page.goto('/my/limits'); await page.waitForTimeout(4000);
-print('limits: ' + (await page.locator('.lm').innerText().catch((e) => String(e).slice(0, 200))).replace(/\n+/g, ' · ').slice(0, 600));
+await page.goto('/home'); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Pay', exact: true }).first().click(); await page.waitForTimeout(3000);
+print(page.url() + ' ' + (await page.locator('.py, .rk, [role=dialog], main').last().innerText()).replace(/\n+/g, ' · ').slice(0, 1500));
+print((await page.locator('button:visible').allInnerTexts()).filter(Boolean).slice(-40).join(' | ').replace(/\n/g, ' '));
+await t.snap('pay-open');
