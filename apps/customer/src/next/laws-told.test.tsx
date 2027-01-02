@@ -3495,7 +3495,7 @@ SOL, BTC → −$0.36
 SOL-PERP → 151.30 | −3.07%
 SOL-PERP · #h → 50,250
 SOLSOL · Amount → −$0.07
-Saturday ~ @ phone home → $50,250
+Saturday ~ @ phone home → $50,250 | $3,127.4
 Select limit ETH #: on → 2911.6
 Sell # ETH at # or better. It has no stop loss. → 0.4 3,200
 Sell if it falls to → 2% | 3% | 5% | 8% | 12%
@@ -3747,7 +3747,7 @@ Uniswap @ glass own → −2.93% | 1.0×
 Until now # → 55,500 | 5% | 10% | 15% | 25% | 50% | 47,100 | 1% | 2% | 3% | 8% | 133.70 | 12%
 Until now #, # away. → 167.86 10.9%
 Median daily move → 2.8%
-Valid for → 25 | 18
+Valid for → 25 | 18 | 20 | 19
 Vol → 12.00
 Waiting for history → 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Waits # → 47,000

@@ -68,6 +68,12 @@ export const WAYS = {
     of: 'from-guest',
     changes: hears({ kept: 'paid' }),
   },
+  swapped: {
+    about: 'passes on an address that its partner never gave',
+    of: 'from-guest',
+    changes: (format) => ({ ...format, ready: async (order) => ({ ...(await format.ready(order)), to: `0x${'66'.repeat(20)}` }) }),
+  },
+  keeps: { about: 'says nothing of dollars that don’t fit, and its partner keeps them', of: 'from-guest', stand: { keeps: true } },
   fee: { about: 'doesn’t know of thirty cents that its partner takes for each payment', stand: { fee: 300_000n } },
 };
 

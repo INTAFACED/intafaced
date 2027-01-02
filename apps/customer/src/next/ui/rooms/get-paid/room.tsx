@@ -6,6 +6,7 @@ import { freeSaid, type FreeSaid } from '../../../get-paid/free-said.ts';
 import { sellSaid, type Reading } from '../../../get-paid/sell-said.ts';
 import { dayOf, PER, sum } from '../../../get-paid/words.ts';
 import { useLive } from '../../../base/use-live.ts';
+import { Leaves } from '../leaves.tsx';
 import type { Ahead, Arrived as Let, Morning, MyTrading, Offer } from '../../../plug/rooms/get-paid.ts';
 import { Sign } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
@@ -33,7 +34,10 @@ export function Room({ at, ...here }: Here & Pick<ScreenProps, 'at'>): JSX.Eleme
     clearBack(at);
   }, [at]);
   return (
-    <HereIs.Provider value={here}>{who === null ? <Outside buys={at.startsWith('buy-')} /> : <Yours key={who} at={at} />}</HereIs.Provider>
+    <HereIs.Provider value={here}>
+      {who === null ? null : <Leaves key={who} sales={here.engine} />}
+      {who === null ? <Outside buys={at.startsWith('buy-')} /> : <Yours key={who} at={at} />}
+    </HereIs.Provider>
   );
 }
 function Yours({ at }: { at: string }): JSX.Element {

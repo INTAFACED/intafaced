@@ -1365,6 +1365,7 @@ const rooms = later(async () => {
     sign,
     sends: walletSends,
     pay: payFrom,
+    quiet: paysItself,
     next: nextFrom,
     async reach(address, chainId) {
       if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);

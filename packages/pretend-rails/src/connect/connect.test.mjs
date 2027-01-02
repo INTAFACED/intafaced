@@ -29,7 +29,7 @@ describe('a partner connection sits the exam', { concurrency: 4 }, () => {
         said.every((one) => one.isRight === true || one.isJob === false),
         JSON.stringify(said),
       );
-      assert.equal(said.filter((one) => one.isRight).length, { token: 12, plain: 12, 'from-guest': 13, snap: 13 }[kind]);
+      assert.equal(said.filter((one) => one.isRight).length, { token: 12, plain: 12, 'from-guest': 14, snap: 13 }[kind]);
     });
 
   // Each has to fail, and where its fault lies.
@@ -39,6 +39,8 @@ describe('a partner connection sits the exam', { concurrency: 4 }, () => {
     tomorrow: [['snap'], 2, /Rp 128,406 have left it for a payment of Rp 64,203/],
     nothing: [['from-guest'], 14, /the dollars are on their way back, and it says “stopped”/],
     silent: [['from-guest'], 15, /the shop wasn’t paid, and it says “arrived”/],
+    swapped: [['from-guest'], 1, /isn’t signed by the partner for this payment/],
+    keeps: [['from-guest'], 16, /the dollars are on their way back, and it says “accepted”/],
     fee: [['token'], 1, /its price for Rp 97,501 was 5\.28 USDT, and it took 5\.58/],
   };
   assert.deepEqual(Object.keys(fails).sort(), Object.keys(WAYS).sort());
