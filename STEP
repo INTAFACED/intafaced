@@ -1,2 +1,4 @@
-await page.goto(new URL('/more/card', page.url()).href); await page.waitForTimeout(3500); await t.snap('card-2');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,1800);
+await page.keyboard.press('Escape');
+await page.getByText('Everything you can do').first().click(); await page.waitForTimeout(2000); await t.snap('everything');
+const b=(await page.locator('button,a').allInnerTexts()).filter(s=>/card|till|shop|paid|pay|invoice|saving/i.test(s)).map(s=>s.replace(/\n/g,' '));
+return page.url()+'\n'+b.join(' | ');
