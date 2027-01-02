@@ -1,6 +1,8 @@
-const seen=[]; page.on('response', (r)=>{ if(/bigDates/.test(r.url())) seen.push(r.status()+' '+r.url().slice(0,200)); });
-const err=[]; page.on('console', (m)=>{ if(m.type()==='error') err.push(m.text().slice(0,300)); }); page.on('pageerror',(e)=>err.push('PE '+e.message.slice(0,400)));
-await page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`); await page.waitForTimeout(9000);
-print(seen, err.slice(0,8));
-print(await page.locator('.bigDates').count(), await page.locator('.plot .toNow').count());
-await t.snap('desk2');
+await page.locator('.bigDates .mark').first().click(); await page.waitForTimeout(300); await t.snap('card-mark');
+print(await page.locator('.bigDates .card').innerText()); await page.keyboard.press('Escape');
+await page.locator('.bigDates .next').first().click(); await page.waitForTimeout(300); await t.snap('card-next');
+print(await page.locator('.bigDates .card').innerText()); await page.keyboard.press('Escape');
+print(await t.long('BTC', 1000, { stop: 45000 }).catch((e)=>'long '+e.message));
+for (const q of ['fed meeting','cpi','what\'s today','reunión de la fed','qué hay hoy','oil inventories','can i walk away']) { print(q, '=>', await t.ask(q).catch((e)=>e.message)); await t.snap('ask-'+q.replace(/\W+/g,'-')); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); }
+await page.setViewportSize({ width: 5120, height: 1310 }); await page.waitForTimeout(4000); await t.snap('desk-5120');
+print(await page.locator('.bigDates .next').count(), await page.locator('.bigDates .mark').count());
