@@ -1,2 +1,1 @@
-const b = await kit.squash(q.locator('body')); const i = b.indexOf('only Support can unfreeze'); print(b.slice(i - 900, i + 900));
-const buf = await q.screenshot(); await mm.t.snap('g36-q').catch(() => {}); print(await q.getByRole('button').allInnerTexts().then((x) => x.slice(-4)), await q.getByRole('textbox').evaluateAll((x) => x.map((y) => [y.getAttribute('aria-label') ?? y.labels?.[0]?.innerText, y.placeholder])), await q.getByRole('button', { name: 'Hold to freeze' }).last().isEnabled());
+print(Object.keys(mm.t), Object.keys(mm.t.who ?? {}), typeof mm.t.user);
