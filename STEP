@@ -1,6 +1,5 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-await t.ask('day limit 90'); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
-await t.snap('dl-1');
+await t.snap('dl-2');
+await page.getByRole('button', { name: /^Set it/ }).click(); await page.waitForTimeout(5000);
+await t.snap('dl-3');
 const tx = await page.locator('body').innerText();
-const dl = await page.locator('[role=dialog]').allInnerTexts().catch(()=>[]);
-return { dl: dl.join('\n').slice(0,1200), btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,40) };
+return tx.slice(0,900);
