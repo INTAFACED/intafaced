@@ -1,0 +1,11 @@
+t = await home(); page = t.page; page.setDefaultTimeout(20000); await page.setViewportSize({ width: 1710, height: 980 });
+await page.goto('https://app.local-test.invalid/trade/futures?layout=pro'); await page.waitForTimeout(6000);
+const c = await page.locator('canvas').evaluateAll((l) => l.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }).sort((a, b) => b[2] * b[3] - a[2] * a[3])[0]); const at = (x, y) => [c[0] + c[2] * x, c[1] + c[3] * y];
+const two = async (a, b) => { await page.mouse.move(...a); await page.mouse.down(); await page.mouse.move(...b, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(500); };
+print((await page.locator('button[aria-label]').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label')))).filter((x) => /line|Trend|Horiz|Rect|Draw|Fib/i.test(x)).join(' | '));
+const tool = (n) => page.getByRole('button', { name: n }).first().click();
+await tool(/trend line/i).catch((e) => print('no trend')); await two(at(0.1, 0.5), at(0.3, 0.35)); await page.keyboard.press('Escape');
+await tool(/trend line/i).catch(() => {}); await two(at(0.6, 0.3), at(0.72, 0.5)); await page.keyboard.press('Escape'); await page.waitForTimeout(600); print(await t.snap('d1-now'));
+await page.getByRole('button', { name: 'Replay', exact: true }).first().click(); await page.getByText('From a candle').first().click(); await page.waitForTimeout(500);
+await page.mouse.move(...at(0.45, 0.6)); await page.waitForTimeout(200); await page.mouse.click(...at(0.45, 0.6)); await page.getByRole('button', { name: 'Back to now' }).waitFor(); await page.waitForTimeout(3000); print(await t.snap('d2-past'));
+await page.getByRole('button', { name: 'Back to now' }).click(); await page.waitForTimeout(2000); print(await t.snap('d3-back'));
