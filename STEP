@@ -1,6 +1,7 @@
-const p = ph2.page; const r=[];
-await p.bringToFront(); await p.reload(); await p.waitForTimeout(6000);
-await p.locator('button:visible',{hasText:/Tu cuenta/}).first().click({timeout:8000}); await p.waitForTimeout(3000);
-await p.locator('button:visible',{hasText:/^Idioma/}).first().click({timeout:8000}); await p.waitForTimeout(4000);
-r.push((await p.locator('body').innerText()).split('\n').filter(x=>/^(English|Español|Bahasa|Language|Idioma|Bahasa Indonesia)/.test(x)).join(' | '));
+const r=[];
+await page.bringToFront(); await page.keyboard.press('Escape');
+const home = page.locator('button:visible[aria-label="Inicio"], button:visible',{hasText:/^Inicio$/}).first(); await home.click({timeout:5000}).catch(()=>{});
+await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(7000);
+await page.locator('button:visible',{hasText:/^Idioma/}).first().click({timeout:8000}); await page.waitForTimeout(4000);
+r.push((await page.locator('button:visible',{hasText:/^(Language|Idioma|Bahasa)/}).allInnerTexts()).join(' | ').replace(/\n/g,' '));
 return r.join('\n');
