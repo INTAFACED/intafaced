@@ -23,7 +23,7 @@ import type { Mark, Span } from '../columns/chart.tsx';
 import { staysInWallet } from '../columns/can-pay.ts';
 import { walletSells } from '../columns/can.ts';
 import { useTradesFromWallet } from '../from-wallet/form.ts';
-import { CoinWalletLines } from '../from-wallet/phone.tsx';
+import { CoinWalletLines } from '../from-wallet/coin-lines.tsx';
 import { Moves, Yours, useMarks } from '../columns/coin.tsx';
 import { Face, Moved, MovedIn, Price, Sign, plain, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
 import { useAsset, useStep } from '../columns/pieces.tsx';

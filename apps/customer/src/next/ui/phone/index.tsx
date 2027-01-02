@@ -86,15 +86,28 @@ const LabRoom = later<LabPhoneProps>(() => import('../lab/phone.tsx').then((m) =
 const MoreRooms = later<RoomsProps>(() => import('../rooms/phone.tsx').then((m) => m.Rooms));
 const SentLater = later<ComponentProps<typeof import('./sent.tsx').PhoneSent>>(() => import('./sent.tsx').then((m) => m.PhoneSent));
 const Sheets = later<SheetProps>(() => import('./sheet.tsx').then((m) => m.SheetIs));
+const moreSheetsHere = (): Promise<void> => import('./sheet.tsx').then((m) => m.moreSheetsHere?.());
 /** For whoever arrives on a sheet: it is drawn together with the page. */
 export const sheetsHere = Sheets.prefetch;
-if (typeof location !== 'undefined' && /^\/(?:trade\/(?:futures|perps|spot)|coin\/)/.test(location.pathname)) void Sheets.prefetch();
+if (typeof location !== 'undefined' && /^\/(?:trade\/(?:futures|perps|spot)|coin\/)/.test(location.pathname)) {
+  void Sheets.prefetch();
+  if (/[?&]stop=1(?:&|$)/.test(location.search)) void moreSheetsHere().catch(() => undefined);
+}
 const Tuner = later<{ shut(): void }>(
   () => import('../glass/tuner.tsx').then((m) => m.Tuner),
   (p) => p.shut,
 );
 /** The sheet holds every form, review and receipt of a trade here. Two more lead to one: the denser form and the large chart (`base/way-out.ts`). */
-const WAY_OUT = [Sheets.prefetch, ProForm.prefetch, Study.prefetch, timedHere, EndedIdeas.prefetch, ToEntry.prefetch, SentLater.prefetch];
+const WAY_OUT = [
+  Sheets.prefetch,
+  moreSheetsHere,
+  ProForm.prefetch,
+  Study.prefetch,
+  timedHere,
+  EndedIdeas.prefetch,
+  ToEntry.prefetch,
+  SentLater.prefetch,
+];
 /** `ten`: the recorded trade somebody took over. */
 type PhoneRoom = Room | 'replay' | 'ten' | 'past' | 'lab' | 'follow' | 'more';
 const LATER = {
@@ -434,6 +447,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
         return;
       }
       Sheets.near();
+      if (page.k !== 'coin') void moreSheetsHere().catch(() => undefined);
       if (page.k === 'coin') {
         const main = known(plug.daily?.asset(page.id).read())?.main;
         if (!askStudy(plug, main)) askChart(plug, main, readChoice(plug).span);

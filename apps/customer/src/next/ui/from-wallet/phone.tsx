@@ -18,7 +18,8 @@ import { afterLift, useOpens } from '../phone/opens.ts';
 import { Pane } from '../phone/pool.tsx';
 import { useAsking, WalletAsking } from '../pay/wallet-asks.tsx';
 import { useFuelPrice, useNothingThere, useSureWallet, useWalletAct, useWalletOrder, useWalletPlace } from './acts.ts';
-import { haveWords, useTradesFromWallet, useWalletForm, useWalletOrders } from './form.ts';
+import { haveWords, useTradesFromWallet, useWalletForm } from './form.ts';
+import { CoinWalletLines, WalletLine } from './coin-lines.tsx';
 import { COSTS, EACH, LASTS, WHY } from './ways.ts';
 import { Asks, Before, SaveWayHome } from './parts.tsx';
 import {
@@ -470,29 +471,7 @@ const Times = ({ x }: { x: WalletOrder }): JSX.Element => (
 );
 
 // ---------------------------------------------------------------- what the wallet has going
-/** One line of an order, in any list on the phone. */
-export const WalletLine = ({ x }: { x: WalletOrder }): JSX.Element => (
-  <Line
-    className="fw-line"
-    to={{ k: 'fromwallet', id: x.id }}
-    face={<Face of={x.coin} />}
-    name={nameOf(x)}
-    sub={<span className={stateOf(x)[1]}>{underOf(x)}</span>}
-    b={x.got ? sum(x.got) : undefined}
-  />
-);
-/** On the page of a coin: the orders of it that the wallet still waits with. */
-export function CoinWalletLines({ coin }: { coin: string }): JSX.Element | null {
-  const all = useWalletOrders().filter((x) => x.coin === coin && !isOver(x));
-  return all.length ? (
-    <div className="fw-coin">
-      <h3>From your wallet</h3>
-      {all.map((x) => (
-        <WalletLine key={x.id} x={x} />
-      ))}
-    </div>
-  ) : null;
-}
+export { CoinWalletLines, WalletLine };
 /** In the Money room, once there is something: the orders that still go, and the way to what the wallet allows. */
 export function PhoneFromWallet(): JSX.Element | null {
   const p = useWalletPlace();

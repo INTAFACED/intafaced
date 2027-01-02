@@ -40,7 +40,7 @@ import { MarketsRoom as PhoneMarkets } from './ui/phone/room-markets.tsx';
 import { MoneyRoom as PhoneMoney } from './ui/phone/room-money.tsx';
 import { ActivityRoom as PhoneActivity } from './ui/phone/room-activity.tsx';
 import { Opens, type Any } from './ui/phone/opens.ts';
-import { SheetIs } from './ui/phone/sheet.tsx';
+import { moreSheetsHere, SheetIs } from './ui/phone/sheet.tsx';
 import { ProForm } from './ui/phone/pro-way.ts';
 import { There, ThereActs, makeSpot } from './ui/phone/there.tsx';
 import { Line as Through, momentAt, rangeOf, spanOf } from './ui/sheet/moment.ts';
@@ -84,6 +84,7 @@ import './ui/glass/home-detail.tsx';
 import './ui/glass/stage-told.ts';
 import './ui/you/room.tsx';
 import './ui/phone/finds.tsx';
+import './ui/phone/sheet-more.tsx';
 import './ui/phone/ten/room.tsx';
 import './base/command/voice.ts';
 import './ui/desk/Commands.tsx';
@@ -4234,7 +4235,7 @@ const controls = (): string[] =>
   );
 const held = new Map<string, Set<string>>();
 // Pro's files come when it is switched on, and the curve beside the desk's order sooner or later: with them here every run looks at the same page.
-beforeAll(() => Promise.all([ProForm.prefetch(), extrasHere()]));
+beforeAll(() => Promise.all([ProForm.prefetch(), extrasHere(), moreSheetsHere()]));
 it.each(SCREENS)(
   '%s: what came late or was another before leads where it says, and no button is dead',
   async (_name, page, draw, before) => {
