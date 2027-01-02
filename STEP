@@ -1,6 +1,7 @@
-const r=[];
-await page.locator('[role=tab]:visible, button:visible',{hasText:/^Dinero$/}).last().click({timeout:8000}); await page.waitForTimeout(3000);
-await t.snap('41-es-activity-money');
-const s = (await page.locator('body').innerText()).replace(/\n+/g,' | '); r.push(s.slice(s.indexOf('líneas'),s.indexOf('líneas')+900));
-r.push((await page.locator('body').innerText()).split('\n').filter(x=>/\b(arrived|your|the|to)\b/.test(x)).join(' / ').slice(0,600));
+const p = ph2.page; const r=[];
+await p.bringToFront(); await p.reload(); await p.waitForTimeout(7000);
+await p.locator('[role=tab]:visible, button:visible',{hasText:/^Dinero$/}).first().click({timeout:8000}); await p.waitForTimeout(6000);
+await ph2.snap('42-es-money');
+r.push((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
+r.push('ENG: '+(await p.locator('body').innerText()).split('\n').filter(x=>/arrived|your|\bleft\b|\bHold\b/.test(x)).join(' / '));
 return r.join('\n');
