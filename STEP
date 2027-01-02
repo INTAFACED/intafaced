@@ -32,10 +32,22 @@ const play = async (name, weather, ms, rest = 7000) => {
   const all = await page.evaluate(() => window.__bad);
   print(`${name}: ` + all.map((o) => `${o.from}-${o.to} ${o.key}`).join(' || '));
 };
-await play('fine', () => false, 1000);
-await play('cut 13 s', () => true, 13000, 9000);
-await play('half 8 s', () => Math.random() < 0.5, 8000);
-const asked = new Set();
-page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.includes('/api/')) { asked.add(u.pathname); for (const a of u.searchParams.getAll('ask')) asked.add('ask ' + a.slice(0, 60)); } });
-await play('trading silent 6 s', (u) => /balances|account-summary|summary|positions/.test(u), 6000);
-print([...asked].join(' '));
+
+const kinds = { 'not read': [0, 0], read: [0, 0] }, egs = [];
+const began = Date.now();
+let rounds = 0;
+while (Date.now() - began < 240000) {
+  const p = [0.3, 0.5, 0.7, 1][rounds % 4], ms = 3000 + (rounds % 5) * 1500;
+  rounds++;
+  sky = () => Math.random() < p;
+  await page.goto(new URL('/money', page.url()).href).catch(() => null);
+  await page.waitForTimeout(ms);
+  sky = () => false;
+  await page.waitForTimeout(3500);
+  for (const o of await page.evaluate(() => window.__bad)) if (o.key !== 'fits') {
+    const kind = /trading (Not read|…|undefined)/.test(o.key) ? 'not read' : 'read';
+    kinds[kind][0]++; kinds[kind][1] = Math.max(kinds[kind][1], o.to - o.from);
+    if (kind === 'read' || egs.length < 3) egs.push(`p ${p}, ${ms} ms: ${o.from}-${o.to} ${o.key}`);
+  }
+}
+print(JSON.stringify({ rounds, kinds }) + '\n' + egs.slice(0, 15).join('\n'));
