@@ -1,20 +1,11 @@
 globalThis.say = async (name, n=1600) => { await kit.wait(700); await me.settle(); await me.snap(name); const d = me.page.getByRole('dialog').filter({visible:true}).last(); print('##', name, at(), me.page.url().replace(kit.PUBLIC,'')); print((await kit.squash((await d.count())? d : me.page.locator('body'))).slice(0,n)); print('PRESS', (await kit.pressable(me.page)).slice(0,900)); };
 globalThis.b = (name, exact=false) => me.page.getByRole('button',{name,exact}).filter({visible:true}).last();
 globalThis.tap = async (l) => me.size==='phone' ? l.tap() : l.click();
-me.page.setDefaultTimeout(8000); const ph=me.size==='phone';
-const { tellDoor, TELL_PATH, TELL_SCRIPT } = await import(process.cwd()+'/tooling/beta/beta-tell.mjs');
-const http = await import('node:http'); const fs = await import('node:fs'); const os = await import('node:os');
-globalThis.INBOX = fs.mkdtempSync(os.tmpdir()+'/inbox-'); globalThis.LOGT=[];
-const door = tellDoor({ root: INBOX });
-const srv = http.createServer((q,s)=>{ s.on('finish',()=>LOGT.push(q.method+' '+q.url.slice(0,60)+' '+s.statusCode)); door.handle(q,s,{viewer:'walker',email:'walker@local-test.invalid',version:'walk',tried:null,origins:[kit.PUBLIC]}); });
-await new Promise(r=>srv.listen(0,'127.0.0.1',r)); const port=srv.address().port;
-await me.page.route('**'+TELL_PATH+'**', async route=>{ const r=route.request(); const u=new URL(r.url()); const h={...r.headers(), origin: kit.PUBLIC}; delete h.host; delete h['content-length'];
-  const a=await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`,{method:r.method(),headers:h,body:['GET','HEAD'].includes(r.method())?undefined:r.postDataBuffer()}); await route.fulfill({status:a.status,headers:Object.fromEntries(a.headers),body:Buffer.from(await a.arrayBuffer())}); });
-await me.page.addInitScript({content:`(()=>{const mark=()=>{if(document.documentElement)document.documentElement.dataset.feedback=''};mark();new MutationObserver((_,o)=>{if(document.documentElement){mark();o.disconnect()}}).observe(document,{childList:true});
-const tone=()=>{const c=new AudioContext(),o=c.createOscillator(),g=c.createGain(),d=c.createMediaStreamDestination();g.gain.value=.2;o.connect(g).connect(d);o.start();return d.stream};
-const M=navigator.mediaDevices; if(M){M.getUserMedia=async()=>tone(); M.getDisplayMedia=async()=>{const c=document.createElement('canvas');c.width=640;c.height=400;const x=c.getContext('2d');let i=0;setInterval(()=>{x.fillStyle=i++%2?'#123':'#321';x.fillRect(0,0,640,400)},100);return c.captureStream(10)};}
-document.addEventListener('DOMContentLoaded',()=>{${TELL_SCRIPT}\n});})()`});
-await me.page.goto(kit.PUBLIC+'/home'); await me.settle(); await me.snap('50-feedback-home');
-const fb = me.page.getByRole('button',{name:/^Feedback/}).filter({visible:true}); print('FEEDBACK', await fb.count(), await fb.evaluateAll(a=>a.map(e=>JSON.stringify(e.getBoundingClientRect()))));
-await tap(fb.first()); await kit.wait(1500); await me.snap('51-bubble');
-print('BUBBLE', await me.page.evaluate(()=>{const h=document.getElementById('beta-tell'); const r=h?.shadowRoot??h; return r? [r.textContent.replace(/\s+/g,' ').slice(-1200), [...r.querySelectorAll('button,textarea,input')].filter(e=>e.checkVisibility()).map(e=>e.tagName+':'+(e.ariaLabel||e.title||e.innerText||e.placeholder))]:'none'}));
+me.page.setDefaultTimeout(6000); const ph=me.size==='phone'; const pg=me.page; const fs=await import('node:fs'); const path=await import('node:path');
+const list=()=>{const out=[];const w=d=>{for(const f of fs.readdirSync(d)){const p=path.join(d,f);fs.statSync(p).isDirectory()?w(p):out.push(path.relative(INBOX,p)+':'+fs.statSync(p).size)}};w(INBOX);return out};
+const words=()=>pg.evaluate(()=>{const h=document.getElementById('beta-tell');const r=h.shadowRoot??h;return [...r.querySelectorAll('*')].filter(e=>!e.children.length&&e.checkVisibility()&&!['STYLE','SCRIPT'].includes(e.tagName)).map(e=>e.textContent.trim()).filter(Boolean).join(' | ')});
+const ta=pg.getByRole('textbox',{name:'Your feedback'}); await ta.fill('I did not know what "long" means and where my $1 went.'); await pg.getByRole('button',{name:'Send'}).click(); await kit.wait(2500); await me.snap('52-typed'); print('TYPED', await words());
+await pg.getByRole('button',{name:'Talk'}).click(); await kit.wait(4000); await me.snap('53-talking'); print('TALKING', await words(), await pg.getByRole('button').evaluateAll(a=>a.filter(e=>e.checkVisibility()&&e.getRootNode()!==document).map(e=>e.ariaLabel||e.innerText)));
+const st=pg.getByRole('button',{name:/^(Stop|Done)/}).filter({visible:true}).last(); if(await st.count()) await st.click(); await kit.wait(1500); print('STOPPED', await words()); const sd=pg.getByRole('button',{name:'Send'}).filter({visible:true}); if(await sd.count()) await sd.last().click().catch(e=>print('send',String(e).slice(0,120))); await kit.wait(3000); await me.snap('54-spoken'); print('SPOKEN', await words());
+const rec=pg.getByRole('button',{name:/^Record your screen/}); if(await rec.count()){ await rec.click(); await kit.wait(7000); await me.snap('55-recording'); print('RECORDING', await words()); await pg.getByRole('button',{name:/^Stop/}).filter({visible:true}).last().click(); await kit.wait(2500); print('REC STOPPED', await words()); const s2=pg.getByRole('button',{name:'Send'}).filter({visible:true}); if(await s2.count()) await s2.last().click().catch(e=>print('send2',String(e).slice(0,120))); await kit.wait(4000); await me.snap('56-recorded'); print('RECORDED', await words()); }
+print('HTTP', LOGT); print('INBOX', list());
