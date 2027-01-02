@@ -1,5 +1,2 @@
-const o = globalThis.old, p = o.page;
-await o.go('/money'); await p.waitForTimeout(5000); await o.ask('card'); await p.getByRole('option', { name: /^Your card/ }).click(); await p.getByRole('button', { name: 'Open Card' }).click(); await p.waitForTimeout(9000);
-const x = p.getByRole('button', { name: /^Close|^×/ }).first(); if (await x.count()) await x.click().catch(()=>{});
-await p.waitForTimeout(2000); await o.snap('bankcard');
-return (await p.locator('body').innerText()).slice(0,1600) + '\nBTN ' + (await p.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<50).join(' | ').slice(0,600);
+const o = globalThis.old, p = o.page; await p.waitForTimeout(20000); await o.snap('bankcard2');
+return (await p.locator('body').innerText()).split('Your account').pop().slice(0,600);
