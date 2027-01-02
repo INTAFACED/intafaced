@@ -1,6 +1,6 @@
 /**
- * What an order at the market would buy, for somebody without an account, and what its stop loses by the price alone: our service tells nobody the exchange's
- * fees before they sign in, so none is in it. The sums are the ones an order of an account is judged by. It holds nothing back and allows nothing.
+ * What an order at the market would buy, for somebody without an account, and what its stop loses with the fees of a new account. The sums are the ones an
+ * order of an account is judged by. It holds nothing back and allows nothing.
  */
 import { dec, str, ZERO } from '../../../data/decimal';
 import { exitResultAt, sizeFromValue, sizingPrice, slippageLimit, valueOf } from '../../../features/trade/plain';
@@ -14,6 +14,8 @@ export function asStranger(
   quote: Pick<Quote, 'mark' | 'bid' | 'ask'> | null,
   /** How far past the price an order at the market may fill, as the owner set it. */
   slippageBps: number | null,
+  /** What each fill costs a new account, the exchange's part and ours. Null: it isn't read, and then the loss is the price's alone. */
+  feeBps: string | null,
 ): Preview {
   if (draft.do !== 'open' || draft.kind !== 'market' || draft.size.in !== 'quote' || draft.when || draft.spread) return said;
   if (market?.kind !== 'perpetual' || !quote || slippageBps === null || said.size !== null) return said;
@@ -29,15 +31,19 @@ export function asStranger(
     minNotional: null,
   });
   if (!sized.ok) return said;
-  const basis = { side, entry: likely, size: sized.size, entryFeeBps: null, exitFeeBps: null, stepAt: (near: string) => near } as const;
-  const lost = draft.stop === 'none' ? null : (exitResultAt(draft.stop, basis)?.money ?? null);
-  const at = dec(lost);
+  const basis = { side, entry: likely, size: sized.size, entryFeeBps: feeBps, exitFeeBps: feeBps, stepAt: (near: string) => near } as const;
+  const end = draft.stop === 'none' ? null : exitResultAt(draft.stop, basis),
+    lost = dec(end?.money ?? null),
+    // A stop on the winning side loses nothing, and says nothing here.
+    at = lost !== null && lost < ZERO ? str(lost) : null;
   return {
     ...said,
+    effect: 'opens',
     size: sized.size,
     value: valueOf(sized.size, likely),
     price: likely,
-    // A stop on the winning side loses nothing, and says nothing here.
-    bare: { stop: at !== null && at < ZERO ? str(at) : null, target: null },
+    ...(end?.afterFees
+      ? { ifStop: at, exits: { stop: draft.stop === 'none' ? null : draft.stop, target: null } }
+      : { bare: { stop: at, target: null } }),
   };
 }

@@ -176,8 +176,8 @@ export function useFirst() {
     else if (plug !== was.plug || (was.as === 'person' && as === 'visitor') || (was.name && name && was.name !== name)) set('begin');
   }, [as, name, plug, carried]);
   useEffect(() => {
-    if (available && copy && !visitor) return onFirstLook(copy, back);
-  }, [available, copy, visitor, back]);
+    if (available && copy) return onFirstLook(copy, back);
+  }, [available, copy, back]);
   return {
     visible: !!visible && !asking,
     previewing: !!visible && !!asking,

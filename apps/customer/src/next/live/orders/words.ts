@@ -122,7 +122,11 @@ export function feeAgreedTo(up: Pick<VenueUp, 'builder'> | null): string | null 
   return share === null || share === usual ? usual : `up to ${share}`;
 }
 /** What somebody agrees to, before they do: the number stands in it. The exchange holds us to it, so more needs another yes of their wallet. */
-export const feeWords = (up: Pick<VenueUp, 'builder'> | null): string => {
+export const feeWords = (up: Pick<VenueUp, 'builder'> | null, /** The order they are about to send. */ of?: OurWay): string => {
+  const [own, most] = of ? [feeShare(up, of), dec(mostOfOurs(up))] : [null, null];
+  // Two shares side by side left everybody asking which of them is theirs.
+  if (own !== null && most !== null && most > (dec(oursOn(up, of!)) ?? most))
+    return `INTAFACED takes ${own} of this order and at most ${shown(str(most / 100n))}% of any other, unless you agree to more. The exchange takes its own fee.`;
   const [share, waits, sale] = [feeShare(up), feeShare(up, 'waits'), feeShare(up, 'sale')];
   if (share === null) return 'What INTAFACED takes of an order can’t be read right now.';
   // Somebody new reads this before their first order: the most it can be is what they agree to, and a smaller share of some orders is no news to them.
@@ -143,9 +147,11 @@ export const feeFirst = (up: Pick<VenueUp, 'builder'> | null): Refusal => ({
  * Both at once, for whoever allowed nothing yet: one press, and the exchange wants each signed by itself. `asks`: a wallet they brought asks them about
  * each. The one made with their account signs both on that press, so somebody who only ever gave an address isn't told of signatures they never see.
  */
-export const bothFirst = (up: Pick<VenueUp, 'builder'> | null, asks: boolean): Refusal => ({
+export const bothFirst = (up: Pick<VenueUp, 'builder'> | null, asks: boolean, of?: OurWay): Refusal => ({
   refused: TRADING_FIRST.refused,
-  words: `Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: ${feeWords(up)}${asks ? ' Your wallet asks you about each.' : ''}`,
+  words: of
+    ? `Only this once: this browser may send your orders. It can never withdraw. ${feeWords(up, of)}${asks ? ' Your wallet asks you about each.' : ''} Nothing is sent yet.`
+    : `Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: ${feeWords(up)}${asks ? ' Your wallet asks you about each.' : ''}`,
   allow: 'trading and fee',
 });
 

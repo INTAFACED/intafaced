@@ -6,6 +6,7 @@ import { expect, it, onTestFinished } from 'vitest';
 import type { Account, Known, Market, Plug, Preview, Quote } from '../../plug.ts';
 import type { CopyNow, CopyPart } from '../../plug/copy.ts';
 import type { Asset } from '../../plug/markets.ts';
+import { firstLook } from '../../base/first-look.ts';
 import { still } from '../../base/known.ts';
 import { cell } from '../../live/cell.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
@@ -168,6 +169,10 @@ it('a stranger has both doors, and the import behind the second one leads back t
   press('Back');
   press('Buy Bitcoin');
   expect(went).toHaveLength(3);
+  // “Use my own trades” on the desk, in Search and in a replay comes through here.
+  act(() => firstLook(plug.copy!, () => went.push('home')));
+  expect(went.at(-1)).toBe('home');
+  expect(box.querySelector('input')).not.toBeNull();
 });
 
 // Catches: a newcomer pressed "Buy" in Markets, owned a coin without a stop loss, and no screen had said so.

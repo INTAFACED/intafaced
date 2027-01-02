@@ -93,7 +93,8 @@ test.each([false, true])('a first order asks what it buys and says what its stop
     }
     expect(box.textContent).toContain('How much to buy');
     expect(box.textContent).toMatch(/Stop loss 9\d,\d{3}\. You can use \$800\.00/);
-    expect(named('Worth')!.getAttribute('aria-pressed')).toBe('true');
+    // Another way to count, and how often the price fell, wait under Details.
+    expect([named('Worth'), named('Loss')]).toEqual([undefined, undefined]);
     // More than they have isn't offered.
     expect([!!named('$100'), !!named('$500'), !!named('$1,000')]).toEqual([true, true, false]);
     act(() => named('$100')!.click());
@@ -102,6 +103,8 @@ test.each([false, true])('a first order asks what it buys and says what its stop
     expect(Number(order.stop)).toBeGreaterThan(90_000);
     expect(Number(order.stop)).toBeLessThan(100_000);
     expect(box.textContent).toMatch(/Buys 0\.00099 BTC\. If BTC falls to 9\d,\d{3}, it sells for a loss of about \$3\.10, fees included/);
+    act(() => named('Details')!.click());
+    expect(named('Worth')!.getAttribute('aria-pressed')).toBe('true');
     act(() => named('Loss')!.click());
     expect(box.textContent).toContain('Loss at the stop loss');
     expect([form(), kept.get('phone:order-unit')]).toEqual(['simple', 'loss']);

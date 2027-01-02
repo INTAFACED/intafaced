@@ -16,7 +16,7 @@ import { standingFields, useTargets } from '../../base/use-targets.ts';
 import { BecauseOf } from '../columns/because.tsx';
 import { MoreTargets, TargetList } from '../columns/target-list.tsx';
 import { LossLine } from '../columns/LossLine.tsx';
-import { StartsWith, WithStop } from '../first/with-stop.tsx';
+import { NotOwned, StartsWith, WithStop } from '../first/with-stop.tsx';
 import { OrderNote } from '../columns/note.tsx';
 import { SmallerLine } from '../columns/SmallerLine.tsx';
 import { leastOf } from '../../base/smaller-next.ts';
@@ -950,7 +950,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
         coin={m.base}
         at={priced(m, stopAt)}
         cost={cash(noLess(abs(loss)))}
-        before={signsUp}
+        before={!!v.bare?.stop}
         edit={changeStop}
       />
     ) : null;
@@ -1065,7 +1065,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
         <Amount
           label={byLoss ? LOSS_QUESTION : byRisk ? `Loss at the ${stopNoun(side)}` : coins ? 'Size' : 'Worth'}
           unit={coins ? (m?.base ?? '') : '$'}
-          {...(m && !byRisk ? { count: { to: coins ? '$' : m.base, turn: turnCoins } } : {})}
+          {...(m && !byRisk && !(asksWorth && simple) ? { count: { to: coins ? '$' : m.base, turn: turnCoins } } : {})}
           have={coins && free && (waitsFor ?? mark) ? div(mul(free, lever, 'floor'), waitsFor ?? mark!, 'floor') : null}
           text={text}
           set={(value) => {
@@ -1085,7 +1085,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
                 },
               }
             : {})}
-          {...(against ? {} : { tabs: <By on={by} turn={turnTo} offer={preference.enabled} coins={coins} /> })}
+          {...(against || (asksWorth && simple) ? {} : { tabs: <By on={by} turn={turnTo} offer={preference.enabled} coins={coins} /> })}
           {...(byRisk
             ? {
                 shares: byLoss
@@ -1182,7 +1182,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
                   .filter((x) => x <= most)
                   .sort((a, b) => a - b)
                   .map((x) => [`${x}×`, String(x)] as const)}
-                on={waiting ? '' : lever}
+                on={waiting && !signsUp ? '' : lever}
                 set={pull}
               />
             </div>
@@ -1287,7 +1287,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
                   near
                 />
               )}
-              {often && edit === 'stop' ? <p className="f-say">{often.words}</p> : null}
+              {often && edit === 'stop' && !(asksWorth && simple) ? <p className="f-say">{often.words}</p> : null}
             </>
           </>
         )}
@@ -1336,6 +1336,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
             {v?.noLiquidationAfter ? 'No price reaches it' : v?.liquidation.after ? priced(m, v.liquidation.after) : '–'}
           </Fact>
         </div>
+        {asksWorth && simple ? <NotOwned side={side} /> : null}
         {signsUp ? <StartsWith /> : <Say of={stuck || (less && !limit) ? undefined : trouble} />}
         {breaks && !trouble ? <p className="f-say">{goesItself(up)}</p> : null}
         {limit && !trouble ? <Waiting side={side} limit={limit} quote={known(quote)} /> : null}

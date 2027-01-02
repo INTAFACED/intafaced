@@ -33,6 +33,8 @@ export default {
   'Sells {size} {coin}. If {coin2} rises to {a} it buys back for a loss of about {replace}, before fees.':
     'Vende {size} {coin}. Si {coin2} sube a {a} recompra con una pérdida de unos {replace}, antes de comisiones.',
   'One account to trade, hold and spend': 'Una cuenta para operar, guardar y gastar',
+  'You earn or lose with the price. You don’t own the coin itself.': 'Ganas o pierdes con el precio. No eres dueño de la moneda en sí.',
+  'Est. fee, ours and the exchange’s': 'Comisión est., la nuestra y la del exchange',
   'I’m new': 'Soy nuevo aquí',
   'All figures': 'Todas las cifras',
   'A fast market can make it more.': 'En un mercado rápido puede ser más.',

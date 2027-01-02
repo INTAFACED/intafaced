@@ -943,6 +943,12 @@ export default {
   'INTAFACED takes {join} or {at}. The exchange’s own fee comes on top. We can’t take more unless you agree again.':
     'INTAFACED cobra {join} o {at}. La comisión propia del exchange se suma aparte. No podemos cobrar más a menos que lo aceptes de nuevo.',
   'Agree to our fee first, only this once. {feeWords}': 'Acepta primero nuestra comisión, solo esta vez. {feeWords}',
+  'INTAFACED takes {own} of this order and at most {most}% of any other, unless you agree to more. The exchange takes its own fee.':
+    'INTAFACED cobra {own} de esta orden y como máximo {most}% de cualquier otra, a menos que aceptes más. El exchange cobra su propia comisión.',
+  'Only this once: this browser may send your orders. It can never withdraw. {feeWords} Your wallet asks you about each. Nothing is sent yet.':
+    'Solo esta vez: este navegador puede enviar tus órdenes. Nunca puede retirar. {feeWords} Tu billetera te pregunta por cada una. Todavía no se envía nada.',
+  'Only this once: this browser may send your orders. It can never withdraw. {feeWords} Nothing is sent yet.':
+    'Solo esta vez: este navegador puede enviar tus órdenes. Nunca puede retirar. {feeWords} Todavía no se envía nada.',
   'Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: {feeWords} Your wallet asks you about each.':
     'Dos cosas que permitir, solo esta vez. Primero, este navegador puede enviar tus órdenes. Nunca puede retirar. Luego nuestra comisión: {feeWords} Tu billetera te pregunta por cada una.',
   'Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: {feeWords}':
