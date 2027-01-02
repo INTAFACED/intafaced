@@ -1,3 +1,1 @@
-globalThis.ADDR={mm:(await S(M,9000)).match(/Your wallet (0x\S+), MetaMask/)?.[1]};
-globalThis.snap=async(p,tag)=>{await p.goto('https://app.local-test.invalid/home'); await UN(p,/Everything you have (\$|—|–)/,15); await p.waitForTimeout(2500); const h=(await S(p,420)).replace(/^.*?Everything you have/,'EVERYTHING').slice(0,170); await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(4500); const m=(await S(p,1700)).replace(/^.*?Everything you have/,'EVERYTHING'); return tag+'\n  HOME '+h+'\n  MONEY '+m.slice(0,1100);};
-print(await snap(M,'MM open')); print(await BT(M));
+await M.goto('https://app.local-test.invalid/money'); await M.getByRole('button',{name:'Allow trading'}).first().click(); await M.waitForTimeout(2500); print((await S(M,600,0))); print(await BT(M)); for(let i=0;i<3;i++){const q=await mm.yes(); print('MM',q?.slice(0,120)??'nothing'); if(!q)break;} await M.waitForTimeout(3000); print((await S(M,700)).slice(60));
