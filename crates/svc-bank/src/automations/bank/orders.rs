@@ -42,7 +42,7 @@ fn select() -> String {
         bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN},
         CASE WHEN t.shop THEN t.name END,s.code,s.elsewhere_ms IS NOT NULL,s.late_ms,
         CASE WHEN s.back_ms IS NULL THEN (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND NOT f.new_guest AND f.back_ms IS NOT NULL) ELSE p.debit END,COALESCE(s.ours,0),o.expired_ms IS NOT NULL,
-        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer),s.doubt_ms,COALESCE(s.straight,false),s.back_by_ms,w.cents,w.since,EXISTS(SELECT 1 FROM bank.dollars_back b WHERE b.paid=o.id AND b.there_ms IS NULL)
+        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer),s.doubt_ms,COALESCE(s.straight,false),s.back_by_ms,w.cents,w.since
      FROM bank.bank_orders o LEFT JOIN bank.dated_bills b ON b.id=o.bill JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id LEFT JOIN bank.shop_payments s ON s.plan=p.id LEFT JOIN bank.new_guests g ON g.plan=p.id
      LEFT JOIN LATERAL (SELECT sum(f.cents)::int8 AS cents,min(f.gave_ms) AS since FROM bank.shop_refunds f
        WHERE f.paid=o.id AND NOT f.new_guest AND f.cents>0 AND f.gave_ms IS NOT NULL AND f.back_ms IS NULL) w ON true")
@@ -125,8 +125,6 @@ struct Order {
     straight: bool,
     /// Until when the partner says that they are back.
     back_by: Option<i64>,
-    /// Its dollars were asked back out of the partner's and our part, and aren't there yet.
-    comes_back: bool,
 }
 /// What a shop gives them for their first bill there.
 #[derive(PartialEq, Eq)]
@@ -215,7 +213,6 @@ impl Order {
             doubt: r.get::<_, Option<i64>>(43).unwrap_or(DOUBT_MS),
             straight: r.get(44),
             back_by: r.get(45),
-            comes_back: r.get(48),
             on_way: r.get::<_, Option<i64>>(46).zip(r.get::<_, Option<i64>>(47)),
         }
     }

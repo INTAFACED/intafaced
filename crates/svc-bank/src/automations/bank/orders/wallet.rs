@@ -331,10 +331,8 @@ impl Order {
             return self.straight_is_over(now, watched);
         }
         if self.stage == "arrived" && self.code.is_none() {
-            // Nobody waits for a bank that may still send it back.
-            // Once its dollars are on their way back, it isn't over before they are there.
-            let bounces = self.arrived.unwrap_or(now).saturating_add(BOUNCES_MS);
-            return watched || now > bounces && !self.comes_back;
+            // Nobody waits for a bank that may still send it back. When nobody looks, `bounced` ends it.
+            return watched;
         }
         !self.open() && (self.stage != "arrived" || !self.elsewhere || self.back > 0)
     }
@@ -360,7 +358,14 @@ impl Order {
     fn bounced(&mut self, bank: &Bank, d: &Deps<'_>) -> Result<Next, Refusal> {
         let (answer, _) = self.look_up(d, bank)?;
         if field(&answer, "state")? != "returned" || !self.is_this(&answer, "returned")? {
-            self.save_at(d, "arrived", d.now().0.saturating_add(HOUR_MS))?;
+            // Only an answer after its 30 days ends it. While the bank is silent, it may have sent it back.
+            let now = d.now().0;
+            let bounces = self.arrived.unwrap_or(now).saturating_add(BOUNCES_MS);
+            if now > bounces {
+                self.save_at(d, "arrived", i64::MAX)?;
+                return Ok(Next::Rests);
+            }
+            self.save_at(d, "arrived", now.saturating_add(HOUR_MS))?;
             return Ok(Next::Later);
         }
         let number = another(&self.id, 1);
