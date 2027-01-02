@@ -1,6 +1,6 @@
 const pg=t.page; const W=process.env.X||'';
 await pg.keyboard.press('Escape');
-if(!(await pg.locator('.workArea .chart canvas').count())) await pg.getByText('Desk',{exact:true}).first().click();
+if(!(await pg.locator('.workArea .chart canvas').first().isVisible())) await pg.getByText('Desk',{exact:true}).first().click();
 await pg.waitForSelector('.workArea .chart canvas',{timeout:40000}); await pg.waitForTimeout(5000);
 const sent=[]; pg.on('request',r=>{if(r.method()==='POST')sent.push(new URL(r.url()).pathname)});
 const c=pg.locator('.workArea .chart canvas[role=application]').first(); const b=await c.boundingBox();
