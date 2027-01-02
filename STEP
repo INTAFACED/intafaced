@@ -1,5 +1,5 @@
-await page.getByRole('button', { name: 'Create link' }).click(); await page.waitForTimeout(8000);
-await t.snap('getpaid-link');
-const txt = await page.evaluate(() => document.body.innerText);
-const links = await page.locator('a[href], input').evaluateAll(els => els.map(e => e.href || e.value).filter(v => /\/(pay|p|s|buy)\b|\/pay\/|\/p\//i.test(v ?? '')));
-return txt.split('Desk')[1]?.slice(0, 500) + '\nLINKS ' + JSON.stringify(links) + '\n' + JSON.stringify(await kit.pressable(page)).slice(-600);
+link = await page.locator('a[href*="/pay/"], input[value*="/pay/"]').first().evaluate(e => e.href || e.value);
+buyer = await kit.another('laptop', 'buyer');
+await buyer.page.goto(link); await buyer.page.waitForTimeout(8000);
+await buyer.snap('buyer-page');
+return (await buyer.page.evaluate(() => document.body.innerText)).slice(0, 700) + '\n' + JSON.stringify(await kit.pressable(buyer.page)).slice(-500);
