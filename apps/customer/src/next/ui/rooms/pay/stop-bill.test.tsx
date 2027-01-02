@@ -123,3 +123,10 @@ it('says of a monthly one that the press ends all of them', async () => {
   await page.press('Stop monthly bill');
   expect(page.cancel).toHaveBeenCalledWith('its-plan');
 });
+
+// Catches: "Cancelled" under a bill of which only one payment was called off, so that it can still be paid.
+it('stops the bill itself where a payment of it is under way', async () => {
+  const page = await open('bill', [order({ id: 'payment', plan: 'payment', waited: 'bill', stage: 'waiting', fromWallet: true })], []);
+  await page.press('Cancel bill');
+  expect(page.cancel.mock.calls).toEqual([['bill']]);
+});

@@ -137,7 +137,11 @@ export function Cashiers({
         {manages ? null : (
           <>
             <Code url={linkOf(one.id, usd) + hands} words={say('Or scan it with the camera.')} />
-            <p>{say('A manager also reads every sale, closes the day, removes cashiers and gives back what you allow.')}</p>
+            <p>
+              {usd
+                ? say('A manager also reads every sale, closes the day and removes cashiers.')
+                : say('A manager also reads every sale, closes the day, removes cashiers and gives back what you allow.')}
+            </p>
             <button
               type="button"
               className="till-back"

@@ -58,11 +58,15 @@ function work() {
     const after = now();
     const idle = (sum(after.cores, 0) - sum(before.cores, 0)) / (sum(after.cores, 1) - sum(before.cores, 1));
     const lasted = (after.at - before.at) / 1_000;
-    const most = [...after.each]
-      .map(([pid, { spent, args }]) => [((spent - (before.each.get(pid)?.spent ?? 0)) * 100) / lasted, args])
-      .sort(([a], [b]) => b - a)
-      .slice(0, 8);
-    return `${after.cores.length} cores ${((1 - idle) * 100).toFixed(0)}% busy; of one core ${most.map(([share, args]) => `${share.toFixed(0)}% ${nameOf(args)}`).join(' | ')}`;
+    const spent = new Map();
+    for (const [pid, one] of after.each) {
+      const name = nameOf(one.args);
+      spent.set(name, (spent.get(name) ?? 0) + ((one.spent - (before.each.get(pid)?.spent ?? 0)) * 100) / lasted);
+    }
+    const most = [...spent].sort(([, a], [, b]) => b - a).slice(0, 12);
+    // What began and ended in between, and what the kernel did by itself.
+    const rest = (1 - idle) * 100 * after.cores.length - [...spent.values()].reduce((n, share) => n + share, 0);
+    return `${after.cores.length} cores ${((1 - idle) * 100).toFixed(0)}% busy; of one core ${most.map(([name, share]) => `${share.toFixed(0)}% ${name}`).join(' | ')} | ${rest.toFixed(0)}% the rest`;
   };
 }
 

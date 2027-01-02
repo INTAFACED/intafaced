@@ -1093,6 +1093,8 @@ export const SENTENCES = {
     Manager: 'Encargado',
     'A manager also reads every sale, closes the day, removes cashiers and gives back what you allow.':
       'Un encargado además ve todas las ventas, cierra el día, quita cajeros y devuelve lo que vos permitís.',
+    'A manager also reads every sale, closes the day and removes cashiers.':
+      'Un encargado además ve todas las ventas, cierra el día y quita cajeros.',
     'Make {name} a manager': 'Hacer encargado a {name}',
     'Make {name} a cashier': 'Hacer cajero a {name}',
     'Removed, they are out at once. Only the owner can add them again.':

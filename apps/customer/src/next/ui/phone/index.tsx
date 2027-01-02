@@ -652,6 +652,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
               className={`scene${back ? ' back' : ''}`}
               ref={scene}
               data-shut={covered ? '' : undefined}
+              data-bare={bare(room) ? '' : undefined}
               aria-hidden={covered || undefined}
             >
               <Pool held={covered || around} name={room} over={over}>
@@ -691,7 +692,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                   </Activity>
                 ))}
               </Pool>
-              {SentIs && !live.length ? <SentIs part="line" plug={plug} at={-1} /> : null}
+              {SentIs && !live.length ? <SentIs part="line" plug={plug} at={-1} offers={room === 'home' || room === 'markets'} /> : null}
               {!bare(room) ? (
                 <>
                   <Pin room={room} up={() => visit(room)} />

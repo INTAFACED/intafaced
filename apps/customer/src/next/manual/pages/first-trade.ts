@@ -1,18 +1,39 @@
 import { usd } from '../../base/cents.ts';
-import { div } from '../../base/dec.ts';
+import { add, div, mul, sub } from '../../base/dec.ts';
 import { firstQuestion, LEAST } from '../../base/first-order.ts';
 import { LOSS_QUESTION } from '../../base/loss.ts';
 import { stopCap } from '../../base/stop-words.ts';
+import { sizeFromRisk } from '../../../features/trade/screen/futures/risk-strip.ts';
 import { key, named, type Page } from '../kinds.ts';
+import { FEE } from './fees.ts';
 
-/** What somebody can lose at most, and the largest trade that leaves for each distance of the stop, before fees. */
+/** What somebody can lose at most. At the market the app counts with the worst fill it allows, and with the fee both ways. */
 const RISK = '20',
   risks = usd(RISK, { places: 0 }),
-  row = (away: string): readonly string[] => [
-    `${away}%`,
-    `up to ${usd(div(RISK, div(away, '100', 'floor'), 'floor'), { places: 0 })}`,
-    risks,
-  ];
+  WORSE = '0.5',
+  PRICE = '100',
+  bps = mul(FEE, '10000', 'ceil');
+/** The size that the app itself makes of that loss, for a long at $100. Our part is in the fee. */
+function atMarket(away: string): string {
+  const sized = sizeFromRisk({
+    risk: RISK,
+    entry: add(PRICE, WORSE),
+    stop: sub(PRICE, away),
+    mark: PRICE,
+    lot: '0.0001',
+    side: 'buy',
+    fees: { venueInBps: bps, venueOutBps: bps, builderBps: '0' },
+    minNotional: null,
+  });
+  if (!sized.ok) throw new Error(`The example has no size: ${sized.reason}`);
+  return usd(mul(sized.size, PRICE, 'floor'), { places: 0 });
+}
+/** For each distance of the stop: the largest trade before fees, and the one that is left. */
+const row = (away: string): readonly string[] => [
+  `${away}%`,
+  `up to ${usd(div(RISK, div(away, '100', 'floor'), 'floor'), { places: 0 })}`,
+  `about ${atMarket(away)}`,
+];
 
 export default {
   id: 'first-trade',
@@ -87,8 +108,8 @@ export default {
     {
       title: `Example: you can lose ${risks}`,
       has: [
-        { table: [['Your stop is away by', 'Size of the trade', 'Loss at the stop'], ...['1', '2', '5'].map(row)] },
-        'A stop further away means a smaller trade, for the same loss. Fees and a worse fill make it a little smaller.',
+        { table: [['Stop away by', 'Size before fees', 'Size at the market'], ...['1', '2', '5'].map(row)] },
+        `A stop further away means a smaller trade. The last column allows for two fees of ${mul(FEE, '100', 'ceil')}% and a fill ${WORSE}% worse.`,
       ],
     },
     {

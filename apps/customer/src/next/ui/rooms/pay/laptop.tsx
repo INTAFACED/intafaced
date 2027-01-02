@@ -143,7 +143,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
           ) : kind === 'joins' ? (
             <ShopJoins engine={engine} back={() => to('')} />
           ) : kind === 'stop' && id ? (
-            <StopBill key={id} engine={engine} id={id} back={() => to('')} />
+            <StopBill key={id} engine={engine} id={id} back={() => to('')} bring={bringToShop} />
           ) : bill ? (
             <Bill
               engine={engine}

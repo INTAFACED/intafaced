@@ -68,6 +68,8 @@ it('works out its examples with the sums of the app', () => {
   expect(rows('leverage').map((row) => row[2])).toEqual(['None', '$50.64', '$81.02', '$91.14', '$96.21']);
   expect(rows('money').map((row) => row[2])).toEqual(['$0', '$450', '$450']);
   expect(rows('first-trade').map((row) => row[1])).toEqual(['up to $2,000', 'up to $1,000', 'up to $400']);
+  // What the app itself sized at the market for the same words, with its own fees: about $1,220, $760 and $355.
+  expect(rows('first-trade').map((row) => row[2])).toEqual(['about $1,220', 'about $758', 'about $355']);
   expect(rows('fees').map((row) => row[2])).toEqual(['$0.70', '$0.70', '$2.40', '$3.80']);
 });
 

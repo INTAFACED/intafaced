@@ -75,7 +75,7 @@ const isSameList = (a: RoomPayout, b: RoomPayout): boolean =>
     return one.address === other.address && one.amount === other.amount && one.name === other.name;
   });
 
-type Deps = Pick<RoomDeps, 'api' | 'userId' | 'address' | 'brought' | 'sign' | 'alone' | 'read' | 'again' | 'moved'> & {
+type Deps = Pick<RoomDeps, 'api' | 'userId' | 'address' | 'made' | 'brought' | 'sign' | 'alone' | 'read' | 'again' | 'moved'> & {
   readonly wait?: (ms: number) => Promise<void>;
 };
 export function createPayouts(deps: Deps): PayoutsPart {
@@ -216,6 +216,7 @@ export function createPayouts(deps: Deps): PayoutsPart {
 
   return {
     owner: userId,
+    wallets: { open: address, made: deps.made },
     now: live(whose, now),
     waits: live<string | null>(whose, (get) => map(now(get), waitsSays)),
     open: (name, approver) => mine(() => call(ROOM_OPEN, {}, { name, approver })),

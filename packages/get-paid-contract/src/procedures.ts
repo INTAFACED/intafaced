@@ -160,6 +160,16 @@ export const TRADING_SHOW = defineProcedure({
     { verdict: 'refuse', input: { wallet: WALLET, at: 1_798_700_000 } },
   ],
 });
+/** Where they are paid and what waits to change it, and nothing else of their sales: Home asks this of everybody again and again. */
+export const PAID_INTO_READ = defineProcedure({
+  ...base,
+  name: 'get_paid.paid_into.read',
+  method: 'GET',
+  path: '/v1/paid-into',
+  access: signedIn,
+  refusals: WHO,
+  output: paidIntoSchema,
+});
 /**
  * They want to be paid into this wallet of theirs, which has signed `paidIntoData` less than ten minutes ago. It counts a day later (`next`), and then older
  * links say that they are old. Whoever has sold nothing yet is paid into it at once.

@@ -3,8 +3,8 @@ import { add, mul } from '../../base/dec.ts';
 import type { Page } from '../kinds.ts';
 
 /** What one trade costs at a rate that is only an example: the real one is the exchange's and the person's own, and the app reads it live. */
+export const FEE = '0.0007';
 const SIZE = '1000',
-  FEE = '0.0007',
   FUNDING = '0.0001',
   HOURS = '24',
   size = usd(SIZE, { places: 0 }),

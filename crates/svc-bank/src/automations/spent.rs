@@ -57,7 +57,7 @@ SELECT id, kind, floor(extract(epoch from at)*1000)::int8::text, name, asset, ce
       ELSE 'waiting' END AS stage) n
     CROSS JOIN LATERAL (SELECT CASE WHEN EXISTS(SELECT 1 FROM bank.shop_payments s WHERE s.plan=o.plan AND s.back_ms IS NOT NULL) THEN (b.amount*100)::int8
       ELSE (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=b.id AND f.back_ms IS NOT NULL) END AS cents) r
-  WHERE b.user_id=$1 AND n.stage<>'waiting' AND (n.stage<>'cancelled' OR EXISTS (
+  WHERE b.user_id=$1 AND n.stage NOT IN ('waiting','announced','signed') AND (n.stage<>'cancelled' OR EXISTS (
     SELECT 1 FROM bank.partner_moves m WHERE m.to_user=$1 AND m.to_space IN ('bill:'||b.id,'bank-pay:'||b.id)))
   UNION ALL
   SELECT 'arrival:'||a.bank_id, 'arrival', a.seen_at, NULL, 'USDC', a.cents, CASE WHEN a.stage IN ('credited','review') THEN -a.cents ELSE 0 END, 0,

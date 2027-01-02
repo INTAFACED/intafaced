@@ -108,7 +108,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   if (kind === 'stop' && id)
     return (
       <Pane className="py-main" label="Bill">
-        <StopBill key={id} engine={engine} id={id} back={() => to('')} />
+        <StopBill key={id} engine={engine} id={id} back={() => to('')} bring={(page) => open(page, -1)} />
       </Pane>
     );
   if (kind === 'bill' && id)

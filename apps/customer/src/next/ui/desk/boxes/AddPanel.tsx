@@ -3,7 +3,7 @@
  * making room. Nothing there changes until the press. The places are drawn over the boxes, which are neither moved nor measured for it.
  */
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { boxOf, roomOf } from '../../../base/size';
 import { useShell } from '../core';
 import { useGuest } from '../parts/TakeOver';
@@ -13,7 +13,7 @@ import type { Kind } from './kinds';
 import { type Rect, type Side, stand } from './layout';
 import { Picture } from './Picture';
 import { place } from './place';
-import { makesRoom, type Place, places } from './places';
+import { makesRoom, numbersAt, places } from './places';
 import type { Now } from './store';
 import { WHY } from './why';
 
@@ -49,6 +49,8 @@ export function AddPanel({ close }: { close: () => void }) {
     guest = useGuest(),
     [kind, pick] = useState<string>(ORDER[0]!),
     [nth, turn] = useState(0),
+    /** What this window covers of the desk. */
+    [cover, covers] = useState<Rect | null>(null),
     grid = useRef<HTMLDivElement>(null),
     rests = useRef<ReturnType<typeof setTimeout>>(undefined),
     /** A finger points at nothing before it presses, so its first touch only shows the place. */
@@ -86,6 +88,20 @@ export function AddPanel({ close }: { close: () => void }) {
     grid.current!.querySelector('button')?.focus();
     return () => clearTimeout(rests.current);
   }, []);
+  // Measured once it stands where it stays, before anything is drawn: its left and its height come only after what stands in it.
+  useLayoutEffect(() => {
+    const over = grid.current!.closest<HTMLElement>('[popover]'),
+      { root } = hand;
+    if (!over || !root || typeof ResizeObserver === 'undefined') return;
+    const eye = new ResizeObserver(() => {
+      const a = boxOf(over),
+        b = boxOf(root);
+      if (a.width > 0) flushSync(() => covers({ x: a.x - b.x, y: a.y - b.y, w: a.width, h: a.height }));
+    });
+    eye.observe(over);
+    eye.observe(root);
+    return () => eye.disconnect();
+  }, [hand]);
   // The keys that the panels name on their buttons mean nothing until this is gone, so they aren't named either.
   useLayoutEffect(() => {
     const { root } = hand;
@@ -128,7 +144,8 @@ export function AddPanel({ close }: { close: () => void }) {
     e.stopPropagation();
     turn(n - 1);
   };
-  const words = where();
+  const words = where(),
+    numbers = numbersAt(all, at, cover, area);
   return (
     <div
       className="addGrid"
@@ -252,7 +269,7 @@ export function AddPanel({ close }: { close: () => void }) {
                   onClick={() => put(kind, i, false)}
                   ref={(el) => {
                     if (!el) return;
-                    const at0 = numbers()[i]!;
+                    const at0 = numbers[i]!;
                     el.style.left = at0.x + 'px';
                     el.style.top = at0.y + 'px';
                   }}
@@ -265,29 +282,11 @@ export function AddPanel({ close }: { close: () => void }) {
         )}
     </div>
   );
-  /** Where each number stands, the one that is shown in its own corner. Two that this window sends to the same seam stand under each other. */
-  function numbers(): { x: number; y: number }[] {
-    const out: { x: number; y: number }[] = [];
-    for (const [i, p] of all.entries()) {
-      let { x, y } = i === at ? { x: p.rect.x + 16, y: p.rect.y + under(p.rect, 30) + 16 } : inSight(p);
-      while (out.some((o) => Math.abs(o.x - x) < 26 && Math.abs(o.y - y) < 26)) y += 28;
-      out.push({ x, y });
-    }
-    return out;
-  }
-  /** Its number. Where this window would cover it, it stands further down on the seam beside its place. */
-  function inSight({ mark, beside, rect }: Place): { x: number; y: number } {
-    const down = rect.y + under(rect, 30);
-    return down > rect.y && mark.y < down + 14 ? { x: beside, y: (down + rect.y + rect.h) / 2 } : mark;
-  }
   /** How much of a place lies behind this window, from its top. Nothing when less than `least` would be left of it. */
   function under(r: Rect, least: number): number {
-    const over = grid.current?.closest('[popover]');
-    if (!over || !hand.root) return 0;
-    const a = boxOf(over),
-      b = boxOf(hand.root),
-      x = a.x - b.x,
-      down = a.bottom - b.y - r.y;
-    return r.x + r.w / 2 > x && r.x + r.w / 2 < x + a.width && down > 0 && r.h - down >= least ? down : 0;
+    if (!cover) return 0;
+    const { x } = cover,
+      down = cover.y + cover.h - r.y;
+    return r.x + r.w / 2 > x && r.x + r.w / 2 < x + cover.w && down > 0 && r.h - down >= least ? down : 0;
   }
 }
