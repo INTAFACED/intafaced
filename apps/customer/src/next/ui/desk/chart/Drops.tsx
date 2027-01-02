@@ -4,7 +4,9 @@ import { keys, MOD_WORDS } from '../../../base/keys';
 import { extra, later } from '../../columns/later';
 import { Icon } from '../core';
 import { plotInk } from '../look/chart';
-import { type ChartChoice, drawingKey, Glyph, label, STYLES } from './Chart';
+import { type ChartChoice, Glyph, label, STYLES } from './Chart';
+import { SCALES } from './names';
+import type { Way } from '../doing';
 import { type Drawing, type Shape, SHAPES, type Tool } from './drawings';
 import type { OwnFormProps } from './OwnLine';
 import type { Kind } from './scale';
@@ -12,11 +14,6 @@ import type { Stage, Style } from './stage';
 import { type Interval, INTERVALS, lasts, readInterval } from './steps';
 import { fit, INKS, ownId, ownOf, type Reads, type Used } from './studies';
 
-const SCALES: readonly [Kind, string][] = [
-  ['linear', 'Linear'],
-  ['log', 'Logarithmic'],
-  ['percent', 'Percent'],
-];
 export function StyleList({
   chosen,
   scale,
@@ -274,7 +271,10 @@ export function DrawMenu({
   stage,
   drawings,
   close,
+  turn,
 }: {
+  /** Undo and redo, over everything that was done on this chart. */
+  turn: (way: Way) => void;
   tool: Shape | null;
   take: (s: Tool) => void;
   mine: readonly string[];
@@ -325,11 +325,11 @@ export function DrawMenu({
       <p>{MOD_WORDS}: no snapping. Shift: straight or 45°.</p>
       <hr />
       <div className="two">
-        <button type="button" onClick={() => stage?.undo()} onKeyDown={(e) => drawingKey(e, stage)}>
+        <button type="button" onClick={() => turn('back')}>
           <Glyph d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" size={14} />
           Undo<small>{keys('mod Z')}</small>
         </button>
-        <button type="button" onClick={() => stage?.redo()} onKeyDown={(e) => drawingKey(e, stage)}>
+        <button type="button" onClick={() => turn('ahead')}>
           <Glyph d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" size={14} />
           Redo<small>{keys('mod shift Z')}</small>
         </button>
