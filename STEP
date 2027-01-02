@@ -1,1 +1,1 @@
-console.log("hello", page.url());
+console.log("hello2", page.url());
