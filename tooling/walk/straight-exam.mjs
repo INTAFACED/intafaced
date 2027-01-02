@@ -299,7 +299,10 @@ const sits = {
       const its = lines.filter((line) => line.ref === ref).map(({ kind, minor }) => `${kind} ${minor}`);
       const want = kinds[state] ? [`${kinds[state]} -${rupiah}`] : null;
       must(!want || its.join() === want.join(), `${state} of ${rupiah}, and the file says ${its.join(', ') || 'nothing'}`);
-      if (state === 'RETURNED')
+      // What ended before anything left isn't in our book, and what somebody sent there by hand afterwards isn't either.
+      if (state === 'RETURNED' && (await partner.stage(ref)) === 'cancelled')
+        must(its.length === 0, `it never left, and the file says ${its.join(', ')}`);
+      else if (state === 'RETURNED')
         must(its.length === 2 && its[1] === `returned ${rupiah}`, `sent back, and the file says ${its.join(', ') || 'nothing'}`);
     }
     return `${lines.length} lines for ${all.length} payments, and nobody has to explain any.`;
