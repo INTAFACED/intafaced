@@ -40,7 +40,7 @@ fn select() -> String {
         bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN},
         CASE WHEN t.shop THEN t.name END,s.code,s.elsewhere_ms IS NOT NULL,s.late_ms,
         CASE WHEN s.back_ms IS NULL THEN (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND NOT f.new_guest AND f.back_ms IS NOT NULL) ELSE p.debit END,COALESCE(s.ours,0),o.expired_ms IS NOT NULL,
-        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer)
+        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer),s.doubt_ms
      FROM bank.bank_orders o LEFT JOIN bank.dated_bills b ON b.id=o.bill JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id LEFT JOIN bank.shop_payments s ON s.plan=p.id LEFT JOIN bank.new_guests g ON g.plan=p.id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
@@ -49,8 +49,8 @@ pub(super) const RETRY_MS: i64 = 15_000;
 const SHOP_MS: i64 = 120_000;
 /// The same customer waits for the answer, so it is asked for sooner.
 const SHOP_RETRY_MS: i64 = 5_000;
-/// From then on they may pay another way, at our risk.
-const DOUBT_MS: i64 = 20_000;
+/// From then on they may pay another way, at our risk. Only for a payment from before each partner said its own.
+pub(super) const DOUBT_MS: i64 = 20_000;
 /// Having been told so, they can still say that they did, also when the answer comes meanwhile.
 const TELLS_MS: i64 = 1_800_000;
 /// Also protect older requests that supplied a timestamp even for Pay now.
@@ -113,6 +113,8 @@ struct Order {
     /// Paid from their own wallet: Spending has no part in it, and its dollars wait in our contract. `wallet.rs` has all of its steps.
     wallet: bool,
     offer: Option<String>,
+    /// How long its partner may take before this one is in doubt.
+    doubt: i64,
 }
 /// What a shop gives them for their first bill there.
 #[derive(PartialEq, Eq)]
@@ -198,6 +200,7 @@ impl Order {
             }),
             wallet: r.get(41),
             offer: r.get(42),
+            doubt: r.get::<_, Option<i64>>(43).unwrap_or(DOUBT_MS),
         }
     }
     fn too_late(&self, now: i64) -> bool {
@@ -212,7 +215,7 @@ impl Order {
     fn in_doubt(&self, now: i64) -> bool {
         let told = match self.late {
             Some(late) => self.back == 0 && now < late.saturating_add(TELLS_MS),
-            None => self.open() && now >= self.due.saturating_add(DOUBT_MS),
+            None => self.open() && now >= self.due.saturating_add(self.doubt),
         };
         self.code.is_some() && told
     }
@@ -1172,10 +1175,10 @@ pub(super) fn elsewhere(bank: &Bank, d: &Deps<'_>, user: &str, id: &str) -> Resu
             c.execute(
                 "UPDATE bank.shop_payments s SET elsewhere_ms=$3 FROM bank.bank_orders o
                  WHERE s.plan=$1::text::uuid AND s.user_id=$2 AND o.plan=s.plan AND s.elsewhere_ms IS NULL
-                 AND (o.stage NOT IN ('arrived','cancelled','returned','stopped') AND o.due_ms+$4::int8<=$3
-                   OR o.stage='arrived' AND s.late_ms+$5::int8>$3)
+                 AND (o.stage NOT IN ('arrived','cancelled','returned','stopped') AND o.due_ms+s.doubt_ms<=$3
+                   OR o.stage='arrived' AND s.late_ms+$4::int8>$3)
                  AND NOT EXISTS(SELECT 1 FROM bank.shop_refunds f WHERE f.paid=o.id AND f.refused_ms IS NULL)",
-                &[&plan, &user, &now, &DOUBT_MS, &TELLS_MS],
+                &[&plan, &user, &now, &TELLS_MS],
             )
             .map_err(|e| pg(&e))?;
             c.execute(
