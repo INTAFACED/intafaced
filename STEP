@@ -1,9 +1,11 @@
-await page.getByRole('button', { name: 'Hold to pay' }).click({ delay: 3000 });
-await page.waitForTimeout(6000);
-print('RECEIPT', (await page.locator('.py-invoice').first().innerText()).slice(0,700));
-await t.snap('receipt');
-const lines = async (when) => { const x = (await page.locator('body').innerText()).split('\n').filter(l => /Cottage|£|GBP/.test(l)); print(when, page.url(), JSON.stringify(x)); };
-await t.go('/money'); await page.waitForTimeout(1500); await lines('money at once');
-await page.waitForTimeout(14000); await lines('money later');
-await t.snap('money');
-print(JSON.stringify((await page.getByRole('button').allInnerTexts()).filter(x=>/transfer|moves|activity|Cottage|all/i.test(x))));
+await page.getByRole('button', { name: 'Recent transfers' }).first().click(); await page.waitForTimeout(2500);
+const show = async (p, w) => print(w, p.url(), JSON.stringify((await p.locator('body').innerText()).split('\n').filter(l => /Cottage|£|GBP|2\.50|unknown/.test(l))));
+await show(page, 'transfers'); await t.snap('transfers');
+const row = page.getByRole('button', { name: /Test Cottage (received|should)|to Test Cottage/ }).first();
+print('row', await row.count());
+if (await row.count()) { await row.click(); await page.waitForTimeout(2000); await show(page, 'detail'); await t.snap('detail'); const id = page.url(); print(id); }
+await t.go('/activity'); await page.waitForTimeout(2000); await show(page, 'activity'); await t.snap('activity');
+await t.go('/home'); await page.waitForTimeout(1500); await show(page, 'home');
+const ph = await home('phone');
+await ph.go('/money').catch(e=>print(String(e).slice(0,200))); const pp = ph.page; await pp.waitForTimeout(3000); await show(pp, 'phone money'); await ph.snap('phone-money');
+print(JSON.stringify((await pp.getByRole('button').allInnerTexts()).filter(x=>/transfer|moves|Cottage|all/i.test(x))));
