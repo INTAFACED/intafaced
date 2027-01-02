@@ -1,6 +1,6 @@
 export default {
   name: 'Adding money from a bank',
-  called: ['bank payment', 'bank deposit', 'onramp', 'pay by bank', 'returned deposit'],
+  called: ['bank payment', 'bank deposit', 'money from a bank account', 'onramp', 'pay by bank', 'returned deposit'],
   for: 'Tracks a bank payment from the initial quote through partner confirmation, credit and a possible return.',
   never: [
     'Only the owner can read the request.',

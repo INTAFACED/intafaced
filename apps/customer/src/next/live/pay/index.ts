@@ -36,6 +36,7 @@ import { walletTypedData } from '../../../features/trade/venue-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { someRead } from '../../base/known';
 import { dateWords, timeWords } from '../../base/locale';
+import { unsentIn } from '../../base/unsent.ts';
 import { dollars, freesOf, limitSays, raiseOf } from './limit-says';
 import { raiseSays } from '../../base/raise.ts';
 import { STOPPED } from '../../base/stopped.ts';
@@ -584,15 +585,18 @@ export function createPay(deps: PayDeps): Pay {
       left = out.reduce((sum, w) => sub(sum, dec(w.amount) ?? ZERO), there);
     return str(left < ZERO ? ZERO : left);
   };
-  const keepsOf = (day: Overview['day']): Pick<PayNow, 'stopped' | 'today' | 'keeps'> => {
+  const keepsOf = (o: Overview): Pick<PayNow, 'stopped' | 'today' | 'keeps'> => {
+    const { day } = o;
     if (day?.off) return { stopped: true, keeps: { left: '0', words: STOPPED } };
     if (!day?.limited || day.left === null) return {};
+    const unsent = unsentIn(itemsOf(o, () => null));
     const today = {
       left: day.left,
       ...(day.limit ? { limit: day.limit } : {}),
       ...(day.everybodys ? { everybodys: true as const } : {}),
       ...freesOf(day.frees),
       ...raiseOf(day.raise),
+      ...(unsent ? { unsent } : {}),
     };
     return { today, keeps: { left: day.left, words: limitSays(today) } };
   };
@@ -616,7 +620,7 @@ export function createPay(deps: PayDeps): Pay {
   const isOurs = (get: Get): boolean => nameNow(get) === null && !shutNow(get);
   const now = live(whoseWallet, (get): Answer<PayNow> =>
     map(overview(get), ({ standing: s, held, day, ...o }) => ({
-      ...keepsOf(day),
+      ...keepsOf({ standing: s, held, day, ...o }),
       most: withSavings(get),
       ...(isOurs(get) ? asSaved(joins(get)) : {}),
       ...(s.fromSavings && isOurs(get) ? { beside: true as const } : {}),

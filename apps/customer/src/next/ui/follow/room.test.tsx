@@ -454,7 +454,7 @@ describe.each([
       unsure: ['their_money'] as const,
       starts: answer.starts.map((one) => ({ ...one, gain: false })),
     };
-    for (const one of worst(unsure)) expect(one).toMatch(/at worst.* by what is known$/);
+    for (const one of worst(unsure)) expect(one).toMatch(/at worst.* \(estimate\)$/);
     // The control: everything is known.
     for (const one of worst(answer)) expect(one).toMatch(/at worst(?!.*known)/);
   });

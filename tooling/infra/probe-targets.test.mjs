@@ -127,7 +127,7 @@ test('probe-targets.json is what docker-compose.apps.yml gives today, and holds 
 });
 
 test('a new service with a healthcheck is probed; one outside the beta is not; an unknown check refuses by name', () => {
-  const node = { test: ['CMD', 'node', '/app/tooling/infra/healthcheck.mjs'] };
+  const node = { test: ['CMD', 'bash', '/app/tooling/infra/healthcheck.sh'] };
   const services = {
     'svc-new': { healthcheck: node, environment: { HTTP_PORT: '4099' } },
     'svc-next': { healthcheck: node, environment: { HEALTHCHECK_PORT: '3200', HEALTHCHECK_PATH: '/', HTTP_PORT: '1' } },

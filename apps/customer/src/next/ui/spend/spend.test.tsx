@@ -173,26 +173,26 @@ it('puts what can go now in the figure, says the limit or the stop that keeps th
   const soon = Date.now() + 2 * 3_600_000;
   for (const phone of [false, true]) {
     expect(draw(known({ ...NOW, today: '100' }), known(TRADING), phone)).toMatch(
-      /^You can spend now\$100\.00\$1,516\.40 is there in all\. Your limit for 24 hours holds back \$1,416\.40 for now\. ?\$312\.40 in Spending/,
+      /^You can spend now\$100\.00Total \$1,516\.40\. \$1,416\.40 on hold \(24-hour limit\)\. ?\$312\.40 in Spending/,
     );
     const day = { left: '100', more: { from: soon, amount: '50' } };
     expect(draw(known({ ...NOW, today: '100' }), known(TRADING), phone, ['long'], undefined, day)).toMatch(
-      /holds back \$1,416\.40\. \$50\.00 of it can go from /,
+      /\$1,416\.40 on hold \(24-hour limit\)\. \$50\.00 of it can go from /,
     );
     // Catches: "At most $100.00 can leave in 24 hours, so …" to somebody who has used some of it, and "for now" to somebody who hasn't.
     const whole = (left: string): string =>
       draw(known({ ...NOW, today: '100' }), known(TRADING), phone, ['long'], undefined, { left, limit: '100', more: null });
     expect(whole('100')).toContain('At most $100.00 can leave in 24 hours, so $1,416.40 has to wait.');
-    expect(whole('99')).toContain('holds back $1,416.40 for now.');
+    expect(whole('99')).toContain('$1,416.40 on hold (24-hour limit).');
     // Spending has a limit of its own: when the wallet's lets more go says nothing about this sum.
     expect(draw(known({ ...NOW, today: '412.4' }), known(TRADING), phone, ['long'], undefined, { ...day, limit: '100' })).toContain(
-      'holds back $1,104.00 for now.',
+      '$1,104.00 on hold (24-hour limit).',
     );
     expect(draw(known({ ...NOW, today: '0' }), known(TRADING), phone)).toMatch(
-      /^You can spend now\$0\.00.*limit for 24 hours holds back \$1,516\.40 for now\./,
+      /^You can spend now\$0\.00.*\$1,516\.40 on hold \(24-hour limit\)\./,
     );
     expect(draw(known({ ...NOW, today: '0', stopped: true }), known(TRADING), phone)).toMatch(
-      /^You can spend now\$0\.00\$1,516\.40 is there in all\. You stopped payments, so nothing goes out\./,
+      /^You can spend now\$0\.00Total \$1,516\.40\. You stopped payments, so nothing goes out\./,
     );
     expect(draw(known({ ...NOW, today: '312.4', stopped: true }), known(TRADING), phone)).toMatch(
       /^You can spend now\$312\.40.*You stopped payments from your wallet, so only Spending pays\./,
@@ -200,7 +200,7 @@ it('puts what can go now in the figure, says the limit or the stop that keeps th
     // Catches: "From Trading $1,021.00" under "$0.00", where bringing it over lets nobody spend more.
     expect(draw(known({ ...NOW, today: '0' }), known(TRADING), phone)).not.toMatch(/Trading|Transfer from Trading/);
     const one = { ...NOW, parts: NOW.parts.filter(({ pocket }) => pocket === 'wallet') };
-    expect(draw(known({ ...one, today: '0' }), known(TRADING), phone)).toMatch(/for now\. ?All of it is in your wallet/);
+    expect(draw(known({ ...one, today: '0' }), known(TRADING), phone)).toMatch(/\(24-hour limit\)\. ?All of it is in your wallet/);
     const free = draw(known(one), known(TRADING), phone);
     expect(free).not.toContain('limit');
     expect(free).toMatch(/\$1,516\.40 ?In your wallet.*From Trading/);
@@ -208,7 +208,7 @@ it('puts what can go now in the figure, says the limit or the stop that keeps th
   // What could go an hour ago says nothing about now.
   const old = { is: 'old', value: { ...NOW, today: '100' }, at: Date.now() - 3_600_000, since: Date.now() - 3_600_000 } as Known<SpendNow>;
   const then = draw(old);
-  expect(then).toMatch(/^You could spend .*\$100\.00\$1,516\.40 was there in all\. Your limit for 24 hours kept the rest\. /);
+  expect(then).toMatch(/^You could spend .*\$100\.00Total was \$1,516\.40\. The rest was on hold \(24-hour limit\)\. /);
   expect(then).not.toMatch(/You can spend|holds back|can go/);
 });
 // Catches: "You can spend $1,516.40" and "Transfer from Trading" on an account whose owner has frozen it, where every press is then refused.
@@ -222,7 +222,7 @@ it('promises nothing while the account is frozen, and still says where the money
         seen();
         await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
         const text = host.textContent ?? '';
-        if (is === 'open') expect(text).toMatch(/^You can spend now\$100\.00.*Your limit for 24 hours /);
+        if (is === 'open') expect(text).toMatch(/^You can spend now\$100\.00.*24-hour limit/);
         else
           expect(text).toMatch(
             /^You can spend\$0\.00Your account is frozen, so nothing goes out\. ?\$312\.40 in Spending(, )?\$1,204\.00 in your wallet$/,

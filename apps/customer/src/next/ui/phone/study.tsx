@@ -15,6 +15,7 @@ import { cash, pct, priced, tone } from '../columns/figure.ts';
 import { known } from '../columns/trail.ts';
 import { alike, isOn, ownIn, pressed, setsOf, words } from '../desk/chart/chart-sets.ts';
 import { CITIES, hoursOf } from '../desk/chart/city-sessions.ts';
+import { Countdown } from '../desk/chart/Countdown.tsx';
 import { NONE, type Drawing, type Drawings, type Shape, type Shelf } from '../desk/chart/drawings.ts';
 import { Slot } from '../desk/chart/slot.ts';
 import type { Mark as Line } from '../desk/chart/marks.ts';
@@ -272,6 +273,7 @@ export function Study({
       <canvas />
       <canvas role="img" aria-label={`${name}, candles of ${step}`} />
       {stage ? <Around stage={stage} held={held} /> : null}
+      {stage ? <Countdown stage={stage} /> : null}
       {stage ? <DateMarks plug={plug} m={m} stage={stage} thumb /> : null}
       {stage && large ? <Aimed stage={stage} m={m} /> : null}
       {stage && large ? <Pulled stage={stage} m={m} /> : null}

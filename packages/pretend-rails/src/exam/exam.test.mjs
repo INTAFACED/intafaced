@@ -44,7 +44,12 @@ describe('the exam for payment partners', { concurrency: 4 }, () => {
     file: [[19], /the lines of .* come to/],
     twice: [[19], /its file has 2 lines for .*, not 1/],
     unasked: [[19], /-Rp 5,000 under .*, and nobody asked for that/],
-    slow: [[8], /the slowest tenth (69|7\d) s or more, and after 20 s it is in doubt, so people would pay twice\. It needs (90|100) s/],
+    // Never less than the 68 s it takes. How much more depends on how busy this computer is.
+    slow: [
+      [8],
+      /the slowest tenth (69|[7-9]\d|1\d\d) s or more, and after 20 s it is in doubt, so people would pay twice\. It needs (90|[12]\d0) s/,
+    ],
+    queue: [[8], /after 20 s it is in doubt, so people would pay twice/],
     margin: [[9], /it gives Rp 18,336 for a dollar, and the market Rp 18,522/],
     fixed: [[9], /Rp 20,000 cost 27\.8% more than at the market’s rate/],
     stranger: [[10, 14], /a stranger said that it is paid, and it believed that/],

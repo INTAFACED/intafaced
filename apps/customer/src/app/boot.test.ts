@@ -22,6 +22,7 @@ afterEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   Reflect.deleteProperty(globalThis, '__ifcAround');
+  Reflect.deleteProperty(globalThis, '__ifcPublicAhead');
   document.head.querySelectorAll('link, script').forEach((one) => one.remove());
 });
 
@@ -445,6 +446,43 @@ it('gives a file of its own to what the frame shares with the desk', () => {
   expect(file('next/ui/desk/boxes/desks.ts')).toBe('page-desk-frame');
   expect(file('next/ui/desk/Ticket.tsx')).toBe('page-desk');
   expect(file('next/frame/index.ts')).toBeNull();
+});
+
+// Catches: a phone coin or desk link waiting for 3 sequential lazy chunks after mount, or Home downloading sheet files it does not open.
+it('preloads phone coin sheet files only on phone coin/desk links, and fires public prices off auth on every non-door page', () => {
+  const fetched: string[] = [];
+  vi.stubGlobal('fetch', (url: string) => (fetched.push(url), Promise.resolve(new Response('{}', { status: 200 }))));
+  vi.stubGlobal('navigator', {});
+  vi.stubGlobal('screen', { width: 1440, height: 900 });
+  vi.stubGlobal('innerWidth', 393);
+
+  vi.stubGlobal('location', { pathname: '/trade/futures', search: '?symbol=BTC-PERP' });
+  new Function(bootScript(FILES, '', [], undefined, undefined, [], undefined, '', [], ['/sheet.js', '/coin.js']))();
+  expect([...document.head.querySelectorAll('link')].map((one) => one.getAttribute('href'))).toEqual([
+    '/phone.js',
+    '/phone.css',
+    '/phone.woff2',
+    '/sheet.js',
+    '/coin.js',
+  ]);
+  expect(fetched).toEqual(['/api/v1/venue/market-states', '/api/v1/venue/tickers']);
+
+  document.head.querySelectorAll('link, script').forEach((one) => one.remove());
+  fetched.length = 0;
+  vi.stubGlobal('location', { pathname: '/', search: '' });
+  new Function(bootScript(FILES, '', [], undefined, undefined, [], undefined, '', [], ['/sheet.js', '/coin.js']))();
+  expect([...document.head.querySelectorAll('link')].map((one) => one.getAttribute('href'))).toEqual([
+    '/phone.js',
+    '/phone.css',
+    '/phone.woff2',
+  ]);
+  expect(fetched).toEqual(['/api/v1/venue/market-states', '/api/v1/venue/tickers']);
+
+  document.head.querySelectorAll('link, script').forEach((one) => one.remove());
+  fetched.length = 0;
+  vi.stubGlobal('location', { pathname: '/login', search: '' });
+  new Function(bootScript(FILES, '', [], undefined, undefined, [], undefined, '', [], ['/sheet.js', '/coin.js']))();
+  expect(fetched).toEqual([]);
 });
 
 // Catches: a name that grew with every part that shares a file, until it was too long to be written to a disk.

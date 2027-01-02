@@ -117,7 +117,7 @@ export function reach(f: InSecurity, frozen = false): readonly Reach[] {
         : { words: 'Add a passkey', order: { do: 'add passkey', label: '' } },
     all: Reach[] = [];
   if (f.methods.emailCode.on && f.methods.emailCode.proved)
-    all.push({ id: 'mail', of: 'mail', words: 'Your mail', gets: second ? [] : ['see', 'change sign-in'], stops, close });
+    all.push({ id: 'mail', of: 'mail', words: 'Your email', gets: second ? [] : ['see', 'change sign-in'], stops, close });
   if (f.methods.password) {
     const mail = !second && f.trusted.check === 'on' ? 'An email code' : null;
     all.push({

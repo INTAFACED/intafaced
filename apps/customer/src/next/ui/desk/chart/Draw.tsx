@@ -38,6 +38,7 @@ export function Draw({
   drawings,
   w,
   turn,
+  turns,
   stays,
   keepTool,
 }: {
@@ -45,6 +46,8 @@ export function Draw({
   keepTool: (is: boolean) => void;
   /** Undo and redo, over everything that was done on this chart. */
   turn: (way: Way) => void;
+  /** Whether there is a step that way. */
+  turns: (way: Way) => boolean;
   tool: Shape | null;
   hold: (s: Shape | null) => void;
   stage: Stage | null;
@@ -79,6 +82,7 @@ export function Draw({
             drawings={drawings}
             close={close}
             turn={turn}
+            turns={turns}
             stays={stays}
             keepTool={keepTool}
           />

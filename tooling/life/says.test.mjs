@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { keptBack, tradingSays } from './says.mjs';
+import { keptBack, spendingSays, tradingSays } from './says.mjs';
 
 const page = (between, balance) => `Your bills are held Trading Only you can take it out${between} ${balance} Behind trades $994.66`;
 
@@ -17,4 +17,12 @@ test('reads the balance of trading, whatever stands between its name and the amo
 test('what is held ends where the places begin', () => {
   const head = 'Everything you have $500.00 Set aside for Rent $120.00';
   assert.equal(keptBack(`${head} Trading Only you can take it out $380.00 Kept back $7.00`), keptBack(head));
+});
+
+// Catches: the amount of a move read as a balance once the place has left the page (the well walk of 2 Jan 2027).
+test('a move from Spending is no balance of it', () => {
+  const moved = 'Recent transfers Moved to your wallet From Spending $975.25 13:37';
+  assert.equal(spendingSays(moved), null);
+  assert.equal(spendingSays(`Spending Spending $1,001.00 9.1% ${moved}`), 1_001_000_000n);
+  assert.equal(spendingSays(`Spending Money you pay with Can leave now $12.50 ${moved}`), 12_500_000n);
 });

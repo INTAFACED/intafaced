@@ -71,6 +71,10 @@ export default {
             ],
             ['A smart account can’t pay here.', 'Pay can’t take its signature, and says so before you type.'],
             ['Disconnected before it went out?', 'Then nothing was paid. Connect the wallet again and make a new payment.'],
+            [
+              'The one that wasn’t sent still counts in your limit.',
+              'Leave it in Pay to free its amount sooner. Otherwise it is free shortly after its time is over.',
+            ],
             ['Money that comes back', 'goes to the wallet that paid.'],
           ],
         },

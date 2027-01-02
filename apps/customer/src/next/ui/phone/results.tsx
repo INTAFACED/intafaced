@@ -1,7 +1,7 @@
 /** What the closed trades came to, on the phone: how often they won, what one brings, and which setup or coin earns money. */
 import { Fragment, useMemo, useState, type JSX } from 'react';
 import { NOT_YET } from '../../base/known.ts';
-import { factorSaid, resultsNotes } from '../../base/results-said.ts';
+import { factorSaid, resultsNotes, riskSaid } from '../../base/results-said.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { withSetups } from '../../base/trade-notes.ts';
 import { closedIn, groupsOf, periodStart, tradeResults, withRisk, type GroupBy, type Period } from '../../base/trade-results.ts';
@@ -116,11 +116,11 @@ export function Results(): JSX.Element | null {
           </Fact>
           <Fact name="Profit factor">{factorSaid(r)}</Fact>
           {r.risked ? (
-            <Fact name={`For each $1 at risk, ${r.risked} of ${r.count}`}>
-              <Sum of={r.averageR} />
+            <Fact name={`Average R, ${r.risked} of ${r.count}`}>
+              <span className={tone(r.averageR)}>{riskSaid(r.averageR)}</span>
             </Fact>
           ) : null}
-          <Fact name="All of them, fees inside">
+          <Fact name="Realized PnL after fees">
             <Sum of={r.total} />
           </Fact>
         </div>

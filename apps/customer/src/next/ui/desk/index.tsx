@@ -39,7 +39,8 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import type { Draft, Live, Looking, Plug } from '../../plug';
+import type { Draft, Live, Looking, Plug, Position } from '../../plug';
+import { usePart } from '../../base/use-live';
 import {
   mostTraded,
   price as priced,
@@ -58,7 +59,6 @@ import {
   useMarket,
   useOnline,
   usePlug,
-  useQuote,
   useShell,
   useStored,
   val,
@@ -305,7 +305,9 @@ const RealTradesModal = modalLater<ComponentProps<typeof import('./parts/RealTra
 const ListsModal = modalLater<ComponentProps<typeof import('./parts/Lists').Lists>>(() => import('./parts/Lists').then((m) => m.Lists));
 const useSize = () => useSyncExternalStore(pageSize.watch, pageSize.read);
 const NOWHERE = { is: 'loading' } as const,
-  NOBODY: Live<Looking | null> = { read: () => NOWHERE, watch: () => () => {} };
+  NOBODY: Live<Looking | null> = { read: () => NOWHERE, watch: () => () => {} },
+  EMPTY_POSITIONS = { is: 'known', value: [] as readonly Position[], at: 0 } as const,
+  NO_POSITIONS: Live<readonly Position[]> = { read: () => EMPTY_POSITIONS, watch: () => () => {} };
 function Mode() {
   const p = usePlug(),
     s = useFeed(p.who),
@@ -458,15 +460,14 @@ function Footer() {
   const { market, popup, compared, recompare } = useShell(),
     p = usePlug(),
     online = useOnline(),
-    q = useQuote(market),
+    q = usePart(
+      useMemo(() => p.quote(market), [p, market]),
+      (one) => one.tradesOf !== undefined,
+    ),
     s = useFeed(p.holds);
   const waits = useOverdue(val(s)),
     // Desk only displays trading state: never wait on wallet chains, Spending, or indexer passages to call prices live.
-    told = usePrices(
-      q,
-      useUnsure({ who: p.who, account: p.account, positions: p.positions, orders: p.orders }),
-      val(q)?.tradesOf !== undefined,
-    ),
+    told = usePrices(q, useUnsure({ who: p.who, account: p.account, positions: p.positions, orders: p.orders }), val(q) === true),
     live = useFeed(p.markets).is === 'known',
     foot = useRef<HTMLElement>(null),
     recorded = useRecorded();
@@ -807,9 +808,10 @@ function WorkspaceApp({
     if (came) show((now) => now ?? { trade: came });
   }, [came]);
   // A push notification deep-link (`/trade/futures?symbol=BTC-PERP&stop=1`) opens the stop editor once live position and stops load.
-  const positionsFeed = useFeed(p.positions);
-  const positions = positionsFeed.is === 'known' ? positionsFeed.value : undefined;
+  // Only subscribe to live positions while a stop deep-link is pending so top-level Desk does not re-render at 10 Hz.
   const stopLink = at?.room === 'desk' && at.part === 'stop' ? (at.market ?? place.market) : null;
+  const positionsFeed = useFeed(stopLink ? p.positions : NO_POSITIONS);
+  const positions = positionsFeed.is === 'known' ? positionsFeed.value : undefined;
   const openedStop = useRef<string | null>(null);
   useEffect(() => {
     if (!stopLink) {

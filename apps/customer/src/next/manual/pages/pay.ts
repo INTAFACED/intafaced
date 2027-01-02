@@ -95,6 +95,7 @@ export default {
               'Another wallet for your payment links counts after 24 hours.',
               'You are told at once and can stop it until then. Lost the old wallet? Press **Pause all my links**.',
             ],
+            ['Another coin pays nothing:', 'send it back from the link.'],
             ['You can pay less than you have.', 'A limit you set for a day holds here too.'],
             ['While your account is frozen, nothing goes out.', 'What was due in that time isn’t paid later by itself: you say yes again.'],
           ],

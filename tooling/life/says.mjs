@@ -7,6 +7,9 @@ export const amount = (words, after) => {
   return m ? (m[1] ? -1n : 1n) * cents(m[2].replaceAll(',', '')) : null;
 };
 
+/** What lies in Spending, as its place says it. A line of a move "From Spending" has an amount too, and stands there also when the place has gone. */
+export const spendingSays = (body) => amount(body, '(?<!(?:From|To) )Spending(?: Money you pay with(?: Can leave now)?)?');
+
 /** Under the name of the trading account: where it lies, and who may take money out of it. */
 const HELD = '(?:In your account at [^.$]+\\. )?Only you can take it out';
 const DAY = ',?\\s*[−+]\\$[\\d,.]+ in 24h';

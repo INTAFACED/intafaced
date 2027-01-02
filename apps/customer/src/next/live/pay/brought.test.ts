@@ -39,8 +39,16 @@ const no = (code: string): ApiResult<unknown> => ({ ok: false, reason: 'error', 
 function stand({
   cant,
   sent = [],
+  day,
+  free = '50',
   answers = () => null,
-}: { cant?: 'contract'; sent?: Overview['sent']; answers?: (c: Call, nth: number) => ApiResult<unknown> | null } = {}) {
+}: {
+  cant?: 'contract';
+  sent?: Overview['sent'];
+  day?: Overview['day'];
+  free?: string;
+  answers?: (c: Call, nth: number) => ApiResult<unknown> | null;
+} = {}) {
   const calls: Call[] = [],
     address = box<string | null>(THEIRS),
     name = box<string | null>('MetaMask'),
@@ -52,7 +60,13 @@ function stand({
     const from = path.split('?from=')[1];
     if (from === undefined || !live.knows) return { ...emptyOverview, sent, free: '3' };
     const why = cant ?? (live.connected ? undefined : ('not_connected' as const));
-    return { ...emptyOverview, sent, free: why === 'contract' ? null : '50', wallet: { address: from, ...(why ? { cant: why } : {}) } };
+    return {
+      ...emptyOverview,
+      sent,
+      ...(day ? { day } : {}),
+      free: why === 'contract' ? null : free,
+      wallet: { address: from, ...(why ? { cant: why } : {}) },
+    };
   };
   const usual = ({ path, body }: Call): ApiResult<unknown> => {
     if (path.startsWith('/v1/overview') || path.endsWith('/pressed'))
@@ -331,4 +345,28 @@ it('throws a yes away that comes when another wallet is open, or none, and says 
     expect(await first).toMatchObject({ result: 'refused', code, words });
     expect(to(s, '/sign')).toHaveLength(0);
   }
+});
+
+// Catches: a new payment refused for the limit without a word about the one that holds it, and that word about one that is over or was let go.
+it('says which payment that was never sent holds the limit, and how to free it', () => {
+  const ends = new Date(NOW + 30 * 60_000).toISOString(),
+    day = { limited: true, left: '400', frees: [{ from: new Date(NOW + 86_400_000 + 30 * 60_000).toISOString(), amount: '600' }] },
+    kept = (id: number, some: Partial<Overview['sent'][number]> = {}) =>
+      payment(id, 'to_sign', { amount: '600', payBefore: ends, heldBack: true, heldFor: 'wallet', setAside: true, can: ['stop'], ...some }),
+    saidOf = (...sent: Overview['sent']) => {
+      const s = stand({ sent, day, free: '900' });
+      expect(s.pay.look({ ...draft, amount: '400' } as PayDraft)).toEqual([]);
+      return s.pay.look({ ...draft, amount: '600' } as PayDraft).map((x) => x.words);
+    };
+  expect(saidOf(kept(1, { amount: '20' }), kept(2))).toEqual([
+    expect.stringMatching(
+      /^Your limit lets \$400\.00 go now.+ \$600\.00 of your limit is held for a payment that wasn’t sent\. Leave that payment in Pay to free it sooner, or wait until shortly after \d\d:\d\d\.$/,
+    ),
+  ]);
+  for (const over of [
+    kept(1, { state: 'missed', final: true, can: [], setAside: undefined }),
+    kept(1, { state: 'stopping', can: [] }),
+    payment(1, 'sending'),
+  ])
+    expect(saidOf(over)).toEqual([expect.not.stringContaining('wasn’t sent')]);
 });

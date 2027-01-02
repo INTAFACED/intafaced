@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Plugin, Rolldown } from 'vite';
 import { askEarly } from '../shared/early-question';
-import { askAhead } from './ask-ahead';
+import { askAhead, askPublicAhead } from './ask-ahead';
 import { asksAround } from './asks-around';
 import { watchFiles } from './late-files';
 import { MANUAL, NARROW, NEXT_PATHS, OPEN_PAGES, pageAt, type NextPage } from './next-paths';
@@ -91,6 +91,7 @@ export const bootScript = (
   aroundPhone?: string,
   keys = '',
   spanish: readonly string[] = [],
+  coinFiles: readonly string[] = [],
 ) => `(function () {
   try {${askEarly}
   } catch (e) {}
@@ -201,6 +202,7 @@ export const bootScript = (
     });
   }
   var is = page !== 'door' && narrow ? 'phone' : page, own = files[is], lettered;
+  if (is !== 'door' && !isNew) try { (${askPublicAhead})(); } catch (e) {}
   var letters = own.find(function (href) { return /[.]woff2$/.test(href); });
   // Until the files are here a frame of that page stands (\`next/frame/\`), for everybody who doesn't come from the film. The desk's asks for its other half
   // itself, and on a first visit for its letters. The name of this script is the version: it holds the names of all files.
@@ -247,6 +249,10 @@ export const bootScript = (
     if (lettered && /[.]woff2$/.test(href)) requestAnimationFrame(function () { setTimeout(ask, 0, href); });
     else ask(href);
   });
+  // On a phone opening a coin or desk link, preload the sheet/coin/candles chunks in parallel instead of waiting for 3 sequential lazy hops after mount.
+  if (is === 'phone' && !isNew && /^\\/(?:trade\\/(?:futures|perps|spot)|coin\\/)/.test(path)) {
+    ${JSON.stringify(coinFiles)}.forEach(ask);
+  }
   function ask(href) {
     var hint = document.createElement('link');
     hint.rel = /[.]js$/.test(href) ? 'modulepreload' : 'preload';
@@ -293,6 +299,8 @@ const AROUND = /\/src\/next\/ui\/around\/first-run\.ts$/;
 const AROUND_PHONE = /\/src\/next\/ui\/phone-around\/run\.ts$/;
 /** What says those in Spanish. Only whoever chose it loads this file. */
 const SPANISH = /\/src\/next\/speech\/app\/spanish\/ahead\.ts$/;
+/** The phone sheet (which brings PhoneCoin + PhoneCandles): preloaded only on phone coin/desk URLs. */
+const PHONE_SHEET = /\/src\/next\/ui\/phone\/sheet\.tsx$/;
 
 /** The letters each page writes with. Until they are there it shows no figure, and by itself a browser asks for them only once the first word is laid out. */
 const LETTERS: Readonly<Record<NextPage, readonly string[]>> = {
@@ -351,6 +359,9 @@ interface Parts {
 
 /** Every room that came later (`/my`), as one part: what they share with a page is cut out once, and not once more for each new room. */
 const LATER_ROOM = /\/next\/(?:live|ui)\/rooms\//;
+/** Standalone entries that load without a main app page: keep their shared chunks isolated from eager page chunks. */
+const STANDALONE_ROOT = /\/next\/(?:manual|open|frame|testing|speech|enter\/by-mail|ui\/(?:around|phone-around))\b/;
+const APP_INTERNAL_ROOT = /\/src\/next\//;
 const OPEN_ROOMS: ReadonlySet<NextPage> = new Set<NextPage>(['home', 'phone']);
 
 function partsOf(id: string, ctx: Rolldown.ChunkingContext): Parts | null {
@@ -418,8 +429,12 @@ function partsOf(id: string, ctx: Rolldown.ChunkingContext): Parts | null {
     const room = LATER_ROOM.test(root);
     // The engine of a later room is asked for by Home and Phone, whoever holds the way to it.
     const owners = room && unowned.has(root) ? OPEN_ROOMS : unowned.has(root) ? null : (ownersByRoot.get(root) ?? null);
-    const rawName = room ? 'rooms' : root.replace(/^.*\/src\/|(\/index)?\.\w+$/g, '').replaceAll('/', '_');
-    const name = owners && owners.size === 1 ? `${[...owners][0]}_later` : rawName;
+    const rawName = room
+      ? 'rooms'
+      : !owners && APP_INTERNAL_ROOT.test(root) && !STANDALONE_ROOT.test(root)
+        ? 'app_later'
+        : root.replace(/^.*\/src\/|(\/index)?\.\w+$/g, '').replaceAll('/', '_');
+    const name = owners && owners.size > 0 && !room ? `${[...owners].sort().join('_')}_later` : rawName;
     return { name, owners, modules: reach(root) };
   });
   // Nothing of the app imports the rest of the desk's frame: the page itself asks for it. So what it shares with the desk has a file of its own.
@@ -520,6 +535,10 @@ export function pageBoot(
         return this.error(`page-boot: the Spanish of the first picture needs ${waits}, so it would come no sooner than the app itself`);
       // In the order in which the desk loads them: those of every page first.
       const sheets = [...start, ...pages.desk].filter((name) => name.endsWith('.css'));
+      const coinSheet = filesOf(bundle, PHONE_SHEET);
+      const coinFiles = [...new Set([...coinSheet.scripts, ...coinSheet.sheets])]
+        .map((name) => base + name)
+        .filter((name) => !start.includes(name) && !pages.phone.includes(name));
       const source = small(
         bootScript(
           pages,
@@ -531,6 +550,7 @@ export function pageBoot(
           phones[0] && base + phones[0],
           await keys(),
           spanish.map((name) => base + name),
+          coinFiles,
         ),
       );
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;

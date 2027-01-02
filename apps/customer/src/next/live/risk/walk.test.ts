@@ -11,8 +11,9 @@ import type { Own } from './walk';
 // our reading of the account waits for the browser's own sign-in and wallet
 vi.stubGlobal('window', new EventTarget());
 const { goesWithout, testedStopsOf, untold, walkOf } = await import('./walk');
-const { ownKeys, sharedDollars, workedOff } = await import('./own');
+const { marked, ownKeys, sharedDollars, workedOff } = await import('./own');
 
+type Program = { readonly address: string; readonly name: string; readonly validUntil: string | null };
 const asked = ({ is }: Answer) => (is === 'empty' ? 'go' : is);
 
 /** 1 BTC bought at 100, on 20 dollars it shares with nothing: the exchange steps in where 20 + p − 100 = p ÷ 80, at 81.01. */
@@ -550,6 +551,28 @@ describe('can I walk away', () => {
     });
   });
 
+  // Catches: "1 program may trade this account. I can't know what it does" on the phone of two new people, seconds after they had allowed INTAFACED.
+  it('knows a key it was allowed while it looked, and still names one that is somebody else’s', async () => {
+    const [mine, bot] = ['0xAA', '0xCC'].map((address) => ({ address, name: 'x', validUntil: null })) as [Program, Program];
+    let allowed: readonly string[] = [];
+    const exchange = (there: readonly Program[]) =>
+      Promise.resolve().then(() => {
+        allowed = ['0xaa'];
+        return there;
+      });
+    const judged = async (there: readonly Program[], keys: () => Promise<readonly string[]>) => {
+      const programs = await marked(await exchange(there), keys),
+        ours = new Set(programs.flatMap((one) => (one.ours ? [one.address.toLowerCase()] : [])));
+      return walkOf(ownOf(long([stop(95)]), { programs, ours }));
+    };
+    const keys = async () => allowed;
+    expect((await judged([mine], keys)).is).toBe('go');
+    const named = { is: 'cant tell', line: expect.stringMatching(/^1 program may trade this account/) };
+    expect(await judged([mine, bot], keys)).toMatchObject(named);
+    // Our own list can't be read: then nobody knows whose it is.
+    expect(await judged([mine], async () => [])).toMatchObject(named);
+  });
+
   it('offers no press while the market takes none, or its last order has no answer', () => {
     expect(walkOf(ownOf(long(), { closed: () => 'Trading is paused.' })).fix).toBeNull();
     expect(walkOf(ownOf(long(), { silent: () => true }))).toMatchObject({ is: 'not yet', fix: null });
@@ -700,7 +723,6 @@ describe('our own reading of it', () => {
     put('risk-mode', good({ mode: 'standard' }));
     put('next-placed', good([]));
     put('next-programs', good([]));
-    put('next-our-programs', good([]));
     put('next-sub-accounts-used', good([]));
     put('perps-account-summary', good({ crossAvailable: { known: true, value: '19' }, maintenanceMargin: '1' }));
     const get = (<T>(one: Store<T>) => (says.has(one) ? says.get(one) : one.read())) as Parameters<typeof reading>[0];
@@ -735,7 +757,7 @@ describe('our own reading of it', () => {
       [overTime, { is: 'known', value: [], at: NOW }],
     ]);
     const put = (key: string, answer: unknown) => says.set(read(key, none, 1e9), answer);
-    for (const one of ['b', 'o', 'next-placed', 'next-programs', 'next-our-programs', 'next-protections', 'next-sub-accounts-used'])
+    for (const one of ['b', 'o', 'next-placed', 'next-programs', 'next-protections', 'next-sub-accounts-used'])
       put(`${one}:${ME}`, good([]));
     put(`risk-mode:${ME}`, good({ mode: 'standard' }));
     put(`perps-account-summary:${ME}`, good({ crossAvailable: { known: true, value: '19' }, maintenanceMargin: '1' }));
@@ -771,7 +793,7 @@ describe('our own reading of it', () => {
       [overTime, { is: 'known', value: [], at: NOW }],
     ]);
     const put = (key: string, answer: unknown) => says.set(read(key, none, 1e9), answer);
-    for (const one of ['b', 'o', 'next-placed', 'next-programs', 'next-our-programs', 'next-protections']) put(`${one}:${ME}`, good([]));
+    for (const one of ['b', 'o', 'next-placed', 'next-programs', 'next-protections']) put(`${one}:${ME}`, good([]));
     put(`risk-mode:${ME}`, good({ mode: 'standard' }));
     put(`next-sub-accounts-used:${ME}`, good([]));
     put(`perps-account-summary:${ME}`, good({ crossAvailable: { known: true, value: '19' }, maintenanceMargin: '1' }));

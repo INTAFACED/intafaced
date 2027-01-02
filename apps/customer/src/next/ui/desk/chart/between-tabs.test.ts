@@ -237,6 +237,40 @@ test('Undo doesn’t bring back what the other tab removed, and goes on to the s
   expect(reload().sort()).toEqual([100, 200]);
 });
 
+// Catches: Undo and Redo that can be pressed in the Draw menu after a reload, or for a line that another tab removed, and do nothing (#23780).
+test('Undo and Redo can be pressed only while they change something', async () => {
+  const ends = async (): Promise<string> => {
+    const panel = document.querySelector<HTMLElement>('[aria-label="Draw"] + [popover]')!,
+      toggle = (newState: string) =>
+        act(async () => {
+          panel.dispatchEvent(Object.assign(new Event('toggle'), { newState }));
+          await vi.dynamicImportSettled();
+        });
+    await toggle('open');
+    const all = [...panel.querySelectorAll('button')].filter((b) => /^(Undo|Redo)/.test(b.textContent!));
+    expect(all).toHaveLength(2);
+    await toggle('closed');
+    return all.flatMap((b) => (b.disabled ? [] : [b.textContent!.slice(0, 4)])).join(' ');
+  };
+  const before = tab();
+  before.level('100');
+  before.close();
+  const a = tab();
+  expect(a.shows()).toEqual([100]);
+  expect(await ends()).toBe('');
+  const two = a.level('200');
+  expect(await ends()).toBe('Undo');
+  a.undo();
+  expect(await ends()).toBe('Redo');
+  a.redo();
+  expect(await ends()).toBe('Undo');
+  const b = tab();
+  b.drop(two);
+  hear();
+  expect(a.shows()).toEqual([100]);
+  expect(await ends()).toBe('');
+});
+
 test('Remove all takes what stood there, and Undo puts back every one in its place', () => {
   const [a, b] = [tab(), tab()];
   for (const p of ['100', '200', '300']) a.level(p);

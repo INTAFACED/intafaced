@@ -3,15 +3,19 @@
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { paydayOf } from './adds.mjs';
 import {
   answered,
   cents,
   day,
   exchange,
+  passAtBank,
   person,
   PORTS,
   restartBank,
+  said,
   startRails,
+  strangersPayIn,
   tell,
   terminal,
   tool,
@@ -21,27 +25,32 @@ import {
 import { freezeCard, move, payFriend, payStall, paydayNow, takeCard, toMoney } from './steps.mjs';
 
 const otherBanks = () => {
-  if (!transfersRun()) throw new Gap('beside the beta’s settings the bank takes no transfers yet');
+  if (!transfersRun()) throw new Gap('this stack’s bank has its transfers closed');
 };
 const dollars = (n) => BigInt(Math.round(n * 1e6));
 const minor = (n) => String(Math.round(n * 100));
 /** Not a fault of the run: a part that isn't in this version yet. */
 export class Gap extends Error {}
 
-/** A person, their bank with its two pretend firms, a shop that is a person too, and a friend. */
+/**
+ * A person, their bank with its pretend firms, a shop that is a person too, and a friend. Whoever is new has every dollar in the own wallet, and the app
+ * shows them no Spending. So the life is that of somebody from before, whose Spending stays, and the machine's first person is the friend.
+ */
 export async function begin(t, kit) {
-  const me = person(t, 'me');
-  await t.go('/home');
-  await t.go('/money');
+  const mine = await kit.another('laptop', 'older', { older: true });
+  const me = person(mine, 'me');
+  await mine.go('/home');
+  await mine.go('/money');
   await until('the page asked for something as this person', async () => me.id, { seconds: 30 });
   await startRails();
   await restartBank();
   await spendingOpen(me);
-  const other = await kit.another();
-  const friend = person(other, 'friend');
-  await other.page.goto('/money');
+  const friend = person(t, 'friend');
+  await t.page.goto('/money');
   await until('the second person', async () => friend.id, { seconds: 30 });
   await spendingOpen(friend);
+  // Nobody is found by their name before they say so.
+  await friend.module('identity', 'write')('handle.setDiscoverable', { discoverable: true });
   const { handle } = await friend.module('identity', 'read')('handle.get');
   return { me, friend, handle, kit, life: null, ids: {}, events: [] };
 }
@@ -88,31 +97,23 @@ export const LIFE = [
         every: 1000,
       });
       const [offer] = moves;
-      const right = (cents(rule.rewardedHigh) * 25n) / 100n + 1_000_000n;
-      if (cents(offer.amount) !== right) throw new Error(`a quarter of ${rule.rewardedHigh} and the fee isn't ${offer.amount}`);
+      if (cents(offer.amount) !== paydayOf(rule.rewardedHigh, 25))
+        throw new Error(`a quarter of ${rule.rewardedHigh} and the fee isn't ${offer.amount}`);
       w.payday = offer;
     },
   },
   {
-    name: 'they sign it, and it lands in Spending',
+    name: 'one press, and it lands in their wallet',
     apart: true,
     seconds: 150,
     async run(w) {
       const { page } = w.me.t;
       await toMoney(w.me);
-      await page.getByRole('button', { name: 'Pay yourself' }).first().click();
-      const plan = page.getByRole('region', { name: 'Weekly payday' });
-      const review = plan.getByRole('button', { name: 'Review payday', exact: true });
-      await review.waitFor({ timeout: 15_000 }).catch(() => {
-        throw new Gap('the screen shows no payday to sign');
-      });
-      await review.click();
-      const go = plan.getByRole('button', { name: 'Move to Spending', exact: true });
-      await go.waitFor({ timeout: 20_000 });
-      await go.click();
       w.landing = cents(w.payday.amount) - 1_000_000n;
+      const go = page.getByRole('button', { name: `Move $${said(w.landing)} to wallet`, exact: true }).first();
+      await go.click({ timeout: 30_000 });
     },
-    after: (s, w) => !w.landing || s.parts['Spending, free'] >= w.landing,
+    after: (s, w) => s.parts.wallet === w.landing && s.parts['on its way'] === 0n,
   },
   {
     name: 'they take some to their wallet',
@@ -123,13 +124,14 @@ export const LIFE = [
     after: (s) => s.parts.wallet >= dollars(800),
   },
   {
-    name: 'and move half of it to Spending',
+    name: 'and move a part of it to Spending',
     tells: { what: 'the wallet to Spending', dollars: '500.00' },
     seconds: 120,
     async run({ me }) {
       await move(me, 'Your wallet', 'Spending', '500');
     },
-    after: (s) => s.parts['Spending, free'] >= dollars(500),
+    // Their 1,001 from before and these.
+    after: (s) => s.parts['Spending, free'] === dollars(1501),
   },
   {
     name: 'rent is set aside',
@@ -147,17 +149,7 @@ export const LIFE = [
   {
     name: 'they take a card',
     async run({ me, ids, life }) {
-      // Two devices at the same moment press with the calls that the room makes. Every other day it is the room itself.
-      const one =
-        day.is === 'twice'
-          ? await me.write('cards.issue', {
-              cardId: (ids.cardId ??= randomUUID()),
-              assetId: 'USDC',
-              cardType: 'virtual',
-              perAuthorizationLimit: '100',
-              designId: 'tiger',
-            })
-          : await takeCard(me);
+      const one = await takeCard(me, (ids.cardId ??= randomUUID()));
       ids.card = one.id;
       if (!life.cards.includes(one.id)) life.cards.push(one.id);
       const all = await me.read('cards.list', { limit: 50 });
@@ -260,7 +252,7 @@ export const LIFE = [
         seconds: 60,
         every: 1000,
       });
-      if (!ids.later) await tell('bank', { advance: 4 * 864e5 });
+      if (!ids.later) await passAtBank(4 * 864e5);
       ids.later = true;
       await until('it is back', async () => (await at()) === 'returned', { seconds: 90, every: 1000 });
     },
@@ -272,6 +264,7 @@ export const LIFE = [
     seconds: 60,
     async run(w) {
       otherBanks();
+      if (!strangersPayIn()) throw new Gap('the stack’s own bank takes no deposit from outside the process that runs it');
       const { account, reference } = await w.me.write('bankPay.receive', {});
       w.ids.client ??= `client-${randomUUID()}`;
       const { ok } = await tell('bank', { incoming: { kind: 'deposit', ref: w.ids.client, account, cents: '7500', reference } });
@@ -337,7 +330,7 @@ export const LIFE = [
       await me.write('payYourself.setRule', { weekday: 'friday', cap: '25', earnings: 'paused' });
       await me.write('payYourself.bill', { action: 'cancel', ...ids.rent });
       if (day.is === 'twice') await me.write('cards.setStatus', { cardId: ids.card, status: 'frozen' });
-      else await freezeCard(me);
+      else await freezeCard(me, ids.card);
       await me.module('identity', 'write')('assistant.decide', { action: 'stop' });
     },
     after: (s) => s.parts['Spending, set aside'] === 0n,
@@ -387,6 +380,7 @@ const signs = (p, typedData) =>
 /** Somebody who knows a link and nothing else, with a key of their own. */
 export async function buy(code, amount) {
   const need = createRequire(path.resolve('services/svc-get-paid/package.json'));
+  const { createWalletClient, custom, defineChain } = need('viem');
   const { generatePrivateKey, privateKeyToAccount } = need('viem/accounts');
   const wallet = privateKeyToAccount(generatePrivateKey());
   const key = randomBytes(32).toString('base64url');
@@ -409,6 +403,14 @@ export async function buy(code, amount) {
     }),
   );
   await open(`/buys/${id}/sign`, { signatures });
+  // Their own wallet hands it to the network, as the page has it do on practice.
+  const { send } = await open(`/buys/${id}/send`, {});
+  if (!send) throw new Error('the buyer has signed, and there is nothing to send');
+  const request = async ({ method, params = [] }) =>
+    JSON.parse((await open('/practice/network', { method, params: JSON.stringify(params) })).result);
+  const nativeCurrency = { name: 'Ether', symbol: 'ETH', decimals: 18 };
+  const chain = defineChain({ id: send.chainId, name: 'practice', nativeCurrency, rpcUrls: { default: { http: [] } } });
+  await createWalletClient({ account: wallet, chain, transport: custom({ request }) }).sendTransaction({ to: send.to, data: send.data });
 }
 /** An assistant on the person's computer: it knows its own key, and the person lets that key in for an hour. */
 export async function assistant(p, wish) {

@@ -13,7 +13,7 @@ import { noteOf, useNoted } from '../../base/use-note.ts';
 import type { Trade } from '../../plug.ts';
 import type { ActivityAsk, Day, Line as Told } from '../../plug/money.ts';
 import { AsksTrading, useAsksTrading } from '../columns/asks-trading.tsx';
-import { booked, feeNotice, knownSubtotal, madeIn, missingFees, pendingIn, pendingNotice } from '../columns/cents-of.ts';
+import { booked, feeNotice, knownSubtotal, madeIn, missingFees, partsIn, pendingIn, pendingNotice } from '../columns/cents-of.ts';
 import { PENDING } from '../columns/pending.ts';
 import { paidOn, rowsOf } from '../columns/happened.ts';
 import { swapped } from '../columns/home.tsx';
@@ -119,6 +119,7 @@ export function ActivityRoom(): JSX.Element {
     feesMissing = missingFees(seen),
     pending = pendingIn(seen),
     known = feesMissing ? madeIn(seen) : null,
+    [closed, funding, fees] = known ? partsIn(known, feesMissing) : [],
     figure = known ? knownSubtotal(known) : one ? one.cents : all,
     from = seen[0]?.at ?? Infinity,
     heading = feesMissing ? 'Known subtotal' : 'Your trades and fees',
@@ -171,14 +172,14 @@ export function ActivityRoom(): JSX.Element {
         ) : days && none && figure !== null ? (
           <>
             <span>{none}</span>
-            {pending ? <span>{pendingNotice(pending)}</span> : Number(figure) ? <span>all fees inside</span> : null}
+            {pending ? <span>{pendingNotice(pending)}</span> : Number(figure) ? <span>after fees</span> : null}
           </>
         ) : days ? (
           <>
             {ideas ? <span>Your own trades</span> : null}
             <span>{won} won</span>
             <span>{lost} lost</span>
-            <span>{missing ? 'some trades missing' : pending ? pendingNotice(pending) : 'all fees inside'}</span>
+            <span>{missing ? 'some trades missing' : pending ? pendingNotice(pending) : 'after fees'}</span>
           </>
         ) : (
           ' '
@@ -186,8 +187,8 @@ export function ActivityRoom(): JSX.Element {
       </Lead>
       {known ? (
         <p className="words">
-          {isZero(known.sold) ? 'Closed' : 'Closed and sold'} before fees {booked(known.closed, true)} · Funding{' '}
-          {booked(known.funding, true)} · Known fees {isZero(known.fees) ? '–' : booked(known.fees, true)}
+          {isZero(known.sold) ? 'Closed' : 'Closed and sold'} before fees {closed} · Funding {funding} · Known fees{' '}
+          {isZero(known.fees) ? '–' : fees}
         </p>
       ) : null}
       {days?.some((d) => !d.missingFees && Number(d.booked)) ? <Bars days={days} on={on} pick={pick} /> : null}

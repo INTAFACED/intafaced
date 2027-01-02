@@ -264,7 +264,7 @@ export default {
   'Can see everything': 'Puede verlo todo',
   'Can change sign-in': 'Puede cambiar el acceso',
   'Can trade': 'Puede operar',
-  'It is enough by itself': 'No hace falta nada más',
+  'Password only': 'Solo la contraseña',
   'Nothing else is asked': 'No se pide nada más',
   '{words}: a stranger {join}. {stops} stops them.': '{words}: un extraño {join}. {stops} lo detiene.',
   '{words}: a stranger {join}.': '{words}: un extraño {join}.',

@@ -2740,6 +2740,160 @@ describe('whose money it is', () => {
       vi.useRealTimers();
     }
   });
+  // Catches: "Went out −$600.00" beside "Came in +$1,601.51" for some seconds after the rest was taken back from Spending, on a page left open (#23816).
+  it.each(['this browser', 'another device'])(
+    'never calls it in or out while it comes back from Spending, in whatever order the lists tell it, sent by %s',
+    async (by) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });
+      try {
+        const from = '2026-12-17T14:24:00.000Z';
+        const start = Date.now();
+        const orders = (left: readonly string[], done: readonly string[] = []): string[][] =>
+          left.length === 0
+            ? [[...done]]
+            : left.flatMap((one) =>
+                one === 'sent' && left.includes('opening')
+                  ? []
+                  : orders(
+                      left.filter((each) => each !== one),
+                      [...done, one],
+                    ),
+              );
+        const row = { hash: '0xa', id: 'w', at: start + 2_000, network: 'Test', asset: 'USDC', amount: '200', way: 'in', with: '0xbank' };
+        const paid = { id: 'm1', direction: 'out', assetId: 'USDC', amount: '200', wallet: '0xann', partner: 'sim', partnerRef: null };
+        const more = { partnerFee: '0', depositTx: null, depositConfirmed: false, depositAt: null };
+        const opening = {
+          ...paid,
+          ...more,
+          status: 'opening',
+          deliveryTx: null,
+          sentAt: null,
+          createdAt: new Date(start + 1_000).toISOString(),
+        };
+        const sent = { ...opening, status: 'sent', deliveryTx: '0xA', sentAt: new Date(start + 1_500).toISOString() };
+        const kept = new Map<string, string>();
+        vi.stubGlobal('localStorage', {
+          get length() {
+            return kept.size;
+          },
+          key: (i: number) => [...kept.keys()][i] ?? null,
+          getItem: (key: string) => kept.get(key) ?? null,
+          setItem: (key: string, text: string) => void kept.set(key, text),
+          removeItem: (key: string) => void kept.delete(key),
+        });
+        onTestFinished(() => void vi.unstubAllGlobals());
+        const nothing = {
+          takes: null,
+          network: null,
+          way: null,
+          door: null,
+          gas: null,
+          approval: null,
+          endedAt: null,
+          nonce: null,
+          count: null,
+        };
+        const money = { asset: 'USDC', coin: 'USDC', amount: '200', fee: '0', signed: '200' };
+        const sentHere = {
+          at: start + 500,
+          sentAt: start + 900,
+          confirmedAt: start + 800,
+          code: false,
+          tx: null,
+          why: null,
+          back: false,
+          doubt: false,
+        };
+        const entry = { id: 'm1', key: 'm1', kind: 'payout', owner: '0xann', ...nothing, ...money, ...sentHere };
+        for (const order of [...orders(['spaces', 'past', 'opening', 'sent', 'passage', 'wallet']), ['spaces', 'past']]) {
+          kept.clear();
+          vi.setSystemTime(start);
+          reload();
+          w.readings.clear();
+          const at = (value: unknown) => ({ ...ok(value), at: Date.now() });
+          const list = (came: boolean) => {
+            const rows = came ? [{ ...row, block: 118, sure: true, failed: false, link: null }] : [];
+            return at({ network: 'Test', chainId: 84532, from: Date.parse(from), coins: null, costs: [], whole: came ? 121 : 115, rows });
+          };
+          const lies = (came: boolean) =>
+            at({ rows: came ? [{ symbol: 'USDC', token: '0xdollar', amount: '200' }] : [], unread: [], block: came ? 121 : 115 });
+          const spaces = (balance: string) => at([{ assetId: 'USDC', balance, heldAt: { label: 'Partner', asOf: from } }]);
+          account('0xann', 'ann', '1020.5');
+          history('0xann');
+          w.answers.set('next-money-spaces:ann', spaces('200'));
+          w.answers.set('next-money-partner-holds:ann', at({ held: false }));
+          w.answers.set('next-money-own-moves:ann', at([]));
+          w.answers.set('next-money-spent:ann', at({ rows: [], more: false }));
+          w.answers.set(
+            'next-money-pay-yourself:ann',
+            at({ payIn: { unset: 'not_set' }, partnerFee: null, credits: [], dollarsIn: 'wallet' }),
+          );
+          w.answers.set('wallet', lies(false));
+          w.answers.set('passage', list(false));
+          const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+          w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit }, at: 2 });
+          w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+          w.answers.set('months', ok({ opening: { at: from, value: '0', made: '0', prices: [] }, months: [] }));
+          const { statements } = (await openStatements()).moneyWith();
+          const reading = (start: string) => [...w.readings].find(([key]) => key.startsWith(start))![1];
+          let left = '0';
+          const past = () => {
+            for (const [key, one] of w.readings)
+              if (key.startsWith('next-money-spending-past:')) {
+                const moments = key.split(':')[1]!.split(' ').map(Number);
+                const first = Math.min(...moments);
+                const assets = (when: number) => [
+                  { assetId: 'USDC', came: when === first ? '0' : '200', left: when === first ? '0' : left },
+                ];
+                one.set(at({ held: true, moments: moments.map((when) => ({ at: new Date(when).toISOString(), assets: assets(when) })) }));
+              }
+          };
+          const month = () => {
+            statements.read();
+            past();
+            const now = statements.read() as { value?: Record<string, string>[] };
+            return now.value?.[0];
+          };
+          const before = month()!;
+          kept.set(`if.next.money.0xann.m1`, JSON.stringify({ ...entry, is: 'left' }));
+          if (by === 'another device') kept.clear();
+          // only the wallet has heard of it, and then nothing anywhere says whose it is
+          let unheard = false;
+          const tell: Record<string, () => void> = {
+            spaces: () => reading('next-money-spaces:').set(spaces('0')),
+            past: () => void (left = '200'),
+            opening: () => reading('next-money-own-moves:').set(at([opening])),
+            sent: () => reading('next-money-own-moves:').set(at([sent])),
+            passage: () => reading('next-passage:').set(list(true)),
+            wallet: () => reading('next-wallet:').set(lies(true)),
+          };
+          const done: string[] = [];
+          for (const one of order) {
+            vi.setSystemTime(Date.now() + 1_500);
+            tell[one]!();
+            done.push(one);
+            const now = month();
+            if (by === 'another device' && done.includes('passage') && done.every((each) => each === 'passage' || each === 'wallet'))
+              unheard = true;
+            const is = [unheard ? before.in : now?.in, now?.out, now?.corrected];
+            expect(is, `${order.join(', ')}: at ${one}`).toEqual([before.in, '0', undefined]);
+          }
+          // what no list ever explains was paid to somebody, and is said after a while
+          if (order.length === 2) {
+            if (by === 'this browser') continue;
+            vi.setSystemTime(Date.now() + 21_000);
+            expect(month()).toMatchObject({ in: before.in, out: '-200', end: '1020.5' });
+            continue;
+          }
+          // once all of them agree nothing is left to wait for
+          expect(month(), order.join(', ')).toMatchObject({ in: before.in, out: '0', end: before.end });
+          expect(month()!.unlisted).toBeUndefined();
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
   // Catches: $0.89 of interest told as a correction of the time before the account began (#22226), and a month that waits for good for savings.
   it('tells the interest that came back from savings as what savings made, and never as a correction', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });

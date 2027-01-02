@@ -288,6 +288,12 @@ export const SENTENCES = {
     'Sent without the link': 'Enviado sin el enlace',
     'This came to your wallet by transfer. Check with your buyer before you count it.':
       'Esto llegó a tu billetera por transferencia. Confirmalo con quien compra antes de contarlo.',
+    'Came in another coin': 'Llegó en otra moneda',
+    'Only USDC counts as paid here. Check with your buyer, send this back, and they can pay again.':
+      'Acá solo USDC cuenta como pago. Confirmalo con quien compra, devolvé esto y que pague de nuevo.',
+    'about {amount}': 'unos {amount}',
+    'Send it back': 'Devolver',
+    'Send it back from Money.': 'Devolvelo desde Dinero.',
     'This opens no group access. To give it, import them under Existing members.':
       'Esto no da acceso al grupo. Para darlo, importalo en los miembros existentes.',
     'It paid for this': 'Pagó esto',
@@ -590,6 +596,10 @@ export const SENTENCES = {
     'Your limit lets {amount} go now.': 'Tu límite deja salir {amount} por ahora.',
     'Your limit lets nothing more go now.': 'Tu límite no deja salir nada más por ahora.',
     'More from {when}: {amount}.': 'Más desde {when}: {amount}.',
+    '{amount} of your limit is held for a payment that wasn’t sent.':
+      '{amount} de tu límite están reservados para un pago que no se envió.',
+    'Leave that payment in Pay to free it sooner, or wait until shortly after {when}.':
+      'Dejá ese pago en Pagar para liberarlo antes, o esperá hasta poco después ({when}).',
     'You can raise it to {amount}. That counts 24 hours after you ask.':
       'Podés subirlo a {amount}. Cuenta 24 horas después de que lo pidas.',
     'Your {amount} a day counts from {when}.': 'Tu límite de {amount} por día cuenta desde {when}.',
@@ -723,6 +733,8 @@ export const SENTENCES = {
     'Not paid: the wallet was disconnected': 'No pagado: la billetera se desconectó',
     'Nothing was sent, and this one never goes out. Until you leave it, its amount still counts in your limit. Leave it, then make a new payment.':
       'No se envió nada, y este pago ya no sale. Hasta que lo dejes, su importe cuenta en tu límite. Dejalo y hacé un pago nuevo.',
+    'Nothing was sent, and this one never goes out. Its amount counts in your limit until you leave it, or until shortly after {day}. Leave it, then make a new payment.':
+      'No se envió nada, y este pago ya no sale. Su importe cuenta en tu límite hasta que lo dejes, o hasta poco después ({day}). Dejalo y hacé un pago nuevo.',
     'Taken back': 'Recuperado',
     'Not collected yet': 'Todavía sin cobrar',
     'Being collected': 'Cobrándose',

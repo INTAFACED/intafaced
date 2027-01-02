@@ -503,6 +503,7 @@ export default {
     'Los {shown} {coin} añadidos también reciben tu {guard} a {shown2}{costs}. {coverWords}',
   'Estimates include fees. A stop loss can fill at a worse price or fail to fill.':
     'Las estimaciones incluyen comisiones. Un stop loss puede ejecutarse a peor precio o no ejecutarse.',
+  'The added {shown} {coin} gets the same {guard}.': 'Los {shown} {coin} añadidos reciben el mismo {guard}.',
   'At full size, {full}': 'Con el tamaño completo, {full}',
   'The exchange gets {length} orders, each with its own {guard} and target, and holds them all.':
     'El exchange recibe {length} órdenes, cada una con su propio {guard} y objetivo, y las guarda todas.',
