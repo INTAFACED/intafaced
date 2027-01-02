@@ -8,7 +8,7 @@ export default {
     'Freezing needs no proof; opening again does.',
     'It never keeps the owner from closing a trade.',
     'What a freeze doesn’t stop is said.',
-    'Whoever can’t unfreeze without Support reads that first, and the freeze never waits for a passkey.',
+    'Whoever only Support can unfreeze reads that first, and no passkey is demanded.',
     'The stop on the network never holds up the freeze.',
     'Whatever can spend without a new signature of its owner stands in the list of this stop.',
   ],
