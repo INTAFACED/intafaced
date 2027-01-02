@@ -1,2 +1,5 @@
-const inputs = await page.locator('textarea, input, [contenteditable=true]').evaluateAll(els => els.map(e => [e.tagName, e.type, e.placeholder, e.getAttribute('aria-label'), e.closest('label')?.innerText?.slice(0,40)]));
-return JSON.stringify(inputs);
+const box = page.getByRole('textbox', { name: 'Original invoice' });
+await box.fill('From: Northwind Water\nAccount: 0000000001\nTotal: USD 12.00\nDue: 2099-01-15\nReference: WATER-1'); await page.waitForTimeout(2000);
+await t.snap('invoice-filled');
+const txt = (await page.evaluate(() => document.body.innerText)).split('Original invoice')[1]?.slice(0, 900);
+return txt + '\n' + JSON.stringify(await kit.pressable(page)).slice(-500);
