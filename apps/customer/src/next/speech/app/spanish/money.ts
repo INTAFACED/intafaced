@@ -1897,6 +1897,12 @@ export default {
   'broke even': 'sin ganancia ni pérdida',
   ' and could have set aside {a} in 1 payday.': ' y se habrían podido apartar {a} en 1 cobro.',
   ' and could have set aside {a} in {n} paydays.': ' y se habrían podido apartar {a} en {n} cobros.',
+  'The last payment didn’t arrive. This code can be paid again.': 'El último pago no llegó. Este código se puede pagar de nuevo.',
+  'This payment was reversed after it arrived. Check your account before you hand anything over.':
+    'Este pago se revirtió después de llegar. Revisa tu cuenta antes de entregar algo.',
+  'Refunds for this sale: cash only.': 'Devoluciones de esta venta: solo en efectivo.',
+  'This sale can’t be given back here. Give the money back in cash.':
+    'Esta venta no se puede devolver aquí. Devuelve el dinero en efectivo.',
   // Dollars that go straight from the wallet to the partner that pays the shop.
   'The partner that pays the shop doesn’t know you yet. Nothing was sent. Pay another way.':
     'El socio que paga a la tienda todavía no te conoce. No se envió nada. Paga de otra forma.',

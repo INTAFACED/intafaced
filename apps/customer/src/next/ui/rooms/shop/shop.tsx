@@ -583,6 +583,7 @@ function Sale({
         {sale.cash.waits || sale.cash.why ? null : engine ? <GiveBack engine={engine} sale={sale} again={again} /> : asksFor}
       </>
     );
+  const cashOnly = sale.cashBack ? <p>{say('Refunds for this sale: cash only.')}</p> : null;
   const handBack = inCash ? (
     <p role="alert">{say('This was paid by phone just now. If you have taken cash for it, hand it back.')}</p>
   ) : null;
@@ -616,6 +617,9 @@ function Sale({
             <WentBack sale={sale} />
             <TestMoney />
           </section>
+          {sale.unpaid === 'reversed' ? (
+            <p role="alert">{say('This payment was reversed after it arrived. Check your account before you hand anything over.')}</p>
+          ) : null}
           {open && open.paid === split?.minor ? (
             <p role="status">
               {open.back === '0'
@@ -629,7 +633,9 @@ function Sale({
           {engine ? asksFor : null}
           {next}
           {takeAlong}
-          {!arrivedMs && !signs ? null : !engine ? (
+          {!arrivedMs && !signs ? null : cashOnly ? (
+            cashOnly
+          ) : !engine ? (
             asksFor
           ) : signs ? (
             // Also while the network could still undo the sale: signed there, it leaves once the sale is final.
@@ -662,7 +668,11 @@ function Sale({
           ) : sure ? (
             <div role="status">
               <h2>{say('Waiting for payment')}</h2>
-              {sale.paying ? <p>{say('Somebody is paying this right now.')}</p> : null}
+              {sale.paying ? (
+                <p>{say('Somebody is paying this right now.')}</p>
+              ) : sale.unpaid === 'missed' ? (
+                <p>{say('The last payment didn’t arrive. This code can be paid again.')}</p>
+              ) : null}
             </div>
           ) : (
             <p role="status">{say('Can’t check this sale right now. It may have been paid: don’t charge again.')}</p>
@@ -682,6 +692,7 @@ function Sale({
               />
             </>
           )}
+          {cashOnly}
           <TestMoney />
           {bad ? <p role="alert">{heard(bad)}</p> : null}
           {payInCash}
