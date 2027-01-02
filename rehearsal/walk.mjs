@@ -15,7 +15,6 @@ const LOCK = process.env.LOCK_DIR ?? '/srv/lock';
 const COMMIT = process.env.COMMIT;
 const need = createRequire(path.join(REPO, 'packages/venue-hyperliquid/package.json'));
 const from = (name) => import(pathToFileURL(need.resolve(name)).href);
-const viem = await from('viem');
 const { generatePrivateKey, privateKeyToAccount } = await from('viem/accounts');
 const { releaseText } = await import(pathToFileURL(path.join(REPO, 'packages/real-money-lock/dist/release.js')).href);
 const { parseAmount } = await from('@intafaced/ledger-client/money');
@@ -501,7 +500,7 @@ const SETS = {
       say(`   after Close on the exchange's own page, "--name third" says: ${third.out.trim().split('\n').at(-1)}`);
       say(`   orders that still wait: ${JSON.stringify((await state(who)).account.resting)}`);
     });
-    await scene('the computer restarts after the lock was shut', async (who) => {
+    await scene('the computer restarts after the lock was shut', async () => {
       shut();
       venue.kill();
       venue.again();
