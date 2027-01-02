@@ -284,7 +284,7 @@ async function notTwice(app: App, tx: Db, { offer, wallet, but }: { offer: Offer
 async function notKeptAgain(app: App, tx: Db, { offer, member: m }: Whole): Promise<void> {
   if (!isOnlyOnce(offer)) return;
   const [{ n } = { n: 0 }] = await tx<{ n: number }[]>`
-    SELECT count(*)::int AS n FROM payments WHERE offer_id = ${offer.id} AND from_wallet = ${m.wallet} AND (own_send OR stop_asked_at IS NOT NULL) AND signature IS NOT NULL
+    SELECT count(*)::int AS n FROM payments WHERE offer_id = ${offer.id} AND from_wallet = ${m.wallet} AND (own_send OR (${offer.kind !== 'member'} AND stop_asked_at IS NOT NULL)) AND signature IS NOT NULL
       AND seen IS DISTINCT FROM 'paid' AND (outcome IN ('missed', 'stopped') OR (outcome IS NULL AND (stop_asked_at IS NOT NULL OR valid_before <= ${seenNow(app).time}))) AND signed_at > now() - interval '1 day'`;
   if (n >= MOST_KEPT)
     throw over('This wallet approved it three times and never paid it. Pay from another wallet, or ask for a new link. Nothing was sent.');
