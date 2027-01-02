@@ -1,0 +1,11 @@
+globalThis.text = async (pg, n = 900) => say((await kit.squash(pg.locator('body'))).slice(0, n));
+globalThis.mm = await kit.metamask(); await kit.signUp(mm.t, kit.freshTester());
+const p = mm.t.page;
+await wal(/MetaMask/); await yesAll('connect');
+globalThis.addr = (await p.evaluate(() => ethereum.request({ method: 'eth_accounts' })))[0]; say(addr);
+await p.goto(kit.PUBLIC + '/my/get-paid'); await kit.wait(4000);
+await text(p); 
+await p.getByRole('button', { name: /^Paid into/ }).first().click().catch((e) => say(kit.why(e))); await kit.wait(1500);
+await p.getByRole('button', { name: /^Use 0x.* instead/ }).click().catch((e) => say(kit.why(e))); await kit.wait(1000);
+await text(p); await p.getByRole('button', { name: /^Use 0x/ }).last().click().catch((e) => say(kit.why(e))); await kit.wait(2500);
+await yesAll('into'); await kit.wait(2000); await text(p); await mm.t.snap('1-paid-into');
