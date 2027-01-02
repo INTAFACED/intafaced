@@ -91,11 +91,11 @@ async function transfers(address) {
     tx: transactionHash.toLowerCase(),
   }));
 }
-/** Waits until a wallet has changed by something, and says by how much. Whether that is right is for `judge`. */
+/** Waits until a wallet has changed by something, and says by how much, below zero where it lost some. Whether that is right is for `judge`. */
 async function changed(address, before) {
   let by;
   await until('the wallet’s balance changes', async () => (by = (await inWallet(address)) - before) !== 0n || 'it is as before', 60_000);
-  return by < 0n ? -by : by;
+  return by;
 }
 /** What the app's own service answers this device while it opens a room. */
 async function answered(t, room, end) {
@@ -296,7 +296,7 @@ export default {
       const review = await reviewOf(ph, { pays: true });
       await holds(ph);
       agreed.push(pay);
-      judge(pay, { review, left: await changed(user(), had.payer), came: await changed(friend.user, had.friend) });
+      judge(pay, { review, left: -(await changed(user(), had.payer)), came: await changed(friend.user, had.friend) });
       spendable -= units('10.25');
       paidToday += units('10.25');
       await canSpend(kit.here.people.first + units('10.25'), friend);
@@ -318,7 +318,7 @@ export default {
       const review = await reviewOf(friend, { pays: true });
       await holds(friend);
       agreed.push(back);
-      judge(back, { review, left: await changed(friend.user, had.payer), came: await changed(user(), had.me) });
+      judge(back, { review, left: -(await changed(friend.user, had.payer)), came: await changed(user(), had.me) });
       spendable += units('4.15');
       friendPaid += units('4.15');
       await canSpend(spendable, ph, lt);
@@ -358,7 +358,7 @@ export default {
       });
       await ph.page.getByRole('button', { name: 'Turn on savings', exact: true }).tap();
       agreed.push(save);
-      const left = await changed(user(), had);
+      const left = -(await changed(user(), had));
       let overview;
       await until('the deposit is in savings', async () => {
         overview = await answered(ph, '/my/savings', '/savings/v1/overview');
