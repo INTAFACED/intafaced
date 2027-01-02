@@ -1,5 +1,2 @@
-await t.snap('m-phone-search'); 
-await page.keyboard.press('Escape');
-await t.go('/home'); await page.waitForTimeout(1000);
-print(String(await t.long('ETH', 100, { send:false })).slice(0,500));
-await t.snap('m-phone-sheet'); print((await kit.pressable(page)).slice(0,900));
+await page.getByRole('button',{name:'Dismiss'}).click().catch(()=>{}); await page.waitForTimeout(1500);
+print((await kit.pressable(page)).slice(0,1500)); await t.snap('m-phone-sheet2');
