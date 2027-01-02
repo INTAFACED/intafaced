@@ -161,6 +161,8 @@ export const SITUATIONS = {
   'an order that enters on a breakout': sent((one) => ordersOf(one).some((o) => o.trigger && !o.reduceOnly)),
   'several orders with one yes': said((y) => /with \d+ orders/i.test(`${y.words} ${y.label}`)),
   'an order leaves at one press': said((y) => y.how === 'once'),
+  // The phone's one-click trading. A reviewed hold names the coin alone.
+  'an order leaves at one hold, without a review': said((y) => y.how === 'hold' && /^Hold to (buy|sell|close) [\d.,]+ /i.test(y.words)),
   'a yes by the keyboard': said((y) => y.how === 'key'),
   'a coin is bought or sold': sent((one) => ordersOf(one).some((o) => /-USDC$/.test(o.symbol))),
   'a first order from an empty account': sent((one, g) => adds(one) && before(g, one.at)?.positions.length === 0),

@@ -111,7 +111,7 @@ export const STARTS = {
     // As `agreedAs` in base/at-once.ts and AGREED_PHONE in ui/desk/one-click-on.ts write it.
     oneClick: { desk: 'limit market 10000 ticket book chart', phone: 'limit 10000 hold' },
     trades: [{ coin: 'ETH', side: 'buy', amount: '0.3', stop: ['0.3', 0.95] }],
-    reaches: ['an order leaves at one press'],
+    reaches: ['an order leaves at one press', 'an order leaves at one hold, without a review'],
   },
   clean: { reaches: ['a first order from an empty account'] },
 };
