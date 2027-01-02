@@ -1,4 +1,32 @@
-await page.keyboard.press('Escape');
-const say = () => page.evaluate(() => { const m = document.querySelector('.desk.boxes'), s = document.querySelector('.summit'); return [innerWidth, innerHeight, devicePixelRatio, m.offsetWidth, m.offsetHeight, s.offsetHeight, document.documentElement.outerHTML.slice(0, 300), [...m.querySelectorAll('.box')].map(b => b.dataset.box + ' ' + b.offsetTop + ' ' + b.offsetHeight).join()]; });
-print(await say());
-await t.snap('mac-closed');
+const add = page.getByRole('button', { name: 'Add a box', exact: true }), d = page.getByRole('dialog', { name: 'Add a box' });
+const boxes = () => page.evaluate(() => [...document.querySelectorAll('.desk.boxes > .box')].filter(b => !b.hidden).map(b => [b.dataset.box, b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight].join(' ')));
+const land = () => page.evaluate(() => { const l = document.querySelector('.addPlaces .landing'); return l && [l.offsetLeft, l.offsetTop, l.offsetWidth, l.offsetHeight].join(' '); });
+const size = page.getByLabel('Size', { exact: true }).first();
+await size.fill('250');
+const before = await boxes();
+// 1. press
+await add.click(); await d.getByRole('button', { name: /^Depth/ }).hover(); await page.waitForTimeout(500);
+print('unchanged while shown', JSON.stringify(await boxes()) === JSON.stringify(before), 'outline', await land());
+await d.getByRole('button', { name: /^Depth/ }).click(); await page.waitForTimeout(900);
+print('press', (await boxes()).filter(b => /^depth/.test(b)), await page.locator('.deskSaid').innerText(), 'size', await size.inputValue());
+await t.snap('after-press');
+await page.locator('.deskSaid').getByRole('button', { name: /Undo/ }).click(); await page.waitForTimeout(600);
+print('undone', JSON.stringify(await boxes()) === JSON.stringify(before), 'size', await size.inputValue());
+// 2. keyboard, second place
+await page.keyboard.press('Alt+n'); await page.waitForTimeout(500);
+await page.keyboard.press('ArrowRight'); await page.waitForTimeout(150); await page.keyboard.press('ArrowDown'); await page.waitForTimeout(150); 
+await page.keyboard.press('3'); await page.waitForTimeout(300);
+print('keys', await page.evaluate(() => document.activeElement.innerText + ' | ' + document.querySelector('.addWhere [role=status]').innerText), await land());
+await t.snap('keys');
+await page.keyboard.press('Enter'); await page.waitForTimeout(900);
+print('enter', (await boxes()).filter(b => !before.some(x => x.split(' ')[0] === b.split(' ')[0])), await page.evaluate(() => document.activeElement.closest('[data-box]')?.dataset.box));
+await page.keyboard.press('Alt+z'); await page.waitForTimeout(500);
+// 3. a number on the desk
+await add.click(); await d.getByRole('button', { name: /^Alerts/ }).hover(); await page.waitForTimeout(400);
+const m = page.locator('.addPlaces > i').nth(4); await m.hover(); await page.waitForTimeout(300);
+print('mark', await land()); await m.click(); await page.waitForTimeout(700);
+print('landed', (await boxes()).filter(b => /^alerts/.test(b)), 'open', await d.isVisible());
+await page.keyboard.press('Alt+z'); await page.waitForTimeout(500);
+// 4. Esc
+await add.click(); await page.waitForTimeout(300); await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+print('esc', JSON.stringify(await boxes()) === JSON.stringify(before), await page.locator('.addPlaces').count(), 'size', await size.inputValue());
