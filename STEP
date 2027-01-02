@@ -1,18 +1,11 @@
-const g = globalThis.guest, gp = g.page, code = page.url().split('/').pop();
-globalThis.textOf = (p) => kit.squash(p.locator('body'));
-await page.evaluate(() => { const w = navigator.clipboard.writeText.bind(navigator.clipboard); navigator.clipboard.writeText = (x) => { window.__copied = x; return w(x).catch(() => {}); }; });
-await page.getByRole('button', { name: 'Copy link' }).click();
-const link = await page.evaluate(() => window.__copied);
-print('link copied: ' + !!link);
-await gp.goto(link ?? `${kit.PUBLIC}/pay/${code}`); await g.settle(); await kit.wait(1500);
-print('GUEST BEFORE: ' + (await textOf(gp)).slice(0, 600));
+const g = globalThis.guest, gp = g.page;
+if (!(await kit.vis(gp.getByRole('button', { name: /^Hold to pay/ }).last()))) { await gp.getByRole('button', { name: 'Pay with your INTAFACED account' }).click(); await g.settle(); await kit.wait(2000); }
+print(gp.url()); await g.snap('pay');
 const pay = gp.getByRole('button', { name: /^Hold to pay/ }).last();
-if (!(await kit.vis(pay))) { await g.snap('pay'); print(JSON.stringify(await gp.getByRole('button').allInnerTexts())); return; }
-const six = gp.getByLabel(/last 6/i);
-if (await kit.vis(six)) print('asks for six');
+if (!(await kit.vis(pay))) { print((await textOf(gp)).slice(0, 900)); print(JSON.stringify(await gp.getByRole('button').allInnerTexts())); return; }
 await pay.click({ delay: 2500 });
 const back = page.getByRole('button', { name: /^Hold to refund/ });
-await back.waitFor({ timeout: 40000 });
+await back.waitFor({ timeout: 40000 }).catch(async () => { print('NO REFUND BUTTON. guest: ' + (await textOf(gp)).slice(0, 700)); print('shop: ' + (await textOf(page)).slice(0, 700)); });
 const t0 = Date.now();
 print('SHOP PAID: ' + (await textOf(page)).slice(0, 700));
 await t.snap('2-received');
@@ -25,10 +18,8 @@ print('GUEST: ' + (await textOf(gp)).slice(0, 700));
 await g.snap('4-told');
 let last = '';
 for (const end = Date.now() + 110000; Date.now() < end; await kit.wait(700)) {
-  const s = (/(leaves by itself|Sending your refund|Refund on its way|on its way|refunded|given back|Refunded)[^.]*\.?/i.exec(await textOf(page)) ?? [''])[0], u = (/(You get[^.]*\.\d\d back\. \w+ \w+|[^.]*on its way[^.]*|[^.]*(refunded|back in your)[^.]*)/i.exec(await textOf(gp)) ?? [''])[0];
-  const now = `${s.slice(0, 90)} || ${u.slice(-120)}`;
+  const now = (await textOf(page)).slice(60, 420) + ' || ' + (await textOf(gp)).slice(60, 420);
   if (now !== last) { print(`${((Date.now() - t0) / 1000).toFixed(1)} s ${now}`); last = now; }
-  if (/Refunded|given back/i.test(s) && /refunded|given back/i.test(u)) break;
+  if (/Refunded|given back|went back/i.test(now.split('||')[0]) && /Refunded|given back|went back|came back/i.test(now.split('||')[1])) break;
 }
 await t.snap('5-gone'); await g.snap('6-gone');
-print('SHOP END: ' + (await textOf(page)).slice(0, 600)); print('GUEST END: ' + (await textOf(gp)).slice(0, 600));
