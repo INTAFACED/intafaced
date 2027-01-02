@@ -1,8 +1,6 @@
-const key = globalThis.__key;
-const dlg = key.getByRole('dialog', { name: 'Protected money' });
-await dlg.getByRole('textbox', { name: 'Amount to deposit' }).fill('1500');
-await dlg.getByRole('button', { name: 'Review', exact: true }).click();
-await kit.wait(6000);
-await key.screenshot({ path: '/tmp/home/.t3/scratch/wish5859-57c0/gh/dep-before.png' });
-print((await kit.squash(key.locator('body'))).match(/Deposit.{0,900}/)?.[0]);
-print(JSON.stringify(await kit.pressable(key)).slice(0, 900));
+await globalThis.__key.close();
+const ph = await open('phone');
+await ph.page.goto(ph.page.url().replace(/\/(home|uc).*/, '/uc/account')); await ph.settle();
+await ph.page.getByRole('button', { name: /^Protect your money/ }).first().click(); await kit.wait(2500);
+print(JSON.stringify(await kit.pressable(ph.page)).slice(0, 900));
+await ph.snap('protected-made');
