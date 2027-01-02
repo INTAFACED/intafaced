@@ -1,5 +1,5 @@
-await page.getByRole('button', { name: 'To an address' }).click();
-await page.waitForTimeout(1500);
-await t.snap('address-form');
+await page.getByRole('textbox', { name: 'To', exact: true }).first().fill('0x1111111111111111111111111111111111111111');
+await page.waitForTimeout(2000);
 const b = await page.locator('body').innerText();
-return { press: (await kit.pressable(page)).slice(-1500), body: b.slice(-900) };
+await t.snap('address-filled');
+return { body: b.slice(b.lastIndexOf('Pay by name')), radios: await page.getByRole('radio').evaluateAll(e => e.map(x => x.textContent || x.value || x.getAttribute('aria-label'))) };
