@@ -1,12 +1,12 @@
 const b = globalThis.buyer, q = b.page;
-await q.getByRole('button',{name:/@trader_91dad59af599/}).click(); await q.waitForTimeout(1000);
+await q.getByRole('button',{name:/you never paid them/}).click(); await q.waitForTimeout(1000);
 await q.getByRole('button',{name:/^Review/}).click(); await q.waitForTimeout(4000);
+const tick = q.getByText('I am not located in',{exact:false});
+if (await tick.count()) await tick.click();
+await q.waitForTimeout(1500);
 await b.snap('113-buyer-review');
 const press = (await kit.pressable(q)).split('button "Back"')[1]?.slice(0,400);
 const hold = q.getByRole('button',{name:/^Hold to/}).first();
-const tick = q.getByText('I am not located in',{exact:false});
-if (await tick.count()) await tick.click();
-await q.waitForTimeout(1000);
-if (await hold.count()) { await hold.click({delay:2500}); await q.waitForTimeout(25000); }
+if (await hold.count() && await hold.isEnabled()) { await hold.click({delay:2500}); await q.waitForTimeout(25000); }
 await b.snap('114-buyer-sent');
-return { press, after: (await q.locator('body').innerText()).split('Add money').pop().slice(0,400) };
+return { press, after: (await q.locator('body').innerText()).split('Add money').pop().slice(0,500) };
