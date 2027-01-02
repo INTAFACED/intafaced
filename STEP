@@ -1,7 +1,6 @@
 const pp = ph.page;
-await pp.getByRole('button', { name: 'Close this page' }).last().click(); await pp.waitForTimeout(1500);
-await pp.getByRole('button', { name: 'More', exact: true }).last().click(); await pp.waitForTimeout(2000);
-await ph.snap('p-05-more');
+await pp.getByRole('button', { name: 'Close part', exact: true }).click(); await pp.waitForTimeout(2500);
+await ph.snap('p-06-closepart');
 const press = (await kit.pressable(pp)).slice(-900);
 const text = (await pp.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,900);
 return { press, text };
