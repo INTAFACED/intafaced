@@ -1,8 +1,4 @@
-const b = await page.getByRole('button', { name: /^Hold to buy/ }).last().boundingBox();
-await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(4000); await t.snap('bought');
-await page.keyboard.press('Escape'); await page.waitForTimeout(500); await page.keyboard.press('Escape');
-await t.go('/money'); await page.waitForTimeout(3000);
+await page.addStyleTag({ content: '@container vessel (max-width: 300px) { .money .vessel.wallet .v-head .face { display: none; } }' });
 const probe = ([text, sum, old]) => {
   const e = document.querySelector('.money .vessel.wallet .v-head small'), h = e.closest('.v-head'), v = e.closest('.vessel'), st = h.querySelector('strong');
   const keep = [e.firstChild.data, st.textContent];
@@ -14,13 +10,12 @@ const probe = ([text, sum, old]) => {
   return out;
 };
 const B = 'Only you have the key, on Base Sepolia', T = 'Only you have the key, on Base Sepolia and Arbitrum', ES = 'Solo tú tienes la clave, en Base Sepolia';
-for (const [width, height] of [[1440, 900], [1280, 720], [2560, 1300]]) {
+for (const [width, height] of [[1440, 900], [1280, 720], [1710, 980]]) {
   await page.setViewportSize({ width, height }); await page.waitForTimeout(700);
   print(width + 'x' + height, 'main', JSON.stringify(await page.evaluate(probe, [B, null, true])));
   for (const [x, sum] of [[B, null], [B, '$1,234,567.89'], [T, '$1,234,567.89'], [ES, null]]) print('  now', x.length, sum ?? 'own sum', JSON.stringify(await page.evaluate(probe, [x, sum, false])));
 }
 await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(700);
 await page.evaluate((b) => { document.querySelector('.money .vessel.wallet .v-head small').firstChild.data = b; }, B);
-await t.snap('named');
-print(await page.evaluate(() => [...document.querySelectorAll('.money .vessel.wallet .v-in > *, .money .vessel.wallet .v-coins > *')].map((e) => { const b = e.getBoundingClientRect(); return e.className + ' ' + Math.round(b.top) + '-' + Math.round(b.bottom); })));
-const p = await home('phone'); await p.go('/money'); await p.page.waitForTimeout(2000); await p.snap('phone');
+await t.snap('named2');
+await page.setViewportSize({ width: 1280, height: 720 }); await page.waitForTimeout(700); await t.snap('low');
