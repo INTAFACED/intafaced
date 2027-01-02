@@ -1,14 +1,13 @@
-for (const id of globalThis.ends) {
-  await page.goto(`${kit.PUBLIC}/my/ai/${id}`);
-  await kit.settlePage(page);
-  const end = page.locator('.ai-allows > div').filter({ hasText: 'End time' });
-  for (let k = 0; k < 200 && !(await kit.vis(end)); k++) {
-    for (const name of [/^Test the first/, /^Remove final check and test/, /^Test without a final check/]) {
-      const b = page.getByRole('button', { name }).filter({ visible: true }).first();
-      if ((await kit.vis(b)) && (await b.isEnabled())) { print('press', String(name)); await b.click().catch(() => {}); await kit.wait(1500); }
-    }
-    await kit.wait(1000);
+for (const size of ['laptop', 'phone']) {
+  const o = await open(size);
+  for (const [i, id] of globalThis.ends.entries()) {
+    await o.page.goto(`${kit.PUBLIC}/my/ai/${id}`);
+    await kit.settlePage(o.page);
+    const end = o.page.locator('.ai-allows > div').filter({ hasText: 'End time' });
+    await end.waitFor({ timeout: 20000 });
+    await end.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await kit.wait(800);
+    const fits = await end.evaluate((e) => ({ over: e.scrollWidth > e.clientWidth, h: e.offsetHeight }));
+    print(size, await kit.squash(end), JSON.stringify(fits), await o.snap(i ? 'ends-00-50-59' : 'ends-00-50'));
   }
-  print(id, await kit.vis(end) ? await kit.squash(end) : (await kit.squash(page.locator('#root'))).slice(150, 1200));
 }
-print(await t.snap('tested'));
