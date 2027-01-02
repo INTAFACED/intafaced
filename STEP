@@ -1,8 +1,10 @@
-t = await home('laptop');
 const pg = t.page || page;
-await t.go('/trade').catch(()=>{});
-const out = [];
-out.push(await t.long('BTC', 1000));
-await t.draws(20); await t.snap('l-pos');
-out.push(await pg.$$eval('button, [role=tab]', els => els.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.innerText||'').trim().replace(/\s+/g,' ').slice(0,40)).filter(Boolean).join(' | ')));
-return JSON.stringify(out).slice(0,5000);
+const seen = [];
+const rec = r => { const u = r.url(); if (/info|funding|venue|history|income/i.test(u)) seen.push(r.method()+' '+u.replace(/0x[0-9a-fA-F]{40}/g,'ADDR').slice(0,110)+' '+String(r.postData()||'').replace(/0x[0-9a-fA-F]{40}/g,'ADDR').slice(0,90)); };
+pg.on('request', rec);
+await pg.getByRole('tab', { name: 'Funding' }).first().click().catch(async()=>{ await pg.getByRole('button', { name: 'Funding', exact: true }).click(); });
+await t.draws(40);
+const now = await pg.evaluate(() => new Date().toISOString());
+await t.snap('l-funding-before');
+pg.off('request', rec);
+return now + '\n' + [...new Set(seen)].slice(-40).join('\n');
