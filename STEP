@@ -1,4 +1,10 @@
 const ph = await home('phone'); const q = ph.page;
 const needs = async () => { const s = await q.locator('body').innerText(); const m = s.match(/Needs you\s*\n([\s\S]{0,260}?)\n(?:Open positions|In the last|Where to begin|Upcoming)/); return m ? m[1].replace(/\n/g,' | ') : '(no "Needs you" card)'; };
-await q.waitForTimeout(8000);
-print('next step after 4 min:', await needs(), 'same page:', await q.evaluate(() => window.__mark ?? 'RELOADED'), JSON.stringify(await q.evaluate(() => window.__seen ?? null)));
+await kit.price('CRV', 0.9); await q.waitForTimeout(8000);
+print(await ph.close('CRV', { hold: true }));
+print(await ph.long('CRV', 55000, { leverage: 10, stop: 0.80 }));
+print(await ph.out(1500));
+await ph.go('/'); await q.waitForTimeout(9000);
+print('late, above 10%:', await needs());
+await ph.snap('20-late-first');
+print((await q.locator('body').innerText()).match(/Open positions[\s\S]{0,200}/)[0].replace(/\n/g,' | '));
