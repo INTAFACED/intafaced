@@ -1,0 +1,23 @@
+const dir = process.cwd() + '/tooling/bombadil/';
+const { hunt, playExample } = await import(dir + 'hunt.mjs');
+const { examplesIn, keep, replays } = await import(dir + 'compare.mjs');
+const { counts, judged, table } = await import(dir + 'before.mjs');
+const { readFileSync } = await import('node:fs');
+const ends = Date.now() + 8.3 * 60000;
+const into = process.env.RUNNER_TEMP + '/hunt/demo';
+// The change: a fault put in on purpose, the same for everybody, so it may be read by anybody.
+const found = await hunt({ kit, into, minutes: 2, within: 4.5, mood: 'fair', plant: 'an order that goes out twice', start: 'day' });
+for (const f of found.faults) print(`${f.rule} games ${f.games} again ${f.again} names ${JSON.stringify(f.names)} example ${JSON.stringify(f.example?.names)} presses ${f.example?.list.length} tries ${JSON.stringify(f.tries)} why ${f.why}`);
+const examples = examplesIn(into, counts).filter((one) => one.rule === 'sentOnlyAfterYes');
+for (const [what, more] of [['main has it too', { plant: 'an order that goes out twice' }], ['main is clean', {}], ['main breaks the rule in another way', { plant: 'a close that could open the other way' }], ['main cannot be played', { mood: 'two people', room: '/nowhere', plant: 'x y', broken: true }]]) {
+  const left = () => (ends - Date.now()) / 60000;
+  const replay = async (example) => {
+    if (more.broken) throw new Error('planted: no game');
+    const run = await playExample({ kit, how: { mood: 'fair', ...more }, minutes: Math.min(1.5, left()), example });
+    print(JSON.stringify({ what, names: run.names, made: run.made.length, ended: run.ended }));
+    return run;
+  };
+  const all = await replays(examples, replay, () => left() > 0.6, 1);
+  print(`${what}: ${JSON.stringify(all)}`);
+  print(table(judged(found.faults.filter((f) => f.rule === 'sentOnlyAfterYes'), all, [])));
+}
