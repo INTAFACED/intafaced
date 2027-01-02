@@ -134,7 +134,7 @@ impl Bank {
             // Its dollars never came to us or to a contract of ours, so only the partner can give any of them back. Whether it does, the shop heard with the code.
             let (is_straight, is_reversed) = tx
                 .query_opt(
-                    "SELECT s.straight,CASE WHEN s.straight THEN o.stage IN ('returning','returned') ELSE o.stage='returned' AND NOT o.wallet END
+                    "SELECT s.straight,CASE WHEN s.straight THEN o.stage IN ('returning','returned') ELSE o.stage='returned' AND NOT o.wallet OR s.came_ms IS NOT NULL END
                      FROM bank.bank_orders o JOIN bank.shop_payments s ON s.plan=o.plan WHERE o.id::text=$1",
                     &[&paid],
                 )
@@ -369,14 +369,15 @@ impl Bank {
         }
         let (buyer, wallet, all_back) = with(d.store(), |c| {
             c.query_one(
-                "SELECT p.user_id,o.wallet,o.wallet AND o.stage='returned' AND NOT EXISTS(SELECT 1 FROM bank.shop_payments s WHERE s.plan=o.plan AND s.straight) FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE o.id=$1::text::uuid",
+                "SELECT p.user_id,o.wallet,o.wallet AND o.stage='returned' AND NOT EXISTS(SELECT 1 FROM bank.shop_payments s WHERE s.plan=o.plan AND (s.straight OR s.came_ms IS NOT NULL)) FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE o.id=$1::text::uuid",
                 &[&paid],
             )
             .map(|r| (r.get::<_, String>(0), r.get::<_, bool>(1), r.get::<_, bool>(2)))
             .map_err(|e| pg(&e))
         })?;
         // The network never took the shop's word, so every dollar of it is back in their wallet already, this part too.
-        // So this refund moves none, and the books count none for it.
+        // So this refund moves none, and the books count none for it. A sale that was taken back after it had arrived is another thing (`came_ms`): then only
+        // what was left went to them, and this part still has to.
         if all_back {
             return with(d.store(), |c| {
                 c.execute(

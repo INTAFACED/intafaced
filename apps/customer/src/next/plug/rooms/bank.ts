@@ -90,6 +90,8 @@ export interface BankOrder extends BankPrice,Repeat {
  straight?:true|undefined;
  /** At `returning`: until when the partner says that they are back in the wallet. */
  backByMs?:string|undefined;
+ /** The shop was paid, and that was taken back later. All of it is back at `returned`. */
+ reversed?:true|undefined;
  /** Cents that came back after it was paid. */
  backCents?:string|undefined;
  /** Cents that the shop gave back and that aren't with them yet, and since when. */
