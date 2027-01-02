@@ -1,7 +1,5 @@
-const bar = async () => (await page.locator('.pastBar').innerText().catch(() => 'no bar')).replace(/\n+/g, ' ; ').replace(/1m ; 5m.*30× speed ; /, '');
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.getByRole('button', { name: 'One candle on' }).click(); await page.waitForTimeout(400); print('one', await bar());
-await page.locator('.pastBar select').nth(1).selectOption('10'); await page.getByRole('button', { name: 'Play', exact: true }).click(); await page.waitForTimeout(1500); print('play', await bar());
-await page.getByRole('button', { name: 'Pause' }).click({ timeout: 2000 }).catch((e) => print('pause', e.message.slice(0, 100))); print('paused', await bar()); print(await t.snap('played'));
-await page.getByRole('button', { name: '4h', exact: true }).first().click(); await page.waitForTimeout(1500); print(await t.snap('fourh'));
-await page.getByRole('button', { name: /^Real BTC/ }).click(); await page.waitForTimeout(1000); print('back', await bar(), (await page.locator('body').innerText()).match(/Mark\s+([\d,]{5,7})/)?.[1]); print(await t.snap('back'));
+print(JSON.stringify(await page.evaluate(() => { let plug = null; const root = document.querySelector('.summit'); let f = root[Object.keys(root).find((k) => k.startsWith('__reactFiber'))];
+  for (let i = 0; f && i < 60 && !plug; i++, f = f.return) { const v = f.memoizedProps?.value; if (v && v.markets && v.preview && v.longAgo) plug = v; }
+  if (!plug) return 'no plug'; const q = plug.quote('BTC-PERP').read().value; const size = { in: 'quote', amount: '1000' };
+  const a = plug.preview({ do: 'open', market: 'BTC-PERP', side: 'long', kind: 'market', size, stop: 'none', target: 'none' }), b = plug.preview({ do: 'open', market: 'BTC-PERP', side: 'long', kind: 'limit', price: String(Math.round(Number(q.mark) * 0.9)), size, stop: 'none', target: 'none' });
+  return { costs: plug.longAgo.costs('BTC-PERP'), a: [a.fee, a.value, a.price], b: [b.fee, b.value, b.price], bTaker: b.fees }; })));
