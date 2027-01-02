@@ -1,5 +1,5 @@
 const p=page;
-await p.getByRole('textbox',{name:'Customers see'}).fill('testwarung'); await p.waitForTimeout(800);
-await p.getByRole('button',{name:'Take it'}).click(); await p.waitForTimeout(5000);
-await p.getByRole('button',{name:'Back to the till'}).click().catch(()=>{}); await p.waitForTimeout(3000); await t.snap('shop-2');
-return (await p.locator('body').innerText()).slice(60,1000)+'\nPRESS '+JSON.stringify(await kit.pressable(p)).slice(-700);
+await p.getByRole('textbox',{name:'Amount in dollars'}).fill('9.60'); await p.getByRole('textbox',{name:'What for?'}).fill('Vegetables');
+await p.getByRole('button',{name:'Show code'}).click(); await p.waitForTimeout(6000); await t.snap('sale-1');
+const links=await p.evaluate(()=>[...document.querySelectorAll('a[href],input,[data-link],[data-code]')].map(e=>e.getAttribute('href')||e.value||e.dataset.link||e.dataset.code).filter(Boolean));
+return p.url()+'\n'+(await p.locator('body').innerText()).slice(60,900)+'\nPRESS '+JSON.stringify(await kit.pressable(p)).slice(-500)+'\nLINKS '+links.join(' ');
