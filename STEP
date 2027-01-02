@@ -1,10 +1,15 @@
 const p = mm.t.page, f = t.page;
-await f.evaluate(() => { navigator.clipboard.writeText = async (x) => { globalThis.copied = x; }; });
-await f.getByRole('button', { name: 'Copy code' }).click(); await kit.wait(500);
-globalThis.code = await f.evaluate(() => globalThis.copied);
-print('code', code);
-await p.getByRole('button', { name: /Scan a shop/ }).click(); await kit.wait(1500);
-await p.getByPlaceholder('000201…').fill(code); await kit.wait(4000);
-await mm.t.snap('g36-shop-pay');
-print('PAY', (await kit.squash(p.locator('body'))).slice(0, 1600));
-print(await p.getByRole('button').allInnerTexts().then((x) => x.slice(-12)));
+const near = async (n = 900) => (await kit.squash(p.locator('main').last().or(p.locator('body')).first())).slice(0, n);
+await hold(p, /Hold to pay/); await kit.wait(1500);
+print('no', (await mm.no())?.slice(0, 700)); await kit.wait(4000);
+await mm.t.snap('g36-shop-no'); print('AFTER NO', await near());
+const again = p.getByRole('button', { name: /Hold to pay/ });
+print('hold is there', await again.count(), (await p.getByRole('button').allInnerTexts()).slice(4, 9));
+if (await again.count()) {
+  await hold(p, /Hold to pay/); await kit.wait(1500);
+  print('yes', (await mm.yes())?.slice(0, 700)); await kit.wait(2500);
+  await mm.t.snap('g36-shop-going'); print('GOING', await near());
+  await kit.wait(12000);
+  await mm.t.snap('g36-shop-paid'); print('PAID', await near(1100));
+  await t.snap('g36-shop-side'); print('SHOP', (await kit.squash(f.locator('body'))).slice(0, 700));
+}
