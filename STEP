@@ -1,4 +1,3 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('dialog').last().getByRole('button',{name:'Close this page'}).click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'More',exact:true}).click(); await page.waitForTimeout(2000);
-await t.snap('m-more'); print((await kit.pressable(page)).slice(0,900));
+await page.getByRole('button',{name:'Close part',exact:true}).click(); await page.waitForTimeout(2000);
+await t.snap('m-part'); const d=page.getByRole('dialog').last(); print(await kit.squash(d)); print((await kit.pressable(page)).slice(0,600));
