@@ -6,7 +6,6 @@ import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { ROOMS } from '../beta/beta-rooms-list.mjs';
 import { WALK_ORIGIN } from '../scripts/local-test-facts.mjs';
@@ -304,13 +303,14 @@ test('holding back one answer of a bundle leaves the others, and a walk that can
 });
 
 // Catches: the first press of a step lost on a button that is off while the page reads again what got too old during the pause (#23410).
-test('a page that stood still has caught up only when what it then asks for has come', async () => {
+test('a page that stood still has caught up only when what it then asks for has come', async (t) => {
   const page = Object.assign(new EventEmitter(), { evaluate: async (look) => look() });
   globalThis.document = { fonts: { status: 'loaded' }, getAnimations: () => [] };
   try {
     hearsAsking(page);
     // The pause, in which nothing is asked.
-    await wait(350);
+    const now = performance.now.bind(performance);
+    t.mock.method(performance, 'now', () => now() + 15_000);
     let review = 'off';
     const read = {};
     setTimeout(() => page.emit('request', read), 30);
