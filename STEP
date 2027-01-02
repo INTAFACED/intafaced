@@ -1,1 +1,3 @@
-const x = await page.locator('body').innerText(); const i = x.indexOf('Every hour'); print(x.slice(Math.max(0,x.indexOf('It gets')-600), x.indexOf('It gets')+900)); await t.snap('lab-give'); print(await page.getByRole('textbox', {name:'It gets'}).inputValue());
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(4000);
+print((await t.close('BTC').catch(e=>String(e))).slice(0,200));
+print((await t.long('BTC', 30000, { leverage: 20, stop: 35000 }).catch(e=>String(e))).slice(0,300));
