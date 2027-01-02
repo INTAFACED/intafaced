@@ -1,6 +1,9 @@
-await me.page.getByLabel('Email').fill(me.who.email);
+const c = await me.mailedCode(me.who.email, 'signup-code');
+await me.page.keyboard.type(String(c), { delay: 50 });
 const s = Date.now();
-await me.page.getByRole('button', { name: 'Send code' }).click({ timeout: 8000 });
+await me.page.waitForTimeout(700); await me.snap('11a');
+let clicked='auto';
+try { await me.page.getByRole('button', { name: 'Verify email' }).click({ timeout: 1000 }); clicked='pressed'; } catch {}
 await me.page.waitForTimeout(700); const a=Date.now()-s;
-await me.page.waitForTimeout(1500); await me.snap('10');
-return [a, me.who.email.length];
+await me.page.waitForTimeout(1500); await me.snap('11');
+return [a, clicked];
