@@ -283,7 +283,7 @@ fn found_late(tx: &mut postgres::Transaction<'_>, day: &str) -> Result<(), Refus
             .execute(
                 "UPDATE bank.shop_refunds f SET refused_ms=NULL,gave_ms=$2,retry_ms=0,cents=x.cents,
                    ours=CASE WHEN f.new_guest THEN f.ours ELSE LEAST(f.ours,x.cents,x.ours) END
-                 FROM (SELECT CASE WHEN s.elsewhere_ms IS NOT NULL OR s.came_ms IS NOT NULL THEN 0
+                 FROM (SELECT CASE WHEN s.elsewhere_ms IS NOT NULL OR s.came_ms IS NOT NULL OR o.stage='returned' THEN 0
                        ELSE GREATEST(0,LEAST(r.cents,p.debit-g.cents)) END AS cents,GREATEST(0,s.ours-g.ours) AS ours
                      FROM bank.shop_refunds r JOIN bank.bank_orders o ON o.id=r.paid JOIN bank.bank_plans p ON p.id=o.plan
                        JOIN bank.shop_payments s ON s.plan=o.plan

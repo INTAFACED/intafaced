@@ -379,6 +379,7 @@ fn a_no_that_the_statement_contradicts_later_is_taken_back_once() {
         "nothing",
         "the rest is given back",
         "the sale is taken back",
+        "it was taken back before this was written down",
     ] {
         let bank = PretendBank::start();
         let Some(k) = open(&bank) else { return };
@@ -417,16 +418,23 @@ fn a_no_that_the_statement_contradicts_later_is_taken_back_once() {
             "the rest is given back" => {
                 refund(&k, OTHER, &uuid(), &sale, "200000").ok();
             }
-            "the sale is taken back" => bank.rehearse(&["back", &paid]),
+            "the sale is taken back" | "it was taken back before this was written down" => {
+                bank.rehearse(&["back", &paid]);
+            }
             _ => {}
         }
         tick(&k);
         let (before, after) = match then {
             "the rest is given back" => ("34.6", "40"),
-            "the sale is taken back" => ("40", "40"),
+            "the sale is taken back" | "it was taken back before this was written down" => {
+                ("40", "40")
+            }
             _ => ("23.8", "29.2"),
         };
         assert_eq!(has(&k, HOLDER), before, "{then}");
+        if then == "it was taken back before this was written down" {
+            sql("UPDATE bank.shop_payments SET came_ms=NULL");
+        }
         bank.rehearse(&["clock", "61000"]);
         for _ in 0..3 {
             looked(&k);
