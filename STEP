@@ -1,0 +1,24 @@
+// The list of what runs can't be read until comes(): paying by name is known only after something was typed.
+const address = '0x52908400098527886E0F7030069857D2E4169EE7';
+const late = async (p) => {
+  let came = false;
+  await p.route('**/api/rooms', (route) => (came ? route.fallback() : route.fulfill({ status: 503, json: {} })));
+  return () => (came = true);
+};
+const comes = await late(page);
+const pane = page.getByRole('region', { name: 'Move, send, add', exact: true });
+const people = pane.getByRole('tab', { name: 'People', exact: true });
+const amount = pane.getByRole('textbox', { name: /^Amount/ });
+await t.go('/money');
+await pane.getByRole('tab', { name: 'Send', exact: true }).click();
+await pane.getByPlaceholder('0x…').fill(address);
+await amount.fill('25');
+await t.snap('typed-before');
+comes();
+await people.waitFor({ timeout: 40000 });
+await page.waitForTimeout(1000);
+print('after:', (await pane.innerText()).replace(/\s+/g, ' ').slice(0, 200), '| amount', await amount.inputValue(), '| names field', await pane.getByPlaceholder('Their @handle').count());
+await t.snap('typed-after');
+await pane.getByRole('button', { name: 'Pay by name' }).click();
+await pane.getByPlaceholder('Their @handle').waitFor();
+print('Pay by name opens the form for names');
