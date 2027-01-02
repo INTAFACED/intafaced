@@ -94,6 +94,7 @@ async function until(who, done, { press = [], seconds = 60, what = String(done) 
   const { page } = who;
   const end = Date.now() + seconds * 1000;
   const pressed = [];
+  const tries = new Map();
   for (;;) {
     const now = await words(page);
     if (done instanceof RegExp ? done.test(now) : await done(now)) return now;
@@ -107,13 +108,16 @@ async function until(who, done, { press = [], seconds = 60, what = String(done) 
         `${who.name} waited ${seconds} s for ${what}\npressed: ${pressed.join(' > ')}\nat ${page.url()}\n${now.slice(0, 2500)}\nbuttons: ${buttons.join(' | ')}\nrefused: ${who.bad.slice(-12).join('\n  ')}`,
       );
     }
-    for (const name of press) {
+    // What was pressed least comes first, so that a button which takes back another one's step never keeps the walk going round.
+    const times = (name) => tries.get(String(name)) ?? 0;
+    for (const name of [...press].sort((a, b) => times(a) - times(b))) {
       const one = page
         .getByRole('button', { name, exact: typeof name === 'string' })
         .filter({ visible: true })
         .first();
       if (!(await one.isVisible().catch(() => false)) || !(await one.isEnabled().catch(() => false))) continue;
       const label = (await one.innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 60);
+      tries.set(String(name), times(name) + 1);
       await one.click({ timeout: 2000, delay: /hold/i.test(label) ? 2500 : 0 }).catch(() => {});
       if (pressed.at(-1) !== label) pressed.push(label);
       break;
@@ -228,7 +232,7 @@ try {
   await shot(page, 'own-wallet-first');
   ok(!/What are you selling/.test(await words(page)), 'the page asks for the own wallet first and makes no link');
   await until(seller, /Your own wallet\s+0x/i, {
-    press: ['Choose your wallet', /^Use 0x\S+ instead$/, /^Use 0x[^ ]+$/, /^MetaMask/, 'Use another wallet'],
+    press: ['Choose your wallet', /^Use 0x\S+ instead$/, /^Use 0x[^ ]+$/, 'MetaMask', 'Use another wallet'],
     seconds: 90,
   });
   await shot(page, 'paid-into');
@@ -246,7 +250,7 @@ try {
     ok(url.toLowerCase().endsWith(`#to=${at.paid.toLowerCase()}`), `a link for “${line}” that ends in the seller’s address`);
     return url;
   };
-  const PAY = [/^MetaMask/, /^Pay \$/, /^Send \$/];
+  const PAY = ['MetaMask', /^Pay \$/, /^Send \$/];
   const open = async (url) => {
     const payer = await someone('the payer', 'payer');
     await payer.page.goto(url);
