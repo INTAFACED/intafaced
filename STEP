@@ -1,8 +1,5 @@
 t = await open('phone');
 const pg = t.page;
-const cdp = await pg.context().newCDPSession(pg);
-await cdp.send('WebAuthn.enable');
-await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } });
 await pg.goto(`${kit.PUBLIC}/uc/account`);
 await pg.waitForTimeout(6000);
 await t.snap('p-protect');
