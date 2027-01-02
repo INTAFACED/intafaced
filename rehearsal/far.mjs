@@ -32,6 +32,9 @@ const inner = new URL(await venue.listen(0));
 let acted = [];
 let tamper = null;
 let deaf = null;
+/** The next order that only closes waits here until the walk lets it go: so the trade stands open for as long as the walk looks. */
+let hold = false;
+const heldBack = [];
 
 // ---- the two networks ----
 const MESSAGE = '0xff48c13eda96b1cceacc6b9edeedc9e9db9d6226afbc30146b720c19d3addb1c';
@@ -260,6 +263,12 @@ async function exchange(pathname, text, res, req) {
     return fault ? void req.socket.destroy() : say(answer);
   }
   if (pathname === '/info' && body.type === 'subAccounts') return say('null');
+  if (hold && pathname === '/exchange' && body.action.type === 'order' && body.action.orders.every((o) => o.r && !o.t?.trigger)) {
+    hold = false;
+    await new Promise((go) => heldBack.push(go));
+    // Whoever sent it is gone: it was never sent whole.
+    if (req.socket.destroyed) return;
+  }
   let got;
   try {
     got = await fetch(new URL(pathname, inner), { method: 'POST', headers: { 'content-type': 'application/json' }, body: text });
@@ -343,6 +352,8 @@ http
           acted = [];
           tamper = null;
           deaf = null;
+          hold = false;
+          for (const go of heldBack.splice(0)) go();
           venue.calm();
           return say();
         case '/wallet':
@@ -355,6 +366,13 @@ http
           return say();
         case '/deaf':
           deaf = q;
+          return say();
+        case '/hold':
+          hold = true;
+          return say();
+        case '/go':
+          hold = false;
+          for (const go of heldBack.splice(0)) go();
           return say();
         case '/tamper':
           tamper = q;
@@ -371,6 +389,7 @@ http
         case '/state':
           return say({
             acted,
+            held: heldBack.length,
             asked: Object.fromEntries(asked),
             wallet: viem.formatUnits(held.get(low(q.owner)) ?? 0n, 6),
             account: venue.truth(low(q.owner)),

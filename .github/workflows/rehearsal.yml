@@ -20,27 +20,32 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { path: r, persist-credentials: false }
-      - name: What a fresh machine has
+      - name: A machine as it is rented, without docker
         run: |
           echo "COMMIT=$(cat r/rehearsal/COMMIT)" >> "$GITHUB_ENV"
-          node -v; pnpm -v || echo "no pnpm"; docker -v; git --version; free -g | head -2; df -h / | tail -1
+          sudo apt-get purge -yq 'docker*' 'containerd*' 'moby*' > "$RUNNER_TEMP/purge.log" 2>&1 || tail "$RUNNER_TEMP/purge.log"
+          sudo rm -rf /etc/docker /var/lib/docker /usr/local/bin/docker* /usr/local/lib/docker /usr/libexec/docker /usr/local/bin/node /etc/apt/sources.list.d/docker*
+          hash -r; docker -v || echo "no docker"; grep PRETTY /etc/os-release; nproc; free -g | head -2; df -h / | tail -1
       - name: Build it, by the page
         run: |
-          cd "$HOME"
-          time git clone -q https://github.com/INTAFACED/intafaced
-          cd intafaced && git checkout -q "$COMMIT"
-          time docker build --target runtime --build-arg BUILT_FROM=$(git rev-parse HEAD) -t intafaced:live . > "$RUNNER_TEMP/build.log" 2>&1 || { tail -60 "$RUNNER_TEMP/build.log"; exit 1; }
-          docker run --rm intafaced:live cat /app/.built-from; echo; docker images intafaced:live --format '{{.Size}}'; df -h / | tail -1
+          cat > "$RUNNER_TEMP/one.sh" <<'PAGE'
+          set -e
+          cd /root
+          time { curl -fsSLO https://raw.githubusercontent.com/INTAFACED/intafaced/$COMMIT/tooling/host/begin.sh && COMMIT=$COMMIT sh begin.sh begin.sh tools; } 2>&1 | tail -8
+          cd /opt/intafaced
+          time docker build --target runtime --build-arg BUILT_FROM=$(git rev-parse HEAD) -t intafaced:live . 2>&1 | tail -4
+          docker run --rm intafaced:live cat /app/.built-from; echo
+          install -d -o 1000 /srv/lock
+          PAGE
+          sudo env -i HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin COMMIT="$COMMIT" bash "$RUNNER_TEMP/one.sh"
+          df -h / | tail -1; ls -ld /srv/lock
+          # The walk isn't root, and writes the releases of its later scenes by hand.
+          sudo chgrp "$(id -g)" /srv/lock && sudo chmod g+w /srv/lock; id; docker ps
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24 }
-      - name: The signing tools, by the page
-        run: |
-          cd "$HOME/intafaced"
-          time npx -y pnpm@10.25.0 install --frozen-lockfile --filter "@intafaced/real-money-lock..."
-          time npx -y pnpm@10.25.0 --filter "@intafaced/real-money-lock..." build
       - name: The stand-ins
         run: |
-          git clone -q "$HOME/intafaced" "$HOME/tools" && cd "$HOME/tools" && git checkout -q "$COMMIT"
+          git clone -q https://github.com/INTAFACED/intafaced "$HOME/tools" && cd "$HOME/tools" && git checkout -q "$COMMIT"
           npx -y pnpm@10.25.0 install --frozen-lockfile > "$RUNNER_TEMP/install.log" 2>&1 || { tail -40 "$RUNNER_TEMP/install.log"; exit 1; }
           npx -y pnpm@10.25.0 --filter "@intafaced/venue-hyperliquid..." --filter "@intafaced/pretend-venue..." build > /dev/null
           f=packages/pretend-venue/dist/exchange.js
@@ -59,15 +64,14 @@ jobs:
             const dns=require('dns').promises;
             (async()=>{for(const h of ['api.hyperliquid.xyz','arb1.arbitrum.io'])console.log(h,(await dns.lookup(h)).address);
             for(const u of ['https://1.1.1.1','https://example.com'])console.log(u,await fetch(u,{signal:AbortSignal.timeout(5000)}).then(()=>{process.exitCode=1;return 'REACHED'},()=>'not reachable'))})()"
-          sudo mkdir -p /srv/lock && sudo chown "$USER" /srv/lock
       - name: A way in over ssh, as from another computer
         run: |
           sudo systemctl start ssh && ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
-          chmod go-w ~ ; ssh -o StrictHostKeyChecking=accept-new -f -N -L 4620:127.0.0.1:4610 localhost
+          chmod go-w ~ ; ssh -o StrictHostKeyChecking=accept-new localhost true
       - name: Walk
-        env: { HOW: docker, TUNNEL: 4620 }
+        env: { HOW: docker, TUNNEL: 'on' }
         run: |
-          mkdir -p "$RUNNER_TEMP/pictures"; export REPO="$HOME/tools" TLS_DIR="$RUNNER_TEMP/tls" SIGN_REPO="$HOME/intafaced" RELEASE="$RUNNER_TEMP/release.json" PICTURES="$RUNNER_TEMP/pictures"
+          mkdir -p "$RUNNER_TEMP/pictures"; export REPO="$HOME/tools" TLS_DIR="$RUNNER_TEMP/tls" PICTURES="$RUNNER_TEMP/pictures"
           node r/rehearsal/far.mjs & sleep 4
           node r/rehearsal/walk.mjs ${{ matrix.part }}
       - name: Who tried to leave
@@ -82,21 +86,3 @@ jobs:
             retention-days: 7,
             if-no-files-found: ignore,
           }
-  mac:
-    name: The signing tools on a Mac
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { path: r, persist-credentials: false }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 24 }
-      - run: |
-          COMMIT=$(cat r/rehearsal/COMMIT); cd "$HOME"
-          time git clone -q https://github.com/INTAFACED/intafaced
-          cd intafaced && git checkout -q "$COMMIT"
-          time npx -y pnpm@10.25.0 install --frozen-lockfile --filter "@intafaced/real-money-lock..."
-          time npx -y pnpm@10.25.0 --filter "@intafaced/real-money-lock..." build
-          node packages/real-money-lock/dist/sign.js --file release.json --founder 0x1111111111111111111111111111111111111111 --commit "$COMMIT" \
-            --accounts 0x2222222222222222222222222222222222222222 --allows trade --largest 60 --day 200 --ends 2027-01-04T12:00:00Z > out.txt & sleep 6
-          cat ~/intafaced/out.txt; curl -fsS "$(grep -o 'http://127[^ ]*' ~/intafaced/out.txt)" | head -c 120; kill %1
