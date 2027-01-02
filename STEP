@@ -1,7 +1,2 @@
 globalThis.P = page;
-print('NOW', await now());
-await P.goto('https://app.local-test.invalid/my/limits');
-await P.waitForTimeout(7000);
-await t.snap('limits2');
-print('LIMITS', (await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2000));
-const t0=Date.now(); let v; do { v = await now(); print(Math.round((Date.now()-t0)/1000), v); await P.waitForTimeout(10000);} while (v==='$599.90' && Date.now()-t0<240000);
+print(new Date().toISOString(), 'NOW', await now());
