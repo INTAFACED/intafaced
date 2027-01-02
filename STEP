@@ -1,13 +1,4 @@
-// A second guest on the phone reads a public account, found by the same rule and never printed.
-const q = globalThis.q = await kit.openTester({ size: 'phone', invited: kit.freshTester() }); const p = q.page;
-const board = (await (await fetch('https://stats-data.hyperliquid.xyz/Mainnet/leaderboard')).json()).leaderboardRows;
-const info = async (b) => (await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })).json();
-const some = board.filter((r) => { const w = Object.fromEntries(r.windowPerformances), a = +r.accountValue; return a > 20000 && a < 400000 && +w.month.vlm > 2e5 && +w.month.vlm < 2e7 && +w.week.vlm > 5e4; });
-let s = null, u = null; for (let i = 7; i < 400 && !u; i += 23) { const x = some[i].ethAddress; const c = await info({ type: 'clearinghouseState', user: x }); await kit.wait(500); if (c?.assetPositions?.length >= 2 && c.assetPositions.length <= 6) { u = x; s = c; } }
-const red = (t) => [u, u.slice(0, 6), u.slice(-4)].reduce((x, b) => x.replace(new RegExp(b, 'gi'), '····'), t);
-await p.goto(kit.PUBLIC + '/'); await q.settle(); await p.getByRole('button', { name: 'Import from Hyperliquid', exact: true }).tap(); await q.settle(); await q.snap('23-address');
-await p.getByLabel('Public Hyperliquid address').fill(u); await p.getByRole('button', { name: 'View account', exact: true }).tap(); await kit.wait(7000);
-const s2 = await info({ type: 'clearinghouseState', user: u }), sp = await info({ type: 'spotClearinghouseState', user: u });
-print('APP', red((await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ')).slice(0, 2600));
-print('HL', JSON.stringify(s2.marginSummary), JSON.stringify(s2.assetPositions.map(({ position: x }) => [x.coin, x.szi, x.entryPx, x.positionValue, x.unrealizedPnl, x.leverage.value, x.liquidationPx])), 'spot', JSON.stringify(sp.balances.map((b) => [b.coin, b.total])).slice(0, 500));
-await p.evaluate((b) => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) for (const x of b) w.currentNode.data = w.currentNode.data.replace(new RegExp(x, 'gi'), '····'); }, [u, u.slice(0, 6), u.slice(-4)]); await q.snap('24-read');
+const { g } = globalThis; const p = g.page; await p.goto(kit.PUBLIC + '/home'); await g.settle();
+await p.getByRole('button', { name: 'Close all', exact: true }).first().tap(); await kit.wait(1800); const d = p.getByRole('dialog').last(); print('review', (await kit.squash(d)).slice(0, 800));
+const a = await book(); await p.getByRole('button', { name: /^Hold to/ }).last().click({ delay: 1400 }); for (let i = 0; i < 40 && (await book()) === a; i++) await kit.wait(250); await kit.wait(2500); print('exchange', await book()); await g.snap('25-all-closed');
+await p.goto(kit.PUBLIC + '/home'); await g.settle(); await kit.wait(1500); print('home', (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 300), 'exchange free', String(await kit.venueMoney(g.user)));
