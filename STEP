@@ -1,10 +1,2 @@
-const P = t.page; const errors = []; P.on('pageerror', (e) => errors.push(e.message.slice(0, 120)));
-await t.long('SOL', 600, { stop: 140 }); await P.goto(kit.PUBLIC + '/trade/futures'); await t.settle();
-const form = P.locator('form[aria-label^="Order for"]:visible').first();
-await form.locator('label', { hasText: /^Stop loss/ }).first().locator('input').check({ force: true }).catch((e) => print(String(e).slice(0, 100)));
-await form.locator('label', { hasText: /^Trailing/ }).first().click(); await t.settle();
-await form.locator('[aria-label="Distance in"]').click(); await t.settle();
-await P.locator('[role=option]:visible', { hasText: /USDC|USD/ }).first().click(); await t.settle();
-const box = form.locator('.field[data-label$="distance"] input').first(); print('field', await box.count());
-for (const v of ['', 'h', '12,5.3', '150']) { await box.fill(v); await kit.wait(500); print(JSON.stringify(v), 'form there:', await form.isVisible(), (await form.innerText().catch(() => 'GONE')).replace(/\s+/g, ' ').match(/[^.]{0,40}price since[^.]*/)?.[0], 'errors', errors.length); if (v === '') await t.snap('empty'); }
-await P.locator('button:visible', { hasText: /^Edit/ }).first().click().catch(() => {}); await t.settle(); const w = P.locator('dialog[open] .field input, [role=dialog] .field input').first(); if (await w.count()) for (const v of ['h', '12,5168.3', '']) { await w.fill(v); await kit.wait(400); print('exits', JSON.stringify(v), 'window there:', await w.isVisible(), 'errors', errors.length); } await t.snap('exits'); print(errors);
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"start":"day","room":"/money","mood":"money"}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA3TtIi3nX3bCQyGYd1AWt\nyrtU1kNHzQhxPQCaWS+uK47/gz8imc1QJ/E6s0nLLobPFLiA2S9Rr6WFt6QjbP0a\noA8Vj0asaL6v+kkuE8uatWSjgsSl8rzNKmC0PJdlIBjWvKK5M+Y7s9zNSaz+AMJw\nEvgX7+ESwDujyrQT68kfQctCcQcxIkUUc5eCDcKNSMjF04dBq7Iun9riirlCwwHw\nDK0CjVZJxq+DswBluURErU67m8bQFJDhN6cixcwgvSFfhx590JOji92SCnqj7Drp\nMiujMea+qbAYtL2/d9WbhPcXuOuHN+jVagUmroj9tKlFGmxz4vahjvHEIhuHLLkg\nV5FP4guOZ92Ihd0Y1psdB+cf1exqNDLRHVlTmLZAjAi/7WkzdvSbkDH+rQi4whiL\ntm2vrjJxfgjeyUd/B3LsZDnHHypJeNs6kjiVjOxLyCdASQMXyjZbjvGd8rS+CXy5\nkb/eVfmzVEV7uMb3BaMX5JmJyXuvFWPQbeD65SVrI/DhfU5wOI4Xhz6i0KwZGxdQ\n6OgA+CcAYgS2c71dnks/XCKMjO22keNCgDBBbMF2/bfxm5tTWVAyrb9nFu1g41lw\nG9QsEqVk/TPhUYhaPep7ZyYZp7An+xISo5YhgoyRYhph7Xuvacs0N+IG2kDGquxo\nOBrLzGwHd8tmKOKuHRdrJJ0CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
