@@ -200,8 +200,13 @@ const look = extract((state) => {
   const lets = truth?.free
     ? { at: truth.at, least: Number(truth.free) * 0.998 - 1, most: Number(truth.free) * 1.002 + 1 + worthOf(truth.positions) / 10 }
     : null;
-  // The page to withdraw offers less, and says why: what the open trades may still need stays behind them (live/money/spared.ts). Never more.
-  const fits = (one) => (top?.dataset.page === 'shift' || Number(free) >= one.least - held) && Number(free) <= one.most + held;
+  // The page to withdraw leaves out what the open trades and the orders that wait may still need, and says so (live/money/spared.ts). That is their worth,
+  // and half as much again for a short whose price doubles. With none of them it is all that the exchange lets go, and it is never more.
+  const entering = (truth?.orders ?? [])
+    .filter((o) => !o.reduceOnly && !o.role)
+    .reduce((sum, o) => sum + Number(o.left) * Number(o.price), 0);
+  const stays = top?.dataset.page === 'shift' ? 1.5 * (worthOf(truth?.positions ?? []) + entering) : held;
+  const fits = (one) => Number(free) >= one.least - stays && Number(free) <= one.most + held;
   const agrees = {
     positions: small
       ? truth && !hidden && lines
