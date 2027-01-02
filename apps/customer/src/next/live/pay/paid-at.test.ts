@@ -193,7 +193,7 @@ it('follows a friend who is called something else now, and never takes another p
 });
 // Catches: two addresses that are made to look alike shown with the same end.
 it('shows as much of both ends as tells them apart', () => {
-  expect(endsOf(at('1239f3a'), at('4569f3a'))).toEqual({ was: '239f3a', is: '569f3a' });
+  expect(endsOf(at('1239f3a'), at('4569F3a'))).toEqual({ was: '239f3a', is: '569f3a' });
 });
 
 test.each(['a request', 'a share of a bill'] as const)(
@@ -225,6 +225,15 @@ it('counts nothing that paid for something else, and only for a request', async 
   expect(await look(stand({ way: 'a request', sent, list: other }))).not.toHaveProperty('sentAlready');
   expect(await look(stand({ way: 'a request', sent, list: { repeats: [week] } }))).not.toHaveProperty('sentAlready');
   expect(await look(stand({ sent }))).not.toHaveProperty('sentAlready');
+  // One by name counts, and is said once: while the review shows it as just arrived, this line is silent.
+  for (const [ago, twice] of [
+    [0, false],
+    [DAY, true],
+  ] as const) {
+    const list = { toAnswer: [ask()], sent: [arrived(5, { createdAt: new Date(T0 - ago).toISOString(), amount: '20' })] },
+      r = await look(stand({ way: 'a request', sent, list }));
+    expect([r.open.length > 0, 'sentAlready' in r]).toEqual([!twice, twice]);
+  }
 });
 it('a list that doesn’t answer holds up no payment', async () => {
   const s = stand({ way: 'a request', rows: [row(OLD)] });

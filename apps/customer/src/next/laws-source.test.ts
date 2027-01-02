@@ -4249,6 +4249,7 @@ live/pay/index.ts
   =own → need
   =pressed → made
   =repeating → value
+  =result → open
   =said → free | data.free
   =same → made ×2
   =sent → waits

@@ -67,7 +67,7 @@ export const paidBefore = (o: Overview, names: readonly string[]): ReadonlySet<s
 export function endsOf(was: string, is: string): { readonly was: string; readonly is: string } {
   let n = 4;
   while (n < 40 && low(was).slice(-n) === low(is).slice(-n)) n += 2;
-  return { was: was.slice(-n), is: is.slice(-n) };
+  return { was: low(was).slice(-n), is: low(is).slice(-n) };
 }
 /** Null: it is the wallet they were last paid at, or nobody knows of a payment before this one. */
 export function otherThanLast(
@@ -97,6 +97,8 @@ export function sentSince(
     );
   return one && { amount: one.amount, at: one.at };
 }
-/** What was paid for something else by name: another request, a share or a time of a repeat. */
-export const forElse = (o: Overview): ReadonlySet<string> =>
-  new Set(mineOf(o).flatMap((p) => (p.kind !== 'send' && p.transaction ? [low(p.transaction.hash)] : [])));
+/** What was paid for something else by name: another request, a share or a time of a repeat. And what the review says already. */
+export const forElse = (o: Overview, said: readonly { readonly id: string }[]): ReadonlySet<string> =>
+  new Set(
+    mineOf(o).flatMap((p) => ((p.kind !== 'send' || said.some((x) => x.id === p.id)) && p.transaction ? [low(p.transaction.hash)] : [])),
+  );

@@ -1029,8 +1029,9 @@ export function createPay(deps: PayDeps): Pay {
       most = free !== null && aside ? str(sumOf([dec(free)!, dec(m.amount)!])) : free,
       total = m.times ? str(dec(m.amount)! * BigInt(m.times.length)) : undefined,
       after = most === null ? null : sub(dec(most)!, dec(m.amount)!);
-    const wallet = m.kind === 'links' ? null : await walletSays(m, who, asked, lists);
+    const { o, sent } = (m.kind === 'links' ? null : await lists) ?? { o: null, sent: [] };
     if (userId.read() !== user) return OTHER;
+    const opens = openTo(who, m, list?.ok ? list.data : null);
     const result = {
       id: m.id,
       draft: d,
@@ -1043,8 +1044,8 @@ export function createPay(deps: PayDeps): Pay {
       have: most === null || after === null || after < ZERO ? null : { before: most, after: str(after) },
       ...shared,
       must: mustOf(who),
-      ...openTo(who, m, list?.ok ? list.data : null),
-      ...wallet,
+      ...opens,
+      ...(m.kind === 'links' ? {} : walletSays(m, who, asked, { o, sent }, opens.open)),
       ...(m.times && total ? { times: m.times, total } : {}),
       ends: m.ends,
       asks: deps.asksThem() ? m.toSign.length : 0,
@@ -1082,21 +1083,21 @@ export function createPay(deps: PayDeps): Pay {
     return { o, sent: await Promise.race([deps.sent(on, open).catch(() => []), late]) };
   }
   /** What the payer should know of the wallet that the words really pay, and of what it has had from them already. */
-  async function walletSays(
+  function walletSays(
     m: Made,
     who: Payee | null,
     asked: PayItem | null,
-    lists: ReturnType<typeof listsFor> | null,
-  ): Promise<Pick<PayReviewed, 'otherWallet' | 'sentAlready'>> {
+    { o, sent }: Awaited<ReturnType<typeof listsFor>>,
+    said: readonly PayItem[],
+  ): Pick<PayReviewed, 'otherWallet' | 'sentAlready'> {
     const to = m.toSign[0]?.typedData.message['to'],
-      names = who ? namesOf(who) : m.once ? [m.once.toLowerCase()] : [],
-      { o, sent } = (await lists) ?? { o: null, sent: [] };
+      names = who ? namesOf(who) : m.once ? [m.once.toLowerCase()] : [];
     if (!to) return {};
     if (o) seeArrived(itemsOf(o, () => null));
     const rows = paidRows(),
       otherWallet = otherThanLast(to, names, { rows, sent, before: o ? paidBefore(o, names) : new Set() }),
       theirs = [to, ...rows.flatMap((x) => (x.came && names.includes(x.who) ? [x.to] : []))],
-      others = o ? forElse(o) : new Set<string>(),
+      others = o ? forElse(o, said) : new Set<string>(),
       bought = between.read(),
       sentAlready =
         asked?.kind === 'ask' ? sentSince(asked, theirs, sent, (tx) => others.has(tx) || typeof (bought[tx] ?? '') !== 'string') : null;
