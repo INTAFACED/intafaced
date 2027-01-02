@@ -1,6 +1,6 @@
 t = await open('laptop');
 await page.getByRole('tab',{name:'Markets'}).click();
-await page.getByRole('option',{name:/^Solana/}).click();
+await page.locator('[role="option"]').filter({hasText:'Solana'}).first().click();
 await page.waitForTimeout(3000);
 await t.snap('33-sol');
 return { url: page.url(), press: (await kit.pressable(page)).slice(0,2500), none: await page.getByText(/none to sell/i).count() };
