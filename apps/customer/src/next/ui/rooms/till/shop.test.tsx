@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 /** The dollar till with cashiers, cash and days: the parts of the shop in rupiah, where every figure is dollars and every sentence has its Spanish. */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -559,4 +561,12 @@ it('leaves nothing of the shop in English', async () => {
     }
     await page.close();
   }
+});
+
+// Catches: on a phone in Spanish, the amount of a sale past the padding of its card (#23471). An open column grows with the longest line that may
+// not wrap, and pushes the amount beside it out.
+it('a long line in the day’s list is cut short before it pushes the amount out of the card', () => {
+  const css = readFileSync(path.join(import.meta.dirname, 'till.css'), 'utf8'),
+    list = css.split('\n.till-today {')[1]!.split('\n}')[0]!.split('& ul {')[1]!.split('}')[0]!;
+  expect(list).toContain('grid-template-columns: minmax(0, 1fr);');
 });

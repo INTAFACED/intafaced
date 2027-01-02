@@ -17,6 +17,8 @@ export const PROJECTION_PATHS = Object.freeze({
 
 export const FULL_ALLOWLIST_PATHS = new Set([
   '/api/v1/venue/markets',
+  '/api/v1/venue/market-rules',
+  '/api/v1/venue/market-figures',
   '/api/v1/venue/market-states',
   '/api/v1/venue/tickers',
   '/api/v1/venue/public-book',
@@ -393,6 +395,13 @@ function isTradingHours(val) {
   return Object.keys(val.value).every((key) => TRADING_HOURS_KEYS.has(key));
 }
 
+/** The same hours as one column of `/venue/market-rules` (venueMarketColumnsSchema): each said once, and which row has which. */
+function isColumnOfTradingHours(val) {
+  if (!val || typeof val !== 'object' || !Object.keys(val).every((key) => key === 'values' || key === 'of')) return false;
+  if (!Array.isArray(val.values) || !val.values.every((one) => one === null || isTradingHours(one))) return false;
+  return val.of === undefined || (Array.isArray(val.of) && val.of.every((at) => at === null || Number.isInteger(at)));
+}
+
 function isErrorDataPath(pathStack) {
   const n = pathStack.length;
   if (n >= 2 && pathStack[n - 2] === 'error' && pathStack[n - 1] === 'data') return true;
@@ -708,7 +717,8 @@ function scrubValue(value, scan, state) {
       continue;
     }
     const plainDecimals = key === 'tokenDecimals' && Number.isInteger(val) && val >= 0 && val <= 18;
-    if (sensitiveKeyIn(key, scan.keys) && !plainDecimals && !(key === 'session' && isTradingHours(val))) {
+    const hours = key === 'session' && (isTradingHours(val) || isColumnOfTradingHours(val));
+    if (sensitiveKeyIn(key, scan.keys) && !plainDecimals && !hours) {
       out[key] = REDACTED;
       continue;
     }
