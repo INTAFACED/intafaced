@@ -133,8 +133,8 @@ export default {
   'Nothing was sent, and this one never goes out. Its amount counts in your limit until you leave it, or until shortly after {day}. Leave it, then make a new payment.':
     'No se envió nada, y este pago ya no sale. Su importe cuenta en tu límite hasta que lo dejes, o hasta el {day} y un poco más. Déjalo y haz un pago nuevo.',
   '{cash} of your limit is held for a payment that wasn’t sent.': '{cash} de tu límite están reservados para un pago que no se envió.',
-  'Leave that payment in Pay to free it sooner, or wait until shortly after {clock}.':
-    'Deja ese pago en Pagar para liberarlo antes, o espera hasta las {clock} y un poco más.',
+  'Leave that payment in Pay to free it sooner, or wait until shortly after {clock} today.':
+    'Deja ese pago en Pagar para liberarlo antes, o espera hasta las {clock} de hoy y un poco más.',
   'Leave that payment in Pay to free it sooner, or wait until shortly after tomorrow {clock}.':
     'Deja ese pago en Pagar para liberarlo antes, o espera hasta mañana a las {clock} y un poco más.',
   'Leave that payment in Pay to free it sooner, or wait until shortly after {day}, {clock}.':

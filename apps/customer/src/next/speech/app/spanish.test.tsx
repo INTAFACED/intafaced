@@ -521,10 +521,10 @@ it('offers the higher limit, and says from when it counts', () => {
   expect(said('Raise to $5,000 a day')).toBe('Subir a $5,000 al día');
   expect(
     said(
-      'Your limit lets $400.00 go now. $600.00 of your limit is held for a payment that wasn’t sent. Leave that payment in Pay to free it sooner, or wait until shortly after 14:05.',
+      'Your limit lets $400.00 go now. $600.00 of your limit is held for a payment that wasn’t sent. Leave that payment in Pay to free it sooner, or wait until shortly after 14:05 today.',
     ),
   ).toBe(
-    'Tu límite deja salir $400.00 ahora. $600.00 de tu límite están reservados para un pago que no se envió. Deja ese pago en Pagar para liberarlo antes, o espera hasta las 14:05 y un poco más.',
+    'Tu límite deja salir $400.00 ahora. $600.00 de tu límite están reservados para un pago que no se envió. Deja ese pago en Pagar para liberarlo antes, o espera hasta las 14:05 de hoy y un poco más.',
   );
   const counts = (when: string) =>
     said(

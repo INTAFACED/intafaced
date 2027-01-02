@@ -1,6 +1,7 @@
 /** A payment that was signed and never sent. Whoever has that signature could still hand it in, so it counts in the limit until the network can't take it any more. */
 import { usd } from './cents.ts';
 import { clockOf } from './from-when.ts';
+import { moment } from './moment.ts';
 import { clockTime, dayDate } from './shared.ts';
 import { cmp } from './dec.ts';
 import type { Dec, Time } from '../plug.ts';
@@ -29,7 +30,14 @@ export function unsentSays(
 ): string {
   if (!one) return '';
   const { amount, until } = one,
-    when = lang === 'en' ? clockOf(until, at) : `${date(dayDate(until), until)}, ${clockTime(until)}`;
+    clock = clockOf(until, at),
+    // The sentence before this one can name the same time tomorrow.
+    when =
+      lang !== 'en'
+        ? `${date(dayDate(until), until)}, ${clockTime(until)}`
+        : moment(until, at) === clockTime(until)
+          ? `${clock} today`
+          : clock;
   return ` ${say('{amount} of your limit is held for a payment that wasn’t sent.', { amount: shown(amount) })} ${say(
     'Leave that payment in Pay to free it sooner, or wait until shortly after {when}.',
     { when },
