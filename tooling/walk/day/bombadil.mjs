@@ -1,6 +1,6 @@
 // Each night Bombadil uses the desk in ways nobody would think of (tooling/bombadil/rules.ts says what must hold). One row for each weather, one part for
 // each rule, as in the rest of the day. What is wrong near money is only named here: its steps lie sealed beside it (tooling/ci/sealed.sh), for us alone.
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { hunt, sealed } from '../../bombadil/hunt.mjs';
 import { PHONE } from '../../bombadil/play.mjs';
@@ -19,22 +19,22 @@ const row =
     // What anybody may read, for tell.mjs: the whole of a fault on the screen, and of one near money only that it is there.
     const open = found.faults.filter((one) => !one.private);
     for (const one of open)
-      if (existsSync(path.join(into, one.picture)))
-        copyFileSync(path.join(into, one.picture), path.join(kit.here.out, `${folder}-${one.picture}`));
-    const ours = found.faults.filter((one) => one.private).map(({ rule }) => ({ rule, private: true }));
+      for (const name of one.pictures) copyFileSync(path.join(into, name), path.join(kit.here.out, `${folder}-${name}`));
+    const ours = found.faults.some((one) => one.private) ? [{ private: true }] : [];
     writeFileSync(
       path.join(kit.here.out, `found-${folder}.json`),
       JSON.stringify({ mood, states: found.states, tested: found.tested, faults: [...open, ...ours] }),
     );
     print(`${mood}: ${found.states} steps, orders ${JSON.stringify(found.orders)}, tested ${JSON.stringify(found.tested)}`);
+    await part('What is near money', () => {
+      if (ours.length) throw new Error('something is wrong: how it goes lies sealed beside this, for us alone');
+    });
     for (const [rule, { is, private: hidden }] of Object.entries(RULES)) {
-      const fault = found.faults.find((one) => one.rule === rule);
+      const fault = open.find((one) => one.rule === rule);
       await part(is, () => {
-        if (fault)
-          throw new Error(
-            hidden ? 'how it goes lies sealed beside this, for us alone' : [fault.says, ...fault.steps].join(' / ').slice(0, 1500),
-          );
-        return found.untested.includes(rule) ? 'nothing this rule judges came up, so it says nothing' : undefined;
+        if (fault) throw new Error([fault.says, ...fault.steps].join(' / ').slice(0, 1500));
+        if (found.untested.includes(rule)) return 'nothing this rule judges came up, so it says nothing';
+        return hidden ? 'its answer stands above, for all that are near money together' : undefined;
       });
     }
   };
