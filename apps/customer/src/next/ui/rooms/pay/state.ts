@@ -9,7 +9,7 @@ import type { Pocket, SpendNow } from '../../../plug/spend.ts';
 import type { PayAsked } from '../../pay/form.ts';
 import { nameIn } from '../../pay/my-code.tsx';
 import { fullDay } from '../../pay/words.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { brief, canUse, fromMinor, useAsked } from '../family.tsx';
 import { passIn, type PassShop } from './passes-in.ts';
 import { invoiceIn } from './received-invoice.ts';

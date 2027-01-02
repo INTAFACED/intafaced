@@ -14,10 +14,11 @@ import {
   type JSX,
   type ReactNode,
 } from 'react';
-import { abs, cmp, isDec, places, round, sign, toPixel } from '../../base/dec.ts';
-import { noLess, usd } from '../../base/cents.ts';
+import { cmp, isDec, places, toPixel } from '../../base/dec.ts';
+import { noLess } from '../../base/cents.ts';
 import { useBoxAhead, type Box } from '../../base/boxes-ahead.tsx';
-import { farTold, stopEntry, waitingSize } from '../../base/distance.ts';
+import { farTold, stopEntry } from '../../base/distance.ts';
+import { waitingSize } from '../../base/waiting-size.ts';
 import { rateOf } from '../../base/aside.ts';
 import { freeAt, freeIn, modeIn } from '../../base/free-in.ts';
 import { dollars } from '../../base/dollars.ts';
@@ -53,6 +54,7 @@ import { plainly, useNumber } from './number.ts';
 import { known, type Need, type Page } from './trail.ts';
 import { pressedEnter, useMeant } from './meant.ts';
 import { ENTER } from '../../base/keys.ts';
+import { many, cash, seen, priced, tone, pct, whole } from './figure.ts';
 
 /** Pages that do something. Walking over a line never opens one; going there puts the keys in its first field. */
 export const ACTS: ReadonlySet<string> = new Set([
@@ -214,64 +216,14 @@ export function useDraftMarket(draft: Draft): MarketId | null {
   return now ?? was;
 }
 export const useAsset = (id: string): Asset | null => useKnown(usePlug().daily?.asset(id));
-
-// ---- how a figure looks
-/** What is only shown may come out of a sum made with floats, with more digits than an amount has, or as "1e-7". That must never stop a page. Nothing that is sent goes through here. */
-const seen = (a: Dec | null | undefined): Dec | null => {
-  if (a === null || a === undefined || isDec(a)) return a ?? null;
-  const n = Number(a);
-  return Number.isFinite(n) ? n.toFixed(12) : null;
-};
-export const tone = (of: Dec | null | undefined, places = 2): string => {
-  const a = seen(of || null);
-  if (!a) return '';
-  const s = sign(round(a, places, 'half-up'));
-  return s > 0 ? 'up' : s < 0 ? 'down' : '';
-};
-export function cash(of: Dec | null | undefined, plus = false, places = 2): string {
-  const a = seen(of);
-  if (a === null) return '–';
-  return usd(a, { plus, places });
-}
-/** Whole dollars, to the nearest one: with the cents cut off, a trade of $3,599.89 on the desk was $3,599 on Home. */
-export const whole = (of: Dec | null | undefined, plus = false): string => cash(of, plus, 0);
-/** The same of money that somebody can use: rounded down, because a dollar too many would be one that isn't there. */
-export const usable = (of: Dec): string => whole(round(of, 0, 'floor'));
-/** A gain or a loss in whole dollars from a hundred on. Below it the cents count. */
-export const rough = (d: Dec): string => (Math.abs(Number(d)) >= 100 ? whole(d, true) : cash(d, true));
 /** What stands under a need: what it costs and in what case, or that nobody knows. Money that waits costs nothing. */
 export const costOf = (n: Need): string =>
   n.cost
     ? `${cash(noLess(n.cost))}${n.when ? ` ${n.when}` : ''}`
     : (n.says ?? (n.market ? 'What that can cost isn’t known right now' : 'It stays where it is until then'));
-/** Up to this many figures an amount always stands whole, however little room its list asked for: a trade of 0.00998 BTC never reads 0.0099. */
-const WHOLE = 8;
-/** An amount of a coin. A longer one keeps about `most` figures and ends in "…", so that what is left of it is never read as the amount. */
-export function many(of: Dec, most = 6): string {
-  const a = seen(of);
-  if (a === null) return '–';
-  const [w = '0', d = ''] = abs(a).split('.'),
-    whole = `${sign(a) < 0 ? '−' : ''}${w.replace(/\B(?=(\d{3})+$)/g, ',')}`,
-    before = w === '0' ? 0 : w.length;
-  if (!d || before + d.length <= Math.max(most, WHOLE)) return d ? `${whole}.${d}` : whole;
-  // a tiny amount keeps its first two digits: it is never shown as none. One decimal always stays, or "…" would read as more thousands.
-  const keep = Math.max(1, most - before, before ? 0 : d.search(/[1-9]/) + 2);
-  return keep < d.length ? `${whole}.${d.slice(0, keep)}…` : `${whole}.${d}`;
-}
 /** A waiting order on a chart, in a list or in the answer to a question. */
 export const waitingOrder = (o: Order): string =>
   `${stopEntry(o) ? `Stop entry, ${o.side}` : o.side === 'buy' ? 'Buy' : 'Sell'} ${many(waitingSize(o))}`;
-/** "+0.05 ETH": what moved where that was a coin and no dollars. Null: the line is about dollars. */
-export const inCoin = ({ coin, asset }: { coin?: Dec | undefined; asset: string }): string | null =>
-  coin ? `${coin.startsWith('-') ? '' : '+'}${many(coin, 5)} ${asset}` : null;
-export const pct = (of: Dec | null | undefined, places = 2, plus = true): string => {
-  const a = seen(of);
-  return a === null ? '–' : f.percent(a, { places, plus });
-};
-export const priced = (m: Market | null, of: Dec | null | undefined): string => {
-  const p = seen(of);
-  return p === null || !m ? '–' : f.price(p, m.priceStep(p));
-};
 /** The same writing for a price that something waits at. One with more digits than the market's step keeps them all, so it is never another price. */
 export const waitsAt = (m: Market, of: Dec): string => {
   const p = seen(of);

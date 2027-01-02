@@ -8,7 +8,8 @@ import { useLive, useNow } from '../../base/use-live.ts';
 import type { Dec } from '../../plug.ts';
 import type { CashLine, CashMoves } from '../../plug/cash-day.ts';
 import type { Sources } from './cash-day.tsx';
-import { Sign, cash } from './kit.tsx';
+import { Sign } from './kit.tsx';
+import { cash } from './figure.ts';
 
 const localTime = (at: number): string => dayDate(at, 'device') + ', ' + clockTime(at, 'device');
 

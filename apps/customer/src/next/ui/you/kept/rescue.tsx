@@ -7,7 +7,8 @@ import { useEffect, useRef, useState, type CSSProperties, type JSX } from 'react
 import { cmp, round } from '../../../base/dec.ts';
 import type { Dec, Refused } from '../../../plug.ts';
 import type { Account, Asked, MainKey, Offer, ProtectedOrder, ProtectedOutcome, Request } from '../../../plug/protected.ts';
-import { useKnown, usePlug, cash } from '../../columns/kit.tsx';
+import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { dateWords, timeWords } from '../../columns/locale.ts';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';

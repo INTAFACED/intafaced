@@ -4,7 +4,7 @@ import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import { hurtFixture, stopOrder, waitingOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
 import { orderOf, tradeEventOf } from './account';
 import { firedOf } from './orders/guards';
-import { waitingSize } from '../base/distance';
+import { waitingSize } from '../base/waiting-size';
 import { whatIf } from './act';
 import { coinPrice, dayMove, exitTold, slippageBps, standsAt } from './figures';
 import type { SoFar } from './orders/so-far';

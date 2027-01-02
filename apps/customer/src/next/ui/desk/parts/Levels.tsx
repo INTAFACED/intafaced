@@ -1,4 +1,5 @@
-import { nearestOf, waitingSize } from '../../../base/distance.ts';
+import { nearestOf } from '../../../base/distance.ts';
+import { waitingSize } from '../../../base/waiting-size.ts';
 import { useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import type { Dec, Market, Order, Position } from '../../../plug';
 import { ifClosed } from '../../../base/at-price';

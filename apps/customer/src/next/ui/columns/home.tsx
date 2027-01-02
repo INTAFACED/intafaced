@@ -23,24 +23,8 @@ import { still, someRead } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { orderMarket, waitLines } from '../../base/wait-lines.ts';
 import type { Danger, Dec, Holding, Known, Live, MarketId, Owned, Plug, Position } from '../../plug.ts';
-import {
-  Away,
-  Face,
-  Left,
-  Part,
-  Price,
-  Row,
-  Sign,
-  Since as Since0,
-  WaitsAt,
-  cash,
-  many,
-  marketsBy,
-  seenOf,
-  tone,
-  usePlug,
-  waitingOrder,
-} from './kit.tsx';
+import { Away, Face, Left, Part, Price, Row, Sign, Since as Since0, WaitsAt, marketsBy, seenOf, usePlug, waitingOrder } from './kit.tsx';
+import { cash, many, tone } from './figure.ts';
 import { Word, useAt } from './times.tsx';
 import { baseOf, coinOf, idOf, known, placePage, type Page } from './trail.ts';
 

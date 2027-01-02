@@ -2,7 +2,7 @@
  * What somebody can do with an open trade at a price they point at: end it there, or take half. One answer for the desk's card and for the phone's.
  * The exit itself gets a new price here. `whatIf` observes the exits that stand already on the way there, which is another question.
  */
-import { currentStop } from '../../../base/held.ts';
+import { currentStop } from '../../../base/held-now.ts';
 import { cmp } from '../../../base/dec.ts';
 import type { Dec, Draft, Order, Plug, Position } from '../../../plug.ts';
 import { coverage, waitingAtStop } from '../protection.ts';

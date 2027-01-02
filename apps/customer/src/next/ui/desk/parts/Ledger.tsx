@@ -1,6 +1,6 @@
 import { SpreadRows, useOverTime, useSpreads } from '../../columns/spread';
 import { workingSpread } from '../../../base/spread';
-import { trailShown } from '../../../base/trail.ts';
+import { trailShown } from '../../../base/trail-same.ts';
 import { guestTitle } from './guest-title';
 import { madeInCents } from '../../../base/total.ts';
 import { coverAll, coverOf, endSays, unsureSays } from '../../../base/cover.ts';

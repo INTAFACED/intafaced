@@ -1,12 +1,13 @@
 /** Everything of mine that stands at a price: what it is called, how sure it is, and what dragging it would ask for. */
-import { pulledTo, trailShown } from '../../../base/trail.ts';
+import { pulledTo } from '../../../base/trail.ts';
+import { trailShown } from '../../../base/trail-same.ts';
 import { alertStateShort, isOpen } from '../../../base/alerts.ts';
 import { comesLate, endSays } from '../../../base/cover.ts';
 import { madeInCents } from '../../../base/total.ts';
 import type { Alert } from '../../../plug/markets.ts';
 import type { PriceWhen, Wait, WaitLook } from '../../../plug/waits.ts';
 import { add, cmp, div, mul, sub } from '../../../base/dec.ts';
-import { waitingSize } from '../../../base/distance.ts';
+import { waitingSize } from '../../../base/waiting-size.ts';
 import type { Dec, Draft, Order, Position } from '../../../plug.ts';
 import type { Held } from '../parts.ts';
 

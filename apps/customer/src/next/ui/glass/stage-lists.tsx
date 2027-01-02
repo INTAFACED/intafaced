@@ -1,6 +1,6 @@
 import { someRead } from '../../base/known.ts';
 import { useClosedList } from '../columns/closed-list.ts';
-import type { Selection } from '../../base/closed-summary.ts';
+import type { Selection } from '../../base/period.ts';
 /** The pages without a coin: everything he has, one place, what comes next, one line of what happened, what was said, and the coins to buy. Each in one narrow column, with one figure or one word that leads. */
 import { dayGainOf, madeBy, madeUntil, gainOf } from '../../base/made.ts';
 import { byForce } from '../../base/activity-amounts.ts';
@@ -30,17 +30,12 @@ import {
   Sign,
   WaitsAt,
   biggest,
-  cash,
   day,
   everyTrade,
   hour,
   long,
-  many,
   marketsBy,
-  pct,
   plain,
-  priced,
-  tone,
   useKnown,
   useMarket,
   usePlug,
@@ -48,6 +43,7 @@ import {
   seenOf,
   useSomeRead,
 } from '../columns/kit.tsx';
+import { cash, many, pct, priced, tone } from '../columns/figure.ts';
 import { baseOf, coinOf, known, placePage, type Page } from '../columns/trail.ts';
 import { brought, onlyPaid } from '../columns/trade-line.ts';
 import { Did, SOME, useHad, useUnread, Why as Said } from '../columns/state.tsx';

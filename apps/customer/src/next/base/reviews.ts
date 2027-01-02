@@ -3,9 +3,9 @@
  * say when one of them is met. Every engine takes these sentences from here, so that the same line in ⌘K can't promise one thing in one
  * place and another in the next. It is arithmetic and words only: what is true is read by the engine that asks.
  */
-import { yoursOf } from './also-said.ts';
+import { yoursOf } from './also-count.ts';
 import { noBetter } from './cents.ts';
-import { waitingSize } from './distance.ts';
+import { waitingSize } from './waiting-size.ts';
 import { coverOf } from './cover.ts';
 import type { Dec, Draft, Order, Position, Preview, Time } from '../plug';
 import type { AlsoRun } from '../plug/also';

@@ -5,7 +5,7 @@
 import type { Dec, Holding, Market, MarketId, Order, Owned, Plug, Position, WhatIf } from '../plug.ts';
 import { abs, add, cmp, div, max, min, mul, sub } from './dec.ts';
 import { forAll } from './cover.ts';
-import { waitingSize } from './distance.ts';
+import { waitingSize } from './waiting-size.ts';
 
 /** What waits on a coin: the stop our service watches, or an order that rests at the exchange. */
 export interface Waits {

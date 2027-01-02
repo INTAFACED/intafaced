@@ -36,7 +36,8 @@ import { urgencyOf } from '../../../base/one-line';
 import type { Bill, Live, Market, Preview } from '../../../plug';
 import type { SafeMoneySetting } from '../../../plug/safe-money.ts';
 import { abs, cmp, div, mul, toPixel } from '../../../base/dec';
-import { orderType, waitingSize } from '../../../base/distance';
+import { orderType } from '../../../base/distance';
+import { waitingSize } from '../../../base/waiting-size';
 import { dollars, shownOpenSums } from '../../../base/dollars';
 import {
   called,

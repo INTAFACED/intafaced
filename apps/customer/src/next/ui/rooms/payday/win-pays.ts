@@ -8,7 +8,7 @@ import type { Move } from '../../../plug/money.ts';
 import type { PaydayPlan } from '../../../plug/payday.ts';
 import type { FromTrading, SpendNow } from '../../../plug/spend.ts';
 import { booked } from '../../columns/cents.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { inSpending, readyOf } from './first.ts';
 
 /** What they get is told to the cent below, what is still needed to the cent above. */

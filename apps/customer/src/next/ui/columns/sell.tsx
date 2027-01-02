@@ -4,7 +4,8 @@ import { type JSX } from 'react';
 import type { Dec } from '../../plug.ts';
 import { exact } from './cents.ts';
 import { MadeOf } from './home.tsx';
-import { Face, Fact, Head, Part, Row, Sign, cash, many, priced, useAsset, useKnown, useMarket, usePlug } from './kit.tsx';
+import { Face, Fact, Head, Part, Row, Sign, useAsset, useKnown, useMarket, usePlug } from './kit.tsx';
+import { cash, many, priced } from './figure.ts';
 
 export function Sold(x: { asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }): JSX.Element {
   const a = useAsset(x.asset),

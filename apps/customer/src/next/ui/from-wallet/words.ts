@@ -10,7 +10,7 @@ import type { Dec } from '../../plug.ts';
 import type { Permit, Sum, WalletAct, WalletAsk, WalletOrder, WalletReviewed, WalletState } from '../../plug/from-wallet.ts';
 import type { WalletHas } from '../columns/can.ts';
 import { exact } from '../columns/cents.ts';
-import { many } from '../columns/kit.tsx';
+import { many } from '../columns/figure.ts';
 import { EVERY, nameOf, priceWords, short, sum, what } from './name.ts';
 
 export { EVERY, failsWords, nameOf, priceWords, short, sum, waitsWell } from './name.ts';

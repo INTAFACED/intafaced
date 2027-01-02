@@ -14,7 +14,8 @@ import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { costs, gets, makes } from '../columns/cents.ts';
-import { cash, many, marketsBy, plain, priced, tone, useDraftMarket, useMarket, usePlug } from '../columns/kit.tsx';
+import { marketsBy, plain, useDraftMarket, useMarket, usePlug } from '../columns/kit.tsx';
+import { cash, many, priced, tone } from '../columns/figure.ts';
 import { arrives } from '../columns/sure.tsx';
 import { feeAhead } from '../columns/outcome.ts';
 import { baseOf, known, type Page } from '../columns/trail.ts';
@@ -22,7 +23,8 @@ import { forced } from '../../base/if-moved.ts';
 import { useCounted } from '../columns/state.tsx';
 import { projectAll, readNow, type If } from '../sheet/rows.ts';
 import { useOnLayout } from '../columns/kept.ts';
-import { WouldIs, wouldOf } from './would.ts';
+import { wouldOf } from './would.ts';
+import { WouldIs } from './would-is.ts';
 
 /** The words can stay the same while the price changes. Show the figures of this answer on Home until the answer leaves. */
 function useProjection(plug: Plug, page: Page, inputs: readonly unknown[], preview?: Preview): void {

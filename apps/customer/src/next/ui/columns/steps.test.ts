@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { steps } from './chart.tsx';
+import { steps } from './steps.ts';
 
 it('names the round prices between two others', () => {
   expect(steps(0, 100, 5)).toEqual([0, 20, 40, 60, 80, 100]);

@@ -42,7 +42,7 @@ import { alsoCalled, heard } from '../../base/command/heard.ts';
 import { asksNext, formsOf } from '../glass/stage-ask.ts';
 import { DraftSum, MoneySum, WhatSum } from '../glass/sums.tsx';
 import { turn } from '../glass/tuner-state.ts';
-import { useWould } from '../glass/would.ts';
+import { useWould } from '../glass/would-is.ts';
 import { toOwnTrades } from '../replay/own-trades.ts';
 import { createRoomCommand } from '../room-command.ts';
 import { Aged } from './aged.tsx';

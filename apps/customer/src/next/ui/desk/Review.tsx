@@ -21,7 +21,7 @@ import {
 } from '../../base/exits.ts';
 import { slipSaid } from '../../base/slippage.ts';
 import { draftExitSide, noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
-import { waitingSize } from '../../base/distance.ts';
+import { waitingSize } from '../../base/waiting-size.ts';
 import { RiskList } from './waits/cards';
 import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
@@ -114,7 +114,8 @@ import { Laddered, placedWords, sizeRead } from './Laddered';
 import { Rungs } from './parts/Ladder';
 
 import { Card, Window } from './card';
-import { begun, NO_TRAILS, sameTrail, trailShown, validTrail } from '../../base/trail.ts';
+import { begun, NO_TRAILS, validTrail } from '../../base/trail.ts';
+import { sameTrail, trailShown } from '../../base/trail-same.ts';
 import { useTrail } from '../../base/use-trail.ts';
 import { useResized } from '../../base/use-resized.ts';
 import { Affords } from '../columns/afford.tsx';

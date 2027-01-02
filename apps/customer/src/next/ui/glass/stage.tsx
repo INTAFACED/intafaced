@@ -15,9 +15,6 @@ import {
   MovedIn,
   Price,
   Sign,
-  pct,
-  priced,
-  tone,
   useAsset,
   useKnown,
   useMarket,
@@ -25,6 +22,7 @@ import {
   usePlug,
   type Col,
 } from '../columns/kit.tsx';
+import { pct, priced, tone } from '../columns/figure.ts';
 import { goBack, nowhere, openedFrom } from '../columns/later.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
 import { useOfDays, Why } from '../columns/state.tsx';

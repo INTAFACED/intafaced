@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import type { Dec, Market, Side } from '../../../plug';
 import { ifClosed } from '../../../base/at-price';
 import { abs, cmp, div, sub } from '../../../base/dec';
-import { cap } from '../../../base/command/words';
+import { cap } from '../../../base/command/cap';
 import { boxOf, roomOf } from '../../../base/size';
 import { metNoun } from '../../../base/stop-words';
 import { useBars } from '../chart';

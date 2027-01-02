@@ -21,7 +21,8 @@ import { aheadSays, asItStands, exitChange, endAhead, endAt, endMakes, splitSays
 import { LOSS_LEVERAGE } from '../../base/loss.ts';
 import { startsAt, stopFor } from '../../base/their-stop.ts';
 import { ALERT_SAVING, ALERT_SET, PRICE_ALERT, SAVE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
-import { marginStore, readMargin, ticketOptions, ticketTerms } from '../../base/ticket-terms.ts';
+import { marginStore, ticketOptions } from '../../base/ticket-terms.ts';
+import { readMargin, ticketTerms } from '../../base/ticket-begins.ts';
 import { useLive } from '../../base/use-live.ts';
 import { beginReview } from '../../base/warm-review.ts';
 import type { Bill, Book, Dec, Draft, Live, MarketId, Preview, Problem, Quote } from '../../plug.ts';
@@ -42,19 +43,14 @@ import {
   Away,
   Face,
   amountSaid,
-  cash,
   day,
   good,
   hour,
-  many,
   marketsBy,
-  pct,
   plain,
-  priced,
   stepOf,
   useDoor,
   useStepOf,
-  tone,
   typedNumber,
   useAsset,
   useHeld,
@@ -65,6 +61,7 @@ import {
   when,
   useFreeIn,
 } from '../columns/kit.tsx';
+import { cash, many, pct, priced, tone } from '../columns/figure.ts';
 import { costs, gets, makes } from '../columns/cents.ts';
 import { plainly } from '../columns/number.ts';
 import { useMarginForm, type End as Ending, type Way } from '../columns/margin.ts';

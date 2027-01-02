@@ -4,7 +4,7 @@
  */
 import { dec, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import { adds, coverOf, type HurtAccount } from '../../../features/trade/risk/hurt';
-import { aged } from '../../base/held';
+import { aged } from '../../base/held-now';
 import { resting, withWaits, type Coin } from '../../base/if-moved';
 import type { Holding, Known, Live, MarketId, Plug, Position, Time, Trade } from '../../plug';
 import type { CopiedPast, CopyNow } from '../../plug/copy';

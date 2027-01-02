@@ -1,7 +1,7 @@
 import { useCallback, useState, type JSX } from 'react';
 import type { CardPart } from '../../../plug/rooms/card.ts';
 import { useAsked, useOne, fromMinor } from '../family.tsx';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 
 export function useCollection(engine: CardPart, cardId: string | null) {
   const [wait, poll] = useState(false);

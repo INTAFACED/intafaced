@@ -1,45 +1,13 @@
 /** The selection passed from Search to Activity. No account data travels with it. */
-import type { Known, MarketId, Side, Time, Trade } from '../plug.ts';
+import type { Known, MarketId, Time, Trade } from '../plug.ts';
 import { add, cmp } from './dec.ts';
 import { closedIn, groupsOf, periodStart, tradeResults, type Period } from './trade-results.ts';
 import { spanOf, type Span as Days } from './when.ts';
 import { counted } from './results-said.ts';
+import type { Selection } from './period.ts';
 
 const calendar = ['Yesterday', 'This week', 'Last week', 'Last month', 'Last year'] as const;
-type Span = Period | (typeof calendar)[number] | `${number}d`;
-export interface Selection {
-  span: Span;
-  market: MarketId | null;
-  side: Side | null;
-}
-
-const dates: readonly [RegExp, Span][] = [
-  [/\byesterday\b/, 'Yesterday'],
-  [/\btoday\b/, 'Today'],
-  [/\bthis week\b/, 'This week'],
-  [/\b(?:last|previous) week\b/, 'Last week'],
-  [/\bthis month\b|\bmtd\b/, 'This month'],
-  [/\b(?:last|previous) month\b/, 'Last month'],
-  [/\bthis year\b|\bytd\b/, 'This year'],
-  [/\b(?:last|previous) year\b/, 'Last year'],
-  [/\b(?:the|past|a) week\b/, '7d'],
-  [/\b(?:the|past|a) month\b/, '30d'],
-  [/\b(?:all[ -]time|ever|overall|in total|so far)\b/, 'All'],
-];
-export function periodOf(text: string, fallback: Period) {
-  const days = /\b(?:(?:last|past) )?([1-9]\d{0,3}) ?d(?:ays?)?\b/.exec(text),
-    when = dates.find(([re]) => re.test(text)),
-    match = days?.[0] ?? when?.[0].exec(text)?.[0],
-    span: Span = days ? `${Number(days[1])}d` : (when?.[1] ?? fallback);
-  const rest = match
-    ? text
-        .replace(match, ' ')
-        .trim()
-        .replace(/(?:^| )(?:in|over|for|during)(?: the)?$/, '')
-        .trim()
-    : text;
-  return { span, rest };
-}
+export type Span = Period | (typeof calendar)[number] | `${number}d`;
 export const spanName = (span: Span): string =>
   span === 'All' ? 'all time' : /^\d+d$/.test(span) ? `last ${counted(Number(span.slice(0, -1)), 'day')}` : span.toLowerCase();
 const plainName = (market: MarketId): string =>
@@ -57,13 +25,6 @@ export function marketNames(trades: Known<readonly Trade[]>): (market: MarketId)
   };
 }
 export const closedPart = ({ span, market, side }: Selection) => `closed:${span}:${side ?? ''}:${market ?? ''}`;
-export function selectionOf(part: string): Selection | null {
-  const [, name, side, ...market] = part.split(':');
-  if (!name || !part.startsWith('closed:') || (side !== '' && side !== 'short' && side !== 'long')) return null;
-  const { span, rest } = periodOf(name.toLowerCase(), '30d');
-  if (name !== 'All' && (rest || span !== name)) return null;
-  return { span: name === 'All' ? 'All' : span, side: side || null, market: market.join(':') || null };
-}
 function limits(span: Span, now: Time) {
   switch (span) {
     case 'Yesterday':

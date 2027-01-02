@@ -32,13 +32,10 @@ import {
 import {
   Face,
   Sign,
-  cash,
   day,
   good,
   hour,
-  many,
   plain,
-  priced,
   useKnown,
   useMarket,
   useOpen,
@@ -48,6 +45,7 @@ import {
   type Step,
   useSomeRead,
 } from '../columns/kit.tsx';
+import { cash, many, priced } from '../columns/figure.ts';
 import { Called, nameAt, personAt } from '../columns/called.tsx';
 import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
 import { exact, gets } from '../columns/cents.ts';

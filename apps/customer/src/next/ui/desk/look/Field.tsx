@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Dec } from '../../../plug';
-import { plainly } from '../../../base/command/numbers';
+import { plainly } from '../../../base/command/number-read';
 import { isDec, max, min } from '../../../base/dec';
 import { pointOf } from '../../../base/size';
 import { nudge } from './number';

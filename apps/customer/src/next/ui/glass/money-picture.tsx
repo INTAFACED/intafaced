@@ -17,14 +17,9 @@ import {
   Face,
   HouseIs,
   Sign,
-  cash,
   day,
-  many,
   marketsBy,
-  pct,
-  priced,
   seenOf,
-  tone,
   useKnown,
   useMarket,
   useOpen,
@@ -32,6 +27,7 @@ import {
   useSize,
   useSomeRead,
 } from '../columns/kit.tsx';
+import { cash, many, pct, priced, tone } from '../columns/figure.ts';
 import { useGap, useWhy } from '../columns/state.tsx';
 import { SELLS, SELLS_WHAT, ShopRow, useSells, useShops } from '../columns/sells.ts';
 import { baseOf, coinOf, known, placePage } from '../columns/trail.ts';

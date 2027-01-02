@@ -71,23 +71,18 @@ import {
   Sign,
   WaitsAt,
   biggest,
-  cash,
   costOf,
   long,
-  many,
   marketsBy,
-  pct,
   plain,
-  priced,
   seenOf,
   useMarket,
-  tone,
   useKnown,
   useSomeRead,
   usePlug,
   when,
-  whole,
 } from '../columns/kit.tsx';
+import { cash, many, pct, priced, tone, whole } from '../columns/figure.ts';
 import { Beside } from '../columns/beside.tsx';
 import { DOORS_TITLE, useDoors } from '../columns/doors.tsx';
 import { Brings, useShares, soon, swapped, useSoonLines } from '../columns/home.tsx';
@@ -117,7 +112,8 @@ import { PhoneAsks } from '../pay/lines.tsx';
 import { Me } from '../glass/me.tsx';
 import { Track } from '../glass/parts.tsx';
 import { Small, useSinceTone } from '../glass/small.tsx';
-import { useFreshLeverage, useWould, type TradeThen } from '../glass/would.ts';
+import type { TradeThen } from '../glass/would.ts';
+import { useFreshLeverage, useWould } from '../glass/would-is.ts';
 import { useOpens, type Any } from './opens.ts';
 import { BehindSheet, Pane } from './pool.tsx';
 import { Scrub } from './scrub.tsx';

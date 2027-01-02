@@ -7,7 +7,8 @@ import { drawnOf, highestFirst, namesOf, opened, pricedOf } from '../../base/dis
 import type { Candle, Dec, Market, MarketId, Step } from '../../plug.ts';
 import { onBlank } from '../../base/blank.ts';
 import { uncovered } from '../../base/veil.ts';
-import { WAY, hearCandles, steps, together, words, type Span } from '../columns/chart.tsx';
+import { WAY, hearCandles, together, words, type Span } from '../columns/chart.tsx';
+import { steps } from '../columns/steps.ts';
 import { day as dayOf, hour, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
 import type { Band, Line } from './stage-lines.ts';

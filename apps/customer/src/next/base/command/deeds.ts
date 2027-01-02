@@ -24,7 +24,8 @@ import { type Shelf, label } from './markets.ts';
 import { type Names, inBoth } from './match.ts';
 import type { Act, Ask, Do, Field, Row, Seen } from './rows.ts';
 import { val } from './rows.ts';
-import { amountOf, cap, cash } from './words.ts';
+import { amountOf, cash } from './words.ts';
+import { cap } from './cap.ts';
 
 export interface Deed {
   row: Row;

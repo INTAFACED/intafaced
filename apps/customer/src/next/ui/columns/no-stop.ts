@@ -4,7 +4,7 @@ import { max, neg, sign } from '../../base/dec.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { ownBehind } from '../../base/worst-day.ts';
 import type { Account, Danger, Dec, MarketId, Position, Side } from '../../plug.ts';
-import { cash } from './kit.tsx';
+import { cash } from './figure.ts';
 
 interface Open {
   market: MarketId;

@@ -8,11 +8,11 @@ import {
   orderSummary,
   aheadAt,
   endsAt,
-  exitsOf,
   sinceAt,
   reviewStop,
   targetOf,
 } from '../../base/exits.ts';
+import { exitsOf } from '../../base/exits-of.ts';
 import { slipSaid } from '../../base/slippage.ts';
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays, worthName } from '../../base/aside.ts';
@@ -26,22 +26,8 @@ import { openReview } from '../../base/warm-review.ts';
 import { Hold } from '../glass/hold.tsx';
 import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
-import {
-  Face,
-  Sign,
-  cash,
-  many,
-  plain,
-  priced,
-  tone,
-  useAsset,
-  useKnown,
-  useDraftMarket,
-  useMarket,
-  usePlug,
-  useStep,
-  type Step,
-} from '../columns/kit.tsx';
+import { Face, Sign, plain, useAsset, useKnown, useDraftMarket, useMarket, usePlug, useStep, type Step } from '../columns/kit.tsx';
+import { cash, many, priced, tone } from '../columns/figure.ts';
 import { Affords } from '../columns/afford.tsx';
 import { personAt } from '../columns/called.tsx';
 import { marginRows } from '../columns/margin.ts';

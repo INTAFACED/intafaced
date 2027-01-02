@@ -1,5 +1,6 @@
 import { bankAmount as local } from '../../../base/bank-amount.ts';
-import { HouseIs, cash, useKnown, usePlug } from '../../columns/kit.tsx';
+import { HouseIs, useKnown, usePlug } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { useFrozen } from '../../../base/frozen.ts';
 import { cmp, sub } from '../../../base/dec.ts';
 import { clockTime, dayDate, weekdayLong, dayHeading, yearOf } from '../../../../shared/time.ts';

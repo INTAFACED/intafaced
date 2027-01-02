@@ -13,7 +13,7 @@ import { oldSince, readAt } from '../../base/old.ts';
 import { isReady, orderMarket, upFirst } from '../../base/wait-lines.ts';
 import { leftFor, nameHeld, nameTold } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
-import { selectionOf, type Selection } from '../../base/closed-summary.ts';
+import { selectionOf, type Selection } from '../../base/period.ts';
 import type { Room, Visit } from '../../base/house.ts';
 import { nowhereOf, type Nowhere } from '../../base/nowhere.ts';
 import { isPrivateRoom } from '../../places.ts';

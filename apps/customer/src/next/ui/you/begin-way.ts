@@ -1,6 +1,7 @@
 /** The way to more dollars, from where money is added. It stands apart, so that those rooms don't load the account's own files for it. */
 import { cmp } from '../../base/dec.ts';
-import { useKnown, usePlug, whole } from '../columns/kit.tsx';
+import { useKnown, usePlug } from '../columns/kit.tsx';
+import { whole } from '../columns/figure.ts';
 import type { Page } from '../columns/trail.ts';
 
 export const BEGIN: Page = { k: 'account', act: { do: 'dollars' } };

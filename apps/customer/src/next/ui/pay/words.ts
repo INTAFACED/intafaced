@@ -4,7 +4,7 @@ import { add, sub } from '../../base/dec.ts';
 import { dateWords, timeWords } from '../../base/locale.ts';
 import type { Dec } from '../../plug.ts';
 import type { Every, Payee, PayItem, PayReviewed, PayState } from '../../plug/pay.ts';
-import { thereSays } from '../../get-paid/words.ts';
+import { thereSays } from '../../get-paid/there.ts';
 import { ENGLISH, type Plain, type Speech } from '../../speech/speech.ts';
 import { exact } from '../columns/cents.ts';
 

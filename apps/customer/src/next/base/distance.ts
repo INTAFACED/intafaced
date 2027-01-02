@@ -18,9 +18,6 @@ export function farTold(now: Dec, to: Dec, step: Dec): string | null {
 }
 /** The highest price stands highest, also where several of them share a pixel. */
 export const highestFirst = <T extends { v: number }>(all: readonly T[]): T[] => [...all].sort((a, b) => b.v - a.v);
-/** Only this much can still fill. Details and edits keep the original size alongside what filled. */
-export const waitingSize = (o: Pick<Order, 'size' | 'filled'>): Dec =>
-  typeof o.filled === 'string' ? sub(o.size, o.filled) : o.filled.remaining;
 /** An entry that the exchange holds until the price breaks through. */
 export const stopEntry = (o: Pick<Order, 'kind' | 'role' | 'closesOnly'>): boolean =>
   o.role === 'entry' && o.kind === 'stop' && !o.closesOnly;

@@ -1,7 +1,7 @@
 /** Trades in words: a person's own word with its blanks, and an idea pasted out of a chat. Text in, text out; the plug reads the result. */
 import type { Word } from './mine.ts';
-import { plain } from './match.ts';
-import { plainly as plainNumber } from './numbers.ts';
+import { plain } from './plain.ts';
+import { plainly as plainNumber } from './number-read.ts';
 
 /** Words that start or shape a trade. A line without one of them is a search. */
 export const DOING = new Set(

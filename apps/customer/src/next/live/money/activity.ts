@@ -5,7 +5,7 @@ import { centsNear } from '../../base/cents.ts';
 import { byForce, coinFill, cut, dayResult, lastOf, madeBy, onlyFee, partOf, savingsMoved } from '../../base/activity-amounts';
 import { rowsOf as gathered } from '../../base/happened';
 import { isDec } from '../../base/dec';
-import { plainly } from '../../base/command/numbers';
+import { plainly } from '../../base/command/number-read';
 import type { Dec, MarketId, Time, Trade } from '../../plug';
 import type { Activity, ActivityAsk, Day, Line, ResultRow, Results, Sums, Year } from '../../plug/money';
 import type { Paid } from '../../plug/rest';

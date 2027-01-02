@@ -4,7 +4,7 @@ import type { Plug } from '../../plug.ts';
 import type { Pay, PayItem } from '../../plug/pay.ts';
 import { useOn } from '../columns/kept.ts';
 import { HouseIs, useKnown, usePlug, useSomeRead } from '../columns/kit.tsx';
-import { tellLine } from './elsewhere.ts';
+import { tellLine } from './tells-line.ts';
 import { needsMe } from './words.ts';
 
 /** Null: its service doesn't run, and every screen is complete without it. */

@@ -39,20 +39,3 @@ export const pastedInto =
     const field = (e.target as HTMLElement).dataset['field'];
     if (hears(e.clipboardData.getData('text'), field === 'name' || field === 'note' ? field : 'other')) e.preventDefault();
   };
-
-/** What the line of the Pay room is handed from a form. It hears it at once, or as soon as it stands there, and nobody keeps it. */
-let kept: string | null = null,
-  hears: ((text: string) => void) | null = null;
-export function tellLine(text: string): void {
-  if (hears) hears(text);
-  else kept = text;
-}
-export function onTold(hear: (text: string) => void): () => void {
-  const was = kept;
-  kept = null;
-  hears = hear;
-  if (was !== null) hear(was);
-  return () => {
-    if (hears === hear) hears = null;
-  };
-}

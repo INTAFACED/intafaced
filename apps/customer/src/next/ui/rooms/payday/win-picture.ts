@@ -1,5 +1,5 @@
 import { add, cmp } from '../../../base/dec.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import type { Entry } from './paid-for.ts';
 
 /** An allowlist, never text copied from the screen. No account, merchant, memo or balance goes into the picture. */

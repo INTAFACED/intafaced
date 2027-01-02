@@ -3,7 +3,8 @@ import { hundredths, noBetter, noLess } from '../../../base/cents.ts';
 import { cmp, isZero, neg, sub } from '../../../base/dec.ts';
 import type { Move, SavingsNow } from '../../../plug/rooms/savings.ts';
 import type { Dec } from '../../../plug.ts';
-import { cash, day, when } from '../../columns/kit.tsx';
+import { day, when } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { brief, canUse } from '../family.tsx';
 
 /**

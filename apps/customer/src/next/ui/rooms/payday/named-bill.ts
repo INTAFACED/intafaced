@@ -3,7 +3,7 @@ import { fromMinor } from '../family.tsx';
 import type { BankHome, BankOrder, BankPart, BankPayee, BankPlan } from '../../../plug/rooms/bank.ts';
 import { clean, inspect, checkInvoice, roomFor, type InvoiceFields, DAY_LIKE } from '../pay/received-invoice.ts';
 import { cmp } from '../../../base/dec.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { billZone, monthLater } from './monthly.ts';
 
 export interface BillSeed {

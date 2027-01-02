@@ -13,7 +13,8 @@ import { stopEntry } from '../../base/distance.ts';
 import { atExit } from '../../base/exits.ts';
 import { makes } from '../columns/cents.ts';
 import { stopAction, stopCap } from '../../base/stop-words.ts';
-import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
+import { coinsWithStops, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
+import { currentStop } from '../../base/held-now.ts';
 import { NOT_YET, someRead } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, MarketId, Owned } from '../../plug.ts';
@@ -27,14 +28,9 @@ import {
   HouseIs,
   Left,
   Sign,
-  cash,
   day,
   everyTrade,
-  many,
-  pct,
   plain,
-  priced,
-  tone,
   useAsset,
   useCol,
   useKnown,
@@ -42,10 +38,9 @@ import {
   usePlug,
   useStep,
   when,
-  whole,
-  rough,
   useSomeRead,
 } from '../columns/kit.tsx';
+import { cash, many, pct, priced, tone, whole, rough } from '../columns/figure.ts';
 import { isUnread, sells, staysInWallet } from '../columns/can.ts';
 import { useIdeasAt } from '../columns/ideas-at.ts';
 import { LateHere } from '../columns/late-here.tsx';

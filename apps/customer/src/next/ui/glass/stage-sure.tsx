@@ -16,7 +16,6 @@ import {
   aheadAt,
   atStop,
   endsAt,
-  exitsOf,
   notSet,
   onLine,
   sinceAt,
@@ -24,6 +23,7 @@ import {
   stopOf,
   targetOf,
 } from '../../base/exits.ts';
+import { exitsOf } from '../../base/exits-of.ts';
 import { slipSaid } from '../../base/slippage.ts';
 import { draftExitSide, stopCap, type ExitSide } from '../../base/stop-words.ts';
 import type { Dec, Draft, Preview, Refused, Reviewed } from '../../plug.ts';
@@ -42,12 +42,8 @@ import { marginDone, marginRows } from '../columns/margin.ts';
 import {
   Face,
   Sign,
-  cash,
   day,
-  many,
   plain,
-  priced,
-  tone,
   useAsset,
   useDoor,
   useHeld,
@@ -58,6 +54,7 @@ import {
   useStep,
   useSomeRead,
 } from '../columns/kit.tsx';
+import { cash, many, priced, tone } from '../columns/figure.ts';
 import { dealAfter, trades } from '../columns/landed.ts';
 import {
   GOING,

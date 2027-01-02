@@ -7,16 +7,8 @@ import { createPortal } from 'react-dom';
 import type { ProductProps } from '../../base/house';
 import { foldDesk, RESULT } from '../../base/fold-desk';
 import { still } from '../../base/known';
-import {
-  doneRecorded,
-  handedOver,
-  outcomeHere,
-  recordedOn,
-  recordedSession,
-  runRecorded,
-  standOn,
-  type Outcome,
-} from '../../base/recorded';
+import { doneRecorded, outcomeHere, recordedOn, recordedSession, runRecorded, standOn, type Outcome } from '../../base/recorded';
+import { handedOver } from '../../base/handed';
 import { endReplay, type AskedSource } from '../../base/replay-of';
 import { useLive } from '../../base/use-live';
 import type { Live, Plug } from '../../plug';

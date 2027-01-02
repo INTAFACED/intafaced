@@ -43,7 +43,7 @@ import { firstKeys } from './base/first-keys';
 import { framed, letSee } from './base/first-picture';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
-import { outcomeWaits } from './base/recorded';
+import { outcomeWaits } from './base/handed';
 import { FIRST, openSize, pageSize, sizeThen } from './base/size';
 import { still } from './base/known';
 import { drawUnseen, useLive, usePart } from './base/use-live';

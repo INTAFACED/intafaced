@@ -60,8 +60,6 @@ export const isChecking = ({ state, payments }: Pick<Purchase, 'state' | 'paymen
 export const MAY_BE_UNDONE = 'For a few more minutes the network could still undo it.';
 /** Nobody is paying, and nobody can: the refused payment could still be used until then. Both tills say it. */
 export const REFUSED = 'Payment refused. Nobody can pay this code before {time}. Cancel it and show a new one.';
-/** The two words for money that is there, by name, to an address, by a link and at a till: "Received" at once, "Paid" once nothing can undo it. */
-export const thereSays = (final: boolean) => (final ? 'Paid' : 'Received');
 /** They were told that it is paid, and it isn't any more. `again`: it is being sent once more, and whoever pays again would pay twice. */
 export const undoneSays = (again: boolean) =>
   again

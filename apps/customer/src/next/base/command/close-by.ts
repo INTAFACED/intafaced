@@ -4,7 +4,7 @@
  */
 import { deeds } from './deeds.ts';
 import { marketRow, marketsOf, placeRow, steps, type Group, type Row, type Seen } from './rows.ts';
-import { plain } from './match.ts';
+import { plain } from './plain.ts';
 import { lacking } from './over-time.ts';
 import { placesNamed } from './room-names.ts';
 import { soundsLikeQuestion } from './shared-words.ts';

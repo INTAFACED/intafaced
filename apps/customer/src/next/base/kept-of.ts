@@ -2,10 +2,8 @@
 import type { Plug } from '../plug.ts';
 import type { Place, Row } from './command/rows.ts';
 import type { Visit } from './house.ts';
+import { KEPT_DOOR, KEPT_TITLE } from './kept-title.ts';
 
-export const KEPT_TITLE = 'Protected money';
-/** What its door says to who has none yet. */
-export const KEPT_DOOR = 'Protect your money';
 export const KEPT_CALLED = [
   KEPT_DOOR,
   'protect money',

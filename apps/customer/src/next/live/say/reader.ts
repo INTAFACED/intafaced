@@ -8,9 +8,10 @@ import type { Dec, Draft, Market, MarketId, Problem, Said, Size } from '../../pl
 import { centsDown } from '../../base/cents.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines';
 import { shelf } from '../../base/command/markets';
-import { plain } from '../../base/command/match';
+import { plain } from '../../base/command/plain';
 import { evenLater, SELL_LATER, waitsToBreak } from '../../base/command/breakout-words';
-import { plainly, twoDollars, unclearDollars, whichDollars } from '../../base/command/numbers';
+import { twoDollars, unclearDollars, whichDollars } from '../../base/command/numbers';
+import { plainly } from '../../base/command/number-read';
 import { coinOf as shortName, passedWords } from '../orders/words';
 import {
   abs,

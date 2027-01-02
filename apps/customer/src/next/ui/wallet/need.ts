@@ -5,7 +5,7 @@ import { dateWords, timeWords } from '../../base/locale.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Plug } from '../../plug.ts';
 import type { Need } from '../columns/trail.ts';
-import { isBare } from './ways.tsx';
+import { isBare } from './bare.ts';
 
 /** Less than this is asked about only once they have had the wallet for a day: nobody is bothered in their first minute. */
 const AT_ONCE = '100';

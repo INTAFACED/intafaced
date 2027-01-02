@@ -1,6 +1,6 @@
 /** What a typed amount means, before anything is sold, given back or paid: in words, or the two that it can mean with a press for each. */
 import type { JSX } from 'react';
-import { cash } from '../ui/columns/kit.tsx';
+import { cash } from '../ui/columns/figure.ts';
 import { spoken, typedAs, type Read } from './amount.ts';
 import { useSpeech } from './speech.ts';
 import './speech.css';

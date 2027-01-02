@@ -1,6 +1,6 @@
 import { cmp } from '../../base/dec.ts';
 import type { Danger, Draft, Plug } from '../../plug.ts';
-import { many } from './kit.tsx';
+import { many } from './figure.ts';
 import { known } from './trail.ts';
 
 /** Name the actual size on the review, including the market's size step. */

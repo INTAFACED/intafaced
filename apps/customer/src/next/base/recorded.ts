@@ -191,15 +191,6 @@ export interface Outcome {
   readonly decision: ReplayDecision;
   readonly result: ReplayRunResult;
 }
-let handed: Outcome | null = null;
-export const handOver = (outcome: Outcome): void => void (handed = outcome);
-/** Something was decided on the desk, and Home hasn't shown it yet. */
-export const outcomeWaits = (): boolean => handed !== null;
-export function handedOver(): Outcome | null {
-  const it = handed;
-  handed = null;
-  return it;
-}
 const LAST = KEPT + 'outcome';
 interface Stood {
   readonly id: string;

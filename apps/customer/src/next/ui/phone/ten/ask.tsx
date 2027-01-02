@@ -6,7 +6,7 @@ import { WholeWords } from '../../../base/whole-words.tsx';
 import type { Dec, Plug } from '../../../plug.ts';
 import type { ReplayDecision, ReplayPosition, ReplayScenarioPublic } from '../../../plug/replay.ts';
 import { firstStop, roundUp } from '../../desk/recorded/steps.ts';
-import { cash, pct, tone } from '../../columns/kit.tsx';
+import { cash, pct, tone } from '../../columns/figure.ts';
 import { createReplayPlug } from '../../replay/replay-plug.ts';
 import { costs } from '../cents.ts';
 import { Pane } from '../pool.tsx';

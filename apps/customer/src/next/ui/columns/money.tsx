@@ -40,11 +40,7 @@ import {
   Sign,
   Tabs,
   Words,
-  cash,
   hour,
-  many,
-  pct,
-  tone,
   useCol,
   useKnown,
   useOpen,
@@ -52,6 +48,7 @@ import {
   when,
   useSomeRead,
 } from './kit.tsx';
+import { cash, many, pct, tone } from './figure.ts';
 import { gets } from './cents.ts';
 import { dueWords, moveAmounts, outcomeOf, sumIn } from './outcome.ts';
 import { moveSays, proofSays, stepSays, useBroughtIn } from '../pay/brought.ts';

@@ -10,7 +10,8 @@ import { centsOf, drawn, nearest, noBetter } from '../../base/cents.ts';
 import { farTold } from '../../base/distance.ts';
 import { alertStateLabel, goesSays, isOpen } from '../../base/alerts.ts';
 import { rateOf, wholeOf } from '../../base/aside.ts';
-import { coinsWithStops, currentStop, positionsWithExits, stopRisk } from '../../base/held.ts';
+import { coinsWithStops, positionsWithExits } from '../../base/held.ts';
+import { currentStop, stopRisk } from '../../base/held-now.ts';
 import { coverAll, forAll, openPart } from '../../base/cover.ts';
 import { safeAgainst } from '../../base/safe-short.ts';
 import { stillGoes } from '../../base/fired.ts';
@@ -18,7 +19,8 @@ import { metNoun, stopNoun } from '../../base/stop-words.ts';
 import { dayIn, dayOf, spanWords, type DayMove } from '../../base/day.ts';
 import { dateWords } from '../columns/locale.ts';
 import { alsoNow, alsoWords, sortsOf, tradesItself, walkBeside } from '../../base/also.ts';
-import { coinAt, countOf, doubtsOf, endedNow, holdersOf, holdsNone, ideasMost, liesIn, yoursOf } from '../../base/also-said.ts';
+import { coinAt, doubtsOf, endedNow, holdersOf, holdsNone, ideasMost, liesIn } from '../../base/also-said.ts';
+import { countOf, yoursOf } from '../../base/also-count.ts';
 import { ideasMoved } from '../../base/ideas-moved.ts';
 import { abs, add, cmp, div, isDec, mul, neg, places, round, sign, sub } from '../../base/dec.ts';
 import { money as grouped } from '../../base/format.ts';
@@ -43,25 +45,8 @@ import { term, wordIn } from '../../base/command/terms.ts';
 import { asksTradeCost, tradeCostSize } from '../../base/command/our-words.ts';
 import { booked, costs as estimatedCost, gets, sumDigits } from '../columns/cents.ts';
 import { feeAhead } from '../columns/outcome.ts';
-import {
-  cash,
-  costOf,
-  day,
-  everyTrade,
-  hour,
-  leftWords,
-  long,
-  many,
-  marketsBy,
-  pct,
-  plain,
-  priced,
-  seenOf,
-  waitingOrder,
-  waitsAt,
-  when,
-  whole,
-} from '../columns/kit.tsx';
+import { costOf, day, everyTrade, hour, leftWords, long, marketsBy, plain, seenOf, waitingOrder, waitsAt, when } from '../columns/kit.tsx';
+import { cash, many, pct, priced, whole } from '../columns/figure.ts';
 import { unreadHere, walletHas } from '../columns/can.ts';
 import { nameOf as walletOrder, underOf, walletSays } from '../from-wallet/words.ts';
 import { EVERY, fullDay, withOf } from '../pay/words.ts';

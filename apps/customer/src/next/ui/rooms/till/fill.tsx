@@ -2,7 +2,7 @@
 import { useRef, type JSX } from 'react';
 import type { Dec } from '../../../plug.ts';
 import { useSpeech } from '../../../speech/speech.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { sumIn } from '../../columns/outcome.ts';
 import type { Page } from '../../columns/trail.ts';
 import { LoanFor } from '../borrow/to-pay.tsx';

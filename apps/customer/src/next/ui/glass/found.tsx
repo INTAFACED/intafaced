@@ -30,12 +30,7 @@ import {
   MovedIn,
   Price,
   Sign,
-  cash,
-  many,
-  pct,
   plain,
-  priced,
-  tone,
   useAsset,
   useKnown,
   useDraftMarket,
@@ -43,9 +38,9 @@ import {
   usePlug,
   waitingOrder,
   when,
-  whole,
   useSomeRead,
 } from '../columns/kit.tsx';
+import { cash, many, pct, priced, tone, whole } from '../columns/figure.ts';
 import { sentTo } from '../columns/called.tsx';
 import {
   baseOf,

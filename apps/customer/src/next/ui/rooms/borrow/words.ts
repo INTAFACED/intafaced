@@ -4,7 +4,7 @@ import { add, cmp, div, max, min, mul, round, sign, sub } from '../../../base/de
 import { liquidationAt } from '../../../base/loan.ts';
 import type { Dec } from '../../../plug.ts';
 import type { BorrowCoin, BorrowNow, BorrowSold } from '../../../plug/rooms/borrow.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 
 /** A coin is told to eight places, as the exchange counts it, without the zeros behind it. */
 export const many = (amount: Dec, coin: string): string =>

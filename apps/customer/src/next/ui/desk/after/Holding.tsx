@@ -5,7 +5,7 @@ import type { Activity } from '../../../plug/money';
 import { cmp, isZero, neg } from '../../../base/dec';
 import { boxOf, roomOf } from '../../../base/size';
 import { cash, Pair, pct, tone, useFeed, useNow, usePlug, usePosition, useQuote, val } from '../core';
-import { PENDING } from '../../columns/cents.ts';
+import { PENDING } from '../../columns/pending.ts';
 import { nothing } from './memory';
 
 const WEEK = 7 * 86_400_000,

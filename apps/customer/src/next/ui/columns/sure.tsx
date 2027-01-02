@@ -15,7 +15,8 @@ import {
   type ReactNode,
 } from 'react';
 import { answerTo } from '../../base/answer-to.ts';
-import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewLine, reviewStop, targetOf, wholeAhead } from '../../base/exits.ts';
+import { aheadAt, endsAt, sinceAt, STOP_SAYS, reviewLine, reviewStop, targetOf, wholeAhead } from '../../base/exits.ts';
+import { exitsOf } from '../../base/exits-of.ts';
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays, worthName } from '../../base/aside.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
@@ -38,12 +39,7 @@ import {
   Row,
   Sign,
   Words,
-  cash,
-  many,
-  pct,
   plain,
-  priced,
-  tone,
   useCol,
   useDoor,
   useKnown,
@@ -56,6 +52,7 @@ import {
   type Step,
   useSomeRead,
 } from './kit.tsx';
+import { cash, many, pct, priced, tone } from './figure.ts';
 import { useLeftOpen } from './all-ends.tsx';
 import { dealAfter, tellPressed, trades } from './landed.ts';
 import { costs, gets, makes, afterwards } from './cents.ts';

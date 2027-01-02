@@ -8,7 +8,7 @@ import { cut, savingsMoved } from '../../base/activity-amounts.ts';
 import { money } from '../../base/format.ts';
 import type { Dec } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
-import { cash } from './kit.tsx';
+import { cash } from './figure.ts';
 
 export { centsTo, cut };
 type Of = Dec | null | undefined;
@@ -89,7 +89,6 @@ type Booked = {
 };
 /** How many amounts the exchange has booked and not told yet, and how a line and a sum say so. */
 export const pendingIn = (days: readonly { readonly pending?: number }[]): number => days.reduce((n, day) => n + (day.pending ?? 0), 0);
-export const PENDING = 'amount pending';
 export const NOT_PUBLISHED = 'The exchange hasn’t published the rate yet. The amount appears here once it does.';
 export const pendingNotice = (n: number): string => (n === 1 ? '1 amount pending' : `${n} amounts pending`);
 const totalOf = (all: readonly Dec[]): Dec => add('0', ...all);

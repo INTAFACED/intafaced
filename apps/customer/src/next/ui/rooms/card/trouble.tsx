@@ -1,7 +1,8 @@
 /** When something is wrong with a card or a purchase: the phone that went with it, and money that should come back. */
 import { useContext, useState, type JSX } from 'react';
 import { clockTime, dayDate, dayHeading } from '../../../../shared/time.ts';
-import { HouseIs, cash, useKnown, usePlug } from '../../columns/kit.tsx';
+import { HouseIs, useKnown, usePlug } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { useOne } from '../family.tsx';
 import type { Bought, CardsNow } from './state.ts';
 

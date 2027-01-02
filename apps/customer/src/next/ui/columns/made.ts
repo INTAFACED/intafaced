@@ -3,7 +3,8 @@ import { cmp, mul } from '../../base/dec.ts';
 import { sizeAfterFill } from '../../base/fill-words.ts';
 import type { Dec, Draft, OrderRecord, Outcome, Position, Time, Trade } from '../../plug.ts';
 import type { Message } from '../../plug/markets.ts';
-import { cash, many, useKnown, usePlug } from './kit.tsx';
+import { useKnown, usePlug } from './kit.tsx';
+import { cash, many } from './figure.ts';
 
 export interface Made {
   /** The order itself. Null: none, several, or not read yet (`reads`). */

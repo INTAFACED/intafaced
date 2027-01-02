@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef } from 'react';
-import { marginStore, pickIn, readMargin } from '../../base/ticket-terms';
+import { marginStore, pickIn } from '../../base/ticket-terms';
+import { readMargin } from '../../base/ticket-begins';
 import type { Dec, Draft, MarketId, Setting } from '../../plug';
 import { useFeed, usePlug } from './core';
 

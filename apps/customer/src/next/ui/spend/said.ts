@@ -7,7 +7,8 @@ import { useSpendNow, type CanSpendNow } from '../../base/spend-now.ts';
 import { marginAtStops, stopNoun, stopNouns } from '../../base/stop-words.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { FromTrading, Pocket, SpendNow } from '../../plug/spend.ts';
-import { cash, useKnown, useMarket, usePlug, waitsAt } from '../columns/kit.tsx';
+import { useKnown, useMarket, usePlug, waitsAt } from '../columns/kit.tsx';
+import { cash } from '../columns/figure.ts';
 import { hadWords } from '../columns/state.tsx';
 import { idOf, type Page } from '../columns/trail.ts';
 

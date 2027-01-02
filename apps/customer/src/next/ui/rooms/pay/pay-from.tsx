@@ -9,7 +9,8 @@ import { HALTED } from '../../../base/stopped.ts';
 import { known, useLive } from '../../../base/use-live.ts';
 import type { Dec } from '../../../plug.ts';
 import type { PayNow } from '../../../plug/pay.ts';
-import { cash, usePlug } from '../../columns/kit.tsx';
+import { usePlug } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { canUse } from '../family.tsx';
 import './pay-from.css';
 

@@ -1,5 +1,5 @@
 /** Taking a waiting order off the list, and what is said when our service didn't take one. It comes with the press. */
-import { deletePriceAlert } from '../../../features/notifications/screen/notify-api';
+import { deletePriceAlert } from '../../../features/notifications/screen/alert-calls';
 import { settleFailure } from '../../../features/notifications/screen/alerts-model';
 import { inWaitTurn, passWait } from '../../../features/notifications/plain';
 import type { WaitRow } from '../../../features/trade/plain';

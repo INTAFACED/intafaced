@@ -1,7 +1,7 @@
 /** Whole dollars. TEST figures. */
 import { expect, it } from 'vitest';
 import { gapLine } from '../../base/total.ts';
-import { many, rough, usable, whole } from './kit.tsx';
+import { many, rough, usable, whole } from './figure.ts';
 import { leftOut } from './state.tsx';
 
 // Catches: "$3,599" on Home for a trade that the desk says is worth $3,599.89, because the cents were cut off (seen on the beta).

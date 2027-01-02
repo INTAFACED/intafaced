@@ -1,7 +1,8 @@
 /** The first part of Home uses the same market data, layout and controls as a return visit. */
 import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { offeredOf } from '../../base/first-look.ts';
-import { Face, cash, useKnown, usePlug } from '../columns/kit.tsx';
+import { Face, useKnown, usePlug } from '../columns/kit.tsx';
+import { cash } from '../columns/figure.ts';
 import { later, Waits } from '../columns/later.tsx';
 import { ShutWallet, useShut } from '../columns/shut.tsx';
 import { useWhy } from '../columns/state.tsx';

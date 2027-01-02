@@ -1416,7 +1416,8 @@ async function screens(plug: Plug) {
       (text): [string, () => JSX.Element] => [`answer ${text}`, () => <answer.Answer text={text} clear={nothing} />],
     ),
   ];
-  const [{ WouldIs, Would }, forms, pro, last, { ReadSum }, take2, { EndsFoot, DraftSum, MoneySum, WhatSum }] = await Promise.all([
+  const [{ WouldIs }, { Would }, forms, pro, last, { ReadSum }, take2, { EndsFoot, DraftSum, MoneySum, WhatSum }] = await Promise.all([
+    import('./ui/glass/would-is'),
     import('./ui/glass/would'),
     import('./ui/phone/forms'),
     import('./ui/phone/pro'),

@@ -7,7 +7,8 @@ import { memo, useLayoutEffect, useRef, type JSX } from 'react';
 import type { Market, MarketId } from '../../plug.ts';
 import { onBlank } from '../../base/blank.ts';
 import type { PathPoint } from '../../plug/markets.ts';
-import { hour, pct, priced, useDay, useMarket } from '../columns/kit.tsx';
+import { hour, useDay, useMarket } from '../columns/kit.tsx';
+import { pct, priced } from '../columns/figure.ts';
 import { forget, ink, lay, under, type Kind, type Slot } from './small-ink.ts';
 import { look } from './tone.ts';
 

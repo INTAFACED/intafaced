@@ -5,7 +5,7 @@ import { useLive } from '../../../base/use-live.ts';
 import type { Came } from '../../../plug/rooms/get-paid.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import { useSpeech } from '../../../speech/speech.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 
 const FEW = 6;
 export interface Sold {

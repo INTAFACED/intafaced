@@ -4,7 +4,7 @@
  */
 import type { Market } from '../../plug.ts';
 import type { Shelf } from './markets.ts';
-import { plain } from './match.ts';
+import { plain } from './plain.ts';
 
 export type Way = 'bought' | 'sold';
 const NAME = String.raw`(?<name>[\p{L}\p{N}][\p{L}\p{N}.&'-]*(?: [\p{L}\p{N}&][\p{L}\p{N}.&'-]*){0,2}?)`,

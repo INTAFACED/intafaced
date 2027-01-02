@@ -28,7 +28,8 @@ import { createLine } from './dock-line.ts';
 import { ROOMS, type Room } from './dock-rooms.ts';
 import type { FindsProps } from './finds.tsx';
 import { Lens } from './lens.tsx';
-import { useKeyboard, type Open } from './opens.ts';
+import type { Open } from './opens.ts';
+import { useKeyboard } from './keyboard.ts';
 
 const Finds = later<FindsProps>(() => import('./finds.tsx').then((m) => m.Finds));
 /** For whoever needs the search before the first letter. */

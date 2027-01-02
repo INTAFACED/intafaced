@@ -32,7 +32,8 @@ import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { startsAt, stopFor, tradesNow } from '../../base/their-stop.ts';
-import { marginStore, needsAccount, readMargin, STOP_DISTANCE, ticketOptions, ticketStop, ticketTerms } from '../../base/ticket-terms.ts';
+import { marginStore, needsAccount, STOP_DISTANCE, ticketOptions, ticketStop } from '../../base/ticket-terms.ts';
+import { readMargin, ticketTerms } from '../../base/ticket-begins.ts';
 import { when as at_ } from '../../base/locale.ts';
 import { useBackAgain, type BackAgain, type PhoneTyped } from './unsent.ts';
 import {
@@ -75,15 +76,10 @@ import {
   MovedIn,
   Price,
   Sign,
-  cash,
-  many,
-  pct,
   plain,
-  priced,
   stepOf,
   useDoor,
   useStepOf,
-  tone,
   typedNumber,
   useAsset,
   useHeld,
@@ -96,6 +92,7 @@ import {
   useFreeIn,
   useSomeRead,
 } from '../columns/kit.tsx';
+import { cash, many, pct, priced, tone } from '../columns/figure.ts';
 import { Called, nameAt } from '../columns/called.tsx';
 import { plainly, useWhole } from '../columns/number.ts';
 import { useMarginForm, type End as Ending, type Way } from '../columns/margin.ts';
@@ -109,7 +106,8 @@ import { Finger } from './finger.tsx';
 import { ProSwitch } from './pro-switch.tsx';
 import { ProForm, usePro, type ProProps } from './pro-way.ts';
 import { Slider } from './slider.tsx';
-import { useOpens, useTyping } from './opens.ts';
+import { useOpens } from './opens.ts';
+import { useTyping } from './keyboard.ts';
 import { placeOf } from './place.ts';
 import { tick } from './touch.ts';
 import { useOften } from './often.ts';

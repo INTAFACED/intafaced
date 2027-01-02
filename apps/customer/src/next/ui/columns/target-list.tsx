@@ -1,12 +1,12 @@
 /** Several targets on the phone and on Home: each its price, the percent of the trade it closes there, and what that part makes. */
 import { useState, type JSX } from 'react';
 import type { Dec, Preview } from '../../plug.ts';
-import { plainly } from '../../base/command/numbers.ts';
+import { plainly } from '../../base/command/number-read.ts';
 import { cmp, isDec } from '../../base/dec.ts';
 import { holds, leftWords, type TargetField } from '../../base/targets.ts';
 import type { Targets } from '../../base/use-targets.ts';
 import { makes } from './cents.ts';
-import { tone } from './kit.tsx';
+import { tone } from './figure.ts';
 
 const asRead = (typed: string): string => plainly(typed.replace(/[^\d.,]/g, ''));
 function Typed({ value, set, name, here }: { value: string; set: (to: string) => void; name: string; here?: () => void }): JSX.Element {

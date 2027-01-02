@@ -9,7 +9,8 @@ import { createPortal } from 'react-dom';
 import { fromPixel, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market } from '../../plug.ts';
 import { words, type Mark, type Span } from '../columns/chart.tsx';
-import { day, hour, pct, priced, tone } from '../columns/kit.tsx';
+import { day, hour } from '../columns/kit.tsx';
+import { pct, priced, tone } from '../columns/figure.ts';
 import { tick } from './touch.ts';
 
 /** Where the price of the line that can be dragged is drawn, to the right edge. It moves aside when another one needs the room; its line doesn't. */

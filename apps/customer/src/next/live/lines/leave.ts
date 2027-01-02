@@ -10,7 +10,7 @@ import { shrinkButton, tightenButton } from '../../base/command/shared-words.ts'
 import { behindEnd, coverAll, coverOf, saidAs, shareCovered, type Cover } from '../../base/cover.ts';
 import { abs, add, cmp, isDec, mul, round, sign, sub } from '../../base/dec.ts';
 import { noLess, usd as written } from '../../base/cents.ts';
-import { waitingSize } from '../../base/distance.ts';
+import { waitingSize } from '../../base/waiting-size.ts';
 import { stopAway } from '../../base/offer.ts';
 import { nearId } from '../../base/one-line.ts';
 import { stopAction, stopNoun } from '../../base/stop-words.ts';

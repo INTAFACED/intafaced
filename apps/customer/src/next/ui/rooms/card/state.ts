@@ -4,7 +4,7 @@ import { cmp, isZero } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
 import type { CardNotice, CardPart, CardReport, CardSettings, PocketCard } from '../../../plug/rooms/card.ts';
 import { dayIn } from '../../../../shared/time.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { canUse, fromMinor, useAsked, useOne } from '../family.tsx';
 
 export const nameOf = (card: PocketCard): string => card.purpose?.trim() || 'Everyday';

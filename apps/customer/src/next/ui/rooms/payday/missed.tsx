@@ -4,7 +4,8 @@ import type { DueBill, PaydayPlan, PaydayEdit } from '../../../plug/payday.ts';
 import { usePlug } from '../../columns/kit.tsx';
 import { ReviewMoney as Money } from './report.tsx';
 import { Row } from './row.tsx';
-import { billGoes, billTime, missedBill } from '../../../base/bill-goes.ts';
+import { billTime, missedBill } from '../../../base/bill-goes.ts';
+import { billGoes } from '../../../base/bill-due.ts';
 
 function useDecision() {
   const plug = usePlug(),

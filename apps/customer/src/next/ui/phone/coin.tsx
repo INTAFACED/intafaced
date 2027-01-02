@@ -1,4 +1,4 @@
-import { trailShown } from '../../base/trail.ts';
+import { trailShown } from '../../base/trail-same.ts';
 import { madeInCents } from '../../base/total.ts';
 import { SpreadRows } from '../columns/spread';
 import { CloseHalf, Reads } from '../columns/close-half.tsx';
@@ -6,7 +6,8 @@ import { groupReasons, halfOf } from '../columns/half.ts';
 /** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
 import { lateSays, several, shareCovered } from '../../base/cover.ts';
 import { NY_CLOSE, dayIn } from '../../base/day.ts';
-import { currentStop, positionsWithExits } from '../../base/held.ts';
+import { positionsWithExits } from '../../base/held.ts';
+import { currentStop } from '../../base/held-now.ts';
 import { cmp, neg, toPixel } from '../../base/dec.ts';
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { atExit } from '../../base/exits.ts';
@@ -23,23 +24,8 @@ import { walletSells } from '../columns/can.ts';
 import { useTradesFromWallet } from '../from-wallet/form.ts';
 import { CoinWalletLines } from '../from-wallet/phone.tsx';
 import { Moves, Yours, useMarks } from '../columns/coin.tsx';
-import {
-  Face,
-  Moved,
-  MovedIn,
-  Price,
-  Sign,
-  cash,
-  pct,
-  plain,
-  priced,
-  tone,
-  useAsset,
-  useKnown,
-  useMarket,
-  usePlug,
-  useStep,
-} from '../columns/kit.tsx';
+import { Face, Moved, MovedIn, Price, Sign, plain, useAsset, useKnown, useMarket, usePlug, useStep } from '../columns/kit.tsx';
+import { cash, pct, priced, tone } from '../columns/figure.ts';
 import { LateHere } from '../columns/late-here.tsx';
 import { ReadyHere } from '../columns/ready-here.tsx';
 import { ScanHere } from '../columns/scan-here.tsx';

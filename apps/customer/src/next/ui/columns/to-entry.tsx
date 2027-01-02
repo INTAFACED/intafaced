@@ -2,7 +2,8 @@
 import type { JSX } from 'react';
 import { TO_ENTRY, useEntryOffer } from '../../base/stop-to-entry.ts';
 import type { Draft } from '../../plug.ts';
-import { priced, useKnown, useMarket, usePlug } from './kit.tsx';
+import { useKnown, useMarket, usePlug } from './kit.tsx';
+import { priced } from './figure.ts';
 import { At } from './times.tsx';
 import { baseOf } from './trail.ts';
 

@@ -3,7 +3,8 @@ import { memo, useContext, useRef, type JSX } from 'react';
 import { usePart } from '../../base/use-live.ts';
 import { useCovered } from '../../base/veil.ts';
 import type { MarketId } from '../../plug.ts';
-import { priced, useMarket, usePlug } from '../columns/kit.tsx';
+import { useMarket, usePlug } from '../columns/kit.tsx';
+import { priced } from '../columns/figure.ts';
 import { useOnLayout } from '../columns/kept.ts';
 import { BehindSheet } from './pool.tsx';
 

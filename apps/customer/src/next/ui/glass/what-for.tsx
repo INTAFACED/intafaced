@@ -6,7 +6,8 @@ import { useLive } from '../../base/use-live.ts';
 import type { Dec } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
 import type { LimitsPart } from '../../plug/rooms/limits.ts';
-import { cash, HouseIs, usePlug } from '../columns/kit.tsx';
+import { HouseIs, usePlug } from '../columns/kit.tsx';
+import { cash } from '../columns/figure.ts';
 
 /** What a network's list shows of their wallet. Nothing else can have been paid out of it. */
 const SHOWN = /^wallet:(0x[0-9a-f]{64}):\d+$/i;
