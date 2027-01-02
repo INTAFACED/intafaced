@@ -38,6 +38,7 @@ const WORTH = (o) =>
 const RENAMED = `setInterval(() => { for (const e of document.querySelectorAll('form[aria-label^="Order for"] .method button, .sh.on .f-tabs button')) if (/^limit$/i.test(e.textContent.trim())) { const t = document.createTreeWalker(e, 4); if (t.nextNode()) t.currentNode.data = 'At a price'; } }, 50)`;
 /** In the words the app has for it. */
 const WENT_WRONG = `setTimeout(() => document.body.append(Object.assign(document.createElement('p'), { textContent: 'Something went wrong. Nothing was sent. Try again.', style: 'position:fixed;top:0;z-index:99' })), 6000)`;
+const STOPPED = WENT_WRONG.replace('Something went wrong. Nothing was sent. Try again.', 'This box stopped. The rest goes on.');
 const EMPTY = `document.head.append(Object.assign(document.createElement('style'), { textContent: 'body > * { display: none !important }' }))`;
 /** Their sign-in really ends, once in a game, and the page hears it when it opens again. */
 const SIGNED_OUT = `setTimeout(async () => { if (sessionStorage.getItem('planted')) return; sessionStorage.setItem('planted', '1'); await fetch('/__world/weather', { method: 'POST', body: JSON.stringify({ kind: 'sign-in ends' }) }); location.reload(); }, 6000)`;
@@ -253,6 +254,8 @@ export const PLANTS = {
   'a button with another name, on the phone': { ...page('ourStepsWork', RENAMED), phone: true },
   'something that went wrong': page('nothingCrashes', WENT_WRONG),
   'something that went wrong, on the phone': { ...page('nothingCrashes', WENT_WRONG), phone: true },
+  'a box that stopped': page('nothingCrashes', STOPPED),
+  'a box that stopped, on the phone': { ...page('nothingCrashes', STOPPED), phone: true },
   'a page that stays empty': page('neverEmpty', EMPTY),
   'a page that stays empty, on the phone': { ...page('neverEmpty', EMPTY), phone: true },
   'a sign-in that ends by itself': page('staysSignedIn', SIGNED_OUT),

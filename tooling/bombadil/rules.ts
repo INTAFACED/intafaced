@@ -378,7 +378,8 @@ const look = extract((state) => {
     noCoins,
     review: review ? { label: review.ariaLabel, words: text(review).slice(0, 600) } : null,
     nonsense: /(?:^|[\s($:])(?:NaN|undefined|null|Infinity)(?=$|[\s),.%])|\[object Object\]/.exec(body)?.[0] ?? null,
-    crashed: /Something went wrong|Unexpected Application Error/.exec(body)?.[0] ?? null,
+    // In the app's own words (stopped.ts, guard.tsx, Boxes.tsx).
+    crashed: /Something (?:in the app )?went wrong|This (?:page|box) stopped|Unexpected Application Error/.exec(body)?.[0] ?? null,
     waits: waits.length,
     waitedFor,
     waiting,
