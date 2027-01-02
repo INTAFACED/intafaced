@@ -258,10 +258,10 @@ test('probe tag is injected immediately after <head> ONLY for eligible test-mode
   assert.equal(withRewindProbe(REAL_HTML, true), REAL_HTML);
   assert.equal(withRewindProbe(TEST_HTML, false), TEST_HTML);
   const injectedDirect = withRewindProbe(TEST_HTML, true);
-  assert.ok(injectedDirect.includes(`<head><script src="${REWIND_PROBE_PATH}"></script>`));
+  assert.ok(injectedDirect.includes(`<head><script src="${REWIND_PROBE_PATH}" defer></script>`));
   assert.ok(
     injectedDirect.indexOf(REWIND_PROBE_PATH) < injectedDirect.indexOf('/assets/boot-abc123.js'),
-    'probe runs synchronously before boot-*.js',
+    'probe tag stays first in <head> with defer so it never blocks HTML parsing and still runs before the app module',
   );
   assert.equal(withRewindProbe(injectedDirect, true), injectedDirect, 'idempotent');
 
@@ -292,10 +292,10 @@ test('probe tag is injected immediately after <head> ONLY for eligible test-mode
 
   const getPage = (p = '/trade', headers = {}) => request(port, p, { headers: { accept: 'text/html', ...headers } });
 
-  // Eligible authenticated human viewer on test-mode HTML gets the probe before boot-*.js and before watch.js.
+  // Eligible authenticated human viewer on test-mode HTML gets the deferred probe first in <head>.
   const okRes = await getPage('/trade', accessHeaders('alice@example.org'));
   assert.equal(okRes.status, 200);
-  assert.ok(okRes.text.includes(`<head><script src="${REWIND_PROBE_PATH}"></script>`));
+  assert.ok(okRes.text.includes(`<head><script src="${REWIND_PROBE_PATH}" defer></script>`));
   assert.ok(okRes.text.indexOf(REWIND_PROBE_PATH) < okRes.text.indexOf('/assets/boot-abc123.js'));
   assert.ok(okRes.text.indexOf(REWIND_PROBE_PATH) < okRes.text.indexOf('/__beta/watch.js'));
 

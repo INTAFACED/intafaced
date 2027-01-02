@@ -786,7 +786,7 @@ const withTell = (html) =>
   html
     .replace(/<html(?: data-felt="\w+")?(?=[\s>])/i, '$& data-feedback=""')
     .replace(
-      /<head[^>]*>(?:<script src="\/__beta\/[^"]*"><\/script>)*/i,
+      /<head[^>]*>(?:<script src="\/__beta\/[^"]*"(?: defer)?><\/script>)*/i,
       (head) => `${head}<script src="${TELL_SCRIPT_PATH}" defer></script>`,
     );
 

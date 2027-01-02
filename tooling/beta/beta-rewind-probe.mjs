@@ -974,12 +974,14 @@ export const REWIND_PROBE_HASH = createHash('sha256').update(REWIND_PROBE_SCRIPT
 export const REWIND_PROBE_PATH = `/__beta/rewind-${REWIND_PROBE_HASH}.js`;
 
 /**
- * Injects the synchronous classic REWIND probe tag immediately after <head> (or <head ...>)
+ * Injects the deferred classic REWIND probe tag immediately after <head> (or <head ...>)
  * ONLY when explicitly enabled and the page carries the TEST money-mode marker.
+ * `defer` keeps it off the HTML parser critical path while still executing in document order
+ * before the app's module entry (`<script type="module">`).
  */
 export function withRewindProbe(html, enabled) {
   if (enabled !== true || typeof html !== 'string' || !html.includes('data-money-mode="test"')) return html;
   if (html.includes(REWIND_PROBE_PATH)) return html;
   if (!/<head(?:\s[^>]*)?>/i.test(html)) return html;
-  return html.replace(/<head(?:\s[^>]*)?>/i, (head) => `${head}<script src="${REWIND_PROBE_PATH}"></script>`);
+  return html.replace(/<head(?:\s[^>]*)?>/i, (head) => `${head}<script src="${REWIND_PROBE_PATH}" defer></script>`);
 }
