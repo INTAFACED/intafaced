@@ -1,9 +1,8 @@
-await page.setViewportSize({ width: 1710, height: 980 });
-await page.goto('/desk');
+await page.getByRole('button', { name: 'Close', exact: true }).click().catch(()=>{});
+await page.getByRole('button', { name: 'Open the desk' }).click();
 await page.getByRole('button', { name: 'Add a box', exact: true }).waitFor({ timeout: 30000 });
-await wait(3000);
+await wait(4000);
 print(page.url(), await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio, document.documentElement.style.cssText]));
-await t.snap('desk-1710');
 await page.getByRole('button', { name: 'Add a box', exact: true }).click();
 await wait(1200);
 await t.snap('add-1710');
