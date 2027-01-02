@@ -173,6 +173,22 @@ describe("the desk's own-wallet reads", () => {
     expect(sent).toEqual([]);
   });
 
+  // Catches: what came in asked from our service every thirteen seconds, while this browser reads the same list.
+  it('read what came in by themselves, both lists from one answer', async () => {
+    const came = {
+      time: 1795435200000,
+      hash: `0x${'7'.repeat(64)}`,
+      delta: { type: 'deposit', usdc: '250.5' },
+    };
+    const sent = testNetwork({ ...VENUE, userNonFundingLedgerUpdates: [came] });
+    const { api, asked } = door({ ...STATUS, walletReads: NAMED });
+    const venue = venueApi(api);
+    const [arrivals, deposits] = await Promise.all([venue.arrivals(OWNER), venue.deposits(OWNER)]);
+    expect(arrivals.ok && arrivals.data.value).toMatchObject([{ kind: 'deposit', amount: '250.5' }]);
+    expect(deposits.ok && deposits.data.value).toMatchObject([{ txHash: came.hash, amount: '250.5', status: 'credited' }]);
+    expect([asked, sent.map((s) => s.body.type)]).toEqual([[], ['userNonFundingLedgerUpdates']]);
+  });
+
   // Catches: a confirmation losing its request for a new reading on a venue read through the service.
   it('asks the service for a fresh setting only at confirmation', async () => {
     const { api, settings } = door(STATUS);

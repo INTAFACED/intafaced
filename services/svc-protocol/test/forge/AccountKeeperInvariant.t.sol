@@ -103,7 +103,8 @@ contract KeeperCrowd is KeeperKit {
         if (!went) return;
         ++fast;
         if (frozen) _wrong("paid in a dispute");
-        if (who % 3 == 0) _ownerWasHere();
+        // An app with an allowance goes on paying for somebody who is gone.
+        if (by != APP) _ownerWasHere();
         if (by == APP) _tookByApp(payee, amount);
         _paid.push(Payment(block.timestamp, payee, amount));
         (uint128 perDay, uint128 perPayee) = keeper.limitOf(safe, address(usd));
@@ -145,7 +146,7 @@ contract KeeperCrowd is KeeperKit {
         if (!byOwner && a.daily == address(0)) return;
         bool claimed = a.byGuardians && keeper.disputed(safe);
         if (!_as(byOwner ? a.owner : a.daily, abi.encodeCall(AccountKeeper.stopAll, (safe)))) return _wrong("a stop was held up");
-        if (byOwner) _ownerWasHere();
+        _ownerWasHere();
         _endsDaily = true;
         ++stopped;
         _nothingWaits();
@@ -271,6 +272,13 @@ contract KeeperCrowd is KeeperKit {
         if (_ownerNow() != by || keeper.accountOf(safe).daily != (own ? address(0) : daily)) _wrong("an old key is still in");
         _ownerWasHere();
         _nothingWaits();
+    }
+
+    function here(bool byOwner) external watched {
+        AccountKeeper.Account memory a = keeper.accountOf(safe);
+        if (!byOwner && a.daily == address(0)) return;
+        if (!_as(byOwner ? a.owner : a.daily, abi.encodeCall(AccountKeeper.alive, (safe)))) return _wrong("nobody hears that the owner is there");
+        _ownerWasHere();
     }
 
     function notice() external watched {

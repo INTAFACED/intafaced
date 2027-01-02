@@ -45,6 +45,10 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
             <p className="rk-note">This link has ended. Nobody can join or pay, and nobody is charged any more.</p>
           ) : bill?.paid ? (
             <p className="rk-note">The link can’t be paid again.</p>
+          ) : o.moved ? (
+            <p className="rk-note">
+              You’re paid into another wallet now, so this link can’t be paid any more, and it says so. Create a new one and send that.
+            </p>
           ) : stands === 'Past due' ? (
             <>
               <p className="rk-note">The due date has passed, so this link can’t be paid any more. Create a new invoice to ask again.</p>

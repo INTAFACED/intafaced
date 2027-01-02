@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/get-paid-contract';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { newKey } from './practice-town/people.js';
 import { until, usd, World, type Human, type Stranger } from './support/world.js';
@@ -49,6 +50,25 @@ it('all of them, from the yes on, and what was read too long before is read agai
   expect(await w.balance(maya)).toBe(0n);
   await w.wait(1_000n);
   await w.until('the first week', sam, soon.id, (p) => p.payments[0]?.state === 'arrived');
+});
+
+// Catches: everybody in their free days dropped without a word, because nothing of theirs had been paid yet when the seller changed wallets.
+it('a member in their free days pays by what they signed, also after the seller changed wallets', async () => {
+  const { maya, offer } = await club();
+  const [sam, own] = [await w.stranger(100), privateKeyToAccount(generatePrivateKey())];
+  const { id, toSign } = await looks(sam, offer.code);
+  await w.sign(sam, id, toSign.slice(0, 1));
+  await w.join(sam, id);
+  await w.until('them to be in', sam, id, (p) => p.seat?.state === 'in');
+
+  const at = Math.floor(Date.now() / 1000);
+  const { network } = await w.ok(maya, call.MORNING_READ);
+  const typedData = call.paidIntoData({ wallet: own.address, seller: maya.handle, at, network });
+  const { signatures } = await w.signed(own, [{ id, typedData }]);
+  await w.ok(maya, call.PAID_INTO_SET, { body: { wallet: own.address, at, signature: signatures[0]?.signature } });
+  await w.wait(7n * DAY + 1_000n);
+  await w.until('the first week', sam, id, (p) => p.payments[0]?.state === 'arrived');
+  expect([await w.balance(maya), await w.balance({ wallet: own })]).toEqual([usd(50), 0n]);
 });
 
 // Catches: a place that is free for good, by a new purchase each week.

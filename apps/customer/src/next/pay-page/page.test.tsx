@@ -133,6 +133,7 @@ test.each([
   ['one that takes nobody new', `/pay/${CODE}`, page({ shut: 'closed' }), 'Closed to new members'],
   ['an invoice that is paid', `/pay/${CODE}`, page({ kind: 'invoice', every: null, group: null, shut: 'paid' }), 'Already paid'],
   ['one that is too late', `/pay/${CODE}`, page({ kind: 'invoice', every: null, group: null, shut: 'overdue' }), 'Payment link expired'],
+  ['one whose seller is paid into another wallet by now', `/pay/${CODE}`, page({ shut: 'moved' }), 'This link is out of date'],
   ['a service that sends nothing', `/pay/${CODE}`, page({ shut: 'service' }), 'Payments are paused right now'],
   ['a service that is off', `/pay/${CODE}`, null, 'This page can’t be loaded right now'],
 ])('%s says so, offers nothing to pay, and says which money this is', async (_, address, says, title) => {

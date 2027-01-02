@@ -357,6 +357,46 @@ const PAGES: readonly [string, (draft: Draft, source?: Plug) => JSX.Element][] =
   ['beside another page', (draft, source) => inHouse(<Sure draft={draft} />, source)],
   ['the phone', (draft, source) => inHouse(<PhoneSure draft={draft} at={0} />, source)],
 ];
+// Catches: "Set stop loss" and "Not set yet" over "Move the stop loss from … to …", on a spread that had filled in part.
+test.each<(typeof PAGES)[number]>([
+  ...PAGES,
+  [
+    'the desk',
+    (draft, source) => (
+      <Engine.Provider value={source!}>
+        <Shell.Provider value={{} as never}>
+          <DeskReview draft={draft} close={() => undefined} accepted={() => undefined} />
+        </Shell.Provider>
+      </Engine.Provider>
+    ),
+  ],
+])('%s: a stop that is moved is never called set, before its review and in it', async (where, page) => {
+  const moves = (shifts?: readonly ['stop']) =>
+    ({
+      ...plug,
+      preview: () => ({ ...order, shifts }) as never,
+      review: (async (draft: Draft) => review({ draft, preview: { ...order, shifts } })) as never,
+    }) as Plug;
+  for (const [shifts, does, not] of [
+    [['stop'], 'Move', 'moved'],
+    [undefined, 'Set', 'set'],
+  ] as const) {
+    const title = where === 'the desk' ? `${does} ETH stop to 2,900` : `${does} stop loss`;
+    await act(async () => root.render(<div />));
+    away = true;
+    await act(async () => root.render(page(stop, moves(shifts))));
+    await pass(700);
+    expect(box.textContent).toContain(`Stop loss not ${not} yet. Trying again…`);
+    expect(box.textContent).toContain(title);
+    away = false;
+    await pass(5_000);
+    expect(box.textContent).toContain('TEST');
+    expect(box.textContent).toContain(title);
+    if (where !== 'the Mac') expect(box.textContent).toContain(`Not ${not} yet`);
+    expect(box.textContent).not.toMatch(shifts ? /\bset\b/i : /\bmoved?\b/i);
+  }
+});
+
 // Catches a stop entry presented as a market fill while permission to trade is still pending.
 for (const [terms, title, lead, label] of [
   [
@@ -808,6 +848,8 @@ test.each<[string, JSX.Element]>([
   expect(box.textContent).toContain('We couldn’t check whether this address is a contract.');
   act(() => warning().click());
   expect(button()!.hasAttribute('aria-disabled')).toBe(false);
+  // Catches: a hold before everything was done, told as an order that got lost (#23023).
+  expect(button()!.textContent).not.toContain('Not sent.');
 
   // The recipient stays the same. The renewed review has a different warning with the same id.
   contract = true;

@@ -477,11 +477,11 @@ export async function anotherPrice(page, from, to) {
 export const cancel = (page, price) => act(page, order(page, price).getByRole('button', { name: /^Cancel / }), { list: 'Open orders' });
 
 const reviewOf = (page) => page.locator('dialog.review');
-/** The one button that sends. For a stop or a target it says what it does: "Set BTC stop to 45,200", "Let BTC stop follow by 5%", "Remove BTC target". */
+/** The one button that sends. For a stop or a target it says what it does: "Set BTC stop to 45,200", "Move BTC stop to 45,200", "Let BTC stop follow by 5%", "Remove BTC target". */
 const yes = (page) =>
   reviewOf(page)
     .locator('.confirmFoot')
-    .getByRole('button', { name: /^(Confirm|Set|Let|Remove) / });
+    .getByRole('button', { name: /^(Confirm|Set|Move|Change|Let|Remove) / });
 /**
  * Gives the permission for stops where the ticket asks for it instead of Review. A walk that watches what a review sends calls it first, because the wallet's
  * yes is sent too: that one signature, and no order with it.

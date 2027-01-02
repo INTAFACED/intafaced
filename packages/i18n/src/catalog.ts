@@ -256,10 +256,10 @@ export const en = {
     'Protected account {account}. The old keys no longer work, and earlier requests are cancelled. If friends or an heir took over, its limits, friends, heir and everyday wallet are cleared and have to be set again.',
   'notify.protocol.protected_account.heir_waits.title': 'Heir requested a protected account',
   'notify.protocol.protected_account.heir_waits.body':
-    'Protected account {account}. The main key was unused for a long time, and the heir requested the account. They can take over from {from}. Any use of the main key before then stops this.',
-  'notify.protocol.protected_account.silence.title': 'Main key of a protected account unused for a long time',
+    'Protected account {account}. Its owner hasn’t used it for a long time, and the heir requested it. They can take over from {from}. A payment with the everyday wallet or any use of the main key before then stops this.',
+  'notify.protocol.protected_account.silence.title': 'Protected account unused for a long time',
   'notify.protocol.protected_account.silence.body':
-    'Protected account {account}. Its heir can request it from {from}. Using the main key once restarts the wait.',
+    'Protected account {account}. Its heir can request it from {from}. A payment with the everyday wallet or any use of the main key restarts the wait.',
   'notify.protocol.protected_account.unfollowed.title': 'Warnings about a protected account are off',
   'notify.protocol.protected_account.unfollowed.body':
     'Protected account {account}. If you didn’t turn them off, someone else is in your INTAFACED account: change your password and turn the warnings on again.',
@@ -302,7 +302,7 @@ export const en = {
     'Your protected money has a new main key, and the earlier one no longer works. If this was not you, open INTAFACED and call your friends.',
   'notify.protocol.protected_account.heir_waits.phone.title': 'Your heir asked for your protected money',
   'notify.protocol.protected_account.heir_waits.phone.body':
-    'They can take it over from {from}. Open INTAFACED and use your main key once before then, and it stops.',
+    'They can take it over from {from}. To stop it, open INTAFACED and end the claim before then.',
   'notify.protocol.protected_account.unfollowed.phone.title': 'Warnings about your protected money are off',
   'notify.protocol.protected_account.unfollowed.phone.body':
     'If this was not you, someone else is in your account: change your password, then turn the warnings on again.',

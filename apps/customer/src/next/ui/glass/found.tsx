@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom';
 import { UNSEEN } from '../../base/command/command.ts';
 import { Nearest } from '../../base/command/nearest.tsx';
 import { leadsThere } from '../../base/command/rows.ts';
+import { asOffered, heard } from '../../base/command/heard.ts';
 import { withSuggested } from '../../base/command/suggested.ts';
 import { ANY_ACCOUNT, STOP_ENTRY } from '../../base/command/typed.ts';
 import type { Row, SoundAlike, State, VoiceHook } from '../../base/command/index.ts';
@@ -240,7 +241,7 @@ function starts(plug: Plug): Entry[] {
       group: 'Say it',
       face: <Sign of="line" />,
       title: say,
-      say,
+      say: asOffered(say),
       look: <Plain sign="find" title={`“${say}”`} words={words} />,
       more: [],
     });
@@ -654,7 +655,7 @@ function Answers({
     ]);
   }, [plug, cmd]);
   const entries = useKept([s.open, blank, blank ? 0 : s.groups, plug, cmd, time], () =>
-    !s.open ? [] : blank ? starts(plug) : found(plug, cmd, s.groups, s.text),
+    !s.open ? [] : blank ? starts(plug) : found(plug, cmd, s.groups, heard(s.text)),
   );
   // What stands at each place of the list, and since when. What was typed may change it at once; what changes by itself under a hand that is about to press sleeps for a moment.
   const stood = useRef<{ text: string; ids: readonly string[]; since: readonly number[] }>({ text: '', ids: [], since: [] });
@@ -959,7 +960,7 @@ function Answers({
                     type="button"
                     onPointerDown={(e) => e.preventDefault()}
                     onClick={() => {
-                      cmd.c.type(w);
+                      cmd.c.type(asOffered(w));
                       field.current?.focus();
                     }}
                   >
