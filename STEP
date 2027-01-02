@@ -1,6 +1,6 @@
 const ph = await open('phone'); const p = ph.page;
-await p.getByRole('textbox',{name:'You pay'}).fill('20');
-await p.waitForTimeout(1500);
+await p.getByRole('button',{name:'Allow trading'}).click({timeout:8000});
+await p.waitForTimeout(3000);
 await p.getByRole('button',{name:'Review'}).click({timeout:8000});
 await p.waitForTimeout(2000);
 await ph.snap('21-eth-buy-review');
