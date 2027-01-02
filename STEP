@@ -1,11 +1,3 @@
-await page.getByRole('button', { name: 'Mark as resolved', exact: true }).click(); await page.waitForTimeout(4000); await t.snap('a18-resolved');
-const b = await page.locator('body').innerText();
-const before = b.slice(b.lastIndexOf('Your letter'));
-await page.getByRole('button', { name: 'Yes', exact: true }).last().click(); await page.waitForTimeout(4000); await t.snap('a19-rated');
-const c = await page.locator('body').innerText();
-await page.reload(); await page.waitForTimeout(9000);
-const btn = page.getByRole('button', { name: /^Write to us/ });
-if (!(await btn.count())) { await page.getByRole('button', { name: /^(Your account|Account)$/ }).first().click(); await page.waitForTimeout(3000); }
-await btn.first().click(); await page.waitForTimeout(3000); await t.snap('a20-after-reload');
+await page.getByRole('button', { name: /A short question about my last receipt/ }).first().click(); await page.waitForTimeout(3000); await t.snap('a21-old-letter');
 const d = await page.locator('body').innerText();
-return [before, c.slice(c.lastIndexOf('Your letter')), d.slice(-500), await page.getByRole('button', { name: 'Yes', exact: true }).count()];
+return [d.slice(d.lastIndexOf('Your letter'))];
