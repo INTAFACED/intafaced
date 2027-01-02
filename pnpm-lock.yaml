@@ -2463,6 +2463,9 @@ importers:
       '@intafaced/exchange-contract':
         specifier: workspace:*
         version: link:../../packages/exchange-contract
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-kit
       '@intafaced/follow-sum':
         specifier: workspace:*
         version: link:../../packages/follow-sum

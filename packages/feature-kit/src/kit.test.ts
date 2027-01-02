@@ -11,6 +11,7 @@ import {
   frontDoor,
   hostOnly,
   logged,
+  logLine,
   personKey,
   Refusal,
   writtenCalls,
@@ -222,10 +223,38 @@ describe('what a log keeps of an error', () => {
     expect(await lines(request)).toContain('"code":-32000');
     expect(await lines(request)).not.toContain(key);
   });
+  it('an error that was already cut down to its parts keeps them, and an address in them is its host', async () => {
+    const url = `https://node.example.test/v2/${key}`;
+    const log = await lines({
+      name: 'HttpRequestError',
+      message: `asked ${url}`,
+      stack: `HttpRequestError: asked ${url}\n    at one`,
+      url,
+    });
+    expect(JSON.parse(log).err).toEqual({
+      type: 'HttpRequestError',
+      message: 'asked https://node.example.test',
+      stack: 'HttpRequestError: asked https://node.example.test\n    at one',
+    });
+  });
+  it('a line past the log stays one line of JSON with everything in it, only an address in it is its host', () => {
+    const url = `https://node.example.test/v2/${key}"\n`;
+    const line = logLine({ level: 'warn', message: `asked "${url}"`, runs: [{ why: url }], after: 3, at: null });
+    expect(line.endsWith('}\n')).toBe(true);
+    expect(JSON.parse(line)).toEqual({
+      level: 'warn',
+      message: 'asked "https://node.example.test"\n"',
+      runs: [{ why: 'https://node.example.test"\n' }],
+      after: 3,
+      at: null,
+    });
+  });
   it('no more than that when an error that nobody caught ends the service, and it still ends with 1', () => {
     const before = process.listeners('uncaughtException');
     endsPlainly();
-    const mine = process.listeners('uncaughtException').find((one) => !before.includes(one));
+    endsPlainly();
+    const [mine, ...more] = process.listeners('uncaughtException').filter((one) => !before.includes(one));
+    expect(more).toEqual([]);
     const said = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
     const ended = vi.spyOn(process, 'exit').mockReturnValue(undefined as never);
     try {

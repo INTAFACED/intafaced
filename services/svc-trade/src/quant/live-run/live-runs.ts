@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import { add, compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
 import type { TypedDataDefinition } from 'viem';
@@ -1389,7 +1390,7 @@ export class LiveRuns {
 
   private unsaid(runId: string, error: unknown): void {
     const message = error instanceof Error ? error.message : String(error);
-    process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.quant_live.stop_all', runId, message })}\n`);
+    process.stderr.write(logLine({ level: 'warn', msg: 'trade.quant_live.stop_all', runId, message }));
   }
 
   async liquidate(
@@ -1588,7 +1589,12 @@ export class LiveRuns {
         for (const one of runs)
           await look(one).catch((error: unknown) => {
             process.stderr.write(
-              `${JSON.stringify({ level: 'warn', msg: `trade.quant_live.${failed}`, runId: one.runId, message: error instanceof Error ? error.message : String(error) })}\n`,
+              logLine({
+                level: 'warn',
+                msg: `trade.quant_live.${failed}`,
+                runId: one.runId,
+                message: error instanceof Error ? error.message : String(error),
+              }),
             );
           });
         this.looking.delete(userId);
@@ -1656,7 +1662,7 @@ export class LiveRuns {
     await this.besideEachOther(await signals.store.unfinished(), 'finish_failed', (key) => this.finishOne(key));
     await signals.givePlacesBack().catch((error: unknown) => {
       process.stderr.write(
-        `${JSON.stringify({ level: 'warn', msg: 'trade.quant_live.places_kept', message: error instanceof Error ? error.message : String(error) })}\n`,
+        logLine({ level: 'warn', msg: 'trade.quant_live.places_kept', message: error instanceof Error ? error.message : String(error) }),
       );
     });
   }

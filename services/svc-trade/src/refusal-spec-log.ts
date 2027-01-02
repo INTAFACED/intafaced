@@ -1,3 +1,5 @@
+import { logLine } from '@intafaced/feature-kit';
+
 const logged = new Set<string>();
 
 export const REFUSAL_SPEC_NOTES = {
@@ -20,7 +22,7 @@ export function logRefusalSpec(code: RefusalSpecCode): void {
   if (logged.has(code)) return;
   const spec = REFUSAL_SPEC_NOTES[code];
   logged.add(code);
-  process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.refusal.spec', code, spec })}\n`);
+  process.stderr.write(logLine({ level: 'warn', msg: 'trade.refusal.spec', code, spec }));
 }
 
 export function resetRefusalSpecLogForTests(): void {

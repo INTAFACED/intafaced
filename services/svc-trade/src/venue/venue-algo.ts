@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import { randomUUID } from 'node:crypto';
 import { compare, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { refuseKeys, type Principal } from '@intafaced/auth';
@@ -729,7 +730,12 @@ export class VenueAlgoOrders {
         if (await this.sendSlice(claimed)) sent += 1;
       } catch (err) {
         process.stderr.write(
-          `${JSON.stringify({ level: 'warn', msg: 'trade.venue_algo_engine.pass_failed', algo: row.id, message: err instanceof Error ? err.message : String(err) })}\n`,
+          logLine({
+            level: 'warn',
+            msg: 'trade.venue_algo_engine.pass_failed',
+            algo: row.id,
+            message: err instanceof Error ? err.message : String(err),
+          }),
         );
       }
     }
