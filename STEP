@@ -1,5 +1,6 @@
-const o = globalThis.php, p = o.page; const dl = p.locator('[role=dialog]').first();
-await dl.getByText('Your stop loss on SOL at 142.5').click(); await p.waitForTimeout(5000); await o.snap('stop-open');
-const t1 = (await p.locator('[role=dialog]').last().innerText()).slice(0,600);
-const rm = p.getByRole('button', { name: /cancel|remove|take|delete/i }).last();
-return new URL(p.url()).pathname + '\n' + t1 + '\nBTN ' + (await p.locator('[role=dialog]').last().getByRole('button').allInnerTexts()).filter(x=>x&&x.length<60).slice(0,12).join(' | ');
+const o = globalThis.php, p = o.page;
+await p.getByRole('button', { name: /SOL you own, stop loss/ }).first().click(); await p.waitForTimeout(5000); await o.snap('upcoming-stop');
+const s1 = await p.locator('body').innerText();
+const dl = p.locator('[role=dialog]'); 
+const t1 = await dl.count() ? (await dl.last().innerText()).slice(0,700) : s1.slice(0,700);
+return new URL(p.url()).pathname + '\n' + t1 + '\nBTN ' + (await p.getByRole('button').evaluateAll(a=>a.filter(x=>x.offsetParent&&!x.closest('[inert]')).map(x=>x.innerText.replace(/\n/g,' ').slice(0,40)).filter(Boolean))).slice(0,20).join(' | ');
