@@ -1,6 +1,9 @@
 const p=ph.page; await p.waitForTimeout(300);
 const t=Date.now();
-await p.getByRole('button',{name:'Buy Bitcoin'}).first().click(); await p.waitForTimeout(1200); await ph.snap('02');
-await p.getByText('$100',{exact:true}).first().click(); await p.waitForTimeout(1200); await ph.snap('03');
-print((await kit.squash(p.locator('body'))).slice(-900));
-return (await kit.pressable(p)).slice(-500);
+await p.getByRole('button',{name:'Create an account'}).click();
+globalThis.paid = kit.getFunded(ph).catch((e)=>String(e));
+const log=[]; let was='';
+for(;Date.now()-t<22000;){ const s=(await kit.squash(p.locator('body'))).slice(-420); if(s!==was){was=s;log.push([Date.now()-t,s.slice(-260)]);} if(/Review/.test(s.slice(-60))) break; await p.waitForTimeout(200);}
+await ph.snap('04');
+print(log.map(x=>x.join(' ')).slice(-9).join('\n'));
+return Date.now()-t;
