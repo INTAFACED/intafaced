@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:'New single-use card'}).click(); await page.waitForTimeout(1200);
-await t.snap('l11-newcard');
-return {text:(await page.locator('body').innerText()).slice(-900), inputs: await page.locator('input:visible').evaluateAll(e=>e.map(i=>[i.placeholder,i.getAttribute('aria-label'),i.labels?.[0]?.innerText])), buttons: await page.getByRole('button').allInnerTexts()};
+await page.getByLabel('Card name').fill('Concert tickets');
+await page.getByLabel('Maximum').fill('12.50');
+await page.getByRole('button',{name:'Create single-use card'}).click(); await page.waitForTimeout(8000);
+await t.snap('l12-cardmade');
+return {text:(await page.locator('body').innerText()).slice(-900), buttons: await page.getByRole('button').allInnerTexts()};
