@@ -1,10 +1,1 @@
-await page.keyboard.press('Enter').catch(() => {});
-await t.long('ETH', 400, { leverage: 3, limit: 1390, stop: false }).catch((e) => print('o', String(e).slice(0, 60))); await page.waitForTimeout(2000);
-t = await home('phone'); page = t.page; page.setDefaultTimeout(15000); await t.go('/'); await page.waitForTimeout(5000);
-await page.getByRole('button', { name: 'Walk away', exact: true }).first().click(); await page.waitForTimeout(6000);
-const sheet = () => page.locator('[role=dialog], dialog').last();
-await page.getByRole('button', { name: 'Allow trading' }).click({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(5000);
-print('REVIEW', (await sheet().innerText().catch(() => 'none')).slice(0, 300));
-const at = await sheet().getByRole('button', { name: /hold/i }).last().boundingBox();
-await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(9000);
-print('AFTER', await sheet().innerText().catch(() => 'none')); print(await t.snap('11-phone-you-can-go')); print(kit.bookLine(await kit.venueBook(user)));
+print('ok');
