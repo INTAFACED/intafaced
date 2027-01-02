@@ -1,3 +1,8 @@
-for (const [m, side, d, o] of [['BTC','long',1500,{stop:45500}],['ETH','short',900,{stop:1560}],['SOL','long',700,{stop:false}],['HYPE','long',500,{stop:false}]]) print(m, String(await t[side](m, d, o)).slice(0, 60));
-await page.waitForTimeout(1500);
-await t.snap('w02-four');
+// the all-trades stop review as it is today: read only, nothing is sent
+await t.ask('stop on everything 5%').catch((e) => print(String(e).slice(0, 150)));
+await page.waitForTimeout(900);
+print((await page.locator('[role=dialog]:visible, dialog[open]').first().innerText().catch(() => '-')).replace(/\s+/g, ' ').slice(0, 900));
+await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+print((await page.locator('dialog[open]').last().innerText().catch(() => '-')).replace(/\s+/g, ' ').slice(0, 1200));
+await t.snap('w03-protect-all');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
