@@ -43,8 +43,8 @@ export function nowSays(one: RoomPayout, approver: string | null): string | null
   if (state === 'paid' && result && result.returnedPeople > 0)
     return `${peopleSays(result.returnedPeople)} couldn’t be paid. ${cash(result.returned)} came back.`;
   if (state === 'expired') return 'Nobody was paid. Everybody has to approve within a day.';
-  if (state === 'withdrawn' || state === 'closed')
-    return one.role === 'owner' ? 'Nobody was paid. You can use the list again.' : 'Nobody was paid.';
+  if (state === 'withdrawn') return one.role === 'owner' ? 'Nobody was paid. You can use the list again.' : 'Nobody was paid.';
+  if (state === 'closed') return one.role === 'owner' ? 'Nobody was paid, and this payout is over. Make a new one.' : 'Nobody was paid.';
   return (noteCode && HOLDS[noteCode]) ?? null;
 }
 /** What two people mean for this desk. Null: nothing is asked for. */
