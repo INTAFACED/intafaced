@@ -1,10 +1,14 @@
 const g = globalThis, m = g.made.page, b = g.old.page, a = g.ayu.page;
-await m.evaluate(() => { window.copied = null; navigator.clipboard.writeText = async (x) => void (window.copied = x); });
-await g.press(m, 'Copy code'); const code = await m.evaluate(() => window.copied);
-const money = async () => { await b.goto(`${kit.PUBLIC}/money`); await b.waitForTimeout(5000); return (await b.locator('body').innerText()).match(/Spending[\s\S]{0,60}/)?.[0]; };
-print('before', await money());
-await b.goto(`${kit.PUBLIC}/my/pay/shop`); await b.getByPlaceholder('000201…').fill(code);
-const pay = b.getByRole('button', { name: /^Hold to pay/ }); await pay.waitFor(); await b.waitForTimeout(1500);
-await pay.click({ delay: 1800 }); await b.waitForTimeout(8000);
-print('paid', await money());
-await m.waitForTimeout(3000); print('MADE', (await g.text(m)).split('---')[0]);
+await g.press(m, 'Ask for a refund'); await m.locator('.till-giveback input').first().fill('15000'); await m.locator('.till-giveback .press').click(); await m.waitForTimeout(1500);
+await a.goto(`${kit.PUBLIC}/`); await a.waitForTimeout(6000);
+await a.getByRole('button', { name: /^Made asks to give/ }).first().click(); await a.waitForTimeout(3000); await g.ayu.snap('ask-code');
+await a.getByRole('button', { name: /^Hold to give back Rp/ }).click({ delay: 1800 }); await a.waitForTimeout(6000);
+print('AYU', (await g.text(a)).split('---')[0]); await g.ayu.snap('given-code');
+await b.goto(`${kit.PUBLIC}/money`); await b.waitForTimeout(5000);
+print('back', (await b.locator('body').innerText()).match(/Spending[\s\S]{0,60}/)?.[0]);
+// Let go in the middle: the page with the hold stands open, the owner removes them, and then they press.
+await a.goto(`${kit.PUBLIC}/my/shop`); await a.waitForTimeout(2500); await a.getByRole('button', { name: /45,000$/ }).first().click(); await a.waitForTimeout(1200); await g.press(a, 'Give money back'); await a.locator('.till-giveback input').first().fill('5000');
+await page.goto(`${kit.PUBLIC}/my/shop`); await page.waitForTimeout(2500); await g.press(page, 'Cashiers'); await page.getByRole('button', { name: /^Ayu/ }).first().click(); await page.waitForTimeout(500); await t.snap('owner-ayu');
+const stop = a.getByRole('button', { name: /^Hold to give back Rp/ });
+await g.press(page, 'Remove Ayu'); await stop.click({ delay: 1800, timeout: 4000 }).catch((e) => print('gone already', String(e).slice(0, 80)));
+await a.waitForTimeout(3000); print('AYU after', await g.text(a)); await g.ayu.snap('let-go');
