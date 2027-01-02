@@ -2636,7 +2636,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
           Cover all of it
         </button>
       )}
-      {tooLate(current ?? r, shownStop) && (
+      {valid(shownStop) && tooLate(current ?? r, shownStop) && (
         <p role="status" className="warn">
           This {stopNoun(r.side)} doesn’t clear liquidation at {price((current ?? r).liquidation)}.
         </p>
