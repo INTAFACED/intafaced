@@ -1,4 +1,3 @@
 globalThis.say = print;
-for (const q of mm.t.ctx.pages()) if (/notification\.html/.test(q.url())) await q.close();
-say('ASK', ((await mm.asks())||'none').slice(0,260)); out.length=0;
-await p.getByRole('button',{name:'Back'}).filter({visible:true}).last().click(); await kit.wait(1500); await yesAll('LATE',20); await kit.wait(8000); await bal(); say(sent()); await clear();
+await asksCode(); say('ASK', ((await mm.asks())||'none').slice(0,200)); await mm.t.snap('code-asked'); await btns(); out.length=0;
+await p.getByRole('button',{name:'Back'}).filter({visible:true}).last().click(); await kit.wait(2000); await mm.t.snap('code-left'); await yesAll('LATE',20); await kit.wait(8000); await bal(); say(sent()); await btns();
