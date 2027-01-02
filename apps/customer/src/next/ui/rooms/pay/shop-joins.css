@@ -13,6 +13,7 @@
   & p {
     max-width: 34ch;
     line-height: 1.45;
+    text-wrap: balance;
     color: var(--w2);
   }
   & label {

@@ -14,8 +14,8 @@ export function shopJoinsLink(amount: string | null, origin: string): string {
 }
 /** What such a link says. Null: this is another page of the till. The shop reads the price and can change it, so a link never sells anything by itself. */
 export function shopJoins(at: string): { readonly amount: string | null } | null {
-  const [, cents] = new RegExp(`^${GUEST}(?:/([1-9]\\d{0,${DIGITS - 1}}))?$`).exec(at) ?? [null];
-  if (cents === null) return null;
-  const all = cents?.padStart(3, '0');
+  const link = new RegExp(`^${GUEST}(?:/([1-9]\\d{0,${DIGITS - 1}}))?$`).exec(at);
+  if (!link) return null;
+  const all = link[1]?.padStart(3, '0');
   return { amount: all ? `${all.slice(0, -2)}.${all.slice(-2)}` : null };
 }
