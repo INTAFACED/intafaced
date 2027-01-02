@@ -1,4 +1,7 @@
-await b.page.getByRole('button',{name:'Take $30 Enter'}).click(); await new Promise(r=>setTimeout(r,12000));
-await b.snap('b-took'); print((await b.page.locator('body').innerText()).slice(-700));
-await t.go('/money'); await page.getByRole('tab',{name:'People'}).click(); await page.waitForTimeout(4000);
-await t.snap('a-collected'); const all = await page.locator('body').innerText(); print('--- sender'); print(all.slice(all.indexOf('Between you'), all.indexOf('Between you')+400)); print(all.slice(all.indexOf('You can spend'), all.indexOf('Everything you have')));
+await page.getByText('Not collected yet').first().click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Copy the link Enter'}).click(); await page.waitForTimeout(800);
+globalThis.link20 = await page.evaluate(()=>navigator.clipboard.readText());
+const ctx = await page.context().browser().newContext({ignoreHTTPSErrors:true, viewport:{width:1440,height:900}});
+globalThis.guest = await ctx.newPage(); await guest.goto(link20).catch(e=>print(e.message.slice(0,200))); await guest.waitForTimeout(8000);
+await guest.screenshot({path:'/tmp/guest.png'}).catch(()=>{});
+print((await guest.locator('body').innerText()).slice(-900)); print(JSON.stringify(await kit.pressable(guest)).slice(0,900));
