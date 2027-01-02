@@ -1,0 +1,37 @@
+// A new person's first ETH says what it is for and who sent it: Money, its history and its own page, on the laptop and the phone, and in Spanish.
+await page.waitForTimeout(8000);
+const lines = async (o) => [...new Set((await o.page.locator('body').innerText()).split('\n'))].filter((x) => /ETH|Ethereum|INTAFACED|comisi/i.test(x)).join(' | ');
+for (const lang of ['en', 'es']) {
+  for (const size of ['laptop', 'phone']) {
+    const o = await open(size);
+    await o.page.evaluate((l) => localStorage.setItem('if.speech', l), lang);
+    await o.page.reload();
+    await o.go('/money');
+    await o.page.waitForTimeout(2500);
+    print(size, lang, 'money', await lines(o));
+    await o.snap(`money-${lang}`);
+    const wallet = o.page.getByRole('button', { name: /^(Your wallet|Tu billetera)/ }).first();
+    if (size === 'phone') {
+      const moved = o.page.getByText(/0\.001 ETH (for|para)/).first();
+      if (await moved.count()) await moved.scrollIntoViewIfNeeded();
+      print(size, lang, 'transfer', await moved.count());
+      await o.snap(`transfer-${lang}`);
+      await wallet.scrollIntoViewIfNeeded();
+      await wallet.tap();
+      await o.page.waitForTimeout(1500);
+      print(size, lang, 'wallet', await lines(o));
+      await o.snap(`wallet-${lang}`);
+    }
+    await o.go('/money/activity');
+    await o.page.waitForTimeout(2500);
+    print(size, lang, 'history', await lines(o));
+    await o.snap(`history-${lang}`);
+    const row = o.page.getByRole('button', { name: /ETH (for network fees|para comisiones)/ }).filter({ visible: true }).first();
+    if (await row.count()) {
+      await (size === 'phone' ? row.tap() : row.click());
+      await o.page.waitForTimeout(1500);
+      print(size, lang, 'its page', await lines(o));
+      await o.snap(`page-${lang}`);
+    } else print(size, lang, 'no row to press');
+  }
+}
