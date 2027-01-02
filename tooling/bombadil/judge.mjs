@@ -106,8 +106,9 @@ export function judge({
     if (!words.includes(coin) || !side.test(words) || !amounts.includes(units(o.amount)))
       say('reviewedIsSent', `the review said "${words.slice(0, 120)}", sent was ${o.side} ${o.amount} ${o.symbol}`);
     // So are the price of a limit order and the price its stop goes off at. ears.js cuts a long review off, and then what is missing proves nothing.
-    const stop = ordersOf(one.intent).find((x) => x.trigger?.role === 'stop_loss');
+    const stop = ordersOf(one.intent).find(protects);
     for (const [what, price] of [
+      ['stop entry', o.reduceOnly ? null : o.trigger?.price],
       ['limit', o.type === 'limit' && !o.trigger ? o.price : null],
       ['stop loss', stop?.trigger.price],
     ])

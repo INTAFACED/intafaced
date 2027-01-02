@@ -1,6 +1,7 @@
 import { hexOf, lowerHex, Refusal } from '@intafaced/feature-kit';
 import { walletCardSaleWords, type WALLET_CARD_BUY } from '@intafaced/get-paid-contract';
 import { WAYS } from '@intafaced/money-contract/ways';
+import { SpendNo } from '@intafaced/personal-pay-contract/spend-door';
 import {
   MORE_CARDS_ABI,
   WALLET_CARD_ABI,
@@ -189,7 +190,12 @@ export async function walletCardSale(app: App, who: Who, code: string, asked: As
   if (kept.state !== 'ready') return kept;
   const { request, pay, chainId, nonce } = kept;
   await app.gate.take({ id: request.id, seller: request.partner, units, before: BigInt(Date.parse(request.signBefore)) / 1000n, chainId });
-  const there = await spends.offer({ ...request, userId: who.id }).catch(() => {
+  const there = await spends.offer({ ...request, userId: who.id }).catch(async (err: unknown) => {
+    // A shared card that was ended since it was judged: it never pays again, and this was never offered to anybody. So it is a no, and not an open question.
+    if (request.card !== undefined && owner !== null && err instanceof SpendNo && err.code === 'personal_pay.card_over') {
+      await app.sql`UPDATE payments SET declined_at = now() WHERE id = ${request.id} AND declined_at IS NULL AND outcome IS NULL AND seen IS NULL`;
+      throw shut('This card is over. Choose another one.');
+    }
     throw unavailable();
   });
   if (

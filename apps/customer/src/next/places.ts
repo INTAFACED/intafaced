@@ -269,6 +269,8 @@ export function otherDoor(part: string | undefined, { pathname, search }: Pick<L
   if (invite) said.set('invite', invite);
   return said.size > 0 ? `${path}?${said.toString()}` : path!;
 }
+/** The address a friend opens: it makes an account, and says who sent them. */
+export const inviteHref = (token: string): string => `${NEW}?invite=${token}`;
 /** The invitation in this address, or null. */
 export function inviteIn({ pathname, search }: Pick<Location, 'pathname' | 'search'>): string | null {
   const said = new URLSearchParams(search),

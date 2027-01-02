@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { FUNDER_WARN_TESTERS, funderLimit, readLimits } from './beta-limits.mjs';
+import { chainCopyLimit, FUNDER_WARN_TESTERS, funderLimit, readLimits } from './beta-limits.mjs';
 
 const FUNDER = '0x47e03ee499ba8efff97d8e6459ae2c64e8b28dc6';
 const NOW = Date.parse('2026-11-27T09:30:20Z');
@@ -30,6 +30,19 @@ test('the funder is unread, never ok, when its address or balance could not be r
   const noRead = funderLimit({ funder: FUNDER, free: null, error: 'testnet info spotClearinghouseState: HTTP 500' });
   assert.equal(noRead.state, 'unread');
   assert.match(noRead.line, /HTTP 500/);
+});
+
+// Catches: 87 minutes without a copy of the TEST chain, said only in a log nobody reads (#23600).
+test('a copy of the TEST chain older than 15 minutes is a warning that names when it was made', () => {
+  const ago = (minutes) => NOW - minutes * 60_000;
+  const of = (keptAt, startedAt = ago(300)) => chainCopyLimit({ keptAt, startedAt, now: NOW });
+  assert.equal(of(ago(14)).state, 'ok');
+  const old = of(ago(87));
+  assert.equal(old.state, 'warn');
+  assert.match(old.line, /2026-11-27T08:03:20/);
+  assert.equal(of(null).state, 'warn', 'none at all, hours after the start');
+  assert.equal(of(null, ago(3)).state, 'ok');
+  assert.equal(of(ago(87), null).state, 'unread', 'no chain runs');
 });
 
 test('readLimits on the owner provider reports wallet-provider as unread while paid-signatures tracks monthly spend (#12498)', async () => {

@@ -59,7 +59,7 @@ export function registerRoom(server: FastifyInstance, app: App, room: Room): voi
     const account = who(req).id;
     const payout = await seenBy(app, account, params.id);
     await awake(app, room, account);
-    const signed = { payoutId: payout.id, version: input.version, firmId: payout.firm_id };
+    const signed = { payoutId: payout.id, version: input.version, firmId: payout.firm_id, role: payout.role };
     await stillGood(app, room, signed);
     await approve(app, payout.approval_code, {
       version: input.version,

@@ -1,5 +1,5 @@
 import { formatAmount, parseAmount, type Amount } from '@intafaced/money-math';
-import type { Approval, ListInput, NoteCode, Problem } from '@intafaced/payout-desk-contract';
+import type { Approval, NoteCode, Problem } from '@intafaced/payout-desk-contract';
 import type { Address, Hex } from 'viem';
 import type { App } from '../app.js';
 import { onChain, type Block } from '../chain/chain.js';
@@ -180,6 +180,15 @@ export async function aloneWith(
 }
 
 /**
+ * A payout of a desk in the app that was withdrawn before its owner's signature was ever kept or was on its way to be: nobody has anything that could pay it.
+ * `p` and `v` are the payout and its version. At a desk of its own a firm can send what it signed itself, so there nobody can say this.
+ */
+const neverSigned = (tx: Db) => tx`
+  p.withdrawn_at IS NOT NULL AND EXISTS (SELECT 1 FROM room_desks d WHERE d.firm_id = p.firm_id)
+  AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.payout_id = v.payout_id AND a.version = v.version AND a.role = 'firm')
+  AND NOT EXISTS (SELECT 1 FROM room_promises r WHERE r.payout_id = v.payout_id AND r.version = v.version AND (r.said IS NULL OR r.said = 'yes'))`;
+
+/**
  * What was paid, and what a signature may still pay, whichever version of the payout it is for. Until a payment is final it may also still go to
  * somebody it came back from. `payoutId`: the one that asks, which is left out.
  */
@@ -187,7 +196,7 @@ const alive = (tx: Db, firmId: string, payoutId: string) => tx`
   SELECT v.payout_id, v.version, v.list_hash, v.pays_again_for, p.title, p.created_at, p.final, p.withdrawn_at IS NOT NULL AS withdrawn,
     g.block_time, g.payout_id IS NOT NULL AS landed
   FROM payouts p LEFT JOIN landings g ON g.payout_id = p.id JOIN payout_versions v ON v.payout_id = p.id
-  WHERE p.firm_id = ${firmId} AND p.id <> ${payoutId} AND (v.version = g.version OR (NOT p.final AND v.valid_before > coalesce(p.clear_until, 0)))`;
+  WHERE p.firm_id = ${firmId} AND p.id <> ${payoutId} AND (v.version = g.version OR (NOT p.final AND v.valid_before > coalesce(p.clear_until, 0) AND NOT (${neverSigned(tx)})))`;
 
 /** What one approver was enough for so far, all of it. */
 export const aloneUsed = async (app: App, firmId: string): Promise<Amount> =>
@@ -293,7 +302,8 @@ export async function alsoInNewer(db: Db, payout: Pick<PayoutRow, 'id' | 'firm_i
       LEFT JOIN landing_lines o ON o.payout_id = g.payout_id AND o.idx = l.idx
       WHERE p.firm_id = ${payout.firm_id} AND p.id <> ${payout.id} AND v.requested_at > ${version.requested_at}
         AND l.address IN (SELECT address FROM mine) AND o.outcome IS DISTINCT FROM 'returned'
-        AND CASE WHEN g.payout_id IS NULL THEN NOT p.final AND v.valid_before > coalesce(p.clear_until, 0) ELSE v.version = g.version END
+        AND CASE WHEN g.payout_id IS NULL THEN NOT p.final AND v.valid_before > coalesce(p.clear_until, 0) AND NOT (${neverSigned(db)})
+          ELSE v.version = g.version END
       GROUP BY l.address, p.id, v.version, g.payout_id ORDER BY l.address, p.id, sum(l.amount) DESC
     )
     SELECT m.line, m.amount AS own, o.title, o.name, o.amount, o.paid FROM mine m JOIN others o USING (address) ORDER BY m.line, o.created_at`;
@@ -421,7 +431,7 @@ async function store(app: App, holder: Holder, input: NewPayout): Promise<string
 
 export async function createPayout(
   app: App,
-  { holder, keyed, input }: { holder: Holder; keyed: Keyed; input: { title: string; list: ListInput } },
+  { holder, keyed, input }: { holder: Holder; keyed: Keyed; input: { title: string; list: Parameters<typeof readList>[0] } },
 ): Promise<string> {
   const what = `${holder.firmId} ${keyed.key}`;
   making.set(what, (making.get(what) ?? 0) + 1);
@@ -478,7 +488,7 @@ const MOST_VERSIONS = 100;
 
 export async function changeList(
   app: App,
-  { holder, id, input }: { holder: Holder; id: string; input: { version: number; list: ListInput } },
+  { holder, id, input }: { holder: Holder; id: string; input: { version: number; list: Parameters<typeof readList>[0] } },
 ): Promise<void> {
   const lines = readList(input.list);
   const seen = await own(app.sql, { holder, id });

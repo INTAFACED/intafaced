@@ -192,8 +192,8 @@ export function createPayouts(deps: Deps): PayoutsPart {
       if (one.code === 'payout_desk.payout_not_found') return null;
       throw new Error(AWAY);
     },
-    make: (id, title, csv) => payout(() => call(ROOM_PAYOUT_MAKE, {}, { id, title, list: { csv } })),
-    change: ({ id, version }, csv) => payout(() => call(ROOM_PAYOUT_LIST, { id }, { version, list: { csv } })),
+    make: (id, title, list) => payout(() => call(ROOM_PAYOUT_MAKE, {}, { id, title, list })),
+    change: ({ id, version }, list) => payout(() => call(ROOM_PAYOUT_LIST, { id }, { version, list })),
     async approve(seen, payAgainFor) {
       const [user, person] = [userId.read(), address.read()];
       if (user === null) return no('next.signed_out', 'Sign in first.');

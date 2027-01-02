@@ -2,6 +2,7 @@
 import { IDENTITY_ASSISTANT_DECIDE, type AssistantDecision, type AssistantReply } from '@intafaced/contracts/identity-assistant-procedures';
 import type { Known, Live } from '../../plug';
 import type { ApiClient } from '../../../shared/api';
+import { inviteHref } from '../../places';
 import { all, derive, has, live, map, type Answer, type Get, type Store } from '../store';
 import { allowed, devices, endedAt, happened, hiddenMail, lockOf, reach, security } from './facts';
 import { standing } from './standing';
@@ -108,6 +109,9 @@ export function createPerson(deps: {
         assistant: inbox(get(userId) ?? ''),
         most: cap.limit,
       })),
+    ),
+    inviting: mine((get) =>
+      map(get(reads.inviting.now), ({ token, joined }) => ({ link: token && `${location.origin}${inviteHref(token)}`, joined })),
     ),
     letters: createLetters({ api, userId, own }),
     wallets: wallets.wallets,

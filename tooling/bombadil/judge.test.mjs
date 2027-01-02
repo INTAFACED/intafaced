@@ -325,3 +325,11 @@ test('a cancel that named the order alone excuses no trade without a stop', () =
   assert.deepEqual(told({ ...all(false), orders: [exit()] }), []);
   assert.deepEqual(told(all(true)), []);
 });
+test('of an order that enters on a breakout, both the price it waits for and that of its stop are those of the review', () => {
+  const words = 'Review · Buy BTC futures stop entry Buy 0.01 BTC once the mark price rises to 61,000. Stop loss 57,600';
+  const yes = [press('Confirm buy BTC futures stop entry', words)];
+  const entry = (price) => order({ price: '61300', trigger: { price, role: 'stop_loss' } });
+  assert.deepEqual(told({ yes, sent: [sent(guarded(entry('61000'), '57600'))] }), []);
+  assert.deepEqual(told({ yes, sent: [sent(guarded(entry('62000'), '57600'))] }), ['reviewedIsSent']);
+  assert.deepEqual(told({ yes, sent: [sent(guarded(entry('61000'), '56700'))] }), ['reviewedIsSent']);
+});

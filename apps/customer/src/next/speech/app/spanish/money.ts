@@ -1778,6 +1778,9 @@ export default {
   'Your phone asks you…': 'Tu teléfono te pregunta…',
   'Your shift has ended': 'Tu turno terminó',
   'Your shop': 'Tu tienda',
+  'Your shop’s till': 'La caja de tu tienda',
+  'Your rupiah till': 'Tu caja en rupias',
+  'Take a payment at your shop.': 'Acepta un pago en tu tienda.',
   'Your transfer from Trading waits for you.': 'Tu transferencia desde Trading te espera.',
   'Your wallet asks a second time, because it pays the network fee.':
     'Tu billetera pregunta una segunda vez, porque paga la comisión de red.',
