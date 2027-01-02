@@ -1,1 +1,2 @@
-print("C"); t.say?.("D");
+await t.ask('limit'); await page.waitForTimeout(1500); await t.snap('a-ask-limit');
+print(JSON.stringify(await kit.pressable(page)).slice(0,1500));
