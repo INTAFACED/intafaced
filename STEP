@@ -1,5 +1,5 @@
 const s = Date.now();
-await me.page.mouse.click(1293, 319);
-await me.page.waitForTimeout(1500);
-await me.snap('06');
+await me.page.getByText('Create an account').click({ timeout: 8000 });
+await me.page.waitForTimeout(1000);
+await me.snap('07');
 return Date.now() - s;
