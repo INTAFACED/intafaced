@@ -1,5 +1,5 @@
 const out = {};
-const n = await kit.another('phone', 'newbie'); globalThis.n = n;
-const p = n.page; const txt = async () => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ');
-await n.go('/money'); await n.draws(30); await n.snap('money-new'); out.a = (await txt()).slice(0,1500); out.press=(await kit.pressable(p)).toString().slice(0,1500);
+const n = globalThis.n; const p = n.page; const txt = async () => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ');
+await p.waitForTimeout(20000); await n.draws(30); out.a = (await txt()).slice(0,300);
+await p.getByRole('button', { name: 'Month by month' }).click(); await p.waitForTimeout(4000); await n.draws(30); await n.snap('months-new'); out.m = (await txt()).slice(0,900);
 return JSON.stringify(out);
