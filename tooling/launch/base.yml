@@ -1,0 +1,29 @@
+# A copy of Base on this machine: its real contracts, and dollars that only exist here. Nothing that is sent reaches the real one.
+services:
+  base:
+    image: ghcr.io/foundry-rs/foundry:v1.5.1
+    restart: unless-stopped
+    entrypoint:
+      [
+        'anvil',
+        '--host',
+        '0.0.0.0',
+        '--port',
+        '8545',
+        '--chain-id',
+        '8453',
+        '--fork-url',
+        'https://base-rpc.publicnode.com',
+        '--block-time',
+        '2',
+        '--silent',
+      ]
+    ports: ['127.0.0.1:8545:8545']
+    healthcheck:
+      {
+        test: ['CMD', 'cast', 'block-number', '--rpc-url', 'http://127.0.0.1:8545'],
+        interval: 3s,
+        retries: 40,
+      }
+  svc-get-paid:
+    depends_on: { base: { condition: service_healthy } }

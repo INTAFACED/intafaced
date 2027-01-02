@@ -1,0 +1,39 @@
+# The steps of a real payment by link, walked on an empty machine with made-up keys, against a copy of the network on the same machine.
+# It changes nothing in the product and is never merged.
+name: Payment link, rehearsed
+on:
+  push:
+    branches: ['rehearsal/link-steps']
+permissions:
+  contents: read
+concurrency:
+  group: rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  walk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: r, persist-credentials: false }
+      - name: A machine as it is rented, without docker
+        run: |
+          sudo systemctl stop docker docker.socket containerd
+          sudo apt-get purge -yq 'docker*' 'containerd*' 'moby*' > "$RUNNER_TEMP/purge.log" 2>&1 || tail "$RUNNER_TEMP/purge.log"
+          sudo rm -rf /etc/docker /var/lib/docker /var/lib/containerd /usr/local/bin/docker* /usr/local/lib/docker /usr/libexec/docker /usr/lib/docker /usr/local/bin/node /etc/apt/sources.list.d/docker*
+          hash -r; docker -v || echo "no docker"; nproc; free -g | head -2; df -h / | tail -1
+          echo '127.0.0.1 intafaced.test mail.intafaced.test store.intafaced.test phone.intafaced.test' | sudo tee -a /etc/hosts
+      - name: Walk
+        run: sudo env -i CI=true HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin COMMIT=${{ github.sha }} R="$GITHUB_WORKSPACE/r/rehearsal" bash r/rehearsal/walk.sh
+      - name: Pictures can be read
+        if: always()
+        run: sudo chmod -R a+rX /root/pictures 2>/dev/null; sudo cp -r /root/pictures "$RUNNER_TEMP/pictures" && sudo chown -R "$(id -u)" "$RUNNER_TEMP/pictures" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          {
+            name: pictures,
+            path: '${{ runner.temp }}/pictures',
+            retention-days: 7,
+            if-no-files-found: ignore,
+          }

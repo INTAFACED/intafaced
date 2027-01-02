@@ -1,0 +1,37 @@
+// Who is outside on the day of a payment by link, and what the owner's file says then. Every key here is made for this one run.
+import { randomBytes } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { ROOT } from './stack.mjs';
+import { ownerFile, worldOutside } from './settings.mjs';
+
+worldOutside();
+const names = ['nino', 'phantom', 'paid', 'payer', 'stranger'];
+writeFileSync('/root/keys.json', JSON.stringify(Object.fromEntries(names.map((n) => [n, `0x${randomBytes(32).toString('hex')}`]))), {
+  mode: 0o600,
+});
+// viem isn't here yet, and docker is: the image of the practice network knows how to read an address off a key.
+const keys = JSON.parse(execFileSync('cat', ['/root/keys.json'], { encoding: 'utf8' }));
+const address = (key) =>
+  execFileSync(
+    'docker',
+    ['run', '--rm', '-e', 'K', '--entrypoint', 'sh', 'ghcr.io/foundry-rs/foundry:v1.5.1', '-c', 'cast wallet address "$K"'],
+    { encoding: 'utf8', env: { ...process.env, K: key } },
+  ).trim();
+const at = Object.fromEntries(names.map((n) => [n, address(keys[n])]));
+writeFileSync('/root/addresses.json', JSON.stringify(at));
+writeFileSync('/root/values', `COMMIT=${process.env.COMMIT}\nNINO=${at.nino}\nPHANTOM=${at.phantom}\nPAID=${at.paid}\n`);
+ownerFile(ROOT, 'test', ({ env, own }) => {
+  // The lines of the page. The network's node is the copy on this machine; on the day it is a company's.
+  env.PROTOCOL_CHAIN_ID = '8453';
+  env.REGISTRATION_OPEN = 'false';
+  env.GET_PAID = 'on';
+  own['svc-trade'] = { REAL_MONEY_FOUNDERS: `${at.nino},${at.phantom}` };
+  own['svc-get-paid'] = {
+    GET_PAID_CHAIN_ID: '8453',
+    GET_PAID_RPC_URL: 'http://base:8545',
+    GET_PAID_TOKEN: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+    GET_PAID_EXPLORER: 'https://basescan.org',
+  };
+});
+console.log(at);
