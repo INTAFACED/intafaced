@@ -1,4 +1,4 @@
-const T = await kit.another('phone', 'oldphone', { older: true }); globalThis.ph = T; const p = T.page;
-await T.go('/money'); await p.waitForTimeout(8000);
-await T.snap('20-phone-money');
-return { text: (await p.locator('body').innerText()).split('\n').join(' | ').slice(0,1500), press: JSON.stringify(await kit.pressable(p)).slice(0,1200) };
+const T = globalThis.ph; const p = T.page;
+await p.getByRole('button',{name:/^Spending Partner bank/}).click(); await p.waitForTimeout(2000);
+await T.snap('21-phone-spending');
+return { text: (await p.locator('body').innerText()).split('\n').join(' | ').slice(-900), press: JSON.stringify(await kit.pressable(p)).slice(0,900) };
