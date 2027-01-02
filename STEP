@@ -1,8 +1,6 @@
 const s = Date.now();
-await me.page.getByRole('button', { name: /Confirm buy/ }).click({ timeout: 8000 });
+await me.page.getByRole('button', { name: /Done/ }).click({ timeout: 8000 });
 const c = Date.now() - s;
 await me.page.waitForTimeout(700);
-await me.snap('18');
-await me.page.waitForTimeout(2500);
-await me.snap('19');
-return c;
+await me.snap('20');
+return c + ' paid: ' + JSON.stringify(await Promise.race([globalThis.paid, new Promise(r => setTimeout(() => r('pending'), 3000))])).slice(0, 200);
