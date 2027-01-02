@@ -6408,6 +6408,7 @@ ui/columns/can-pay.ts
   =shutOut → from | to
   =stay → amount
   =there → from | to
+  Move # from trading first → amount
   You can use # → free
   Your savings have the rest. .need → amount
   Your wallet needs # → lacks
@@ -13214,6 +13215,7 @@ ui/phone/forms.tsx
   =automatic → value
   =away → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
   =bills → value ×2
+  =brings → move
   =came → stop ×2 | target ×2 | lever ×4 | spread
   =canSpread → borrowed
   =changed → changed ×3
@@ -13280,6 +13282,7 @@ ui/phone/forms.tsx
   Liquidation then Liquidation → now.at
   Loss at the → stopAt
   Minimum margin → keeps
+  Move # from trading first → amount
   Price of one Price of one, on average → price
   Price of one → price ×2
   ShiftForm() useKnown#0 → safeMoney
