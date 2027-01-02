@@ -1,4 +1,8 @@
 t = await open('phone'); const p = t.page;
-await t.go('/'); await t.ask('move my btc stop to 45000'); await p.waitForTimeout(1500); await p.keyboard.press('Enter'); await p.waitForTimeout(3500); await t.snap('n-move');
-const a = (await p.locator('body').innerText()).match(/(Move stop|Set stop|Not moved|Change)[\s\S]{0,500}/)?.[0];
-return a + '\n' + JSON.stringify(await kit.pressable(p)).slice(-700);
+await p.getByRole('button', { name: 'Allow trading' }).click(); await p.waitForTimeout(6000); await t.snap('n-move-hold');
+const btns = JSON.stringify(await kit.pressable(p)).slice(-400);
+const b = p.getByRole('button', { name: /Hold to move/ }).last(); const box = await b.boundingBox();
+await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up();
+await p.waitForTimeout(8000); await t.snap('n-moved');
+const a = (await p.locator('body').innerText()).slice(-700);
+return btns + '\n' + a + '\nBOOK ' + JSON.stringify(await t.book()).slice(0,700);
