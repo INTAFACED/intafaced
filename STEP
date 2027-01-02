@@ -1,8 +1,10 @@
-await page.waitForTimeout(15000);
-await page.reload(); await page.waitForTimeout(6000);
-await page.getByRole('tab',{name:'Activity'}).click({timeout:8000}).catch(async()=>{ await page.getByRole('button',{name:'Home',exact:true}).first().click(); await page.waitForTimeout(2000); await page.getByRole('tab',{name:'Activity'}).click(); });
-await page.waitForTimeout(6000);
-print('now', await page.evaluate(()=>new Date().toISOString()));
-const x = (await page.locator('body').innerText()).replace(/\n/g,' · ');
-print((x.match(/.{0,120}(pending|Funding).{0,150}/gi)||[]).join(' || '));
-await t.snap('funding');
+const p = await open('phone'); await p.page.bringToFront();
+await p.page.reload(); await p.page.waitForTimeout(6000);
+await p.page.getByRole('button',{name:'Close this page'}).click({timeout:3000}).catch(()=>{});
+await p.page.getByRole('button',{name:'Activity',exact:true}).last().click().catch(()=>p.page.getByRole('tab',{name:'Activity'}).click());
+await p.page.waitForTimeout(5000);
+await p.page.getByRole('tab',{name:'Funding'}).last().click().catch(e=>print('no funding tab'));
+await p.page.waitForTimeout(2000);
+await p.snap('funding');
+const x = (await p.page.locator('body').innerText()).replace(/\n/g,' · ');
+print((x.match(/.{0,120}(pending|Funding for).{0,150}/gi)||[]).slice(0,3).join(' || '));
