@@ -1,15 +1,6 @@
-const U='https://app.local-test.invalid/my/pay';
-const r = await kit.another('laptop', 'recv', {});
-await Promise.all([ (async()=>{ await r.page.goto(U); await r.page.getByRole('button',{name:'Let others find me'}).click({timeout:30000}); await r.page.waitForFunction(()=>/@trader_[a-z0-9]+/.test(document.body.innerText),null,{timeout:20000}); })(),
- (async()=>{ await page.goto('https://app.local-test.invalid/'); await page.waitForTimeout(2000); await page.keyboard.press('Escape'); await page.goto(U); await page.getByRole('textbox',{name:'Pay to'}).waitFor({timeout:30000}); await page.waitForTimeout(2500); await page.keyboard.press('Escape'); })() ]);
-globalThis.H = (await r.page.locator('body').innerText()).match(/@trader_[a-z0-9]+/)[0];
-await page.waitForTimeout(3000);
-await page.getByRole('textbox',{name:'Pay to'}).fill(H+' 0.50'); await page.waitForTimeout(1500); await page.keyboard.press('Enter');
-await page.getByRole('button',{name:'Every week',exact:true}).click({timeout:15000}); await page.waitForTimeout(800);
-await page.getByRole('button',{name:/Review/}).click({timeout:8000});
-const h = page.getByRole('button',{name:/Hold to/}).first(); await h.waitFor({timeout:15000}); await page.waitForTimeout(2500);
-const seen=[]; await page.route(/\/sign(\?|$)/, x=>{seen.push(x.request().method()); return x.abort('connectionrefused')});
-const b = await h.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2300); await page.mouse.up(); await page.waitForTimeout(8000);
-await page.unroute(/\/sign(\?|$)/);
-print('blocked', seen.length, H);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900));
+const U='https://app.local-test.invalid/my/pay', H='@trader_7c1920288815';
+const txt = async (q)=>(await q.locator('body').innerText()).replace(/\n+/g,' | ');
+const row = (q)=>q.getByRole('button',{name:new RegExp('every week to '+H+'|'+H+'.*every week','i')}).first();
+const p = await home('phone');
+await Promise.all([[page,t,'laptop'],[p.page,p,'phone']].map(async([q,s,n])=>{ await q.goto(U); await row(q).waitFor({timeout:30000}); await q.waitForTimeout(1500); await row(q).click(); await q.getByText(/It can still go out until|it can still go out until/).first().waitFor({timeout:30000}).catch(()=>{}); await q.waitForTimeout(800); await s.snap('open-'+n); }));
+for (const [q,n] of [[page,'LAPTOP'],[p.page,'PHONE']]) { const x=await txt(q); const i=x.search(/still go out/i); print(n, x.slice(Math.max(0,i-260), i+420)); print(n,'buttons', JSON.stringify((await q.getByRole('button').allInnerTexts()).filter(x=>/leave|again|hold/i.test(x)))); }
