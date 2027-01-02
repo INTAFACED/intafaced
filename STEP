@@ -1,24 +1,7 @@
-const ph = await home('phone'); await new Promise(r=>setTimeout(r,500));
-const pg = ph.page;
-let signs = 0;
-await pg.unroute('**/api/people-pay/v1/links/*/sign');
-await pg.route('**/api/people-pay/v1/links/*/sign', route => { signs++; return route.abort('connectionfailed'); });
-const hold = async (name) => { const b = pg.getByRole('button', { name }).first(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await pg.mouse.move(box.x+box.width/2, box.y+box.height/2); await pg.mouse.down(); await pg.waitForTimeout(1700); await pg.mouse.up(); };
-if (!(await pg.getByRole('button', { name: 'Hold to try it again' }).count())) {
-  await ph.go('/money'); await pg.waitForTimeout(3000);
-  await pg.getByRole('button', { name: /Your link/ }).first().click(); await pg.waitForTimeout(2000);
-}
-await hold('Hold to try it again'); await pg.waitForTimeout(8000);
-await ph.snap('p-lost3');
-const a = (await pg.locator('body').innerText()).slice(-400);
-const s1 = signs;
-await pg.waitForTimeout(25000);
-await pg.unroute('**/api/people-pay/v1/links/*/sign');
-let sent = 0; pg.on('request', r => { if (/links\/[^/]+\/sign/.test(r.url())) sent++; });
-await hold('Hold to try it again'); await pg.waitForTimeout(12000);
-await ph.snap('p-lost4');
-const c = (await pg.locator('body').innerText()).slice(-500);
-await ph.go('/money'); await pg.waitForTimeout(5000);
-await ph.snap('p-money-after');
-const m = await pg.locator('body').innerText();
-return { s1, a, sent, c, head: m.slice(0,300), recent: m.slice(m.indexOf('Recent'), m.indexOf('Recent')+300), links: (m.match(/Your link/g)||[]).length };
+await page.bringToFront();
+await t.go?.('/'); t = await home('laptop').catch(()=>t);
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(5000);
+await page.getByText('Backtest an idea').first().click(); await page.waitForTimeout(6000);
+await t.snap('lab-1');
+const tx = await page.locator('body').innerText();
+return { tx: tx.slice(0,2000), btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,40) };
