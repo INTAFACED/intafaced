@@ -2764,16 +2764,21 @@ live/money/together-sums.ts
   isNothing() dec#0 → value.everything | value
   isNothing() → value.everything | value ×2 | value.moved
 live/money/together.ts
-  .everything → everything
-  .value → value
+  .at → value
+  .everything → everything | value.everything | value
+  .here → value.everything | value
   =began → began ×2
+  =drawnTogether → open
   =elsewhere → others
   =isAlone → value
   =isCopy → value
+  =isKnown → value ×2 | value.everything
   =isWhole → everything
   =known → value
   =main → value
+  =mine → value ×2
   =more → value
+  =own → have
   =theirs → value
   =total → total
   =withAll → value
@@ -16562,7 +16567,7 @@ live/money/tax-file.ts → 1 | 7
 live/money/tax-report.feature.ts → 0 | 1
 live/money/then.ts → 135 | 44
 live/money/together-sums.ts → 43 | 12
-live/money/together.ts → 17 | 7
+live/money/together.ts → 21 | 7
 live/money/told.ts → 4 | 0
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 9
