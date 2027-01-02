@@ -1,8 +1,2 @@
-const T = await home('phone');
-await T.page.close();
-await kit.wait(100_000);
-await page.evaluate(() => localStorage.setItem('if.speech', 'es'));
-await page.goto(`${kit.PUBLIC}/account`); await t.settle(); await kit.wait(3000);
-const words = await kit.squash(page.locator('body'));
-print((words.match(/.{0,40}(?:usado|entró) .{0,40}/g) ?? [words.slice(0, 600)]).join(' || '));
-await t.snap('signed-in-now');
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["a transfer nobody said yes to"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAoYIO9k7Jw8JkgSc/cI8N\nA5pfmuZa/mopqhLaZu3ihFR+MNg4DkbLff+elgIiZo2Bx/BX6eOHO/kCC5WnjXMb\ngWxS3SU1IAMA1yUsiwSnMJpzHtqup7SwDkpOMp3y/1hbiBuyovc4C3+YtZocw6bI\nK/avo1WTjfdURopjZ+GE4sonFVL0ujb+sp2uKqjTF6PV1Ao355SHC/iMgpE8Z8pM\nJK8n+KaEzWaPzQNJjAOcJXOBCwzcNRvgdhVG2/1ScxVanGcc3oqvSyYXs1TfDOl8\nygJTCHB3zdxGKtkKPuVBW209SWGbIjMMadj/BcwmaLv7oMT/iGMorRJhbtieGLaF\n5Gpm6g8CsQICZFfVi1vAV5aFPa6gP3XqLK6zEWe3UaqwpkoGq6Bzi3YquvhWgm2D\nSb5J9Va7yi65vHI5XWmyQkWretB+eY1Yvh9MBVoR5vRWxnFRItdDoaH9XFl6GZZ/\nQP/jYbHIBjh/jAKaBS+/TZfiVOCOB8+kEXrHfs/ppY0C+6pPpUIdl7NWny86hHdE\nYga0jbUgjiAOBGPiIoVBXnvH3zh8c06Iw1UQKSAB4uoBV+rIOeGrvhb6aZwv/SkQ\nAOSpo1FqwyTqdePt4jLTzZcjfgJRvfElBD3nmrCerXJ68sPKuBiFYy8Jk4N6Jjkb\nonPQQD7hAlfknDGm+cASfdUCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
