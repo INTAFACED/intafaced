@@ -1,2 +1,1 @@
-globalThis.bal=async()=>{await F.goto('https://app.local-test.invalid/my/pay'); await UN(F,/You can spend \$/,12); return (await S(F,300,40)).match(/You can spend \$[\d,.]+/)?.[0];};
-await UN(M,/did nothing|Nothing was sent|does nothing|still be open/i,58); print(((Date.now()-T0)/1000)|0,'s',await V(780)); await mm.t.snap('c2-noanswer');
+const q=await mm.yes(); print('LATE YES',q?.slice(0,260)); await M.waitForTimeout(9000); print(await V(620)); print('friend',await bal()); const q2=await mm.asks(); print('MM now',q2?.slice(0,160)??'nothing');
