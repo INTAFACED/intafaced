@@ -419,12 +419,14 @@ fn silence_is_no_answer_and_nobody_pays_again_while_it_lasts() {
         assert_eq!(text(&order, "stage"), "submitting");
         assert_eq!(order.get("inDoubt"), Some(&Json::Bool(true)));
     }
-    assert!(!till.is_open(&bill.code), "offered a second time");
     assert_ne!(till.presses(&uuid(), &bill).0, 200);
     // "I paid another way" would promise dollars that only the partner has.
     let other = ask(&till.k, HOLDER, "bankPay.shopElsewhere", &[("id", &id)]);
     assert_eq!(other.ok().get("elsewhere"), None);
     till.bank.hand("silent", &["false"]);
+    // It answers again, and has said nothing about this one yet.
+    assert!(!till.is_open(&bill.code), "offered a second time");
+    assert_ne!(till.presses(&uuid(), &bill).0, 200);
     till.later(0);
     till.later(0);
     assert_eq!(till.stage(&id), "arrived");
