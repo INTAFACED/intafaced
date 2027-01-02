@@ -1,5 +1,5 @@
-const s = Date.now(); const out=[];
-await me.page.getByRole('button', { name: 'Watch the tour' }).click({ timeout: 8000 });
-out.push(Date.now()-s);
-for (const n of ['02a','02b','02c','02d','02e','02f']) { await me.page.waitForTimeout(n==='02a'?700:2500); await me.snap(n); out.push(Date.now()-s); }
-return out;
+const s = Date.now();
+await me.page.getByRole('button', { name: 'Continue' }).click({ timeout: 8000 });
+await me.page.waitForTimeout(700); await me.snap('03'); const a=Date.now()-s;
+await me.page.waitForTimeout(2000); await me.snap('03b');
+return a;
