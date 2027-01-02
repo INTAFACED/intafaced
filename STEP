@@ -1,16 +1,21 @@
 const { g } = globalThis; const p = g.page; const T = Date.now();
-const form = p.getByRole('form', { name: /^Order for SOL/ });
+await p.goto(kit.PUBLIC + '/trade/futures?symbol=SOL-PERP'); await g.settle(); await kit.wait(2500);
+const form = p.getByRole('form', { name: /^Order for SOL/ }); const size = form.getByRole('textbox', { name: 'Size' }); if (!(await size.inputValue())) await size.fill('5000'); await kit.wait(800);
 const stop = async () => +(await form.getByRole('textbox', { name: /^Stop loss price$/ }).inputValue());
-const X = 460; const pull = (x, y) => p.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return (getComputedStyle(e).cursor + getComputedStyle(e.parentElement).cursor).includes('ns-resize'); }, [x, y]);
-globalThis.rowsAt = async (from, to, by = 2) => { const h = []; for (let y = Math.round(from); y <= to; y += by) { await p.mouse.move(X, y); await kit.wait(10); if (await pull(X, y)) h.push(y); } return h; };
-const first = await rowsAt(540, 650); print('line rows', JSON.stringify(first), 'stop', await stop()); if (!first.length) { await g.snap('11b'); return; }
-let y = (first[0] + first.at(-1)) / 2; const moves = [20, -12, 15, -25, 8, 22, -14, -30, 28, -18];
-for (const [i, by] of moves.entries()) {
-  await p.mouse.move(X, y); await kit.wait(100); const before = await stop(); await p.mouse.down(); const seen = [];
-  for (let k = 1; k <= 10; k++) { await p.mouse.move(X, y + (by * k) / 10); await kit.wait(30); seen.push(await stop()); }
-  const held = await stop(); if (i === 3) await g.snap('11c-in-the-hand'); await p.mouse.up(); await kit.wait(1000); const after = await stop();
-  const d = seen.map((v, k) => +(v - (k ? seen[k - 1] : before)).toFixed(3));
-  const near = await rowsAt(y + by - 30, y + by + 30, 3); const ny = near.length ? (near[0] + near.at(-1)) / 2 : null;
-  print(JSON.stringify({ i: i + 1, by, before, held, after, d, line: ny && +(ny - y - by).toFixed(1) })); y = ny ?? y + by;
+const cur = (x, y) => p.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return getComputedStyle(e).cursor + ' ' + getComputedStyle(e.parentElement).cursor; }, [x, y]);
+const X = 500, L = 772; 
+// Where the stop can be taken: across the chart, or only by its label where that reaches left of the price scale.
+globalThis.find = async (a = 150, b = 664) => { for (const x of [X, L]) { const h = []; for (let y = a; y <= b; y += 3) { await p.mouse.move(x, y); await kit.wait(9); if ((await cur(x, y)).includes('ns-resize')) h.push(y); } if (h.length && h.length < 20) return { x, y: (h[0] + h.at(-1)) / 2, n: h.length }; } return null; };
+let at = await find(480, 664); print('found', JSON.stringify(at), 'stop', await stop()); await g.snap('13-fresh'); if (!at) return;
+for (const [i, by] of [-20, 12, -25, 30, -40, 18, 25, -30, 14, -10].entries()) {
+  if (Date.now() - T > 100000) { print('time'); break; }
+  await p.mouse.move(at.x, at.y); await kit.wait(100); const before = await stop(); await p.mouse.down(); const seen = [];
+  for (let k = 1; k <= 8; k++) { await p.mouse.move(at.x, at.y + (by * k) / 8); await kit.wait(30); seen.push(await stop()); }
+  if (i === 0) await p.screenshot({ path: '/dev/null', type: 'png' }).catch(() => {});
+  const held = seen.at(-1); await p.mouse.up(); await kit.wait(800); const after = await stop();
+  const d = seen.map((v, k) => +(v - (k ? seen[k - 1] : before)).toFixed(3)); const want = at.y + by;
+  const next = await find(want - 45, Math.min(664, want + 45));
+  print(JSON.stringify({ i: i + 1, by, x: at.x, before, held, after, d, line: next && +(next.y - want).toFixed(1), nx: next?.x }));
+  if (!next) { await g.snap('13-lost-' + (i + 1)); at = await find(); print('search again', JSON.stringify(at)); if (!at) break; } else at = next;
 }
-await p.mouse.move(700, 300); await g.snap('12-after-drags'); print('ms', Date.now() - T, 'ticket', (await kit.squash(form)).match(/Buys.*?included\./)?.[0]);
+await p.mouse.move(700, 300); await g.snap('14-after-drags'); print('ms', Date.now() - T);
