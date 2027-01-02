@@ -60,6 +60,7 @@ export function ofPayment(p: Payment): PayItem | null {
     waits: p.waitsFor,
     ...(p.hurry ? { slow: p.hurry } : {}),
     ...(p.heldBack ? { heldBack: true as const } : {}),
+    ...(p.heldFor ? { heldFor: p.heldFor } : {}),
     ...(p.setAside ? { setAside: true as const } : {}),
     ends: time(p.payBefore),
     // Its words were asked for and nobody signed: it can still be paid.

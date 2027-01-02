@@ -62,6 +62,7 @@ function draw() {
         buy,
         giveBack,
         sendBack: vi.fn(),
+        byHand: vi.fn(),
         change,
       },
     };
@@ -211,6 +212,31 @@ it('keeps the first digit of somebody who types without touching the field', () 
     expect(field.value).toBe(text);
   }
   act(() => root.unmount());
+});
+// Catches: a cashier in a hurry who types the amount and finds a button that stays grey without a word.
+it('shows a code for the amount alone, and its buyer reads that it is a sale', async () => {
+  const host = document.body.appendChild(document.createElement('div')),
+    root = createRoot(host),
+    make = vi.fn(async () => ({ done: { code: 'abcdefghijkl' } }) as never),
+    sales = partial<TillPart['sales']>({ morning: live(partial<Morning>({ buys: [] })), doing: live(null), make }),
+    to = vi.fn();
+  act(() =>
+    root.render(
+      <Counter
+        plug={partial<Plug>({})}
+        at=""
+        engine={{ owner: { read: () => 'mia', watch: () => () => {} }, sales }}
+        to={to}
+        door={vi.fn()}
+      />,
+    ),
+  );
+  act(() => typeIn(host.querySelector<HTMLInputElement>('input[aria-label="Amount in dollars"]')!, '4.50'));
+  await act(async () => [...host.querySelectorAll('button')].find((one) => one.textContent === 'Show code for $4.50')!.click());
+  expect(make).toHaveBeenCalledWith(expect.objectContaining({ amount: '4.5', title: 'Sale' }));
+  expect(to).toHaveBeenCalledWith('sale/abcdefghijkl');
+  act(() => root.unmount());
+  host.remove();
 });
 // Catches: a form taken away from under somebody who types, and a question that comes back after each sale.
 it('never puts the question for a name over a form that somebody has begun, and asks once', () => {
@@ -363,6 +389,7 @@ it('shows what each way leaves, starts with the one that can pay, and pays with 
           make: vi.fn(),
           giveBack: vi.fn(),
           sendBack: vi.fn(),
+          byHand: vi.fn(),
           change: vi.fn(),
           buy,
           cards: { offer: async () => ({ id: 'k1', tail: '4821', ...card }), send },
@@ -589,6 +616,7 @@ it('keeps what somebody is about to pay on the page while the sale is read again
       make: vi.fn(),
       giveBack: vi.fn(),
       sendBack: vi.fn(),
+      byHand: vi.fn(),
       change: vi.fn(),
       buy: vi.fn(),
     },

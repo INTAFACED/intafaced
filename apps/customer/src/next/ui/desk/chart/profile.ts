@@ -122,12 +122,15 @@ export function drawProfile(c: CanvasRenderingContext2D, p: Profile, { y, x, wid
 }
 
 const STEPS = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
-type Fine = (typeof STEPS)[number];
+export type Fine = (typeof STEPS)[number];
 /** As many candles as are read for it: the newest and three pages before them. */
 const MOST = 2_400;
 /** The finest candles that reach from now back to `from` without reading half the history. Null: none finer than the chart's own. */
 export const finest = (from: Time, now: Time, own: Interval): Fine | null =>
   STEPS.find((s) => lasts(s) < lasts(own) && (now - from) / lasts(s) <= MOST) ?? null;
+
+/** The longer ones a market has candles of, the finest first. */
+export const stepsAbove = (own: Interval): readonly Fine[] => STEPS.filter((s) => lasts(s) > lasts(own) && lasts(s) % lasts(own) === 0);
 
 interface Source {
   readonly live: ReturnType<Plug['candles']>;
@@ -168,6 +171,18 @@ export class FineCandles {
       if (list[0]!.t <= from || (one.begins && list[0]!.t <= (own.list[0]?.t ?? 0))) return { list, step: s };
     }
     return own;
+  }
+  /** Those of exactly this length, as far back as they are here by now. They go on coming until they reach `from`. */
+  exactly(step: Fine, from: Time): readonly Candle[] {
+    this.want(step, from);
+    const one = this.open.get(step);
+    if (!one) return [];
+    one.used = performance.now();
+    return this.list(one);
+  }
+  /** Nothing older came. */
+  ends(step: Fine): boolean {
+    return !!this.open.get(step)?.begins;
   }
   end(): void {
     window.clearTimeout(this.late);

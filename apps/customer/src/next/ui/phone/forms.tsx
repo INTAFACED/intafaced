@@ -2177,7 +2177,19 @@ export function MarginForm({
 
 // ---------------------------------------------------------------- an alert
 /** It trades nothing, so it is set with one press. What was set takes the place of the form: putting it away leads back to where the person began. */
-export function AlertForm({ id, market, first, at }: { id: string; market: MarketId; first?: Dec; at: number }): JSX.Element {
+export function AlertForm({
+  id,
+  market,
+  first,
+  since,
+  at,
+}: {
+  id: string;
+  market: MarketId;
+  first?: Dec;
+  /** A VWAP from this candle. */ since?: { t: number; step: string };
+  at: number;
+}): JSX.Element {
   const plug = usePlug(),
     a = useAsset(id),
     m = useMarket(market),
@@ -2191,7 +2203,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
   if (!offer.current && mark && m) offer.current = away(mark, m, 0.05, false);
   const [text, set] = useState<string | null>(null),
     [note, write] = useState(''),
-    [kind, choose] = useState('price'),
+    [kind, choose] = useState(since ? 'more' : 'price'),
     /** What stands now: an alert, or an order that waits for the same. */
     [stood, told] = useState<{ title: string; words: string } | null>(null),
     [stands, stand] = useState<{ /** Null: it is still being saved. */ id: string | null; price: Dec; way: 'up' | 'down' } | null>(null),
@@ -2294,6 +2306,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
         <Condition
           plug={plug}
           market={m}
+          {...(since ? { on: { id: 'avwap', p: [since.t, 1], step: since.step } } : {})}
           done={(x) => told({ title: ALERT_SET, words: `${name} · ${x.on ? goesSays(x.on, true) : `at ${priced(m, x.price)}`}` })}
           waits={(words) => told({ title: 'Your order waits', words })}
         />

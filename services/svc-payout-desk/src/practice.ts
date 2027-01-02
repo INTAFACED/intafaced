@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { formatAmount, SCALE } from '@intafaced/money-math';
+import { formatAmount, SCALE, type Amount } from '@intafaced/money-math';
 import { hexOf, lowerHex } from '@intafaced/feature-kit';
 import {
   createPublicClient,
@@ -15,6 +15,7 @@ import {
   type Hex,
 } from 'viem';
 import { CHAIN, TOKEN, TOKEN_DECIMALS } from './chain/network.js';
+import { toTokenUnits } from './money.js';
 
 /**
  * Trying the desk without a wallet and without money. The network is Anvil on this machine with Circle's code
@@ -30,9 +31,8 @@ const TOKEN_ABI = parseAbi([
 /** One of the accounts every Anvil has, known to everybody. On the practice network it may make USDC. */
 const MINTER: Address = '0xa0Ee7A142d267C1f36714E4a8F75612F20a79720';
 const UNIT = 10n ** BigInt(TOKEN_DECIMALS);
-/** A firm that holds less than the most that one payout may cost is filled up, so that it can always make the next one. */
-const LOW = 5_000n * UNIT;
-const FULL = 10_000n * UNIT;
+/** What a firm in practice is filled up to: two of the largest payouts it may make. */
+export const purseFor = (perPayout: Amount): Amount => perPayout * 2n;
 /** The quick blocks go on for a minute after the last one was asked for. */
 const HURRY_MS = 50_000;
 const FOR_FEES = parseEther('100');
@@ -60,15 +60,18 @@ export class Practice {
   private readonly waiting = new Set<Address>();
   private hurried = 0;
 
-  private constructor(private readonly client: ReturnType<typeof clientOf>) {}
+  private constructor(
+    private readonly client: ReturnType<typeof clientOf>,
+    private readonly perPayout: Amount,
+  ) {}
 
   /** Refuses a node that isn't a practice network, whatever its address is, and gives our own account what it needs for fees. */
-  static async begin(node: string, relayer: Address | undefined): Promise<Practice> {
+  static async begin(node: string, relayer: Address | undefined, perPayout: Amount): Promise<Practice> {
     const client = clientOf(node);
     const version = await createPublicClient({ transport: http(node, { timeout: 10_000 }) }).request({ method: 'web3_clientVersion' });
     if (!/^anvil\//i.test(version)) throw new Error('practice.not_a_practice_network: the node at PAYOUT_DESK_RPC_URL is not Anvil');
     if (relayer !== undefined) await client.setBalance({ address: relayer, value: FOR_FEES });
-    return new Practice(client);
+    return new Practice(client, perPayout);
   }
 
   /** Nobody waits for it. One after the other, and one for a wallet at a time, so that two presses give one gift. */
@@ -84,8 +87,10 @@ export class Practice {
   private async give(wallet: Address): Promise<void> {
     const token = { address: TOKEN, abi: TOKEN_ABI } as const;
     const holds = await this.client.readContract({ ...token, functionName: 'balanceOf', args: [wallet] });
-    if (holds >= LOW) return;
-    const hash = await this.client.writeContract({ ...token, functionName: 'mint', args: [wallet, FULL - holds], account: MINTER });
+    // A firm that holds less than the most that one payout may cost is filled up, so that it can always make the next one.
+    if (holds >= toTokenUnits(this.perPayout)) return;
+    const missing = toTokenUnits(purseFor(this.perPayout)) - holds;
+    const hash = await this.client.writeContract({ ...token, functionName: 'mint', args: [wallet, missing], account: MINTER });
     await this.client.waitForTransactionReceipt({ hash, timeout: 30_000 });
   }
   /**

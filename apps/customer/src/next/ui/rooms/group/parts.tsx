@@ -9,7 +9,7 @@ import { money } from '../../../base/format.ts';
 import { still } from '../../../base/known.ts';
 import { useLive, usePart } from '../../../base/use-live.ts';
 import type { Dec, Known, Live, Who } from '../../../plug.ts';
-import type { Group, GroupCost, GroupPart } from '../../../plug/rooms/group.ts';
+import type { Group, GroupCost, GroupPart, LedGroup } from '../../../plug/rooms/group.ts';
 import { PickLanguage } from '../../../speech/app/pick.tsx';
 import { gets } from '../../columns/cents.ts';
 import { HouseIs } from '../../columns/kit.tsx';
@@ -44,6 +44,10 @@ const capital = (words: string): string => words.slice(0, 1).toUpperCase() + wor
 
 export interface AtInvite {
   readonly code: string | null;
+  /** The groups they lead. Null: nobody can say yet. */
+  readonly led: readonly LedGroup[] | null;
+  /** They lead this very one. */
+  readonly leads: boolean;
   readonly said: Known<Group | null>;
   /** The group they are in, as far as anybody could say. */
   readonly mine: Known<Group | null>;
@@ -83,7 +87,8 @@ export function useInvite(
     theirs = useLive(part.mine),
     mine = known(theirs),
     kept = known(useLive(part.invited)),
-    code = at || mine?.code || kept,
+    led = known(useLive(part.led)),
+    code = at || mine?.code || kept || led?.[0]?.code || null,
     said = useLive<Group | null>(code ? part.invite(code) : NO_LINK),
     who = known(useLive(plug.who)),
     free = known(usePart(plug.account, (a) => a.free)),
@@ -103,6 +108,8 @@ export function useInvite(
   }, [part, at, real, user, isIn]);
   return {
     code,
+    led,
+    leads: led?.some((one) => one.code === code) === true,
     said,
     mine: theirs,
     group,
@@ -341,7 +348,7 @@ export function Join({ at }: { at: AtInvite }): JSX.Element | null {
 }
 
 /** While there is no invitation to draw: it loads, it can't be read, the link leads nowhere, or nobody invited them. */
-export function NoInvite({ at, home }: { at: AtInvite; home: () => void }): JSX.Element {
+export function NoInvite({ at, home, children }: { at: AtInvite; home: () => void; children?: ReactNode }): JSX.Element {
   const { code } = at,
     said = code ? at.said : at.mine,
     // Whose wallet is closed here can't be told a group, nor that they have none.
@@ -366,24 +373,27 @@ export function NoInvite({ at, home }: { at: AtInvite; home: () => void }): JSX.
     );
   const dead = 'value' in said;
   return (
-    <header className="gi-asks" role="status">
-      <h2>
-        {dead
-          ? code
-            ? 'This link leads to no group'
-            : 'You are in no trading group'
-          : code
-            ? 'The invitation can’t be read right now'
-            : 'Your trading group can’t be read right now'}
-      </h2>
-      <p className="gi-lead">
-        {!dead ? said.why : code ? 'Ask whoever sent it for the whole link, and open that one.' : 'A leader’s link leads into one.'}
-      </p>
-      <div className="gi-join">
-        <button type="button" className="press" onClick={dead ? home : at.again}>
-          {dead ? 'Look around' : 'Try again'}
-        </button>
-      </div>
-    </header>
+    <>
+      <header className="gi-asks" role="status">
+        <h2>
+          {dead
+            ? code
+              ? 'This link leads to no group'
+              : 'You are in no trading group'
+            : code
+              ? 'The invitation can’t be read right now'
+              : 'Your trading group can’t be read right now'}
+        </h2>
+        <p className="gi-lead">
+          {!dead ? said.why : code ? 'Ask whoever sent it for the whole link, and open that one.' : 'A leader’s link leads into one.'}
+        </p>
+        <div className="gi-join">
+          <button type="button" className="press" onClick={dead ? home : at.again}>
+            {dead ? 'Look around' : 'Try again'}
+          </button>
+        </div>
+      </header>
+      {dead && !code ? children : null}
+    </>
   );
 }
