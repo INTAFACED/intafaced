@@ -1,8 +1,2 @@
-const p = mm.t.page;
-await p.setViewportSize({width:390,height:844}); await p.goto('/home'); await kit.wait(6000);
-print('phone width:', await card(p), '|| has $0.00:', /\$0\.00/.test(await p.locator('body').innerText()));
-await p.locator('.while').first().scrollIntoViewIfNeeded().catch(()=>{}); print(await mm.t.snap('3-phone'));
-await p.setViewportSize({width:1440,height:900}); await p.goto('/home'); await kit.wait(4000);
-const use = p.getByRole('button',{name:'Use your INTAFACED wallet'}).first();
-await use.click().catch(e=>print('E',String(e).slice(0,200))); await kit.wait(6000);
-print('after switching back:', await card(p)); print(await mm.t.snap('4-connected'));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["dollars in the wallet that are not there, on the phone"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAzopaUuhffnGgJ0/OUbaB\n0hNm1Y87Pgkx4ZyFJ5gYSLCyoR0lUDsjNnJ9GMzBzaWq5D6O0YQpOgPfm/JFdeNn\nl3XurfoQqNUXYPxjgqwR38KEj//0RIMOgqiR1M0KFg+W+QzVyvRMpQhYGdiAmD83\nY2vdQfPukkWi4c1LKBLGDnf7iaIakEw7mSFGyfnzBzikbYI2VviJW9OroPsCWdfM\nGN7MQf6VBRukJXy+5reECo6DEn2V6mPUEAfkUDWcTYECFjck86rxLSi9GJvvHHoM\nvcEm6xRRReFs2H7GHHVDSmSoDm/SJxOUM4um0GGIMjtgyE3XYSDwMWGZFQzamBiX\ne8EOsMCUpsig5fY3w1rowVLa7o3cnrEatiuT7XaYiZNHnFKZgKIXd4CFUJ9l7RwN\n/jmqPD8+ue+CpNifq2dJUO/ZopZsVBlm7PLpZIGZ6xgn/j5vQwP2f3ArAdg4jK/K\n9JdgtgRoz0Y85UZlhn/+3Ce6ZOH9YUNq3Vdsb40V+7qh4arS6IBZX9A48bEqX+lv\nToqxkP89YhRrm7mEpUT2bVRWhrdL83hXFhSaEKzzECOD3urnDafN5XnYaykqN92C\n9cr8sq1VMgtxb+/8uPOuf72uybArBopMkHWB7DOGMbBefueSXbUrO+yowvJYrk+A\no3D4ygYU/9O4/9A2S2E3qpsCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
