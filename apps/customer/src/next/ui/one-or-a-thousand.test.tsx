@@ -188,7 +188,17 @@ it.each([
 ])('selling from the wallet, %s stays what it was typed as', async (raw, offers, sold) => {
   const sol = partial<Asset>({ id: 'SOL', symbol: 'SOL', name: 'Solana', main: 'SOL-PERP', own: null, markets: [] }),
     look = vi.fn(({ amount }: SaleAsk) =>
-      partial<Sale>({ asset: 'SOL', amount: amount === 'all' ? '5000' : amount, price: '50', value: '1', fee: '0', gets: '1', left: '0', have: '5000', problem: null }),
+      partial<Sale>({
+        asset: 'SOL',
+        amount: amount === 'all' ? '5000' : amount,
+        price: '50',
+        value: '1',
+        fee: '0',
+        gets: '1',
+        left: '0',
+        have: '5000',
+        problem: null,
+      }),
     );
   const asked = () => [...new Set(look.mock.calls.map(([one]) => one.amount))].filter((n) => n !== 'all');
   await draw(
