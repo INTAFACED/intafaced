@@ -753,7 +753,8 @@ export default {
   'Cancel the order': 'Cancelar la orden',
   'Change the order': 'Cambiar la orden',
   '{b} coin': 'moneda {b}',
-  'Turn {b} around': 'Dar la vuelta a {b}',
+  'Reverse {b}': 'Dar la vuelta a {b}',
+  'Reverse a trade': 'Dar la vuelta a una operación',
   'Set {length} stops': 'Poner {length} stops',
   'Change the leverage': 'Cambiar el apalancamiento',
   'Add margin to {b}': 'Añadir margen a {b}',
@@ -995,14 +996,14 @@ export default {
     'Se ponen como {length} órdenes en el exchange, cada una con su propio {guard} y take profit.',
   'Placed as {length} orders at the exchange, each with its own take profit.':
     'Se ponen como {length} órdenes en el exchange, cada una con su propio take profit.',
-  'Buy {shown} {coin} {how}, once the mark price rises to {shown2}. The exchange holds the order, also with this page closed.':
-    'Comprar {shown} {coin} {how}, cuando el precio de marca suba a {shown2}. El exchange guarda la orden, también con esta página cerrada.',
-  'Buy {shown} {coin} {how}, once the mark price falls to {shown2}. The exchange holds the order, also with this page closed.':
-    'Comprar {shown} {coin} {how}, cuando el precio de marca baje a {shown2}. El exchange guarda la orden, también con esta página cerrada.',
-  'Sell {shown} {coin} {how}, once the mark price rises to {shown2}. The exchange holds the order, also with this page closed.':
-    'Vender {shown} {coin} {how}, cuando el precio de marca suba a {shown2}. El exchange guarda la orden, también con esta página cerrada.',
-  'Sell {shown} {coin} {how}, once the mark price falls to {shown2}. The exchange holds the order, also with this page closed.':
-    'Vender {shown} {coin} {how}, cuando el precio de marca baje a {shown2}. El exchange guarda la orden, también con esta página cerrada.',
+  'Buy {shown} {coin} {how}, once the mark price rises to {shown2}. Held at the exchange.':
+    'Comprar {shown} {coin} {how}, cuando el precio de marca suba a {shown2}. Guardada en el exchange.',
+  'Buy {shown} {coin} {how}, once the mark price falls to {shown2}. Held at the exchange.':
+    'Comprar {shown} {coin} {how}, cuando el precio de marca baje a {shown2}. Guardada en el exchange.',
+  'Sell {shown} {coin} {how}, once the mark price rises to {shown2}. Held at the exchange.':
+    'Vender {shown} {coin} {how}, cuando el precio de marca suba a {shown2}. Guardada en el exchange.',
+  'Sell {shown} {coin} {how}, once the mark price falls to {shown2}. Held at the exchange.':
+    'Vender {shown} {coin} {how}, cuando el precio de marca baje a {shown2}. Guardada en el exchange.',
   'INTAFACED places the {join} once it fills.': 'INTAFACED pone el {join} cuando se ejecute.',
   'If they trigger, {what} loses about {replace} {quote}, fees included.':
     'Si se activan, {what} pierde unos {replace} {quote}, comisiones incluidas.',
@@ -1164,14 +1165,14 @@ export default {
   'Stop losses and take profits': 'Stop losses y take profits',
   'hit take profit': 'alcanzó el take profit',
   'Check take profit price': 'Revisa el precio del take profit',
-  'Buys once the mark price rises to the trigger. The exchange holds the order, also with this page closed.':
-    'Compra cuando el precio de marca sube hasta el precio de activación. El exchange guarda la orden, también con esta página cerrada.',
-  'Buys once the mark price falls to the trigger. The exchange holds the order, also with this page closed.':
-    'Compra cuando el precio de marca baja hasta el precio de activación. El exchange guarda la orden, también con esta página cerrada.',
-  'Sells once the mark price rises to the trigger. The exchange holds the order, also with this page closed.':
-    'Vende cuando el precio de marca sube hasta el precio de activación. El exchange guarda la orden, también con esta página cerrada.',
-  'Sells once the mark price falls to the trigger. The exchange holds the order, also with this page closed.':
-    'Vende cuando el precio de marca baja hasta el precio de activación. El exchange guarda la orden, también con esta página cerrada.',
+  'Buys once the mark price rises to the trigger. Held at the exchange.':
+    'Compra cuando el precio de marca sube hasta el precio de activación. Guardada en el exchange.',
+  'Buys once the mark price falls to the trigger. Held at the exchange.':
+    'Compra cuando el precio de marca baja hasta el precio de activación. Guardada en el exchange.',
+  'Sells once the mark price rises to the trigger. Held at the exchange.':
+    'Vende cuando el precio de marca sube hasta el precio de activación. Guardada en el exchange.',
+  'Sells once the mark price falls to the trigger. Held at the exchange.':
+    'Vende cuando el precio de marca baja hasta el precio de activación. Guardada en el exchange.',
   'Reduce only': 'Solo reducir',
   'take profit {i}': 'take profit {i}',
   'You hold an {base} long. This order only reduces it, so it takes no stop loss or take profit.':
@@ -1953,7 +1954,7 @@ export default {
   'Reject and sign it out': 'Rechazar y cerrar su sesión',
   '{stops} blocks the rest': '{stops} bloquea el resto',
   '{stops} blocks it': '{stops} lo bloquea',
-  'The emailed code is enough': 'Basta con el código del correo',
+  'Email code only': 'Solo el código del correo',
   'If someone else has': 'Si otra persona tiene',
   '{a} Yes {b} No {c} Blocked here': '{a} Sí {b} No {c} Bloqueado aquí',
   'Removed from your account.': 'Eliminado de tu cuenta.',

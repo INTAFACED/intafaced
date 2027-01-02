@@ -1787,7 +1787,7 @@ const ALSO: Readonly<Record<string, string>> = {
   target: 'take profit tp change',
   'drop stop': 'remove delete cancel no sl',
   'drop target': 'remove delete cancel no tp',
-  flip: 'reverse',
+  flip: 'turn it around',
   close: 'out exit',
   'what if': 'scenario moves',
 };
@@ -2313,7 +2313,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       if (p.target)
         act('drop target', 'Remove take profit', { to: 'review', draft: { do: 'protect', market: id, stop: 'keep', target: 'none' } });
       act('close', 'Close all of it', { to: 'review', draft: { do: 'close', market: id, share: '1', kind: 'market' } }, { danger: true });
-      act('flip', 'Turn it around', { to: 'review', draft: { do: 'flip', market: id } }, { danger: true });
+      act('flip', 'Reverse', { to: 'review', draft: { do: 'flip', market: id } }, { danger: true });
       break;
     }
     case 'order': {

@@ -715,18 +715,18 @@ it('says what there is in the cents that Home writes, and never lets a cent more
   };
   const { of, goes, home } = at('3676.506294', '1000');
   expect([home, of.now, goes.sum]).toEqual(['3676.51', '3676.5', '100']);
-  expect(goes.says(usd)).toMatch(/^\$3,676\.51 is there in all\. Your limit for 24 hours holds back \$3,576\.51 until /);
+  expect(goes.says(usd)).toMatch(/^Total \$3,676\.51\. \$3,576\.51 on hold until .* \(24-hour limit\)\.$/);
   expect(goes.parts).toContainEqual({ pocket: 'wallet', amount: home });
   // The cent that the total needs can go to an amount below half a cent, and then it is said here too.
   const shared = at('3676.504', '1000.004');
   expect(shared.home).toBe('3676.51');
-  expect(shared.goes.says(usd)).toContain('$3,676.51 is there in all.');
+  expect(shared.goes.says(usd)).toContain('Total $3,676.51.');
   // Nothing holds it back: then the words name what can go, and no cent that isn't there.
   const free = at('3676.506294', '1000', '3676.506294', '9000').goes;
   expect([free.sum, free.says(usd)]).toEqual(['3676.5', null]);
   expect(free.parts).toContainEqual({ pocket: 'wallet', amount: '3676.5' });
   // A part of it is signed away: that is another amount than the one on Home.
-  expect(at('3676.506294', '1000', '3600.006').goes.says(usd)).toContain('$3,600.00 is there in all.');
+  expect(at('3676.506294', '1000', '3600.006').goes.says(usd)).toContain('Total $3,600.00.');
 });
 
 // Catches: a place that pays alone promised a cent it doesn't have, because the words under "You can spend" needed it to come to the sum (#23110).

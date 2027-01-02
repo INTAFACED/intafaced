@@ -2122,7 +2122,7 @@ test('a stop entry waits past the price of now, turns with the side, and can hav
   const trigger = () => document.querySelector<HTMLInputElement>('[data-label="Trigger price"] input')!;
   expect(trigger().value).toBe('101');
   expect(document.querySelector('.whenNote')!.textContent).toContain(
-    'Buys once the mark price rises to the trigger. The exchange holds the order, also with this page closed.',
+    'Buys once the mark price rises to the trigger. Held at the exchange.',
   );
   await act(async () => box().focus());
   await typeIntoFocus('1000');

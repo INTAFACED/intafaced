@@ -19,7 +19,7 @@ export default {
     'get out of a trade',
     'partial close',
   ],
-  about: ['Close a trade', 'Turn a trade around'],
+  about: ['Close a trade', 'Reverse a trade'],
   opens:
     'Closing ends a trade at the price of now, and what it made or lost counts for good. You can close all of it, half of it, or every trade at once.',
   parts: [
@@ -52,7 +52,7 @@ export default {
       ],
     },
     {
-      title: 'Turn it around',
+      title: 'Reverse',
       has: [
         `${key(defaults['Reverse position']!)} closes a long and opens a short of the same size, or the other way round. You pay the [fee](fees) for both.`,
       ],

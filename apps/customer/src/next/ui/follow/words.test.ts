@@ -362,10 +362,10 @@ describe('a result nobody can be sure of', () => {
     ];
     expect(factsOf({ ...strange, starts })[1]).toMatchObject({
       value: '2 of 3',
-      more: 'days ended above $1,000 by what is known, only 1 surely',
+      more: 'days ended above $1,000 (estimate), 1 confirmed',
       heed: true,
     });
-    expect(startsWords({ ...strange, starts })).toEqual(['2 of 3', 'days ended above $1,000 by what is known, only 1 of them surely.']);
+    expect(startsWords({ ...strange, starts })).toEqual(['2 of 3', 'days ended above $1,000 (estimate), 1 confirmed.']);
   });
   // Catches: "0 of 12 days surely ended above $1,000" and just below it "at worst $1,444.16", a real trader on 30 December.
   it('no worst end above the money stands beside "not surely" without a word why', () => {
@@ -373,13 +373,13 @@ describe('a result nobody can be sure of', () => {
       open = { ...sure, from: 2, gain: false },
       lost = { ...open, from: 3, least: '990' },
       unsure = { ...strange, verdict: 'unclear' as const, unsure: ['their_money'] as const, starts: [open, open, lost] };
-    expect(factsOf(unsure)[1]).toMatchObject({ value: '2 of 3', more: 'days ended above $1,000 by what is known, none surely' });
-    expect(startsWords(unsure)).toEqual(['2 of 3', 'days ended above $1,000 by what is known, none of them surely.']);
-    expect(startRests(unsure, open)).toBe(' by what is known');
-    expect(startRests(unsure, lost)).toBe(' by what is known');
-    expect(slowerWords(unsure)).toBe('By delay, at worst by what is known');
+    expect(factsOf(unsure)[1]).toMatchObject({ value: '2 of 3', more: 'days ended above $1,000 (estimate), none confirmed' });
+    expect(startsWords(unsure)).toEqual(['2 of 3', 'days ended above $1,000 (estimate), none confirmed.']);
+    expect(startRests(unsure, open)).toBe(' (estimate)');
+    expect(startRests(unsure, lost)).toBe(' (estimate)');
+    expect(slowerWords(unsure)).toBe('By delay, at worst (estimate)');
     // Also where the answer is sure and only this one day isn't.
-    expect(startRests(strange, open)).toBe(' by what is known');
+    expect(startRests(strange, open)).toBe(' (estimate)');
     // The control: where all of it is known, the worst is the worst. Few trades make no price less known.
     for (const known of [strange, { ...strange, few: true, unsure: ['few_trades'] as const }]) {
       expect([startRests(known, sure), startRests(known, lost)]).toEqual(['', '']);
@@ -483,7 +483,7 @@ describe('every sentence says what the figure beside it says', () => {
 // Catches: the gain alone on the page, without what speaks against it.
 it('Bitcoin, other beginnings, the deepest fall and luck stand beside every answer', () => {
   expect(factsOf(scalper)).toEqual([
-    { name: 'In Bitcoin return', value: '$1,287.19', more: 'buy and hold', heed: true },
+    { name: 'Buy and hold', value: '$1,287.19', more: 'Bitcoin', heed: true },
     { name: 'Other start dates', value: '0 of 12', more: 'days ended above $1,000', heed: true },
     { name: 'Max drawdown', value: '−17.6%', more: 'from your highest point' },
     expect.objectContaining({ name: 'Closed trades', heed: false }),
