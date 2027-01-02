@@ -17,8 +17,9 @@ class Probe extends HyperliquidTestnetUserVenue {
     this.forgetReads([ME], action);
   }
   /** Orders of ours go out under these names. */
-  orders(names: readonly string[]) {
+  orders(names: readonly string[], beforeTheAnswer = () => {}) {
     this.goesOut(ME, { type: 'order', orders: names.map((c) => ({ c })) });
+    beforeTheAnswer();
     this.forgetReads([ME], 'order', { isTold: true });
   }
   /** An order of ours is sent and answered: it traded nothing. `meanwhile` happens before the answer. */
@@ -387,6 +388,18 @@ describe('the orders that wait, asked for one by one', () => {
     expect(await s.look(ORDERS)).toEqual(['orderStatus', 'orderStatus', 'orderStatus']);
     expect(await s.venue.read(ORDERS)).toEqual([waits(3), waits(1)]);
     expect((await later(s)).asked).toEqual(['orderStatus', 'orderStatus']);
+  });
+
+  // Catches: every entry bringing the whole list again, because its trade is heard of before its answer and seems to be from elsewhere.
+  it('after a trade of our own too, and as a list after one that nothing of ours explains', async () => {
+    const s = await began([waits(1)]);
+    s.venue.orders(['0x2'], () => s.trade(OTHER, ME));
+    s.account.gone = [waits(2)];
+    expect(await s.look(ORDERS)).toEqual(['orderStatus', 'orderStatus']);
+    await s.pass(20_000);
+    s.trade(OTHER, ME);
+    await s.pass(3_000);
+    expect(await s.look(ORDERS)).toEqual(['frontendOpenOrders']);
   });
 
   // Catches: an order the exchange took a moment to know, and that is never looked for again.

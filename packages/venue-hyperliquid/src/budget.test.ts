@@ -78,7 +78,7 @@ describe('the box venue weight budget', () => {
     await press('exit', 12);
     await press('order', 4);
     tick(60_000);
-    expect(await pages()).toBe(1_000 - 62 - 20 - 3);
+    expect(await pages()).toBe(1_000 - 77 - 25 - 3);
     // Nobody trades any more: after ten minutes only what is set is kept.
     tick(660_000);
     expect(await pages()).toBe(1_000 - 50 - 20);

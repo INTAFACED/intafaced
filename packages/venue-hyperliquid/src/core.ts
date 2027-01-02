@@ -817,6 +817,7 @@ export abstract class HyperliquidCore {
   /** What goes out now can add to the orders that wait. */
   protected goesOut(user: string, action: unknown): void {
     this.waiting.sent(user, action, this.clock().getTime());
+    this.standing?.goesOut(user);
   }
 
   /** The last answer to this read, if one is kept. */
