@@ -525,6 +525,17 @@ test('the real dollars of the payment link lie in one file, and only the two tha
   const at = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
   eq(checkLoadsDollars(`const USDC = '${at}';`, 'services/svc-protocol/src/embedded-wallet/real-sends.ts'), [], 'behind the same lock');
   eq(checkLoadsDollars(`// On Base: ${at}`, 'services/svc-personal-pay/src/env.ts'), [], 'a comment pays nobody');
+  const list = 'packages/venue-hyperliquid/src/public-addresses.test.ts';
+  const line = `  'token on Base': '${at}', // usdc\n`;
+  eq(checkLoadsDollars(readFileSync(list, 'utf8'), list), [], 'the list of public addresses');
+  for (const [text, rel] of [
+    [`${line}${line}`, list],
+    [`${line}const USDC = '${at}';`, list],
+    [`  'token': '${at}',\n`, list],
+    [`${line}${loads}`, list],
+    [line, 'packages/venue-hyperliquid/src/public-addresses.ts'],
+  ])
+    eq(checkLoadsDollars(text, rel).length, 1, `${rel}: ${text}`);
   for (const [text, rel] of [
     ["await import('@intafaced/get-paid-contract/' + ['real', 'dollars'].join('-'));", 'services/svc-money/src/env.ts'],
     ["const what = 'dollars'; await import(`@intafaced/get-paid-contract/real-${what}`);", 'services/svc-money/src/env.ts'],

@@ -500,13 +500,16 @@ const MAY_NAME_DOLLARS = [
   'tooling/ci/boundary-scan.mjs',
   'tooling/ci/boundary-scan.test.mjs',
 ];
+/** One line of one test, which holds each public address against the page that names it. It loads nothing and sends nothing. Anything else there is caught. */
+const PUBLIC_LIST = 'packages/venue-hyperliquid/src/public-addresses.test.ts';
+const PUBLIC_LINE = "  'token on Base': '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', // usdc\n";
 const GUARD = ['tooling/ci/boundary-scan.mjs', 'tooling/ci/boundary-scan.test.mjs'];
 /** Without its plain imports, whose paths stand there to be read. */
 const valuesOnly = (code) => code.replace(/^\s*(?:import|export)\b[^;]*?\bfrom\s*['"][^'"]*['"];?/gm, '');
 /** Loaded by others, written out again, or handed on by one of the two that may have it. */
 export function checkLoadsDollars(text, rel) {
   const out = [];
-  const code = joined(withoutComments(text));
+  const code = joined(withoutComments(rel === PUBLIC_LIST ? text.replace(PUBLIC_LINE, '') : text));
   const mayLoad = MAY_LOAD_DOLLARS.includes(rel) || rel === REAL_DOLLARS;
   if (!mayLoad && /\breal-dollars\b(?!\.test)/.test(code)) out.push('loads the real dollars');
   // A path that only the running program knows, or a whole folder by a pattern.
