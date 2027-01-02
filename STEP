@@ -1,7 +1,6 @@
 const s = Date.now();
-await me.page.getByText('1,100.55').first().waitFor({ timeout: 45000 }).catch(() => {});
-console.log('');
+await me.page.mouse.click(679, 155);
 const e = Date.now() - s;
 await me.page.waitForTimeout(700);
-await me.snap('23');
+await me.snap('24');
 return e;
