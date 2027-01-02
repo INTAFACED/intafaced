@@ -1,10 +1,4 @@
-const p=u.page; await p.getByRole('button',{name:'Cancel bill'}).click(); await p.waitForTimeout(2000); await u.snap('bill-cancel-ask');
-const a=await p.locator('body').innerText();
-await p.locator('.pd-check button').last().click(); await p.waitForTimeout(8000); await u.snap('bill-cancelled');
+const p=u.page; await u.snap('after-cancel');
 const b=await p.locator('body').innerText();
-await p.getByRole('tab',{name:'Activity'}).click(); await p.waitForTimeout(8000); await u.snap('act-cancelled');
-const c=await p.locator('body').innerText();
-await p.getByRole('button',{name:/Rent/}).first().click().catch(()=>{}); await p.waitForTimeout(3000); await u.snap('act-cancelled-open');
-const d=await p.locator('body').innerText();
-const cut=(s,k,n=600)=>s.slice(Math.max(0,s.indexOf(k)-200), s.indexOf(k)+n);
-return cut(a,'Cancel this')+'\n=== AFTER\n'+cut(b,'Comes in',700)+'\n=== ACT\n'+cut(c,'All activity')+'\n=== OPEN\n'+d.slice(-700)+'\nSpending mentions in open: '+(d.match(/in Spending|to Spending/g)||[]).length;
+const dl=await p.locator('dialog[open]').innerText().catch(()=>'no dialog');
+return dl.slice(0,1200);
