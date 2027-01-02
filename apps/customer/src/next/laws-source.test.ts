@@ -12736,7 +12736,7 @@ ui/phone/study.tsx
   px,#px,0) → max·14
   translate3d(#px, → max·10
 ui/phone/sure.tsx
-  #Review order# Not set yet. → plain#0:no | changed | plain#0:words | equity | equityAfter
+  #Review order##. # → plain#0:no | changed | plain#0:words | equity | equityAfter
   .amount → amount
   =ends → x
   =go → preview.value | safeMoney | move
