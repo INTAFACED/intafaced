@@ -1,2 +1,1 @@
-await M.getByLabel(/^New address. Type/).fill(AMM.slice(-4)); const c=M.getByRole('checkbox',{name:/not located/}).or(M.locator('label:has-text("I am not located") input')).first(); if(!(await c.isChecked())) await c.click({force:true}); await M.waitForTimeout(500);
-const w=watch(P2,24000); await HO(M,/^Hold to send/,2300); print('sent',now()); const w2=(async()=>{await M.waitForTimeout(9000); return (await S(M,9000)).match(/(On its way|Received|Arrived|Sent ).{0,200}/)?.[0];})(); print(await w); print('page',await w2); print('act',(await act()).match(/All activity.{0,420}/)?.[0]);
+print(await toW(/^MetaMask/)); print(await figs('MM open after $50')); print('act',(await act()).match(/All activity.{0,420}/)?.[0]);
