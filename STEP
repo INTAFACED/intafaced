@@ -1,3 +1,4 @@
 print(new Date().toISOString());
-const s = await page.evaluate(() => document.body.innerText);
-print(s.slice(s.indexOf('You can spend') - 50, s.indexOf('You can spend') + 400), '-----', s.slice(s.indexOf('Your wallet'), s.indexOf('Your wallet') + 300), '-----', s.slice(s.indexOf('Move'), s.indexOf('Move') + 800));
+print(await globalThis.form());
+print(new Date().toISOString());
+await t.snap('06-after-the-day');
