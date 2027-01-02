@@ -1,4 +1,10 @@
-await page.getByRole('button',{name:'Crear factura de $25'}).click(); await page.waitForTimeout(7000);
-await t.snap('d-inv2'); let all = await page.locator('body').innerText(); print('INV2:', all.slice(0,300));
-await page.getByRole('button',{name:'← Cobrar'}).click(); await page.waitForTimeout(3000); await t.snap('d-list'); all = await page.locator('body').innerText(); print('LIST:', all.slice(0,900));
-await page.getByRole('tab',{name:'Dinero'}).click(); await page.waitForTimeout(3000); all = await page.locator('body').innerText(); print('MONEY:', all.slice(0,600));
+const hold = async (name, ms=2500) => { const b = page.getByRole('button',{name}).first(); const bb = await b.boundingBox(); await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(ms); await page.mouse.up(); };
+const body = async () => page.locator('body').innerText();
+await page.getByRole('button',{name:'Tu cuenta'}).click(); await page.waitForTimeout(1500);
+const lang = page.getByRole('button',{name:/^(Bahasa |Language |Idioma )/});
+for (let i=0;i<3;i++){ const x = await lang.innerText(); if (/^Language/.test(x)) break; await lang.click(); await page.waitForTimeout(2000); }
+await page.goto('https://app.local-test.invalid/my/pay/shop'); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:/Toko Tiga · Rp/}).click(); await page.waitForTimeout(3500);
+let all = await body(); print(all.slice(all.indexOf('Toko'), all.indexOf('Pending payments')));
+await hold(/Hold to pay/); await page.waitForTimeout(4000); await t.snap('e-lost-1'); all = await body(); print('AFTER:', all.slice(all.indexOf('Toko'), all.indexOf('Toko')+700));
+await page.waitForTimeout(45000); await t.snap('e-lost-2'); all = await body(); print('LATER:', all.slice(0,1100));
