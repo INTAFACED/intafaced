@@ -6613,8 +6613,8 @@ Everything you have @ glass home → $0.00
 Everything you have @ glass if → $0.00
 Everything you have @ glass money → $0.00
 Everything you have @ glass own → $0.00
-Everything you have @ phone home → $0 | 00 | $0.00
-Everything you have @ phone own → $0 | 00 | $0.00
+Everything you have @ phone home → $0 | 00
+Everything you have @ phone own → $0 | 00
 Everything, before fees → $0
 Fee @ glass if → $0.39 | $0.32 | $0.83 | $0.14 | $0.23 | $1.00
 Fees @ asked how → $0.00
