@@ -1,7 +1,7 @@
 const out={};
+const cdp = await page.context().newCDPSession(page); await cdp.send('WebAuthn.enable');
+try{ const {authenticatorId}=await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'usb',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}}); globalThis.usb=authenticatorId; globalThis.usbcdp=cdp; out.added=true; }catch(e){out.e=e.message.slice(0,200)}
 await page.getByRole('button',{name:'Create main key'}).click(); for(let k=0;k<12;k++){await t.draws(5); await new Promise(r=>setTimeout(r,900));}
-let s=await page.locator('body').innerText(); out.s=s.slice(s.search(/Protect your money/)); await t.snap('p-mainkey');
+let s=await page.locator('body').innerText(); out.s=s.slice(s.search(/Protect your money/)).slice(0,1200); await t.snap('p-mainkey2');
 out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<60).slice(-10);
-out.in=await page.locator('input:visible').evaluateAll(els=>els.map(e=>e.closest('label')?.innerText||e.placeholder||e.getAttribute('aria-label')));
-out.f=Object.keys(globalThis.friend.wallet||{}).join()+' '+typeof globalThis.friend.wallet;
 return out;
