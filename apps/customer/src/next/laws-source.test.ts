@@ -15595,7 +15595,7 @@ ui/rooms/till/fill.tsx
   .fee → fee
   onClick=<button → leaves
 ui/rooms/till/sale.tsx
-  .amount → amount ×8 | back | backComing | left | sub#0:left | sub#1:part | noBetter#0:amount
+  .amount → amount ×8 | back ×2 | backComing | left | sub#0:left | sub#1:part | noBetter#0:amount
   .by → shared.by | shared
   .limit → upTo
   .owner → shared.by ×2 | shared ×2 | by ×2
@@ -15653,7 +15653,7 @@ ui/rooms/till/ticket.tsx
   Ticket() cash#0 → amount
   onFocus=<input → target
 ui/rooms/till/today.tsx
-  .amount → back | owed
+  .amount → back ×2 | owed
   .kept → sub#0:took | sub#1:returned
   .returned → returned
   .taken → took

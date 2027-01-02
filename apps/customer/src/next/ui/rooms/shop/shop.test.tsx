@@ -424,7 +424,7 @@ it('has one way to give back while a request is open, for the sum the owner mean
     expect(page.host.textContent).toContain('Hold to give back Rp 40,500');
     await page.write('45.001');
     expect(page.host.textContent).toContain('Only Rp 45,000 of this sale can still go back.');
-    expect(page.host.querySelector('.hold')).toHaveProperty('ariaDisabled', 'true');
+    expect(page.host.querySelector('.hold')!.getAttribute('aria-disabled')).toBe('true');
     await page.write('30.000');
     await hold(page.host);
     expect(giveBack.mock.calls).toEqual([[{ id: ask.id, sale: id, minor: '30000' }]]);

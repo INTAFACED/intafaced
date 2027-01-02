@@ -169,7 +169,7 @@ it('writes a refund on Home with the word and the amount of the till', () => {
   expect(said('Made asks to give $40.50 back')).toBe('Made pide devolver US$\u00a040,50');
   expect(said('Made asks to give Rp 40,500 back')).toBe('Made pide devolver Rp 40,500');
   const ofTill = Object.values(SENTENCES).flatMap((group) => Object.values(group)),
-    ofApp = ['Refund of {dollars} not sent yet', '{who} asks for a refund', 'A cashier asks for a refund', '{amount} going back'];
+    ofApp = ['Refund of {dollars} not sent yet', '{name} asks for a refund', 'A cashier asks for a refund', '{amount} going back'];
   for (const words of [...ofTill, ...ofApp.map((one) => ALL[one] ?? 'devolución')]) expect(words).not.toMatch(/devoluci/i);
 });
 // Catches: a screen nobody has translated yet, half in Spanish, with a word of the sentence taken for the name of a coin.

@@ -390,7 +390,8 @@ it('tells the cashier of every refund where its dollars are, and lets nobody ask
 it('has one way to give back while a cashier’s request is open, and the owner can change its sum there', async () => {
   const sold = sale(2, '4500', { ...paid, by: 'Made' }),
     asks = [{ id: id(70), sale: id(2), minor: '4050', by: 'Made', atMs: now, no: false }],
-    ways = (page: Awaited<ReturnType<typeof draw>>) => [...page.host.querySelectorAll('button')].filter((b) => b.textContent === 'Give money back');
+    ways = (page: Awaited<ReturnType<typeof draw>>) =>
+      [...page.host.querySelectorAll('button')].filter((b) => b.textContent === 'Give money back');
   for (const [open, goes] of [
     [asks, 'sale/ABC123123123/4050'],
     [[], 'sale/ABC123123123'],
