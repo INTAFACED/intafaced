@@ -60,7 +60,7 @@ function GiveLimits({ engine, limits, again }: { engine: ShopPart; limits: Limit
       );
     };
   return (
-    <section aria-label={say('Refunds by managers')}>
+    <section className="till-limits" aria-label={say('Refunds by managers')}>
       <h3>{say('Refunds by managers')}</h3>
       <p role="status">
         {limits
