@@ -1,8 +1,0 @@
-const a = globalThis.all, { friend, shop, text, hold } = a;
-a.act = async (s) => { await s.page.goto('/home'); await kit.wait(3500); await s.page.getByRole('tab', { name: 'Activity', exact: true }).first().click(); await kit.wait(5000); return (await text(s)).replace(/^.*?Desk /, '').slice(0, 1100); };
-print('BEFORE owner |', await a.act(t)); print('BEFORE friend |', await a.act(friend));
-print('SHOP before |', (await text(shop)).slice(60, 300));
-await hold(shop, /Hold to refund \$7\.25/); await kit.wait(20000);
-print('SHOP after |', (await text(shop)).slice(60, 420));
-print('AFTER owner |', await a.act(t)); print(await t.snap('owner-activity'));
-print('AFTER friend |', await a.act(friend)); print(await friend.snap('activity'));
