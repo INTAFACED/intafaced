@@ -1,15 +1,5 @@
-globalThis.byHand = (g, to, dollars) => g.page.evaluate(async ([to, units]) => {
-  const p = await new Promise((done) => { addEventListener('eip6963:announceProvider', (e) => done(e.detail.provider)); dispatchEvent(new Event('eip6963:requestProvider')); });
-  const T = '0x000000000000000000000000000000000000d011', [from] = await p.request({ method: 'eth_requestAccounts' });
-  const str = async (sel) => { const r = await p.request({ method: 'eth_call', params: [{ to: T, data: sel }, 'latest'] }); const h = r.slice(2), n = parseInt(h.slice(64, 128), 16); return new TextDecoder().decode(Uint8Array.from(h.slice(128, 128 + n * 2).match(/../g).map((x) => parseInt(x, 16)))); };
-  const name = await str('0x06fdde03'), version = await str('0x54fd4d50');
-  const nonce = '0x' + [...crypto.getRandomValues(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, '0')).join(''), before = Math.floor(Date.now() / 1000) + 3600;
-  const f = [['from', 'address'], ['to', 'address'], ['value', 'uint256'], ['validAfter', 'uint256'], ['validBefore', 'uint256'], ['nonce', 'bytes32']].map(([name, type]) => ({ name, type }));
-  const typed = { domain: { name, version, chainId: 84532, verifyingContract: T }, types: { EIP712Domain: [{ name: 'name', type: 'string' }, { name: 'version', type: 'string' }, { name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }], TransferWithAuthorization: f }, primaryType: 'TransferWithAuthorization', message: { from, to, value: units, validAfter: '0', validBefore: String(before), nonce } };
-  const sig = (await p.request({ method: 'eth_signTypedData_v4', params: [from, JSON.stringify(typed)] })).slice(2);
-  const w = (x) => x.replace(/^0x/, '').toLowerCase().padStart(64, '0'), n = (x) => w(BigInt(x).toString(16));
-  const data = '0xcf092995' + w(from) + w(to) + n(units) + n(0) + n(before) + w(nonce) + n(224) + n(65) + sig.padEnd(192, '0');
-  try { return await p.request({ method: 'eth_sendTransaction', params: [{ to: T, data }] }); } catch (e) { return 'ERR ' + String(e.message).slice(-500); }
-}, [to, String(dollars * 1e6)]);
-const t0 = Date.now(); print('SENT', await byHand(b, to, 120));
-print('SHOWN', await until(page, /Sent without the link/, 60), (Date.now() - t0) / 1000, 's', (await words(page)).slice(60, 1300)); await t.snap('hand-1-link');
+await page.getByRole('button', { name: 'It paid for this' }).click(); print('PAID', await until(page, /\+\$120/, 30), (await words(page)).slice(300, 1000)); await t.snap('hand-2-paid');
+print('2nd', await byHand(b, to, 20)); print('LITTLE', await until(page, /\$20\.00/, 40)); print('BTN', (await page.getByRole('button').allInnerTexts()).join(' | '));
+await page.getByRole('button', { name: 'Refund it' }).click(); await until(page, /From/, 20); await kit.wait(1500); print('STRAY', page.url().split('/').pop().slice(0, 12), (await words(page)).slice(60, 900)); await t.snap('hand-3-stray');
+await until(page, /only to the wallet that paid/, 60); await page.getByRole('button', { name: /^Refund$/ }).click(); await kit.wait(500); print('BACK', (await words(page)).slice(300, 1100)); await t.snap('hand-4-refund');
+await holdIt(page, /Hold to refund/); print('GONE', await until(page, /Fully refunded/, 50), (await words(page)).slice(60, 500));
