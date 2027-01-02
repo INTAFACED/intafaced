@@ -1,6 +1,13 @@
-const ph = globalThis.cl;
-const p = ph.page;
-await p.getByRole('button', { name: /^Hold to/ }).first().click({ delay: 2500 });
-const states = [];
-for (let i=0;i<14;i++){ await p.waitForTimeout(900); const s = (await p.locator('body').innerText()).split('\n').filter(l=>/No action|covers|Stop loss at|Order filled|Receipt|Done|Loss at|Loss if|Filled/i.test(l)).slice(-10).join(' / '); if (states[states.length-1]!==s) { states.push(s); await ph.snap('first-done-'+states.length); } }
-return states;
+await globalThis.cl?.ctx?.close().catch(()=>{});
+const r = await kit.another('laptop', 'new1');
+globalThis.n1 = r;
+const p = r.page;
+await p.goto(new URL(page.url()).origin + '/'); await p.waitForTimeout(6000);
+const skip = p.getByRole('button', { name: 'Skip' }); if (await skip.count()) await skip.first().click().catch(()=>{});
+await r.ask('long SOL $100'); await p.waitForTimeout(2000);
+await p.getByRole('option', { name: /long SOL \$100 stop/ }).click(); await p.waitForTimeout(4000);
+const rv = p.getByRole('button', { name: /^Review/ }); if (await rv.count()) { await rv.last().click(); await p.waitForTimeout(4000); }
+await r.snap('first-allow');
+const said = (await p.locator('body').innerText()).split('\n').filter(l=>/allow|browser|never withdraw|Loss if|Loss at/i.test(l)).slice(-8);
+const ctl = async () => (await p.locator('button:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean))).slice(-6);
+return { said, c: await ctl() };
