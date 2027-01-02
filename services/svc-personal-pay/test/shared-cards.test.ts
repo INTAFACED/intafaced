@@ -49,7 +49,7 @@ beforeAll(async () => {
   money = await w.withMoney({ MONEY_DAY_MOST: '1000' });
   await w.start();
   await until('the contracts to be there', () => w.app.moreCards && w.app.spends, { good: (is) => is });
-  shop = spendDoor({ url: w.url, service: 'svc-get-paid', secret: money.secret });
+  shop = spendDoor({ s2s: undefined, url: w.url, service: 'svc-get-paid', secret: money.secret });
 });
 afterAll(async () => w?.stop());
 
@@ -384,7 +384,7 @@ it('while payments are paused for everybody the card pays nothing, and ending it
 
 it('the owner’s own limit of the day counts all that a shared card can take, for as long as it lives', async () => {
   const [di, ray] = [await w.person('di', { dollars: 3000 }), await w.person('ray')];
-  const gate = leavesDoor({ url: money.url, secret: money.secret });
+  const gate = leavesDoor({ s2s: undefined, url: money.url, secret: money.secret });
   const { at: coin, pay: payOnce, moreCards } = w.app.network;
   // As whoever keeps the wallets asks before one signs.
   const maySign = async (nonce: string, to: string, amount: string, more: { yes?: true } = {}) => {

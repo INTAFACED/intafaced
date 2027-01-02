@@ -18,7 +18,7 @@ beforeAll(async () => {
   money = await w.withMoney();
   await w.start();
   await until('our contract to be there', () => w.app.spends, { good: (is) => is });
-  bank = spendDoor({ url: w.url, service: 'svc-bank', secret: money.secret });
+  bank = spendDoor({ s2s: undefined, url: w.url, service: 'svc-bank', secret: money.secret });
 });
 afterEach(async () => {
   [w.walletsSilent, w.walletAsked, w.freezeSilent, w.freezeAsked] = [false, null, false, null];
