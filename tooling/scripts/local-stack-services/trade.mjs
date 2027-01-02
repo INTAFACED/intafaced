@@ -24,6 +24,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
     LEDGER_URL: urlOf('ledger'),
     TRADE_COIN_FACTS_SOURCE: liveOutsideSource('coingecko'),
     TRADE_DAY_RATES_SOURCE: liveOutsideSource('ecb'),
+    TRADE_BIG_DATES_SOURCE: liveOutsideSource('publishers'),
     IDENTITY_URL: urlOf('identity'),
     ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey' ||
     ['hl-testnet', 'practice'].includes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE))

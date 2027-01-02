@@ -6,6 +6,7 @@ use crate::card_ops_kit::{
 };
 use crate::support::partner_of;
 use service_kit::{json::Json, money::parse_amount};
+use std::collections::BTreeMap;
 use svc_bank::partner::Funding;
 use svc_bank::transfers::{
     Wiring,
@@ -35,12 +36,15 @@ pub fn open(bank: &PretendBank) -> Option<Kit> {
 }
 /// Each of these people has $40 in Spending.
 pub fn open_for(bank: &PretendBank, people: &[&str]) -> Option<Kit> {
+    open_with(bank.settings(), people)
+}
+pub fn open_with(settings: BTreeMap<String, String>, people: &[&str]) -> Option<Kit> {
     let opts = Opts {
         lasts: true,
         partner: Some(partner_of(people)),
         ..Opts::default()
     };
-    let mut k = with_settings(opts, bank.settings())?;
+    let mut k = with_settings(opts, settings)?;
     let wired = identity(&k, false);
     k.door = k.door.with_transfers(wired);
     // Through the book, as on the beta: a day's statement replays it.

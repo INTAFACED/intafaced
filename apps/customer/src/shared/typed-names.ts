@@ -10,7 +10,7 @@ const BRINGS: readonly (readonly [of: RegExp, keys: ReadonlySet<string>])[] = [
     new Set(['name', 'shop', 'merchant', 'reference', 'purpose', 'what', 'billLabel']),
   ],
   [/^\/api\/(?:people-pay|get-paid|money)\//, new Set(['name', 'shop', 'payee', 'title', 'note', 'who', 'sharedBy', 'sharedWith'])],
-  [/^\/api\/v1\/groups\//, new Set(['name', 'ledBy'])],
+  [/^\/api\/v1\/groups\//, new Set(['name', 'ledBy', 'title'])],
   [/^\/api\/trade\/trpc\/notes\./, new Set(['setup', 'words'])],
   [/^\/api\/identity\/trpc\/developerKeys\./, new Set(['name'])],
   // The names of the addresses they pay.
@@ -19,7 +19,18 @@ const BRINGS: readonly (readonly [of: RegExp, keys: ReadonlySet<string>])[] = [
 /** What a wallet is asked to sign names its own fields, and a network has the name it has for everybody. */
 const OURS = new Set(['types', 'domain', 'network']);
 /** Names that the app fills in itself. Whoever leaves one as it stands typed nothing, so it is said like any other word of ours. */
-const GIVEN = new Set(['Everyday', 'One merchant', 'Trip', 'My AI', 'Wallet card', 'Rent']);
+const GIVEN = new Set([
+  'Everyday',
+  'One merchant',
+  'Trip',
+  'My AI',
+  'Wallet card',
+  'Rent',
+  'Breakouts',
+  'Breakdowns',
+  'Crowded longs',
+  'BTC leaders',
+]);
 
 let all: ReadonlySet<string> = new Set();
 const hears = new Set<(names: ReadonlySet<string>) => void>();

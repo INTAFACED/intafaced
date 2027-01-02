@@ -64,7 +64,17 @@ import {
 import { AllEnds } from '../columns/all-ends.tsx';
 import { ToEntry } from '../columns/to-entry.tsx';
 import { EndedIdeas } from '../columns/ended-idea.tsx';
-import { aloneBut, aloneTitle, staysWords, useAlone, useAsked, useSafeNote, useUnconfirmed, type SafeNote } from '../columns/alone.ts';
+import {
+  aheadOf,
+  aloneBut,
+  aloneTitle,
+  staysWords,
+  useAlone,
+  useAsked,
+  useSafeNote,
+  useUnconfirmed,
+  type SafeNote,
+} from '../columns/alone.ts';
 import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useLeftOut, useListedThen, useWhy } from '../columns/state.tsx';
@@ -644,7 +654,7 @@ function CalmLeaving({ why, walk, safe }: { why: string | null; walk: Walk | nul
     asked = useAsked(plug);
   return (
     <p className="words">
-      {why ?? safe.words + ((leaving && staysWords(leaving, walk)) ?? pendingNote(!!plug.money, asked)) + aloneBut(walk)}
+      {why ?? safe.words + ((leaving && staysWords(leaving, walk)) ?? pendingNote(!!plug.money, asked)) + aloneBut(walk) + aheadOf(walk)}
     </p>
   );
 }
