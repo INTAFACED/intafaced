@@ -727,6 +727,8 @@ export default {
   'If you ask now, it counts from tomorrow at {clock}.': 'Si lo pides ahora, vale desde mañana a las {clock}.',
   'We tell you at once on every device and address you switched on, and one press stops it.':
     'Te avisamos al instante en cada dispositivo y dirección que activaste, y lo detienes con un toque.',
+  'If a device or an address of yours was removed in the last 24 hours, it counts a day later.':
+    'Si en las últimas 24 horas se quitó un dispositivo o una dirección tuya, vale un día después.',
   'Your account is frozen, so your limit can’t go up.': 'Tu cuenta está congelada, así que tu límite no puede subir.',
   'Less holds at once.': 'Uno más bajo vale al instante.',
   'Not seen on the network yet': 'Aún no se ve en la red',

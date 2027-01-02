@@ -408,6 +408,9 @@ it('says what a limit holds back, until when and why, whatever day that is', () 
   );
 });
 it('offers the higher limit, and says from when it counts', () => {
+  expect(said('If a device or an address of yours was removed in the last 24 hours, it counts a day later.')).toBe(
+    'Si en las últimas 24 horas se quitó un dispositivo o una dirección tuya, vale un día después.',
+  );
   expect(said('Your limit lets $1,000.00 go now. You can raise it to $5,000. That counts 24 hours after you ask.')).toBe(
     'Tu límite deja salir $1,000.00 ahora. Puedes subirlo a $5,000. Vale 24 horas después de que lo pidas.',
   );

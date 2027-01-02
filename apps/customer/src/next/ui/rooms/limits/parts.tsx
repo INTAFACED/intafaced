@@ -203,7 +203,7 @@ function Another({ ward, engine, frozen }: { ward: Ward; engine: LimitsPart; fro
           </button>
           <p className="rk-note">
             {higher
-              ? `If you ask now, it counts from ${said(now + DAY, now)}. We tell you at once on every device and address you switched on, and one press stops it.`
+              ? `If you ask now, it counts from ${said(now + DAY, now)}. We tell you at once on every device and address you switched on, and one press stops it. If a device or an address of yours was removed in the last 24 hours, it counts a day later.`
               : 'Less holds at once.'}
           </p>
         </>

@@ -115,7 +115,9 @@ it('offers a higher limit up to the most, with the time it counts from, and none
   expect(await says('open', [])).not.toContain('5,000');
   expect(await says('open', [], open, day)).toContain('$5,000, the most');
   await act(async () => press('$5,000, the most')!.click());
-  expect(document.body.textContent).toMatch(/If you ask now, it counts from tomorrow at \d\d:\d\d\. We tell you at once/);
+  expect(document.body.textContent).toMatch(
+    /If you ask now, it counts from tomorrow at \d\d:\d\d\. We tell you at once.*removed in the last 24 hours, it counts a day later\./,
+  );
   await act(async () => press('Raise to $5,000 a day')!.click());
   expect(day).toHaveBeenCalledExactlyOnceWith('5000');
   for (const is of ['frozen', null] as const) {
