@@ -427,7 +427,7 @@ const SETS = {
     check('the last line is the one the page names', /done: every amount above is what the exchange says/.test(it.out));
     for (const words of ['deposited 50 USDC', '49.8', 'bought, with a stop at', 'sold half', 'sold the rest', 'no position left'])
       check(`it said "${words}"`, it.out.includes(words));
-    check('the wallet was asked five times', it.out.split('in the wallet: ').length - 1 === 5);
+    check('the wallet was asked five times', it.out.split('>>  in the wallet: ').length - 1 === 5);
     await flat(who);
     await once(who);
     const twice = box('trade');
