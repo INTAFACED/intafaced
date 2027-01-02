@@ -1,12 +1,21 @@
-const b = globalThis.buyer, q = b.page;
-await q.getByRole('button',{name:/you never paid them/}).click(); await q.waitForTimeout(1000);
-await q.getByRole('button',{name:/^Review/}).click(); await q.waitForTimeout(4000);
-const tick = q.getByText('I am not located in',{exact:false});
+await t.go('/money'); await page.waitForTimeout(5000);
+await page.getByRole('tab',{name:'People'}).click(); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:'Pay by name'}).click().catch(()=>{}); await page.waitForTimeout(1000);
+await page.getByRole('textbox',{name:'To'}).fill('@trader_a159d759e39f'); await page.waitForTimeout(3000);
+await page.getByRole('textbox',{name:/They get/}).fill('1'); await page.waitForTimeout(3000);
+await t.snap('115-pay-back-typed');
+const panel = (await page.locator('body').innerText()).split('Add money').pop().slice(0,400);
+const pick = page.getByRole('button',{name:/paid you|you paid|you never|you have/i});
+if (await pick.count()) await pick.first().click();
+await page.waitForTimeout(1000);
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(4000);
+const tick = page.getByText('I am not located in',{exact:false});
 if (await tick.count()) await tick.click();
-await q.waitForTimeout(1500);
-await b.snap('113-buyer-review');
-const press = (await kit.pressable(q)).split('button "Back"')[1]?.slice(0,400);
-const hold = q.getByRole('button',{name:/^Hold to/}).first();
-if (await hold.count() && await hold.isEnabled()) { await hold.click({delay:2500}); await q.waitForTimeout(25000); }
-await b.snap('114-buyer-sent');
-return { press, after: (await q.locator('body').innerText()).split('Add money').pop().slice(0,500) };
+await page.waitForTimeout(1500);
+await t.snap('116-pay-back-review');
+const press = (await kit.pressable(page)).split('button "Back"')[1]?.slice(0,300);
+const text = (await page.locator('body').innerText()).slice(-700);
+const hold = page.getByRole('button',{name:/^Hold to/}).first();
+if (await hold.count() && await hold.isEnabled()) { await hold.click({delay:2500}); await page.waitForTimeout(25000); }
+await t.snap('117-pay-back-sent');
+return { panel, press, text, after:(await page.locator('body').innerText()).slice(60,300) };
