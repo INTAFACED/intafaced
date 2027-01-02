@@ -201,6 +201,11 @@ export class StandingAnswers {
     if (person !== undefined) person.sentMs = this.now();
   }
 
+  /** From when on a reading of this account has everything in it that we know happened. */
+  settlesMs(user: string): number {
+    return this.people.get(user)?.movedMs ?? 0;
+  }
+
   sentMs(user: string): number | undefined {
     return this.people.get(user)?.sentMs;
   }
