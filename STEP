@@ -1,10 +1,2 @@
-const q = ph.page; const at = (p) => new URL(p, q.url()).href;
-await q.goto(at('/my/limits')); await q.waitForTimeout(3500);
-await q.getByRole('button', { name: 'Otro', exact: true }).click();
-await q.locator('.lm-set input').fill('1.000'); await q.waitForTimeout(400);
-const b = await q.locator('.which-number button').last().boundingBox(); print('thumb height ' + b.height);
-await ph.snap('limite');
-await q.goto(at('/money')); await q.waitForTimeout(3500);
-const c = q.getByRole('button', { name: 'Cambiar' }); if (await c.count()) await c.first().click();
-const i = q.locator('.ph-s-input input'); print('safe fields ' + await i.count());
-if (await i.count()) { await i.fill('58.068'); await q.waitForTimeout(400); await i.scrollIntoViewIfNeeded(); await ph.snap('apartado'); print(await q.evaluate(()=>document.querySelector('.which-number')?.innerText)); }
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":5,"mood":"storm","phone":false,"from":0}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAx6NlrTKhSRj2fsjYr1wg\nt8RG5o30xGEcOOHbflt0LxhyFjCeq5kj2rT0h9B3l+Ys+xXi41WUTJX+HnbDSNU/\nDzrzTKhzeMGMAPBUQ+QCXKw0jf77L5IYKFTx3YiE1HuWCmOmA7D9muP2iQsJK4mT\nDyZ9INAPXKjl3gg1YftOnzaN3OFMLOHJKxn5KijDrCtWeLrEFs+86H5uyFgz5Afr\nwYuUUIyr4anxXXXUAh5faPIou7n5itQMszDmjH34TSbWxHRJQuXnqddvrOR1MKMR\nPugk3wNmyMX/A1VOEYUnFq+I8oYgpykSD0kzWqoZqrodb+kilUzPM0TiLGIBqB4e\nNrg8goCwCPeczCm+p2ZhyShl2YRlUKPq0E4cgI1e5FI3PzGyIYZH9d9eY+CtNVif\nCyh5VGL/BC2cuoE7pmVQN6KdgJjbsKbszUaqR7sszrddvK0q0BPrgthY1gb2kD9Y\nYhgHwQRSQ8Kj+2QR2coqMJbcqNAk8ANOxbsKJbo4wvKEWbGRGoKc94pDS6MNm7Jq\n0ImnqJpWvavnSPH7oDsQ3LDTGYuJkcS9V9OYybArUFS5NeZi2lij4AKoOtxrFys8\nRw+zxs6rxBKr3Urc2obyDJrurXEU2/I/vYQjIV2DtxGGBJpH4KNaK9Bh4BvrWyML\nXTRKCqT02SBKahTdkRfrShkCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
