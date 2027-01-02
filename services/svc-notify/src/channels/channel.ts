@@ -100,6 +100,9 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
   'bank.shop.refund_asked': 'always',
   // Only to the card's owner. They have five minutes, and no answer is a no.
   'money.card_asks': 'always',
+  // Only to the seller. They have a day to stop another wallet, and nobody else can.
+  'money.guard.paid_into_asked': 'always',
+  'money.guard.paid_into_counts': 'always',
   'protocol.protected_account.own.payment_asked': 'always',
   'protocol.protected_account.own.leave_asked': 'always',
   'protocol.protected_account.own.change_asked': 'always',

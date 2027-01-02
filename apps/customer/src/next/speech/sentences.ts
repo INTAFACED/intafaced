@@ -362,6 +362,9 @@ export const SENTENCES = {
     'Payment link expired': 'El enlace de pago venció',
     'Ask the sender for a new one.': 'Pedile uno nuevo a quien te lo mandó.',
     'Payments are paused right now': 'Los pagos están en pausa ahora',
+    'This link is paused': 'Este enlace está en pausa',
+    'The seller takes no payments right now. Nothing is charged. This page resumes automatically.':
+      'Quien vende no está cobrando ahora. No se cobra nada. Esta página sigue sola.',
     'This link is out of date': 'Este enlace ya no sirve',
     'The seller is paid into another wallet now. Ask them for a new link.':
       'Quien vende ahora cobra en otra billetera. Pedile un enlace nuevo.',
