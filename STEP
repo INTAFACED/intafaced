@@ -1,5 +1,4 @@
-globalThis.ph = await home('phone');
 const pp = ph.page;
-await pp.waitForTimeout(3000);
-await ph.snap('p-01-home');
-return { press: (await kit.pressable(pp)).slice(0,1500) };
+await pp.getByRole('button', { name: 'Close', exact: true }).first().click(); await pp.waitForTimeout(2000);
+await ph.snap('p-02-close');
+return { press: (await kit.pressable(pp)).slice(0,900), text: (await pp.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,600) };
