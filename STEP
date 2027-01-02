@@ -1,7 +1,7 @@
-await me.page.mouse.click(720, 350);
-await me.page.keyboard.type(me.who.email);
+const code = await me.mailedCode(me.who.email, 'signup-code');
+await me.page.mouse.click(567, 369);
+await me.page.keyboard.type(String(code));
 const s = Date.now();
-await me.page.getByRole('button', { name: 'Send code' }).click({ timeout: 8000 });
 await me.page.waitForTimeout(700);
-await me.snap('04');
+await me.snap('05');
 return Date.now() - s;
