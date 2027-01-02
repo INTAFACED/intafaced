@@ -3,12 +3,16 @@ import { act, type ComponentProps, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { canSpend } from '../../base/can-spend.ts';
+import { Command } from '../../base/command/command.ts';
 import { still } from '../../base/still.ts';
+import { cell } from '../../live/cell.ts';
 import type { Account, Known, Plug } from '../../plug.ts';
 import type { PayNow } from '../../plug/pay.ts';
 import type { Standing } from '../../plug/person.ts';
 import type { SpendNow } from '../../plug/spend.ts';
+import { useKept } from '../columns/kept.ts';
 import { HouseIs, cash } from '../columns/kit.tsx';
+import { asked, useAskedTime } from '../glass/asked.tsx';
 import { Can } from '../rooms/pay/parts.tsx';
 import { useSpend } from './said.ts';
 
@@ -109,6 +113,83 @@ it('tells the same of what can be spent in Money, in Pay and in Search, in every
   vi.unstubAllGlobals();
 });
 
+// Catches: an open Search still offering the full balance after a freeze or a stop that moved no money.
+it('keeps both open Search answers with Money and Pay without another balance reading', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const text = 'what can i spend',
+    open = partial<Standing>({ is: 'open', limits: [], may: [] }),
+    paying: PayNow = { most: '564', chainId: 1, links: true, off: null },
+    standing = cell(known(open)),
+    pay = cell(known(paying)),
+    none = still(known([])),
+    plug = partial<Plug>({
+      ...plugOf({}),
+      person: partial<NonNullable<Plug['person']>>({ standing, me: cell(), devices: cell(), security: cell() }),
+      pay: partial<NonNullable<Plug['pay']>>({ now: pay }),
+      who: still(known({ as: 'person' as const, name: null, blocked: null })),
+      orders: none,
+      holdings: none,
+      dangers: none,
+      quotes: still(known({})),
+      watchlist: { ...none, set: vi.fn() },
+      say: () => ({ draft: null, parts: [], problems: [], next: [] }),
+    }),
+    command = new Command(plug, { here: () => null, open: vi.fn() }),
+    box = document.createElement('div'),
+    root = createRoot(box);
+  // Keep this answer independent of command rows, as a refresh there can hide a missed change here.
+  function Search() {
+    const time = useAskedTime(plug, text),
+      answer = useKept([time], () => asked(plug, text, false));
+    return (
+      <output>
+        <strong>{answer?.title}</strong>
+        {answer?.topic?.text}
+      </output>
+    );
+  }
+  function check(amount: string, reason = '') {
+    const row = command.read().rows.find((r) => r.id === 'answer');
+    expect(box.querySelector('p')?.textContent).toContain(amount);
+    expect(box.querySelector('h2')?.nextElementSibling?.textContent).toBe(amount);
+    expect(box.querySelector('output strong')?.textContent).toBe(row?.title);
+    expect(row?.title).toContain(amount);
+    if (reason) {
+      expect(box.querySelector('output')?.textContent).toContain(reason);
+      expect(row?.note).toContain(reason);
+    }
+  }
+  try {
+    command.open(text);
+    await act(async () =>
+      root.render(
+        <HouseIs value={partial<ComponentProps<typeof HouseIs>['value']>({ plug, leave: vi.fn() })}>
+          <Money />
+          <Can />
+          <Search />
+        </HouseIs>,
+      ),
+    );
+    check('$981.51');
+    await act(async () => standing.set(known<Standing>({ ...open, is: 'frozen' })));
+    check('$0.00', 'frozen');
+    await act(async () => standing.set(known(open)));
+    check('$981.51');
+    await act(async () => pay.set(known<PayNow>({ ...paying, stopped: true })));
+    check('$417.51', 'stopped');
+    await act(async () => pay.set(known<PayNow>({ ...paying, off: 'Payments are paused.' })));
+    check('$417.51', 'Payments are paused.');
+    await act(async () => pay.set(known<PayNow>({ ...paying, off: 'Payments are down.', away: true })));
+    check('$417.51', 'Payments are down.');
+    await act(async () => pay.set(known(paying)));
+    check('$981.51');
+  } finally {
+    command.close();
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
 // Catches: a smaller sum with its parts under it and no word on what kept the rest, and "can go from 14:05" out of a reading that is over.
 it('says what an old reading had in all and what kept the rest of it, in Search too', () => {
   vi.setSystemTime(NOON);
@@ -131,6 +212,17 @@ it('says what an old reading had in all and what kept the rest of it, in Search 
   expect(says({ spend: first, ...gone, silentFor: 70_000 })).toBe('You could spend at ~: $981.51.');
   for (const world of [{ spend: old(DARK) }, { spend: old(HAS), ...gone }])
     expect(canSpend(plugOf(world), cash)?.title).toBe('What you can spend isn’t known right now');
+  vi.useRealTimers();
+});
+
+// Catches: "holds back $0.01 for now" in Money and Search, where Pay knew the hour: 981.509999 was left, and written as $981.51 it was no longer the $981.50 above it.
+it('says when the rest can go, also where less than a cent more is left of the day', () => {
+  vi.setSystemTime(NOON);
+  const today = { left: '981.509999', more: { from: NOON + 3_600_000, amount: '700' } };
+  expect(canSpend(plugOf({ spend: known({ ...HAS, today: '981.5' }), pay: { today } }), cash)).toMatchObject({
+    title: 'You can spend $981.50 now',
+    words: expect.stringContaining('Your limit for 24 hours holds back $0.01 until 13:00.') as string,
+  });
   vi.useRealTimers();
 });
 

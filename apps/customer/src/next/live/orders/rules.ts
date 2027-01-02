@@ -1812,6 +1812,17 @@ function stoodAt(position: VenuePosition, f: Facts, whole: (makes: Scaled | null
   return { stood: { stop: one.at, makes: whole(guardedAt(position, f, 'stop_loss')) } };
 }
 
+/** The stop or the target whose every new price is an order that moves there. */
+function shiftsIn(changes: readonly ExitChange[]): Pick<Preview, 'shifts'> {
+  const shifts = (['stop_loss', 'take_profit'] as const).flatMap((role) => {
+    const puts = changes.filter((one) => one.role === role && one.kind !== 'drop');
+    return puts.length > 0 && puts.every((one) => one.kind === 'move')
+      ? [role === 'stop_loss' ? ('stop' as const) : ('target' as const)]
+      : [];
+  });
+  return shifts.length > 0 ? { shifts } : {};
+}
+
 export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
   // Whatever is written beside a trail, the stop changes, and where it begins is worked out below.
   const draft: Protect = asked.trail ? { ...asked, stop: '0' } : asked;
@@ -1870,14 +1881,15 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
   if (problems.length === 0 && changes.length === 0)
     problems.push({ field: 'stop', code: 'next.no_change', words: 'That is where it already is.', weight: 'stops' });
   const refused = problems.length > 0;
-  if (!refused && draft.stop !== 'keep' && draft.stop !== 'none') {
-    const liquidation = endOf(position);
-    if (comesClose({ side: position.side, liquidation }, stopAt)) problems.push(closeToEnd(liquidation!));
-    problems.push(...besideStop(f.overTime, market.symbol, position, f.spreads));
-  }
-  if (!refused && draft.stop === 'none') {
-    const gone = changes.flatMap((one) => (one.kind === 'drop' && one.role === 'stop_loss' ? [one.order] : []));
-    problems.push(...withoutStops(f.spreads, market.symbol, { gone, stay: f.orders.filter((one) => !gone.includes(one)) }));
+  if (!refused && draft.stop !== 'keep') {
+    const gone = changes.flatMap((one) => (one.kind !== 'place' && one.role === 'stop_loss' ? [one.order] : []));
+    const changed = { gone, stay: f.orders.filter((one) => !gone.includes(one)) };
+    if (draft.stop === 'none') problems.push(...withoutStops(f.spreads, market.symbol, changed));
+    else {
+      const liquidation = endOf(position);
+      if (comesClose({ side: position.side, liquidation }, stopAt)) problems.push(closeToEnd(liquidation!));
+      problems.push(...besideStop(f.overTime, market.symbol, position, f.spreads, changed));
+    }
   }
   const bps = wayOutBps(f);
   const sum = stillOf(f.soFar, position);
@@ -1931,6 +1943,7 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
       exits: { stop: stop.at, target: target.at },
       ...(each.length > 0 ? { targets: each.map(({ at, size }) => ({ at, size, ...partMakes(position, bps, at, size) })) } : {}),
       ...(draft.trail && stop.at !== null && draft.stop !== 'keep' ? { trail: draft.trail } : {}),
+      ...(refused ? {} : shiftsIn(changes)),
       ...stoodAt(position, f, whole),
       ifStop: whole(stop.makes),
       ifTarget: whole(target.makes),

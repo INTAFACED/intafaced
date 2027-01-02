@@ -34,7 +34,7 @@ import type { Aside, Coin, Network, Spending } from './have';
 import { withPlace } from './place-dollars';
 import { goesThroughUs, handsIn } from '../moves/sending/hands-in';
 import { answered, api, madeWallet, owner, probably, read, userId, venueSays, walletNow } from '../services';
-import { has, LOADING, perKey, type Answer, type Get } from '../store';
+import { has, LOADING, perKey, type Answer, type Get, type Store } from '../store';
 
 const SIGN_IN = { missing: 'unread', why: 'Sign in to see it.' } as const;
 
@@ -314,6 +314,12 @@ export function theirWallets(get: Get): readonly { readonly address: string; rea
   for (const one of [wallet, first?.wallet]) if (one) all.set(one.address.toLowerCase(), true);
   return [...all].map(([address, ours]) => ({ address, ours }));
 }
+
+/** The same reads, asked as if that wallet were the open one. */
+export const asOpen =
+  (get: Get, address: string): Get =>
+  <U>(one: Store<U>): U =>
+    one === (owner as Store<unknown>) ? ({ address, unknown: false } as U) : get(one);
 
 // ---------------------------------------------------------------- Spending
 

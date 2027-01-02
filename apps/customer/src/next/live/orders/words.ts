@@ -8,6 +8,7 @@ import { when } from '../../base/locale';
 import { moment } from '../../base/reviews';
 import type { Draft } from '../../plug';
 import type { Offered } from '../access';
+import { UNSENT } from '../later';
 import { mostOfOurs, oursOn, type OurWay } from '../our-fee';
 import { nextDay } from '../rest/met';
 import { clock } from './names';
@@ -53,6 +54,11 @@ export function cents(value: string): string {
 
 /** A copy took the place of the account that was reviewed, or it was cleared: in this tab, in another one or on another device. */
 export const ANOTHER_ACCOUNT: Refusal = { refused: 'next.other_account', words: 'You switched accounts. Review it again.' };
+/** In each browser's own words: a file of the app didn't come, as where a page stood open for longer than an update's files are kept. */
+const NOT_LOADED = /dynamically imported module|importing a module script failed/i;
+/** Something here broke before anything left. Where only a reload helps, it says that: trying again would end the same way. */
+export const brokeUnsent = (why: unknown, what = 'anything'): Refusal =>
+  NOT_LOADED.test(String(why)) ? UNSENT : { refused: 'next.failed', words: `That went wrong before ${what} was sent.` };
 export const STOPPED: Refusal = { refused: 'next.stopped', words: 'Stopped. Nothing was sent.' };
 /** Check before asking for the last facts and again when they arrive, before the first write. */
 export function staleReview(

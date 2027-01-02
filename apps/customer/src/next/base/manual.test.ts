@@ -38,9 +38,40 @@ it('answers anew when the pages come after the words', async () => {
   const { c: named } = box(true);
   named.open();
   named.type('What is your money doing?');
+  // Catches: the pages closing the actions somebody has just opened, or taking them back to the first row.
+  const { c: acting } = box(true);
+  acting.open();
+  acting.type('settings');
+  acting.toggle();
+  const acts = acting.read().menu!.acts;
+  expect(acts.length).toBeGreaterThan(0);
+  const { c: chosen } = box(true);
+  chosen.open();
+  chosen.type('settings');
+  chosen.choose(1);
+  const second = chosen.read().rows[1]!.id;
+  // A manual keyword can also be the name of a saved scan removed in another tab.
+  const { c: search } = box(false);
+  const scans = [{ id: 'scan-1', title: 'Morning', kind: 'scan' as const, go: vi.fn() }];
+  search.around({ here: () => null, open: vi.fn(), places: () => scans });
+  search.open('morning');
+  const selected = search.read().rows[0]!;
+  expect(selected.id).toBe('place:scan-1');
+  scans.pop();
+  search.run(selected);
+  expect(search.read().hint).toBe('It isn’t there any more.');
   await bringManual();
+  expect(search.read().hint).toBe('It isn’t there any more.');
+  expect(search.read().rows[0]).toMatchObject({ id: selected.id, gone: true });
   await vi.waitFor(() => expect(c.read().rows[0]!.note).toContain('A trailing stop does the same'));
   await vi.waitFor(() => expect(named.read().rows[0]!.id).toBe('place:manual-money'));
+  expect(acting.read().menu?.acts).toEqual(acts);
+  expect(chosen.read().at).toBe(1);
+  expect(chosen.read().rows[1]!.id).toBe(second);
+  // An Enter that was on its way to the row before doesn't open the page that took its place.
+  named.run(named.read().rows[0]);
+  expect(named.read().hint).toContain('just changed');
+  expect(manual.read()).toBeNull();
 });
 
 // Catches: a question about a word that Search leaves without an answer, or whose answer doesn't lead on to the page.

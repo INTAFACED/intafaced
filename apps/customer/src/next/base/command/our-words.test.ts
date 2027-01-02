@@ -29,6 +29,38 @@ it.each(['what changed since yesterday', 'What’s changed today?', 'was hat sic
   (typed) => expect(inOurWords(typed)).toBe('why am i up today'),
 );
 
+// Catches: "can I leave?" sent to a help page and "going out" read as a market, while "can I walk away?" has the answer.
+it.each([
+  'can i leave?',
+  'Can I leave now?',
+  'ok can i go',
+  'can i go to bed',
+  'can i step away for a bit',
+  'is it safe to leave',
+  'going to bed',
+  'I’m going to bed',
+  'im off to bed',
+  'going out',
+  'heading out for the night',
+  'i’m leaving',
+  'good night',
+  '¿puedo irme?',
+  '¿Puedo irme a dormir?',
+  'me voy a dormir',
+  'buenas noches',
+])('hears in "%s" whether the trades can be left alone', (typed) => expect(inOurWords(typed)).toBe('can i walk away'));
+it.each([
+  'what can leave',
+  'can i leave my btc trade open',
+  'leave',
+  'going long',
+  'go',
+  'can i go long',
+  'out',
+  'salir',
+  'btc going out of range',
+])('leaves "%s" as it was typed', (typed) => expect(inOurWords(typed)).toBe(typed));
+
 // Catches: "what would a $1,000 trade cost me" understood by nobody, and with "BTC" in it answered with Bitcoin's price (#19836), and a $5,000 trade
 // answered with what $1,000 costs (#19855).
 it.each([

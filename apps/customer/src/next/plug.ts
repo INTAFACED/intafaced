@@ -981,6 +981,11 @@ export interface Preview {
    * In cents already, so that together they are the figure for all of them as it is written.
    * `ahead`: counted from the price of now, as for a trade that is open. */
   targets?: readonly { at: Dec; size: Dec; makes: Dec | null; ahead?: true }[];
+  /**
+   * Only for `protect`: which of the two it moves, where the exchange keeps the order and changes its price. One that isn't named here is set anew, also
+   * where an old one goes for it. Every heading and every "not yet" asks this, so that none says "set" over a sentence that says "move".
+   */
+  shifts?: readonly ('stop' | 'target')[];
   /** The stop follows the price: `exits.stop` is where it begins. */
   trail?: Trail;
   /**
@@ -1611,7 +1616,7 @@ export interface Plug {
   runs?: import('./plug/runs.ts').RunsPart;
   /** Our rooms beside the app that run right now: `plug/next-door.ts`. */
   nextDoor?: Live<readonly import('./plug/next-door.ts').NextDoor[]>;
-  /** The journal, a person's own rules, agents, help and status: `plug/rest.ts`. Help is there; each other part is absent where it can't be done. */
+  /** The journal, a person's own rules, help and status: `plug/rest.ts`. Help is there; each other part is absent where it can't be done. */
   rest?: Pick<Rest, 'find' | 'told' | 'asks'> & Partial<Rest>;
 
   /** "A trade may cost me 100. Three of those, and my day is over." Kept by the engine, whatever a screen does: `plug/promise.ts`. */

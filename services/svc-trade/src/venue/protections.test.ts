@@ -370,6 +370,15 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       ]);
       expect(openSpy).toHaveBeenCalledTimes(1);
       expect(byIdSpy).not.toHaveBeenCalled();
+      // Catches: every screen that asks which stops our service holds having all orders of the account read at the venue, every two seconds.
+      const web = Fastify();
+      attachProtectionRoutes(web, p, { requirePrincipal: () => person, requireTradeJurisdiction: () => true });
+      const held = await web.inject({ url: `/api/v1/venue/protections?owner=${owner}&restsOn=engine` });
+      await web.close();
+      expect(held.statusCode).toBe(200);
+      expect(held.json().protections.filter((v: { restsOn: string }) => v.restsOn === 'venue')).toEqual([]);
+      expect(openSpy).toHaveBeenCalledTimes(1);
+      expect(byIdSpy).not.toHaveBeenCalled();
     } finally {
       openSpy.mockRestore();
       byIdSpy.mockRestore();
@@ -456,7 +465,8 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     for (const other of [program, { ...person, sub_account: 'sub-1' } as Principal])
       await expect(p.revokeAgent(other, owner)).rejects.toMatchObject(no);
     expect(await p.agent(person, owner)).toMatchObject({ approved: true });
-    expect((await p.list(person, owner)).find((v) => v.id === made.protection.id)).toMatchObject({ status: 'armed' });
+    for (const restsOn of [undefined, 'engine'] as const)
+      expect((await p.list(person, owner, restsOn)).find((v) => v.id === made.protection.id)).toMatchObject({ status: 'armed' });
     sim.setMark(ETH, a('3100'));
     await p.tick();
     expect((await p.list(person, owner)).find((v) => v.id === made.protection.id)).toMatchObject({ currentTrigger: '3050' });

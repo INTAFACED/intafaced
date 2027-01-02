@@ -204,6 +204,7 @@ impl Look {
         Now {
             on_way: self.on_way.get(id).map(String::as_str),
             refused_until: self.refused_until.get(id).copied(),
+            ..Now::default()
         }
     }
 }
@@ -371,6 +372,7 @@ fn void(d: &Deps<'_>, at: &At, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
     let now = Now {
         on_way,
         refused_until: now.refused_until,
+        ..Now::default()
     };
     till::one(d, at, &id, now)?.ok_or_else(unavailable)
 }

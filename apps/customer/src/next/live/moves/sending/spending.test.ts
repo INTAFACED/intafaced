@@ -169,6 +169,24 @@ describe('from trading into Spending', () => {
     for (const from of ['wallet', 'trading'] as const) expect(await tab.review(pays(from))).not.toHaveProperty('refused');
   });
 
+  // Catches: a deposit into their own protected account refused for a limit that doesn't count it, and a payment to somebody else, or while payments are stopped, let through with it.
+  it('lets any amount into their own protected account, and only there', async () => {
+    const w = world({ wallet: '300' });
+    const tab = w.tab();
+    const [mine, other] = [`0x${'5a'.repeat(20)}`, `0x${'ab'.repeat(20)}`];
+    const pays = (to: string, from: 'wallet' | 'trading' = 'wallet') => ({ do: 'send', asset: 'USDC', amount: '20', from, to }) as const;
+    const over = { refused: 'next.limit', words: 'Your limit lets $10.00 go now.' };
+    w.state.holds = over.words;
+    expect(await tab.review(pays(mine))).toEqual(over);
+    w.state.protectedAt = mine;
+    expect(await tab.review(pays(mine))).not.toHaveProperty('refused');
+    expect(await tab.review(pays(other))).toEqual(over);
+    // What the exchange pays out counts wherever it goes.
+    expect(await tab.review(pays(mine, 'trading'))).toEqual(over);
+    w.state.holds = w.state.stopped = 'You stopped payments.';
+    expect(await tab.review(pays(mine))).toEqual({ refused: 'next.limit', words: 'You stopped payments.' });
+  });
+
   // Catches: a page that lets somebody go all the way to the wallet with a move that it doesn't sign while payments are stopped.
   it('says at the review that nothing goes into Spending while payments are stopped, and lets them put money behind a trade', async () => {
     const w = world({ wallet: '300' });

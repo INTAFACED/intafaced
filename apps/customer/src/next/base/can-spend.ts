@@ -3,31 +3,40 @@ import { broughtSays } from './brought.ts';
 import { cmp } from './dec.ts';
 import { hadWords } from './locale.ts';
 import { spendNow } from './spend-now.ts';
-import type { Dec, Live, Plug } from '../plug.ts';
+import type { Dec, Known, Live, Plug } from '../plug.ts';
 import type { Pocket, SpendNow } from '../plug/spend.ts';
 
 const IN: Record<Pocket, string> = { spending: 'in Spending', savings: 'in savings', wallet: 'in your wallet' };
 export const asksSpend = (text: string): boolean =>
   /^(?:what|how much)(?: money)? (?:can|could|may) i (?:still )?spend(?: (?:now|right now|today))?\s*\?*$/i.test(text.trim());
 
-const both = new WeakMap<Plug, Live<SpendNow | null>>();
-/** The sum, which also speaks up when the account is frozen or opened again. */
+const readings = new WeakMap<Plug, Live<SpendNow | null>>();
+/** Search follows the same three readings as Money and Pay, even when the balance stays put. */
 export function spendLive(plug: Plug): Live<SpendNow | null> | undefined {
   const now = plug.spend?.now,
+    pay = plug.pay?.now,
     standing = plug.person?.standing;
-  if (!now || !standing) return now;
-  const kept = both.get(plug);
+  if (!now || (!standing && !pay)) return now;
+  const kept = readings.get(plug);
   if (kept) return kept;
+  const sources = [now, pay, standing];
+  let last: { inputs: readonly unknown[]; snapshot: Known<SpendNow | null> } | undefined;
   const one: Live<SpendNow | null> = {
-    read: () => now.read(),
+    read: () => {
+      // React compares snapshots by identity. A notification alone doesn't change an open answer.
+      const sum = now.read(),
+        inputs = [sum, pay?.read(), standing?.read()];
+      if (!last || inputs.some((input, i) => input !== last?.inputs[i])) last = { inputs, snapshot: { ...sum } };
+      return last.snapshot;
+    },
     watch: (tell) => {
-      const over = [now.watch(tell), standing.watch(tell)];
+      const over = sources.map((source) => source?.watch(tell));
       return () => {
-        for (const end of over) end();
+        for (const end of over) end?.();
       };
     },
   };
-  both.set(plug, one);
+  readings.set(plug, one);
   return one;
 }
 

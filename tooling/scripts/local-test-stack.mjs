@@ -154,7 +154,7 @@ import {
   hostSocketPath,
   isHostArgv,
 } from './local-test-host.mjs';
-import bank from './local-stack-services/bank.mjs';
+import bank, { testSite } from './local-stack-services/bank.mjs';
 import edge from './local-stack-services/edge.mjs';
 import identity, { confirmLocalFounderEmails } from './local-stack-services/identity.mjs';
 import { RETRUST_DONE_FILE, retrustDecision, retrustOldTestAccountsSql } from './local-test-retrust.mjs';
@@ -167,7 +167,6 @@ import support from './local-stack-services/support.mjs';
 import tax from './local-stack-services/tax.mjs';
 import ws from './local-stack-services/ws.mjs';
 import trade from './local-stack-services/trade.mjs';
-import { PUBLIC_ORIGIN as BETA_ORIGIN } from '../beta/beta-front.mjs';
 import { testMoneyLimits } from './test-money-limits.mjs';
 import {
   FOUNDER_VAULT_NAME,
@@ -2070,7 +2069,7 @@ const transferSettings = () => ({
 });
 const issuerFile = path.join(P.data, ISSUER + '.signing');
 const issuerUrl = urlOf(ISSUER);
-const issuerHere = (origin, env = process.env) => !profileOff('bank', env) && (origin === null || origin === BETA_ORIGIN);
+const issuerHere = (origin, env = process.env) => !profileOff('bank', env) && (origin === null || testSite(origin));
 const issuerSettings = () => ({
   RAIL_ISSUER: 'stand-in',
   RAIL_MAKER: 'stand-in',

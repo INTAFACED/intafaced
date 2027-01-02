@@ -29,10 +29,12 @@ export function TillShop(props: Room): JSX.Element {
 }
 /**
  * The end of each link, which names the wallet that it pays, so that a buyer's page notices another one. It is the wallet that is open at the owner's, and at a
- * cashier's the one in the link that the owner gave them. Never what our own server says.
+ * cashier's the one in the link that the owner gave them. Never what our own server says. An owner who is paid into another wallet than the open one: none.
  */
 function useEnds({ engine: { sales }, at, plug }: Room): (staff: string | null) => string {
   const open = useSyncExternalStore(sales.wallet.watch, sales.wallet.read, sales.wallet.read),
+    into = useKnown(sales.morning)?.paidInto?.wallet,
+    ours = open && (!into || into.toLowerCase() === open.toLowerCase()) ? linkWith(open) : '',
     kept = useMemo(() => plug.kept?.<Readonly<Record<string, string>>>('till-pays', {}), [plug]),
     told = useKnown(kept) ?? {},
     staff = at.startsWith(WORK) ? at.slice(WORK.length) : '',
@@ -41,7 +43,7 @@ function useEnds({ engine: { sales }, at, plug }: Room): (staff: string | null) 
   useEffect(() => {
     if (came && told[staff] !== came) kept?.set({ ...told, [staff]: came });
   });
-  return (who) => (who === null ? open && linkWith(open) : scannedWith(who) || told[who]) || '';
+  return (who) => (who === null ? ours : scannedWith(who) || told[who]) || '';
 }
 function Opened({ shop, ...props }: Room & { shop: NonNullable<TillPart['shop']> }): JSX.Element {
   const { engine, to } = props,

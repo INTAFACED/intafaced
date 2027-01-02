@@ -333,6 +333,7 @@ export const appRouter = createProtocolRouter({
     places: protectedAccountPlaces,
     warnings: protectedAccountWarnings,
     use: protectedAccountUses,
+    stays: leaves.ownAccount,
     ...(keeperPractice
       ? {
           used: (userId) =>

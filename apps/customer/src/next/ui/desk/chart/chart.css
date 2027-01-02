@@ -16,6 +16,10 @@
   & .legend [aria-label^="Remove "]:focus-visible{opacity:1}
   & .legend [popover]{pointer-events:auto;font-size:var(--body)}
   & .legend .off{color:var(--dim);text-decoration:line-through}
+  /* On a small chart the names lie on the desk's own ground, so that no candle or line runs through them. */
+  @container plot (max-width:720px){
+    & .legend>div:not([popover])>button:not([aria-label^="Remove "]),& .legend.lane>button:not([aria-label^="Remove "]){background:var(--scene) fixed;box-shadow:inset 0 0 0 18px var(--wash);border-radius:0}
+  }
   & .tools .intervals{display:flex;align-items:center;gap:1px;padding:0 6px;position:relative}
   & .tools .intervals:before,& .tools .intervals:after{position:absolute;content:"";height:13px;background:var(--line);width:1px;left:0}
   & .tools .intervals:after{right:0;left:auto}
@@ -34,6 +38,14 @@
   & .pop .field{height:28px;margin:3px 3px 5px}
   & .pop .field input{text-align:left;font-weight:480}
   & .pop .field input::placeholder{color:var(--dim)}
+  & .pop.draws{width:392px;max-height:min(calc(92*var(--vh,1vh)),640px)}
+  & .pop.draws .two{display:grid;grid-template-columns:1fr 1fr;column-gap:4px}
+  & .pop.draws h4:first-child{padding-top:4px}
+  & .pop.draws .line{min-width:0}
+  & .pop.draws .line small{padding-left:6px;color:var(--dim)}
+  & .pop.draws .line .tool:not(.on){opacity:0}
+  & .pop.draws .line:hover .tool,& .pop.draws .line .tool:focus-visible{opacity:1}
+  & .pop.draws p{padding:5px 8px 3px;font-size:var(--sm);color:var(--dim)}
   & .pop.studies{width:262px;max-height:min(calc(66*var(--vh,1vh)),470px)}
   & .pop .setting{display:flex;align-items:center;justify-content:space-between;height:28px;padding:0 8px;gap:12px}
   & .pop .setting input{width:64px;height:22px;text-align:right;padding:0 7px;border-radius:var(--r);background:var(--inset);box-shadow:var(--hair);color:var(--fg)}

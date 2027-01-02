@@ -1,3 +1,5 @@
+import { exitProtectsNow, standsAsExit } from '@intafaced/venue-contracts';
+import { isVenueOrderWorking } from './order-status';
 import type { VenueOrder } from '../../../features/trade/plain';
 import type { OverTime, Spread } from '../../plug';
 import { type Local, OVER_TIME, TWAP, twapLeft, twapStart, UNREAD_OVER_TIME, workingTwap } from '../../base/spread';
@@ -19,13 +21,14 @@ const warns = (field: Said['field'], words: string): Said => ({ field, code: OVE
 /** One that nobody could read may be running in any market. */
 export const unreadPieces = (coin?: string): Said => warns('market', `${UNREAD_OVER_TIME}. One may still trade${coin ? ` ${coin}` : ''}.`);
 
-const does = (one: Piece): string => {
+/** `most`: what it can still trade here. A reduce-only order never trades more than is open, however much of it is left. */
+const does = (one: Piece, most: string): string => {
   if (one.spread) {
     const row = one.spread;
     const when = row.paused || row.pausedByPlatform ? ' is paused. If it resumes, it' : '';
-    return `Your spread${when} can ${one.side} up to ${shown(twapLeft(one))} ${coinOf(one.market)}`;
+    return `Your spread${when} can ${one.side} up to ${shown(most)} ${coinOf(one.market)}`;
   }
-  const what = `${one.side === 'buy' ? 'buys' : 'sells'} up to ${shown(twapLeft(one))} ${coinOf(one.market)}`;
+  const what = `${one.side === 'buy' ? 'buys' : 'sells'} up to ${shown(most)} ${coinOf(one.market)}`;
   const start = twapStart(one);
   if (start) return `A ${TWAP} that starts ${start} ${what}`;
   return `A ${TWAP} still ${what}${one.ends !== null && one.ends > Date.now() ? ` until ${clock(one.ends)}` : ''}`;
@@ -53,7 +56,8 @@ function effects(pieces: readonly Piece[], market: string, rest: Position | null
     const local = rows.filter((one) => one.spread);
     const mixed = local.length > 0 && local.length !== rows.length;
     const kind = !local.length ? `${TWAP}s` : mixed ? 'orders' : 'spreads';
-    const what = rows.length === 1 ? does(first) : `${rows.length} ${kind} can ${side} up to ${shown(total)} ${coinOf(market)} together`;
+    const what =
+      rows.length === 1 ? does(first, total) : `${rows.length} ${kind} can ${side} up to ${shown(total)} ${coinOf(market)} together`;
     const when =
       rows.length === 1
         ? ''
@@ -115,6 +119,7 @@ export function scheduled(
   market: string,
   rest: Position | null,
   action: 'close' | 'limit' | 'stop' | 'untouched',
+  changed?: ChangedStops,
 ): Said[] {
   const field = action === 'stop' ? 'stop' : 'market';
   const coin = coinOf(market);
@@ -129,6 +134,7 @@ export function scheduled(
     if (one.market !== market) continue;
     if (one.spread.status === 'cancelling') out.push(warns(field, isStopping(one) + cover));
     else if (action === 'close' && !rest) out.push(warns(field, alsoStops(one)));
+    else if (changed && stopEffect(one, changed) === 'ends') out.push(warns(field, alsoStops(one)));
     else live.push(one);
   }
   return [...out, ...effects(live, market, rest, field)];
@@ -145,47 +151,63 @@ export function afterClosing(
   return scheduled({ overTime, spreads }, market, rest, limit ? 'limit' : 'close');
 }
 
-export function besideStop(overTime: Pieces, market: string, position: Position, spreads?: Schedules['spreads']): Said[] {
-  return scheduled({ overTime, spreads }, market, position, 'stop');
+export function besideStop(
+  overTime: Pieces,
+  market: string,
+  position: Position,
+  spreads?: Schedules['spreads'],
+  changed?: ChangedStops,
+): Said[] {
+  return scheduled({ overTime, spreads }, market, position, 'stop', changed);
 }
 
-type Stop = Pick<VenueOrder, 'symbol' | 'side' | 'trigger' | 'waitsForEntry'>;
-const stopsFor = (one: Local, orders: readonly Stop[]) =>
-  orders.some(
-    ({ symbol, side, trigger, waitsForEntry }) =>
-      !waitsForEntry &&
-      symbol === one.market &&
-      side !== one.side &&
-      trigger?.role === 'stop_loss' &&
-      !!one.spread.stop &&
-      cmp(trigger.price, one.spread.stop) === 0,
-  );
+type Stop = Pick<VenueOrder, 'symbol' | 'side' | 'trigger' | 'waitsForEntry' | 'venueClientOrderId' | 'status' | 'reduceOnly'>;
+interface ChangedStops {
+  readonly gone: readonly Stop[];
+  readonly stay: readonly Stop[];
+}
 
-/**
- * What ends with the stops that are taken away. Our service sends no further piece of a spread once the stop it was set with is gone; a spread without
- * one goes on. At the exchange each piece has its own stop at that price and the newest one counts: which of several that is can't be told here.
- */
-export function withoutStops(
-  spreads: Schedules['spreads'],
-  market: string,
-  { gone, stay }: { readonly gone: readonly Stop[]; readonly stay: readonly Stop[] },
-): Said[] {
-  if (!gone.some((one) => one.trigger?.role === 'stop_loss' && !one.waitsForEntry)) return [];
-  const unread = spreads?.doubt
-    ? [warns('market', `${spreads.doubt}. Removing the stop loss a spread was set with stops its remaining pieces.`)]
-    : [];
-  const ends = (spreads?.rows ?? []).filter((one) => one.market === market && stopsFor(one, gone));
-  return [
-    ...unread,
-    ...ends.map((one) =>
+/** The price must still agree with the original instruction. It never establishes identity, even for a lone stop. */
+function stopEffect(one: Local, { gone, stay }: ChangedStops) {
+  const { stop, monitoredStopId: id } = one.spread;
+  if (!stop || id === null) return;
+  const matches = (order: Stop) => id && order.venueClientOrderId?.toLowerCase() === id;
+  if (stay.some(matches)) return;
+  const trade = { symbol: one.market, side: opens(one) };
+  let possible = false;
+  for (const order of gone) {
+    if (!isVenueOrderWorking(order.status) || !standsAsExit(trade, order, 'stop_loss') || cmp(order.trigger!.price, stop) !== 0) continue;
+    if (matches(order)) return 'ends';
+    if (!id || !order.venueClientOrderId) possible = true;
+  }
+  return possible ? 'maybe' : undefined;
+}
+
+export function withoutStops(spreads: Schedules['spreads'], market: string, changed: ChangedStops): Said[] {
+  const unread = spreads?.doubt;
+  if (unread) {
+    if (
+      !changed.gone.some(
+        (order) =>
+          order.symbol === market && isVenueOrderWorking(order.status) && exitProtectsNow(order) && order.trigger?.role === 'stop_loss',
+      )
+    )
+      return [];
+    return [warns('market', `${unread}. Removing the stop loss a spread was set with stops its remaining pieces.`)];
+  }
+  return (spreads?.rows ?? []).flatMap((one) => {
+    if (one.market !== market) return [];
+    const effect = stopEffect(one, changed);
+    if (!effect) return [];
+    return [
       warns(
         'market',
         one.spread.status === 'cancelling'
           ? isStopping(one)
-          : stopsFor(one, stay)
+          : effect === 'maybe'
             ? `This can also stop your spread with ${leftOf(one)} left to ${one.side}.`
             : alsoStops(one),
       ),
-    ),
-  ];
+    ];
+  });
 }

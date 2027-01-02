@@ -1,0 +1,64 @@
+# One command of a builder, on a free machine, while the builder's own is full. It comes with the difference between the builder's files and a
+# commit that is here already, runs on exactly those files and hands back its words and its exit code. It is nobody's check: it reads the
+# repository, writes nothing into it, gets no secret (everyone may read this repository, so it doesn't even sign in), and no pull request hears of it.
+name: Trip
+run-name: Trip ${{ inputs.id }}
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: The name its answer gets
+        required: true
+        type: string
+      load:
+        description: What to run and on which files (tooling/ci/trip.py)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  trip:
+    name: Trip
+    # What runs here nobody has reviewed. On a branch of its own it can read what main has built, and what it stores reaches only that branch,
+    # never main, a pull request or a check.
+    if: github.ref == 'refs/heads/trips'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30 # healthy: 20 seconds and the command itself
+    steps:
+      - name: The files
+        id: files
+        run: |
+          jq -j .inputs.load "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/trip.json"
+          base="$(jq -r .base "$RUNNER_TEMP/trip.json")"; [[ "$base" =~ ^[0-9a-f]{40}$ ]]
+          git init --quiet . && git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          bring() { GIT_HTTP_LOW_SPEED_LIMIT=1000000 GIT_HTTP_LOW_SPEED_TIME=5 git fetch --quiet --no-tags --depth=1 origin "$@" || git fetch --quiet --no-tags --depth=1 origin "$@"; }
+          bring "$base" "$GITHUB_SHA"
+          git show "$GITHUB_SHA:tooling/ci/trip.py" > "$RUNNER_TEMP/trip.py"
+          python3 -I "$RUNNER_TEMP/trip.py" files "$RUNNER_TEMP"
+          services="$(jq -r '.services == true' "$RUNNER_TEMP/trip.json")"; echo "services=$services" >> "$GITHUB_OUTPUT"
+          [ "$services" != true ] || bash tooling/ci/services.sh start intafaced redis
+      - uses: ./.github/actions/node-modules
+      - name: What main has built
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-packages-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-packages-${{ runner.os }}-
+      - if: steps.files.outputs.services == 'true'
+        uses: ./.github/actions/test-infra
+        with:
+          evm: 'false'
+      - name: The command
+        run: python3 -I "$RUNNER_TEMP/trip.py" run "$RUNNER_TEMP"
+      - name: The answer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trip-${{ inputs.id }}
+          path: ${{ runner.temp }}/answer.json
+          compression-level: 1
+          retention-days: 1

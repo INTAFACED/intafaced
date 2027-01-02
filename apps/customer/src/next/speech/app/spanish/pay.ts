@@ -1,5 +1,9 @@
 /** The app in Spanish, with "tú" and without the words of one country. English on the left is what the screens say. */
 export default {
+  'Change due': 'Cambio',
+  'At most in seven days in rupiah': 'Máximo en siete días, en rupias',
+  'Receipt copied. Paste it into a message.': 'Recibo copiado. Pégalo en un mensaje.',
+  'The receipt couldn’t be shared.': 'No se pudo compartir el recibo.',
   Borrow: 'Préstamos',
   'Loading loan details': 'Cargando los datos del préstamo',
   'Borrow against your coins {a}': 'Pide prestado con tus monedas {a}',
@@ -479,7 +483,7 @@ export default {
   '{now} members, {fresh} new.': '{now} miembros, {fresh} nuevos.',
   '{now} members, {left} left.': '{now} miembros, {left} se fueron.',
   '{now} members.': '{now} miembros.',
-  'Trading group 50 a month': 'Grupo de trading 50 a month',
+  'Trading group 50 a month': 'Grupo de trading 50 al mes',
   'Name it': 'Ponle un nombre',
   'Write the name before the price.': 'Escribe el nombre antes del precio.',
   '{sum} {every} per member, until canceled': '{sum} {every} por miembro, hasta que se cancele',
@@ -488,7 +492,7 @@ export default {
     '{freeDays} días gratis, luego {sum} {every} por miembro, hasta que se cancele',
   'No name yet': 'Aún sin nombre',
   'One hour with me 120': 'Una hora conmigo 120',
-  'Weekly calls 15 a week': 'Llamadas semanales 15 a week',
+  'Weekly calls 15 a week': 'Llamadas semanales 15/semana',
   'Action needed': 'Requiere tu atención',
   'If one was a mistake, refund it.': 'Si una fue un error, reembólsala.',
   'No purchase attached. Refund it if you don’t know what it’s for.': 'Sin ninguna compra. Reembólsalo si no sabes para qué es.',
@@ -572,6 +576,32 @@ export default {
   'One payment, straight to your wallet. The invoice number is added when you create it.':
     'Un solo pago, directo a tu billetera. El número de factura se añade al crearla.',
   'The link can’t be paid again.': 'El enlace no se puede pagar otra vez.',
+  'You’re paid into another wallet now, so this link can’t be paid any more, and it says so. Create a new one and send that.':
+    'Ahora cobras en otra billetera, así que este enlace ya no se puede pagar, y lo dice. Crea uno nuevo y envía ese.',
+  'Pays your old wallet. Create a new link': 'Paga a tu billetera anterior. Crea un enlace nuevo',
+  'Paid into': 'Dónde cobras',
+  'Choose a wallet': 'Elige una billetera',
+  'Your own wallet': 'Tu propia billetera',
+  'Your own wallet, {wallet}': 'Tu propia billetera, {wallet}',
+  'Your INTAFACED wallet': 'Tu billetera de INTAFACED',
+  'Your INTAFACED wallet, {wallet}': 'Tu billetera de INTAFACED, {wallet}',
+  'No wallet yet.': 'Aún no tienes billetera.',
+  'New links pay the new wallet.': 'Los enlaces nuevos pagan a la billetera nueva.',
+  'Your open link stops working and says so. New links pay the new wallet.':
+    'Tu enlace abierto deja de funcionar y lo dice. Los enlaces nuevos pagan a la billetera nueva.',
+  'Your {n} open links stop working and say so. New links pay the new wallet.':
+    'Tus {n} enlaces abiertos dejan de funcionar y lo dicen. Los enlaces nuevos pagan a la billetera nueva.',
+  'Connect your online shop again, and give cashiers a new link. Members keep the payments they signed, into the old wallet.':
+    'Conecta de nuevo tu tienda en línea y da un enlace nuevo a los cajeros. Los miembros mantienen los pagos que firmaron, a la billetera anterior.',
+  'Keep this one': 'Dejar esta',
+  'Use my INTAFACED wallet': 'Usar mi billetera de INTAFACED',
+  'Use {wallet}': 'Usar {wallet}',
+  'Use {wallet} instead': 'Usar {wallet} en su lugar',
+  'Your wallet signs to prove it’s yours. No money moves.': 'Tu billetera firma para probar que es tuya. No se mueve dinero.',
+  'Refunds leave the wallet that was paid. A contract wallet, such as Safe, can’t be used.':
+    'Los reembolsos salen de la billetera que cobró. Una billetera de contrato, como Safe, no sirve.',
+  'This refund leaves your wallet {wallet}. Open that one and press again. Nothing was sent.':
+    'Este reembolso sale de tu billetera {wallet}. Abre esa y pulsa de nuevo. No se envió nada.',
   Qty: 'Cant.',
   'The due date has passed, so this link can’t be paid any more. Create a new invoice to ask again.':
     'La fecha de vencimiento ya pasó, así que este enlace ya no se puede pagar. Crea una factura nueva para volver a cobrar.',
@@ -669,6 +699,8 @@ export default {
   '{bill}, {tip} is your tip.': '{bill}, {tip} son tu propina.',
   '{bill}, the shop adds {charge}, and {tip} is your tip.': '{bill}, la tienda suma {charge}, y {tip} son tu propina.',
   'The price can’t be read right now. Nothing was paid.': 'Ahora no se puede leer el precio. No se pagó nada.',
+  'Connection lost before your wallet signed. Nothing was paid. Try again once you’re back online.':
+    'Se perdió la conexión antes de que firmara tu billetera. No se pagó nada. Inténtalo de nuevo cuando vuelvas a tener conexión.',
   'One payment to a shop can be {dollars} at most.': 'Un pago a una tienda puede ser de {dollars} como máximo.',
   'Your daily limit is used up.': 'Tu límite diario está agotado.',
   'Your wallet is {usd} short.': 'A tu billetera le faltan {usd}.',
@@ -1033,7 +1065,10 @@ export default {
   'after {named}. Frozen until you unfreeze your account': 'después de {named}. Congelado hasta que descongeles tu cuenta',
   'in Spending. Frozen until you open your account': 'en Spending. Congelado hasta que abras tu cuenta',
   'in Spending, without {named}. Frozen until you open your account': 'en Spending, sin {named}. Congelado hasta que abras tu cuenta',
+  'to spend': 'para gastar',
   'to spend, after {named}': 'para gastar, después de {named}',
+  'Now, within your 24-hour limit:': 'Ahora, dentro de tu límite de 24 horas:',
+  'Now, with payments stopped:': 'Ahora, con los pagos detenidos:',
   'to spend, once {named} is set aside': 'para gastar, cuando {named} esté apartado',
   'to spend, once {named} are set aside': 'para gastar, cuando {named} estén apartados',
   'Couldn’t read the full history. Check the address or try again in a minute.':
@@ -1275,6 +1310,7 @@ export default {
   'A borrower defaulted on {day}. Everyone in the pool shares the loss. These figures include your share.':
     'Un prestatario dejó de pagar el {day}. Todos en el fondo común comparten la pérdida. Estas cifras incluyen tu parte.',
   'Hold to set stop loss': 'Mantén pulsado para poner el stop loss',
+  'Hold to move stop loss': 'Mantén pulsado para mover el stop loss',
   'All pages': 'Todas las páginas',
   'Read next': 'Sigue leyendo',
   '{n} so far': '{n} hasta ahora',
