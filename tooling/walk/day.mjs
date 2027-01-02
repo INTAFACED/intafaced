@@ -7,6 +7,7 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as kit from './kit.mjs';
+import { opened } from './steps.mjs';
 
 const { fail, here, settlePage, units, wait, why } = kit;
 export const ONE = 10n ** 18n;
@@ -42,9 +43,9 @@ export async function until(what, look, ms = 15_000) {
   return fail(`${what}. Instead: ${String(last).slice(0, 300)}`);
 }
 
-/** Opens a room by its address. Where the app was changing pages itself at that moment the browser drops the first try. */
+/** Opens a room by its address, and waits until it stands. */
 export async function visit(t, room) {
-  await t.page.goto(kit.PUBLIC + room).catch((e) => (/ERR_ABORTED/.test(e) ? t.page.goto(kit.PUBLIC + room) : Promise.reject(e)));
+  await opened(t.page, room);
   await settlePage(t.page);
 }
 /** The levels they drew on the charts of this coin, as this device keeps them. */
@@ -92,6 +93,16 @@ function person(user, lt, ph) {
       return paid;
     },
     equity: async () => signed((await read('/account-summary')).equity),
+    /** The same without what the open trades stand at: a trade beside it can move by a cent while money leaves. */
+    settled: async () => {
+      const open = async () => (await read('/positions')).reduce((n, p) => n + signed(p.unrealisedPnl), 0n);
+      for (let before = await open(); ;) {
+        const equity = signed((await read('/account-summary')).equity);
+        const after = await open();
+        if (after === before) return equity - after;
+        before = after;
+      }
+    },
     /** What left the exchange, as it wrote it down: what arrived, what it kept, where to, and in which transaction once it is paid. */
     departures: async () =>
       Promise.all(
