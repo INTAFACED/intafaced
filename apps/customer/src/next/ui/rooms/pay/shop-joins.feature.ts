@@ -5,9 +5,7 @@ export default {
   called: ['shop that isn’t here', 'bring a shop', 'shop joins on the spot', 'a shop without an account'],
   for: 'Somebody stands in a shop that takes nothing of ours. Its owner opens an account from their phone and is paid.',
   rooms: ['my/pay', 'my/till'],
-  never: [
-    'The link sells nothing and moves nothing: the shop shows its own code, and the customer reads its name and price before paying.',
-  ],
+  never: ['The link sells nothing and moves nothing: the customer reads the shop’s name and price at its own till before the hold.'],
   note: 'The link only carries the price, which the shop can change.',
   reads: ['account'],
   changes: [],
