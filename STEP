@@ -1,10 +1,6 @@
 const out = [];
-const read = async (p, n) => out.push(n + ': ' + (await p.locator('body').innerText()).match(/holds back[^.]*\./)?.[0]);
-t = await open('laptop'); await read(page, 'laptop as it stands');
-await t.go('/'); await t.go('/money'); await page.waitForTimeout(3000); await read(page, 'laptop walked again');
-await page.reload(); await page.waitForTimeout(8000); await read(page, 'laptop reloaded');
-out.push('sent row: ' + (await page.locator('body').innerText()).match(/Sent[\s\S]{0,80}/)?.[0]);
-out.push(await page.evaluate(() => new Date().toISOString() + ' ' + Intl.DateTimeFormat().resolvedOptions().timeZone));
-const ph = await open('phone'); await ph.go('/'); await ph.go('/money'); await ph.page.waitForTimeout(3000); await read(ph.page, 'phone');
-out.push(await ph.page.evaluate(() => new Date().toISOString() + ' ' + Intl.DateTimeFormat().resolvedOptions().timeZone));
+const read = async (p, n) => out.push(n + ': ' + (await p.locator('body').innerText()).match(/holds back.{0,60}\d\d:\d\d/)?.[0]);
+await t.go('/money'); await page.waitForTimeout(2000); await read(page, 'laptop');
+const ph = await open('phone'); await ph.go('/money'); await ph.page.waitForTimeout(2000); await read(ph.page, 'phone');
+await t.ask('what can i spend'); await page.waitForTimeout(1500); await read(page, 'laptop search');
 return out.join('\n');
