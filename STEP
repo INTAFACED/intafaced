@@ -1,4 +1,4 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await t.go('/'); await page.waitForTimeout(800);
-try { print(await t.long('BTC', 100, { limit: 40000, stop: 39000, send:false })); } catch (e) { print(String(e.message).slice(0,900)); }
+try { print(await t.long('BTC', 100, { limit: 40000, stop: 39000 })); } catch (e) { print(String(e.message).slice(0,900)); }
+await page.waitForTimeout(3000);
 print((await page.locator('button').evaluateAll(els=>els.filter(e=>e.offsetParent).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,60)))).filter(n=>/allow|review|hold/i.test(n)));
+print(kit.bookLine(await kit.venueBook(user)));
