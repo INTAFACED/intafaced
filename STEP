@@ -1,7 +1,5 @@
 const out={};
-await page.getByText('Paused · weekly test').click(); await t.draws(8); await t.snap('l-frozen-weekly');
-let s=await page.locator('body').innerText(); out.w=s.slice(s.lastIndexOf('Back'), s.lastIndexOf('Back')+700);
-await page.getByRole('button',{name:'Back'}).first().click().catch(()=>{}); await t.draws(6);
-await page.getByText('Your link',{exact:true}).last().click(); await t.draws(8); await t.snap('l-frozen-link');
-s=await page.locator('body').innerText(); out.l=s.slice(s.lastIndexOf('Back'), s.lastIndexOf('Back')+700);
+await page.setViewportSize({width:390,height:844}); await page.goto(new URL('/money', page.url()).href); await t.draws(20); await new Promise(r=>setTimeout(r,3000)); await t.draws(10);
+await t.snap('p-frozen-money');
+let s=await page.locator('body').innerText(); out.url=new URL(page.url()).pathname; out.s=s.slice(0,200); out.paused=(s.match(/[^\n]*Paused[^\n]*/g)||[]);
 return out;
