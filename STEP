@@ -1,3 +1,5 @@
-print(page.url());
-print((await page.locator('body').innerText()).slice(0,500));
-await t.snap('where');
+const px = await page.evaluate(async () => 0);
+await t.go('/trade').catch((e)=>print('go', e.message));
+await page.waitForTimeout(8000);
+print(page.url(), await page.locator('.plot').count(), await page.locator('.bigDates .mark').count(), await page.locator('.bigDates .next').allInnerTexts());
+await t.snap('desk');
