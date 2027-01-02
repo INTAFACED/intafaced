@@ -1,4 +1,10 @@
 const pg = t.page || page;
-await pg.getByRole('button', { name: 'Edit BTC margin' }).click(); await t.draws(30); await new Promise(r=>setTimeout(r,2000)); await t.draws(30);
-await t.snap('l-margin-edit');
-return JSON.stringify(await pg.$$eval('button, input, [role=tab]', els => els.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.innerText||e.placeholder||'').trim().replace(/\s+/g,' ').slice(0,60)).filter(x=>/margin|most|take|add|remove|max|amount|review|confirm|all/i.test(x))));
+// add margin first so there is something to take out
+await pg.getByRole('button', { name: 'Add', exact: true }).last().click().catch(async()=>{ await pg.getByRole('radio', { name: 'Add' }).click(); });
+const box = pg.locator('input:visible').last();
+await box.fill('200'); await t.draws(20);
+await pg.getByRole('button', { name: 'Review margin' }).click(); await t.draws(30);
+await t.snap('l-margin-add-review');
+const a = (await pg.locator('body').innerText()).replace(/\s+/g,' ');
+const btns = await pg.$$eval('button', els => els.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.innerText||'').trim().replace(/\s+/g,' ').slice(0,40)).filter(x=>/confirm|hold|add margin|send/i.test(x)).join(' | '));
+return JSON.stringify({btns, a: a.match(/.{0,50}margin.{0,80}/gi)?.slice(0,6)});
