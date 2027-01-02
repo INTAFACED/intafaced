@@ -4,7 +4,7 @@
  */
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { boxOf } from '../../../base/size';
+import { boxOf, roomOf } from '../../../base/size';
 import { useShell } from '../core';
 import { useGuest } from '../parts/TakeOver';
 import { nameOf, partOf, useBench, useDesk } from './Boxes';
@@ -20,7 +20,7 @@ import { WHY } from './why';
 const GROUPS: readonly (readonly [name: string, kinds: readonly Kind[]])[] = [
   ['Charts', ['chart', 'strip', 'relative', 'pulse', 'turnover', 'profile']],
   ['Order flow', ['book', 'trades', 'depth', 'flow', 'blocks']],
-  ['Trading', ['ticket', 'positions', 'orders', 'history', 'account', 'exposure', 'funding']],
+  ['Your trades', ['ticket', 'positions', 'orders', 'history', 'account', 'exposure', 'funding']],
   ['Find', ['watchlist', 'scanner', 'alerts']],
 ];
 const ORDER = GROUPS.flatMap(([, kinds]) => kinds);
@@ -78,9 +78,12 @@ export function AddPanel({ close }: { close: () => void }) {
     close();
     if (id) hand.go(id, byKey);
   };
-  // It may come after its window has opened, and by then that one has looked for where the keyboard begins.
+  // It may come after its window has opened, and by then that one has measured it and looked for where the keyboard begins.
   useLayoutEffect(() => {
-    grid.current?.querySelector('button')?.focus();
+    const over = grid.current!.closest<HTMLElement>('[popover]');
+    if (over)
+      over.style.left = Math.max(4, Math.min(boxOf(over).left, roomOf(over.ownerDocument.defaultView!).w - over.offsetWidth - 4)) + 'px';
+    grid.current!.querySelector('button')?.focus();
     return () => clearTimeout(rests.current);
   }, []);
   const where = (): string => {
@@ -154,10 +157,13 @@ export function AddPanel({ close }: { close: () => void }) {
                 <small className="screenOnly">{WHY[k]}</small>
                 {n > 0 && (
                   <i title="On the desk">
-                    <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden>
-                      <path d="M1 4.2L3.2 6.4L7 1.8" fill="none" stroke="currentColor" strokeWidth="1.2" />
-                    </svg>
-                    {n > 1 && n}
+                    {n > 1 ? (
+                      n
+                    ) : (
+                      <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden>
+                        <path d="M1 4.2L3.2 6.4L7 1.8" fill="none" stroke="currentColor" strokeWidth="1.2" />
+                      </svg>
+                    )}
                     <span className="screenOnly">On the desk</span>
                   </i>
                 )}

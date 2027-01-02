@@ -601,7 +601,7 @@
   }
   & .addGrid [role='group'] {
     display: grid;
-    grid-template-columns: repeat(var(--many), 88px);
+    grid-template-columns: repeat(var(--many), 90px);
     grid-auto-rows: 64px;
     gap: 2px;
   }
@@ -622,7 +622,7 @@
     gap: 2px;
     align-content: center;
     justify-items: center;
-    padding: 0 3px;
+    padding: 0;
     touch-action: none;
     color: var(--soft);
     border-radius: var(--r);
@@ -643,9 +643,6 @@
   & .addGrid button > i {
     position: absolute;
     inset: 4px 5px auto auto;
-    display: flex;
-    align-items: center;
-    gap: 2px;
     font-style: normal;
     font-size: var(--sm);
     color: var(--accent);
