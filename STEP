@@ -1,8 +1,16 @@
-await page.setViewportSize({ width: 1710, height: 1107 });
-const p0 = {};
-for (const m of ['BTC', 'ETH', 'SOL']) p0[m] = await page.evaluate(async () => null).then(() => null);
-print(String(await t.long('BTC', 1500, { stop: false })).slice(0, 90));
-print(String(await t.long('ETH', 900, { stop: false })).slice(0, 90));
-print(String(await t.short('SOL', 700, { stop: false })).slice(0, 90));
-print(kit.bookLine(await kit.venueBook(user)));
-await t.snap('p1-three-open');
+// stops of 4% on everything, the way a person types it, then the two longs run
+await t.ask('stop on everything 4%'); await page.waitForTimeout(500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(1300); await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
+print('stops', kit.bookLine(await kit.venueBook(user)));
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await kit.price('BTC', 62500); await kit.price('ETH', 3150); await page.waitForTimeout(2500);
+print('button', await page.getByRole('button', { name: 'Stops to entry' }).count());
+await t.snap('p2-button');
+const a = Date.now();
+await page.getByText('Positions', { exact: true }).first().click();
+await page.keyboard.press('Shift+E'); await page.waitForTimeout(1300);
+print('review', (await page.locator('dialog[open]').last().innerText()).replace(/\s+/g, ' ').slice(0, 700));
+await t.snap('p3-review');
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+print('after', kit.bookLine(await kit.venueBook(user)));
+await t.snap('p4-after');
