@@ -1,13 +1,11 @@
-t = await open('phone'); const p = t.page;
-await p.goto(globalThis.sale2); await p.waitForTimeout(12000);
-const h = p.getByRole('button',{name:'Hold to refund $20.00'});
-if (await h.count() && await h.isEnabled()) { await h.click({delay:2500}); await p.waitForTimeout(12000); }
-await t.snap('100-phone-refund-short');
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('tab',{name:'People'}).click(); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:'Pay by name'}).click().catch(()=>{}); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:'Let others find me'}).first().click(); await page.waitForTimeout(5000);
+await t.snap('110-findable');
+const mine = (await page.locator('body').innerText()).match(/@trader_[0-9a-f]+/g)?.slice(0,3);
 const b = globalThis.buyer, q = b.page;
-await q.setViewportSize({width:390,height:844});
-await q.goto(new URL('/my/get-paid', q.url()).href); await q.waitForTimeout(10000);
-await q.getByText('Your purchases').scrollIntoViewIfNeeded(); await q.waitForTimeout(800);
-await b.snap('101-buyer-purchases-narrow');
-const pur = (await q.locator('body').innerText()).split('Your purchases')[1]?.slice(0,300);
-await q.setViewportSize({width:1440,height:900});
-return { seller: (await p.locator('body').innerText()).slice(0,500), pur };
+await q.goto(new URL('/money', q.url()).href); await q.waitForTimeout(8000);
+await q.getByRole('tab',{name:'People'}).click(); await q.waitForTimeout(1000);
+await b.snap('111-buyer-people');
+return { mine, buyerPress: (await kit.pressable(q)).split('tab "Add money"')[1]?.slice(0,700) };
