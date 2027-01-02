@@ -1,8 +1,11 @@
 const p=ph.page; await p.waitForTimeout(500);
-await ph.snap('05'); print('paid', typeof await paid);
-const t=Date.now();
-await p.getByRole('button',{name:/^Review/}).click(); await p.waitForTimeout(1500); await ph.snap('06');
-print((await kit.squash(p.locator('body'))).slice(-520));
-await p.getByRole('button',{name:/Allow trading/}).click(); await p.waitForTimeout(2500); await ph.snap('07');
-print((await kit.squash(p.locator('body'))).slice(-620));
-return (await kit.pressable(p)).slice(-300);
+const b=await p.getByRole('button',{name:'Hold to buy BTC'}).boundingBox(); await p.mouse.move(b.x+b.width/2,b.y+b.height/2); await p.mouse.down(); await p.waitForTimeout(1600); await p.mouse.up(); await p.waitForTimeout(2500); await ph.snap('08');
+print((await kit.squash(p.locator('body'))).slice(-500));
+globalThis.lf = kit.freshTester();
+globalThis.lt = await kit.openTester({ size:'laptop', invited: lf, shotName:(x)=>`lt-${x}.webp` }); lt.who=lf;
+const q=lt.page; await q.goto('/'); await q.waitForTimeout(2500); await lt.snap('01');
+await q.getByRole('button',{name:'Buy Bitcoin'}).first().click(); await q.waitForTimeout(1200); await q.getByText('$100',{exact:true}).first().click(); await q.waitForTimeout(900); await lt.snap('02');
+const t=Date.now(); await q.getByRole('button',{name:/Create an account/}).last().click(); globalThis.paid2 = kit.getFunded(lt).catch((e)=>String(e));
+await q.getByRole('button',{name:/^Review/}).last().waitFor(); print('in after', Date.now()-t); await q.waitForTimeout(3500); await lt.snap('03');
+await q.getByRole('button',{name:/^Review/}).last().click(); await q.waitForTimeout(1500); await lt.snap('04');
+return (await kit.pressable(q)).slice(-500);
