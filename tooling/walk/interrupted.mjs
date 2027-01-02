@@ -7,6 +7,7 @@
 // Three clocks, never mixed: every minute here is a real one; prices are set by hand at the practice exchange and move none of them; "elsewhere" is a
 // new sign-in in an empty browser, and no night went by. Nobody's clock is changed.
 import { execFile, spawn } from 'node:child_process';
+import { connect } from 'node:net';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -20,7 +21,7 @@ import { exact, movement } from './reckon.mjs';
 
 const { fail, units } = kit;
 const app = (file) => import(pathToFileURL(path.resolve(file)).href);
-const { localStackState, stackRecords } = await app('tooling/scripts/local-test-facts.mjs');
+const { STACK_PORTS } = await app('tooling/scripts/local-test-facts.mjs');
 const STACK = path.resolve('tooling/scripts/local-test-stack.mjs');
 const SIGN = '*/people-pay/v1/payments/*/sign*';
 /** What is paid beside the day's own payments, each amount once, so that one of them is found by it. */
@@ -133,7 +134,10 @@ async function pays(ph, user, what, amount, hold) {
   try {
     await hold(calls);
     await after.paidFriend(pay, { review, had });
-    await until('the phone says that it went', async () => /On its way|Received/.test(await words(ph)) || (await words(ph)).slice(0, 200));
+    await until(
+      'the phone says that it went',
+      async () => /On its way|Received|Paid/.test(await words(ph)) || (await words(ph)).slice(0, 200),
+    );
   } finally {
     ph.page.off('request', hears);
   }
@@ -235,19 +239,6 @@ const rows = {
   async 'One is sent away'(row) {
     const { ph, lt, at, part, proof, user, print } = row;
     await after.saves(row);
-    await part('The receipt of the paid one is shared once the network can’t take it back, and says what was paid', async () => {
-      await visit(ph, helper.room);
-      const share = button(ph, 'Share receipt');
-      // Real minutes: the chain of this machine makes a block final like any other.
-      await share.waitFor({ timeout: 300_000 });
-      await share.tap();
-      let receipt;
-      await until('the assistant has the receipt', async () => Boolean((receipt = (await helper.ask('status')).job?.receipt)) || 'not yet');
-      const { id, amount, asset, handle } = receipt;
-      if (id !== bought.id || units(amount) !== units(ASKED) || asset !== 'USDC' || handle !== name)
-        fail('the receipt is of another payment');
-      await proof(ph);
-    });
     await part('The other is disconnected with its payment pending, and can do nothing any more', async () => {
       const was = await standsNow(ph, at, user());
       await visit(ph, sentAway.room);
@@ -264,11 +255,23 @@ const rows = {
       if (now !== was) fail(`sending it away changed something: ${was} became ${now}`);
     });
     await part('The service that signs people in and keeps the connections restarts', async () => {
-      const record = () => JSON.stringify([stackRecords(localStackState()).identity].map((one) => [one?.pid, one?.startedAt]));
-      const was = record();
-      await promisify(execFile)(process.execPath, [STACK, 'restart', 'identity'], { timeout: 90_000 });
-      if (record() === was) fail('it is the same one as before');
-      print('identity was started anew; nothing else was');
+      // It lives in one process with other services, so its own door says whether it was gone.
+      const isOpen = () =>
+        new Promise((says) => {
+          const door = connect(STACK_PORTS.identity, '127.0.0.1');
+          const ends = (is) => (door.destroy(), says(is));
+          door.once('connect', () => ends(true)).once('error', () => ends(false));
+        });
+      if (!(await isOpen())) fail('its door was shut before');
+      let busy = true;
+      let shut = 0;
+      const watches = (async () => {
+        for (; busy; await kit.wait(25)) if (!(await isOpen())) shut++;
+      })();
+      await promisify(execFile)(process.execPath, [STACK, 'restart', 'identity'], { timeout: 90_000 }).finally(() => (busy = false));
+      await watches;
+      if (!shut || !(await isOpen())) fail(shut ? 'it did not come back' : 'its door never shut');
+      print('identity went away and came back; nothing else was told to');
     });
     if (fault)
       await FAULTS[fault](row)
@@ -301,14 +304,14 @@ const rows = {
       for (const size of ['laptop', 'phone']) {
         const t = await on(size);
         for (const { id, amount } of [lost, bought]) {
-          await visit(t, '/money/activity');
+          await visit(t, '/money');
           const line = button(t, new RegExp(`To @${name}[\\s\\S]*${amount.replace('.', '\\.')}`));
           await line.first().waitFor();
           if ((await line.count()) !== 1) fail(`the ${size} lists $${amount} ${await line.count()} times`);
           await line.click();
           await until(`the ${size} opens the receipt of $${amount}`, async () => {
             const text = await t.page.getByRole('dialog').last().innerText();
-            return [`$${amount}`, `@${name}`, 'Received'].every((each) => text.includes(each)) || text;
+            return ([`$${amount}`, `@${name}`].every((each) => text.includes(each)) && /Received|Paid/.test(text)) || text;
           });
           if (id === bought.id) await proof(t);
         }
@@ -317,7 +320,7 @@ const rows = {
     await part('What the assistant drafted and they paid opens as paid, and never as a new review', async () => {
       const t = await on('phone');
       await visit(t, helper.pays);
-      await until('it opens as paid', async () => (await words(t)).includes('Received') || (await words(t)).slice(0, 200));
+      await until('it opens as paid', async () => /Received|Paid/.test(await words(t)) || (await words(t)).slice(0, 200));
       if (await kit.vis(button(t, /^Hold to /).last())) fail('it can be paid again');
     });
     await part('The draft of the one they sent away can’t be opened or paid', async () => {
@@ -367,6 +370,20 @@ const rows = {
       if ((await at.position('BTC'))?.size !== amount) fail('it does not cover the whole trade');
       print(`the stop: BTC-PERP, ${side}, ${remaining} of ${amount}, at ${trigger}; the same order as on the first day`);
     });
+    await part('The receipt of the paid one is shared once the network can’t take it back, and says what was paid', async () => {
+      const t = await on('phone');
+      await visit(t, helper.room);
+      const share = button(t, 'Share receipt');
+      // Real minutes: the chain of this machine makes a block final like any other.
+      await share.waitFor({ timeout: 300_000 });
+      await share.tap();
+      let receipt;
+      await until('the assistant has the receipt', async () => Boolean((receipt = (await helper.ask('status')).job?.receipt)) || 'not yet');
+      const { id, amount, asset, handle } = receipt;
+      if (id !== bought.id || units(amount) !== units(ASKED) || asset !== 'USDC' || handle !== name)
+        fail('the receipt is of another payment');
+      await proof(t);
+    });
     for (const t of Object.values(there)) await t.ctx.close().catch(() => {});
   },
 };
@@ -387,7 +404,7 @@ export async function interrupted({ home, user, who, print, fault: planted = nul
     const parts = done.flatMap((row) => row.parts);
     const unseen = parts.filter((one) => one.state !== 'works' && one.what !== 'A card for shops');
     print(
-      `${parts.length - unseen.length} of ${parts.length} parts, one account, ${Math.round((performance.now() - began) / 1000)} real seconds`,
+      `${parts.length - unseen.length} of ${parts.length} parts, one account, ${Math.round((performance.now() - began) / 1000)} real seconds: ${done.map((row) => `${row.row} ${row.seconds}`).join(', ')}`,
     );
     if (unseen.length) fail(`not as it should be: ${unseen.map((one) => one.what).join('; ')}`);
     return dollars(after.sofar().spendable);
