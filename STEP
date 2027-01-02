@@ -1,6 +1,9 @@
+await me.page.waitForTimeout(3000);
 const s = Date.now();
-await me.page.getByRole('button', { name: 'Continue' }).click({ timeout: 8000 });
+await me.page.getByRole('button', { name: 'Open Markets' }).click({ timeout: 8000 });
 const c = Date.now()-s;
-await me.page.waitForTimeout(9000);
-await me.snap('03');
+await me.page.waitForTimeout(700);
+await me.snap('04');
+await me.page.waitForTimeout(2000);
+await me.snap('04b');
 return c;
