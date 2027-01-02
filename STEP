@@ -5,9 +5,9 @@ for (const [width, height] of [[1440, 900], [1710, 980], [5120, 1440]]) {
   await p.setViewportSize({ width, height });
   await p.goto(`${kit.PUBLIC}/uc/account?kept=protect`);
   await p.locator('.k-end').first().waitFor({ timeout: 40000 });
-  await p.getByRole('button', { name: 'Stop it' }).first().waitFor({ timeout: 40000 });
+  await p.waitForTimeout(3500);
   await laptop.snap(`waiting-${width}`);
-  all.push({ width, title: await p.locator('.k-say h1').innerText(), rows: await p.locator('.k-end').evaluateAll((rows) => rows.map((row) => {
+  all.push({ width, hand: (await p.locator('.y-hand').innerText()).slice(0, 420), title: await p.locator('.k-say h1').innerText(), rows: await p.locator('.k-end').evaluateAll((rows) => rows.map((row) => {
     const say = row.querySelector('.name small'), r = document.createRange();
     r.selectNodeContents(say);
     const t = r.getBoundingClientRect(), me = row.getBoundingClientRect(), track = row.querySelector('.k-track').getBoundingClientRect();
