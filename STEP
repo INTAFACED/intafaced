@@ -6,10 +6,9 @@ const shop = async (pg, amt, name=/Warung Dua/) => { await pg.goto(new URL('/my/
 const press = async (p, name, ms=2500) => { const b = p.page.getByRole('button', {name}); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); const cdp = await p.page.context().newCDPSession(p.page);
   await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x:box.x+box.width/2, y:box.y+box.height/2}]}); await p.page.waitForTimeout(ms);
   await cdp.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]}); };
-const l = await open('laptop');
-const pick = s => (s.match(/You pay · \$[\d.,]+/)?.[0]||'') + ' | ' + (s.match(/Your wallet[^·]*short[^·]*/)?.[0]||'') + ' | ' + (s.match(/Borrow against your.*?You pay back · [^·]*/)?.[0]||'NO LOAN OFFER') + ' | ' + (s.match(/Hold to borrow [^·]*/)?.[0]||'');
-for (const [n, re] of [['SG',/Kopitiam One/],['TH',/Krua Nueng/],['MY',/Kedai Satu/],['BR',/Padaria Um/],['IN',/Dosa Ek/],['ID',/Kopi Satu · Rp 45,000/]]) {
-  const s = await shop(l.page, '', re); print(n, pick(s)); await l.snap('loan-'+n);
-}
-print('OVER LIMIT', pick(await shop(l.page, '10000000')));
-await l.snap('loan-over');
+const m = await kit.another('laptop', 'merchant');
+await m.page.waitForTimeout(3000);
+await m.page.goto(new URL('/my/pay', m.page.url()).href); await m.page.waitForTimeout(6000);
+await m.page.getByRole('button', {name:/Take a payment/}).first().click(); await m.page.waitForTimeout(4000);
+await m.snap('till-1');
+print((await m.page.locator('button:visible, input:visible').evaluateAll(x=>x.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,30)))).join(' | ').slice(0,700));
