@@ -1,7 +1,6 @@
 const r=[];
-r.push('toggle '+(await page.getByRole('switch').first().getAttribute('aria-checked')));
-const row = page.locator('button:visible',{hasText:/Telegram/}).last(); r.push(await row.evaluate(e=>e.outerHTML.slice(0,400)));
-await row.click(); await page.waitForTimeout(4000);
+const row = page.locator('button:visible',{hasText:/^Your Telegram chat/}).last(); r.push(await row.evaluate(e=>e.outerHTML.slice(0,500)));
+await row.click(); await page.waitForTimeout(5000);
 const s = await page.locator('body').innerText(); r.push(s.slice(s.indexOf('On Telegram'), s.indexOf('In the app')));
 await t.snap('28-telegram-blocked-open');
 return r.join('\n');
