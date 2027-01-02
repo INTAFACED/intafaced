@@ -1,2 +1,2 @@
-await K.p2.page.goto(`${kit.PUBLIC}/my/pay`); await K.p2.page.getByText('Refunded · Rp 60,000').click(); await kit.wait(5000);
-print(new Date().toISOString(), K.p2.page.url(), (await kit.squash(K.p2.page.locator('body'))).slice(0, 900));
+const read = async () => (await kit.squash(K.p2.page.locator('body'))).match(/Done Rp 60,000.{0,130}/)?.[0];
+let was; for (const end = Date.now() + 480000; Date.now() < end; await kit.wait(2000)) { const r = await read(); if (r !== was) print(new Date().toISOString(), (was = r)); if (/is back in/.test(r ?? '')) break; }
