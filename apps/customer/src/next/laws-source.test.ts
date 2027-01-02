@@ -948,7 +948,6 @@ live/from-wallet/steps.ts
   =agrees → plain#0:asked | plain#0:ours
   =lowering → onlyIf.result ×2
 live/index.ts
-  () withAlso#0 → leaving
   .again → behind
   .became → data.value
   .began → began
@@ -1002,6 +1001,7 @@ live/index.ts
   =asked → value
   =hasSafeTarget → value.target ×2 | value ×2
   =lacks → value.wallet | value ×2
+  =leaving → leaving
   =made → value.made | value
   =names → value
   =one → value
@@ -10951,10 +10951,9 @@ ui/glass/stage-sure.tsx
   Lead() → plain#0:no
   Leaves your wallet → many·8 | amount
   Lost() → plain#0:words
-  Nothing changed → plain#0:words
   Receipt() cash#0 → result
   Receipt() map#0 → plain#0:words
-  Receipt() → plain#0:words
+  Receipt() → plain#0:words ×2
   Reserved → marginUsed | marginUsedAfter
   Size → many·8 | size
   Stop → makes
