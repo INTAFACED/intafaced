@@ -250,6 +250,7 @@ test.each(['12', ''])('a fresh ticket offers a spread under Details with loss "%
     account: live({ ...account, hasPlacedOrder: false }),
   };
   await showTicket();
+  await slideTo('Loss');
   expect(sizeIn().textContent).toBe('Loss');
   await press('Details');
   const field = document.querySelector<HTMLInputElement>('.field:has(.unitNow) input')!;
@@ -282,6 +283,7 @@ test.each([
     account: live({ ...account, equity, hasPlacedOrder: false }),
   };
   await showTicket();
+  await slideTo('Loss');
   expect(sizeIn().textContent).toBe('Loss');
   await press('Details');
   const chips = document.querySelector('[data-size-chips]')!;
@@ -300,6 +302,7 @@ test('a ticket says what the whole order slips at once, beside the spread, where
     account: live({ ...account, hasPlacedOrder: false }),
   };
   await showTicket();
+  await slideTo('Loss');
   const field = document.querySelector<HTMLInputElement>('.field:has(.unitNow) input')!,
     said = () => document.querySelector('.spreadField')?.textContent;
   act(() => field.focus());
@@ -370,10 +373,10 @@ test('a fresh practice ticket waits for a size after the first order and remembe
     expect(review).not.toHaveBeenCalled();
   };
   await page(false);
-  expect(pair()).toEqual(['Loss', '']);
+  expect(pair()).toEqual(['Dollars', '']);
   await type('2');
   const render = await page(false);
-  expect(pair()).toEqual(['Loss', '']);
+  expect(pair()).toEqual(['Dollars', '']);
   await type('2');
   await render({
     accepted: {
@@ -386,7 +389,7 @@ test('a fresh practice ticket waits for a size after the first order and remembe
       target: 'none',
     },
   });
-  expect(pair()).toEqual(['Loss', '2']);
+  expect(pair()).toEqual(['Dollars', '2']);
   await page(true);
   expect(pair()).toEqual(['USDC', '']);
   await empty();

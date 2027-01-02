@@ -417,9 +417,11 @@ function meantIn(all: readonly Market[], line: string): readonly Market[] {
 function sayNow(s: Mine, look: Look, every: readonly Market[], line: string, here: MarketId | null, how: SayOptions): Said {
   const said = saySingle(s, look, every, line, here, how);
   const later = said.draft?.do === 'open' || (!said.draft && said.problems[0]?.field === 'price') ? evenLater(line) : null;
-  if (!later && !['open', 'ladder', 'close', 'close all', 'flip'].includes(said.draft?.do ?? '')) return said;
+  // "Sell my eth breakout 1400": the number is a price it waits for, and never how many coins they have.
+  const sale = !said.draft && waitsToBreak(line) && /\b(?:sell|close)\b/i.test(line) && !/\bshort\b/i.test(line);
+  if (!later && !sale && !['open', 'ladder', 'close', 'close all', 'flip'].includes(said.draft?.do ?? '')) return said;
   const words = waitsToBreak(line)
-    ? /\b(?:sell|vend|verkauf)/i.test(line)
+    ? /\b(?:sell|close|vend|verkauf)/i.test(line)
       ? SELL_LATER
       : 'This waits for a price. Say it as “buy stop btc 52000 $1000 stop 2%”.'
     : later && `I don’t know what “${later}” should do here. Leave it out.`;

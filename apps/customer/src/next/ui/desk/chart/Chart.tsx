@@ -592,6 +592,7 @@ export const Menus = {
     AtPrice.near();
     Cards.near();
   },
+  prefetch: (): Promise<unknown> => AtPrice.prefetch(),
 };
 function Indicators({ small, ...rest }: Pick<ListProps, 'chosen' | 'set' | 'm'> & { small: boolean }) {
   const [find, type] = useState(''),
