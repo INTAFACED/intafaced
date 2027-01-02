@@ -3,7 +3,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as kit from '../kit.mjs';
 import { dollars, drawsLevel, holds, levels, signed, STOP, until, visit } from '../day.mjs';
-import { centsDown, exact, holdsBelong, judge, movement, once, stands } from '../reckon.mjs';
+import { centsDown, exact, holdsBelong, judge, movement, once, stands, tellsStop } from '../reckon.mjs';
 
 const { fail, units, wait } = kit;
 // A walk by hand brings only tooling/walk beside the app, so this comes from the app that is walked.
@@ -330,6 +330,46 @@ export async function saves({ lt, ph, part, user, print }) {
     await canSpendWithSavings(ph, lt);
   });
 }
+/**
+ * What the trade itself says of its stop: its row on the desk, or its own page on the phone, where a person goes from the coin. Never the chart, the
+ * order it began with, or another market. A stop the page calls old, late, uncertain or for a part reads as other words.
+ */
+export async function stopSaid(t, coin) {
+  if (t.size !== 'phone') {
+    const row = t.page.locator(`table.openPositions:not([data-last]) tr[data-market="${coin}-PERP"]:visible`);
+    return row.evaluate(
+      (tr, of) => {
+        const exits = tr.querySelector(`[aria-label="Edit ${of} exits"]`);
+        const [name, side] = [...tr.querySelectorAll('.marketLink > *')].map((one) => one.innerText);
+        const sure = exits.className === '' ? '' : 'not certain, ';
+        const way = /Long|Short/.exec(side)?.[0].toLowerCase();
+        return `${name} ${way}: ${sure}all ${tr.querySelector('.keepSize').innerText.trim()}, at ${exits.innerText.split('/')[0].trim()}`;
+      },
+      coin,
+      { timeout: 3_000 },
+    );
+  }
+  const page = sheet(t);
+  const covers = page.getByText('Stop loss covers', { exact: true }).locator('..');
+  return `${await page.locator('h2').first().innerText({ timeout: 3_000 })}: ${(await covers.innerText({ timeout: 3_000 })).replace(/^Stop loss covers\s*/, '')}`;
+}
+/** Opens the trade where its stop is told, and waits until that is the one the exchange has on its first record. */
+export async function showsStop(t, coin, stop) {
+  await visit(t, t.size === 'phone' ? `/coin/${coin}` : `/trade/futures?symbol=${coin}-PERP`);
+  if (t.size === 'phone')
+    await t.page
+      .getByRole('button', { name: /^Trade history/ })
+      .first()
+      .tap();
+  else {
+    // Another list may stand in front of the positions, where an order waits.
+    const tab = t.page.getByRole('tab', { name: /^Positions/ }).first();
+    if (await kit.vis(tab)) await tab.click();
+  }
+  let said;
+  await until(`the ${t.size} shows the stop of the ${coin} trade`, async () => tellsStop(coin, stop, (said = await stopSaid(t, coin))));
+  return said;
+}
 /** Every place by itself on devices they never used, `on(size)`: what lies there, what moved, what is held and the stop. */
 export async function accounted({ at, part, user, print, on }) {
   await part('Every dollar and every open commitment is accounted for there', async () => {
@@ -381,6 +421,7 @@ export async function accounted({ at, part, user, print, on }) {
         `the ${t.size} there shows the stop`,
         async () => (await t.page.evaluate(() => document.body.innerText)).includes('58,000') || 'not there',
       );
+      print(`the ${t.size} there: ${await showsStop(t, 'BTC', JSON.parse(outstanding)[0])}`);
     }
   });
 }
