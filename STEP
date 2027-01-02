@@ -1,1 +1,1 @@
-try{await kit.getFunded(mm.t,{onWallet:w=>{}}); print('funded');}catch(e){print('fund '+String(e.message).slice(0,200));} print(M.url()+' '+(await S(M,300)));
+await X.goto(B+'/login'); await X.waitForTimeout(1500); await X.getByRole('button',{name:/^English/}).first().click({timeout:3000}).catch(()=>print('no english')); await X.waitForTimeout(1200); await kit.signIn(t,t.who).then(()=>print('in')).catch(e=>print('signIn '+String(e).slice(0,140))); print((await S(X,160)));
