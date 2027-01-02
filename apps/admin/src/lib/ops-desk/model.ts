@@ -25,6 +25,7 @@ function cellOf(column: Column, source: Record<string, unknown>): Cell | null {
     kind: column.kind,
     detail: column.detail === true,
     ...(column.under === undefined ? {} : { under: column.under }),
+    ...(column.unseen ? { unseen: true as const } : {}),
     value: v,
   });
   if (value === null) return column.nullable ? make(null) : null;
@@ -150,11 +151,15 @@ export function displayCell(cell: Cell): string {
 }
 
 export function tableCells(row: Row): readonly Cell[] {
-  return row.cells.filter((c) => !c.detail && c.under === undefined);
+  return row.cells.filter((c) => !c.detail && !c.unseen && c.under === undefined);
 }
 
 export function detailCells(spec: ReadSpec, row: Row): readonly Cell[] {
-  return row.cells.filter((c) => c.under === undefined && (c.detail || !spec.cards));
+  const numbered = (c: Cell) => row.cells.some((n) => n.under === c.key && n.value !== null);
+  return row.cells.filter((c) => {
+    if (c.unseen || c.under !== undefined) return false;
+    return !spec.cards || (c.detail && (c.value !== null || numbered(c)));
+  });
 }
 
 export function rowCountText(rows: number, pageFull: boolean, page: number | undefined, exact = false): string {
