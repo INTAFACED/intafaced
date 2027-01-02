@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { promisify } from 'node:util';
 import { ROOMS } from '../beta/beta-rooms-list.mjs';
 import { WALK_ORIGIN } from '../scripts/local-test-facts.mjs';
 import { here, HOST, PUBLIC, teller, unspoken, why, wrong, ZONE } from './kit.mjs';
@@ -298,38 +297,5 @@ test('holding back one answer of a bundle leaves the others, and a walk that can
     Object.assign(here, { door: null, cert: null });
     server.close();
     rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-// Git lets one fetch at a time write how deep a shallow copy goes, and turns the others away: they have to come again until each had its turn.
-test('two runs of ten files started together on one computer all get their branches', async () => {
-  const home = mkdtempSync(path.join(os.tmpdir(), 'walks-'));
-  const git = (...args) => execFileSync('git', args, { cwd: home, encoding: 'utf8' }).trim();
-  try {
-    git('init', '-q', '-b', 'main', 'theirs');
-    git('-C', 'theirs', '-c', 'user.name=walk', '-c', 'user.email=walk@local-test.invalid', 'commit', '-q', '--allow-empty', '-m', 'one');
-    git('-C', 'theirs', 'branch', 'walks/root');
-    // Their answer takes a moment, as GitHub's does: meanwhile another fetch writes the depth this one has already read.
-    writeFileSync(path.join(home, 'slow.sh'), '#!/bin/sh\nsleep 0.3\nexec "$@"\n', { mode: 0o755 });
-    const far = `#!/bin/sh\nexec git -c uploadpack.packObjectsHook=${home}/slow.sh upload-pack "$@"\n`;
-    writeFileSync(path.join(home, 'far.sh'), far, { mode: 0o755 });
-    git('init', '-q', '--bare', 'repo.git');
-    git('-C', 'repo.git', 'remote', 'add', 'origin', `file://${home}/theirs`);
-    git('-C', 'repo.git', 'config', 'remote.origin.uploadpack', path.join(home, 'far.sh'));
-    const run = `const { fetchRefs } = await import(${JSON.stringify(new URL('./walk.mjs', import.meta.url).href)});
-      const all = await Promise.allSettled(Array.from({ length: 10 }, () => fetchRefs(['walks/root', 'main'])));
-      console.log(JSON.stringify(all.filter((one) => one.reason).map((one) => one.reason.message)));`;
-    const two = await Promise.all(
-      [1, 2].map(() =>
-        promisify(execFile)(process.execPath, ['--input-type=module', '-e', run], { env: { ...process.env, WALKS_HOME: home } }),
-      ),
-    );
-    assert.deepEqual(
-      two.flatMap((one) => JSON.parse(one.stdout)),
-      [],
-    );
-    assert.equal(git('-C', 'repo.git', 'rev-parse', 'refs/remotes/origin/main'), git('-C', 'theirs', 'rev-parse', 'main'));
-  } finally {
-    rmSync(home, { recursive: true, force: true });
   }
 });

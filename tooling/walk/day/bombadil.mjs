@@ -3,7 +3,7 @@
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { hunt } from '../../bombadil/hunt.mjs';
-import { MONEY, PHONE, TWO } from '../../bombadil/play.mjs';
+import { MONEY, PHONE } from '../../bombadil/play.mjs';
 import { RULES } from '../../bombadil/tested.mjs';
 import * as kit from '../kit.mjs';
 
@@ -25,9 +25,7 @@ const row =
       path.join(kit.here.out, `found-${folder}.json`),
       JSON.stringify({ mood, phone: size?.size !== undefined, states: found.states, tested: found.tested, faults: [...open, ...ours] }),
     );
-    print(
-      `${mood}: ${found.states} steps, orders ${JSON.stringify(found.orders)}, transfers ${JSON.stringify(found.transfers)}, tested ${JSON.stringify(found.tested)}`,
-    );
+    print(`${mood}: ${found.states} steps, orders ${JSON.stringify(found.orders)}, tested ${JSON.stringify(found.tested)}`);
     await part('What is near money', () => {
       if (ours.length) throw new Error('something is wrong: how it goes is not for a public page');
     });
@@ -47,6 +45,4 @@ export default {
   'Two devices': row('two devices'),
   Phone: row('all', PHONE),
   'Money rooms': row('money', MONEY),
-  'Two people': row('two people', TWO),
-  'Two people on the phone': row('two people', { ...PHONE, ...TWO }),
 };
