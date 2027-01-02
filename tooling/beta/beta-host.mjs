@@ -2087,7 +2087,7 @@ function ghConditional(p, tag) {
 
 // External: GitHub answers an unchanged list with 304 when it is asked with If-None-Match, and a 304 spends none of the hourly API budget.
 /** `at()`: the version the beta serves and which it may take now (`mayTake`); going to the one it serves is no news. */
-export function provenLook(ask = ghConditional, at = () => ({ served: null, fits: () => true })) {
+export function provenLook(ask = ghConditional, at = () => ({ served: null, fits: () => true }), early = building) {
   let kept = new Map();
   let marked = null;
   let refused = false;
@@ -2107,7 +2107,7 @@ export function provenLook(ask = ghConditional, at = () => ({ served: null, fits
     };
     const runs = await judgesOf('per_page=30', read);
     const { served, fits } = at();
-    const { sha } = await provenHead(runs, null, { fits, jobsOf: jobsBy(read) });
+    const { sha } = await provenHead(runs, null, { fits, jobsOf: jobsBy(read), early });
     kept = now;
     return { sha, news: sha !== null && sha !== served };
   };

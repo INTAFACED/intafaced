@@ -913,7 +913,7 @@ test('a new version wakes the beta when the last of its checks passes, and only 
     const now = JSON.stringify(body);
     return tag === now ? { status: 304, tag, body: '' } : { status, tag: now, body: status === 200 ? now : '' };
   };
-  const look = host.provenLook(ask, () => ({ served: 'c', fits: () => true }));
+  const look = host.provenLook(ask, () => ({ served: 'c', fits: () => true }), true);
   assert.equal(await look.finished(), false);
   const walked = [
     [40, 'd', 'success'],
@@ -939,7 +939,7 @@ test('a new version wakes the beta when the last of its checks passes, and only 
   assert.equal(await look.finished(), false, 'the news did not come through');
   status = 200;
   assert.equal(await look.finished(), true, 'the rest of both runs goes on behind it');
-  const same = host.provenLook(ask, () => ({ served: 'e', fits: () => true }));
+  const same = host.provenLook(ask, () => ({ served: 'e', fits: () => true }), true);
   assert.equal(await same.finished(), false, 'the version it serves is no news');
 });
 
@@ -971,7 +971,7 @@ test('asking about several versions at once still finds the try that failed, and
   const onStray = (e) => stray.push(e);
   process.on('unhandledRejection', onStray);
   const takes = [];
-  const look = host.provenLook(ask, () => ({ served: 'a', fits: (sha) => takes.push(sha) }));
+  const look = host.provenLook(ask, () => ({ served: 'a', fits: (sha) => takes.push(sha) }), true);
   assert.equal(await look.finished(), true);
   await new Promise((r) => setImmediate(r));
   process.off('unhandledRejection', onStray);
