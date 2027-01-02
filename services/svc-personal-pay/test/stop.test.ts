@@ -132,7 +132,7 @@ it('no partner is asked, the dollars come back once, and what is paid stays thei
     expect(await w.no(gil, call.SPEND_SIGN, signs(third))).toBe(NO);
     expect((await w.ok(gil, call.PASS_CODE, { at: { id: first.id } })).code).not.toBe('');
     await w.rounds(4);
-    await w.wait(301n);
+    await w.wait(86_401n);
     await is(second.id, 'returned');
     await w.rounds(3);
     expect([asked, await w.balance(gil)]).toEqual([[], usd(40)]);

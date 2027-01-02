@@ -38,7 +38,10 @@ with, so that nobody can put it in again.
 **A payment to a partner who makes it** (`src/spends.ts`), such as a shop in rupiah, a bill or a card. A service of ours offers it (`SPEND_OFFER`, or `spendDoor`
 from `@intafaced/personal-pay-contract/spend-door`). The person signs once: this much, for exactly these terms, to this partner. The dollars wait in
 `PayOnce.sol` until the partner says, signed, that it is made; if it isn't, or nobody says a thing, they come back to the same wallet by themselves. Ask the
-partner only at `held`, and say "Paid" only at `paid`. A word that comes after the dollars went back changes nothing. What a way to pay is, its limits and its
+partner only at `held`, and say "Paid" only at `paid`. Its word counts for a day at least (`waits`), so that a network that stands still takes no partner's
+money. It may begin for minutes only (`begins`). After that, and after a freeze, it is asked to sign that it didn't pay (`end`), and the dollars are back at
+once. A word that comes after the dollars went back changes nothing: that is the partner's loss, and it says yes to that before its first shop
+(`packages/pretend-rails/src/terms.mjs`). What a way to pay is, its limits and its
 sentences stand once, in `packages/money-contract/src/ways.ts`. A freeze stops what its partner hasn't been told of. Before a partner is told to carry a payment
 out we write that down (`ordered_at`). From then on they may have done it, whatever became of their answer, so they are first asked what became of it
 (`found`, which starts nothing), for as long as their word counts. Neither a freeze nor the hour changes that (`tellOnce` in `src/freeze.ts`).

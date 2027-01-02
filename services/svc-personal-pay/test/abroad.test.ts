@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/personal-pay-contract';
 import { hundredths } from '@intafaced/rail-kit';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import type { Order } from '../src/abroad/partner.js';
 import { practiceRates } from '../src/abroad/practice-partner.js';
 import { samples } from '../src/abroad/practice-shops.js';
 import { Rates } from '../src/abroad/rates.js';
@@ -192,6 +193,57 @@ it('a rate that jumped stays closed, also after a restart and when the old one c
   expect((await at(1000n, 40_000).take('SGD')).perDollar > 0n).toBe(true);
 });
 
+// Catches: a partner that has paid a shop and gets nothing for it, because the network stood still before its word got there.
+it('a partner’s word counts for a day, also when the network stood still for hours', async () => {
+  const mia = await w.person('mia', { dollars: 20 });
+  const shops = w.running?.abroad?.partner;
+  if (!shops) throw new Error('nobody pays shops abroad');
+  const pay = shops.pay.bind(shops);
+  shops.pay = async (order) => {
+    const word = await pay(order);
+    await w.chain.wait(3n * 3_600n);
+    return word;
+  };
+  try {
+    const id = await signs(mia, await looks(mia, codeOf('Chai Do'), { amount: '10' }));
+    await is(mia, id, 'paid');
+    expect(await w.balance(mia)).toBe(usd(20) - 113_402n);
+  } finally {
+    shops.pay = pay;
+  }
+});
+
+// Catches: dollars that wait a whole day for a partner that never began, and a payment that was made and is called off afterwards.
+it('a partner that didn’t begin in time says so, and the dollars are back at once', async () => {
+  const noa = await w.person('noa', { dollars: 20 });
+  const shops = w.running?.abroad?.partner;
+  if (!shops) throw new Error('nobody pays shops abroad');
+  const [pay, end] = [shops.pay.bind(shops), shops.end.bind(shops)];
+  const orders: Order[] = [];
+  shops.pay = (order) => (orders.push(order), Promise.reject(new Error('not now')));
+  try {
+    const id = await signs(noa, await looks(noa, codeOf('Chai Do'), { amount: '10' }));
+    await until('the partner to be asked', () => orders.length, { good: (times) => times > 0 });
+    // As if it had been theirs to begin yesterday. The network's clock is some hours ahead of ours here.
+    await w.app.sql`UPDATE spends SET open_for = open_for + 86400 WHERE id = ${id}`;
+    await is(noa, id, 'returned');
+    expect(await w.balance(noa)).toBe(usd(20));
+    // Whatever it is asked from now on, it stays at that.
+    const [order] = orders;
+    if (!order) throw new Error('it was never asked');
+    expect((await pay(order)).made).toBe(false);
+
+    shops.pay = pay;
+    const made: Order[] = [];
+    shops.pay = (one) => (made.push(one), pay(one));
+    await is(noa, await signs(noa, await looks(noa, codeOf('Chai Do'), { amount: '10' })), 'paid');
+    if (!made[0]) throw new Error('it was never asked');
+    expect((await end(made[0])).made).toBe(true);
+  } finally {
+    shops.pay = pay;
+  }
+});
+
 // Catches: a shop that is paid after its payer stopped everything.
 it('a freeze after the signature asks no partner, and the dollars go back once', async () => {
   const lea = await w.person('lea', { dollars: 20 });
@@ -212,15 +264,12 @@ it('a freeze after the signature asks no partner, and the dollars go back once',
     await w.rounds(2);
     shops.pay = (order) => (asked.push(order.id), pay(order));
     await turns(id);
-    expect([asked, await w.balance(lea)]).toEqual([[], usd(20) - 113_402n]);
+    // It never goes any more, so the partner signs that it didn't pay, and nobody waits a day for their own dollars.
+    await is(lea, id, 'returned');
     // What was signed before it ended needs a new yes, here as everywhere.
     w.frozen.delete(lea.id);
     w.thawed.set(lea.id, new Date());
     await turns(id);
-    expect([asked, await w.balance(lea)]).toEqual([[], usd(20) - 113_402n]);
-    await w.wait(1_801n);
-    await is(lea, id, 'returned');
-    await w.rounds(3);
     expect([asked, await w.balance(lea)]).toEqual([[], usd(20)]);
     // The control: with a new yes the same shop is paid, once.
     const next = await buys();
