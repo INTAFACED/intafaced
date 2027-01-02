@@ -1,6 +1,5 @@
-await t.page.keyboard.press('Escape'); await kit.wait(500);
-await t.page.getByRole('button',{name:'Transfer from Trading'}).first().click(); await kit.wait(3000);
-await t.snap('b13-from-trading');
-const x = await t.page.locator('body').innerText();
-print(x.match(/(Move|Transfer)[^\n]*\n(People\n)?[\s\S]{0,50}From[\s\S]{0,250}/)?.[0]);
-const to = t.page.getByRole('radio'); print(await to.count(), JSON.stringify(await kit.pressable(t.page)).match(/radio[^,]*/g));
+const pg = p.page;
+const d = pg.getByRole('button',{name:'Deposit',exact:true}).first(); await d.scrollIntoViewIfNeeded(); await d.click(); await kit.wait(4000);
+await p.snap('b14-deposit');
+print((await pg.locator('body').innerText()).slice(-700));
+print(JSON.stringify(await kit.pressable(pg)).slice(0,700));
