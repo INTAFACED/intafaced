@@ -749,7 +749,7 @@ const payFromTo = (where: 'wallet' | 'trading') => ({
 });
 // Catches: one way into a payment that stops, or takes the money from another place than the others do. It was repaired five times, each time for the one
 // screen that still lacked it (2 Jan 2027, #23632, #23640, #23647, #23666, #23686).
-test.each<[string, Parameters<typeof payer>[0], { page: unknown; press: string; then?: unknown; says?: string }]>([
+test.each<[string, Parameters<typeof payer>[0], { page: unknown; press: string; brings?: unknown; says?: string }]>([
   [
     'the wallet has enough',
     { wallet: '500', savings: '400', out: '900', straight: '900' },
@@ -762,7 +762,7 @@ test.each<[string, Parameters<typeof payer>[0], { page: unknown; press: string; 
       page: payFromTo('wallet'),
       says: 'Your savings have the rest.',
       press: 'Take it out of savings first',
-      then: 'out of savings: 200',
+      brings: 'out of savings: 200',
     },
   ],
   [
@@ -777,12 +777,12 @@ test.each<[string, Parameters<typeof payer>[0], { page: unknown; press: string; 
       page: payFromTo('wallet'),
       says: 'Move $201.00 from trading first',
       press: 'Move $201.00 from trading first',
-      then: { k: 'shift', from: 'trading', to: 'wallet', amount: '201' },
+      brings: { k: 'shift', from: 'trading', to: 'wallet', amount: '201' },
     },
   ],
 ])(
   'a payment goes the same way from the form, Search and the review, on laptop and phone: %s',
-  async (_, has, { page, press, then, says }) => {
+  async (_, has, { page, press, brings, says }) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const { plug, bring } = payer(has),
       passes = () =>
@@ -862,8 +862,8 @@ test.each<[string, Parameters<typeof payer>[0], { page: unknown; press: string; 
       ] as const) {
         // Search leads to the review, also where something has to come first: there the review offers it.
         expect(await on(search, types), `${device}, Search`).toEqual(page);
-        expect(await on(write, presses(then ? press : 'Review')), `${device}, form`).toEqual(then ?? page);
-        if (then) expect(await on(sure, presses(press)), `${device}, review`).toEqual(then);
+        expect(await on(write, presses(brings ? press : 'Review')), `${device}, form`).toEqual(brings ?? page);
+        if (brings) expect(await on(sure, presses(press)), `${device}, review`).toEqual(brings);
         else
           await on(sure, (box) => {
             expect(box.textContent, `${device}, review`).toContain(press);

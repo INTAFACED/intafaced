@@ -21,7 +21,7 @@ export default {
     '“Paid” only once its block is final.',
     'A raised fee keeps the number: one payment goes through.',
   ],
-  note: 'Every way into a payment asks `can-pay.ts` which place pays and what comes first. The desk’s own Search doesn’t yet.',
+  note: 'Funding: `can-pay.ts`.',
   reads: ['balance', 'account', 'price'],
   changes: ['transfer', 'balance'],
   does: ['money:send'],
