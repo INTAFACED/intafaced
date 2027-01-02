@@ -2,11 +2,13 @@
 import { useMemo, type ReactNode } from 'react';
 import { age } from '../../../base/format';
 import { counted, factorSaid, resultsNotes, riskSaid } from '../../../base/results-said';
+import { withChecks } from '../../../base/trade-checks';
 import { withSetups } from '../../../base/trade-notes';
 import { GROUPS, NO_SETUP, PERIODS, closedIn, groupsOf, periodStart, tradeResults, withRisk } from '../../../base/trade-results';
 import type { Closed, GroupBy, Period, TradeGroup, TradeResults } from '../../../base/trade-results';
 import type { Known, Live, MarketId, Side } from '../../../plug';
 import { NOT_YET } from '../../../base/known';
+import { useChecked } from '../../../base/use-checked';
 import { useNoted } from '../../../base/use-note';
 import { Buffered, Pair, Tabs, base, called, cash, pct, tone, useFeed, useNow, usePlug, useShell, useStored, val } from '../core';
 import { pressRow } from '../look/walk';
@@ -38,6 +40,7 @@ export function usePick<T extends Closed>(listed: readonly T[] | null, utcDays?:
     period = PERIODS.includes(kept.period) ? kept.period : FIRST.period,
     // A borrowed account's trades don't say when they opened, and none of them has a note.
     noted = useNoted(p),
+    checked = useChecked(p),
     named = useMemo(
       (): readonly (T & Shown)[] | null =>
         noted && listed?.every((one) => one.openedAt !== undefined)
@@ -46,7 +49,13 @@ export function usePick<T extends Closed>(listed: readonly T[] | null, utcDays?:
       [listed, noted],
     ),
     measures = val(useFeed((!p.borrowed && p.measured) || NOT_YET)),
-    all = useMemo((): readonly (T & Shown)[] | null => (named && measures ? withRisk(named, measures) : named), [named, measures]),
+    all = useMemo((): readonly (T & Shown)[] | null => {
+      const ticked =
+        named && checked && named.every((one) => one.openedAt !== undefined)
+          ? withChecks(named as readonly (T & Shown & { openedAt: number })[], checked)
+          : named;
+      return ticked && measures ? withRisk(ticked, measures) : ticked;
+    }, [named, checked, measures]),
     // Once a minute is enough for where "7d" begins.
     minute = useNow(60_000),
     from = periodStart(period, minute, utcDays),
@@ -56,7 +65,9 @@ export function usePick<T extends Closed>(listed: readonly T[] | null, utcDays?:
     setups = useMemo(() => [...new Set((all ?? []).flatMap((one) => one.setup ?? []))].sort((a, b) => a.localeCompare(b)), [all]),
     setup = kept.setup && (kept.setup === NO_SETUP || setups.includes(kept.setup)) && setups.length ? kept.setup : null,
     whole = !!all?.some((one) => one.openedAt !== undefined),
-    offered = GROUPS.filter((one) => (one === 'Setup' ? !!p.notes && whole : whole || one === 'Market' || one === 'Side')),
+    offered = GROUPS.filter((one) =>
+      one === 'Setup' ? !!p.notes && whole : one === 'Checklist' ? !!checked && whole : whole || one === 'Market' || one === 'Side',
+    ),
     by = offered.includes(kept.by) ? kept.by : FIRST.by,
     only = kept.only && offered.includes(kept.only.by) ? kept.only : null;
   const shown = useMemo(() => closedIn(all ?? [], { from, market, side, setup, only }), [all, from, market, side, setup, only]);

@@ -1460,6 +1460,7 @@ const said = remembered('said', createSaid(lines, safeMoney.status));
 
 const goingTests = kept<readonly LabGoing[]>('lab-going', []);
 const tradeNotes = later(() => import('./notes').then(({ notes }) => notes));
+const tradeChecks = later(() => import('./checks').then(({ checks }) => checks));
 const labEngine = later(async () => {
   const { createLab } = await import('./lab');
   return createLab({
@@ -1625,6 +1626,14 @@ const plug: Plug = {
   notes: {
     read: tradeNotes.live((now) => now.read),
     write: (note, was, whose) => asks(tradeNotes, UNSENT)((now) => now.write(note, was, whose)),
+  },
+  checks: {
+    read: tradeChecks.live((now) => now.read),
+    keep: (sent) =>
+      void tradeChecks.get().then(
+        (now) => now.keep(sent),
+        () => {},
+      ),
   },
   measured: lazyLive(() => import('./measured').then(({ measured }) => measured)),
   past: account.past,

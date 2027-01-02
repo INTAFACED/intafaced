@@ -90,6 +90,7 @@ import { goodUntil } from '../../base/good-until.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
 import { openReview } from '../../base/warm-review.ts';
 import { booked } from '../columns/cents-of.ts';
+import { ticksFor } from '../columns/keep-ticks.ts';
 import { marginDone } from '../columns/margin.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { triesAgain } from '../columns/ask-review.ts';
@@ -1721,6 +1722,7 @@ export function Review({
     /** The wait for its answer stands in the line, and this window has left. */ waiting = useRef(false),
     waits = useRef<ReturnType<typeof setTimeout>>(undefined),
     sentAt = useRef(0),
+    /** Keeps what of their checklist was ticked at the press. */ ticks = useRef<() => void>(() => undefined),
     scope = useFeed(p.noticeScope ?? NOT_YET),
     sentFor = useRef<string | null>(null),
     sentBy = useRef<Plug>(null),
@@ -1989,6 +1991,7 @@ export function Review({
     ask(false);
     quit.current = new AbortController();
     sends?.(read.id);
+    ticks.current = ticksFor(p, d);
     try {
       const answer = await p.send(read, {
         stop: quit.current.signal,
@@ -2005,6 +2008,7 @@ export function Review({
         tell(answer.words, true);
         return;
       }
+      if (answer.result === 'accepted') ticks.current();
       if (file(read, answer)) return;
       result(answer);
       if (options.sounds && answer.result === 'refused') chime('refused');
@@ -2053,6 +2057,7 @@ export function Review({
       (answer) => {
         if (!alive) return;
         result(answer);
+        if (answer.result === 'accepted') ticks.current();
         if (answer.result === 'accepted') took(sealed.draft, sealed.id);
         else if (answer.result === 'refused') tookNo(sealed.draft, sealed.id);
       },

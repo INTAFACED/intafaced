@@ -1,5 +1,5 @@
 /** What somebody wants to have looked at before a trade: their own lines, and whether an order waits until each of them is ticked. */
-import type { Draft, Plug, Preview } from '../plug.ts';
+import type { Draft, MarketId, Plug, Preview } from '../plug.ts';
 import { keptOnce, type Stored } from './kept.ts';
 
 /** Its name, and what else somebody types for it. */
@@ -57,6 +57,21 @@ export function addsRisk(d: Draft, v: Pick<Preview, 'effect'> | null, spot: bool
   if (d.do !== 'open' && d.do !== 'ladder') return false;
   if ((d.do === 'open' && d.closesOnly) || (spot && d.side === 'short')) return false;
   return v?.effect !== 'shrinks' && v?.effect !== 'closes';
+}
+/** What is ticked in the review that stands open. It is read at the press, and kept with the trade once the exchange took the order. */
+export interface Ticks {
+  readonly market: MarketId;
+  readonly ticked: readonly string[];
+  readonly open: readonly string[];
+}
+const standing = new WeakMap<Plug, Ticks>();
+export const ticksNow = (p: Plug): Ticks | null => standing.get(p) ?? null;
+/** Gives back how it is taken away again. */
+export function ticksStand(p: Plug, ticks: Ticks): () => void {
+  standing.set(p, ticks);
+  return () => {
+    if (standing.get(p) === ticks) standing.delete(p);
+  };
 }
 /** An order that would go without its review opens it instead. */
 export const checksFirst = (p: Plug, d: Draft, v: Pick<Preview, 'effect'> | null): boolean => {

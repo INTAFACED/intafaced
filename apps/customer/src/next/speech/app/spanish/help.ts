@@ -826,6 +826,8 @@ export default {
   'A checklist before each trade': 'Una lista antes de cada operación',
   'Type `checklist` in Search and write what you want to have looked at, up to 8 lines.':
     'Escribe `checklist` en Buscar y anota lo que quieres haber mirado, hasta 8 líneas.',
+  'What was ticked is kept with the trade. **Compare by**, **Checklist** in your results shows what those trades made, beside the others.':
+    'Lo que se marcó se guarda con la operación. **Comparar por**, **Lista de control** en tus resultados muestra lo que dieron esas operaciones, junto a las demás.',
   'Each order that adds risk then shows them in its review, to tick.':
     'Cada orden que añade riesgo las muestra entonces en su revisión, para marcarlas.',
   'Switch on **Hold the order until all are ticked**, and the order waits for you. A close, a stop loss or a cancel never does.':
