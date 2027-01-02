@@ -1,7 +1,5 @@
 const pg = mm.t.page;
-await pg.getByRole('button', { name: /MetaMask/ }).click();
+await pg.getByRole('button', { name: 'Allow trading', exact: true }).first().click();
 await pg.waitForTimeout(3000);
-const out=[];
-for (let i=0;i<4;i++){ const a = String(await mm.asks().catch(e=>'')); out.push(a.slice(0,500)); if(!a || a==='null') break; await mm.yes(); await pg.waitForTimeout(3000); }
-await mm.t.snap('mm-17-linked');
-return { out, press: (await kit.pressable(pg)).slice(0,900), text: (await pg.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,900) };
+await mm.t.snap('mm-18-allow');
+return { asks: String(await mm.asks().catch(e=>'')).slice(0,500), text: (await pg.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,900), press: (await kit.pressable(pg)).slice(0,500) };
