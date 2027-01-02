@@ -1013,7 +1013,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       <div ref={body} className="sh-body" data-loss={byLoss || asksWorth ? (simple ? 'simple' : 'details') : undefined}>
         <Top
           face={<Face of={a?.symbol ?? id} share={a?.group === 'stock'} />}
-          name={`${up ? 'Long' : 'Short'} ${a?.name ?? id}`}
+          name={`${up ? (begins ? 'Buy' : 'Long') : 'Short'} ${a?.name ?? id}`}
           sub={[
             less
               ? part === '1'
