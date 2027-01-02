@@ -1,5 +1,6 @@
 const out = {};
 const n = globalThis.n; const p = n.page; const txt = async () => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ');
-await n.go('/money'); await p.waitForTimeout(5000); await n.draws(20); await n.snap('money-stopped'); out.a = (await txt()).slice(0,400);
-await p.getByText('What your wins can pay for').first().click().catch(()=>{}); await p.waitForTimeout(4000); await n.draws(20); await p.getByText('Left for you').first().scrollIntoViewIfNeeded(); await n.draws(10); await n.snap('payself-stopped'); const a = await txt(); out.b = a.slice(a.indexOf('Pay yourself'), a.indexOf('Safe money'));
+await n.ask('what can leave'); await p.keyboard.press('Enter'); await p.waitForTimeout(4000); await p.getByRole('button', { name: 'Let payments go again' }).click(); await p.waitForTimeout(3000); out.a = (await txt()).slice(-500);
+const b = p.getByRole('button', { name: /^Hold|Yes|Turn/ }).first(); if (await b.count()) { const x = await b.boundingBox(); await p.mouse.move(x.x+x.width/2, x.y+x.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(3000); out.b = (await txt()).slice(-500); }
+await n.ask('freeze everything'); await p.keyboard.press('Enter'); await p.waitForTimeout(5000); await n.draws(20); await n.snap('freeze'); out.f = (await txt()).slice(0,900); out.press=(await kit.pressable(p)).toString().slice(0,900);
 return JSON.stringify(out);
