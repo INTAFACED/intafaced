@@ -1,5 +1,9 @@
 const pg = m2.t.page;
-await pg.setViewportSize({ width: 1440, height: 900 }); await pg.reload(); await pg.waitForTimeout(12000);
-await m2.t.snap('mm2-04-laptop-unconnected');
-const txt = await pg.locator('body').innerText();
-return { k: txt.match(/In the last 24 hours[\s\S]{0,200}/)?.[0], press: (await kit.pressable(pg)).slice(0,400) };
+await pg.setViewportSize({ width: 390, height: 844 }); await pg.reload(); await pg.waitForTimeout(9000);
+await pg.getByRole('button', { name: 'Allow trading', exact: true }).first().click(); await pg.waitForTimeout(3000);
+const out=[];
+for (let i=0;i<6;i++){ const a = String(await m2.asks().catch(e=>'')); out.push(a.slice(0,60)); if(!a || a==='null') break; await m2.yes(); await pg.waitForTimeout(1200); }
+const t0 = await pg.locator('body').innerText(); await m2.t.snap('mm2-05-right-after');
+await pg.waitForTimeout(6000); const t1 = await pg.locator('body').innerText(); await m2.t.snap('mm2-06-later');
+const f = (x)=>x.match(/[^\n]*(not connected|isn.t connected|Not known)[^\n]*/gi);
+return { out, right: f(t0), later: f(t1), head: t1.slice(0,200) };
