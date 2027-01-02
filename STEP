@@ -1,16 +1,16 @@
+// Short touches (300 ms, never sent) spread over the life of a review, each told how it ended.
 const out = [];
-await me.page.getByRole('button', { name: /^Review/ }).last().click();
-await me.page.waitForTimeout(900);
-await me.page.getByRole('button', { name: /^Allow trading/ }).click();
-await me.page.waitForTimeout(2500);
-// What the hold button says and whether it can be held, twenty times a second, for 75 seconds without a touch.
 await me.page.evaluate(() => {
-  globalThis.seen = []; let was = '';
-  globalThis.eye = setInterval(() => {
-    const b = document.querySelector('button.hold'), s = b ? `${b.innerText.split('\n')[0]} | off ${b.getAttribute('aria-disabled')} | ${document.querySelector('.hold')?.closest('section,div[class]')?.parentElement?.innerText.match(/\$[\d.,]+/)?.[0]}` : 'no button';
-    if (s !== was) { seen.push([Math.round(performance.now()), s]); was = s; }
-  }, 20);
+  clearInterval(eye); seen.length = 0;
+  const b = () => document.querySelector('button.hold');
+  new MutationObserver(() => { const x = b(); const s = x ? `${x.className} | ${x.getAttribute('aria-disabled')} | ${x.innerText.split('\n')[0]}` : 'none'; if (seen.at(-1)?.[1] !== s) seen.push([Math.round(performance.now()), s]); }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
 });
-await me.page.waitForTimeout(75000);
-await me.snap('04');
-return JSON.stringify(await me.page.evaluate(() => seen), null, 0).replaceAll('],[', '],\n[');
+for (let i = 0; i < 26; i++) {
+  const r = await me.page.locator('button.hold').boundingBox();
+  await me.page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+  await me.page.mouse.down();
+  await me.page.waitForTimeout(450);
+  await me.page.mouse.up();
+  await me.page.waitForTimeout(700);
+}
+return JSON.stringify(await me.page.evaluate(() => seen)).replaceAll('],[', '],\n[');
