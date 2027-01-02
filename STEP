@@ -1,7 +1,13 @@
-await page.goto(new URL('/my', page.url()).href); await page.waitForTimeout(5000);
-for (let k=0;k<3;k++){ const c = page.getByRole('button', { name: /^(Cerrar|Cerrar esta página)$/ }); if (await c.count()) { await c.last().click().catch(()=>{}); await page.waitForTimeout(700);} }
-await page.getByText('Orden desde tu propia billetera', {exact:true}).first().click({timeout:8000}); await page.waitForTimeout(7000);
-await t.snap('es-ownwallet-again');
-const a = (await page.locator('body').innerText()).match(/[^\n]*(trimestre|cuarto)[^\n]*/gi);
-await page.goto(new URL('/money/activity', page.url()).href); await page.waitForTimeout(4000);
-return { a };
+const out=[];
+for (const [i,q] of ['can I sleep','what needs me','buy 50000000 of bitcoin','pay ana 500000','what if bitcoin drops 10%','withdraw 99999999','freeze my card','my habits'].entries()) {
+  await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(3500);
+  const s = page.getByRole('combobox', { name: 'Busca o di qué hacer' }); await s.click(); await s.fill(q); await page.waitForTimeout(2000);
+  await t.snap('es-s-'+i+'a');
+  const opts = (await page.getByRole('option').allInnerTexts()).map(x=>x.trim()).filter(Boolean).slice(0,3);
+  await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
+  await t.snap('es-s-'+i+'b');
+  const txt = await page.locator('body').innerText();
+  const en=[...new Set([...opts.join('\n').split('\n'), ...txt.split(/\n|\t/)].map(x=>x.trim()).filter(x=>x&&EN.test(x)&&x.length<300&&!/^0G, /.test(x)))];
+  out.push([q, opts.map(o=>o.slice(0,200)), en.slice(0,6)]);
+}
+return out;
