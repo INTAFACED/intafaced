@@ -10,6 +10,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as kit from './kit.mjs';
+import { invited } from './invited.mjs';
 import { pretendTelegram } from './telegram.mjs';
 
 const IDLE_MIN = 15;
@@ -243,6 +244,7 @@ async function stand() {
   Object.assign(kit.here, { sha: start.app, state: env.LOCAL_STACK_STATE, exchange: `http://127.0.0.1:${STACK_PORTS['test-venue']}` });
   kit.here.rooms = await rooms(env.LOCAL_STACK_STATE, start.app).catch((e) => (console.log(kit.why(e)), {}));
   Object.assign(kit.here, await door(STACK_PORTS, kit.here.rooms, start.phone));
+  kit.here.people = await invited(path.join(env.RUNNER_TEMP, 'beta'));
   await pretendTelegram(Number(new URL(kit.TELEGRAM).port));
   const wallets = new Set();
   const answer = async (name, work) => {

@@ -151,7 +151,8 @@ export function everyday(t, user) {
       );
     await press(button(sheet, 'Worth'));
     await box('Worth').fill(String(worth));
-    const details = sheet.getByRole('button', { name: 'Details', exact: true, expanded: false });
+    // The arrow drawn before it is part of its name.
+    const details = sheet.getByRole('button', { name: /Details$/, expanded: false });
     if (await vis(details)) await press(details);
     // "None" first: for an order that waits the sheet asks for the permission for stops, and "None" stands there no more.
     if (stop === false || stop === null) await press(button(sheet, 'None'));

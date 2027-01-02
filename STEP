@@ -1,3 +1,0 @@
-const p = t.page; print('ACTING', await ask2('who may act for you')); await p.keyboard.press('Enter'); await kit.wait(2500); print(p.url().replace(kit.PUBLIC, ''), await sq(p, 1500)); await pic(t, 'keys');
-await at2(p, '/developers', 2500); print('DEV', p.url().replace(kit.PUBLIC, ''), await side(p, 500)); await at2(p, '/agents', 2000); print('AGENTS', p.url().replace(kit.PUBLIC, ''), await sq(p, 500));
-globalThis.ph = await home('phone'); await at2(ph.page, '/developers', 2500); print('PHONE', await sq(ph.page, 500)); await ph.snap('phone-keys');
