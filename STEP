@@ -1,7 +1,7 @@
 const out={};
 const o=globalThis.old;
-await o.page.getByRole('button',{name:/^Spending\n?Partner/}).first().click(); await o.draws(6);
+await o.page.getByRole('button',{name:/Spending Partner bank/}).click(); await o.draws(6);
 out.btns=(await o.page.getByRole('button').allInnerTexts()).filter(x=>x.length<40&&x).slice(0,15);
-let s=await o.page.locator('body').innerText(); out.panel=s.slice(-400);
+let s=await o.page.locator('body').innerText(); out.panel=s.slice(-500);
 await o.snap('p-older-spending');
 return out;
