@@ -6,11 +6,11 @@ const read = async () => {
 }
 const poll = async (secs, label) => { const seen=[]; const t0=Date.now(); let last=''; while (Date.now()-t0 < secs*1000) { const r = await read(); if (r!==last) { seen.push(Math.round((Date.now()-t0)/100)/10+'s '+r); last=r } if (globalThis.want && !r.startsWith("all -") && !r.startsWith("all " + globalThis.want) && (globalThis.shots=(globalThis.shots||0)+1) <= 1) await o.snap(globalThis.shotName); await page.waitForTimeout(250) } return label+'\n'+seen.join('\n') }
 const hold = async (re) => { const b = page.getByRole('button',{name:re}).last(); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2300); await page.mouse.up() }
-await o.ask('move $100 from wallet to spending')
-await page.waitForTimeout(2500)
-await o.snap('o-ask-w-s')
-const a = (await page.locator('body').innerText()).slice(0,600)
-await page.keyboard.press('Enter')
-await page.waitForTimeout(3000)
-await o.snap('o-review-w-s')
-return a + '\n---\n' + (await page.locator('body').innerText()).slice(0,600) + '\nBUTTONS: '+(await page.getByRole('button').allInnerTexts()).filter(s=>/hold|move|send|confirm/i.test(s)).join(' ; ') + '\n' + await read()
+const before = await read()
+await hold(/Hold to move/)
+await page.waitForTimeout(900)
+await o.snap('o-sent-w-s')
+const s = (await page.locator('body').innerText()).slice(-900)
+globalThis.want = '$11,000'; globalThis.shots=0; globalThis.shotName='o-short-w-s'
+await page.reload()
+return 'before '+before+'\n'+s+'\n'+await poll(40,'wallet to Spending, reloaded')
