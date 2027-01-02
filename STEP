@@ -1,6 +1,5 @@
-await page.getByRole('button', { name: /Pay somebody/ }).first().click().catch(async()=>{ await page.getByText('Pay somebody').first().click(); });
-await page.waitForTimeout(3500);
-await t.snap('pay-1');
-const txt = await page.locator('body').innerText();
-const btns = (await page.getByRole('button').allInnerTexts()).filter(Boolean);
-return { txt: txt.slice(0,2000), btns: btns.slice(0,60) };
+await t.ask('daily limit'); await page.waitForTimeout(2500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+await t.snap('limit-1');
+const txt = await page.locator('[role=dialog]').last().innerText().catch(()=>page.locator('body').innerText());
+return { txt: String(await txt).slice(0,1500), btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0,60), inputs: await page.locator('input').evaluateAll(els=>els.map(e=>e.getAttribute('aria-label')||e.placeholder||e.name)) };
