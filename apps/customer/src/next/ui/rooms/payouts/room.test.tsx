@@ -285,6 +285,8 @@ it('reads a list in the one form that it has, and asks where no line shows it', 
   ])
     expect(read(list)[1]).toBe('1.000');
   expect(read(['1,000', '12,50'])).toEqual([['1,000', '12.50'], '1,000']);
+  // Asked where both answers can be paid, if there is such a line.
+  expect(read(['58.068', '1.000'])[1]).toBe('1.000');
   // One answer for all of them.
   expect(read(['1.000', '58.068', '250'], true)).toEqual([['1000', '58068', '250'], null]);
   // Parts of a cent can't be paid, and the service says so: it is not asked again, and never rounded.
@@ -324,6 +326,42 @@ it.each(BOTH)(
     });
   },
 );
+// Catches: "$58.068" that brings the same question back for ever, so that only a thousand times as much goes on.
+it.each(BOTH)('asks about parts of a cent once, and then says why they can’t be paid, on the %s', async (_, Room) => {
+  const [line] = payout().lines,
+    lines = ['58.068', '250'].map((amount, i) => ({ ...line!, line: i + 1, name: `P${i}`, amount })),
+    list = (problem: Partial<RoomPayout['problems'][number]> & { says: string }) =>
+      payout({
+        role: 'owner',
+        state: 'draft',
+        people: 2,
+        total: null,
+        errors: 1,
+        lines,
+        problems: [{ line: 1, level: 'error', paidBefore: false, ...problem }],
+      }),
+    open = list({ says: 'This can be 58068 or 58.068.' }),
+    // The service reads "58.0680", and hands it back without its last digit.
+    read = list({ says: 'Write this amount with at most two decimals.', isTooFine: true }),
+    change = vi.fn<PayoutsPart['change']>(async () => ({ is: read })),
+    first = await shown(Room, ID, { look: async () => open, change }, room({ desk: desk(true), payouts: [open] }));
+  await act(async () => first.button('$58.068')!.click());
+  expect(change).toHaveBeenCalledExactlyOnceWith(open, {
+    csv: `P0,${ADA},58.0680\nP1,${ADA},250`,
+    heading: 'name,address,amount',
+  });
+  const then = await shown(Room, ID, { look: async () => read, change }, room({ desk: desk(true), payouts: [read] }));
+  expect(then.button('$58,068')).toBeUndefined();
+  expect(then.text()).toContain('at most two decimals');
+  expect(then.text()).not.toContain('Your answer counts');
+  // And no other line makes it a thousand times as much afterwards.
+  expect(
+    oneForm([
+      { ...lines[0]!, isRead: true },
+      { ...lines[1]!, amount: '1.250,50' },
+    ]).lines.map((one) => one.amount),
+  ).toEqual(['58.0680', '1250.50']);
+});
 // Catches: a list with "1.250,50" refused line by line, and one whose form is known asked all the same.
 it('a file that shows its form is taken in with one press', async () => {
   const [line] = payout().lines,

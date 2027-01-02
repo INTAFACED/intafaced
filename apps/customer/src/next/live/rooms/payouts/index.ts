@@ -46,11 +46,12 @@ const refusalOf = (one: No, away = AWAY): Refused =>
 export const payoutOf = ({ problems, newer, ...one }: Served): RoomPayout => ({
   ...one,
   problems: [
-    ...problems.map(({ line, level, message, earlier }) => ({
+    ...problems.map(({ line, level, code, message, earlier }) => ({
       line,
       level,
       says: said(message, UNSAID),
       paidBefore: earlier !== undefined,
+      ...(code === 'amount_too_fine' ? { isTooFine: true } : {}),
     })),
     ...newer.map(({ line, message }) => ({ line, level: 'warning' as const, says: said(message, UNSAID), paidBefore: false })),
   ],

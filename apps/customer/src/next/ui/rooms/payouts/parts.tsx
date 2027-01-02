@@ -34,10 +34,13 @@ async function sure<T>(work: Promise<Payouts<T>>): Promise<T> {
   if ('refused' in one) throw new Error(one.words);
   return one.is;
 }
+/** Its people, each with whether the service has read the amount. */
+const linesOf = (of: RoomPayout) =>
+  of.lines.map((one) => ({ ...one, isRead: of.problems.some((p) => p.line === one.line && p.isTooFine === true) }));
 /** Reads the amounts of a list that was just taken in, where the list itself shows how it writes them. What it leaves open is asked on the payout's page. */
 async function inOneForm(engine: PayoutsPart, of: RoomPayout): Promise<RoomPayout> {
-  const { lines } = oneForm(of.lines);
-  if (of.state !== 'draft' || lines.every((one, i) => one.amount === of.lines[i]!.amount)) return of;
+  const { lines } = oneForm(linesOf(of));
+  if (of.state !== 'draft' || lines.every((one, i) => one.isRead || one.amount === of.lines[i]!.amount)) return of;
   return sure(engine.change(of, changedList(listOf(lines))));
 }
 const NAME = /^\s*@?[a-z0-9_]{3,32}\s*$/i;
@@ -310,7 +313,7 @@ function People({ of, asks }: { of: RoomPayout; asks: boolean }): JSX.Element {
         {of.lines.map((one) => {
           const found = of.problems.filter((p) => p.line === one.line),
             // Until that is said it is no sum, and stands as it was written.
-            isOpen = canBeTwo(one.amount) && (asks || found.some((p) => p.level === 'error'));
+            isOpen = canBeTwo(one.amount) && !found.some((p) => p.isTooFine) && (asks || found.some((p) => p.level === 'error'));
           return (
             <li key={one.line}>
               <span>
@@ -405,7 +408,7 @@ function Stands({
       of.total === null ||
       (isDraft && ((of.warnings > 0 && !read) || (asksWhy && !why.trim()))),
     /** An amount that can be one or a thousand. Nothing of this list is a sum before that is said. */
-    asks = isOwner && isDraft ? oneForm(of.lines).asks : null,
+    asks = isOwner && isDraft ? oneForm(linesOf(of)).asks : null,
     says = nowSays(of, approver?.handle ?? null),
     does = (name: string, work: () => Promise<Payouts<RoomPayout>>): void =>
       void one.run(name, async () => {
@@ -452,7 +455,7 @@ function Stands({
             value={`${asks.replace(',', '.')}?`}
             unit="$"
             pick={(amount) =>
-              one.busy || does('list', () => engine.change(of, changedList(listOf(oneForm(of.lines, cmp(amount, '1000') >= 0).lines))))
+              one.busy || does('list', () => engine.change(of, changedList(listOf(oneForm(linesOf(of), cmp(amount, '1000') >= 0).lines))))
             }
           />
         </div>
