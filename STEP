@@ -1,4 +1,3 @@
 const s = globalThis.seller, p = s.page;
-await p.getByRole('button',{name:'Back to the till'}).click(); await p.waitForTimeout(2000);
-await p.locator('main').last().locator('input:visible').first().pressSequentially('47500'); await p.waitForTimeout(1500); await s.snap('till-amount');
-return (await p.locator('body').innerText()).slice(100,900)+'\n'+(await p.locator('button:visible').allInnerTexts()).join(' | ').slice(0,900)+'\n'+await p.locator('input:visible').evaluateAll(a=>a.map(i=>i.value));
+await p.getByRole('button',{name:'Paid in cash'}).click(); await p.waitForTimeout(3000); await s.snap('cash-open');
+return (await p.locator('body').innerText()).slice(100,900)+'\n'+(await p.locator('button:visible').allInnerTexts()).join(' | ').slice(200,900)+'\n'+await p.locator('input:visible').evaluateAll(a=>a.map(i=>i.placeholder+'/'+(i.labels?.[0]?.innerText||i.getAttribute('aria-label'))+'='+i.value));
