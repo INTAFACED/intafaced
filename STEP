@@ -5,11 +5,11 @@ globalThis.measure = () => page.evaluate(() => {
     names: [...document.querySelectorAll('.money .trading .list .name')].map((e) => [e.textContent, e.scrollWidth, e.clientWidth, ...(r(e) ?? [])]),
     lists: [...document.querySelectorAll('.money .trading .list')].map((e) => [e.className, e.scrollHeight, e.clientHeight, e.clientWidth]) });
 });
-for (const coin of ['ETH', 'SOL']) {
-  await page.goto('/money');
-  await t.settle();
+for (const coin of ['Bitcoin', 'Solana']) {
+  await page.goto('/money'); await t.settle();
+  const close = page.getByRole('button', { name: 'Close', exact: true });
+  if (await close.first().isVisible().catch(() => false)) await close.first().click();
   await page.getByRole('region', { name: 'Coins you can own' }).getByRole('button', { name: coin }).first().click();
-  const amount = page.getByRole('textbox').last();
   await page.getByRole('button', { name: '$1,000', exact: true }).last().click();
   const hold = page.getByRole('button', { name: /^Hold to buy/i }).last();
   const rev = page.getByRole('button', { name: /^Review/ }).last();
