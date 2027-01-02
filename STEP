@@ -1,6 +1,9 @@
 const pp = ph.page;
-await pp.getByRole('button', { name: /^Bitcoin 0\.00211852/ }).click({timeout:8000}); await pp.waitForTimeout(3000);
-const p1 = (await kit.pressable(pp)).slice(-600);
-await pp.getByRole('button', { name: 'Long', exact: true }).last().click({timeout:8000}); await pp.waitForTimeout(2500);
-await ph.snap('esm-14-long');
-return { p1, p2: (await kit.pressable(pp)).slice(-800) };
+await pp.getByRole('textbox', { name: 'Valor' }).fill('300'); await pp.waitForTimeout(1500);
+await ph.snap('esm-15-long-form');
+await pp.getByRole('button', { name: 'Revisar' }).click({timeout:8000}); await pp.waitForTimeout(2500);
+await ph.snap('esm-16-long-review');
+const h = pp.getByRole('button', { name: /^(Mantén|Permitir|Acepta)/ }).last();
+const n1 = await h.innerText().catch(()=>null);
+const txt = await pp.locator('[role=dialog]').last().innerText();
+return { n1, en: txt.split('\n').filter(s=>EN.test(s)), press: (await kit.pressable(pp)).slice(-200) };
