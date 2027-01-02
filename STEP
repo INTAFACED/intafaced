@@ -1,6 +1,7 @@
 const p = mm.t.page;
-await p.getByRole('textbox').first().fill(['Invoice INV-2042', 'Supplier: Bali Studio', 'IBAN: DE89370400440532013000', 'Total: EUR 35.00', 'Due date: 2027-01-10', 'Reference: INV-2042'].join('\n'));
-await kit.wait(2500); await mm.t.snap('g36-bill-1');
-print((await kit.squash(p.locator('body'))).slice(60, 1100));
-print(await p.getByRole('button').allInnerTexts().then((x) => x.slice(4, 16)));
-print(await p.getByRole('textbox').evaluateAll((x) => x.map((y) => [y.getAttribute('aria-label') ?? y.labels?.[0]?.innerText, y.placeholder, y.value])));
+await p.getByRole('textbox').first().fill(['Invoice INV-2042', 'Supplier: Test House', 'IBAN: DE09 0000 0000 0000 0000 01', 'Total: EUR 18.00', 'Due date: 2027-01-10', 'Reference: INV-2042'].join('\n'));
+await kit.wait(1500); 
+await p.getByRole('button', { name: /Check account/ }).click().catch((e) => print(kit.why(e))); await kit.wait(3500);
+await mm.t.snap('g36-bill-2');
+print((await kit.squash(p.locator('body'))).slice(60, 1500));
+print(await p.getByRole('button').allInnerTexts().then((x) => x.slice(4, 14)), await p.getByRole('radio').evaluateAll((x) => x.map((y) => [y.labels?.[0]?.innerText, y.checked])), await p.getByRole('checkbox').evaluateAll((x) => x.map((y) => y.labels?.[0]?.innerText)));
