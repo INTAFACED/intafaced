@@ -1,34 +1,16 @@
-// A sale of $45.00 by the cashier, paid by the guest.
-globalThis.sells = async (amount = '45') => {
-  const c = cashier.page, g = guest.page;
-  await c.goto(`${kit.PUBLIC}/my/till`); await cashier.settle();
-  await c.getByRole('textbox', { name: 'Amount, in dollars' }).fill(amount);
-  await c.getByRole('button', { name: /^Show code for/ }).click();
-  await c.getByText('Waiting for payment').waitFor();
-  await c.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.copied = x; }; });
-  await c.getByRole('button', { name: 'Copy link' }).first().click(); await kit.wait(300);
-  const link = await c.evaluate(() => window.copied);
-  globalThis.sale = c.url().split('/').pop(); globalThis.code = link.split('/').pop().split('#')[0];
-  await g.goto(`${kit.PUBLIC}/my/till/pay/${link.split('/').pop()}`); await guest.settle();
-  const ask = g.getByRole('textbox').first(); if (await kit.vis(ask)) await ask.fill((link.split('#to=')[1] ?? '').slice(-6));
-  await g.locator('button.hold').last().click({ delay: 2500 });
-  await c.getByText(/received/).first().waitFor({ timeout: 45000 });
-};
-globalThis.asks = async (sum) => {
-  const c = cashier.page;
-  await c.getByRole('button', { name: 'Ask the owner for a refund' }).click();
-  await c.locator('.till-giveback input').first().fill(sum);
-  await c.getByRole('button', { name: /^Ask for/ }).click();
-  await c.getByText(/The owner was asked to give/).waitFor();
-};
-const cut = (s) => s.replace(/^.*?Not a real payment\./, '').replace(/^.*?Español/, '').slice(0, 430);
-globalThis.said = async () => ({ C: cut(await text(cashier.page)), G: cut(await text(guest.page)) });
-globalThis.ways = async (p) => (await p.getByRole('button').allInnerTexts()).filter((x) => /give|refund/i.test(x));
-await sells(); await asks('40.50');
-print('CASHIER', (await said()).C);
-await page.goto(`${kit.PUBLIC}/my/till/${sale}`); await t.settle(); await page.getByText(/asks to give/).waitFor();
-print('OWNER BUTTONS', JSON.stringify(await ways(page)));
-await t.snap('1-owner-one-button');
-globalThis.phone = await home('phone');
-await phone.page.goto(`${kit.PUBLIC}/my/till/${sale}`); await phone.settle(); await phone.page.getByText(/asks to give/).waitFor();
-print('PHONE BUTTONS', JSON.stringify(await ways(phone.page))); await phone.snap('2-owner-phone-one-button');
+// The owner presses the one button, changes $40.50 to $30.25 and holds. What cashier and guest read, until it is back for good.
+await page.getByRole('button', { name: 'Give money back' }).click();
+await page.getByRole('button', { name: /^Hold to refund \$40\.50/ }).waitFor();
+await t.snap('3-owner-sum-filled-in');
+await page.getByLabel('Amount to refund in dollars').fill('30.25');
+await page.getByRole('button', { name: /^Hold to refund \$30\.25/ }).click({ delay: 2000 });
+const t0 = Date.now(), at = () => `${((Date.now() - t0) / 1000).toFixed(0)} s `; let last = '';
+const shots = new Set(); const snap = async (k, n) => { if (!shots.has(k)) { shots.add(k); await cashier.snap(`4-cashier-${n}`); await guest.snap(`5-guest-${n}`); } };
+for (const end = Date.now() + 200000; Date.now() < end; await kit.wait(600)) {
+  const { C, G } = await said(), W = JSON.stringify(await ways(cashier.page)), now = `CASHIER ${C} ${W}\n      GUEST ${G}`;
+  if (now !== last) { print(at() + now); last = now; }
+  if (/once the payment is confirmed/.test(C) && /once your payment/.test(G)) await snap('a', 'waits');
+  if (/sent from the owner/.test(C) || /sent from the seller/.test(G)) await snap('b', 'to-send');
+  if (/in the guest’s wallet/.test(C) && /is in your wallet/.test(G)) await snap('c', 'arrived');
+  if (/given back/.test(C) && /back in your wallet at/.test(G)) { await snap('d', 'done'); break; }
+}
