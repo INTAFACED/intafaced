@@ -20,6 +20,7 @@
 }
 .ph .first-all > summary {
   min-height: 44px;
+  padding-inline: var(--pad);
   font-size: 13px;
 }
 /* What they allow stands right above the button that allows it. */
