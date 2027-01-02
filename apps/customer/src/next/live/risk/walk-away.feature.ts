@@ -15,6 +15,7 @@ export default {
     'apps/customer/src/next/live/risk/walk.ts#walkOf',
     'apps/customer/src/next/live/risk/walk-away.ts',
     'apps/customer/src/next/live/risk/steps.ts',
+    'apps/customer/src/next/live/risk/dates-ahead.ts',
     'apps/customer/walk-away.html',
     'apps/customer/src/next/night/judge.ts',
     'apps/customer/src/next/ui/night/index.tsx',

@@ -222,7 +222,7 @@ export function EditDesk({ page, edit }: Edits): JSX.Element {
             The layout, the markets you picked and how the charts look. No order, position, size or line of your own.
           </p>
           <button type="button" className="press" disabled={edit.busy !== null} onClick={share}>
-            {edit.busy === 'desk' ? 'Sharing…' : `Share “${one.name}”`}
+            {edit.busy === 'desk' ? 'Sharing…' : 'Share this desk'}
           </button>
         </>
       ) : one ? (
@@ -309,18 +309,16 @@ export function EditResults({ page, edit, how }: Edits & { how: Known<HowTheyTra
         <button
           type="button"
           className="m-copy"
-          role="switch"
-          aria-checked={page.results}
           disabled={edit.busy !== null}
           onClick={() => void edit.change('results', { results: !page.results })}
         >
-          {page.results ? 'Members see this' : 'Show to members'}
+          {page.results ? 'Stop showing' : 'Show to members'}
         </button>
       }
     >
       <p className="rk-note">
         {page.results
-          ? 'Your members see exactly this, losses included. Press again to stop.'
+          ? 'Your members see exactly this, losses included.'
           : 'Only you see this. Shown, it goes to your members whole, losses included. You can’t leave a trade out.'}
       </p>
       <No of={edit} at="results" />

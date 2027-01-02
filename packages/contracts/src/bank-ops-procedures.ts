@@ -241,7 +241,8 @@ export const BANK_OPS_PARTNER_PAY_IN_RECON = defineProcedure({
 });
 
 const rupiahString = z.string().regex(/^\d{1,15}$/);
-/** The rupiah that lie ready for shops at the partner that pays them. Null: it has never said, which isn't none. */
+const rateString = z.string().regex(/^\d{1,9}\.\d\d$/);
+/** The rupiah that lie ready for shops at the partner that pays them, and what a dollar is worth on a market it has no part in. Null: nobody has said, which isn't none. */
 export const BANK_OPS_SHOP_RAIL = defineProcedure({
   ...base,
   name: 'bank.ops.shopRail',
@@ -253,6 +254,9 @@ export const BANK_OPS_SHOP_RAIL = defineProcedure({
     free: rupiahString.nullable(),
     low: z.boolean().nullable(),
     readAt: z.string().nullable(),
+    marketBid: rateString.nullable(),
+    marketAsk: rateString.nullable(),
+    marketAt: z.string().nullable(),
   }),
 });
 /**

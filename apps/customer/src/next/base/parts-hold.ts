@@ -41,6 +41,7 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   lately: null,
   interestSince: null,
   hourlyRsi: null,
+  dates: null,
   glass: null,
   worth: null,
   change: null,

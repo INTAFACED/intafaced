@@ -1,5 +1,5 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { freezeReader, stopReader } from '@intafaced/feature-kit';
+import { freezeReader, stopReader, walletStandsReader } from '@intafaced/feature-kit';
 import { overSafeLine } from '@intafaced/db';
 import { moneyDoor } from '@intafaced/money-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
@@ -64,6 +64,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     directory: new Directory(settings),
     stop: stopReader({ url: settings.ledgerUrl }),
     freeze: freezeReader({ url: settings.identityUrl, service: 'svc-personal-pay', secret: settings.word }),
+    wallets: walletStandsReader({ url: settings.protocolUrl, service: 'svc-personal-pay', secret: settings.word }),
     who: whoReader(settings.trust, env.SERVICE_NAME),
     settings: env,
     log: server.log,

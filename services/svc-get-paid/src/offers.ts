@@ -6,6 +6,7 @@ import { transact, type Db } from './db.js';
 import { hashOf, idFrom, newCode, ownId } from './ids.js';
 import { sumOf, toAmount, toUnits } from './money.js';
 import { signedBy } from './network.js';
+import { looseFor } from './by-hand.js';
 import { isStillPaid, paidWallet } from './paid-into.js';
 import type { Who } from './people.js';
 import { oneAtATime } from './purse.js';
@@ -146,6 +147,7 @@ export async function readSale(app: App, who: Who, code: string): Promise<Sale> 
     offer: view,
     came: all.flatMap((w) => cameTo(w).map((line) => cameOf(app, line))),
     undone: undoneOf(app, all),
+    loose: await looseFor(app, offer),
     refusedUntil: refusedUntil === null ? null : iso(refusedUntil),
   };
 }

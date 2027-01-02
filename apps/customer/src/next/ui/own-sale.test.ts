@@ -170,6 +170,23 @@ const LINES = OWNED.flatMap((o, i) =>
     'sell everything over 1 hour',
   ];
 
+// Catches: "wait for it, or go in now?" left out on the phone, where the coin's price stood in place of the question.
+it.each(['long btc $500 at 120 stop 2%', 'short btc $500 at 80 stop 2%'])(
+  'asks on every screen whether “%s” waits or goes in now',
+  (typed) => {
+    const plug = PEOPLE['nothing of it'];
+    for (const phone of [true, false]) {
+      const { c } = createRoomCommand({ plug, here: () => null, go: () => {}, visit: () => {}, onColours: () => {}, phone });
+      c.open();
+      c.type(typed);
+      const { rows } = c.read();
+      c.close();
+      expect(rows[0]!.off).toContain('Wait for it, or go in now?');
+      expect([asked(plug, typed, understood(rows), rows[0]), formsOf(plug, typed)]).toEqual([null, []]);
+    }
+  },
+);
+
 describe('a sale of what somebody has is never a short', () => {
   for (const [who, plug] of Object.entries(PEOPLE))
     it(`typed by who has ${who}`, () => {
