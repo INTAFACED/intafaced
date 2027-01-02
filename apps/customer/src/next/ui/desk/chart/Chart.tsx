@@ -50,11 +50,11 @@ import './chart.css';
 import './replay.css';
 import { counts } from './counted';
 import { shapeInk } from './shape-ink';
-import { NONE, type Drawing, type Shape, isAnchor, toolFor } from './drawings';
+import { NONE, type Drawing, type Shape, freshOf, isAnchor, nextOf, toolFor } from './drawings';
 import { Draw, DrawMenu, toolKey, useDrawAsked } from './Draw';
 import { Typed } from './Typed';
 import { begins } from '../chart-focus';
-import { goes, historyWay, type Steps, type Way } from '../doing';
+import { goes, historyWay, newestOf, type Steps, type Way } from '../doing';
 import { drawn, label, PROFILES, SCALES, STYLES } from './names';
 import { useDrawn } from './use-drawn.ts';
 import { FIRST } from './first.ts';
@@ -419,6 +419,9 @@ function View({
     if (words) (steps?.tell ?? shell.tell)(`${way === 'back' ? 'Undo' : 'Redo'} · ${words}`);
     return !!words;
   };
+  /** Whether there is such a step. It reads what is shown and takes nothing in, so that a menu can ask while it is drawn. */
+  const turns = (way: Way): boolean =>
+    !!stage && !!newestOf([...(steps ? [steps] : []), { next: (to: Way) => nextOf(drawings, to), fresh: () => freshOf(drawings) }], way);
   /** Alt+A: an alert at the price under the pointer, as its menu makes one; its line says that it is there. Alt+R: back to the newest candle, with the prices fitted. */
   const atHand = (e: React.KeyboardEvent): boolean => {
     if (!stage || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.code !== 'KeyA' && e.code !== 'KeyR')) return false;
@@ -488,7 +491,7 @@ function View({
           </button>
         )}
         <Indicators small={w < 420} chosen={chosen} set={set} m={m} since={() => hold('vwap')} />
-        <Draw tool={tool} hold={hold} w={w} stage={stage} drawings={drawings} turn={turn} stays={stays} keepTool={keepTool} />
+        <Draw tool={tool} hold={hold} w={w} stage={stage} drawings={drawings} turn={turn} turns={turns} stays={stays} keepTool={keepTool} />
         <i className="grow" />
         {w >= 440 && <Replays m={m} play={play} iv={iv} stage={stage} choose={choosing} />}
         {w >= 440 && (

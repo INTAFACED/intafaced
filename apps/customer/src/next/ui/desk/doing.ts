@@ -13,16 +13,20 @@ export interface Steps {
   /** Where the desk says what just happened. */
   tell?(words: string): void;
 }
+/** Whose step comes next. Undefined: there is none that way. */
+export function newestOf<S extends Pick<Steps, 'next' | 'fresh'>>(all: readonly S[], way: Way): S | undefined {
+  let newest: S | undefined,
+    n = way === 'ahead' ? Math.max(0, ...all.map((s) => s.fresh())) : 0;
+  for (const s of all) {
+    const at = s.next(way);
+    if (at > n) [newest, n] = [s, at];
+  }
+  return newest;
+}
 /** One step over all of them, in the order it was done. Null: there was none. */
 export function goes(all: readonly Steps[], way: Way): string | null {
-  const since = way === 'ahead' ? Math.max(0, ...all.map((s) => s.fresh())) : 0;
   for (;;) {
-    let newest: Steps | undefined,
-      n = since;
-    for (const s of all) {
-      const at = s.next(way);
-      if (at > n) [newest, n] = [s, at];
-    }
+    const newest = newestOf(all, way);
     if (!newest) return null;
     const words = newest.go(way);
     if (words) return words;
