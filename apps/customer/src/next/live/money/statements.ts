@@ -7,11 +7,11 @@ import type { Statement } from '../../plug/money';
 import * as account from '../account';
 import { countsPersonal, derive, has, kept, live, LOADING, perLens, type Answer, type Get } from '../store';
 import { have } from './index';
-import { listed } from './lists';
+import { leavesSpending, listed } from './lists';
 import { keep, keptMonths } from './months-kept';
 import { keptAlone, monthsOf } from './months';
 import { savingsIn } from './months-savings';
-import { spendingThen, withSpendingOf } from './months-spending';
+import { spendingThen, untoldIn, withSpendingOf } from './months-spending';
 import { type Past } from './past';
 import { spending } from './reads';
 import { settled, whichOne } from './settled';
@@ -98,19 +98,48 @@ const paper = live(account.whose, (get): Answer<readonly Statement[]> => {
   return { ...past, value: endsOn(value, lies) };
 });
 const whole = kept(withSpendingOf);
+interface Told {
+  readonly whose: string;
+  readonly untold: string;
+  readonly value: readonly Statement[];
+  readonly other: string;
+  readonly since: Time;
+}
+const tolds = perLens((): { one: Told | null } => ({ one: null }));
+/**
+ * Money that goes from Spending to the wallet leaves the one some seconds before any list says that it is theirs, and then the month had it as "Went out"
+ * beside as much that "Came in" (#23816). So what the lists don't tell yet waits as a correction does, and until then what was told last stays. Null:
+ * nothing was told before, and something is leaving.
+ */
+function toldNow(whose: string, untold: string, leaves: boolean, value: readonly Statement[]): readonly Statement[] | null {
+  const told = tolds();
+  const last = told.one?.whose === whose ? told.one : null;
+  if (!last && leaves) return null;
+  const since = last && last.other === untold ? last.since : Date.now();
+  const waits = last && (leaves || (untold !== last.untold && Date.now() - since < STANDS_MS));
+  told.one = waits ? { ...last, other: untold, since } : { whose, untold, value, other: untold, since };
+  return told.one.value;
+}
 /** The same with Spending in them. While the bank can't tell its past, the months stay as they are kept, and their note says what is missing. */
 const ofOne = live(account.whose, (get): Answer<readonly Statement[]> => {
   const told = answer(get(paper));
   if (!has(told) || told.value.length === 0) return told;
   const [bank, lists, seen] = [countsPersonal() ? spending(get) : null, get(listed), answer(get(have))];
-  if (!has(lists) || !has(seen) || seen.value.copied || (bank === null && !usesSpending(lists.value.moved))) return told;
+  const whose = `${whichOne(get)} ${told.value[0]!.id}`;
+  // emptied a moment ago, it is still a place that money was in
+  const isUsed = bank !== null || tolds().one?.whose === whose;
+  if (!has(lists) || !has(seen) || seen.value.copied || (!isUsed && !usesSpending(lists.value.moved))) return told;
   // what lies there now is in no total while it can't be read, and zero isn't what lies there
   if (bank !== null && !has(bank)) return bank.missing === 'loading' ? LOADING : told;
   // without one of the lists, a move out of the person's own trading would read as money from somebody else. The picture can be of the moment before
   if (lists.value.gaps.length > 0 || seen.value.gaps.some(({ id }) => id === 'between' || id === 'spending')) return told;
   const { now, at } = spendingThen(get, told.value);
   if (!has(now)) return now.missing === 'loading' ? LOADING : told;
-  return { ...told, value: whole({ months: told.value, said: now.value, at, moved: lists.value.moved, holdings: seen.value.holdings }) };
+  const all = { months: told.value, said: now.value, at, moved: lists.value.moved, holdings: seen.value.holdings };
+  const fresh = whole(all);
+  const value = toldNow(whose, untoldIn(all), leavesSpending(get), fresh);
+  if (value === null) return LOADING;
+  return value === fresh ? { ...told, value } : { ...told, value: endsOn(value, dec(fresh[0]!.end) ?? undefined), late: true };
 });
 
 /** What goes up and down with each of them, line by line. */
