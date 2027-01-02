@@ -1,7 +1,10 @@
-await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000);
-const press = (await kit.pressable(page)).split('button "Back"')[1]?.slice(0,500);
-const hold = page.getByRole('button',{name:/^Hold to/}).first();
-if (await hold.count()) { await hold.click({delay:2500}); await page.waitForTimeout(25000); }
-await t.go('/money'); await page.waitForTimeout(6000);
+await page.goto(globalThis.sale2); await page.waitForTimeout(12000);
+await t.snap('98-refund-short');
+const h = page.getByRole('button',{name:'Hold to refund $20.00'});
+const state = { there: await h.count(), on: (await h.count()) ? await h.isEnabled() : null };
+if (state.on) { await h.click({delay:2500}); await page.waitForTimeout(12000); }
+await t.snap('99-refund-short-pressed');
+const text = (await page.locator('body').innerText()).slice(60,600);
+await t.go('/money').catch(()=>{}); await page.waitForTimeout(6000);
 const s = (await page.locator('body').innerText());
-return { press, wallet: s.match(/Dollars\n\$[\d,.]+/g) };
+return { state, text, wallet: s.match(/Dollars\n\$[\d,.]+/g) };
