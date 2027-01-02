@@ -1,7 +1,6 @@
 const p = await open('phone');
-await p.page.waitForTimeout(3000);
-const b = p.page.getByRole('button', {name:'Sell', exact:true}).first();
-await b.waitFor(); await b.evaluate(e=>{e.scrollIntoView({block:'center'}); e.click();}); await p.page.waitForTimeout(5000);
+await p.page.getByRole('button', {name:/^Bitcoin 0\./}).first().click(); await p.page.waitForTimeout(5000);
+await p.page.getByRole('button', {name:'Sell', exact:true}).last().click(); await p.page.waitForTimeout(4000);
 await p.snap('sell-phone-1');
 const x = await p.page.locator('body').innerText(); print(x.match(/[\s\S]{0,300}free to sell[\s\S]{0,300}/)?.[0]);
 print((await p.page.locator('button:visible').evaluateAll(x=>x.map(e=>e.innerText.replace(/\n/g,' ').slice(0,30)+(e.disabled?' (off)':'')))).join(' | ').slice(-500));
