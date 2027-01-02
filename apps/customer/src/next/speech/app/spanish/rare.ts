@@ -400,6 +400,7 @@ export default {
     '¿Cancelar? No se cobra nada más, y tienes acceso hasta las {clock}.',
   'Nothing after it is charged, and you have access until {when}.': 'Después no se cobra nada, y tienes acceso hasta el {when}.',
   'Nothing after it is charged, and you have access until {clock}.': 'Después no se cobra nada, y tienes acceso hasta las {clock}.',
+  'Cancel?': '¿Cancelar?',
   'The group is ready for you to join': 'El grupo está listo para que entres',
   'Request to join, and the bot lets you in': 'Solicita entrar y el bot te deja pasar',
   'Not in the group': 'No estás en el grupo',

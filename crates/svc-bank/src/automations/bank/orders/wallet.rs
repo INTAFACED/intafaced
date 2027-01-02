@@ -130,6 +130,7 @@ fn write_down(
     }
     let preview = inner(&price, "preview")?;
     let ours: i64 = field(preview, "ours")?.parse().map_err(|_| invalid())?;
+    let theirs: i64 = field(preview, "theirs")?.parse().map_err(|_| invalid())?;
     let is_straight = preview.get("straight") == Some(&Json::Bool(true));
     let from = v("payer").to_ascii_lowercase();
     let known = if is_straight {
@@ -208,7 +209,7 @@ fn write_down(
             id,
             user,
             (code, at_shop.once),
-            (ours, doubt, is_straight),
+            (ours, Some(theirs), doubt, is_straight),
         )?;
         tx.execute(
             "UPDATE bank.shop_payments SET offer=$2 WHERE plan=$1::text::uuid",

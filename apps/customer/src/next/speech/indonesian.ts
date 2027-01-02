@@ -232,6 +232,8 @@ export const SHARED = {
   Manager: 'Manajer',
   'A manager also reads every sale, closes the day, removes cashiers and gives back what you allow.':
     'Manajer juga bisa melihat semua penjualan, menutup hari, menghapus kasir, dan memberi refund sesuai batas Anda.',
+  'A manager also reads every sale, closes the day and removes cashiers.':
+    'Manajer juga bisa melihat semua penjualan, menutup hari, dan menghapus kasir.',
   'Refunds by managers': 'Refund oleh manajer',
   'They give nothing back until you set both amounts.': 'Manajer belum bisa refund sampai Anda mengisi kedua jumlah ini.',
   '{used} of {most} given back in the last 24 hours.': '{used} dari {most} di-refund dalam 24 jam terakhir.',

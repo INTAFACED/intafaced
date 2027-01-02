@@ -11,6 +11,12 @@ export const SENTENCES = {
     'Take a payment': 'Cobrar',
     'Your buyer scans one code. The dollars (USDC) land in your wallet.':
       'Tu cliente escanea un solo código. Los dólares (USDC) llegan a tu billetera.',
+    'A customer here wants to pay you': 'Un cliente quiere pagarte acá',
+    'A customer here wants to pay you {amount}': 'Un cliente quiere pagarte acá {amount}',
+    'You are paid in dollars (USDC), into your own wallet. You need no card machine.':
+      'Cobrás en dólares (USDC), en tu propia billetera. No necesitás un lector de tarjetas.',
+    'Open an account, then show the customer your code.': 'Abrí una cuenta y mostrale tu código al cliente.',
+    'Open an account': 'Abrir una cuenta',
     Amount: 'Importe',
     'Amount in dollars': 'Importe en dólares',
     'Use a positive amount with up to two decimal places.': 'Escribí un importe mayor que cero, con dos decimales como máximo.',
@@ -1102,6 +1108,8 @@ export const SENTENCES = {
     Manager: 'Encargado',
     'A manager also reads every sale, closes the day, removes cashiers and gives back what you allow.':
       'Un encargado además ve todas las ventas, cierra el día, quita cajeros y devuelve lo que vos permitís.',
+    'A manager also reads every sale, closes the day and removes cashiers.':
+      'Un encargado además ve todas las ventas, cierra el día y quita cajeros.',
     'Make {name} a manager': 'Hacer encargado a {name}',
     'Make {name} a cashier': 'Hacer cajero a {name}',
     'Removed, they are out at once. Only the owner can add them again.':

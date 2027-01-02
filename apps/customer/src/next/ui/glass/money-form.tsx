@@ -54,6 +54,7 @@ import { Hold } from './hold.tsx';
 import { Dot, Lens } from './parts.tsx';
 import { leftOf } from './sums.tsx';
 import { sign } from './signs.ts';
+import { useAsking, WalletAsking } from '../pay/wallet-asks.tsx';
 import { entered, useGoing } from './stage-parts.tsx';
 import { useOn, useStill } from '../columns/kept.ts';
 import { nowhere } from '../columns/later.tsx';
@@ -1177,6 +1178,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
   useKnown(safeOn ? plug.safeMoney?.status : undefined);
   const safeDip = safeOn ? plug.safeMoney!.checkMove(draft) : null;
   const isDip = safeDip?.is === 'dip' && safeDip.line !== null;
+  useAsking();
   useGoing(state === 'sending');
   const look = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
     { r, no, awake } = look,
@@ -1329,6 +1331,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
       ) : null}
       {/* It stands there from the first picture on, and everything else comes in above it. */}
       <div className="r-foot">
+        <WalletAsking />
         {isDip && state === 'read' ? (
           <div className="m-safe-dip" role="status">
             <p>{safeDip!.line!.words}</p>
@@ -1510,6 +1513,8 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
     { busy, bad, reply } = useReply(m?.id ?? id),
     speech = useBroughtIn(m),
     { say, heard } = speech;
+  // Also where only this card is closed and the room behind it stays.
+  useAsking();
   if (!m)
     return (
       <div className="m-form">
@@ -1525,6 +1530,7 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
       <strong className="m-sum">{o.figure}</strong>
       <p className="m-lead">{o.under}</p>
       {o.now ? <p className="m-lead">{o.now}</p> : null}
+      <WalletAsking />
       {m.problem ? <Trouble>{heard(m.problem)}</Trouble> : null}
       {bad ? <Trouble>{heard(bad)}</Trouble> : null}
       <div className="m-facts">

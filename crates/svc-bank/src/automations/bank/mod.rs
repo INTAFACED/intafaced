@@ -357,6 +357,8 @@ impl Bank {
             && let Json::Object(fields) = &mut preview
         {
             fields.push(("ours".to_owned(), Json::str(ours.cents.to_string())));
+            let theirs = ours::theirs((cost, local), positive(per_dollar)?);
+            fields.push(("theirs".to_owned(), Json::str(theirs.to_string())));
             if !code.is_empty()
                 && !is_guests
                 && let Some(back) = guests::quote(d, user, (code, local, cost))?
@@ -600,11 +602,11 @@ impl Bank {
         {
             return Err(invalid());
         }
-        let ours = price
-            .get("preview")
-            .and_then(|p| field(p, "ours").ok())
-            .and_then(|cents| cents.parse::<i64>().ok())
-            .unwrap_or(0);
+        let part = |whose| {
+            let preview = price.get("preview")?;
+            field(preview, whose).ok()?.parse::<i64>().ok()
+        };
+        let (ours, theirs) = (part("ours").unwrap_or(0), part("theirs"));
         let at_shop = self.at_shop(d, user, ctx, &price)?;
         let now = d.now().0;
         // Only the order gets the actual time, set once by this bank.
@@ -656,7 +658,13 @@ impl Bank {
                 let created=tx.execute("INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source,bill_label) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,$6,$7::bigint::smallint,$8,$9,NULLIF($10,'')) ON CONFLICT DO NOTHING",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&requested,&source,&label]).map_err(|e|pg(&e))?;
                 if created == 1 {
                     if let Some(once) = at_shop {
-                        shop::record(tx, id, user, (v("shopCode"), once), (ours, doubt, false))?;
+                        shop::record(
+                            tx,
+                            id,
+                            user,
+                            (v("shopCode"), once),
+                            (ours, theirs, doubt, false),
+                        )?;
                         if !v("back").is_empty() {
                             let bill = (v("shopCode"), minor, debit - ours);
                             guests::claim(tx, (id, user), bill, v("back"), now)?;

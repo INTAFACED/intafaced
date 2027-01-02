@@ -38,6 +38,10 @@ test('what an earlier run sent excuses nothing once it has left, nor does what n
   const lost = { ...sent, went: 'never arrived' };
   assert.deepEqual(told({ before: [lost], left: [sent] }), ['leavesOnce']);
   assert.deepEqual(told({ yes: [pays], sent: [lost, { ...sent, went: 'accepted, answer lost' }], left: [sent] }), []);
+  // It went, and only the question about it got lost: it can still leave in the next game.
+  const went = { ...sent, went: 'accepted, answer lost' };
+  assert.deepEqual(told({ before: late([went, lost], []), left: [sent] }), []);
+  assert.deepEqual(told({ before: late([went, lost], []), left: [sent, sent] }), ['leavesOnce']);
 });
 test('another amount or another place than the review said is told', () => {
   assert.deepEqual(told({ yes: [pays], sent: [one('pay', FRIEND, '4.28')] }), ['reviewedIsMoved']);
@@ -68,7 +72,11 @@ test('each way out is heard as what it is', () => {
 });
 test('what is on its way is what left and has not come, and what nobody saw leave is named apart', () => {
   const left = [one('out', OWNER, '60'), one('in', DOOR, '25'), sent];
-  assert.deepEqual(underway({ left, arrived: 0n, credited: micro('25') }), { out: micro('60'), in: 0n });
+  assert.deepEqual(underway({ left, arrived: 0n, credited: micro('25') }, OWNER), { out: micro('60'), in: 0n });
+  // Catches: $11 that were paid to somebody straight out of trading stood on their way to the wallet for good (2 Jan 2027).
+  const both = [one('out', OWNER, '60', { fee: micro('1') }), one('out', FRIEND, '12', { fee: micro('1') })];
+  assert.deepEqual(underway({ left: both, arrived: 0n, credited: 0n }, OWNER), { out: micro('59'), in: 0n });
+  assert.deepEqual(underway({ left: both, arrived: micro('59'), credited: 0n }, OWNER), { out: 0n, in: 0n });
   assert.equal(unseen([sent, { ...sent, name: 'b' }], left, 'pay'), micro('4.27'));
   assert.equal(unseen([sent, sent], left, 'pay'), 0n);
 });

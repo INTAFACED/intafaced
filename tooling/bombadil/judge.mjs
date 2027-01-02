@@ -216,7 +216,8 @@ export function judge({
     if (!o.reduceOnly || o.waits || (o.parent && orders.some((p) => p.id === o.parent))) continue;
     const trade = positions.find((p) => p.market === o.market);
     if (!trade) say('noExitWithoutTrade', `${o.role ?? 'an exit'} ${o.side} ${o.left} ${o.market} waits, and no trade is open`);
-    else if ((trade.side === 'long') === (o.side === 'buy'))
+    // The exchange sets the stop of an order that filled, also when that order only made a trade the other way smaller (`against`, world.mjs).
+    else if ((trade.side === 'long') === (o.side === 'buy') && !o.against)
       say('exitsPointOut', `${o.role ?? 'an exit'} would ${o.side} more of the ${trade.side} in ${o.market}`);
   }
 

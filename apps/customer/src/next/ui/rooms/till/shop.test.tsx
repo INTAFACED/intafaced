@@ -537,6 +537,14 @@ it('says in the Book what was received and is in no day yet', async () => {
   expect(empty.text()).not.toContain('Nothing has come in since.');
   await empty.close();
 });
+// Catches: an owner who is told that a manager gives back dollars that lie in the owner's own wallet (#23707).
+it('promises no refunds by a manager where the owner hires one', async () => {
+  const page = await draw('cashiers', { day: async () => day });
+  await page.press('MadeLink');
+  expect(page.text()).toContain('A manager also reads every sale, closes the day and removes cashiers.');
+  expect(page.text()).not.toContain('gives back');
+  await page.close();
+});
 // Catches: a sentence of the shop that a shop in Buenos Aires reads in English, and an amount that there would be pesos.
 it('leaves nothing of the shop in English', async () => {
   choose('es');

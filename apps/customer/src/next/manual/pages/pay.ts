@@ -33,13 +33,26 @@ export default {
             'Hold the button. The money leaves your wallet.',
           ],
         },
-        'The money comes from what [you can spend](money), never from Trading. If that isn’t enough, transfer some first.',
+        'The money comes from what [you can spend](money), never from Trading. If that isn’t enough, transfer some first. You can also [pay from MetaMask](pay-from-your-own).',
       ],
     },
     {
       title: 'Somebody who isn’t here yet',
       has: [
         'Choose **Send by link** and send them the link. Whoever opens it can collect the money, so send it only to that person. You can take it back until somebody has collected it, and after a week it comes back.',
+      ],
+    },
+    {
+      title: 'A shop that isn’t here yet',
+      has: [
+        {
+          steps: [
+            'In Pay choose **A shop that isn’t here yet** and type the price.',
+            'The owner scans your code with their phone and opens an account. The price stands in their till.',
+            'They press **Show code**. Press **Scan the shop’s code**, check the name and the price, and pay.',
+          ],
+        },
+        'The shop can change the price. You pay what you read in the review.',
       ],
     },
     {

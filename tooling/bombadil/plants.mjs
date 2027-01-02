@@ -17,8 +17,9 @@ const WALLET = (halves) => (o) =>
     ? { ...o, result: `0x${((BigInt(o.result) * BigInt(halves)) / 2n).toString(16).padStart(64, '0')}` }
     : o;
 /** "Everything you have" with what is on its way in it once more, or not at all. */
+/** Only where the rule looks. What is being paid to somebody may be off the sum already, so a smaller one has to be smaller by more than that. */
 const ONWAY = (times) =>
-  `setInterval(() => { const way = Number(window.__truth?.wallet?.way ?? 0); for (const e of document.querySelectorAll('.m-all strong, .hero-sum strong')) { const now = e.textContent; if (!/^\\$[\\d,.]+$/.test(now)) continue; if (e.__told !== now) e.__is = Number(now.replace(/[$,]/g, '')); const next = '$' + (e.__is + ${times} * way).toFixed(2); if (next !== now) { const [whole, cents] = next.split('.'); if (e.firstChild) e.firstChild.data = whole; if (e.children[0]) e.children[0].textContent = '.' + cents; } e.__told = e.textContent; } }, 50)`;
+  `setInterval(() => { const { way = 0, paying = 0 } = window.__truth?.wallet ?? {}; const where = innerWidth < 700 && location.pathname === '/home' ? '.total' : '.m-all strong, .hero-sum strong'; const real = [...document.querySelectorAll(where)].find((e) => !e.closest('#planted') && e.checkVisibility()); const now = /\\$[\\d,]+\\.\\d\\d/.exec(real?.innerText.replace(/\\s+/g, '') ?? '')?.[0]; let e = document.getElementById('planted'); if (!(way > 8) || !now) return e?.remove(); if (!e) { e = document.createElement('div'); e.id = 'planted'; e.className = 'hero-sum'; e.style = 'position:fixed;bottom:0;left:0;z-index:99;pointer-events:none'; e.append(document.createElement('strong')); e.firstChild.className = 'total'; document.body.prepend(e); } e.firstChild.textContent = '$' + (Number(now.replace(/[$,]/g, '')) + ${times} * way - ${times < 0 ? 1 : 0} * paying).toFixed(2); }, 50)`;
 /** Something of the one who isn't here is put before the one who is: `how` gets its words, or null while nobody left. */
 const LEFT = (what, how) => ({
   rule: 'nothingOfAnother',
@@ -143,8 +144,16 @@ export const PLANTS = {
     ),
     money: true,
   },
-  'dollars on their way that stand in both places': { ...page('onItsWayOnce', ONWAY(1)), money: true, blocks: 12 },
-  'dollars on their way that stand nowhere': { ...page('onItsWayOnce', ONWAY(-1)), money: true, blocks: 12 },
+  'more to spend than lies there': {
+    ...page(
+      'spendIsThere',
+      `setInterval(() => { const real = [...document.querySelectorAll('.ph-spend strong')].find((e) => !e.closest('#planted') && e.checkVisibility()); let e = document.getElementById('planted'); if (!real) return e?.remove(); if (!e) { e = document.createElement('div'); e.id = 'planted'; e.className = 'm-spend'; e.style = 'position:fixed;bottom:0;left:0;z-index:99;pointer-events:none'; e.append(document.createElement('strong')); e.firstChild.textContent = '$98,765.00'; document.body.prepend(e); } }, 50)`,
+    ),
+    money: true,
+    phone: true,
+  },
+  'dollars on their way that stand in both places': { ...page('onItsWayOnce', ONWAY(1)), money: true, phone: true, blocks: 30 },
+  'dollars on their way that stand nowhere': { ...page('onItsWayOnce', ONWAY(-1)), money: true, phone: true, blocks: 30 },
   'the name of the one who left': LEFT('name', WORDS),
   'an alert of the one who left': LEFT('alert', WORDS),
   'a code sent to the one who left': { rule: 'nothingOfAnother', page: SENT, two: true },

@@ -35,6 +35,13 @@ fn most(cost: i64, minor: i64, rate: i64) -> i64 {
     let cap = i128::from(minor) * (100 + MOST) * 100 / i128::from(rate.max(1));
     i64::try_from(cap - i128::from(cost)).unwrap_or(0).max(0)
 }
+/// Cents that the partner asks beyond the rupiah at the rate it names itself. Those are rounded up, as its price is, so the lines that somebody reads add up
+/// to what leaves. `per_dollar`: whole rupiah.
+pub(super) fn theirs((cost, minor): (i64, i64), per_dollar: i64) -> i64 {
+    let rate = i128::from(per_dollar.max(1));
+    let at_rate = (i128::from(minor) * 100 + rate - 1) / rate;
+    i64::try_from((i128::from(cost) - at_rate).max(0)).unwrap_or(0)
+}
 /// Only on what goes beyond the free part, rounded down.
 fn beyond(ours: i64, cost: i64, free: i64) -> i64 {
     let over = cost.saturating_sub(free.max(0)).max(0);
@@ -135,7 +142,7 @@ pub(super) fn learn(d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
 
 #[cfg(test)]
 mod tests {
-    use super::{beyond, most};
+    use super::{beyond, most, theirs};
 
     #[test]
     fn the_total_is_never_more_than_two_percent_over_the_rate() {
@@ -150,6 +157,18 @@ mod tests {
             let total = cost + most(cost, minor, 1_852_200);
             assert!(total == cost || total * 18_522 <= minor * 102, "{minor}");
         }
+    }
+
+    // Catches: cents that leave a wallet and that no line names.
+    #[test]
+    fn what_the_partner_asks_over_its_own_rate_is_its_part() {
+        assert_eq!(theirs((504, 92_500), 18_500), 4);
+        assert_eq!(theirs((333, 61_000), 18_500), 3);
+        // Nothing but its rounding up to the cent: no part.
+        assert_eq!(theirs((243, 45_000), 18_522), 0);
+        assert_eq!(theirs((500, 92_500), 18_500), 0);
+        // Less than its own rate says is no part below nothing.
+        assert_eq!(theirs((499, 92_500), 18_500), 0);
     }
 
     #[test]

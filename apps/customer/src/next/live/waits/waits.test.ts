@@ -1317,3 +1317,30 @@ describe('through the engine itself', () => {
     }
   });
 });
+
+// Catches: "if" typed on a page just opened threw in Search while the open trade's price was still on its way.
+it('offers how an “if” can go on before the price of the open trade is read', () => {
+  const pos = [
+    { market: 'BTC-PERP', dir: 1 },
+    { market: 'ETH-PERP', dir: 1 },
+  ];
+  const asks = (read: readonly string[], here: string | null) =>
+    readWait(
+      {
+        mine: { pos, coins: [], orders: [], watch: [] } as never,
+        look: {
+          market: (id) => markets.find((one) => one.id === id) ?? null,
+          mark: (id) => (read.includes(id) ? parse(PRICES[id as keyof typeof PRICES]) : null),
+          best: () => ({ bid: null, ask: null }),
+        },
+        all: markets,
+        now: T0,
+        at: () => ({}) as never,
+      },
+      'if ',
+      here,
+    );
+  expect(asks([], 'BTC-PERP')).toMatchObject({ problem: 'If what?', next: [] });
+  // The trade whose price is there is the example, and not the one without.
+  expect(asks(['ETH-PERP'], null)!.next[0]).toMatch(/^if eth closes the hour below 1,?4\d\d/);
+});

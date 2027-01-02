@@ -31,7 +31,7 @@ export default {
         {
           steps: [
             'Open Pay and press **Scan a shop’s code**. Point it at the code, or paste it.',
-            'Read the price in the shop’s money and in dollars, with the rate and our part.',
+            'Read the price in the shop’s money and in dollars, with the rate and every fee.',
             'Hold the button. It says **Paid** when the shop has its money.',
           ],
         },
