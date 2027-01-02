@@ -1,5 +1,10 @@
-const g = globalThis, a = g.ayu;
-await a.page.goto(`${kit.PUBLIC}/`); await a.page.waitForTimeout(6000);
-print('AYU home', (await a.page.locator('body').innerText()).slice(0, 900)); await a.snap('home');
-await page.goto(`${kit.PUBLIC}/`); await page.waitForTimeout(6000);
-print('OWNER home', (await page.locator('body').innerText()).slice(0, 1500)); await t.snap('owner-home');
+const g = globalThis, a = g.ayu.page;
+const body = await a.locator('body').innerText();
+const at = body.indexOf('asks to give'); print('AYU home:', body.slice(Math.max(0, at - 120), at + 120));
+await a.getByRole('button', { name: /^Made asks to give/ }).first().click(); await a.waitForTimeout(3500);
+print(a.url(), await g.text(a)); await g.ayu.snap('ask');
+await a.locator('.till-giveback input').first().fill('20000');
+const box = await a.locator('.hold').boundingBox();
+await a.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await a.mouse.down(); await a.waitForTimeout(2500); await a.mouse.up();
+await a.waitForTimeout(2500);
+print('AFTER', await g.text(a)); await g.ayu.snap('given');
