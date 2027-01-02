@@ -1,1 +1,0 @@
-const t0 = Date.now(); await page.keyboard.press('Control+k'); await page.getByRole('dialog').last().waitFor({ timeout: 8000 }); const ms = Date.now() - t0; await page.keyboard.press('Escape'); const r = await W.check('first key'); print('first key after hours', ms, 'ms', JSON.stringify(r.bad), r.d.say, 'checks', W.n.checks, W.n.ok);
