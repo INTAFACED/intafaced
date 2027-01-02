@@ -1,4 +1,4 @@
-await me.page.getByPlaceholder('Email').or(me.page.getByLabel('Email')).first().fill(me.who.email);
-const r = await watch(() => me.page.getByRole('button', { name: 'Send code' }).click({ timeout: 8000 }), 8000);
-await me.snap('05');
+const code = String(await me.mailedCode(me.who.email, 'signup-code'));
+const r = await watch(() => me.page.keyboard.type(code), 6000);
+await me.snap('06');
 return r;
