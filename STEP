@@ -1,2 +1,5 @@
-globalThis.F = await kit.another('laptop','friend'); print('friend ready');
-globalThis.H = await kit.another('laptop','heir'); print('heir ready');
+const p = globalThis.kp; await p.bringToFront();
+const friend = p.getByRole('textbox', {name:/A friend/}); const rnd = () => '0x' + [...Array(40)].map(()=>'0123456789abcdef'[Math.random()*16|0]).join('');
+for (const a of [F.user, rnd(), rnd(), rnd()]) { await friend.fill(a); await p.getByRole('button', {name:'Add', exact:true}).first().click({force:true}); await p.waitForTimeout(1500); }
+await p.getByRole('textbox', {name:/Your heir/}).fill(H.user); await p.getByRole('button', {name:'Add', exact:true}).last().click({force:true}); await p.waitForTimeout(3000);
+print((await p.getByRole('dialog').last().innerText({timeout:10000})).slice(0,1500)); print(await p.getByRole('button', {name:'Review'}).isDisabled());
