@@ -1,2 +1,1 @@
-const combo = q.locator('button,[role=combobox],select').filter({ hasText: /^Trading/ }).filter({ visible: true }); print((await combo.evaluateAll((l) => l.map((x) => x.tagName + ':' + x.innerText.replace(/\n/g, ' ') + ':' + (x.getAttribute('aria-label') || '') + ':' + (x.getAttribute('aria-haspopup') || '')))).join(' / '));
-const t2 = q.getByText('To', { exact: true }).last(); print(await t2.evaluate((x) => x.parentElement.parentElement.outerHTML.slice(0, 900)));
+const r = q.getByRole('radiogroup', { name: 'To', exact: true }); print((await r.getByRole('radio').evaluateAll((l) => l.map((x) => x.getAttribute('aria-label') + '=' + x.getAttribute('aria-checked')))).join(' / ')); const p = q.getByRole('tab', { name: 'People' }); print('people ' + (await p.count()));
