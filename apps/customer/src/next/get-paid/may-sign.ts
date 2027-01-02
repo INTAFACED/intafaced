@@ -11,6 +11,7 @@ import {
   type ToSend,
   type ToSign,
 } from '@intafaced/get-paid-contract';
+import { REAL_DOLLARS } from '@intafaced/get-paid-contract/real-dollars';
 import { units, wrongWith } from '../live/pay/may-sign';
 
 const MINUTE = 60_000,
@@ -39,6 +40,9 @@ export interface Read {
   /** The money comes from an exchange, and the time it pays for begins with it. So each payment can be taken for that much longer. */
   readonly waits?: boolean;
 }
+/** A build for real money may ask for the real dollars, by their own contract on their own network. Every other build and every other contract is refused. */
+const isReal = ({ chainId, token }: Read['network']): boolean =>
+  import.meta.env['VITE_MONEY'] === 'real' && chainId === REAL_DOLLARS.chainId && token.toLowerCase() === REAL_DOLLARS.token;
 /** The day of its first payment, as it stands on their screen: a lower price is signed for that very day. */
 export const beginsAt = ({ payments }: Pick<Purchase, 'payments'>): number | undefined => {
   const first = payments.find((p) => p.n === 1);
@@ -109,6 +113,7 @@ export async function wrongToBuy(toSign: readonly ToSign[], purchase: Pick<Purch
       from: read.wallet,
       chainId: read.network.chainId,
       token: read.network.token,
+      real: isReal(read.network),
       to: read.to,
       when: days.map((d) => ({ from: read.every === null ? null : d.from, until: d.until })),
     }) ?? wrongDays(days, read)
@@ -144,6 +149,7 @@ export async function wrongToGiveBack(
     from: read.wallet,
     chainId: read.network.chainId,
     token: read.network.token,
+    real: isReal(read.network),
     to: payment.wallet,
     when: [{ from: null, until }],
   });

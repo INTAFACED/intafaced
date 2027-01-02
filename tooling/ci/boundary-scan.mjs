@@ -458,6 +458,41 @@ export function checkRecorder(text, rel) {
   return out;
 }
 
+/**
+ * The real dollars of the payment link: one file says where they are, facts alone, and two may load it. The start of svc-get-paid takes that network only
+ * where nothing but the founders' release lets a payment go, and the app lets a wallet sign for it only in a build for real money. Each name as a path, whole
+ * or put together from pieces.
+ */
+export const REAL_DOLLARS = 'packages/get-paid-contract/src/real-dollars.ts';
+const MAY_LOAD_DOLLARS = [
+  'services/svc-get-paid/src/env.ts',
+  'apps/customer/src/next/get-paid/may-sign.ts',
+  // Offers it to those two, by its name.
+  'packages/get-paid-contract/package.json',
+  // This guard and its planted mistakes.
+  'tooling/ci/boundary-scan.mjs',
+  'tooling/ci/boundary-scan.test.mjs',
+];
+const DOLLARS = [
+  'export const REAL_DOLLARS = {',
+  'chainId: 8_453,',
+  "network: 'Base',",
+  "coin: 'USDC',",
+  "token: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',",
+  '} as const;',
+];
+export function checkRealDollars(text) {
+  const lines = withoutComments(text)
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+  return lines.join('\n') === DOLLARS.join('\n') ? [] : ['holds something else than where USDC on Base is'];
+}
+export const checkLoadsDollars = (text, rel) =>
+  !MAY_LOAD_DOLLARS.includes(rel) && rel !== REAL_DOLLARS && /\breal-dollars\b(?!\.test)/.test(joined(withoutComments(text)))
+    ? ['loads the real dollars']
+    : [];
+
 function* namedFiles(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (NAMED_SKIP.has(e.name)) continue;
@@ -479,6 +514,8 @@ function realExchange(root) {
     const text = readFileSync(file, 'utf8');
     if (!READERS.some(({ door }) => rel === door) && /xyz|hyperliquid|testnet|\\[xu]|%[2-7]/i.test(text))
       out.push(...namesRealExchange(text).map((detail) => ({ rule: 'R-host', file: rel, detail })));
+    if (rel === REAL_DOLLARS) out.push(...checkRealDollars(text).map((detail) => ({ rule: 'R-dollars', file: rel, detail })));
+    out.push(...checkLoadsDollars(text, rel).map((detail) => ({ rule: 'R-dollars', file: rel, detail })));
     const reader = readerOf(rel);
     if (reader && rel === `${reader.root}package.json`)
       out.push(...checkReaderPackage(JSON.parse(text)).map((detail) => ({ rule: 'R-deps', file: rel, detail })));

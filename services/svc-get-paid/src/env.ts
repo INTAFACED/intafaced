@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { baseEnvSchema, edgeEnvSchema, edgeTrustFromEnv, httpEnvSchema, loadEnv } from '@intafaced/config';
 import { fieldOf, hexOf } from '@intafaced/feature-kit';
 import { TEST_NETWORKS } from '@intafaced/get-paid-contract';
+import { REAL_DOLLARS } from '@intafaced/get-paid-contract/real-dollars';
 import { z } from 'zod';
 
 /** Compose files pass an unset variable as an empty string. */
@@ -61,6 +62,7 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     /** Who reads what somebody made on the exchange: svc-trader-record. NO DEFAULT get_paid.trading_unset: blank shows nobody's trading. */
     GET_PAID_RECORD_URL: url,
     /** What svc-identity, svc-bank and svc-money know us by. The one says whether somebody has frozen everything of theirs, the other which sale a card pays. NO DEFAULT get_paid.freeze_unset */
+    INTAFACED_BETA_POSTURE: blankable(z.string().optional()),
     INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
     INTERNAL_SERVICE_BODY_BIND: blankable(z.enum(['accept-both', 'require']).optional()),
     S2S_AUTH_MODE: blankable(z.string().optional()),
@@ -101,16 +103,32 @@ function keysFrom(path: string | undefined): Keys {
     discordSecret: text('discord_secret'),
   };
 }
+/**
+ * On the network of the real dollars it starts only where nothing but the founders' release can let a payment go (real-money.ts): in production, for those
+ * dollars, and with every payment sent by the wallet of whoever pays. Without a release it starts all the same, and hands out nothing to sign or to send.
+ */
+function onlyBehindTheLock(env: z.infer<typeof schema>, token: string, { relayer }: Keys): void {
+  const wrong = [
+    [env.APP_ENV !== 'prod' || env.INTAFACED_BETA_POSTURE !== undefined, 'only in production, never beside a beta posture'],
+    [token !== REAL_DOLLARS.token || env.GET_PAID_COIN !== REAL_DOLLARS.coin, 'GET_PAID_TOKEN isn’t the contract of USDC on Base'],
+    [env.GET_PAID_SENDS !== 'buyer' || relayer !== null, 'GET_PAID_SENDS is "buyer", and no key of ours sends anything'],
+    [env.GET_PAID_PRACTICE !== undefined || env.GET_PAID_TOWN_URL !== undefined, 'nothing is practised there'],
+    [env.GET_PAID_PERSONAL_PAY_URL !== undefined, 'no wallet card pays there'],
+  ].find(([is]) => is);
+  if (wrong) throw new Error(`get_paid.real_refused: ${String(wrong[1])}`);
+}
 const isHere = (at: string): boolean => ['127.0.0.1', 'localhost'].includes(new URL(at).hostname);
 
 export function readSettings() {
   const env = loadEnv(schema);
   const { GET_PAID_RPC_URL: node, GET_PAID_TOKEN: token, GET_PAID_CHAIN_ID: chainId } = env;
-  // Any other is refused at the start: real money needs the launch hardening first.
-  const network = TEST_NETWORKS[chainId];
-  if (network === undefined) throw new Error('get_paid.network_refused: only a test network, whose money is worth nothing');
+  const isReal = chainId === REAL_DOLLARS.chainId;
+  const network = isReal ? REAL_DOLLARS.network : TEST_NETWORKS[chainId];
+  if (network === undefined) throw new Error('get_paid.network_refused: a test network, or Base behind the founders’ lock');
   if (node === undefined || token === undefined)
     throw new Error('get_paid.network_unset: GET_PAID_RPC_URL and GET_PAID_TOKEN say where the dollars are');
+  const keys = keysFrom(env.GET_PAID_KEY_FILE);
+  if (isReal) onlyBehindTheLock(env, token.toLowerCase(), keys);
   const practice = env.GET_PAID_PRACTICE === 'on';
   if (practice && !isHere(node)) throw new Error('get_paid.practice_refused: practice needs a network of ours on this machine');
   if (env.IDENTITY_URL === undefined || env.PROTOCOL_URL === undefined)
@@ -134,7 +152,7 @@ export function readSettings() {
     practice,
     trust: edgeTrustFromEnv(env),
     network: { node, token: hexOf(token.toLowerCase()), chainId, name: network, explorer: env.GET_PAID_EXPLORER ?? null },
-    keys: keysFrom(env.GET_PAID_KEY_FILE),
+    keys,
     secret: env.INTERNAL_SERVICE_SECRET,
     recordUrl: env.GET_PAID_RECORD_URL ?? null,
     moneyUrl: env.GET_PAID_MONEY_URL ?? null,

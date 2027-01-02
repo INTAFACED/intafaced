@@ -11,6 +11,9 @@ import {
   checkReaderPackage,
   checkAsker,
   checkReaderUse,
+  checkLoadsDollars,
+  checkRealDollars,
+  REAL_DOLLARS,
   checkRecorder,
   checkSchemaTs,
   checkSource,
@@ -496,11 +499,37 @@ test('the Raycast extension: one file opens the reader of public accounts, and o
   eq(checkAsker(page, LOOK).length, 1, 'that page in the look');
 });
 
+test('the real dollars of the payment link lie in one file, and only the two that stand behind a lock load it', () => {
+  const file = readFileSync(REAL_DOLLARS, 'utf8');
+  eq(checkRealDollars(file), [], 'the file');
+  for (const [from, to] of [
+    ["'0x833589fcd6edb6e08f4c7c32d4f71b54bda02913'", `'0x${'d'.repeat(40)}'`],
+    ['chainId: 8_453', 'chainId: 1'],
+    ['chainId: 8_453', 'chainId: Number(process.env.CHAIN)'],
+    ['} as const;', '} as const;\nexport const again = REAL_DOLLARS;'],
+    ['export const', "import './index.js';\nexport const"],
+  ])
+    eq(checkRealDollars(file.replace(from, () => to)).length, 1, to);
+  const loads = "import { REAL_DOLLARS } from '@intafaced/get-paid-contract/real-dollars';";
+  for (const rel of ['services/svc-get-paid/src/env.ts', 'apps/customer/src/next/get-paid/may-sign.ts'])
+    eq(checkLoadsDollars(loads, rel), [], rel);
+  for (const [text, rel] of [
+    [loads, 'apps/customer/src/next/live/pay/may-sign.ts'],
+    [loads, 'services/svc-personal-pay/src/env.ts'],
+    [loads, 'services/svc-get-paid/src/server.ts'],
+    ["export * from './real-dollars.js';", 'packages/get-paid-contract/src/index.ts'],
+    ["const at = await import('@intafaced/get-paid-contract/real-' + 'dollars');", 'services/svc-money/src/env.ts'],
+    ["const at = ['get-paid-contract', 'dist', 'real-dollars.js'];", 'tooling/scripts/a.mjs'],
+  ])
+    eq(checkLoadsDollars(text, rel).length, 1, `${rel}: ${text}`);
+});
+
 test('the real exchange: the scan finds a planted address wherever it stands', () => {
   const root = mkdtempSync(join(tmpdir(), 'boundary-'));
   const plant = {
     [DOOR]: doorText,
     'packages/market-reader/src/reader.ts': "import 'viem';",
+    'packages/get-paid-contract/src/index.ts': "export * from './real-dollars.js';",
     'packages/venue-practice/src/index.ts': "export const URL = 'https://api.' + 'hyperliquid.xyz';",
     'packages/venue-practice/src/inside.ts': "import { askInfo } from '../../market-reader/src/door.js';",
     'packages/venue-practice/src/good.ts': "import { MarketReader } from '@intafaced/market-reader';",
@@ -526,6 +555,7 @@ test('the real exchange: the scan finds a planted address wherever it stands', (
         .sort(),
       [
         'R-asker apps/raycast/src/ui/a.ts',
+        'R-dollars packages/get-paid-contract/src/index.ts',
         'R-host .github/workflows/a.yml',
         'R-host apps/customer/tests/a.pw.mjs',
         'R-host crates/a/src/lib.rs',
