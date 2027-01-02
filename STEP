@@ -1,6 +1,5 @@
 t = await open('phone'); const p = t.page;
-await p.goto(new URL('/my/passes', p.url()).href); await p.waitForTimeout(6000);
-await p.getByRole('button',{name:/Coffee Two/}).click(); await p.waitForTimeout(1500);
+await p.getByRole('button',{name:/Coffee Two Whole dollars/}).click(); await p.waitForTimeout(1500);
 await p.getByRole('textbox',{name:/Price at the till/}).fill('7'); await p.waitForTimeout(2500);
 await t.snap('40-coffee');
 await p.getByRole('button',{name:/Hold to pay/}).click({delay:2500});
