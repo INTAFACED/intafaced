@@ -1,11 +1,7 @@
 const p = await open('phone');
 const pg = p.page;
-await pg.keyboard.press('Escape'); await pg.waitForTimeout(800);
-const out = [];
-out.push(String(JSON.stringify(await p.close('BTC', { half: true }))).slice(0, 320));
-out.push('book ' + JSON.stringify(await p.book()).slice(0, 200));
-await p.snap('03-phone-half');
-out.push(String(JSON.stringify(await p.close('BTC'))).slice(0, 320));
-out.push('book ' + JSON.stringify(await p.book()).slice(0, 200));
-await p.snap('04-phone-closed');
-return out.join('\n');
+await pg.keyboard.press('Escape'); await pg.waitForTimeout(500);
+await p.go('/money'); await pg.waitForTimeout(1000);
+await pg.getByRole('button', { name: /^Savings/ }).first().click(); await pg.waitForTimeout(2500);
+await p.snap('05-phone-savings');
+return pg.url() + '\n' + (await pg.locator('body').innerText()).slice(-900) + '\n' + JSON.stringify((await pg.getByRole('button').allInnerTexts()).slice(-12)) + JSON.stringify(await pg.locator('input:visible').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.placeholder)));
