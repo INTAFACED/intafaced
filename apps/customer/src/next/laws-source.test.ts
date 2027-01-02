@@ -14852,6 +14852,35 @@ ui/rooms/payday/win-row.tsx
   =spending → spend
   =trading → spend.trading | spend
   =way → from | to
+ui/rooms/payouts/parts.tsx
+  .room → value
+  =can → noBetter#0:left
+  =day → limit
+  =limit → total
+  =more → add#0:day
+  =off → total
+  =raises → raise
+  =today → today
+  @# asks you to approve this → by
+  Couldn’t be paid. The amount came back. → says
+  Hold to approve # to → total
+  List() cash#0 → total
+  New address → amount ×2
+  People() map#0 → says
+  Your wallet, → wallet
+  costs=<RaiseLimit → total
+  key=<p → says ×2
+  lost=<Stands → lost
+  onChange=<input → target ×3 | target.value
+  onChange=<textarea → target.value | target
+  onChange=Firm → target.value | target
+  onChange=For → target.value | target
+  onChange=What is this payment for? → target.value | target
+  onChange=Who approves with you → target.value ×2 | target ×2
+  rove this firm’s payouts together with @#. → by
+  …Couldn’t be paid. The amount came back. → address
+  …New address → address
+  …No answer right now. This is the last we heard. → total
 ui/rooms/pays-to.tsx
   onChange=<input → target.value | target
 ui/rooms/receipt-file.tsx
@@ -16462,6 +16491,7 @@ ui/rooms/payday/ready.tsx → 3 | 2
 ui/rooms/payday/setup.tsx → 3 | 0
 ui/rooms/payday/win-pays.ts → 4 | 0
 ui/rooms/payday/win-row.tsx → 2 | 0
+ui/rooms/payouts/parts.tsx → 3 | 12
 ui/rooms/pays-to.tsx → 0 | 3
 ui/rooms/receipt-file.tsx → 0 | 2
 ui/rooms/referral.feature.ts → 0 | 2
