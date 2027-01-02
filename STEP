@@ -1,3 +1,1 @@
-const p = page; await p.goto(new URL('/', p.url()).href); await p.waitForTimeout(4000);
-const c = p.getByRole('button', {name:/Order from your own wallet/}); print(await c.count()); await c.first().click(); await p.waitForTimeout(5000);
-print(p.url()); print((await kit.pressable(p)).slice(0,1500)); await t.snap('fw');
+const p = page; await p.getByRole('button', {name:/Verify your wallet/}).click(); await p.waitForTimeout(8000); print((await kit.pressable(p)).slice(0,1500));
