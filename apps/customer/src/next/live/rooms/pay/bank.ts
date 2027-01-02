@@ -146,6 +146,11 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
       if (who) again('next-money-pay-yourself:' + who, 'next-money-partner-holds:' + who, 'next-money-spaces:' + who);
       return receipt;
     },
+    async announce(plan) {
+      const waits = await request(() => api().call(BANK_PAY_SCHEDULE, { ...plan, from: 'wallet', announce: true }));
+      moved();
+      return waits;
+    },
     fromWallet: (plan, { shop, ours, partner, bill, savings, straight }) =>
       press(deps, async (one) => {
         // Nothing leaves by this: it is written down, and the wallet signs next. Pressed again it is the same payment.

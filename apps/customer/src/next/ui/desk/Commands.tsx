@@ -120,6 +120,8 @@ function PriceCard({ m, open }: { m: Market; open: () => void }) {
 }
 
 import { Affords } from '../columns/afford.tsx';
+import { firstSays, payFrom } from '../columns/can-pay.ts';
+import { firstStep } from '../columns/money-asked.ts';
 import { AGAIN, useDeskReader, useLook } from './look-up';
 import { useOneClick } from './one-click-on';
 import './commands.css';
@@ -1000,6 +1002,10 @@ export function Commands({
     },
     beside,
     review,
+    // The same rule as Home's Search and the forms: where a payment leaves from, and what comes first where that place has too little.
+    before: (draft) => firstSays(p, draft),
+    first: (draft) => firstStep(p, draft),
+    pays: (asset) => payFrom(p, asset),
     prepareStop: (line) => runDeskLinePress(line, p, shell, val(p.positions.read()) ?? undefined),
     told: shell.tell,
     ...(p.mode !== 'watching' && !p.borrowed && { morning: (said, seen) => popup({ morning: { said, seen } }) }),

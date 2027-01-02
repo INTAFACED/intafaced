@@ -7,6 +7,7 @@ import type { ProcedureRecord } from '@intafaced/contracts/procedure';
 const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.MORNING_READ,
   m_procedures.TRADING_SHOW,
+  m_procedures.PAID_INTO_READ,
   m_procedures.PAID_INTO_SET,
   m_procedures.PAID_INTO_OURS,
   m_procedures.PAID_INTO_AGREE,

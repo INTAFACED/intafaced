@@ -328,3 +328,18 @@ describe('a place somebody chose', () => {
     expect(document.activeElement?.closest('.ticket') ?? null).toBeNull();
   });
 });
+
+// Catches: the keyboard left on the page after the list of shortcuts was put away, so that the next Tab begins at the top of the desk (#23728).
+it('Shortcuts opened by its key gives the keyboard back to the button that had it', async () => {
+  const from = document.querySelector<HTMLElement>('[data-add]')!,
+    guide = () => document.querySelector<HTMLElement>('dialog[open]');
+  from.focus();
+  // happy-dom draws no focus ring, and a button pressed by hand has none.
+  vi.spyOn(from, 'matches').mockImplementation((what: string) => what === ':focus-visible');
+  await press('/', { ctrlKey: true });
+  await vi.waitFor(() => act(async () => expect(guide()).toBeTruthy()), { timeout: 8000 });
+  expect(document.activeElement === from).toBe(false);
+  await act(async () => void guide()!.dispatchEvent(new Event('cancel', { cancelable: true })));
+  expect(guide()).toBeNull();
+  expect(document.activeElement === from).toBe(true);
+});

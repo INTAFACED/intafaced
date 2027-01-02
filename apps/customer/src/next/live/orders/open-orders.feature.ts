@@ -33,6 +33,7 @@ export default {
     'apps/customer/src/next/live/orders/change.ts',
     'apps/customer/src/next/live/orders/move-orders.ts',
     'apps/customer/src/next/live/orders/keep.ts',
+    'apps/customer/src/next/live/orders/plan.ts#planCancel',
     'apps/customer/src/next/ui/desk/parts/Ledger.tsx',
   ],
   proof: [

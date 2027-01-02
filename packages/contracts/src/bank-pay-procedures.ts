@@ -41,6 +41,8 @@ const order = price.extend({
   backOnWay: z.object({ cents: unit, sinceMs: z.string() }).optional(),
   // Cents of `debit` that stay with us. The rest went to the partner that pays the shop.
   ours: unit.optional(),
+  // Cents of `debit` that this partner asks beyond its own rate. Missing: nobody wrote it down, and that isn't none.
+  theirs: cents.optional(),
   // Their first bill at this shop: what of it comes back to them. `none`: the sale went back, and this with it.
   newGuest: z.object({ cents, state: z.enum(['waiting', 'came', 'none', 'owed']), atMs: z.string().nullable() }).optional(),
   // At a till: no answer for so long that they may pay another way. `elsewhere`: they have said that they did.
@@ -84,6 +86,10 @@ const order = price.extend({
     .optional(),
   pause: z.string().optional(),
   leavesMs: z.string().optional(),
+  /** Too large to go to somebody new at once, out of their own wallet: nothing of it has left. `now`: its day is over, and the wallet may sign it once. */
+  toSign: z.object({ now: z.boolean(), untilMs: z.string() }).optional(),
+  /** The bill that waited its day, which this is the payment of. */
+  waited: id.optional(),
 });
 const testId = '11111111-1111-4111-8111-111111111111';
 const receiving = z.object({
@@ -705,6 +711,8 @@ export const BANK_PAY_QUOTE = defineProcedure({
           .optional(),
         // At a shop: cents of `debit` that are ours. `free`: cents left this month on which somebody who trades here pays us nothing.
         ours: cents.optional(),
+        // Cents of `debit` that the partner asks beyond `minor` at `perDollar`. That and both parts add up to `debit`.
+        theirs: cents.optional(),
         free: cents.optional(),
         // Their first bill at a shop that gives something back for it: how much, and from when it is theirs.
         back: z.object({ cents: unit, atMs: z.string() }).optional(),
@@ -736,6 +744,10 @@ export const BANK_PAY_SCHEDULE = defineProcedure({
     back: unit.optional(),
     /** A shop, or a bill paid now, straight from their own wallet: nothing leaves by this, their wallet signs next. Asked again after that, it goes on and says how it stands. */
     from: z.literal('wallet').optional(),
+    /** With `from`: too large to go to somebody new at once. Nothing is signed. Its owner is told, and can sign it a day later. */
+    announce: z.boolean().optional(),
+    /** With `from`: the bill that waited its day. This is its one payment, of the same sum to the same account. */
+    waited: id.optional(),
     /** The wallet that signs, where the price says `straight`: the partner gives its address for that one alone. */
     payer: z
       .string()

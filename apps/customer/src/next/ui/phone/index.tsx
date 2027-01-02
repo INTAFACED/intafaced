@@ -29,6 +29,7 @@ import { ProForm } from './pro-way.ts';
 import { useShutBehind } from '../../base/shut.ts';
 import { recordedAt, recordedOnPhone } from '../../base/recorded.ts';
 import { isOwn } from '../../places.ts';
+import { useAppSpeaks } from '../../speech/app/follow.ts';
 import type { MarketId, Plug } from '../../plug.ts';
 import { askChart } from '../columns/ask-chart.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
@@ -185,6 +186,8 @@ function begin(
 }
 
 export default function Phone({ plug, at, leave, out, href, elsewhere, under = false, scope = 0 }: ProductProps): JSX.Element {
+  // A room that changes the language by itself leaves the bars around it to be said again here.
+  useAppSpeaks();
   const [begun] = useState(() => begin(at, plug)),
     [stack, setStack] = useState<readonly Sheet[]>(() => (begun.page ? [{ id: ids++, page: begun.page, out: false } as Sheet] : [])),
     [room, walk] = useState<PhoneRoom>(begun.room),
@@ -652,6 +655,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
               className={`scene${back ? ' back' : ''}`}
               ref={scene}
               data-shut={covered ? '' : undefined}
+              data-bare={bare(room) ? '' : undefined}
               aria-hidden={covered || undefined}
             >
               <Pool held={covered || around} name={room} over={over}>
@@ -691,7 +695,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                   </Activity>
                 ))}
               </Pool>
-              {SentIs && !live.length ? <SentIs part="line" plug={plug} at={-1} /> : null}
+              {SentIs && !live.length ? <SentIs part="line" plug={plug} at={-1} offers={room === 'home' || room === 'markets'} /> : null}
               {!bare(room) ? (
                 <>
                   <Pin room={room} up={() => visit(room)} />

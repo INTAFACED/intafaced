@@ -1,5 +1,14 @@
 /** The app in Spanish, with "tú" and without the words of one country. English on the left is what the screens say. */
 export default {
+  // A shop that joins while its customer waits.
+  'A shop that isn’t here yet': 'Una tienda que aún no está aquí',
+  'It opens an account while you wait, and you pay it.': 'Abre una cuenta mientras esperas, y le pagas.',
+  'Its owner scans this, opens an account and shows you a code to pay.':
+    'Su dueño escanea esto, abre una cuenta y te muestra un código para pagar.',
+  'Price in dollars': 'Precio en dólares',
+  'A code that opens the shop’s own till': 'Un código que abre la caja de la tienda',
+  'Scan the shop’s code': 'Escanear el código de la tienda',
+  'That isn’t a code from a shop here.': 'Ese código no es de una tienda de aquí.',
   // Lines to try, read as the same payment (`pays.ts`).
   'maya 40 dinner': 'maya 40 cena',
   'split 120 with ana and leo': 'divide 120 con ana y leo',
@@ -445,6 +454,12 @@ export default {
   'Manage link': 'Gestionar enlace',
   'Created {when}': 'Creado el {when}',
   'Created {clock}': 'Creado a las {clock}',
+  'expires {day}': 'vence el {day}',
+  'due {day}': 'vence el {day}',
+  'sent {day}, {clock}': 'enviado el {day}, {clock}',
+  'Sent {day}, {clock}': 'Enviado el {day}, {clock}',
+  'arrived {day}, {clock}': 'llegó el {day}, {clock}',
+  'Arrived {day}, {clock}': 'Llegó el {day}, {clock}',
   'Accept new members': 'Aceptar nuevos miembros',
   'New price': 'Precio nuevo',
   'A lower price applies to everyone, and members are asked to authorize it. A higher price applies only to new members.':
@@ -523,7 +538,9 @@ export default {
   'If one was a mistake, refund it.': 'Si una fue un error, reembólsala.',
   'No purchase attached. Refund it if you don’t know what it’s for.': 'Sin ninguna compra. Reembólsalo si no sabes para qué es.',
   '{name}: past due': '{name}: pago atrasado',
-  'Access ends {timeOf} unless they pay. Nothing for you to do.': 'El acceso termina {timeOf} a menos que pague. No tienes que hacer nada.',
+  'Access ends {when} unless they pay. Nothing for you to do.': 'El acceso termina el {when} a menos que pague. No tienes que hacer nada.',
+  'Access ends {clock} unless they pay. Nothing for you to do.':
+    'El acceso termina a las {clock} a menos que pague. No tienes que hacer nada.',
   '{members} member': '{members} miembro',
   '{members} members': '{members} miembros',
   'No payments yet': 'Aún sin pagos',
@@ -551,14 +568,19 @@ export default {
   'Authorized. Open the chat to join': 'Autorizado. Abre el chat para unirte',
   'Payment pending': 'Pago pendiente',
   'First payment on {until}': 'Primer pago el {until}',
+  'First payment on {clock}': 'Primer pago a las {clock}',
   'Past due': 'Atrasado',
   'Paused. Nothing is charged': 'En pausa. No se cobra nada',
   'Canceled. Access until {until}': 'Cancelada. Acceso hasta el {until}',
+  'Canceled. Access until {clock}': 'Cancelada. Acceso hasta las {clock}',
+  'Canceled, access until {clock}': 'Cancelada, acceso hasta las {clock}',
   'Canceled. Access until now': 'Cancelada. Acceso hasta ahora',
   'Invited. Paid period ended, but the link still works': 'Con invitación. El periodo pagado terminó, pero el enlace aún funciona',
   'Invited, not joined yet': 'Con invitación, aún sin unirse',
   'Invited, not joined yet. Paid you until {until}': 'Con invitación, aún sin unirse. Te pagó hasta el {until}',
-  'Past due, access ends {when}': 'Atrasado, el acceso termina {when}',
+  'Invited, not joined yet. Paid you until {clock}': 'Con invitación, aún sin unirse. Te pagó hasta las {clock}',
+  'Past due, access ends {when}': 'Atrasado, el acceso termina el {when}',
+  'Past due, access ends {clock}': 'Atrasado, el acceso termina a las {clock}',
   'Hasn’t joined the group yet': 'Aún no se ha unido al grupo',
   'Removed by you': 'Lo quitaste tú',
   'Left the group': 'Salió del grupo',
@@ -625,6 +647,8 @@ export default {
     'Después, tus {n} enlaces abiertos dejan de funcionar y lo dicen. Los enlaces nuevos pagan a la billetera nueva.',
   'Until then your links pay the wallet you have now. Not you? Stop it and freeze your account.':
     'Hasta entonces tus enlaces pagan a la billetera actual. ¿No fuiste tú? Detenlo y congela tu cuenta.',
+  'Your sales go to another wallet': 'Tus ventas irán a otra billetera',
+  '{wallet} from {when}': '{wallet} desde el {when}',
   'Your sales go to another wallet from {when}': 'Tus ventas irán a otra billetera desde el {when}',
   'Until then your links pay the wallet you have now. If this wasn’t you, stop it and freeze your account.':
     'Hasta entonces tus enlaces pagan a la billetera actual. Si no fuiste tú, detenlo y congela tu cuenta.',
@@ -1017,7 +1041,15 @@ export default {
   'your Spending': 'tu Spending',
   '{costs} left {from}. Paid another way too? Then you get it back.':
     '{costs} salieron de {from}. ¿Pagaste también de otra forma? Entonces los recuperas.',
-  '{costs} left {from}, {cash} of it for us.': '{costs} salieron de {from}, {cash} de ahí para nosotros.',
+  '{costs} left {from}, {us} of it for us.': '{costs} salieron de {from}, {us} de ahí para nosotros.',
+  '{costs} left {from}.': '{costs} salieron de {from}.',
+  '{costs} left {from}, {fee} of it the partner’s fee.': '{costs} salieron de {from}, {fee} de ahí son la comisión del socio.',
+  '{costs} left {from}, {fee} of it the partner’s fee and {us} for us.':
+    '{costs} salieron de {from}, {fee} de ahí son la comisión del socio y {us} para nosotros.',
+  '{costs} left {from}. The shop gave back {back}, the partner’s fee included, and it is in {into}.':
+    '{costs} salieron de {from}. La tienda devolvió {back}, incluida la comisión del socio, y están en {into}.',
+  '{costs} left {from}, {fee} of it the partner’s fee. The shop gave back {back}, its share of the fee included, and it is in {into}.':
+    '{costs} salieron de {from}, {fee} de ahí son la comisión del socio. La tienda devolvió {back}, incluida su parte de la comisión, y están en {into}.',
   'This reached the shop after you paid another way. {back} is back in {into}.':
     'Esto llegó a la tienda después de que pagaras de otra forma. {back} están de vuelta en {into}.',
   '{costs} left {from}. The shop gave back {back}, and it is in {into}.':

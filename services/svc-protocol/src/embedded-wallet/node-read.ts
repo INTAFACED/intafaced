@@ -13,6 +13,11 @@ import type { SendLock } from './real-sends.js';
 import { agreed } from './two-nodes.js';
 
 const NODE_TIMEOUT_MS = 5_000;
+/**
+ * The beta's practice network answers nobody while it writes its copy, about eight seconds every ten minutes (tooling/scripts/local-test-chain-kept.mjs).
+ * Whoever asks then waits for it. Shorter than the 15 seconds that the edge and the page wait, so a node that is really away is still said to be.
+ */
+const PRACTICE_NODE_TIMEOUT_MS = 12_000;
 /** So long the network that a node says it is on is believed. After that it is asked again, so one that changes its network is noticed. */
 const BELIEVED_MS = 30_000;
 const MAX_KNOWN_WALLETS = 4_096;
@@ -72,14 +77,15 @@ export async function nodesBehindLock(setting: WalletNodeSetting, lock: () => Pr
   return { kind: 'set', urls, ...(real.size > 0 ? { real: { urls: real, lock: await lock() } } : {}) };
 }
 
-export type NodePost = (url: string, body: string) => Promise<unknown>;
+/** `waitMs`: so long the node may take. */
+export type NodePost = (url: string, body: string, waitMs: number) => Promise<unknown>;
 
-export const nodePost: NodePost = async (url, body) => {
+export const nodePost: NodePost = async (url, body, waitMs) => {
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body,
-    signal: AbortSignal.timeout(NODE_TIMEOUT_MS),
+    signal: AbortSignal.timeout(waitMs),
   });
   if (!res.ok) throw new Error(`the node answered ${res.status}`);
   return res.json();
@@ -134,7 +140,8 @@ async function askOne(
 ): Promise<Omit<WalletNodeAnswer, 'chainId'>> {
   let answer: unknown;
   try {
-    answer = await post(url, JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }));
+    const waitMs = isPractice(chainId) ? PRACTICE_NODE_TIMEOUT_MS : NODE_TIMEOUT_MS;
+    answer = await post(url, JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), waitMs);
   } catch (err) {
     throw down(chainId, err instanceof Error ? err.message : 'no answer');
   }

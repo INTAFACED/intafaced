@@ -150,6 +150,8 @@ export default {
   'Nothing went out and nothing was charged.': 'No salió ninguno, así que no se cobró nada.',
   'It can still go out until {day}.': 'Todavía puede salir, hasta el {day}.',
   'If you confirmed it, it can still go out until {day}.': 'Si lo confirmaste, todavía puede salir, hasta el {day}.',
+  'It can still go out until {clock}.': 'Todavía puede salir, hasta las {clock}.',
+  'If you confirmed it, it can still go out until {clock}.': 'Si lo confirmaste, todavía puede salir, hasta las {clock}.',
   'If you confirmed it, it can still go out.': 'Si lo confirmaste, todavía puede salir.',
   'Balance too low in the wallet that pays. It goes out automatically once there is enough, or not at all.':
     'No hay suficiente en la billetera de la que sale. Sale solo en cuanto haya, o no sale.',
@@ -157,6 +159,8 @@ export default {
     'No se envió nada, y nadie puede cobrarlo. Crea un enlace nuevo si todavía quieres uno.',
   'Nothing was sent, and it won’t go out on its own. Once your account is unfrozen, you can pay it, until {day}, or leave it.':
     'No se envió nada, y nunca sale solo. Cuando tu cuenta esté abierta puedes pagarlo ahora, hasta el {day}, o dejarlo.',
+  'Nothing was sent, and it won’t go out on its own. Once your account is unfrozen, you can pay it, until {clock}, or leave it.':
+    'No se envió nada, y nunca sale solo. Cuando tu cuenta esté abierta puedes pagarlo ahora, hasta las {clock}, o dejarlo.',
   'Nothing was sent, and it won’t go out on its own. Once your account is unfrozen, you can pay it, or leave it.':
     'No se envió nada, y nunca sale solo. Cuando tu cuenta esté abierta puedes pagarlo ahora, o dejarlo.',
   'If you leave it, the {amount} is yours to spend again.': 'Si lo dejas, vuelves a tener los {amount} para gastar.',

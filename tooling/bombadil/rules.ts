@@ -97,7 +97,10 @@ const look = extract((state) => {
   const waits = Object.keys(waited);
   const counts = /Nothing is sent yet, Esc stops it · \d+s/.test(body);
   const calmSince = truth ? truth.at - truth.calmFor : Date.now();
-  const waiting = waits.find((words) => !counts && Date.now() - Math.max(waited[words], calmSince) > 20_000) ?? null;
+  const waitedFor = Object.fromEntries(waits.map((words) => [words, counts ? 0 : Date.now() - Math.max(waited[words], calmSince)]));
+  // Home gives the exchange's record of a new account two minutes to hold their last trade before it says from when it counts (`CATCHES_UP`,
+  // live/money/then.ts). Only that line has the dash after it, in the place of its figure.
+  const waiting = waits.find((words) => waitedFor[words] > (words === 'Checking… –' ? 140_000 : 20_000)) ?? null;
   // The phone says it on each order page, and for what may leave on the page to withdraw. Orders that wait in the same market move the first one, at
   // another leverage, by what they are worth at most.
   const top = sheets.at(-1);
@@ -152,8 +155,12 @@ const look = extract((state) => {
       : place('wallet');
   // The phone's Money room has one line for the wallet, with the coin in it that pays the network.
   const walletWhole = small && window.location.pathname === '/money' ? place('wallet') : null;
-  const everything = figure(small && window.location.pathname === '/home' ? 'strong.total, .total' : '.m-all strong, .hero-sum strong');
-  const canSpend = figure('.m-spend strong, .ph-spend strong');
+  // Where nothing can be spent now, the phone's Money room heads the same place with "Everything you have".
+  const isAll = small && /^Everything you have/.test(text(shown('.ph-spend h1')[0]));
+  const everything = figure(
+    small && window.location.pathname === '/home' ? 'strong.total, .total' : isAll ? '.ph-spend strong' : '.m-all strong, .hero-sum strong',
+  );
+  const canSpend = isAll ? null : figure('.m-spend strong, .ph-spend strong');
   const equity =
     shown('section.wallet strong data')[0]?.value ??
     inTrading ??
@@ -198,6 +205,10 @@ const look = extract((state) => {
   /** `less`: what the page hasn't read yet of the wallet. */
   const adds = (less = 0) => between(everything, whole - less - Number(truth?.wallet?.paying), whole - less, 1 + whole * 0.0005);
   const all = !hidden && !wouldBe && everything !== null && truth?.wallet ? adds() : null;
+  // Dollars that came while at least half as many went, between the same two looks at the wallet, are seen by nobody in its figure. So are those that left.
+  const off = Number(everything) - whole;
+  const unseen =
+    all === false && !!truth?.wallet?.others && (off > 0 ? truth.wallet.others.went : truth.wallet.others.came) >= Math.abs(off) / 2;
   const moving = Number(truth?.wallet?.way ?? 0) > 8;
   // What is typed at the door is the name of whoever signs in, and not read here.
   // Two people at one browser: what of the one who is in the page shows, and what of the other. In a text, in a field, or painted on a chart.
@@ -260,6 +271,9 @@ const look = extract((state) => {
               .map((o) => plain(o.price));
             const said = (p.stop.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => plain(n.replace(/,/g, '')));
             if (!real.length) return !said.length;
+            // It is closing the trade at this moment, and a thin book takes its time: no price stands for it any more.
+            if (/ fired$/.test(p.stop))
+              return truth.orders.some((o) => o.market === p.market && o.role === 'stop_loss' && o.state === 'triggered');
             // Several at prices of their own: then the desk says how many prices, "2 stops". One past the liquidation closes nothing and isn't counted.
             const split = /^(\d+) stops$/.exec(p.stop);
             if (split) return Number(split[1]) <= new Set(real).size;
@@ -353,12 +367,17 @@ const look = extract((state) => {
     canSpend,
     falseZero: hidden ? null : (falseZeros[0]?.[0] ?? null),
     free,
+    // Which of the exchange's figures these two were held against: what may leave, and the account without its coins.
+    leaving,
+    noCoins,
     review: review ? { label: review.ariaLabel, words: text(review).slice(0, 600) } : null,
     nonsense: /(?:^|[\s($:])(?:NaN|undefined|null|Infinity)(?=$|[\s),.%])|\[object Object\]/.exec(body)?.[0] ?? null,
     crashed: /Something went wrong|Unexpected Application Error/.exec(body)?.[0] ?? null,
     waits: waits.length,
+    waitedFor,
     waiting,
     wrongFor,
+    unseen,
     broken: window.__brokenStep ?? null,
     rejected: window.__rejected ?? null,
     // Where two people share the browser they leave by themselves.
@@ -393,7 +412,8 @@ export const walletIsReal = within(WALLET_OLD, 'wallet');
 /** "Everything you have" is what the exchange and the chain hold together, each dollar once. */
 export const everythingIsReal = within(WALLET_OLD, 'everything');
 /** What is on its way between two places of theirs is counted once: never in both, never in neither. It is there after ten seconds, so the limit is short. */
-export const onItsWayOnce = within(8, 'way');
+// Where somebody else's dollars hide them in the wallet's figure, only its own list tells, which the page reads every 15 seconds.
+export const onItsWayOnce = always(() => look.current.wrongFor.way <= (look.current.unseen ? 17_000 : 8_000));
 /** "You can spend" is never more than is there. */
 export const spendIsThere = within(WALLET_OLD, 'spend');
 /** What can't be read is never shown as nothing. */

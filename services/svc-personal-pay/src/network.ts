@@ -244,6 +244,10 @@ export class Network {
   async isFinal({ block, blockHash }: Trace, { finalBlock, finalHash }: Head): Promise<boolean> {
     return block <= finalBlock && (await this.blocks.under({ number: block, hash: blockHash }, { number: finalBlock, hash: finalHash }));
   }
+  /** When this very block was made, by the network's own clock: the time that every list of transfers says. */
+  async madeAt(blockHash: Hex): Promise<Date> {
+    return new Date(Number((await this.client.getBlock({ blockHash })).timestamp) * 1000);
+  }
   /** Whether nobody had used this number up to that very block. A node that doesn't have the block can't say. */
   async isUnused({ from, nonce }: Pick<Terms, 'from' | 'nonce'>, blockHash: Hex): Promise<boolean> {
     const asked = { address: this.at.token, abi: TOKEN_ABI, functionName: 'authorizationState', args: [from, nonce] } as const;

@@ -343,6 +343,7 @@ export default {
   'you never paid them': 'nunca le pagaste',
   'again and again': 'una y otra vez',
   '{amount} to {name} can still go out until {day}.': '{amount} a {name} aún pueden salir hasta el {day}.',
+  '{amount} to {name} can still go out until {clock}.': '{amount} a {name} aún pueden salir hasta las {clock}.',
   '{settlesIn}Until the network confirms the stop, the remaining payments can still go out.':
     '{settlesIn}Hasta que la red confirme la detención, los pagos que quedan aún pueden salir.',
   '{settlesIn}Until the network confirms the stop, it can still go out.':

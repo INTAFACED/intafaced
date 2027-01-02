@@ -12,6 +12,8 @@ const DAYS = 3 * 86_400_000;
 const TOLD_FOR = 86_400_000;
 /** As long as a win offers to be paid with. */
 const WIN_FOR = 8 * 86_400_000;
+/** Longer than another wallet waits to be paid, also where its day began late. */
+const INTO_FOR = 30 * 86_400_000;
 const nameOf = (d: Advice): string => `${d.kind}:${d.market ?? ''}`;
 // Keep the quote reference without copying the account's address into a row id or a preference.
 function pressSuffix(review: string | undefined): string {
@@ -73,6 +75,9 @@ function notices(key: string | null) {
     /** The line that offers to pay with a closed win, by when that trade closed. */
     isWinLeft: (closedAt: number): boolean => (kept[`win:${closedAt}`] ?? 0) > Date.now(),
     leaveWin: (closedAt: number) => keep([`win:${closedAt}`], WIN_FOR),
+    /** Another wallet for what they sell, by the change that waits. Kept on this device alone: whoever asked for it on another one can't hide it here. */
+    isIntoSeen: (change: string): boolean => (kept[`into:${change}`] ?? 0) > Date.now(),
+    seeInto: (change: string) => keep([`into:${change}`], INTO_FOR),
     isHeard,
     hear: (all: readonly Answer[]) => keep(all.filter((x) => !isHeard(x)).map(nameTold)),
     unheard: (all: readonly Told[], whole: boolean) =>

@@ -25,6 +25,7 @@ export default {
     'apps/customer/src/next/live/money/have.test.ts',
     'apps/customer/src/next/live/money/borrowed.test.ts',
     'apps/customer/src/next/ui/glass/tiles.test.ts',
+    'apps/customer/src/next/ui/glass/hero-part.test.tsx',
     'apps/customer/tests/real-app/next-front-venue.pw.mjs',
   ],
 } satisfies Feature;

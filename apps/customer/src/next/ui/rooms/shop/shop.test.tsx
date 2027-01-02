@@ -594,6 +594,7 @@ it('lets the owner say who manages, and shows in the book who gave back what and
       day: async () => ({ checked: true, shop, me: null, staff: [...staff], sales: [] }),
     });
   await page.press('AyuLink');
+  expect(page.host.textContent).toContain('removes cashiers and gives back what you allow.');
   await page.press('Make Ayu a manager');
   expect(role).toHaveBeenCalledWith(staff[0]!.id, 'manager');
   expect(page.host.textContent).toContain('Make Ayu a cashier');

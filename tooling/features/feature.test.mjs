@@ -92,6 +92,20 @@ test('a promise that a rule of the robot holds says so, and the line under it st
   assert.doesNotMatch(said('Desk keys'), /Bombadil/);
 });
 
+test('a file says what the robot plays of a change there, and marks the promises it tries', () => {
+  // From another folder too: which file is meant is no matter of where somebody stands.
+  const ask = (file, cwd = world.root) =>
+    execFileSync(process.execPath, [`${world.root}/tooling/features/feature.mjs`, file], { cwd, encoding: 'utf8' });
+  const engine = ask(`${NEXT}/live/orders/engine.ts`);
+  assert.match(engine, /^BOMBADIL PLAYS a change here in its pull request: Desk, Phone\. It tries only the promises marked so\./m);
+  assert.match(engine, /never: One press is one order, double or not\. \(Bombadil tries to break this each night\)$/m);
+  assert.match(engine, /never: Never above their own largest order[^(\n]*$/m);
+  const plan = ask('live/orders/plan.ts', `${world.root}/tooling`);
+  assert.match(plan, /^BOMBADIL PLAYS a change here in its pull request: Desk, Phone, Money rooms\./m);
+  assert.match(plan, /never: A stop never leaves with its order without a word\. \(Bombadil tries to break this each night\)$/m);
+  assert.match(ask('docs/agents/day.md'), /^BOMBADIL PLAYS nothing for a change here\.\nNo record names it\./m);
+});
+
 test('a rule of the robot that names a promise in other words, or a record that is gone, fails', () => {
   const oneClick = `${NEXT}/ui/desk/one-click.feature.ts`,
     keeps = (...pair) => check({ ...world, rules: { aRule: { keeps: [pair] } } });

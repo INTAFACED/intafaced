@@ -151,13 +151,18 @@ const CODE = /^[\w@{}:-]+(\.[\w@{}:-]+)+\.?$/;
 /** A style, a pattern, a file, and the German that only a browser in German ever asked for. */
 const NO_TEXT =
   /\dpx|\}px|var\(|rgb|color-mix|system-ui|sans-serif|url\(|\(\?|\w\?\|.*\||^[\w./{}-]+\.(ts|tsx|txt|png|zip|csv|tsv)$|^\.txt|^https?:|\bsvc-|[äöüß]|^(Dein|Wenn|verlie)|von jetzt an/;
+/** "expires {fullDay}": one small word is a text too where a day stands behind it. */
+const BEFORE_A_DAY = /^\p{L}{2,} \{(?:fullDay|dayOf|dayDate|dateWords|moment|billTime|timeOf)\}/u;
 const looksLikeText = (s) => {
   if (CODE.test(s) || NO_TEXT.test(s)) return false;
   const t = s.replace(/\{\w*\}/g, '').trim();
   return (
     TEXT.test(t) &&
     /[a-z]/.test(t) &&
-    (/^[“"]?\p{Lu}[\p{L}’]*$/u.test(t) || /\p{L}{2,}[ ,.’]+\p{L}|\p{L}{2,}[.…?!]$/u.test(t) || /^\{\w*\} \p{L}+/u.test(s)) &&
+    (/^[“"]?\p{Lu}[\p{L}’]*$/u.test(t) ||
+      /\p{L}{2,}[ ,.’]+\p{L}|\p{L}{2,}[.…?!]$/u.test(t) ||
+      /^\{\w*\} \p{L}+/u.test(s) ||
+      BEFORE_A_DAY.test(s)) &&
     !/^(M\d|\/|#|\.|--|https?:|[a-z-]+:|data-|var\(|rgb)|=>|;$|^\w+\(|\[[a-z-]+/.test(t)
   );
 };
