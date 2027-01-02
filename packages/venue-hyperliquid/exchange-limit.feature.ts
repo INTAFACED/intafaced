@@ -4,7 +4,7 @@ export default {
   for: 'Everybody sees what they have and gets out at once while many people share the one internet address we ask the exchange from.',
   never: [
     'A close, a cancel or a stop never waits behind what a page reads.',
-    'No figure is shown as newer than it is known to be true, and no list of orders as newer than it was read.',
+    'No figure is shown as newer than it is known to be true, no order list as newer than it was read.',
   ],
   note: 'The exchange counts by address and minute. Free of that: all trades, all marks, and what happens to ten accounts.',
   reads: ['position', 'protection'],
