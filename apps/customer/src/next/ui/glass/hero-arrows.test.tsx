@@ -93,3 +93,57 @@ test.each([
   times.close();
   box.remove();
 });
+
+// Catches: the first money of a new account said nowhere beside the total it made jump, or twice, under the total and on the line (#23523).
+test.each([
+  [1, true],
+  [200, false],
+])('with %i points of a past the total itself says what came: %s', (points, says) => {
+  const worth = fixed<readonly Point[]>(Array.from({ length: points }, (_, i) => ({ t: NOW - (points - 1 - i) * 400_000, v: 11_000 }))),
+    came = {
+      id: 'first',
+      at: NOW - 60_000,
+      what: 'deposit',
+      words: 'USDC received',
+      amount: '1000',
+      effect: '1000',
+      fee: '0',
+      state: 'done',
+    },
+    plug = partial<Plug>({
+      who: fixed({ as: 'person', name: null, blocked: null }),
+      worth: () => worth,
+      change: () =>
+        fixed({ from: '0', to: '11000', deposits: '11000', withdrawals: '0', trading: '0', coins: '0', funding: '0', fees: '0' }),
+      account: fixed(partial<Account>({ everything: '11000' })),
+      holdings: fixed([]),
+      positions: fixed([]),
+      orders: fixed([]),
+      markets: fixed([]),
+      quotes: fixed({}),
+      events: fixed([]),
+      fills: fixed([]),
+      trades: fixed([]),
+      money: { activity: () => fixed({ lines: [{ ...came, where: 'wallet' }] }) } as never,
+    }),
+    times = new Times(plug),
+    box = document.createElement('div'),
+    root = createRoot(box),
+    house = partial<House>({ plug, times }),
+    under = (instead?: React.ReactNode) => {
+      act(() =>
+        root.render(
+          <HouseIs.Provider value={house}>
+            <Hero instead={instead} />
+          </HouseIs.Provider>,
+        ),
+      );
+      return box.querySelector('.hero-sum p')!.textContent;
+    };
+  times.line.reach('day');
+  const words = '+$1,000 added to your wallet';
+  expect(under()!.includes(words)).toBe(says);
+  // Where somebody new has the two doors instead of a line, only the total can say it.
+  expect(under(<i />)).toContain(words);
+  act(() => root.unmount());
+});

@@ -1,7 +1,8 @@
 /** Money that came from outside or went there, for the marks on the line of everything somebody has. */
 import { add, isZero, sign } from '../../base/dec.ts';
-import type { Dec, Event, Time } from '../../plug.ts';
+import type { Dec, Event, Range, Time } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
+import { cameSaid } from '../glass/came.ts';
 import { useKept } from './kept.ts';
 import { useKnown, usePlug } from './kit.tsx';
 
@@ -12,7 +13,7 @@ export interface Crossed {
   amount: Dec | null;
   out: boolean;
 }
-type Told = Event & Pick<Partial<Line>, 'aside' | 'fee'>;
+type Told = Event & Pick<Partial<Line>, 'aside' | 'fee' | 'where'>;
 /** Without its fee, as "Came in" and "Went out" of a month on Money count it: the line's effect has the fee in it. */
 const crossing = ({ effect, fee, amount }: Told): Dec | null => (effect != null && fee != null ? add(effect, fee) : amount);
 /** Only what is done. What came into the person's own wallet beside a copied account isn't on that account's line. */
@@ -27,11 +28,36 @@ export const cameOrWent = (all: readonly Told[]): readonly Crossed[] =>
  * Read from the list that knows each of the person's places: the exchange alone calls a move into Spending a withdrawal, and nothing was taken
  * out by one.
  */
-export function useOutside(): readonly Crossed[] {
+function useTold(): readonly Told[] {
   const plug = usePlug(),
     all = useKnown(plug.money?.activity({ what: 'money' }))?.lines,
     // whoever has no list of money has the exchange's
-    only = useKnown(plug.money ? undefined : plug.events),
-    done = cameOrWent(all ?? only ?? []);
+    only = useKnown(plug.money ? undefined : plug.events);
+  return all ?? only ?? [];
+}
+export function useOutside(): readonly Crossed[] {
+  const done = cameOrWent(useTold());
   return useKept([done.map((e) => `${e.id} ${e.amount}`).join(' ')], () => done);
+}
+
+const DAY = 86_400_000;
+/** What came or went in the last 24 hours, in one sentence. It names the wallet where all of it came in there. Null: nothing did. */
+export function addedSaid(all: readonly Told[], now: number): string | null {
+  const lately = all.filter((e) => e.at > now - DAY),
+    crossed = cameOrWent(lately);
+  if (!crossed.length) return null;
+  const ids = new Set(crossed.map((e) => e.id)),
+    isWallet = crossed.every((e) => !e.out) && lately.every((e) => !ids.has(e.id) || e.where === 'wallet');
+  return `${cameSaid(crossed)}${isWallet ? ' to your wallet' : ''}`;
+}
+/**
+ * The same under the total, where a new account's first money makes it jump and no gain says why. Null where the line of the past is drawn: that one
+ * writes it at its own moment. `line`: the span of that line and how many points it is drawn from. Left out: no line stands there.
+ */
+export function useAdded(line?: { range: Range; least: number }): string | null {
+  const plug = usePlug(),
+    told = useTold(),
+    past = useKnown(line && plug.worth(line.range, 'everything'));
+  if (line && (!past || past.filter((p) => p.v > 0).length >= line.least)) return null;
+  return addedSaid(told, Date.now());
 }
