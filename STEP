@@ -1,1 +1,1 @@
-await GO(X,'/my/limits',/can leave/,6); print('L',(await LI()).slice(0,240)); await X.getByRole('button',{name:/^\$2,500$/}).click(); await X.waitForTimeout(2000); const b=X.getByRole('button',{name:/2,500 a day|^Hold/}); print('b',(await b.allInnerTexts()).join('|'),(await LI()).slice(150,600)); await b.last().click(); await X.waitForTimeout(5000); print('ASKED',await LI(),'\n',(await BT(X)).slice(60,420));
+for(const p of [X,H]) await p.goto('about:blank'); print('clock',JSON.stringify(await kit.clock('2027-01-24T12:24:00Z'))); 
