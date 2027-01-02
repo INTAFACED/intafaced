@@ -6,7 +6,7 @@ import { MemoryNotifyStore } from './store.js';
 import { MemoryDeliveryStore, MemoryTargetStore, type UpsertTargetInput } from './channel-store.js';
 import { NotifyService, type NotifyServiceOptions } from './notify-service.js';
 import { NotificationDispatcher } from './dispatch.js';
-import { ChannelRegistry } from './channels/registry.js';
+import { ChannelRegistry, channelsFromEnv } from './channels/registry.js';
 import { InAppChannel, UnconfiguredChannel } from './channels/gateway.js';
 import { ChannelDeliveryError, type NotificationChannel, type OutboundMessage, type DeliveryReceipt } from './channels/channel.js';
 import { TargetRateLimiter } from './target-rate-limit.js';
@@ -437,6 +437,24 @@ describe('what the adapter does when the gateway misbehaves', () => {
       ...over,
     };
   }
+
+  it('writes to the mail company itself as it expects: from, to, subject and text, with the page as a whole link', async () => {
+    const g = await gateway(() => ({ status: 200, body: '{"id":"mail-1"}' }));
+    const env = { APP_ENV: 'prod', NOTIFY_GATEWAY_TIMEOUT_MS: 2_000, NOTIFY_EMAIL_GATEWAY_URL: g.url, NOTIFY_EMAIL_GATEWAY_TOKEN: TOKEN };
+    const from = { NOTIFY_EMAIL_FROM: 'hello@example.com', NOTIFY_PUBLIC_ORIGIN: 'https://app.example.com' };
+    await channelsFromEnv({ ...env, ...from })
+      .get('email')
+      .deliver(message());
+    expect(g.received[0]?.body).toEqual({
+      from: 'hello@example.com',
+      to: 'borrower@example.com',
+      subject: 'Margin call on your loan',
+      text: 'Add 0.0415 BTC to restore your margin.\n\nhttps://app.example.com/bank/loans/abc',
+    });
+    // Without a sender the other end is a relay of ours, which names one itself.
+    await channelsFromEnv(env).get('email').deliver(message());
+    expect(g.received[1]?.body).toMatchObject({ channel: 'email', href: '/bank/loans/abc' });
+  });
 
   it('redacts a mailbox echo and a percent-encoded address when only the case differs', async () => {
     const address = 'Borrower+Tag@Example.COM';

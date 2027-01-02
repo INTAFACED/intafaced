@@ -101,7 +101,7 @@ test('what the beta gives a service, a real server makes, asks for, or leaves bl
 test('what the owner writes arrives: compose passes on what stands above the first service, and nothing it names stands below', () => {
   for (const [name, service] of askedFor()) {
     const passedOn = new RegExp(`\\$\\{${name}[:}?-]`).test(composeText + readFileSync(new URL('host.yml', import.meta.url), 'utf8'));
-    const isOurs = NEEDED.includes(name) || ['PUSH', 'ROOMS', 'GET_PAID'].includes(name);
+    const isOurs = NEEDED.includes(name) || ['PUSH', 'MAIL', 'ROOMS', 'GET_PAID'].includes(name);
     if (service)
       assert.ok(!(name in (services[service].environment ?? {})), `${name} stands under [${service}], and compose overrides it there`);
     else assert.ok(passedOn || isOurs, `${name} stands above the first service, and compose passes it to nobody`);
@@ -138,5 +138,7 @@ test("the owner's word wins over what we would take, and a room is told to those
   // The desks and the app share one address at the exchange, so what one takes the other leaves.
   assert.deepEqual([own['svc-partner-desk'].VENUE_WEIGHT_PER_MINUTE, env.HL_OTHERS_WEIGHT_PER_MINUTE], ['200', '200']);
   assert.equal(made().env.COMPOSE_PROFILES, undefined, 'nothing extra starts unasked');
+  assert.equal(made(silent(), 'copy').env.NOTIFY_EMAIL_GATEWAY_URL, undefined, 'no mail but for signing in leaves unasked');
+  assert.equal(made(silent({ MAIL: 'on' })).env.NOTIFY_EMAIL_GATEWAY_URL, 'x');
   assert.throws(() => made(silent({ ROOMS: 'savings' })), /ROOMS: "savings" is none of/);
 });

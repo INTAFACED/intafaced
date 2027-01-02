@@ -15,6 +15,8 @@ import { socketIdForChannel, type NotifyChannelSocketId } from './mountain-vs-so
 export interface ChannelEnv {
   readonly NOTIFY_EMAIL_GATEWAY_URL?: string | undefined;
   readonly NOTIFY_EMAIL_GATEWAY_TOKEN?: string | undefined;
+  readonly NOTIFY_EMAIL_FROM?: string | undefined;
+  readonly NOTIFY_PUBLIC_ORIGIN?: string | undefined;
   readonly NOTIFY_PUSH_GATEWAY_URL?: string | undefined;
   readonly NOTIFY_PUSH_GATEWAY_TOKEN?: string | undefined;
   readonly NOTIFY_SMS_GATEWAY_URL?: string | undefined;
@@ -195,7 +197,7 @@ export function channelsFromEnv(env: ChannelEnv, fetchImpl: typeof fetch = fetch
     const config = { url, token, timeoutMs };
     channels.push(
       id === 'email'
-        ? new EmailChannel(config, fetchImpl)
+        ? new EmailChannel({ ...config, from: env.NOTIFY_EMAIL_FROM, site: env.NOTIFY_PUBLIC_ORIGIN }, fetchImpl)
         : id === 'push'
           ? new PushChannel(config, fetchImpl)
           : new SmsChannel({ ...config, maxChars: env.NOTIFY_SMS_MAX_CHARS ?? DEFAULT_SMS_MAX_CHARS }, fetchImpl),

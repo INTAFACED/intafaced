@@ -35,14 +35,15 @@ export const onRecord = async (owner, path, more = {}) => {
   return (await exchange(path, { account: { venueId: venue.id, owner, subAccount: null }, ...more })).value;
 };
 
-export async function post(to, seen = 0) {
+/** The newest mail to somebody, by what they need out of it: a code, or the key behind a link. */
+export async function post(to, seen = 0, what = /\b(\d{6})\b/) {
   for (let tries = 0; tries < 120; tries += 1) {
     const mails = await (await fetch(`https://mail.intafaced.test:8443/?to=${encodeURIComponent(to)}`)).json();
-    const code = mails.length > seen ? /\b(\d{6})\b/.exec(mails.at(-1).text)?.[1] : null;
+    const code = mails.length > seen ? what.exec(mails.at(-1).text)?.[1] : null;
     if (code) return { code, count: mails.length };
     await pause(500);
   }
-  throw new Error(`no code reached ${to} within a minute`);
+  throw new Error(`nothing of use reached ${to} within a minute`);
 }
 
 // "Being sent now" is no answer either: the app asks again then, and so does this person.
