@@ -1,7 +1,4 @@
-const sleep = (n) => new Promise((r) => setTimeout(r, n)); const a = page; globalThis.a = a;
-await a.goto(`${kit.PUBLIC}/my/pay`); await sleep(3000); await a.getByRole('button', { name: /^Pay an invoice/ }).first().click(); await sleep(1500);
-const inv = (total) => `TAX INVOICE AU-7\nPay to: Test Beach House\nBSB 000-000 Acc: 000 000 001\nTotal: ${total}\nReference: AU-7`;
-const read = async () => JSON.stringify(await a.locator('.py-invoice .rk-field').evaluateAll((f) => f.map((x) => x.querySelector('span').textContent + '=' + (x.querySelector('input,textarea')?.value ?? ''))));
-await a.getByRole('textbox', { name: 'Original invoice' }).fill(inv('$120.00')); await sleep(900); print('bare $', await read(), (await kit.squash(a.locator('.py-invoice'))).slice(-260));
-await a.getByRole('textbox', { name: 'Original invoice' }).fill(inv('$120.00 AUD')); await sleep(900); print('AUD', await read()); await t.snap('a1-read');
-await a.getByRole('button', { name: 'Check account with bank' }).click(); await sleep(3500); print('check', (await kit.squash(a.locator('.py-invoice'))).slice(0, 900)); await t.snap('a1-check'); print('buttons', JSON.stringify(await a.locator('.py-invoice button').evaluateAll((x) => x.map((y) => y.textContent + (y.disabled ? ' (off)' : '')))));
+const sleep = (n) => new Promise((r) => setTimeout(r, n)); const a = globalThis.a, h = a.getByRole('button', { name: /^Hold to pay/ }).first();
+await h.scrollIntoViewIfNeeded(); await h.hover(); await a.mouse.down(); await sleep(2200); await a.mouse.up(); const t0 = Date.now(); let last = '';
+for (let i = 0; i < 18; i++) { const s = (await kit.squash(a.locator('.py-invoice'))).slice(0, 420); if (s !== last) { last = s; print(Math.round((Date.now() - t0) / 1000) + ' s', s); } if (/Arrived/.test(s)) break; await sleep(2500); }
+await t.snap('a2-receipt'); await a.goto(`${kit.PUBLIC}/money`); await sleep(3500); const m = await kit.squash(a.locator('body')); const i = m.indexOf('You can spend'), j = m.indexOf('Recent transfers'); print(m.slice(i, i + 60), '|', m.slice(j, j + 260));
