@@ -1,6 +1,6 @@
-await h.page.getByRole('button',{name:/Sam/}).first().click({force:true}).catch(()=>{});
-await h.page.waitForTimeout(8000);
-await h.snap('heir-after-end2-laptop');
-const c = (await h.page.locator('body').innerText()).replace(/\n+/g,' | ');
-const i = c.indexOf('you are the heir');
-return c.slice(Math.max(0,i-100), i+600);
+await o.page.bringToFront();
+await o.page.setViewportSize({ width: 390, height: 844 }); await o.page.waitForTimeout(4000);
+await o.page.getByRole('button',{name:/^Deposit/}).first().click({force:true,timeout:8000});
+await o.page.waitForTimeout(4000);
+await o.snap('owner-deposit-narrow');
+return [(await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500), (await kit.pressable(o.page)).slice(-300), await o.page.locator('input').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder))];
