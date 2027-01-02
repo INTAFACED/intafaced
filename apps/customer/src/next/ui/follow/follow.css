@@ -1436,6 +1436,9 @@
 .ph .fo-looks + .press {
   margin: 8px 16px;
 }
+.ph .fo-comes {
+  height: 206px;
+}
 .ph .fo-where .press {
   margin: 8px 0;
 }

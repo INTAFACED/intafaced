@@ -17228,7 +17228,7 @@ ui/follow/copy-words.ts → 0 | 14
 ui/follow/copy.tsx → 17 | 12
 ui/follow/index.tsx → 7 | 5
 ui/follow/parts.tsx → 6 | 16
-ui/follow/phone.tsx → 6 | 5
+ui/follow/phone.tsx → 7 | 6
 ui/follow/state.ts → 3 | 6
 ui/follow/words.ts → 0 | 24
 ui/from-wallet/acts.ts → 0 | 5

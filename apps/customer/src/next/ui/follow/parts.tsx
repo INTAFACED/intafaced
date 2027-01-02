@@ -235,17 +235,20 @@ export function NoAddress({
   follow: f,
   picks = false,
   drawn = null,
+  comes = false,
   toAll,
 }: {
   follow: Follow;
   picks?: boolean;
   drawn?: FollowDrawn | null;
+  /** They are being read: their room is kept, so that the result under them stays where it is. */ comes?: boolean;
   toAll?: () => void;
 }): JSX.Element | null {
   if (!f.example) return null;
   return (
     <div className="fo-where">
-      <p>{drawn ? WHERE : `${WHERE} ${ELSEWHERE}`}</p>
+      <p>{drawn || comes ? WHERE : `${WHERE} ${ELSEWHERE}`}</p>
+      {!drawn && comes ? <div className="fo-comes" aria-hidden /> : null}
       {drawn ? (
         <>
           <p>{DRAWN}:</p>
