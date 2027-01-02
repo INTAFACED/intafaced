@@ -20,5 +20,9 @@ export default {
     'apps/customer/src/next/ui/desk/past/Past.tsx',
     'apps/customer/src/next/live/past.ts',
   ],
-  proof: ['apps/customer/src/next/ui/desk/past/past.test.ts', 'apps/customer/src/next/ui/desk/past/lined-up.test.tsx'],
+  proof: [
+    'apps/customer/src/next/ui/desk/past/past.test.ts',
+    'apps/customer/src/next/ui/desk/past/bar.test.tsx',
+    'apps/customer/src/next/ui/desk/past/lined-up.test.tsx',
+  ],
 } satisfies Feature;

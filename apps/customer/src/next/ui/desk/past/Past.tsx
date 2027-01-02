@@ -1,5 +1,5 @@
 /** The desk of a past moment, and the bar that moves it. It comes in one file once somebody presses a candle. */
-import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { clockTime, dayHeading } from '../../../base/shared';
 import { useLive } from '../../../base/use-live.ts';
 import type { MarketId, Plug, Step } from '../../../plug.ts';
@@ -35,23 +35,34 @@ export function Past({ real, from, children }: { real: Plug; from: FromHere; chi
 
 /** In place of the names of the desks: which moment this is, the ways to move it, what the practice made, and the one press back. */
 function Bar({ now: { desk, real, from } }: { now: PastShown }) {
-  useSyncExternalStore(desk.watch, desk.turn);
+  const turn = useSyncExternalStore(desk.watch, desk.turn);
   const { tape, account } = desk,
     [runs, run] = useState(false),
     [speed, pace] = useState<number>(SPEEDS[0]),
     [step, size] = useState<Step>(madeOf(from.iv)),
-    [words, say] = useState('');
+    [words, say] = useState(''),
+    /** One step was asked for whose candles are still on their way. */
+    [owes, owe] = useState(false),
+    wished = useRef(step);
   const on = useEffectEvent((): void => {
-    if (desk.on(step)) say('');
-    else if (tape.over) run(false);
+    const went = desk.on(step);
+    owe(!went && !tape.over && !runs);
+    say(went || tape.over ? '' : 'Reading the candles…');
+    if (!went && tape.over) run(false);
   });
+  useEffect(() => {
+    if (owes) on();
+  }, [owes, turn]);
   useEffect(() => {
     if (!runs) return;
     const id = setInterval(on, 1000 / speed);
     return () => clearInterval(id);
   }, [runs, speed]);
   useEffect(() => {
-    desk.hold = () => run(false);
+    desk.hold = () => {
+      run(false);
+      owe(false);
+    };
     return () => void (desk.hold = null);
   }, [desk]);
   const key = useEffectEvent((e: KeyboardEvent): void => {
@@ -118,7 +129,13 @@ function Bar({ now: { desk, real, from } }: { now: PastShown }) {
           value={step}
           onChange={(e) => {
             const next = e.target.value as Step;
-            void tape.by(next).then((fine) => (fine ? (size(next), say('')) : say(`No ${next} candles from then`)));
+            // The exchange may take its time with the first choice while they make another.
+            wished.current = next;
+            void tape.by(next).then((fine) => {
+              if (wished.current !== next) return;
+              say(fine ? '' : `No ${next} candles from then`);
+              if (fine) size(next);
+            });
           }}
         >
           {STEPS.filter((one) => one !== '1d' || lasts(from.iv) >= lasts('1h')).map((one) => (
