@@ -365,6 +365,17 @@ export function together(
           })
         : undefined,
       guards,
+      // The screens list each stop and each order with its own tick. Only what no line says stays a sentence there.
+      ...(leavingNow
+        ? {
+            riskSummary: {
+              full: words.join(' '),
+              brief: [...(atStops == null ? [] : ['Losses are from the prices now, closing fees included.']), ...afterCancels(plans)].join(
+                ' ',
+              ),
+            },
+          }
+        : {}),
       ...(cancels ? { cancels } : {}),
       waitingExits: plans.flatMap((one) => one.preview.waitingExits ?? []),
       removes: partial ? [] : [...new Set(plans.flatMap((one) => one.preview.removes ?? []))],
@@ -452,7 +463,7 @@ export function answered(plans: readonly Plan[], answers: readonly Outcome[], re
       if (one.parts?.length) return one.parts.map((part) => ({ ...part, market }));
       // A cancel says on its step that it is done. The plan's own words are still what was asked for.
       const cancel = plans[i]!.steps.find((step) => step.do === 'act' && step.asked);
-      return { market, words: cancel?.words ?? plans[i]!.words, state: 'done' };
+      return { market, words: cancel?.words ?? plans[i]!.did ?? plans[i]!.words, state: 'done' };
     }
     const all = plans[i]!.steps.find((step) => step.do === 'order');
     const size = sizeOf(plans[i]!) ?? one.filled;

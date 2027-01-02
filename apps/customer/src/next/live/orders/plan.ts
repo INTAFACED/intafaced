@@ -172,6 +172,8 @@ export interface Plan {
   readonly attached?: readonly string[];
   /** What was asked for in this market and doesn't go, each with its reason, while the rest of it does. */
   readonly lacks?: readonly string[];
+  /** What its receipt says once all of it is done, where the words of the review would say more than is true then. */
+  readonly did?: string;
   readonly steps: readonly Step[];
   /** It uses money that another order may use at the same moment, so such orders go one after another. */
   readonly spends: boolean;

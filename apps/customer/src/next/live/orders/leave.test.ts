@@ -1,5 +1,6 @@
 import { expect, it, vi, beforeEach, afterEach } from 'vitest';
 import type { Draft, Outcome, Refused, Reviewed } from '../../plug';
+import { reviewLine } from '../../base/exits';
 import { exchange, type Exchange } from './exchange.testkit';
 
 const [BTC, ETH, SOL] = ['BTC-PERP', 'ETH-PERP', 'SOL-PERP'];
@@ -53,12 +54,20 @@ it('names each order and each stop in one review, and does each of them once', a
     { market: BTC, side: 'buy', size: '0.1', price: '45000' },
     { market: ETH, side: 'buy', size: '1', price: '2800' },
   ]);
+  // Each line has its own tick, so the sentence above them says only what no line does.
+  expect(reviewLine(made)).toBe('Losses are from the prices now, closing fees included. No position is closed.');
   const [one, two] = await running(Promise.all([tab.send(made), tab.send(made)]));
   expect(two).toBe(one);
   expect(one).toMatchObject({ result: 'accepted' });
   expect(one.result === 'accepted' && one.parts?.every(({ state }) => state === 'done')).toBe(true);
   expect(x.resting().map((o) => [o.symbol, o.trigger?.price, o.remaining])).toEqual([[BTC, '47500', '0.4']]);
   expect(x.held(BTC)).toBe('0.4');
+});
+
+// Catches: a receipt that says "a spread may still trade" under "you can go", from what was true before it was sent.
+it('says of a stop what it did, and repeats nothing of the review', async () => {
+  const { tab, leave } = await desk();
+  expect(words(await press(tab, { ...leave, orders: [] } as Draft))).toBe('BTC stop loss at 47,500, for all of it.');
 });
 
 // Catches: an order that stays and opens a trade overnight, because the stop beside it was turned down.

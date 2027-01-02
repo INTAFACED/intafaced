@@ -5,7 +5,7 @@
 import type { Facts } from './facts';
 import type { LeaveHere } from './leave-here';
 import { no, plan, type Planned } from './plan';
-import { coinOf } from './words';
+import { coinOf, shown } from './words';
 
 export function planLeave({ market, orders, stops }: LeaveHere, f: Facts): Planned {
   const coin = coinOf(market);
@@ -20,7 +20,9 @@ export function planLeave({ market, orders, stops }: LeaveHere, f: Facts): Plann
     ...(sets && !sets.ok ? [`${coin} gets no new stop loss: ${sets.refusal.words}`] : []),
     ...(ends && !ends.ok ? [`Nothing is cancelled in ${coin}: ${ends.refusal.words}`] : []),
   ];
-  if (!second) return { ok: true, plan: { ...first, lacks } };
+  const stop = first.preview.exits?.stop;
+  if (!second)
+    return { ok: true, plan: { ...first, lacks, ...(stop ? { did: `${coin} stop loss at ${shown(stop)}, for all of it.` } : {}) } };
   const [cancel, ...after] = second.steps;
   return {
     ok: true,
