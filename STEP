@@ -1,28 +1,24 @@
-t = await open('laptop');
 const page = t.page;
 await page.keyboard.press('Escape');
-const fx = await import(process.cwd() + '/apps/customer/tests/real-app/twap-fixture.mjs');
-const state = await fx.twapFixture(page);
-state.mixed = true; state.extra = 2;
-globalThis.fx = fx; globalThis.state = state;
-const origin = new URL(page.url()).origin;
 const out = {};
-for (const [w, h] of [[1440, 900], [1710, 980]]) {
-  await page.setViewportSize({ width: w, height: h });
-  await page.goto(origin + '/home'); await page.waitForTimeout(8000);
-  const card = page.locator('.home .coming:visible');
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.goto(new URL(page.url()).origin + '/home'); await page.waitForTimeout(8000);
+const h = await t.holdBack('orders/over-time', { fail: 503 });
+const card = page.locator('.home .coming:visible');
+for (let i = 0; i < 24; i++) { await page.waitForTimeout(5000); if (/Last read|being checked|couldn/i.test(await card.innerText())) break; }
+for (const [w, hh] of [[1440, 900], [1710, 980]]) {
+  await page.setViewportSize({ width: w, height: hh }); await page.waitForTimeout(3000);
   out[w] = await card.innerText();
-  out[w + 'rows'] = await card.evaluate((c) => { const list = c.querySelector('.list'); const edge = list.getBoundingClientRect(); return { listH: edge.height, rows: [...list.querySelectorAll(':scope > .soon')].map((r) => { const b = r.getBoundingClientRect(); return [getComputedStyle(r).visibility, Math.round(b.height), b.bottom <= edge.bottom + 1]; }) }; });
-  await t.snap('mixed-home-' + w);
+  out[w + 'rows'] = await card.evaluate((c) => { const list = c.querySelector('.list'); const e = list.getBoundingClientRect(); return [e.height, [...list.querySelectorAll(':scope > .soon')].map((r) => { const b = r.getBoundingClientRect(); return [getComputedStyle(r).visibility, Math.round(b.height), b.bottom <= e.bottom + 1]; })]; });
+  await t.snap('old-home-' + w);
 }
 await page.setViewportSize({ width: 1440, height: 900 });
-await page.goto(origin + '/home'); await page.waitForTimeout(6000);
 for (const q of ['my orders', 'what do i have open']) {
   await page.keyboard.press('Control+k');
   const i = page.getByRole('combobox', { name: /^Search/ }).last(); await i.fill(q); await page.waitForTimeout(3000);
-  out[q] = (await page.locator('.found, .inkbody').filter({ visible: true }).last().innerText()).slice(0, 1200);
-  await t.snap('mixed-search-' + q.split(' ')[0]);
+  out[q] = (await page.locator('.found, .inkbody').filter({ visible: true }).last().innerText()).slice(0, 900);
+  await t.snap('old-search-' + q.split(' ')[0]);
   await page.getByRole('button', { name: 'Close search' }).click({ timeout: 2000 }).catch(() => {});
 }
-out.writes = state.writes;
+await h.letGo();
 return out;
