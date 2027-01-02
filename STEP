@@ -1,0 +1,30 @@
+const friend = await kit.another('phone', 'friend');
+await friend.page.goto(`${kit.PUBLIC}/money`);
+await friend.page.getByRole('button', { name: 'Let others find me', exact: true }).tap();
+let name;
+for (let i = 0; i < 60 && !name; i++) { name = /You are @(\w+)/.exec(await friend.page.evaluate(() => document.body.innerText))?.[1]; await kit.wait(500); }
+if (!name) kit.fail('the friend has no name');
+print(name);
+const ph = await open('phone');
+const sheet = () => ph.page.getByRole('dialog').last();
+await ph.page.goto(`${kit.PUBLIC}/money`);
+await ph.page.getByRole('button', { name: 'Pay', exact: true }).first().tap();
+await ph.page.getByRole('textbox', { name: 'Pay to' }).fill(name);
+await ph.page.getByRole('status').getByRole('button', { name: new RegExp(name) }).first().tap();
+await sheet().locator('input').first().fill('9.10');
+await sheet().getByRole('button', { name: /^(Review|Pay )/ }).last().tap();
+const day = await import(process.cwd() + '/tooling/walk/day.mjs').catch((e) => print(String(e)));
+await day.holds(ph);
+await kit.wait(15000);
+for (const t of [ph, friend]) {
+  await t.page.goto(`${kit.PUBLIC}/money`);
+  const pane = t.page.getByRole('region', { name: 'Transfers' }).or(t.page.locator('[aria-label="Transfers"]')).first();
+  await pane.waitFor();
+  const line = pane.locator('.ln b').filter({ hasText: '9.10' }).first();
+  await line.waitFor({ timeout: 60000 });
+  await line.scrollIntoViewIfNeeded();
+  await kit.wait(1500);
+  print(await pane.locator('.ln b').evaluateAll((all) => all.map((b) => ({ text: b.textContent, cut: b.scrollWidth > b.clientWidth, wide: b.clientWidth, high: b.clientHeight }))));
+  await t.snap(t === ph ? 'transfers-payer' : 'transfers-friend');
+}
+await t.both('/money');
