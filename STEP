@@ -1,6 +1,6 @@
 t = await open('laptop');
-await t.go('/markets');
-await page.getByRole('button',{name:/^(Solana|SolanaSOL|S Solana)/}).first().click().catch(()=>{});
+await page.getByRole('button',{name:'Close'}).last().click();
+await page.getByRole('tab',{name:'Markets'}).click();
 await page.waitForTimeout(2500);
-await t.snap('31-markets-sol');
-return { press: (await kit.pressable(page)).slice(0,2200), none: await page.getByText('none to sell').count() };
+await t.snap('32-markets');
+return { url: page.url(), press: (await kit.pressable(page)).slice(0,2200) };
