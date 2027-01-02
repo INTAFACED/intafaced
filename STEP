@@ -1,9 +1,2 @@
+print(typeof A, typeof B, typeof step);
 await step(A, 'eth_requestAccounts', []); await step(A, 'personal_sign', ['0x68656c6c6f', aa]);
-globalThis.B = await kit.metamask(); await B.t.page.goto(kit.PUBLIC + '/home'); await kit.wait(2000);
-await step(B, 'wallet_switchEthereumChain', [{ chainId: '0x14a34' }]);
-await step(B, 'wallet_addEthereumChain', [chain]);
-await step(B, 'eth_chainId', []);
-const b = (await step(B, 'eth_requestAccounts', [])).ok?.[0];
-await step(B, 'eth_chainId', []);
-await step(B, 'wallet_switchEthereumChain', [{ chainId: '0x14a34' }]);
-await step(B, 'personal_sign', ['0x68656c6c6f', b]); globalThis.bb = b;
