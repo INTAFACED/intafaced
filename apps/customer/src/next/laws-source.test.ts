@@ -15000,6 +15000,7 @@ ui/rooms/pay/invoice.tsx
   From your wallet · → sub#0:all | sub#1:is
   Only $# can still be set aside t → left
   Only $# more can leave Spending → left
+  Scheduled for → long
   data-text=<span → value
   off=<Hold → left
   onChange=<input → target ×3 | target.value
@@ -17152,7 +17153,7 @@ ui/rooms/passes/parts.tsx → 1 | 11
 ui/rooms/passes/till.tsx → 0 | 1
 ui/rooms/pay/abroad.tsx → 2 | 10
 ui/rooms/pay/bring.tsx → 2 | 3
-ui/rooms/pay/invoice.tsx → 0 | 7
+ui/rooms/pay/invoice.tsx → 0 | 9
 ui/rooms/pay/laptop.tsx → 0 | 1
 ui/rooms/pay/next.tsx → 10 | 3
 ui/rooms/pay/open.tsx → 1 | 2
