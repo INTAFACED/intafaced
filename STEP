@@ -1,0 +1,5 @@
+globalThis.b = await kit.another('laptop', 'rio'); globalThis.c = await kit.another('laptop', 'shop');
+print(Object.keys(b), Object.keys(t), user, b.user);
+await t.go('/my/card').catch(e=>print(String(e)));
+print((await page.locator('body').innerText()).slice(0,1500));
+await t.snap('card0');
