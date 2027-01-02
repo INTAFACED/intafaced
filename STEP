@@ -1,7 +1,0 @@
-await dp.setViewportSize({ width: 390, height: 844 }); await dp.waitForTimeout(3000);
-await dp.screenshot({ path: '/tmp/ck-pics/gh2/desk-phone.png' });
-await dp.setViewportSize({ width: 1440, height: 900 }); await dp.waitForTimeout(1500);
-const l = await open('laptop');
-await l.page.goto('https://app.local-test.invalid/join/az1zQm3E5cVpWPN6'); await l.page.waitForTimeout(8000);
-await l.snap('g02-join-laptop');
-return (await l.page.locator('body').innerText()).slice(0,600)
