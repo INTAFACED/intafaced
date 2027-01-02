@@ -1,6 +1,8 @@
-const g = globalThis.g; await g.bringToFront();
-const shot = async n => await g.screenshot({path:'/tmp/look-733f1e327/pics/'+n, animations:'disabled', timeout:15000}).then(()=>n+' ok').catch(e=>n+' '+e.message.slice(0,80));
-await g.goto('https://app.local-test.invalid/findPwd?at=locked-out'); await g.waitForTimeout(5000);
-print(await shot('guest-phone.png'));
-await g.setViewportSize({width:1440,height:900}); await g.waitForTimeout(3000);
-print(await shot('guest-laptop.png'));
+await globalThis.g?.context().close(); 
+await page.bringToFront(); await page.reload(); await page.waitForTimeout(8000);
+await t.go('/money');
+await page.getByRole('button',{name:'Buy',exact:true}).first().click(); await page.waitForTimeout(3000);
+print(page.url(), (await kit.pressable(page)).slice(0,1500));
+const x = (await page.locator('body').innerText()).replace(/\n/g,' · ');
+print(x.match(/.{0,200}(every week|Repeat|Every|again each).{0,200}/i)?.[0]);
+await t.snap('buy');
