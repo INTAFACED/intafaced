@@ -8,6 +8,8 @@ import type { Payment } from './network.js';
 export type Sql = postgres.Sql<{ bigint: bigint }>;
 /** The pool or a transaction on it. */
 export type Db = postgres.ISql<{ bigint: bigint }>;
+/** In a transaction, where a part of it can be taken back by itself. */
+export type Tx = postgres.TransactionSql<{ bigint: bigint }>;
 
 export const openDatabase = (url: string, max: number): Sql =>
   postgres(url, {

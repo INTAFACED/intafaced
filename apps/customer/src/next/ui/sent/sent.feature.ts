@@ -16,12 +16,13 @@ export default {
   on: { desktop: 'apps/customer/src/next/ui/desk/SentLine.tsx', phone: 'apps/customer/src/next/ui/phone/sent.tsx' },
   code: [
     'apps/customer/src/next/ui/sent/sent.ts',
-    'apps/customer/src/next/ui/sent/line.ts',
-    'apps/customer/src/next/ui/sent/judged.ts',
+    'apps/customer/src/next/ui/sent/line.ts#useLine',
+    'apps/customer/src/next/ui/sent/judged.ts#useJudged',
     'apps/customer/src/next/ui/sent/judges.tsx',
     'apps/customer/src/next/ui/sent/by-hand.ts#goesSmall',
     'apps/customer/src/next/ui/account-scope.ts#useElsewhere',
   ],
+  decides: ['useLine', 'useJudged', 'goesSmall', 'useElsewhere'],
   marks: ['useJudged', 'goesSmall', 'countHand', 'SentLine', 'PhoneSent'],
   proof: ['apps/customer/src/next/ui/sent/sent.test.tsx', 'apps/customer/src/next/ui/desk/late-news.test.tsx'],
 } satisfies Feature;
