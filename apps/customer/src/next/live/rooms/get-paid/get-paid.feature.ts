@@ -24,6 +24,7 @@ export default {
     'purchase refund',
     'partial purchase refund',
     'give a buyer part of a purchase back',
+    'a buyer sent the wrong coin',
   ],
   for: 'Asks for money by link: once, by invoice, or monthly for a group.',
   never: [
@@ -46,6 +47,8 @@ export default {
     'apps/customer/src/next/live/rooms/get-paid/waits.ts',
     'apps/customer/src/next/ui/rooms/leaves-anywhere.tsx',
     'apps/customer/src/next/plug/rooms/get-paid.ts',
+    'apps/customer/src/next/base/came-else.ts',
+    'apps/customer/src/next/ui/rooms/loose.tsx',
     'apps/customer/src/next/ui/rooms/get-paid',
     'apps/customer/src/next/get-paid',
     'services/svc-get-paid/src',
@@ -57,6 +60,7 @@ export default {
     'services/svc-money/src/watch.ts#refunds',
   ],
   proof: [
+    'apps/customer/src/next/base/came-else.test.ts',
     'apps/customer/src/next/get-paid/sell-said.test.ts',
     'apps/customer/src/next/get-paid/sell-lines.test.ts',
     'apps/customer/src/next/ui/rooms/get-paid/sell.test.tsx',
