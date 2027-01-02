@@ -1,6 +1,6 @@
 const pg = page;
-await pg.getByRole('button', { name: 'Not now' }).click(); await pg.waitForTimeout(1000);
-await pg.keyboard.type('4.50'); await pg.waitForTimeout(2000);
-await t.snap('till-typed');
+await pg.getByRole('button', { name: /^Show code for/ }).click(); await pg.waitForTimeout(6000);
+await t.snap('till-code');
 const b = await pg.locator('body').innerText();
-return { body: b.slice(b.indexOf('Activity')+15, b.indexOf('Activity')+900).replace(/\n+/g,' | '), press: (await kit.pressable(pg)).slice(200,1500) };
+const links = await pg.locator('a[href*="/pay/"]').evaluateAll(e => e.map(x => x.getAttribute('href')));
+return { body: b.slice(b.indexOf('Activity')+15, b.indexOf('Activity')+700).replace(/\n+/g,' | '), links, press: (await kit.pressable(pg)).slice(200,900) };
