@@ -1,6 +1,6 @@
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(2000);
-await t.go('/pay').catch(e=>print('go', e.message.slice(0,400)));
-await page.waitForTimeout(2500);
+await page.getByRole('button', { name: /^Pay$/ }).first().click().catch(async e=>{ await page.getByRole('link', { name: /^Pay$/ }).first().click(); });
+await page.waitForTimeout(3000);
 print(page.url());
-await t.snap('p02-pay');
-print((await page.locator('main, body').first().innerText()).slice(0,2500));
+await t.snap('p03-pay');
+const tx = await page.locator('body').innerText();
+const i = tx.indexOf('Pay'); print(tx.slice(0,3000));
