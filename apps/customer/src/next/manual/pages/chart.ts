@@ -1,3 +1,4 @@
+import { MOD_WORDS } from '../../base/keys.ts';
 import type { Page } from '../kinds.ts';
 
 export default {
@@ -16,8 +17,11 @@ export default {
     'value area',
     'big dates',
     'economic calendar',
+    'drawing tools',
+    'fibonacci',
+    'trend line',
   ],
-  about: ['Chart', 'Big dates', 'An indicator of your own'],
+  about: ['Chart', 'Big dates', 'Drawing on the chart', 'An indicator of your own'],
   opens:
     'The chart shows the price with whatever you put on it: indicators, drawings, and how much was traded at each price. You can also write an indicator of your own in one line.',
   parts: [
@@ -29,8 +33,22 @@ export default {
       title: 'Big dates on the time axis',
       has: [
         'A small diamond marks when something is published that moves whole markets: a rate decision of the Fed or the ECB, US inflation, US jobs, and for oil the weekly US inventories. Press it for the time on your clock and the publisher’s own page.',
-        'What comes within a day stands at the end of the axis with the time that is left, and on the phone under the chart.',
+        'What comes within a day stands at the end of the axis, and on the phone under the chart.',
         'The dates are the publishers’ own. One that was moved says so, and so does one that we couldn’t confirm. Forecasts and company results aren’t here.',
+      ],
+    },
+    {
+      title: 'Drawing',
+      has: [
+        'Open **Draw** and pick a tool, or name it in Search: `draw a horizontal ray`. Press once for each point, or pull from the first to the last. The star keeps a tool beside the chart’s other buttons.',
+        {
+          facts: [
+            ['Snapping', `an end goes to the open, high, low or close it is almost on. Hold ${MOD_WORDS} for none.`],
+            ['Shift', 'keeps a line level, upright or at 45°.'],
+            ['Fib extension', 'three presses: where the move began, where it ended, and where the pullback ended.'],
+          ],
+        },
+        'A drawing is never an order. Moving one moves no stop loss.',
       ],
     },
     {

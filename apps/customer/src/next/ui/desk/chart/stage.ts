@@ -19,8 +19,10 @@ import {
   type Shape,
   type Drawings,
   type Spot,
+  begun,
   did,
   grips,
+  kindOf,
   moved,
   newId,
   planned,
@@ -58,6 +60,7 @@ import {
   tugged,
 } from './scale.ts';
 import { DAY, type Interval, closes, heikin, isHole, lasts, placeOf, timeAt } from './steps.ts';
+import { evened } from './tools.ts';
 import { type Columns, type Line, type Used, columns, figure, loosely, studyOf } from './studies.ts';
 
 export type Style = 'candles' | 'hollow' | 'bars' | 'line' | 'area' | 'heikin';
@@ -272,6 +275,8 @@ export class Stage implements Drawn {
     from: Dec;
     to: Dec;
     y: number;
+    /** Where the chart itself stood then. What opens or shuts above it moves the chart, and never the price in the hand. */
+    over?: number;
     moved: boolean;
     move: Held['move'] | undefined;
     /** The prices on the screen when the hand began, and now. They stand still in between, unless the hand goes past an edge. */
@@ -2596,6 +2601,20 @@ export class Stage implements Drawn {
       }
     return { t: b.t, p: best };
   }
+  /** Where a hand puts an end: Ctrl or ⌘ holds the snapping off, and Shift keeps the line from `from` level, upright or halfway between. */
+  private aimed(e: MouseEvent, p: { x: number; y: number }, from?: Spot): Spot {
+    const snaps = !e.ctrlKey && !e.metaKey;
+    if (!e.shiftKey || !from) return this.hit(p.x, p.y, snaps);
+    const [x, y] = [this.xAt(from.t), this.yAt(from.p)],
+      [dx, dy] = evened(p.x - x, p.y - y),
+      at = this.hit(x + dx, y + dy, false);
+    return { t: dx ? at.t : from.t, p: dy ? at.p : from.p };
+  }
+  /** The end before the one that is in the hand. The quick measure is pulled with Shift and goes anywhere. */
+  private get before(): Spot | undefined {
+    const d = this.making;
+    return d && d.id !== 'quick' ? d.at.at(-2) : undefined;
+  }
 
   private wheel(e: WheelEvent): void {
     e.preventDefault();
@@ -2644,7 +2663,7 @@ export class Stage implements Drawn {
     }
     const plain = { x: p.x, y: p.y, moved: false, free: false, apart: 0, bar: this.bar, place: 0, speed: 0, at: e.timeStamp };
     if (this.tool && p.x < this.X && p.y < this.bottom + 8) {
-      this.dot(p);
+      this.dot(p, this.aimed(e, p, this.before));
       this.hold = { ...plain, what: 'draw' };
       return;
     }
@@ -2658,7 +2677,7 @@ export class Stage implements Drawn {
     }
     const mark = this.markAt(p.x, p.y);
     if (mark) {
-      this.drag = { mark, from: mark.value, to: mark.value, y: p.y, moved: false, move: this.mine.held?.move };
+      this.drag = { mark, from: mark.value, to: mark.value, y: p.y, over: boxOf(this.host).top, moved: false, move: this.mine.held?.move };
       this.hold = { ...plain, what: 'mark' };
       this.lay('live');
       return;
@@ -2698,7 +2717,7 @@ export class Stage implements Drawn {
       const was = this.hover?.key;
       this.hover = this.tool ? null : this.markAt(p.x, p.y);
       if (was !== this.hover?.key) this.lay('live');
-      if (this.making && this.tool) this.making = this.grown(this.making, this.hit(p.x, p.y));
+      if (this.making && this.tool) this.making = this.grown(this.making, this.aimed(e, p, this.before));
       this.point(p);
       return;
     }
@@ -2730,7 +2749,7 @@ export class Stage implements Drawn {
     if (h.what === 'mark' && this.drag) {
       if (!this.drag.mark.drag) return;
       this.drag.moved = true;
-      const to = this.tug(p.y);
+      const to = this.tug(p.y + boxOf(this.host).top - (this.drag.over ?? 0));
       if (to !== this.drag.to) {
         this.drag.to = to;
         this.pull(this.drag.mark, to);
@@ -2739,13 +2758,17 @@ export class Stage implements Drawn {
       return;
     }
     if (h.what === 'pencil' && this.pencil) {
-      const at = this.hit(p.x, p.y, this.pencil.grip !== 'body', this.pencil.now.shape);
+      const { grip, first } = this.pencil,
+        at =
+          grip === 'body' || first.shape === 'profile'
+            ? this.hit(p.x, p.y, false, first.shape)
+            : this.aimed(e, p, spotsOf(kindOf(first)) === 2 ? first.at[grip ? 0 : 1] : undefined);
       this.pencil.now = moved(this.pencil.first, this.pencil.grip, this.pencil.from, at, (v) => Number(this.exact(v)));
       this.lay('back');
       return;
     }
     if (h.what === 'draw') {
-      if (this.making) this.making = this.grown(this.making, this.hit(p.x, p.y));
+      if (this.making) this.making = this.grown(this.making, this.aimed(e, p, this.before));
       return;
     }
     const passed = Math.max(1, e.timeStamp - h.at),
@@ -2797,7 +2820,7 @@ export class Stage implements Drawn {
       else if (k?.first.shape === 'text') this.ears.write(k.first);
     } else if (h.what === 'draw') {
       // Pulled in one go, or set point by point: both work.
-      if (this.tool && h.moved && this.making && this.making.at.length >= 2) this.finish(this.hit(p.x, p.y));
+      if (this.tool && h.moved && this.making && this.making.at.length >= 2) this.finish(this.aimed(e, p, this.before));
     } else if (h.what === 'pan') {
       if (h.moved) {
         if (Math.abs(h.speed) > 0.12 && e.timeStamp - h.at < 60 && !this.ears.still) this.throwing = Math.max(-4, Math.min(4, h.speed));
@@ -3058,9 +3081,8 @@ export class Stage implements Drawn {
   protected grown(d: Drawing, to: Spot): Drawing {
     return { ...d, at: [...d.at.slice(0, -1), to] };
   }
-  protected dot(p: { x: number; y: number }): void {
-    const shape = this.tool as Shape,
-      at = this.hit(p.x, p.y);
+  protected dot(p: { x: number; y: number }, at = this.hit(p.x, p.y)): void {
+    const shape = this.tool as Shape;
     if (this.making) {
       if (this.making.at.length >= spotsOf(shape)) this.finish(at);
       else this.making = { ...this.grown(this.making, at), at: [...this.grown(this.making, at).at, at] };
@@ -3082,16 +3104,16 @@ export class Stage implements Drawn {
       );
       this.ears.tool(null);
     } else if (spotsOf(shape) === 1) {
-      const d = { id, shape, at: [at] };
+      const d = begun(id, shape, [at]);
       this.keep((all) => [...all, d], id);
       this.ears.tool(null);
       if (shape === 'text') this.ears.write(d);
-    } else this.making = { id, shape, at: [at, at] };
+    } else this.making = begun(id, shape, [at, at]);
   }
   protected finish(at: Spot): void {
     const d = this.making && this.grown(this.making, at);
     if (!d) return;
-    if (d.at.length < spotsOf(d.shape)) {
+    if (d.at.length < spotsOf(kindOf(d))) {
       this.making = { ...d, at: [...d.at, at] };
       return;
     }
