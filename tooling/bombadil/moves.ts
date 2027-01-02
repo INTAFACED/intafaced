@@ -180,6 +180,12 @@ export const steps = extract((state) => {
     willWait:
       Date.now() < (window.__willWait?.until ?? 0) &&
       form?.querySelector('.field[data-label="Size"] input')?.value === window.__willWait.size,
+    /** Coins with a trade whose stop works and stands at a fixed price, so that it can be moved. */
+    stands: ['BTC', 'ETH', 'SOL'].filter((coin) =>
+      (window.__truth?.orders ?? []).some(
+        (o) => o.market === `${coin}-PERP` && o.role === 'stop_loss' && o.reduceOnly && !o.waits && !o.trails,
+      ),
+    ),
     second: window.__truth ? ((window.__truth.at - window.__truth.began) / 1000) % 60 : 60,
     // Something on the page has been waiting for a while (ears.js knows since when).
     stuck: Object.values(window.__waits?.() ?? {}).some((since) => Date.now() - since > 5000),
@@ -537,6 +543,25 @@ const cancelsRest = ownStep('cancel the rest of an order', async (document, wind
   row()?.querySelector('button[aria-label^="Cancel "]')?.click();
 });
 
+/** They move the stop of a trade halfway to the price, as somebody does who is ahead. Left to chance it hardly happened. The yes is a real press. */
+const movesStop = ownStep('move a stop', async (document, window, coin) => {
+  const { orders = [], prices = {} } = window.__truth ?? {};
+  const stop = orders.find((o) => o.market === `${coin}-PERP` && o.role === 'stop_loss' && o.reduceOnly && !o.waits && !o.trails);
+  const wait = (ms) => new Promise((ok) => window.setTimeout(ok, ms));
+  const row = document.querySelector(`table.openPositions button[aria-label^="Edit ${coin} exits"]`);
+  if (!stop || !prices[coin] || !row) return;
+  row.click();
+  await wait(300);
+  const box = document.querySelector('dialog[open] .stopField .field input');
+  if (!box) return;
+  box.focus();
+  const to = String(Number(((Number(stop.price) + prices[coin]) / 2).toPrecision(4)));
+  Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(box, to);
+  box.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await wait(150);
+  [...document.querySelectorAll('dialog[open] button.primary')].find((e) => !e.disabled && /^Review exits/.test(e.innerText))?.click();
+});
+
 const SIZE = '(100|250|1000|5000|9999|0\\.5%|2k|0|-5|0\\.00001|1e5|=1000/3|12,5|100000|[0-9]{1,5}(\\.[0-9]{1,6})?)';
 const PRICE = '(57000|59000|60500|63000|2900|3050|3300|140|149|151|170|0|[1-9][0-9]{1,4}(\\.[0-9]{1,3})?)';
 const writes = () => steps.current.form && !steps.current.review;
@@ -612,6 +637,9 @@ const parts = offers(() =>
   !steps.current.guarded || steps.current.review || mood('money', 'two people')
     ? []
     : [{ late: cancelsLate, rest: cancelsRest }[steps.current.guarded]?.() ?? halfFills('BTC', 1)],
+);
+const stops = offers(() =>
+  steps.current.small || steps.current.review || mood('money', 'two people') ? [] : steps.current.stands.map((coin) => movesStop(coin)),
 );
 /** An order that waits with its stop, so far away that no small jump fills it whole at once. */
 const guardedDrafts = offers(() =>
@@ -762,6 +790,7 @@ export const actions = weighted([
   [8, events],
   // At once, while it waits: a price that jumps soon fills it whole, and then our own service had nothing to do.
   [500, parts],
+  [14, stops],
   [400, seeks(guardedDrafts, false)],
   [400, seeks(press('review'), true)],
   [3, waitOnce],
