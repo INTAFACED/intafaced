@@ -1,4 +1,13 @@
-print(new Date().toISOString(), await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone));
-await t.go('/home'); await t.settle?.(); print('HOME', (await kit.squash(page.locator('body'))).slice(0,1800)); await t.snap('d0-home-before');
-print(await t.long('ETH', 800));
-await t.go('/home'); await page.waitForTimeout(4000); print('HOME after', (await kit.squash(page.locator('body'))).slice(0,1800)); await t.snap('d0-home-after');
+const look = async (tag, desk = true) => {
+  const said = async (q, where, room) => { const s = (await kit.squash(q.locator('body'))); print('##', tag, where, room, s.slice(0, 1500)); };
+  const l = await open('laptop'); await l.page.goto('https://app.local-test.invalid/home'); await l.settle?.(); await l.page.waitForTimeout(3500);
+  await said(l.page, 'laptop', 'home'); await l.snap(tag + '-home');
+  if (desk) { await l.page.goto('https://app.local-test.invalid/trade/futures'); await l.page.waitForTimeout(4500); print('## desk', (await kit.squash(l.page.locator('body'))).slice(0, 700)); await l.snap(tag + '-desk'); }
+  const ph = (await open('phone').catch(() => null)) ?? await home('phone'); await ph.page.goto('https://app.local-test.invalid/home'); await ph.page.waitForTimeout(3500);
+  await said(ph.page, 'phone', 'home'); await ph.snap(tag + '-phone');
+};
+await kit.price('ETH', 2985); await page.waitForTimeout(65000);
+print(await t.close('ETH')); await page.waitForTimeout(2500); await t.snap('d0-closed');
+await t.go('/home'); await page.waitForTimeout(3000); print('HOME', (await kit.squash(page.locator('body'))).slice(0,900)); await t.snap('d0-home-closed');
+await kit.clock('2027-01-03T07:30:00Z'); print('CLOCK', new Date().toISOString());
+await look('d1');
