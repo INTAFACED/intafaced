@@ -217,7 +217,7 @@ const CANDLES: Candle[] = Array.from({ length: 300 }, (_, i) => {
   const c = 49_000 + 900 * Math.sin(i / 9);
   return { t: i * HOUR, o: c - 40, h: c + 100, l: c - 100, c, v: 10 };
 });
-let stage: Seen, asked: Draft[], drawn: Drawings, t: number;
+let stage: Seen, asked: Draft[], drawn: Drawings, written: string[], t: number;
 const frames = (n: number): void => {
   for (let i = 0; i < n; i++) stage.frame((t += 16));
 };
@@ -260,7 +260,7 @@ const open = (drawings: Drawings = []): void => {
       still: true,
       say: () => {},
       tool: () => {},
-      write: () => {},
+      write: (d) => void written.push(d.id),
       drawn: (next) => {
         drawn = next;
         stage.draw(next);
@@ -284,6 +284,7 @@ const pull = (from: readonly [number, number], to: readonly [number, number], he
 };
 beforeEach(() => {
   asked = [];
+  written = [];
   t = 0;
   vi.stubGlobal(
     'Path2D',
@@ -299,6 +300,17 @@ afterEach(() => {
   stage?.end();
   document.body.replaceChildren();
   vi.unstubAllGlobals();
+});
+
+// Catches: words asked for while the button is still down. The browser then gives the keyboard to the chart, and the empty text goes away again.
+it('asks for the words of a text when the press ends', () => {
+  open([]);
+  stage.take('text');
+  touch('pointermove', 200, 120);
+  touch('pointerdown', 200, 120);
+  expect([drawn.length, written.length]).toEqual([1, 0]);
+  touch('pointerup', 200, 120);
+  expect(written).toEqual([drawn[0]!.id]);
 });
 
 // Catches: a line somebody drew on their stop that is moved instead of the stop, and the other way round, a drawing that asks for an order.
