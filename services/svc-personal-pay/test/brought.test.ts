@@ -7,6 +7,7 @@ import { notPaidTypedData } from '@intafaced/personal-pay-vault';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { z } from 'zod';
+import { termsOf, type PaymentRow } from '../src/rows.js';
 import type { Money } from './support/money.js';
 import { signWith, until, usd, World, type Human } from './support/world.js';
 
@@ -358,4 +359,79 @@ it('written down and never sent, then connected anew: it isn’t sent any more',
   // Whether it left nobody can tell for certain, so it isn't called unpaid before its time is over.
   expect(await w.payment(una.own, pay.id)).toMatchObject({ state: 'sending', waitsFor: 'service', can: ['stop'] });
   expect(await got(una.meta, val)).toEqual([]);
+});
+
+const ownDay = async (who: Human, most: string) => {
+  const headers = { ...w.door.says(who.key), 'content-type': 'application/json' };
+  const said = await fetch(`${money.url}/v1/day`, { method: 'POST', headers, body: JSON.stringify({ day: most }) });
+  expect(said.status).toBe(200);
+};
+/** Signed in the wallet they brought, and kept back. `handIn`: somebody still has that signature and hands it in without us. */
+const dropped = async (its: Two, to: string, amount: string) => {
+  const pay = await words(its, to, amount);
+  await heldUp(
+    () => w.ok(its.own, call.PAYMENT_SIGN, pay),
+    () => connect(its),
+  );
+  await kept(its, pay.id);
+  const [row] = await w.app.sql<PaymentRow[]>`SELECT * FROM payments WHERE given = ${pay.id}`;
+  const signature = pay.body.signatures[0]?.signature;
+  if (!row || !signature) throw new Error('nothing was signed');
+  return { id: pay.id, handIn: () => w.chain.stranger(w.app.network.at.token, w.app.network.payCall(termsOf(row), hexOf(signature))) };
+};
+/** The same amount out of the wallet we made, ready to press. */
+const pressOwn = async ({ own }: Two, to: string, amount: string) => {
+  const id = randomUUID();
+  const { toSign } = await w.ok(own, call.SENDS_CREATE, { body: { id, to, amount, note: '' } });
+  const press = { at: { id }, body: await w.sign(own, toSign) };
+  return async () => {
+    const { status, json } = await w.ask(own, call.PAYMENT_SIGN, press);
+    return status === 200 ? 'goes' : (JSON.stringify(json).match(/"code":"([^"]+)"/)?.[1] ?? String(status));
+  };
+};
+const OVER = 'personal_pay.over_day';
+
+// Catches: more than the day's limit, by signing, having it dropped, paying again and handing in the first signature after all.
+it('what was kept back counts as long as a copy of its signature can go, and the copy takes no more than the day', async () => {
+  const [wim, xan] = [await two('wim', { made: 900, brought: 900 }), await w.person('xan')];
+  await ownDay(wim.own, '1000');
+  const first = await dropped(wim, 'xan', '600');
+  expect(await (await pressOwn(wim, 'xan', '600'))()).toBe(OVER);
+  // Also after a power cut.
+  await money.kill();
+  await money.start();
+  await until('svc-money to be heard again', () => w.app.promises?.told, { good: (is) => is === true });
+  expect(await (await pressOwn(wim, 'xan', '600'))()).toBe(OVER);
+  const rest = await Promise.all(['400', '400'].map((amount) => pressOwn(wim, 'xan', amount)));
+  expect((await Promise.all(rest.map((press) => press()))).sort()).toEqual(['goes', OVER]);
+  await arrives(wim.own, xan);
+  await first.handIn();
+  await w.chain.finish();
+  await w.rounds(3);
+  expect(await (await pressOwn(wim, 'xan', '1'))()).toBe(OVER);
+  expect([await got(wim.meta, xan), await got(wim.own, xan)]).toEqual([[usd(600)], [usd(400)]]);
+});
+
+// Catches: room that never comes back after a payment that was never sent, that comes back while it can still go, or that comes back twice.
+it('once its time is over in a final block its amount is free again, and only once', async () => {
+  const [yul, zoe] = [await two('yul', { made: 900, brought: 900 }), await w.person('zoe')];
+  await ownDay(yul.own, '1000');
+  const first = await dropped(yul, 'zoe', '600');
+  await w.wait(3_700n);
+  await w.rounds(3);
+  // Over in the newest block, which can still be taken back.
+  expect(await (await pressOwn(yul, 'zoe', '600'))()).toBe(OVER);
+  await money.kill();
+  await w.chain.finish();
+  await money.start();
+  await until('svc-money to be heard again', () => w.app.promises?.told, { good: (is) => is === true });
+  await until('it to be over', () => w.payment(yul.own, first.id), { good: (p) => p.final });
+  const used = () => money.people.purse({ userId: yul.own.id, wallet: yul.own.wallet.address.toLowerCase() });
+  await until('its amount to be free', used, { good: ({ day }) => day.left === '1000' });
+  const both = await Promise.all([1, 2].map(() => pressOwn(yul, 'zoe', '600')));
+  // Each of them alone fits. Together they don't, however the first one ended.
+  expect((await Promise.all(both.map((press) => press()))).sort()).toEqual(['goes', expect.stringMatching(/over_day|not_enough/)]);
+  await arrives(yul.own, zoe);
+  await expect(first.handIn()).rejects.toThrow();
+  expect([await got(yul.meta, zoe), await got(yul.own, zoe)]).toEqual([[], [usd(600)]]);
 });
