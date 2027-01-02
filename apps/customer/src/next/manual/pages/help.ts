@@ -72,7 +72,7 @@ export default {
           steps: [
             'Open **Who may act for you** and press **Make a key for a program**. It needs a passkey.',
             'Name the program, confirm, and copy the key. It is shown once and ends by itself after 90 days.',
-            'Let your program send it with every request, in the header `Authorization`, as `Bearer` and then the key.',
+            'Let your program send it with every request, in the header `Authorization`, as `Bearer` and then the key. It also sends the header `intafaced-version` with `2026-11-20`.',
           ],
         },
         'Every request names your wallet, whose address stands in **Your account** under **Your wallet**: `/api/v1/venue/positions?owner=0x…`, at the same web address as this app. In place of `positions` it can ask for `balances` or `orders/open`.',

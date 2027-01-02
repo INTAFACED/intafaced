@@ -536,8 +536,8 @@ export default {
     'Abre **Quién puede actuar por ti** y pulsa **Crear una clave para un programa**. Necesita una llave de acceso.',
   'Name the program, confirm, and copy the key. It is shown once and ends by itself after 90 days.':
     'Ponle el nombre del programa, confirma y copia la clave. Se muestra una sola vez y termina sola a los 90 días.',
-  'Let your program send it with every request, in the header `Authorization`, as `Bearer` and then the key.':
-    'Haz que tu programa la envíe con cada petición, en la cabecera `Authorization`, como `Bearer` y después la clave.',
+  'Let your program send it with every request, in the header `Authorization`, as `Bearer` and then the key. It also sends the header `intafaced-version` with `2026-11-20`.':
+    'Haz que tu programa la envíe con cada petición, en la cabecera `Authorization`, como `Bearer` y después la clave. También envía la cabecera `intafaced-version` con `2026-11-20`.',
   'Every request names your wallet, whose address stands in **Your account** under **Your wallet**: `/api/v1/venue/positions?owner=0x…`, at the same web address as this app. In place of `positions` it can ask for `balances` or `orders/open`.':
     'Cada petición nombra tu billetera, cuya dirección está en **Tu cuenta**, en **Tu billetera**: `/api/v1/venue/positions?owner=0x…`, en la misma dirección web que esta app. En lugar de `positions` puede pedir `balances` u `orders/open`.',
   'Your fills also need the day they start from: `/api/v1/venue/fills?owner=0x…&since=2027-01-01T00:00:00Z`.':
