@@ -4,6 +4,9 @@ import { isOnlyOnce, type OfferRow } from './rows.js';
 /**
  * Of what is paid once: whether somebody has paid it, or is paying it. An address that no money has come to keeps nobody from it. `declined`: nobody is paying
  * it, and until the time of that payment is over nobody else can either, because its number could still be used.
+ *
+ * `busy` lasts until what may be out there can never arrive any more, and that is later than the end of its time: the network can take its newest blocks back
+ * and put an older payment into the ones instead. Only a block that is there for good ends it, and `watch.ts` writes that down as its outcome.
  */
 export type Taken = 'paid' | 'busy' | 'declined' | null;
 export const takenBy = async (db: Db, offer: OfferRow): Promise<Taken> => (await takenNow(db, offer)).taken;
@@ -16,7 +19,7 @@ export async function takenNow(db: Db, offer: OfferRow): Promise<{ readonly take
         SELECT outcome IS NOT DISTINCT FROM 'paid' OR seen IS NOT DISTINCT FROM 'paid' AS came, declined_at IS NOT NULL AS declined,
           valid_before FROM payments
         WHERE offer_id = ${offer.id} AND kind = 'pay' AND NOT waits AND (signature IS NOT NULL OR how = 'card' OR agreed)
-          AND (outcome = 'paid' OR (outcome IS NULL AND (seen = 'paid' OR dead_at IS NULL))) ORDER BY came DESC, declined, valid_before DESC LIMIT 1`;
+          AND (outcome = 'paid' OR (outcome IS NULL AND (seen = 'paid' OR dead_at IS NULL OR ((was_sent OR wallet_card) AND declined_at IS NULL)))) ORDER BY came DESC, declined, valid_before DESC LIMIT 1`;
   if (taken === undefined) return { taken: null, refusedUntil: null };
   if (taken.came) return { taken: 'paid', refusedUntil: null };
   return taken.declined ? { taken: 'declined', refusedUntil: taken.valid_before } : { taken: 'busy', refusedUntil: null };
