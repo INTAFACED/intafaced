@@ -1,6 +1,7 @@
-await page.goto(new URL("/lab", page.url()).href); await page.waitForTimeout(4000); const c = page.getByRole("button", {name:"Close the manual"}); if (await c.count()) await c.click();
-await page.getByRole('button', {name:/^Buy BTC every night at 2/}).click(); await page.waitForTimeout(3000);
-const a = page.getByRole('button', {name:'Automate anyway'}); if (await a.count()) await a.click(); await page.waitForTimeout(3000);
-const ack = page.getByRole('button', {name:/I understand it lost money/}).or(page.getByRole('checkbox', {name:/I understand/})); if (await ack.count()) await ack.first().click();
-await page.getByRole('textbox', {name:'It gets'}).fill('7000'); await page.waitForTimeout(2000);
-const x = await page.locator('body').innerText(); const i = x.indexOf('It gets'); print(x.slice(i-200, i+500)); await t.snap('lab-give');
+const fill = async (n,v) => page.getByRole('textbox', {name:n}).fill(v);
+await fill('It gets','3000'); await fill('One trade is worth','500'); await fill('Daily loss limit','100'); await fill('Total loss limit','300');
+await page.getByRole('button', {name:'Every hour is right'}).click(); await page.waitForTimeout(1500);
+const go = page.getByRole('button', {name:'Let it trade'}); print('3000 off=' + await go.isDisabled()); await t.snap('give-3000');
+if (!(await go.isDisabled())) { await go.click(); await page.waitForTimeout(8000); }
+let x = await page.locator('body').innerText(); print(x.split('\n').filter(l=>/spare|can go to it|need the rest|refused|can’t|Nothing/.test(l)).join(' / ').slice(0,600));
+await fill('It gets','2000'); await page.waitForTimeout(1500); print('2000 off=' + await go.isDisabled()); print((await kit.pressable(page)).slice(-500));
