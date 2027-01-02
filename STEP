@@ -1,10 +1,10 @@
 const p = globalThis.p, mm = globalThis.mm, sql = globalThis.sql, names = globalThis.names;
-await p.locator('button:visible').filter({ hasText: /^Review/ }).first().click(); await p.waitForTimeout(3500);
-for (let i = 0; i < 2; i++) { const a = await mm.yes(); print('mm: ' + (a ?? 'nothing').slice(0, 260)); if (!a) break; await p.waitForTimeout(3000); }
-print((await names()).slice(-500));
-const h = p.locator('button:visible').filter({ hasText: /Hold/ }).first(); print('hold ' + (await h.count()) + ' ' + (await h.innerText().catch(() => '')));
-if (await h.count()) { await h.scrollIntoViewIfNeeded(); await h.hover(); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up(); await p.waitForTimeout(3000);
-  const a = await mm.yes(); print('mm pay: ' + (a ?? 'nothing').slice(0, 300)); await p.waitForTimeout(7000); }
-print(p.url() + ' ' + (await p.locator('body').innerText()).replace(/\n+/g, ' · ').slice(-1300));
-print(JSON.stringify(await sql`SELECT given, units::text, kept_back_why, kept_no::text, outcome, sent_tx FROM personal_pay.payments`));
-print('cents ' + (await globalThis.bal(globalThis.theirs))); await mm.t.snap('after-press');
+await sql.unsafe('DROP TRIGGER c6215 ON personal_pay.payments; DROP FUNCTION public.c6215();');
+const body = async () => (await p.locator('body').innerText()).replace(/\n+/g, ' · ');
+await p.goto('/my/pay'); await p.waitForTimeout(6000); print('ROOM ' + (await body()).slice(60, 900));
+await mm.t.snap('room');
+await p.locator('button:visible').filter({ hasText: /\$600\.00/ }).first().click(); await p.waitForTimeout(2500);
+const b = await body(); const i = b.indexOf('Nothing was sent'); print('ITEM ' + b.slice(Math.max(0, i - 200), i + 450)); await mm.t.snap('item');
+await p.goto('/my/pay'); await p.waitForTimeout(5000);
+const f = p.locator('input[aria-label="Pay to"]'); await f.click(); await f.fill(globalThis.qname + ' 600 dinner'); await p.waitForTimeout(3000); await p.keyboard.press('Enter'); await p.waitForTimeout(3000);
+const c = await body(); const j = c.indexOf('Your limit lets'); print('REFUSED ' + c.slice(Math.max(0, j - 250), j + 600)); await mm.t.snap('refused');
