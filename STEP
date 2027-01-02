@@ -1,3 +1,2 @@
-const q=mm.t.page; await q.getByRole('button',{name:'Wallet',exact:true}).click(); await q.waitForTimeout(5000); await mm.t.snap('mm-wallet');
-const a=JSON.stringify(await kit.pressable(q)).slice(-700);
-return (await q.locator('[role=dialog],dialog,main').first().innerText().catch(()=>'')).slice(0,500)+'\nPRESS '+a;
+const q=mm.t.page; let asks=await mm.asks().catch(e=>String(e));
+return JSON.stringify(asks).slice(0,600)+'\n'+(await q.locator('body').innerText()).slice(0,600);
