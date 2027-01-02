@@ -1,9 +1,10 @@
-await page.setViewportSize({ width: 1710, height: 980 });
-print(await t.long('BTC', 3000, { stop: false, leverage: 5 }));
-print(await t.long('ETH', 1000, { limit: 2800, stop: false }));
-print(await t.long('SOL', 800, { limit: 130, stop: false }));
-await t.snap('desk-positions');
-await page.getByRole('button', { name: 'Walk away', exact: true }).first().click();
-await page.waitForTimeout(6000);
-await t.snap('desk-review');
-print(await page.getByRole('dialog').last().innerText());
+print(await page.locator('body').innerText().then(t=>t.slice(0,300)));
+const b = page.getByRole('button',{name:/Set 1 stop loss/});
+if (await b.count()===0) { await page.getByRole('button',{name:'Walk away',exact:true}).first().click(); await b.waitFor({timeout:20000}); }
+await b.click();
+await page.waitForTimeout(2500);
+await t.picture?.('desk-receipt-early');
+await page.waitForTimeout(9000);
+print(await page.locator('.receipt').innerText().catch(()=>'no receipt'));
+await page.screenshot({path:'desk-receipt.png'}).catch(e=>print(String(e)));
+print(Object.keys(t).join(' '));
