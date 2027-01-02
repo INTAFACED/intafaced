@@ -1,26 +1,18 @@
-const L = globalThis.L, p = page; p.setDefaultTimeout(8000); L.lap();
-// the owner says yes
-await p.getByRole('button', { name: 'Open the approval page' }).click();
-await p.getByText('Do you approve this list?').waitFor(); print('approval page after', L.lap());
-await t.snap('02-approve'); print(await L.text(p, '.now .title')); 
-await p.getByRole('button', { name: /as the firm.s owner/ }).click();
-await p.getByText('1 of 2').waitFor(); print('first yes after', L.lap());
-// the second person has the page open, in a tab of their own with the same two practice wallets
+const L = globalThis.L, p = page; L.lap();
 const q = (L.q = await t.ctx.newPage()); q.setDefaultTimeout(8000);
 await q.goto(L.url + '/approve/' + L.code); const button = q.getByRole('button', { name: /as the second approver/ }); await button.waitFor();
 const held = await button.elementHandle();
-// the firm raises one amount and takes one person out
 await p.goto(L.url + '/desk#/' + L.id);
 await p.getByRole('button', { name: 'Change the list' }).click();
 const box = p.getByLabel('The list').last(); const v = (await box.inputValue()).split('\n');
-v[300] = v[300].replace(/,[^,]+$/, ',999.99'); v.splice(350, 1); await box.fill(v.join('\n'));
+v[300] = v[300].replace(/,[^,]+$/, ',999.99'); v[350] = `Zoe Quick,${L.addr()},new-1,55.5`; await box.fill(v.join('\n'));
 await p.getByRole('button', { name: 'Replace the list' }).click(); await kit.wait(1500);
-print('after the change:', await L.text(p, '.now'));
+print('after the change:', (await L.text(p, '.now')).slice(0, 300));
 await held.evaluate((b) => b.click()).catch((e) => print('old button', e.message)); await kit.wait(2500);
 print('second person, old button pressed:', await L.text(q, '.now')); await q.screenshot({ path: '/tmp/03-second-after-change.png' });
 await p.getByRole('button', { name: 'Ask for approval' }).click(); await p.getByText('It waits for approval').waitFor();
 print('asked again:', await L.text(p, '.now .title'), await L.text(p, '.who-has'));
 await q.getByRole('button', { name: 'I have looked at the new list' }).waitFor();
 print('what the second person is told:', await L.text(q, '.changed')); await q.screenshot({ path: '/tmp/04-second-sees-new.png' });
-print('marked rows', await q.locator('.the-list .tag.changed').count(), 'on top?', await q.locator('.the-list .row').evaluateAll((r) => r.findIndex((x) => x.querySelector('.tag.changed'))));
+print('marked rows', await q.locator('.the-list .tag.changed').count(), 'first at place', await q.locator('.the-list .row').evaluateAll((r) => r.findIndex((x) => x.querySelector('.tag.changed'))));
 print('received so far', (await L.transfers()).filter((x) => L.ppl.some((y) => y.address.toLowerCase() === x.to)).length);
