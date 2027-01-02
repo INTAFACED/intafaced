@@ -1,5 +1,7 @@
 const pg = mm.t.page;
-await pg.getByRole('option', { name: /My wallet/ }).first().click();
-await pg.waitForTimeout(4000);
-await mm.t.snap('mm-16-mywallet');
-return { url: pg.url(), press: (await kit.pressable(pg)).slice(0,1800) };
+await pg.getByRole('button', { name: /MetaMask/ }).click();
+await pg.waitForTimeout(3000);
+const out=[];
+for (let i=0;i<4;i++){ const a = String(await mm.asks().catch(e=>'')); out.push(a.slice(0,500)); if(!a || a==='null') break; await mm.yes(); await pg.waitForTimeout(3000); }
+await mm.t.snap('mm-17-linked');
+return { out, press: (await kit.pressable(pg)).slice(0,900), text: (await pg.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,900) };
