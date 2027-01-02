@@ -1,5 +1,2 @@
-const pg=t.page; 
-await pg.locator('[popover]:popover-open button',{hasText:'Asia, London'}).first().click({timeout:3000}); await pg.keyboard.press('Escape'); await pg.waitForTimeout(3500);
-const b=await pg.locator('.workArea .chart canvas').first().boundingBox(); await pg.mouse.move(b.x+250,b.y+250); await pg.waitForTimeout(500);
-print(await pg.evaluate(()=>[...document.querySelectorAll('.workArea .chart')][0]?.parentElement?.innerText.replace(/\s+/g,' ').slice(38,300)));
-print(await t.snap('layers-2'));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":5,"mood":"fair","phone":false,"from":0}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAxANberf6FR0zkJARNWK0\ndvDaAO8aIGNg8MHYZP95fKG1rfg8IAc3R7nlTsaygdSvSEHUUs1RoSis4JqUOoaX\nzCWksTmdw8tZj+6yGYkD9cR2zxm6a63Da0WBEe+D50xOnMDC/Y20h2WetkjcwFq/\nbEzrhfiN/9MhINjtg29BH7pje996QbILrrzKT/omsqGFfmt3Xr2YJWdMU6AhNqzT\nYveqzuO3xP4gNsqImDjMuAprZHeoZ+Cj7bh7qZoXa5FJ6EAQN7bzpNiRs3GXIe+O\nZRexgJ5uLZagD9wwn5LM0ezvdtIpQF9GmSHdpwIl1cUCJhbpnN50Qt0oNfbCb4FH\nYQ4YHc3us2oBObUQ28Kae9lVAJ1VUUEnMyxrW2Yx63/PMygXl6We6OAM1RvvkpWW\n3gK3NxqgyGzFVMuw8dO74MiiZlpLwcNdu0qhc7A8tt0CAy8ZX1fxp7IrW+ALoUSW\ngryiFK42nVX2Mkh51xo2Lbn7CxjqEUPRWfYmeJJgA4T4iKdZHC8iECsYLhQIC+or\ncpWlQ6tW++Umbg64TB4RRKkD6NFRM6RrHT3TxHvTpt7Q8B9TAzTsqrp3imP53CNJ\nasj9kgsbM68ArZwPJ/SK4owXLYA7XQaBLHSc6s+RImZKUnIzdnW0EcJnA7ZCZXzZ\ntEvaKat7OZS/fbcS1HVziiECAwEAAQ==\n-----END PUBLIC KEY-----\n" });
