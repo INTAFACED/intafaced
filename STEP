@@ -1,3 +1,4 @@
 const l = await open('laptop');
-print((await l.page.locator('.fo-offer').allInnerTexts()).join(' | '));
-print((await l.page.locator('button:visible').evaluateAll(x=>x.map(e=>e.innerText.replace(/\n/g,' ').slice(0,50)))).filter(Boolean).slice(-30).join(' | '));
+await l.page.getByRole('button', {name:'Profitable trader, profitable copy'}).click(); await l.page.waitForTimeout(10000);
+print('OFFER', (await l.page.locator('.fo-offer').allInnerTexts()).join(' | '));
+await l.snap('follow-3');
