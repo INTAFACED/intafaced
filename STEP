@@ -1,14 +1,9 @@
 const cp=globalThis.c.page, cm=cp.locator('main.rm'), g=globalThis.g, gp=g.page, out=[];
 const txt=async(n=300)=>(await cm.innerText()).replace(/\n+/g,' | ').slice(0,n);
-const btns=async()=>(await cm.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,30)).slice(0,10);
-await cm.getByRole('button',{name:'Rp 50.000',exact:true}).click(); await cp.waitForTimeout(600);
-out.push((await txt(200)));
-await cm.getByRole('button',{name:'Catat pembayaran tunai'}).click(); await cp.waitForTimeout(3000);
 await globalThis.c.snap('L-split-half');
-out.push(await txt(), await btns());
-const rest=cm.getByRole('button',{name:/Semua Rp 45\.000|Tampilkan QRIS/});
-if(!(await cm.getByRole('button',{name:/Tampilkan QRIS/}).count())) await cm.getByRole('button',{name:/Semua|Sisa/}).first().click().catch(()=>{});
-await cp.waitForTimeout(800);
+await cm.getByRole('button',{name:/Kembali ke tagihan/}).click(); await cp.waitForTimeout(1500);
+out.push(await txt());
+if(!(await cm.getByRole('button',{name:/Tampilkan QRIS/}).count())){ await cm.getByRole('button',{name:/^Semua/}).click(); await cp.waitForTimeout(800); }
 await cm.getByRole('button',{name:/Tampilkan QRIS/}).click(); await cp.waitForTimeout(4000);
 await cp.evaluate(()=>{ window.__c=[]; navigator.clipboard.writeText = async (s)=>{window.__c.push(s)}; });
 await cm.getByRole('button',{name:'Salin kode'}).click(); await cp.waitForTimeout(400);
@@ -17,5 +12,5 @@ await globalThis.toPrice(code);
 out.push('GUEST '+await globalThis.gtext());
 await globalThis.hold(); await gp.mouse.up(); await gp.waitForTimeout(9000);
 await globalThis.c.snap('L-split-done');
-out.push('GUEST '+await globalThis.gtext(), 'TILL '+await txt(), await btns());
+out.push('GUEST '+(await globalThis.gtext()).slice(0,200), 'TILL '+await txt(500));
 return out;
