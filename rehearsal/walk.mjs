@@ -228,9 +228,9 @@ const PLAN = ['--name', 'first', '--usd', '30', '--deposit', '50', '--withdraw',
 const SMALL = ['--name', 'first', '--usd', '30', ...RPC];
 const NEXT = (name) => ['--name', name, '--usd', '30', ...RPC];
 /** One run of the trade command; `held` stops opening the page by itself. */
-function trade(account, args) {
+function trade(account, args, { withFee = true } = {}) {
   const all = ['packages/venue-hyperliquid/dist/first-trade/run.js', '--account', account.address, ...args];
-  const env = { TRADE_USER_VENUE_BUILDER_ADDRESS: fee, TRADE_USER_VENUE_BUILDER_FEE_BPS: '2.5' };
+  const env = withFee ? { TRADE_USER_VENUE_BUILDER_ADDRESS: fee, TRADE_USER_VENUE_BUILDER_FEE_BPS: '2.5' } : {};
   const e = Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
   if (DOCKER) {
     sh('docker rm -f trade >/dev/null 2>&1 || true');
@@ -307,6 +307,7 @@ const flat = async (who) => {
 let n = 0;
 /** One case: a wallet of its own, a release of its own, a count of its own. */
 async function scene(title, go, { usdc = '60', inside = '100', lock = {}, start = true, names = 1 } = {}) {
+  if (process.env.ONLY && !title.includes(process.env.ONLY)) return;
   say('');
   say(`=== ${title}`);
   venue.gone();
@@ -336,7 +337,158 @@ async function through(who, args, wallet = walletOf(who)) {
   return it;
 }
 
+const tomorrow = () => new Date(Date.now() + 86_400_000).toISOString().replace(/\.\d+Z/, 'Z');
+/** The sign command, in the built image. */
+function signIt(address, args) {
+  const file = DOCKER ? '/lock/release.json' : `${LOCK}/release.json`;
+  const run = ['packages/real-money-lock/dist/sign.js', '--file', file, '--founder', address, ...args];
+  const child = DOCKER
+    ? spawn('script', ['-qefc', `docker run --rm -it --network host -v ${LOCK}:/lock intafaced:live node ${run.join(' ')}`, '/dev/null'])
+    : spawn('node', run, { cwd: REPO });
+  const it = { out: '' };
+  for (const from of [child.stdout, child.stderr])
+    from.on('data', (d) => {
+      const text = String(d).replaceAll('\r', '');
+      it.out += text;
+      say(`   | ${text.trim().replaceAll('\n', '\n            ')}`);
+    });
+  it.ended = new Promise((d) => child.once('exit', d));
+  it.page = async () => {
+    await until(() => /in the wallet/.test(it.out) || child.exitCode !== null, 30);
+    return /in the wallet/.test(it.out) ? /http:\/\/127\S+/.exec(it.out)[0] : null;
+  };
+  return it;
+}
+
+/** One grey box of the page, pasted by root into a window. */
+function box(name) {
+  const child = spawn('sudo', ['-i', 'script', '-qefc', `bash ${process.env.BOXES}/${name}.sh`, '/dev/null']);
+  const it = { out: '', code: null };
+  for (const from of [child.stdout, child.stderr])
+    from.on('data', (d) => {
+      const text = String(d).replaceAll('\r', '');
+      it.out += text;
+      say(`   | ${text.trim().replaceAll('\n', '\n            ')}`);
+    });
+  it.ended = new Promise((d) => child.once('exit', (code) => d((it.code = code))));
+  it.page = async () => {
+    await until(() => /in the wallet/.test(it.out) || it.code !== null, 60);
+    return /in the wallet/.test(it.out) ? /http:\/\/127\S+/.exec(it.out)[0] : null;
+  };
+  return it;
+}
+
 const SETS = {
+  /** The page as it is written, box after box, with MetaMask in the hands of one of them. */
+  async page() {
+    const { metamask } = await import('./mm.mjs');
+    const { default: pw } = await import(
+      pathToFileURL(createRequire(path.join(REPO, 'apps/customer/package.json')).resolve('@playwright/test')).href
+    );
+    const mm = await metamask({ chromium: pw.chromium, extension: process.env.METAMASK, pictures: process.env.PICTURES, say });
+    await far('reset');
+    const who = { address: await mm.address('http://127.0.0.1:9100/blank') };
+    await far('wallet', { owner: who.address, usdc: '60' });
+    say('=== 2. the values');
+    const values = fs
+      .readFileSync(`${process.env.BOXES}/values.sh`, 'utf8')
+      .replace(/^COMMIT=.*$/m, `COMMIT=${COMMIT}`)
+      .replace(/^NINO=.*$/m, `NINO=${who.address}`)
+      .replace(/^PHANTOM=.*$/m, `PHANTOM=${founders[1].address}`)
+      .replace(/^ACCOUNT=.*$/m, `ACCOUNT=${who.address}`);
+    fs.writeFileSync(`${process.env.BOXES}/values-filled.sh`, values);
+    const told = box('values-filled');
+    await told.ended;
+    check(
+      'the four values come back',
+      [COMMIT, founders[1].address, who.address].every((v) => told.out.includes(v)),
+      told.out,
+    );
+    say('=== 4. both sign');
+    const one = box('sign-first');
+    const first = await mm.open(through_(await one.page()));
+    await one.ended;
+    await first.close();
+    check('signed once', one.code === 0 && /signed once/.test(one.out), one.out);
+    const two = box('sign-second');
+    const second = await open(await two.page(), walletOf(founders[1]));
+    await two.ended;
+    await second.close();
+    check('both have signed', two.code === 0 && /both have signed/.test(two.out), two.out);
+    say('=== 5. start');
+    const start = box('start');
+    await start.ended;
+    check('it says venue.listening', /venue\.listening/.test(start.out), start.out);
+    say('=== 6. trade');
+    const it = box('trade');
+    const page = await mm.open(through_(await it.page()));
+    await Promise.race([it.ended, wait(600_000)]);
+    await page.close();
+    check('the last line is the one the page names', /done: every amount above is what the exchange says/.test(it.out));
+    for (const words of ['deposited 50 USDC', '49.8', 'bought, with a stop at', 'sold half', 'sold the rest', 'no position left'])
+      check(`it said "${words}"`, it.out.includes(words));
+    check('the wallet was asked five times', it.out.split('in the wallet: ').length - 1 === 5);
+    await flat(who);
+    await once(who);
+    const twice = box('trade');
+    await wait(3_000);
+    check('pasted once more it starts nothing', /already in use/.test(twice.out), twice.out.slice(0, 300));
+    await twice.ended;
+    await once(who);
+    say('=== 7. shut');
+    const shutting = box('shut');
+    await shutting.ended;
+    check('everything once more, and nothing runs', /done: every amount/.test(shutting.out) && docker('ps', '-aq') === '');
+    check('the lock is gone', !fs.existsSync(`${LOCK}/release.json`));
+    await mm.close();
+  },
+  /** The same page with the wallet people really have. */
+  async metamask() {
+    const { metamask } = await import('./mm.mjs');
+    const { default: pw } = await import(
+      pathToFileURL(process.env.PLAYWRIGHT ?? createRequire(path.join(REPO, 'apps/customer/package.json')).resolve('@playwright/test')).href
+    );
+    const mm = await metamask({ chromium: pw.chromium, extension: process.env.METAMASK, pictures: process.env.PICTURES, say });
+    await far('reset');
+    const address = await mm.address('http://127.0.0.1:9100/blank');
+    const who = { address };
+    founders[0] = { address };
+    await far('wallet', { owner: address, usdc: '60' });
+    shut();
+    say('=== the release, signed in MetaMask');
+    const signing = signIt(address, [
+      '--commit',
+      COMMIT,
+      '--accounts',
+      address,
+      '--allows',
+      'trade',
+      '--largest',
+      '60',
+      '--day',
+      '60',
+      '--ends',
+      tomorrow(),
+    ]);
+    const sheet = await mm.open(through_(await signing.page()));
+    check('signed', (await signing.ended) === 0 && /signed once/.test(signing.out), signing.out);
+    await sheet.close();
+    const held = JSON.parse(fs.readFileSync(`${LOCK}/release.json`, 'utf8'));
+    held.signatures.push(await founders[1].signMessage({ message: held.text }));
+    fs.writeFileSync(`${LOCK}/release.json.new`, JSON.stringify(held));
+    fs.renameSync(`${LOCK}/release.json.new`, `${LOCK}/release.json`);
+    venue.start('money9');
+    check('the venue starts on it', /venue\.listening/.test(await venue.says()), venue.logs());
+    say('=== the trade, with MetaMask');
+    const it = trade(who, PLAN);
+    const page = await mm.open(through_(await it.page()));
+    const code = await Promise.race([it.ended, wait(300_000, 'five minutes')]);
+    check('the trade ended well', code === 0 && /done: every amount above/.test(it.out), `code ${code}`);
+    await page.close();
+    await flat(who);
+    await once(who);
+    await mm.close();
+  },
   async whole() {
     const who = made();
     say('=== the page, from signing to shutting the lock');
@@ -344,37 +496,14 @@ const SETS = {
     await far('wallet', { owner: who.address, usdc: '60' });
     shut();
     const sign = async (key, args) => {
-      const run = [
-        'packages/real-money-lock/dist/sign.js',
-        '--file',
-        DOCKER ? '/lock/release.json' : `${LOCK}/release.json`,
-        '--founder',
-        key.address,
-        ...args,
-      ];
-      const child = DOCKER
-        ? spawn('script', [
-            '-qefc',
-            `docker run --rm -it --network host -v ${LOCK}:/lock intafaced:live node ${run.join(' ')}`,
-            '/dev/null',
-          ])
-        : spawn('node', run, { cwd: REPO });
-      let out = '';
-      let page = null;
-      for (const from of [child.stdout, child.stderr])
-        from.on('data', (d) => {
-          const text = String(d).replaceAll('\r', '');
-          out += text;
-          say(`   | ${text.trim().replaceAll('\n', '\n            ')}`);
-        });
-      await until(() => /in the wallet/.test(out) || child.exitCode !== null, 30);
-      const url = /http:\/\/127\S+/.exec(out)?.[0];
-      if (url) page = await open(url, walletOf(key));
-      const code = child.exitCode ?? (await new Promise((d) => child.once('exit', d)));
+      const it = signIt(key.address, args);
+      const url = await it.page();
+      const page = url ? await open(url, walletOf(key)) : null;
+      const code = await it.ended;
       await page?.close();
-      return { code, out };
+      return { code, out: it.out };
     };
-    const ends = new Date(Date.now() + 86_400_000).toISOString().replace(/\.\d+Z/, 'Z');
+    const ends = tomorrow();
     const first = await sign(founders[0], [
       '--commit',
       COMMIT,
@@ -687,6 +816,18 @@ const SETS = {
       );
       await flat(who);
     });
+    await scene(
+      'no fee of ours',
+      async (who) => {
+        const it = trade(who, PLAN, { withFee: false });
+        const page = await open(await it.page(), walletOf(who));
+        it.code = await it.ended;
+        await page.close();
+        check('it goes to the end as well', it.code === 0 && /no fee of ours is set/.test(it.out), it.out.trim().split('\n').at(-1));
+        await flat(who);
+      },
+      { inside: null },
+    );
     await scene('an order above the limit', async (who) => {
       const it = await through(who, ['--usd', '61', '--rpc', 'https://arb1.arbitrum.io/rpc']);
       check('refused before it goes out', /above the largest single amount/.test(it.out));
@@ -695,6 +836,14 @@ const SETS = {
   },
 };
 fs.mkdirSync(LOCK, { recursive: true });
+await until(
+  () =>
+    far('reset').then(
+      () => true,
+      () => false,
+    ),
+  60,
+);
 await far('deposit', { user: fee, usdc: '150' });
 await tunnel.up();
 await SETS[process.argv[2]]();

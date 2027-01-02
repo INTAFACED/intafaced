@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [whole, answers, breaks]
+        part: [page, whole, answers, breaks]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { path: r, persist-credentials: false }
@@ -28,16 +28,11 @@ jobs:
           hash -r; docker -v || echo "no docker"; grep PRETTY /etc/os-release; nproc; free -g | head -2; df -h / | tail -1
       - name: Build it, by the page
         run: |
-          cat > "$RUNNER_TEMP/one.sh" <<'PAGE'
-          set -e
-          cd /root
-          time { curl -fsSLO https://raw.githubusercontent.com/INTAFACED/intafaced/$COMMIT/tooling/host/begin.sh && COMMIT=$COMMIT sh begin.sh begin.sh tools; } 2>&1 | tail -8
-          cd /opt/intafaced
-          time docker build --target runtime --build-arg BUILT_FROM=$(git rev-parse HEAD) -t intafaced:live . 2>&1 | tail -4
-          docker run --rm intafaced:live cat /app/.built-from; echo
-          install -d -o 1000 /srv/lock
-          PAGE
-          sudo env -i HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin COMMIT="$COMMIT" bash "$RUNNER_TEMP/one.sh"
+          cp -r r/rehearsal/boxes "$RUNNER_TEMP/boxes"; chmod 755 "$RUNNER_TEMP"
+          printf '. /root/values\ntime {\n%s\n}\n' "$(cat r/rehearsal/boxes/build.sh)" > "$RUNNER_TEMP/one.sh"
+          echo "COMMIT=$COMMIT" | sudo tee /root/values
+          sudo env -i HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin bash "$RUNNER_TEMP/one.sh" > "$RUNNER_TEMP/one.log" 2>&1 || { tail -50 "$RUNNER_TEMP/one.log"; exit 1; }
+          tail -12 "$RUNNER_TEMP/one.log"; grep -q "^$COMMIT" "$RUNNER_TEMP/one.log"
           df -h / | tail -1; ls -ld /srv/lock
           # The walk isn't root, and writes the releases of its later scenes by hand.
           sudo chgrp "$(id -g)" /srv/lock && sudo chmod g+w /srv/lock; id; docker ps
@@ -68,11 +63,20 @@ jobs:
         run: |
           sudo systemctl start ssh && ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
           chmod go-w ~ ; ssh -o StrictHostKeyChecking=accept-new localhost true
+      - name: MetaMask's published extension
+        if: matrix.part == 'page'
+        run: |
+          mkdir "$RUNNER_TEMP/mm" && cd "$RUNNER_TEMP/mm"
+          curl -fsSLO https://github.com/MetaMask/metamask-extension/releases/download/v13.61.1/metamask-chrome-13.61.1.zip
+          echo "8ca334c5d086f2b269c7f7f820b90ce631282d1074780127b0a06c673f3b3d1c  metamask-chrome-13.61.1.zip" | sha256sum -c
+          unzip -q metamask-chrome-13.61.1.zip -d extension
+          cd "$HOME/tools/apps/customer" && npx playwright install chromium > /dev/null
       - name: Walk
         env: { HOW: docker, TUNNEL: 'on' }
         run: |
-          mkdir -p "$RUNNER_TEMP/pictures"; export REPO="$HOME/tools" TLS_DIR="$RUNNER_TEMP/tls" PICTURES="$RUNNER_TEMP/pictures"
-          node r/rehearsal/far.mjs & sleep 4
+          mkdir -p "$RUNNER_TEMP/pictures"; export REPO="$HOME/tools" TLS_DIR="$RUNNER_TEMP/tls" PICTURES="$RUNNER_TEMP/pictures" BOXES="$RUNNER_TEMP/boxes" METAMASK="$RUNNER_TEMP/mm/extension"
+          [ "${{ matrix.part }}" != page ] || export MM=1
+          node r/rehearsal/far.mjs 2>&1 | grep --line-buffered -v -E "^ +at |^far: (SyntaxError|Error: nobody answers for [a-z.-]*(metamask|infura))" & sleep 4
           node r/rehearsal/walk.mjs ${{ matrix.part }}
       - name: Who tried to leave
         if: always()

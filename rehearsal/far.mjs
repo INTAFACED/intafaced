@@ -54,8 +54,7 @@ const EXT = viem.parseAbi([
   'struct Burn { uint256 amount; uint32 destinationDomain; bytes32 mintRecipient; bytes32 destinationCaller; uint256 maxFee; uint32 minFinalityThreshold; bytes hookData; }',
   'function batchDepositForBurnWithAuth(Permission permission, Burn burn)',
 ]);
-const receipt = (ok, rows = []) => {
-  const hash = txHash();
+const receipt = (ok, rows = [], hash = txHash()) => {
   const blockNumber = hex(head());
   const all = rows.map((r, i) => ({
     ...r,
@@ -87,8 +86,8 @@ const receipt = (ok, rows = []) => {
   return hash;
 };
 /** One transaction of the wallet: Circle's contract checks the permission and its number as the coin's contract does. */
-async function transact({ from, to, data }) {
-  const no = (why) => (acted.push({ what: 'deposit', from, done: false, why }), receipt(false));
+async function transact({ from, to, data }, hash = undefined) {
+  const no = (why) => (acted.push({ what: 'deposit', from, done: false, why }), receipt(false, [], hash));
   if (low(to) !== C.deposit.extension) return no('another contract');
   const {
     args: [p, b],
@@ -129,8 +128,58 @@ async function transact({ from, to, data }) {
   const arrives = viem.formatUnits(p.amount - b.maxFee, 6);
   setTimeout(() => venue.money('send', { user: low(account), usdc: arrives, other: C.coreDepositWallet }), 2_000);
   acted.push({ what: 'deposit', from, account: low(account), amount: viem.formatUnits(p.amount, 6), arrives, done: true });
-  return receipt(true);
+  return receipt(true, [], hash);
 }
+/** The networks as MetaMask asks them, through its own provider: what gas costs, what the wallet holds, and a signed transaction. */
+async function wallets(c, q) {
+  const { method, params = [] } = q;
+  const GWEI = 10_000_000n;
+  switch (method) {
+    case 'net_version':
+      return String(c.chainId);
+    case 'eth_getBalance':
+      return hex(10n ** 15n);
+    case 'eth_gasPrice':
+    case 'eth_maxPriorityFeePerGas':
+      return hex(GWEI);
+    case 'eth_estimateGas':
+      return hex(300_000);
+    case 'eth_getTransactionCount':
+      return hex(nonces.get(low(params[0])) ?? 0);
+    case 'eth_getCode':
+      return low(params[0]) === C.deposit.extension || low(params[0]) === c.token ? '0x6000' : '0x';
+    case 'eth_feeHistory': {
+      const n = Number(params[0]);
+      const rewards = (params[2] ?? []).map(() => hex(GWEI));
+      return {
+        oldestBlock: hex(head() - n),
+        baseFeePerGas: Array.from({ length: n + 1 }, () => hex(GWEI)),
+        gasUsedRatio: Array.from({ length: n }, () => 0.5),
+        reward: Array.from({ length: n }, () => rewards),
+      };
+    }
+    case 'eth_getBlockByNumber':
+      return {
+        ...chain(c, q),
+        baseFeePerGas: hex(GWEI),
+        gasLimit: hex(30_000_000),
+        gasUsed: '0x1',
+        miner: viem.zeroAddress,
+        transactions: [],
+      };
+    case 'eth_sendRawTransaction': {
+      const tx = viem.parseTransaction(params[0]);
+      const from = low(await viem.recoverTransactionAddress({ serializedTransaction: params[0] }));
+      if (tx.chainId !== c.chainId) throw new Error('signed for another network');
+      nonces.set(from, (tx.nonce ?? 0) + 1);
+      return await transact({ from, to: tx.to, data: tx.data }, viem.keccak256(params[0]));
+    }
+    default:
+      return chain(c, q);
+  }
+}
+const nonces = new Map();
+
 function chain(c, { method, params = [] }) {
   const at = (x) => (x === 'latest' || x === undefined ? head() : Number.parseInt(x, 16));
   switch (method) {
@@ -308,17 +357,27 @@ const front = https.createServer({ key: fs.readFileSync(`${TLS}/key.pem`), cert:
     if (host === new URL(C.deposit.feesUrl).host)
       return void res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(FEES));
     const c = C.chains.find((one) => new URL(one.rpcUrl).host === host);
-    const on = c ? (q) => chain(c, q) : host === new URL(C.hyperEvmRpcUrl).host ? beside : null;
+    const infura = host === 'arbitrum-mainnet.infura.io' ? ARB : /^[a-z-]+\.infura\.io$/.test(host) ? { chainId: 1, token: '0x' } : null;
+    if (!c && !infura && !text.includes('"jsonrpc"') && host !== new URL(C.hyperEvmRpcUrl).host) return void res.writeHead(404).end();
+    const on = infura
+      ? (q) => wallets(infura, q)
+      : c
+        ? (q) => (process.env.MM ? wallets(c, q) : chain(c, q))
+        : host === new URL(C.hyperEvmRpcUrl).host
+          ? beside
+          : null;
     if (on === null) throw new Error(`nobody answers for ${host}`);
     const q = JSON.parse(text);
-    const one = (x) => {
+    const one = async (x) => {
       try {
-        return { jsonrpc: '2.0', id: x.id, result: on(x) };
+        return { jsonrpc: '2.0', id: x.id, result: await on(x) };
       } catch (e) {
         return { jsonrpc: '2.0', id: x.id, error: { code: -32601, message: e.message } };
       }
     };
-    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(Array.isArray(q) ? q.map(one) : one(q)));
+    res
+      .writeHead(200, { 'content-type': 'application/json' })
+      .end(JSON.stringify(await (Array.isArray(q) ? Promise.all(q.map(one)) : one(q))));
   } catch (error) {
     console.error('far:', error);
     if (!res.headersSent) res.writeHead(599).end(String(error));
@@ -348,6 +407,8 @@ http
     const say = (body) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body ?? null));
     try {
       switch (new URL(req.url, 'http://x').pathname) {
+        case '/blank':
+          return void res.writeHead(200, { 'content-type': 'text/html' }).end('<p>TEST</p>');
         case '/reset':
           acted = [];
           tamper = null;
@@ -366,6 +427,9 @@ http
           return say();
         case '/deaf':
           deaf = q;
+          return say();
+        case '/mode':
+          venue.world.setMode(low(q.user), q.mode);
           return say();
         case '/hold':
           hold = true;
