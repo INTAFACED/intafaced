@@ -1,1 +1,1 @@
-return await watch(() => me.page.getByRole('button', { name: '$100, worth' }).first().click({ timeout: 8000 }), 3000, '03');
+return (await watch(() => me.page.getByRole('button', { name: 'Create an account' }).first().click({ timeout: 8000 }), 9000, '04')).replace(/: Live .*?(Activity|Money)/g, ': ...');
