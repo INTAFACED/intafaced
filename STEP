@@ -6,7 +6,7 @@ const cmpr=async(n)=>{ await p.evaluate(()=>{globalThis.__c=''}); await p.getByR
  print('== '+n+'\n'+c+'\nNOT ON SCREEN: '+(am.filter(x=>!on.has(x.replace(/\.00$/,''))).join(' ')||'none'));
  const i=s.indexOf('Their result\n'); print(i<0?'no bars':s.slice(i,s.indexOf('Bitcoin return',i)).replace(/\n(?=[+−$])/g,' ')); };
 globalThis.cmpr=cmpr;
-await cmpr('example holder');
+
 await p.getByText('0x5fc0…4137').first().click(); 
 for(let i=0;i<90;i++){await w(2000); const s=await p.evaluate(()=>document.body.innerText); if(/0x5fc0…4137[\s\S]{0,4000}Their result/.test(s)||(/Their result/.test(s)&&!/161\.88/.test(s)))break;}
 await w(2000); await cmpr('0x5fc0').catch(e=>print(e.message.slice(0,300))); await t.snap('follow-5fc0');
