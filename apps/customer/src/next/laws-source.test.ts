@@ -3099,6 +3099,7 @@ live/moves/sending/index.ts
   =holds → amount | coins.value
   =look → value
   =match → value
+  =nobodysNow → value
   =othersGlance → value
   =outNow → value
   =outOf → value
@@ -3163,7 +3164,6 @@ live/moves/sending/send.ts
   . # charges → exchange
   .amount → amount ×8
   .ceiling → most
-  .decimals → decimals
   .fee → fee
   .gas → amount
   .has → gas.amount
@@ -3178,7 +3178,6 @@ live/moves/sending/send.ts
   .words → takes ×3
   : # before, → was | coin
   =coming → by
-  =elsewhere → decimals
   =facts → data.value ×2
   =fits → to
   =gas → amount ×3

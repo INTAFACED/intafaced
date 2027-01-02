@@ -157,6 +157,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     shows: true,
     known: { to: [] as string[], whole: true },
     contract: false as boolean | null,
+    /** The addresses nobody has a key for. Null: that list couldn't be loaded. */
+    nobodys: [] as string[] | null,
     verified: true as boolean | null,
     frozen: false as boolean | null,
     /** Why svc-money lets nothing leave the wallet now. */
@@ -591,6 +593,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     ];
   };
   let pages = 0;
+  const nobodys = () => state.nobodys && ((address: string) => state.nobodys!.includes(address));
   const deps = (): SendingDeps => {
     const kept = bookOf(OWNER, box);
     const hides = (chainId: number) => state.hides.includes(chainId);
@@ -655,6 +658,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       known: async () => state.known,
       contract: async () => state.contract,
       verified: async () => state.verified,
+      nobodys: async () => nobodys(),
       frozen: async () => state.frozen,
       limit: async (of: unknown) => (of === 'to spending' ? state.stopped : state.holds),
       staysTheirs: async (_chainId: number, address: string) => state.protectedAt === address,
@@ -672,6 +676,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
             : (_owner: string, _chainId: number, to: string) => ((state.ownFeeTo = to), state.ownFee);
         },
         verified: () => state.verified,
+        nobodys,
         frozen: () => state.frozen,
         out: () => {
           const waits = gone('trading', kept.list(), listNow() as never, Date.now());
