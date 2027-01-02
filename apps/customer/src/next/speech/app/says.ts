@@ -297,6 +297,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
       if (
         !gaps.every((name, i) => {
           if (counts.has(name) && !/[\d•]/.test(by[i]!)) return false;
+          // ", $5 went out" goes on behind another sum: its comma stays in front, also where the Spanish begins with the verb.
+          if (/^[,;] /.test(by[i]!)) return false;
           if (lasts.has(name) && !/^[^\p{L}]*[\d•\ue000-\uefff]/u.test(by[i]!)) return false;
           // What stands in quotation marks is somebody's own name for a thing, or one of ours.
           if (!(free.has(name) && /[.?!]$/.test(by[i]!)) && !quoted.has(name) && name !== 'words' && REACHES.test(by[i]!)) return false;
@@ -333,6 +335,14 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
       );
       if (all.every((part) => part !== null) && all.some((part, i) => part !== parts[i])) return all.join(glue);
     }
+    // Two sentences that stand on the list as one, with a third behind them.
+    const all = text.split(/(?<=[.?!]) (?=[\p{Lu}\d“$≈])/u);
+    if (all.length > 2 && all.length < 9)
+      for (let cut = all.length - 1; cut > 0; cut--) {
+        const ahead = whole(all.slice(0, cut).join(' ')),
+          behind = ahead && whole(all.slice(cut).join(' '));
+        if (behind) return `${ahead} ${behind}`;
+      }
     // "BTC is liquidated, ETH ends at its stop loss": what happens to each trade, one after the other. Each has to be on the list.
     const each = text.split(', ');
     if (each.length > 1 && each.every((part) => EACH.test(part))) {
@@ -348,10 +358,14 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
       const sentence = whole(text.slice(0, -1));
       if (sentence) return /[.?!]$/.test(sentence) ? sentence : `${sentence}.`;
     }
+    if (/^[,;] /.test(text)) {
+      const part = whole(text.slice(2));
+      if (part) return text.slice(0, 2) + part[0]!.toLowerCase() + part.slice(1);
+    }
     // "Puts your BTC long in danger. [Cut to $400]": a button behind a sentence that has ended is none of its words.
-    const [, said, behind] = ENDED.exec(text) ?? [],
-      ahead = said && whole(said);
-    if (ahead) return ahead + behind!;
+    const [, sentence, button] = ENDED.exec(text) ?? [],
+      told = sentence && whole(sentence);
+    if (told) return told + button!;
     return null;
   };
   /** "Opening" is a word of ours and Late Opening is a shop: its name is taken out of the sentence first, and put back as it was typed. */
