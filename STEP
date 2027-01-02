@@ -1,4 +1,5 @@
 const out = {};
 const n = globalThis.n; const p = n.page; const txt = async () => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ');
-await n.snap('addr'); await p.getByRole('button', { name: /^Send to 0x1111/ }).click(); await p.waitForTimeout(5000); await n.draws(15); await n.snap('addr-form'); let a = await txt(); out.b = a.slice(-900); out.press=(await kit.pressable(p)).toString().match(/textbox "[^"]*"/g);
+await p.getByRole('textbox', { name: 'Amount', exact: true }).fill('18.75'); await p.getByRole('textbox', { name: 'For' }).fill('Fence paint'); await p.waitForTimeout(3000); await n.snap('addr-amount'); let a = await txt(); out.b = a.slice(-350);
+await p.getByRole('button', { name: /^Review/ }).last().click(); await p.waitForTimeout(6000); await n.draws(15); await n.snap('addr-review'); a = await txt(); out.c = a.slice(-900);
 return JSON.stringify(out);
