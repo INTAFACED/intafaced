@@ -1,0 +1,36 @@
+// The walk has no front of the beta: say here, as that front does, that somebody takes feedback.
+const told = () => { const put = () => document.documentElement && (document.documentElement.dataset.feedback = ''); if (!put()) new MutationObserver((_, o) => put() !== undefined && document.documentElement && o.disconnect()).observe(document, { childList: true }); };
+const measure = (p) => p.evaluate(() => {
+  const run = (one) => {
+    if (!one) return null;
+    const b = one.getBoundingClientRect(), x = b.left + b.width / 2, y = Math.round(b.top + b.height / 2);
+    const hit = (x, y) => one.contains(document.elementFromPoint(x, y));
+    let a = y, z = y, l = x, r = x;
+    if (!hit(x, y)) return 'covered';
+    while (hit(x, a - 1)) a--; while (hit(x, z + 1)) z++;
+    while (hit(l - 1, y)) l--; while (hit(r + 1, y)) r++;
+    return { drawn: [Math.round(b.width), Math.round(b.height)], presses: [Math.round(r - l + 1), z - a + 1] };
+  };
+  const last = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility()).at(-1);
+  return JSON.stringify({ feedback: run(last('.over .feedback') ?? last('.feedback')), cross: run(last('.over .ov-x')) });
+});
+const g = await kit.openTester({ size: 'phone', shotName: (x) => `phone-out-${x}.webp` });
+await g.page.addInitScript(told);
+await g.page.goto('/home'); await g.settle();
+const door = g.page.getByRole('button', { name: 'Sign in', exact: true }).first();
+if (await door.isVisible()) await door.tap(); else await g.page.goto('/login');
+await g.page.getByRole('dialog').last().waitFor(); await kit.wait(1500);
+print('sign-in: ' + await measure(g.page)); await g.snap('sign-in');
+const ph = await open('phone');
+await ph.page.addInitScript(told);
+await ph.page.goto('/home'); await ph.settle();
+await ph.page.getByRole('button', { name: /your account/i }).first().tap(); await kit.wait(1500);
+await ph.page.getByRole('button', { name: /Your wallet/ }).first().tap(); await kit.wait(1500);
+if (!(await ph.page.locator('.over .feedback').count())) { print(await kit.pressable(ph.page)); }
+print('wallet: ' + await measure(ph.page)); await ph.snap('wallet');
+
+await ph.page.goto('/trade'); await ph.settle(); await kit.wait(1500);
+print('markets: ' + await measure(ph.page)); await ph.snap('markets');
+const week = ph.page.locator('.lead-in .lens button').nth(1), b = await week.boundingBox(); 
+await week.tap(); await kit.wait(500); print('week chosen: ' + await week.getAttribute('aria-selected') + ' ' + JSON.stringify(b));
+await ph.page.goto('/money'); await ph.settle(); print('money: ' + await measure(ph.page));
