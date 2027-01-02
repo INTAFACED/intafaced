@@ -1,10 +1,7 @@
 const bar = async () => (await page.locator('.pastBar').innerText().catch(() => 'no bar')).replace(/\n+/g, ' ; ').replace(/1m ; 5m.*30× speed ; /, '');
-await page.getByRole('button', { name: /^Review/ }).first().click(); await page.waitForTimeout(1200); print(await t.snap('review'));
-print((await page.locator('dialog[open]').first().innerText().catch(() => 'no dialog')).replace(/\n+/g, ' ; ').slice(0, 700));
-await page.getByRole('button', { name: /^Confirm|^Buy|^Long/ }).last().click().catch((e) => print(e.message.slice(0, 200))); await page.waitForTimeout(1200);
-print('sent', await bar()); print(await t.snap('open'));
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
 await page.getByRole('button', { name: 'One candle on' }).click(); await page.waitForTimeout(400); print('one', await bar());
 await page.locator('.pastBar select').nth(1).selectOption('10'); await page.getByRole('button', { name: 'Play', exact: true }).click(); await page.waitForTimeout(1500); print('play', await bar());
-await page.getByRole('button', { name: 'Pause' }).click().catch((e) => print('pause', e.message.slice(0, 100))); print('paused', await bar()); print(await t.snap('played'));
+await page.getByRole('button', { name: 'Pause' }).click({ timeout: 2000 }).catch((e) => print('pause', e.message.slice(0, 100))); print('paused', await bar()); print(await t.snap('played'));
 await page.getByRole('button', { name: '4h', exact: true }).first().click(); await page.waitForTimeout(1500); print(await t.snap('fourh'));
 await page.getByRole('button', { name: /^Real BTC/ }).click(); await page.waitForTimeout(1000); print('back', await bar(), (await page.locator('body').innerText()).match(/Mark\s+([\d,]{5,7})/)?.[1]); print(await t.snap('back'));
