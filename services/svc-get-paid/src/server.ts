@@ -1,7 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { overSafeLine } from '@intafaced/db';
 import { callerKey } from '@intafaced/contracts/s2s-env';
-import { freezeReader, stopReader, walletOwnersReader } from '@intafaced/feature-kit';
+import { freezeReader, logged, stopReader, walletOwnersReader } from '@intafaced/feature-kit';
 import type { Chat } from '@intafaced/get-paid-contract';
 import { spendDoor } from '@intafaced/personal-pay-contract/spend-door';
 import { moneyDoor } from '@intafaced/money-contract';
@@ -52,7 +52,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   const server = Fastify({
     bodyLimit: 64 * 1024,
     // Ids, codes and a buyer's key are in the address and the headers, and a log doesn't need them.
-    logger: { level: env.LOG_LEVEL, serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) } },
+    logger: { level: env.LOG_LEVEL, serializers: logged },
   });
   const network = await Network.open(settings.network);
   // In practice nobody has to keep a key: a new one gets its coins from the network at each start.

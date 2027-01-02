@@ -1,9 +1,22 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { inspect } from 'node:util';
 import { defineProcedure } from '@intafaced/contracts/procedure';
 import Fastify from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { callerOf, exchangeAddress, exchangeShare, frontDoor, personKey, Refusal, writtenCalls, type Serve } from './index.js';
+import {
+  callerOf,
+  exchangeAddress,
+  exchangeShare,
+  frontDoor,
+  hostOnly,
+  logged,
+  personKey,
+  Refusal,
+  started,
+  writtenCalls,
+  type Serve,
+} from './index.js';
 
 const asked = (from: string, said?: string | string[]) => ({
   headers: said === undefined ? {} : ({ 'x-forwarded-for': said } as Record<string, string>),
@@ -184,4 +197,40 @@ describe('a written call', () => {
   it('a refusal or an answer that its record does not name is our own fault, and says nothing about it', async () => {
     for (const n of [3, 5]) expect(await post({ n })).toEqual([500, refusal('demo.internal', 'Something went wrong on our side.')]);
   });
+});
+
+// Catches: the whole address of a network's node, which is the key to it, in the log of a service that couldn't read the network.
+describe('what a log keeps of an error', () => {
+  const key = 'made-up-key';
+  const lines = async (error: unknown): Promise<string> => {
+    const all: string[] = [];
+    const server = Fastify({ logger: { level: 'warn', serializers: logged, stream: { write: (line: string) => all.push(line) } } });
+    server.log.warn({ err: error }, 'the network could not be read');
+    await server.close();
+    return all.join('');
+  };
+  it('the host of an address and nothing else of it, wherever the error carries it', async () => {
+    const url = `https://node.example.test/v2/${key}`;
+    const request = Object.assign(new Error(`HTTP request failed.\n\nURL: ${url}\nDetails: 429`), {
+      url,
+      metaMessages: [`URL: ${url}`],
+      code: -32_000,
+    });
+    const log = await lines(new Error('the block could not be read', { cause: request }));
+    expect(log).not.toContain(key);
+    expect(log).toContain('https://node.example.test');
+    expect(log).toContain('the block could not be read: HTTP request failed.');
+    expect(await lines(request)).toContain('"code":-32000');
+    expect(await lines(request)).not.toContain(key);
+    // What Node prints when a service can't start.
+    const printed = inspect(await started(Promise.reject(request)).catch((one: unknown) => one));
+    expect(printed).not.toContain(key);
+    expect(printed).toContain('https://node.example.test');
+  });
+  it.each([
+    [`postgres://pay:${key}@db:5432/pay?x=${key}`, 'postgres://db:5432'],
+    [`(wss://node.example.test?key=${key})`, '(wss://node.example.test)'],
+    ['it was late', 'it was late'],
+    ['at file:///app/src/watch.js:10:2', 'at file:///app/src/watch.js:10:2'],
+  ])('%s', (text, kept) => expect(hostOnly(text)).toBe(kept));
 });

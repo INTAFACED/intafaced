@@ -1,4 +1,5 @@
 import { JetStreamEventBus } from '@intafaced/events';
+import { started } from '@intafaced/feature-kit';
 import { readSettings } from './env.js';
 import { Raises } from './raises.js';
 import { build } from './server.js';
@@ -6,7 +7,7 @@ import { Teller } from './tell.js';
 
 const settings = readSettings();
 const { env } = settings;
-const { app, server, watch, close } = await build(settings);
+const { app, server, watch, close } = await started(build(settings));
 let bus: Promise<JetStreamEventBus> | null = null;
 /** Reached only once there is something to tell. A try that failed is made anew. */
 const events = (servers: string) => (): Promise<JetStreamEventBus> =>
