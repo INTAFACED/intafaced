@@ -194,7 +194,14 @@ export function connection({ db, format, clock, samples = () => null }) {
       const kind = { paid: 'paid', back: 'paid', returning: 'taken', kept: 'kept' }[state];
       const isNew = !db.prepare("SELECT 1 FROM lines WHERE ref=? AND kind IN ('paid','taken','kept')").get(ref);
       if (kind && isNew) writeLine.run(ref, isGuests && state === 'back' ? 'taken' : kind, `-${minor}`, String(-BigInt(cost)), clock());
-      if (state === 'back') writeLine.run(ref, 'returned', minor, cost, clock());
+      if (state === 'back') {
+        // What its shop has given back of it already doesn't come a second time.
+        const before = format.till
+          ? all("SELECT l.minor,l.moved FROM lines l JOIN refunds r ON r.ref=l.ref WHERE r.paid=? AND l.kind='refund'", ref)
+          : [];
+        const rest = (whole, name) => String(BigInt(whole) - sum(before, name));
+        writeLine.run(ref, 'returned', rest(minor, 'minor'), rest(cost, 'moved'), clock());
+      }
       const [is, quoted] = [BigInt(cost ?? 0), BigInt(row.quoted)];
       if (is > quoted + cent + (quoted * SLACK_BP) / 10_000n)
         db.prepare('UPDATE book SET halted=coalesce(halted,?) WHERE id=1').run(`${ref} cost ${is}, and its price was ${quoted}`);

@@ -904,6 +904,7 @@ export const COUNTER_SELL = defineProcedure({
     'get_paid.id_used': 'CONFLICT',
     'get_paid.no_wallet': 'PRECONDITION_FAILED',
     'get_paid.account_unseen': 'SERVICE_UNAVAILABLE',
+    'get_paid.name_ours': 'BAD_REQUEST',
   },
   input: z
     .object({ owner: idSchema, id: idSchema, title: titleSchema, amount: centsSchema, shop: z.string().trim().min(1).max(64) })

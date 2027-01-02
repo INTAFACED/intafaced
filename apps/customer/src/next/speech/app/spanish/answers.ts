@@ -1024,6 +1024,8 @@ export default {
   'Sending the refund': 'Enviando el reembolso',
   'Can’t reach the network right now. The refund isn’t sent yet. Try again in a moment.':
     'Ahora no se puede llegar a la red. El reembolso aún no se envió. Inténtalo de nuevo en un momento.',
+  'Your wallet has another network under the same name, so it can’t send the refund. Nothing was sent.':
+    'Tu billetera tiene otra red con el mismo nombre, así que no puede enviar el reembolso. No se envió nada.',
   'Your wallet didn’t say whether the refund went out. You can press again: it goes back only once.':
     'Tu billetera no dijo si salió el reembolso. Puedes pulsar otra vez: vuelve una sola vez.',
   'There is no refund to send here.': 'Aquí no hay ningún reembolso que enviar.',
@@ -1107,6 +1109,7 @@ export default {
   'Withdrawal failed. No payment was made. Check available savings and try again.':
     'El retiro falló. No se hizo ningún pago. Revisa los ahorros disponibles e inténtalo de nuevo.',
   'The drawer isn’t open. Open it first.': 'El cajón no está abierto. Ábrelo primero.',
+  'Give the shop its own name first. This one reads as ours.': 'Pon antes al negocio su propio nombre. Este parece nuestro.',
   'That is more than what is left of this bill.': 'Eso es más de lo que queda de esta cuenta.',
   'This sale can’t be written down like this.': 'Esta venta no se puede anotar así.',
   'This shop has no wallet yet. Its owner signs in on this page once, and then codes work.':

@@ -36,6 +36,33 @@ function withLastBar(before, { rowCount, candleEnd }) {
   return { ...candleEnd, value: [...rows.slice(0, -1), candleEnd.value[0]] };
 }
 
+const FIGURES = '/api/v1/venue/market-figures';
+/**
+ * The figures of every market, where the page was sent only those that moved (`withMovedFigures`, packages/contracts/src/trade-venue-door.ts).
+ * So the replayed page gets all of them, whatever it holds. Undefined where they don't follow on the ones before.
+ */
+function withAllFigures(before, body) {
+  if (!body || body.since === null) return body;
+  if (!before || before.version !== body.since) return undefined;
+  const { count, fields: old } = before.value;
+  const fields = { ...old };
+  for (const [way, { skip, values }] of Object.entries(body.value)) {
+    if (!Object.hasOwn(old, way)) return undefined;
+    const of = old[way].of ?? Array.from({ length: count }, (_, i) => (old[way].values.length === 1 ? 0 : i));
+    const rows = of.map((at) => (at === null ? null : old[way].values[at]));
+    const has = of.map((at, i) => (at === null ? null : i));
+    let at = -1;
+    for (const [i, over] of skip.entries()) {
+      at += over + 1;
+      if (at >= count) return undefined;
+      rows[at] = values[i];
+      has[at] = at;
+    }
+    fields[way] = { values: rows, of: has };
+  }
+  return { ...body, since: null, value: { count, fields } };
+}
+
 /**
  * `{ bodies, questions, rids, unkept }`: every answer of the tape by its question, the requests it stands in for, and what
  * was answered without the tape holding with what. Null for a tape without any question's parameters: those replay in their
@@ -51,13 +78,17 @@ export function buildAnswers(events) {
   const questions = {};
   const rids = {};
   const unkept = new Set();
-  const keep = (question, start, ev, answer) => {
+  const keep = (asked, start, ev, answer) => {
+    const figures = asked.split(' ')[0] === FIGURES;
+    const question = figures ? asked.replace(/ since=\S+/, '') : asked;
     const kept = { askedMs: start.tMs, cameMs: ev.tMs, status: answer.status ?? 200 };
     if (answer.error) kept.error = answer.error;
     else if (kept.status === 304) {
       Object.assign(kept, { status: 200, asOf: answer.asOf, reportedAt: answer.reportedAt, body: last.get(question) });
     } else {
-      const body = answer.candleEnd ? withLastBar(bodies[last.get(question)], answer) : answer.body;
+      const before = bodies[last.get(question)];
+      const full = figures && kept.status === 200 ? withAllFigures(before, answer.body) : answer.body;
+      const body = answer.candleEnd ? withLastBar(before, answer) : full;
       if (body === undefined || body === null) return void (questions[question] ??= []).push(kept);
       kept.body = bodies.push(body) - 1;
       if (kept.status === 200) last.set(question, kept.body);

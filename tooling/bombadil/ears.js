@@ -8,7 +8,11 @@
   const ask = async () => {
     try {
       const said = await fetch('/__world/truth', { cache: 'no-store' });
-      if (said.ok) window.__truth = await said.json();
+      if (said.ok) {
+        window.__truth = await said.json();
+        // What was open in the last five seconds. The desk reads every two, and an order that fills a little each second is never quite the same there.
+        window.__open = [...(window.__open ?? []), window.__truth].filter((one) => one.at > window.__truth.at - 5000);
+      }
     } catch {}
     setTimeout(ask, 300);
   };
@@ -58,7 +62,13 @@
     const hold = e.target?.closest?.('button.hold:not([aria-disabled=true])');
     if (hold) {
       const full = () =>
-        say('hold', /Hold to\b.*/.exec(clean(hold.querySelector('span')?.innerText))?.[0] ?? words, null, hold.closest('.m-form.review'));
+        say(
+          'hold',
+          /Hold to\b.*/.exec(clean(hold.querySelector('span')?.innerText))?.[0] ?? words,
+          null,
+          hold.closest('.m-form.review, .f-go'),
+        );
+      // With one-click trading on the phone it stands on the order page itself, and what goes stands right over it.
       // After a question of the app it takes longer than that, and the button fills as slowly.
       holding = setTimeout(() => {
         const more = (parseFloat(hold.querySelector('i')?.style.transitionDuration) || 0) - HOLDS;
@@ -92,7 +102,12 @@
       // A transfer that waited for the person goes on with a press of its own.
       const waits = e.target?.closest?.('.m-wait .m-act:not([aria-disabled=true])');
       if (waits) say('press', waits.innerText, null, waits.closest('.m-wait'));
-      if (order) say('once', `${line ? 'One row' : 'One press'}: ${order}`, line ? `${way} ${coin}` : order);
+      const goesOn = e.target?.closest?.('.sh.on[data-page=move] button.go:not([aria-disabled=true])');
+      if (goesOn) say('press', goesOn.innerText, null, goesOn.closest('.sh'));
+      // The price, the stop and the target stand beside the key and not on it: over the ticket's, and under the one in the chart.
+      const beside = key?.closest('.oneClickHere') ?? key?.closest('form')?.querySelector('.oneClick:not(.book) > span');
+      if (order)
+        say('once', `${line ? 'One row' : 'One press'}: ${order}`, line ? `${way} ${coin}` : `${order} · ${clean(beside?.innerText)}`);
     },
     true,
   );
@@ -105,4 +120,11 @@
     },
     true,
   );
+  // Every wait on the page and since when. Looked at four times a second: one that ends and begins anew between two steps of the robot is two waits.
+  let waited = {};
+  window.__waits = () => {
+    const words = clean(document.body?.innerText).match(/\b(?:Loading|Reading|Checking|Waiting for|Opening|Sending)[^.…]{0,40}…/g) ?? [];
+    return (waited = Object.fromEntries(words.map((one) => [one, waited[one] ?? Date.now()])));
+  };
+  setInterval(window.__waits, 250);
 })();

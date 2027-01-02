@@ -318,7 +318,7 @@ export interface From {
 }
 /**
  * `from`: a wallet they brought. They have to have shown that it is theirs, and it still takes its own signature to pay. What a contract signs we can't tell
- * (`signedBy`), so none pays, and they hear it before they sign. Left out: the one we made.
+ * (`signedBy`), so none pays, and they hear it before they sign. An activated MetaMask isn't one (`isContract`). Left out: the one we made.
  */
 export async function payerOf(app: App, who: Who, from: string | undefined): Promise<Row & From> {
   if (from === undefined) return { ...(await walletOf(app, who)), brought: false, since: null };
@@ -333,7 +333,7 @@ export async function payerOf(app: App, who: Who, from: string | undefined): Pro
   });
   const its = theirs.find((one) => one.wallet === wallet);
   if (!its) throw notYours();
-  const contract = await app.network.isThere(wallet).catch((err: unknown) => {
+  const contract = await app.network.isContract(wallet).catch((err: unknown) => {
     app.log.warn({ err }, 'whether a wallet is a contract could not be asked');
     throw unseen();
   });

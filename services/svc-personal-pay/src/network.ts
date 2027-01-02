@@ -18,6 +18,7 @@ import {
   type TokenDomain,
   type TypedData,
 } from '@intafaced/personal-pay-vault';
+import { isContractCode } from '@intafaced/contracts/wallet-code';
 import { Blocks, lowerHex } from '@intafaced/feature-kit';
 import {
   createPublicClient,
@@ -188,6 +189,10 @@ export class Network {
   spendsThere = async (): Promise<boolean> => this.at.house !== null && (await this.isThere(this.pay));
   async isThere(address: Address): Promise<boolean> {
     return ((await this.client.getCode({ address })) ?? '0x') !== '0x';
+  }
+  /** What such a wallet signs isn't the word of one key. An ordinary MetaMask after its "smart account activation" still signs with its key, so it is none. */
+  async isContract(address: Address): Promise<boolean> {
+    return isContractCode((await this.client.getCode({ address })) ?? '0x');
   }
 
   /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. It takes a key of ours, never an address. */

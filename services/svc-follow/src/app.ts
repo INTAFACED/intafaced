@@ -1,5 +1,5 @@
 import type { SignedInOf } from '@intafaced/feature-kit';
-import { person, Refusal, writtenCalls } from '@intafaced/feature-kit';
+import { logged, person, Refusal, writtenCalls } from '@intafaced/feature-kit';
 import {
   DRAWN_LIST,
   FOLLOW_BESIDE,
@@ -76,7 +76,7 @@ export function buildApp({
     logger: {
       level: logLevel,
       ...(logTo ? { stream: logTo } : {}),
-      serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) },
+      serializers: logged,
     },
   });
   const serve = writtenCalls(app, 'follow');

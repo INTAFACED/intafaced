@@ -137,7 +137,8 @@ export function paidFor(
     if (m.id === pay.id || (!incoming && m.from.where !== pay.into)) continue;
     // Another coin in the wallet is no dollar that came or went.
     if (pay.into === 'wallet' && m.asset !== 'USDC' && m.also?.asset !== 'USDC') continue;
-    if (m.state === 'came back' || m.state === 'stopped' || m.returned) continue;
+    // What a partner pays with left the wallet, however far that payment is. Once it is back, it came in as a move of its own.
+    if (!m.partner && (m.state === 'came back' || m.state === 'stopped' || m.returned)) continue;
     const at = incoming ? m.endedAt : m.startedAt;
     if (at !== null && at < pay.at) continue;
     if (
@@ -160,7 +161,7 @@ export function paidFor(
       continue;
     }
     // A partly returned purchase can still include a hold in its amount.
-    if (m.state !== 'arrived' || m.waits !== undefined) return null;
+    if ((m.state !== 'arrived' && !m.partner) || m.waits !== undefined) return null;
     older = add(older, m.amount);
     debits.push(m);
   }

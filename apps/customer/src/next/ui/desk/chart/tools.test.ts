@@ -96,20 +96,21 @@ const TODAY: Drawings = [
   { id: 'k', shape: 'profile', at: [spot(50, 100), spot(200, 180)] },
 ];
 // Catches: a drawing somebody has that looks, or is grabbed, otherwise after an update. The sum is that of the version before the newer tools.
-it('opens every drawing of before exactly as it was', () => {
-  expect(openKept(TODAY).list).toBe(TODAY);
-  const all = TODAY.flatMap((d) => [d.id, ...strokes(d), ...strokes(d, true)]),
-    under = TODAY.map((d) => {
+const looksOf = (them: Drawings): string => {
+  const all = them.flatMap((d) => [d.id, ...strokes(d), ...strokes(d, true)]),
+    under = them.map((d) => {
       let held = '';
       for (let x = 10; x < 400; x += 7) for (let y = 10; y < 400; y += 7) held += String(grips(d, x, y, paper) ?? '-')[0];
       return held;
     });
-  expect(
-    createHash('sha256')
-      .update(JSON.stringify([all, under]))
-      .digest('hex')
-      .slice(0, 16),
-  ).toBe('1d338fef5aa28581');
+  return createHash('sha256')
+    .update(JSON.stringify([all, under]))
+    .digest('hex')
+    .slice(0, 16);
+};
+it('opens every drawing of before exactly as it was', () => {
+  expect(openKept(TODAY).list).toBe(TODAY);
+  expect(looksOf(TODAY)).toBe('1d338fef5aa28581');
 });
 
 /** What the app of 1 January 2027 can draw, and how many spots it reads of each without looking. It fails on any other. */
@@ -147,6 +148,28 @@ it.each(NEWER)('keeps %s as something that yesterday’s app can draw', (shape) 
   const there = { ...kept, at: kept.at.map((a, i) => (i ? a : { ...a, p: a.p + 10 })) };
   expect(kindOf(there)).toBe(shape);
   expect(strokes(there).length).toBeGreaterThan(0);
+});
+/** Each newer one while its second end is pulled, finished, and after each of its ends and all of it moved. */
+const NOW: Drawings = NEWER.flatMap((shape) => {
+  const d = fresh(shape),
+    to = (grip: number | 'body') => moved(d, grip, spot(0, 0), grip === 'body' ? spot(30, 25) : spot(150, 90), Math.round);
+  return [
+    d,
+    ...(d.at.length > 2 ? [{ ...d, at: d.at.slice(0, 2) }] : []),
+    to('body'),
+    to(0),
+    to(1),
+    { ...d, words: 'Here', dash: 'dot', wide: 3 },
+  ];
+});
+// Catches: a tool whose look, hold or way of moving changes with the files it lies in. The sum is that of the version before each had its own.
+it('draws, holds and moves every newer one as it did', () => {
+  expect(NOW.length).toBeGreaterThan(40);
+  expect(looksOf(NOW)).toBe('2ebd04170752954f');
+});
+it('moves every one of before as it did', () => {
+  const all = TODAY.flatMap((d) => (['body', 0, 1, 2] as const).map((grip) => moved(d, grip, spot(0, 0), spot(150, 190), Math.round).at));
+  expect(createHash('sha256').update(JSON.stringify(all)).digest('hex').slice(0, 16)).toBe('17dd15f24fe58e37');
 });
 it('draws one of a tool it doesn’t know as what it was kept as', () => {
   const line = TODAY[0]!;
@@ -194,7 +217,7 @@ const CANDLES: Candle[] = Array.from({ length: 300 }, (_, i) => {
   const c = 49_000 + 900 * Math.sin(i / 9);
   return { t: i * HOUR, o: c - 40, h: c + 100, l: c - 100, c, v: 10 };
 });
-let stage: Seen, asked: Draft[], drawn: Drawings, t: number;
+let stage: Seen, asked: Draft[], drawn: Drawings, written: string[], t: number;
 const frames = (n: number): void => {
   for (let i = 0; i < n; i++) stage.frame((t += 16));
 };
@@ -237,7 +260,7 @@ const open = (drawings: Drawings = []): void => {
       still: true,
       say: () => {},
       tool: () => {},
-      write: () => {},
+      write: (d) => void written.push(d.id),
       drawn: (next) => {
         drawn = next;
         stage.draw(next);
@@ -261,6 +284,7 @@ const pull = (from: readonly [number, number], to: readonly [number, number], he
 };
 beforeEach(() => {
   asked = [];
+  written = [];
   t = 0;
   vi.stubGlobal(
     'Path2D',
@@ -276,6 +300,17 @@ afterEach(() => {
   stage?.end();
   document.body.replaceChildren();
   vi.unstubAllGlobals();
+});
+
+// Catches: words asked for while the button is still down. The browser then gives the keyboard to the chart, and the empty text goes away again.
+it('asks for the words of a text when the press ends', () => {
+  open([]);
+  stage.take('text');
+  touch('pointermove', 200, 120);
+  touch('pointerdown', 200, 120);
+  expect([drawn.length, written.length]).toEqual([1, 0]);
+  touch('pointerup', 200, 120);
+  expect(written).toEqual([drawn[0]!.id]);
 });
 
 // Catches: a line somebody drew on their stop that is moved instead of the stop, and the other way round, a drawing that asks for an order.

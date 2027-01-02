@@ -166,6 +166,8 @@ export const dayLeftSchema = z.object({
   left: sumSchema.nullable(),
   /** The whole limit, whatever of it is left. Left out: there is none. */
   limit: sumSchema.optional(),
+  /** It is the one everybody begins with, and they have said nothing of their own. Left out: they set it, or an older service answers. */
+  everybodys: z.boolean().optional(),
   /** When more fits again, the first one first, and how much more than before. */
   frees: z.array(z.object({ from: z.string().datetime(), amount: sumSchema })),
   /** Their owner stopped payments from the wallet, so none of `left` goes out of it. Left out: they didn’t. */

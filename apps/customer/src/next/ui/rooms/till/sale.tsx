@@ -13,7 +13,7 @@ import { useSpeech } from '../../../speech/speech.ts';
 import { Sign, useKnown } from '../../columns/kit.tsx';
 import { cash } from '../../columns/figure.ts';
 import { Hold } from '../../glass/hold.tsx';
-import { agreedSays, isAgain, MAY_BE_UNDONE, REFUSED, refundIs, undoneSays, waitsSays } from '../../../get-paid/words.ts';
+import { agreedSays, isAgain, MAY_BE_UNDONE, REFUSED, refundIs, shutSays, undoneSays, waitsSays } from '../../../get-paid/words.ts';
 import { thereSays } from '../../../get-paid/there.ts';
 import { TestMoney } from '../test-money.tsx';
 import { asksSix, isLarge, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
@@ -64,27 +64,30 @@ function Receipt({
     agreed = buyer ? agreedSays(line, speech) : null;
   const refund = refundIs(line),
     going = refund === 'going',
+    arrived = refund === 'arrived',
     returned = refund === 'there' && cmp(line.back, line.amount) >= 0;
   return (
     <section className="till-receipt" role="status">
-      <h2 className={!buyer && !going && !returned ? 'till-paid' : undefined}>
+      <h2 className={!buyer && !going && !arrived && !returned ? 'till-paid' : undefined}>
         {returned
           ? say('Refunded')
           : going
             ? say('Refund on the way')
-            : extra
-              ? say('{amount} more came', { amount: money(cash(line.amount)) })
-              : say(thereSays(line.final || byCard))}
+            : arrived
+              ? say('Refund arrived')
+              : extra
+                ? say('{amount} more came', { amount: money(cash(line.amount)) })
+                : say(thereSays(line.final || byCard))}
       </h2>
-      {(at && !returned && !going) || byCard ? (
-        <p>{[at && !returned && !going ? clock(at) : null, byCard ? say('by card') : null].filter(Boolean).join(' · ')}</p>
+      {(at && !returned && !going && !arrived) || byCard ? (
+        <p>{[at && !returned && !going && !arrived ? clock(at) : null, byCard ? say('by card') : null].filter(Boolean).join(' · ')}</p>
       ) : null}
       {line.final ? null : <p>{say(MAY_BE_UNDONE)}</p>}
       {line.final || byCard || buyer || extra ? null : (
         <p>{say('Something small you can hand over now. For something valuable, wait until this says Paid.')}</p>
       )}
       {children}
-      {extra && !returned && !going ? <p>{say('It didn’t pay for this sale. Give it back.')}</p> : null}
+      {extra && !returned && !going && !arrived ? <p>{say('It didn’t pay for this sale. Give it back.')}</p> : null}
       {line.backAt && cmp(line.back, '0') > 0 ? (
         <p>
           {say(
@@ -97,6 +100,16 @@ function Receipt({
           )}
         </p>
       ) : null}
+      {arrived ? (
+        <p>
+          {say(
+            buyer
+              ? '{amount} is in your wallet. For a few more minutes the network could still undo it.'
+              : '{amount} is in the guest’s wallet. For a few more minutes the network could still undo it.',
+            { amount: money(cash(line.back)) },
+          )}
+        </p>
+      ) : null}
       {agreed ? <p>{agreed}</p> : null}
       {cmp(line.backComing, '0') > 0 ? <p>{say('{amount} going back', { amount: money(cash(line.backComing)) })}</p> : null}
       <p>
@@ -105,7 +118,7 @@ function Receipt({
     </section>
   );
 }
-/** What they gave back while the network could still undo the sale. Nobody was handed it, so they can still take it back. */
+/** What they gave back and hasn't left. While the network could still undo the sale they can take it back. */
 function Waiting({ sales, line }: { sales: TillPart['sales']; line: Came }): JSX.Element | null {
   const { busy, bad, run } = useOne(),
     speech = useSpeech(),
@@ -114,22 +127,24 @@ function Waiting({ sales, line }: { sales: TillPart['sales']; line: Came }): JSX
   if (!line.waiting?.length) return null;
   return (
     <>
-      {line.waiting.map(({ back, amount }) => (
-        <div key={back}>
-          <p role="status">{waitsSays({ amount, finalAt: line.finalAt, byItself }, speech)}</p>
-          <button
-            type="button"
-            className="till-back"
-            disabled={!!busy}
-            onClick={() =>
-              void run('cancel', async () => {
-                const done = await sales.cancelBack(line, back);
-                if ('refused' in done) throw new Error(no(done.refused, done.words));
-              })
-            }
-          >
-            {busy ? say('Cancelling…') : say('Cancel the refund of {amount}', { amount: money(cash(amount)) })}
-          </button>
+      {line.waiting.map((one) => (
+        <div key={one.back}>
+          <p role="status">{waitsSays(one, { came: line, byItself }, speech)}</p>
+          {line.final ? null : (
+            <button
+              type="button"
+              className="till-back"
+              disabled={!!busy}
+              onClick={() =>
+                void run('cancel', async () => {
+                  const done = await sales.cancelBack(line, one.back);
+                  if ('refused' in done) throw new Error(no(done.refused, done.words));
+                })
+              }
+            >
+              {busy ? say('Cancelling…') : say('Cancel the refund of {amount}', { amount: money(cash(one.amount)) })}
+            </button>
+          )}
         </div>
       ))}
       {bad ? <p role="alert">{bad}</p> : null}
@@ -336,8 +351,8 @@ export function Seller({ sales, code, to, asked }: SaleProps & { to(where: strin
           <button className="press" onClick={() => to('')}>
             {say('Take another payment')}
           </button>
-          {/* While the network could still take it back, their own wallet only signs what goes back. It leaves once the payment is final. */}
-          {!line.final && !line.ownBack ? null : 'value' in morning ? (
+          {/* While the network could still take it back, their wallet only signs what goes back. It leaves once the payment is final. */}
+          {!line.final && line.how === 'card' ? null : 'value' in morning ? (
             <Return sales={sales} line={line} code={code} asking={morning.is !== 'known' || status.is !== 'known'} asked={asked} />
           ) : (
             <Checking loading={morning.is === 'loading'} />
@@ -715,7 +730,8 @@ export type BuyerProps = SaleProps & {
 export function Buyer({ sales, code, plug, bring }: BuyerProps): JSX.Element {
   const read = useLive(sales.page(code)),
     mine = useLive(sales.morning),
-    { say, money } = useSpeech(),
+    speech = useSpeech(),
+    { say, money } = speech,
     now = useNow();
   if (!('value' in read)) return <Checking loading={read.is === 'loading'} />;
   const page = read.value;
@@ -773,7 +789,9 @@ export function Buyer({ sales, code, plug, bring }: BuyerProps): JSX.Element {
         <p role="status">
           {page.freeAt
             ? say('Nobody paid this. You can pay it here from {time}.', { time: clock(page.freeAt) })
-            : say('Somebody is paying this right now.')}
+            : page.opensAt
+              ? shutSays({ ...page, shut: page.shut }, speech)[1]
+              : say('Somebody is paying this right now.')}
         </p>
       ) : page.shut === 'overdue' || until <= now ? (
         <h2>{say('Expired')}</h2>

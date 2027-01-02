@@ -1,4 +1,5 @@
 import { COMPOSABLE_ABI, homeStep, planId, wayHome } from '@intafaced/onchain-desk-contract/signed';
+import { endsPlainly } from '@intafaced/feature-kit';
 import { getAbiItem, isAddress, type Hex } from 'viem';
 import { foundIn } from './chain/agreed.js';
 import { Chain, lower } from './chain/chain.js';
@@ -19,6 +20,7 @@ const need = (name: string): string => {
   if (!value) throw new Error(`onchain_desk.setting_missing: set ${name}`);
   return value;
 };
+endsPlainly();
 const wallet = lower(need('RELAY_WALLET'));
 if (!isAddress(wallet, { strict: false })) throw new Error('onchain_desk.setting_invalid: RELAY_WALLET is not an address');
 const start = process.env['RELAY_START_BLOCK']?.trim() || '0';

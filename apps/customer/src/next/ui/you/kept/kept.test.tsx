@@ -1105,6 +1105,9 @@ it('says until when the everyday wallet keeps the heir out, and what does after 
     ended = 'Your everyday wallet no longer shows that you are active.',
     press = () => [...document.querySelectorAll('button')].some((one) => one.textContent?.includes('I’m active'));
   expect(await say({ heir: heir(100) })).toContain(ended);
+  expect(await say({ heir: heir(100) })).toContain('your heir can claim the account from ');
+  // A time that is over reads like one that still comes.
+  expect(await say({ heir: { ...heir(100)!, from: 99 } })).toContain('your heir can claim the account now.');
   expect(press()).toBe(true);
   expect(await say({ heir: heir(100), key: null })).toContain(ended);
   expect(press()).toBe(false);

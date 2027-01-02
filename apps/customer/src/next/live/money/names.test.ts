@@ -263,7 +263,70 @@ describe('what a person calls somebody', () => {
       JSON.stringify({ ...abroad, tip: null }),
     ])
       expect(paid('bill', agreed), agreed).toEqual(unknown);
-    for (const state of ['held', 'returned'] as const) expect(paid('bill', terms('GBP', '200'), state)).toEqual(unknown);
+  });
+  // Catches: "Reached Test Cottage" while the bank is still sending it, and after it came back (#23462).
+  it('says that a payment through a partner is there only once it is, and never that it is there after it came back', () => {
+    type Spent = Parameters<typeof spentIn>[0][number];
+    const terms = JSON.stringify({ to: 'Test Cottage', currency: 'GBP', minor: '200', debit: '250' }),
+      told = (state: Spent['state'], more: Partial<Spent> = {}) => {
+        const [one] = betweenIn(
+            movedOf({ ...none, passed: [passed('out', 'USDC', '2.5', 4, hash('a'), { with: ANNA })] }),
+            spentIn([
+              {
+                id: 'one',
+                way: 'bill',
+                state,
+                agreed: terms,
+                payee: 'Test Cottage',
+                title: '',
+                moved: [{ hash: hash('a'), way: 'out' }],
+                ...more,
+              },
+            ]),
+          ),
+          move = movesOf([one!], NOW)[0]!,
+          { lead, figure, line } = outcomeOf(move);
+        // The sums go by what left the wallet, whatever became of it after that.
+        expect([one!.state, one!.amount, move.amount, move.partner]).toEqual(['done', '-2.5', '2.5', state === 'paid' ? undefined : true]);
+        return {
+          ...{ words: one!.words, state: move.state, is: move.now, over: move.endedAt !== null, last: move.steps.at(-1)!.words },
+          ...{ lead, figure, line, steps: move.steps.map((x) => x.state) },
+        };
+      };
+    expect(told('paid')).toMatchObject({ words: 'Paid Test Cottage', state: 'arrived', line: 'Test Cottage received £2.00' });
+    for (const state of ['held', 'sending'] as const)
+      expect(told(state)).toEqual({
+        words: 'Payment to Test Cottage',
+        state: 'moving',
+        is: { where: 'on its way', words: 'Set aside for Test Cottage. We’re waiting to hear that it arrived.' },
+        over: false,
+        last: 'Reaches Test Cottage',
+        lead: 'Test Cottage should receive',
+        figure: '£2.00',
+        line: '£2.00 to Test Cottage',
+        steps: ['done', 'now'],
+      });
+    expect(told('unclear')).toMatchObject({ state: 'asking', over: false, lead: 'Unconfirmed', is: { where: 'not known' } });
+    expect(told('returned')).toEqual({
+      words: 'Payment to Test Cottage came back',
+      state: 'came back',
+      is: { where: 'wallet', words: 'Not paid. The money is back in your wallet.' },
+      over: true,
+      last: 'Came back',
+      lead: 'Back in your wallet',
+      figure: '$2.50',
+      line: '$2.50 for Test Cottage came back',
+      steps: ['done', 'done'],
+    });
+    // It isn't paid, and it isn't back either.
+    for (const dollars of ['returning', 'kept'] as const)
+      expect(told('held', { way: 'shop', straight: { dollars, backBy: null } })).toMatchObject({
+        words: 'Payment to Test Cottage wasn’t made',
+        state: 'came back',
+        is: { where: 'not known' },
+        last: 'Test Cottage wasn’t paid',
+        line: 'Not sent: $2.50 to Test Cottage',
+      });
   });
   // Catches: a pass whose code is found only by whoever remembers the room it lies in.
   it('leads from what a pass cost to the pass', () => {

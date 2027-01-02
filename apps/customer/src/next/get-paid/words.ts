@@ -1,5 +1,5 @@
 /** The words of what is sold by a link, the same for whoever sells it and whoever buys it. */
-import type { Every, Page, Payment, Purchase, Seat } from '@intafaced/get-paid-contract';
+import type { Came, Every, Page, Payment, Purchase, Seat } from '@intafaced/get-paid-contract';
 import { formatAmount, mul, parseAmount, sum as add } from '@intafaced/money-math';
 import { clockTime, dayDate } from '../../shared/time';
 import { ENGLISH, type Plain, type Speech } from '../speech/speech';
@@ -59,32 +59,55 @@ export const MAY_BE_UNDONE = 'For a few more minutes the network could still und
 export const REFUSED = 'Payment refused. Nobody can pay this code before {time}. Cancel it and show a new one.';
 /** What a list calls money that is there and not final yet. The sale itself says "Received" (`thereSays`), so no list has another word for it. */
 export const THERE_IN_LIST = 'received';
-/** What went back of a payment: it is there only once nothing can undo it, and until then it is on its way. The sale and every list ask here. */
-export const refundIs = ({ back, backComing, backAt }: Pick<Payment, 'back' | 'backComing' | 'backAt'>): 'none' | 'going' | 'there' =>
-  parseAmount(backComing) > 0n || (parseAmount(back) > 0n && backAt === null) ? 'going' : parseAmount(back) > 0n ? 'there' : 'none';
-/** To whoever gives back, while it waits for the payment to be final. `byItself`: nobody has to press again. */
+/** What went back of a payment. `arrived`: whoever paid has it, and the network could still undo that. The sale and every list ask here. */
+export const refundIs = ({
+  back,
+  backComing,
+  backAt,
+}: Pick<Payment, 'back' | 'backComing' | 'backAt'>): 'none' | 'going' | 'arrived' | 'there' =>
+  parseAmount(backComing) > 0n ? 'going' : parseAmount(back) === 0n ? 'none' : backAt === null ? 'arrived' : 'there';
+/** To whoever gives back, while it hasn't left. `byItself`: their own wallet sends it from this page, and nobody has to press again. */
 export const waitsSays = (
-  { amount, finalAt, byItself }: { readonly amount: string; readonly finalAt?: string | undefined; readonly byItself: boolean },
+  { amount, short }: { readonly amount: string; readonly short?: true | undefined },
+  {
+    came: { final, finalAt, ownBack },
+    byItself,
+  }: { readonly came: Pick<Came, 'final' | 'finalAt' | 'ownBack'>; readonly byItself: boolean },
   { say, money }: Speech = ENGLISH,
 ): string => {
   const of = { amount: money(sumInCents(amount)) };
-  if (finalAt === undefined)
+  if (short) return say('Your wallet has less than your refund of {amount}. It leaves by itself once the money is there.', of);
+  const at = finalAt === undefined ? null : { ...of, time: clockTime(finalAt) };
+  // We take it to the network, whether or not the app is open then.
+  if (!ownBack)
+    return final
+      ? say('Your refund of {amount} is approved and leaves by itself in a moment.', of)
+      : at
+        ? say('Your refund of {amount} leaves by itself around {time}, once the payment is confirmed. Keep the money there until then.', at)
+        : say(
+            'Your refund of {amount} leaves by itself in a few minutes, once the payment is confirmed. Keep the money there until then.',
+            of,
+          );
+  if (at === null)
     return byItself
       ? say('Your refund of {amount} leaves by itself in a few minutes, once the payment is confirmed. Keep the app open.', of)
       : say('Your refund of {amount} is approved. You can send it in a few minutes, once the payment is confirmed.', of);
-  const at = { ...of, time: clockTime(finalAt) };
   return byItself
     ? say('Your refund of {amount} leaves by itself around {time}, once the payment is confirmed. Keep the app open.', at)
     : say('Your refund of {amount} is approved. You can send it around {time}, once the payment is confirmed.', at);
 };
 /** To whoever paid: what its seller has agreed to give back and hasn't sent. Never said to be back, or to have left. Null: nothing. */
 export const agreedSays = (
-  { backAgreed, final, finalAt }: Pick<Payment, 'backAgreed' | 'final' | 'finalAt'>,
+  { backAgreed, backByUs, final, finalAt }: Pick<Payment, 'backAgreed' | 'backByUs' | 'final' | 'finalAt'>,
   { say, money }: Speech = ENGLISH,
 ): string | null => {
   if (backAgreed === undefined) return null;
   const of = { amount: money(sumInCents(backAgreed)) };
-  if (final) return say('You get {amount} back. The seller still has to send it.', of);
+  // Where the seller's app sends it, their side reads the same of it, so that neither waits for the other.
+  if (final)
+    return backByUs
+      ? say('You get {amount} back. It leaves by itself in a moment.', of)
+      : say('You get {amount} back. It’s sent from the seller’s app, which has to be open. You have it seconds later.', of);
   return finalAt === undefined
     ? say(
         'You get {amount} back. It leaves in a few minutes, once your payment is confirmed. Until then the seller can still cancel it.',
@@ -289,6 +312,47 @@ export const SHUT: Record<NonNullable<Page['shut']>, readonly [Plain, Plain]> = 
   paused: ['This link is paused', 'The seller takes no payments right now. Nothing is charged. This page resumes automatically.'],
   moved: ['This link is out of date', 'The seller is paid into another wallet now. Ask them for a new link.'],
 };
+/** Nearer than this no clock time is named: it is only about right, and the page looks again by itself. */
+const A_MOMENT = 60_000;
+/**
+ * The same for one page, with the time from which the next one can pay where the service knows it (`opensAt`). Title and words. Only a payment that somebody
+ * may still make is called in progress.
+ */
+export function shutSays(
+  { shut, freeAt, busyUntil, opensAt }: Pick<Page, 'freeAt' | 'busyUntil' | 'opensAt'> & { readonly shut: NonNullable<Page['shut']> },
+  { say, date }: Speech = ENGLISH,
+  now = Date.now(),
+): readonly [string, string] {
+  const at = (time: string) => ({ time: date(when(time), time) }),
+    [title, why] = SHUT[shut];
+  if (shut !== 'busy') return [say(title), say(why)];
+  if (freeAt) return [say('Not paid yet'), say('Nobody paid this. You can pay it here from {time}.', at(freeAt))];
+  if (busyUntil)
+    return [
+      say(title),
+      !opensAt
+        ? say('Someone approved this and hasn’t sent it yet.')
+        : say('Someone approved this and hasn’t sent it yet. If nothing comes, you can pay here from about {time}.', at(opensAt)),
+    ];
+  if (!opensAt) return [say(title), say(why)];
+  return [
+    say('Not paid yet'),
+    Date.parse(opensAt) - now < A_MOMENT
+      ? say('An approved payment didn’t arrive in time. This link opens again in a moment.')
+      : say('An approved payment didn’t arrive in time. You can pay here from about {time}.', at(opensAt)),
+  ];
+}
+/**
+ * They signed it, their own wallet had to send it, and the time for that is over (`stateOfPayment`). Until the network can't go back to before it, nobody
+ * says that nothing left. `sends`: who hands it in on this page.
+ */
+export const isRunOut = ({ state, address, payments }: Pick<Purchase, 'state' | 'address' | 'payments'>, sends: Page['sends']): boolean =>
+  sends === 'buyer' && address === null && state === 'over' && payments.some((p) => p.state === 'stopping' && p.why === null);
+/** It was signed, and the network has said for good that none of it was taken. */
+export const isNeverLeft = (bought: Pick<Purchase, 'payments'> | null): boolean =>
+  bought !== null &&
+  bought.payments.length > 0 &&
+  bought.payments.every(({ state, final }) => final && (state === 'missed' || state === 'stopped'));
 /** The most that can ever be taken by what is signed now. */
 export const most = (page: Pick<Page, 'amount'>, months: number, { say, money }: Speech = ENGLISH): string =>
   months === 1

@@ -182,11 +182,13 @@ export default {
   'Those who trade such orders turned it down (“{said}”)': 'Quienes operan estas órdenes la rechazaron (“{said}”)',
   'A part of the app didn’t load.': 'Una parte de la app no se cargó.',
   'A part of the app didn’t load, so nothing was sent.': 'Una parte de la app no se cargó, así que no se envió nada.',
-  '{name} is closed, so your balance can’t be read.': '{name} está cerrada, así que no se puede leer tu saldo.',
+  '{name} isn’t connected, so your balance can’t be read.': '{name} no está conectada, así que no se puede leer tu saldo.',
   'Open {name} to see it.': 'Abre {name} para verlo.',
-  '{name} is closed.': '{name} está cerrada.',
+  '{name} isn’t connected.': '{name} no está conectada.',
   '{name} isn’t connected any more.': '{name} ya no está conectada.',
   '{name} isn’t connected any more. Nothing was sent.': '{name} ya no está conectada. No se envió nada.',
+  '{name} still shows a question you went back from. A yes to it now does nothing.':
+    '{name} todavía muestra una solicitud de la que te saliste. Aprobarla ahora no hace nada.',
   '{name} still shows an older question. Reject that one, then confirm this.':
     '{name} todavía muestra una solicitud anterior. Recházala y luego confirma esta.',
   '{name} didn’t answer in time. Nothing was sent. The question may still be open there, and a yes to it now does nothing. Reject it, then try again.':
@@ -403,6 +405,13 @@ export default {
   'Payment in progress': 'Pago en curso',
   'Someone is paying this now. If their payment fails, you can pay here.':
     'Alguien está pagando esto ahora. Si su pago falla, puedes pagar aquí.',
+  'Someone approved this and hasn’t sent it yet.': 'Alguien lo aprobó y todavía no lo ha enviado.',
+  'Someone approved this and hasn’t sent it yet. If nothing comes, you can pay here from about {time}.':
+    'Alguien lo aprobó y todavía no lo ha enviado. Si no llega nada, puedes pagar aquí desde las {time}, más o menos.',
+  'An approved payment didn’t arrive in time. You can pay here from about {time}.':
+    'Un pago aprobado no llegó a tiempo. Puedes pagar aquí desde las {time}, más o menos.',
+  'An approved payment didn’t arrive in time. This link opens again in a moment.':
+    'Un pago aprobado no llegó a tiempo. Este enlace se abre de nuevo en un momento.',
   'The group can’t accept members right now': 'El grupo no puede aceptar miembros ahora',
   'Nobody is charged, and the seller knows. This page reopens automatically.':
     'No se cobra a nadie, y el vendedor lo sabe. Esta página se reabre sola.',
@@ -1390,6 +1399,18 @@ export default {
   'Any amount from {a} to {b}': 'Cualquier importe de {a} a {b}',
   '{a} to {b}, in steps of {c}': 'De {a} a {b}, en pasos de {c}',
   'This invoice is being paid. Don’t pay it again.': 'Esta factura se está pagando. No la pagues otra vez.',
+  'This bill is being paid. Don’t pay it again.': 'Esta factura se está pagando. No la pagues otra vez.',
+  'New bills can’t be paid until the bank answers.': 'No se pueden pagar facturas nuevas hasta que el banco responda.',
+  'You paid on {moment}': 'Pagaste el {moment}',
+  'Due to leave Spending on {moment}': 'Debía salir de Gastos el {moment}',
+  'Last answer from the bank: {moment}': 'Última respuesta del banco: {moment}',
+  'The bank hasn’t said anything about this payment yet.': 'El banco aún no ha dicho nada sobre este pago.',
+  'This is taking longer than usual. Your money isn’t lost: it arrives in their account, or it comes back to your wallet.':
+    'Está tardando más de lo habitual. Tu dinero no se ha perdido: llega a su cuenta o vuelve a tu billetera.',
+  'This is taking longer than usual. If the bank says it wasn’t paid, the money comes back to Spending.':
+    'Está tardando más de lo habitual. Si el banco dice que no se pagó, el dinero vuelve a Gastos.',
+  'Your bills can’t be read right now. If you already paid one, don’t pay it again.':
+    'Ahora no se pueden leer tus facturas. Si ya pagaste una, no la pagues otra vez.',
   'Your last invoice': 'Tu última factura',
   'The bank is unavailable': 'El banco no está disponible',
   'Invoice payments are unavailable': 'El pago de facturas no está disponible',
@@ -1686,6 +1707,8 @@ export default {
   'Stop loss {price}, your usual {pct}': 'Stop loss {price}, tu {pct} de siempre',
   'PnL to date {cash} on {base}.': 'PnL hasta hoy {cash} sobre {base}.',
   '{n} would have made a profit.': '{n} habrían dado ganancia.',
+  'With fills {pct} worse, {n} of those lose it.': 'Con ejecuciones un {pct} peores, {n} de esas la pierden.',
+  'With fills {pct} worse, none of those lose it.': 'Con ejecuciones un {pct} peores, ninguna de esas la pierde.',
   'With fills {pct} worse, {n} of those loses it.': 'Con ejecuciones un {pct} peores, {n} de esas la pierde.',
   'Your loss limit of {pct} most likely ended it on {day}.': 'Lo más probable es que tu límite de pérdida del {pct} la terminara el {day}.',
   'PnL counts from {day}.': 'El PnL cuenta desde el {day}.',

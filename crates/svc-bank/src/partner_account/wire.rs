@@ -19,14 +19,16 @@ pub fn call_signer(
     env: &BTreeMap<String, String>,
     audience: &str,
 ) -> Result<Option<CallSigner>, String> {
-    let Some(secret) = env_value(env, "INTERNAL_SERVICE_SECRET") else {
+    let secret = env_value(env, "INTERNAL_SERVICE_SECRET");
+    let keyed = own_key(env)?;
+    if secret.is_none() && !matches!(keyed, Some((_, Mode::Keypair))) {
         return Ok(None);
-    };
+    }
     Ok(Some(CallSigner::new(
         "svc-bank",
         audience,
-        secret,
-        own_key(env)?,
+        secret.unwrap_or_default(),
+        keyed,
     )))
 }
 

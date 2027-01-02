@@ -8,6 +8,8 @@ import { generateInvites } from '../scripts/local-founder-seed.mjs';
 import { envFileValue } from '../scripts/local-test-compose-env.mjs';
 import { busFile, keyName, MAKES_STREAMS, ON_THE_BUS } from './bus.mjs';
 
+const BUS_KEYS = [...Object.keys(ON_THE_BUS), MAKES_STREAMS].map(keyName);
+
 /** What whoever runs the platform decides and nobody pays for. The owner's file may say otherwise. */
 const RUNNING = {
   DATABASE_POOL_MAX: '10',
@@ -108,11 +110,18 @@ const RUNNING_OF = {
  * stands. Each refuses a real network by itself, so for now they are for the copy.
  */
 export const ROOMS = {
-  money: { env: 'MONEY_URL', 'svc-trade': 'TRADE_MONEY_URL' },
+  money: {
+    env: 'MONEY_URL',
+    'svc-trade': 'TRADE_MONEY_URL',
+    'svc-get-paid': 'GET_PAID_MONEY_URL',
+    'svc-personal-pay': 'PERSONAL_PAY_MONEY_URL',
+  },
   'partner-desk': { 'svc-trade': 'TRADE_PARTNER_DESK_URL' },
   'payout-desk': {},
   'personal-pay': { env: 'PERSONAL_PAY_URL', 'svc-trade': 'TRADE_PERSONAL_PAY_URL', 'svc-identity': 'IDENTITY_PAY_URL' },
 };
+/** Where the dollars of a payment link are real: Base. svc-money refuses to start on it, and then no start of this machine would count as done. */
+const REAL_NETWORKS = new Set(['8453']);
 /** Of the 1,200 points a minute that the exchange gives one address; the app keeps 700 (services/svc-partner-desk/README.md). */
 const DESKS_WEIGHT = '500';
 /** Nothing starts, or nobody could ever sign in, without these. */
@@ -184,21 +193,40 @@ function pushSender(kept, site) {
 }
 
 /** The services in compose that call another one and so sign, and the ones that are only asked. */
-const SIGNS = /^svc-(bank|edge|get-paid|identity|ledger|money|notify|ops|partner-desk|personal-pay|protocol|support|trade|ws)$/;
+const SIGNS =
+  /^svc-(bank|edge|get-paid|identity|ledger|money|notify|onchain-desk|ops|partner-desk|payout-desk|personal-pay|protocol|savings|support|trade|ws)$/;
 
 /** What the rooms that start need, and what the rest has to know about them: `{ env, own }`. */
-function roomSettings(named, { compose, site, desks }) {
+function roomSettings(named, { compose, site, desks, links }) {
   const rooms = (named ?? '').split(',').flatMap((one) => one.trim() || []);
+  const isReal = REAL_NETWORKS.has(links?.GET_PAID_CHAIN_ID);
+  if (isReal && rooms.includes('money')) throw new Error('ROOMS: svc-money takes no real dollars, so it can’t start beside links that do');
+  // One wallet pays by a link, to people and into savings, so svc-money, which counts what all of them have promised, starts with the links.
+  if (links && !isReal && !rooms.includes('money')) rooms.push('money');
   const env = {};
   const own = {};
-  for (const room of rooms) {
-    if (!Object.hasOwn(ROOMS, room)) throw new Error(`ROOMS: "${room}" is none of ${Object.keys(ROOMS).join(', ')}`);
+  const addressOf = (room) => {
     const port = new RegExp(`\\n      SERVICE_NAME: svc-${room}\\n      HTTP_PORT: '(\\d+)'`).exec(compose)?.[1];
     if (!port) throw new Error(`ROOMS: docker-compose.apps.yml has no svc-${room}`);
+    return `http://svc-${room}:${port}`;
+  };
+  // Nobody answers there. So the wallets that the app made pay nothing and give nothing back, and whoever pays from a wallet of their own needs no yes.
+  if (isReal) own['svc-get-paid'] = { GET_PAID_MONEY_URL: addressOf('money') };
+  for (const room of rooms) {
+    if (!Object.hasOwn(ROOMS, room)) throw new Error(`ROOMS: "${room}" is none of ${Object.keys(ROOMS).join(', ')}`);
+    const at = addressOf(room);
     const { env: door, ...tells } = ROOMS[room];
-    const at = `http://svc-${room}:${port}`;
     if (door) env[door] = at;
     for (const [service, name] of Object.entries(tells)) (own[service] ??= {})[name] = at;
+  }
+  if (rooms.includes('money')) {
+    const pays = [links && 'get-paid', rooms.includes('personal-pay') && 'people-pay'].filter(Boolean);
+    own['svc-money'] = {
+      ...(pays.length ? { MONEY_ROOMS: pays.join() } : {}),
+      ...(links
+        ? { MONEY_RPC_URL: links.GET_PAID_RPC_URL, MONEY_CHAIN_ID: links.GET_PAID_CHAIN_ID, MONEY_TOKEN: links.GET_PAID_TOKEN }
+        : {}),
+    };
   }
   if (rooms.includes('partner-desk')) {
     const weight = desks?.VENUE_WEIGHT_PER_MINUTE ?? DESKS_WEIGHT;
@@ -245,7 +273,7 @@ export function makeSettings({ as, owner, compose }) {
     names.filter((name) => SIGNS.test(name)),
     der,
   );
-  const beside = roomSettings(named, { compose, site, desks: owner.own['svc-partner-desk'] });
+  const beside = roomSettings(named, { compose, site, desks: owner.own['svc-partner-desk'], links: getPaid && owner.own['svc-get-paid'] });
   const profiles = [push === 'on' && 'push', getPaid && 'get-paid', ...beside.rooms].filter(Boolean);
   const env = {
     ...RUNNING,
@@ -258,8 +286,6 @@ export function makeSettings({ as, owner, compose }) {
     WATCH_KEY: secret(),
     // A copy for testing wakes nobody about itself. It looks at production from outside.
     WATCH_RINGS: as === 'copy' ? 'off' : 'on',
-    INTERNAL_SERVICE_SECRET: secret(),
-    INTERNAL_SERVICE_BODY_BIND: 'require',
     JWT_ACCESS_SECRET: secret(),
     EDGE_PRINCIPAL_PRIVATE_KEY: der(edge.privateKey),
     EDGE_PRINCIPAL_PUBLIC_KEY: edge.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url'),
@@ -335,7 +361,7 @@ export function makeSettings({ as, owner, compose }) {
   const roles = [...new Set([...compose.matchAll(/\$\{(SVC_[A-Z0-9_]+_DB_PASSWORD):-/g)].map((found) => found[1]))];
   for (const name of roles) env[name] = secret();
   // Nobody speaks on the message bus without a key, and each service has its own.
-  for (const name of [...Object.keys(ON_THE_BUS), MAKES_STREAMS]) env[keyName(name)] = secret();
+  for (const name of BUS_KEYS) env[name] = secret();
   const store = {
     PGBACKREST_REPO1_TYPE: 's3',
     PGBACKREST_REPO1_PATH: `/${as}/database`,
@@ -384,6 +410,22 @@ function databaseCertificate(dir) {
   execFileSync('rm', ['-f', 'authority.key', 'server.csr', 'names', 'authority.srl'], { cwd: dir });
 }
 
+/** Who may say and hear what follows from the code, so a new version brings it, and a key for every service that is new on the bus. */
+export function busSettings(root) {
+  const file = join(root, '.env');
+  const text = readFileSync(file, 'utf8');
+  const env = Object.fromEntries([...text.matchAll(/^(BUS_[A-Z0-9_]+_KEY)=(\S+)$/gm)].map(([, name, value]) => [name, value]));
+  const made = {};
+  for (const name of BUS_KEYS) if (!env[name]) made[name] = env[name] = randomBytes(32).toString('hex');
+  if (Object.keys(made).length > 0) writeFileSync(file, `${text.replace(/\n?$/, '\n')}${lines(made)}`, { mode: 0o600 });
+  const bus = join(root, '.env.d', 'bus.conf');
+  writeFileSync(
+    bus,
+    busFile((name) => env[keyName(name)]),
+  );
+  chmodSync(bus, 0o644);
+}
+
 /** Writes them beside the code: `.env`, and `.env.d/` that nobody else on the host may open. */
 export function writeSettings(root, { env, own, store, sender }, { storeCa, outsideCa, certificate } = {}) {
   const dir = join(root, '.env.d');
@@ -396,16 +438,13 @@ export function writeSettings(root, { env, own, store, sender }, { storeCa, outs
   open('ca.pem', `${ours}${outsideCa ?? ''}`);
   open('store.pem', storeCa ?? readFileSync('/etc/ssl/certs/ca-certificates.crt', 'utf8'));
   open('roles.sql', rolesSql(env));
-  open(
-    'bus.conf',
-    busFile((name) => env[keyName(name)]),
-  );
   open('sender.json', `${JSON.stringify(sender)}\n`);
   // A certificate the owner brings. Without one the front gets its own.
   for (const [i, text] of (certificate ?? []).entries())
     writeFileSync(join(dir, 'front', ['site.pem', 'site.key'][i]), text, { mode: 0o600 });
   const front = certificate ? { SITE_CERTIFICATE: 'tls /settings/site.pem /settings/site.key' } : {};
   writeFileSync(join(root, '.env'), lines({ ...env, ...front }), { mode: 0o600 });
+  busSettings(root);
   writeFileSync(join(dir, 'postgres.env'), lines(store), { mode: 0o600 });
   for (const [service, values] of Object.entries(own)) writeFileSync(join(dir, `${service}.env`), lines(values), { mode: 0o600 });
 }

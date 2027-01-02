@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { totpNow } from '../scripts/local-founder-seed.mjs';
+import { keep } from './logs.mjs';
 import { Person, post } from './person.mjs';
 import { ROOT, exchange, onHost, pause } from './stack.mjs';
 
@@ -29,6 +30,8 @@ export async function foundersOpen({ symbols, note }) {
     const made = await identity(who, 'auth.registerFounder', { invite, handle: `rehearsal_founder_${i}`, email, password });
     Object.assign(who, { token: made.accessToken, userId: made.userId });
     who.authenticator = (await identity(who, 'totp.enrol', {})).secret;
+    keep('the secret of an authenticator', who.authenticator);
+    keep('an invitation of a founder', invite);
     await identity(who, 'totp.confirm', { secret: who.authenticator, code: totpNow(who.authenticator) });
   }
   if (founders.length !== 2 || !onHost('founders').ok) throw new Error('the machine does not know its two founders');

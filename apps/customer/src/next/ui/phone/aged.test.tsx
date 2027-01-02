@@ -389,8 +389,8 @@ it('says what a trade leaves while one permission is missing, and not while some
       page.end();
       return text;
     };
-  expect(said([allow])).toContain('Est. loss if stopped out · $100. Est. balance left $10,400.');
-  expect(said([allow, wrong])).not.toContain('Est. balance left');
+  expect(said([allow])).toContain('Est. loss if stopped out · $100. Est. left in all accounts $10,400.');
+  expect(said([allow, wrong])).not.toContain('Est. left in all accounts');
 });
 
 it('calls the price of a typed order by its time once it is old', () => {

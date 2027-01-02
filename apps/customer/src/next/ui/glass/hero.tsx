@@ -48,7 +48,7 @@ import { tint, useLook } from './tone.ts';
 import { useWould } from './would-is.ts';
 import { useKept, useOn, useOnLayout } from '../columns/kept.ts';
 import { useScenario, PriceTotal } from '../first/scenario.tsx';
-import { useOutside, type Crossed } from '../columns/outside.ts';
+import { useAdded, useOutside, type Crossed } from '../columns/outside.ts';
 
 export const SPANS: readonly (readonly [Span, string])[] = [
   ['day', 'Day'],
@@ -69,7 +69,7 @@ export function Hero({ children, instead }: { children?: React.ReactNode; instea
   return (
     <>
       <header className="hero-head">
-        {s ? <PriceTotal /> : <Total span={span} />}
+        {s ? <PriceTotal /> : <Total span={span} line={!instead} />}
         {s ? null : children}
         {/* It keeps the room of all five, so that what stands beside it never moves under a finger when the past is read. */}
         {instead && !s ? null : (
@@ -82,8 +82,8 @@ export function Hero({ children, instead }: { children?: React.ReactNode; instea
     </>
   );
 }
-/** The one figure that changes with every price. It draws alone. */
-function Total({ span }: { span: Span }): JSX.Element {
+/** The one figure that changes with every price. It draws alone. `line`: the line of the past has its place under it. */
+function Total({ span, line }: { span: Span; line: boolean }): JSX.Element {
   const plug = usePlug(),
     seen = seenOf(plug),
     k = usePart(seen.account, totalOf),
@@ -100,6 +100,8 @@ function Total({ span }: { span: Span }): JSX.Element {
     gap = useGap(plug.account),
     copied = useCopiedAt() !== null,
     shut = useShut(plug),
+    // The line leaves out its newest point, which is now, and needs two more.
+    added = useAdded(line ? { range: rangeOf(span), least: 3 } : undefined),
     [whole, cents] = (has === null ? gap : cash(then ? add(has, then) : has)).split('.');
   return (
     <div className="hero-sum">
@@ -147,6 +149,7 @@ function Total({ span }: { span: Span }): JSX.Element {
                 <Gain span={span} />
               </span>
             )}
+            {added ? <span>{added}</span> : null}
           </>
         )}
       </p>

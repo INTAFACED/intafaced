@@ -35,11 +35,13 @@ const look = extract((state) => {
       stop: exits[0].trim(),
     };
   });
-  const orders = table('openOrders', (tr) => ({
-    ref: tr.dataset.orderRef ?? null,
-    price: number(text(tr.cells[3])),
-    size: number(text(tr.cells[4])),
-  }));
+  // An order that waits here for a price (desk/waits) is none of the exchange's. Any other row without a name stays in, and counts as wrong.
+  const orders =
+    table('openOrders', (tr) =>
+      tr.matches('.waitRow')
+        ? null
+        : { ref: tr.dataset.orderRef ?? null, price: number(text(tr.cells[3])), size: number(text(tr.cells[4])) },
+    )?.filter((o) => o !== null) ?? null;
   const pair = (name) =>
     shown('section.wallet .pair')
       .find((e) => text(e).startsWith(name))
@@ -56,21 +58,54 @@ const look = extract((state) => {
         worth: number(text(e.querySelector('.ln small'))),
         stop: text(e.querySelector('.track small')),
       }));
-  const sheet = /Position ?(long|short) [\d.]+× Size · Value ([\d.,]+) ([A-Z0-9]+)/.exec(
-    text(sheets.find((e) => /Size · Value/.test(text(e)))),
-  );
+  // Home says what a trade is worth. How large it is stands on three pages: the coin's own, the one to close it, and Pro above its order.
+  const sizes = sheets.flatMap((e) => {
+    const words = text(e);
+    const named = { Bitcoin: 'BTC', Ethereum: 'ETH', Solana: 'SOL' }[text(e.querySelector('.c-name b')).split(' ')[1]];
+    const [all, side, size, coin] =
+      {
+        coin: () => /Position ?(long|short) [\d.]+×.*?Size · Value ?([\d.,]+) ?([A-Z]+)/.exec(words),
+        close: () => {
+          const [found, name, way] = /^Close (\w+) (long|short)/.exec(text(e.querySelector('.c-name b'))) ?? [];
+          const much = found && /^([\d.,]+) \w+ open/.exec(text(e.querySelector('.c-name small')));
+          return much && [found, way, much[1], name];
+        },
+        trade: () => {
+          const open = /^(Long|Short) ([\d.,]+) open/.exec(text(e.querySelector('.c-name small')));
+          return open && named && [open[0], open[1].toLowerCase(), open[2], named];
+        },
+      }[e.dataset.page]?.() ?? [];
+    return all ? [{ market: `${coin}-PERP`, side, size: size.replace(/,/g, '') }] : [];
+  });
   const inTrading = small ? number(text(shown('[data-goes="place trading"] .lb b')[0])) : null;
   const review = shown('dialog.review[open]')[0] ?? sheets.find((e) => e.querySelector('.hold-box')) ?? shown('.m-form.review')[0] ?? null;
   const body = text(document.body);
   const wide = document.documentElement.scrollWidth - window.innerWidth;
-  // Every wait on the page with the moment it began. One that counts its seconds aloud is told, not stuck.
-  const waits = body.match(/\b(?:Loading|Reading|Checking|Waiting for|Opening|Sending)[^.…]{0,40}…/g) ?? [];
-  const waited = Object.fromEntries(waits.map((words) => [words, window.__waited?.[words] ?? Date.now()]));
-  window.__waited = waited;
+  // Every wait on the page with the moment it began (ears.js). One that counts its seconds aloud is told, not stuck.
+  const waited = window.__waits?.() ?? {};
+  const waits = Object.keys(waited);
   const counts = /Nothing is sent yet, Esc stops it · \d+s/.test(body);
   const calmSince = truth ? truth.at - truth.calmFor : Date.now();
   const waiting = waits.find((words) => !counts && Date.now() - Math.max(waited[words], calmSince) > 20_000) ?? null;
-  const free = pair('Available');
+  // The phone says it on each order page, and for what may leave on the page to withdraw. Orders that wait in the same market move the first one, at
+  // another leverage, by what they are worth at most.
+  const top = sheets.at(-1);
+  const coin = { Bitcoin: 'BTC', Ethereum: 'ETH', Solana: 'SOL' }[
+    /^(?:Long|Short) (\w+)$/.exec(text(top?.querySelector('.c-name b')))?.[1]
+  ];
+  const usable =
+    top?.dataset.page === 'trade' && coin
+      ? /You can use (\$[\d.,]+)/
+      : top?.dataset.page === 'shift'
+        ? /(\$[\d.,]+) USDC available in trading/
+        : null;
+  const held =
+    top?.dataset.page === 'trade'
+      ? (truth?.orders ?? [])
+          .filter((o) => o.market === `${coin}-PERP` && !o.reduceOnly && !o.role)
+          .reduce((sum, o) => sum + Number(o.left) * Number(o.price), 0)
+      : 0;
+  const free = small ? number(usable?.exec(text(top.querySelector('.f-note')))?.[1]) : pair('Available');
   const tallies = { positions: count('Positions'), orders: count('Open orders') };
 
   // Each fact the desk shows beside the exchange's: true, false, or null where neither can be seen right now.
@@ -101,12 +136,20 @@ const look = extract((state) => {
           ) ?? [])[1],
         )
       : place('wallet');
+  // The phone's Money room has one line for the wallet, with the coin in it that pays the network.
+  const walletWhole = small && window.location.pathname === '/money' ? place('wallet') : null;
   const everything = figure(small && window.location.pathname === '/home' ? 'strong.total, .total' : '.m-all strong, .hero-sum strong');
   const canSpend = figure('.m-spend strong, .ph-spend strong');
   const equity =
     shown('section.wallet strong data')[0]?.value ??
     inTrading ??
     (vessel('Trading') ? figure('.v-head strong', vessel('Trading')) : place('trading'));
+  // Home calls its line "Dollars in trading", and lists the coins that lie there by themselves.
+  const noCoins =
+    equity !== null &&
+    !shown('section.wallet strong data')[0] &&
+    !vessel('Trading') &&
+    /Dollars/.test(text(shown('[data-goes="place trading"]')[0]));
   const near = (one, other, part) => Math.abs(Number(one) - Number(other)) <= 1 + Math.abs(Number(other)) * part;
   const worthOf = (all) => all.reduce((sum, p) => sum + Number(p.size) * Number(p.mark), 0);
   const profit = (truth?.positions ?? []).reduce((sum, p) => sum + Number(p.pnl), 0);
@@ -116,20 +159,19 @@ const look = extract((state) => {
     lines.every((l) =>
       truth.positions.some((p) => p.market === l.market && p.side === l.side && near(l.worth, Number(p.size) * Number(p.mark), 0.02)),
     );
-  const inSheet =
-    sheet && truth?.positions.some((p) => p.market === `${sheet[3]}-PERP`)
-      ? same(
-          [trade({ market: `${sheet[3]}-PERP`, side: sheet[1], size: sheet[2].replace(/,/g, '') })],
-          truth.positions.filter((p) => p.market === `${sheet[3]}-PERP`).map(trade),
-        )
-      : null;
   const resting = small ? shown('[data-goes^="order "]').map((e) => e.dataset.goes.slice(6)) : [];
+  // Home lists the next seven things. Where there are fewer, every order that waits to open something is among them.
+  const unlisted =
+    atHome &&
+    shown('.coming .ln-row').length < 7 &&
+    (truth?.orders ?? []).some((o) => !o.role && !o.reduceOnly && !resting.some((id) => id === o.id || id === o.ref));
   const trades = seen ?? lines;
   const lying = Number(truth?.wallet?.dollars ?? 0);
+  const gas = truth?.wallet ? Number(truth.wallet.eth) * truth.prices.ETH : 0;
   const between = (one, least, most, off) => Number(one) >= least - off && Number(one) <= most + off;
   const whole = !truth?.wallet
     ? 0
-    : Number(truth.total) + profit + lying + Number(truth.wallet.way) + Number(truth.wallet.eth) * truth.prices.ETH;
+    : Number(truth.total) + truth.coins + profit + lying + Number(truth.wallet.way) + Number(truth.wallet.eth) * truth.prices.ETH;
   const all =
     !hidden && everything !== null && truth?.wallet
       ? between(everything, whole - Number(truth.wallet.paying), whole, 1 + whole * 0.0005)
@@ -154,16 +196,27 @@ const look = extract((state) => {
   };
   const strangers = heard?.strangers ? shows(heard.strangers, heard.since + 1000) : null;
   const ownThings = heard?.own ? shows(heard.own, Date.now() - 2000) : [];
+  /** What the exchange lets them use now, from and to, and what it lets leave: that is less where open trades still need some of it. */
+  const range = (sum, more = 0) => ({ least: Number(sum) * 0.998 - 1, most: Number(sum) * 1.002 + 1 + more });
+  const lets = truth?.free
+    ? { at: truth.at, ...range(truth.free, worthOf(truth.positions) / 10), leaves: truth.leaves == null ? null : range(truth.leaves) }
+    : null;
+  const leaving = top?.dataset.page === 'shift';
+  const fits = (one) => {
+    const is = leaving ? one.leaves : one;
+    return !!is && Number(free) >= is.least - held && Number(free) <= is.most + held;
+  };
   const agrees = {
     positions: small
-      ? truth && !hidden && (lines || inSheet !== null)
-        ? onPhone !== false && inSheet !== false
+      ? truth && !hidden && lines
+        ? onPhone
         : null
-      : seen && truth && same(seen.map(trade), truth.positions.map(trade)),
+      : seen && truth && [truth, ...(window.__open ?? [])].some((then) => same(seen.map(trade), then.positions.map(trade))),
+    sizes: sizes.length && truth && !hidden ? sizes.every((one) => truth.positions.some((p) => trade(p) === trade(one))) : null,
     tallies: tallies.positions !== null && truth ? Number(tallies.positions) === truth.positions.length : null,
     orders: small
-      ? truth && resting.length
-        ? resting.every((id) => truth.orders.some((o) => o.id === id || o.ref === id))
+      ? truth && (resting.length || unlisted)
+        ? !unlisted && resting.every((id) => truth.orders.some((o) => o.id === id || o.ref === id))
         : null
       : listed &&
         truth &&
@@ -178,21 +231,24 @@ const look = extract((state) => {
             const real = truth.orders.filter((o) => o.market === p.market && o.role === 'stop_loss' && !o.waits).map((o) => plain(o.price));
             const said = (p.stop.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => plain(n.replace(/,/g, '')));
             if (!real.length) return !said.length;
+            // Several at prices of their own: then the desk says how many prices, "2 stops". One past the liquidation closes nothing and isn't counted.
+            const split = /^(\d+) stops$/.exec(p.stop);
+            if (split) return Number(split[1]) <= new Set(real).size;
             return real.some((one) => said.includes(one)) || /part|level|of|%/i.test(p.stop);
           })
         : null,
     // The exchange says what may be taken out: of a trade with much leverage it keeps a tenth, though a new order could use that part.
-    free:
-      !hidden && free !== null && truth?.free
-        ? Number(free) >= Number(truth.free) * 0.998 - 1 && Number(free) <= Number(truth.free) * 1.002 + 1 + worthOf(truth.positions) / 10
-        : null,
-    // What the account is worth, with what the open trades would make now.
-    worth: !hidden && equity !== null && truth?.total ? near(equity, Number(truth.total) + profit, 0.002) : null,
+    free: !hidden && free !== null && truth?.free && (!leaving || lets.leaves) ? fits(lets) : null,
+    // What the account is worth, with what the open trades would make now and the coins that lie there.
+    worth:
+      !hidden && equity !== null && truth?.total ? near(equity, Number(truth.total) + (noCoins ? 0 : truth.coins) + profit, 0.002) : null,
     // What was sent and isn't in a block yet lies in the wallet by the chain, and may be off it already on the page.
     wallet:
       !hidden && walletDollars !== null && truth?.wallet
         ? between(walletDollars, lying - Number(truth.wallet.paying) - Number(truth.wallet.entering), lying, 0.011)
-        : null,
+        : !hidden && walletWhole !== null && truth?.wallet
+          ? between(Number(walletWhole) - gas, lying - Number(truth.wallet.paying) - Number(truth.wallet.entering), lying, 1)
+          : null,
     everything: !moving ? all : null,
     // Dollars between two places stand in one of them or on their way: counted twice or not at all, the sum is off by them.
     way: moving ? all : null,
@@ -215,17 +271,29 @@ const look = extract((state) => {
     wrongFor[name] = holds === false ? kept[name].ms : 0;
   }
   window.sessionStorage.setItem('bombadil', JSON.stringify(kept));
+  // The phone says what is free for a second or two at a time, so it is never in sight for long enough. But a figure that is only old was right at some
+  // moment: one that fits nothing the exchange said in the last 15 seconds of calm weather is wrong. A page that just opens gets a second.
+  const said = lets
+    ? [...JSON.parse(window.sessionStorage.getItem('bombadil lets') ?? '[]'), lets].filter(
+        (one) => one.at > truth.at - 16_000 && one.at <= truth.at,
+      )
+    : [];
+  window.sessionStorage.setItem('bombadil lets', JSON.stringify(said));
+  // Nor does it say anything where nobody looked for some of those seconds.
+  const isWhole =
+    truth?.calmFor > 16_000 && truth.at - said[0]?.at > 14_000 && said.every((one, i) => !i || one.at - said[i - 1].at < 3000);
+  if (small && isWhole && wrongFor.free > 1000 && !said.some(fits)) wrongFor.free = Math.max(wrongFor.free, 15_001);
   return {
     at: Date.now(),
     path: window.location.pathname,
     truth: heard,
     strangers,
     ownThings,
-    positions: seen ?? (lines ? lines : inSheet !== null ? [sheet[0]] : null),
+    positions: seen ?? lines ?? (sizes.length ? sizes : null),
     orders: listed ?? (resting.length ? resting : null),
     tallies,
     equity,
-    walletDollars,
+    walletDollars: walletDollars ?? walletWhole,
     everything,
     canSpend,
     // Nothing to read is no zero, and that holds at once: a wrong $0.00 frightens in one second.
@@ -253,27 +321,32 @@ const look = extract((state) => {
 
 /** In good weather the desk may be behind for so many seconds, and no longer. */
 const within = (seconds, name) => always(() => look.current.wrongFor[name] <= seconds * 1000);
-/** The trades on the desk are the trades at the exchange. */
-export const positionsAreReal = within(12, 'positions');
+/** The trades on the desk are the trades at the exchange, and on the phone so is the size that a page says of one. */
+export const positionsAreReal = always(() => Math.max(look.current.wrongFor.positions, look.current.wrongFor.sizes) <= 12_000);
 /** The number beside "Positions" is how many trades are open, whichever list is in front. */
 export const talliesAreReal = within(12, 'tallies');
 /** The waiting orders on the desk are the ones at the exchange. */
 export const ordersAreReal = within(12, 'orders');
 /** A stop the desk shows stands at the exchange, and a trade shown without one has none. */
 export const stopsAreReal = within(12, 'stops');
-/** "Available" is what the exchange lets them use. */
+/** "Available", and "You can use" on the phone, is what the exchange lets them use. On the page to withdraw it is what it lets leave. */
 export const availableIsReal = within(15, 'free');
 /** What the account is worth, on the desk and on the phone's Home. */
 export const worthIsReal = within(15, 'worth');
 
+/**
+ * How old the wallet's figure may honestly be: it is read every 10 seconds, and for at most 10 more the old one is held while nobody can tell where a
+ * transfer lies (live/money/once.ts). Then it takes one answer. What stood longer was the fault repaired in #23487: 25 and 35 seconds.
+ */
+const WALLET_OLD = 22;
 /** The dollars in their own wallet are those on the chain. The app reads them every ten seconds. */
-export const walletIsReal = within(16, 'wallet');
+export const walletIsReal = within(WALLET_OLD, 'wallet');
 /** "Everything you have" is what the exchange and the chain hold together, each dollar once. */
-export const everythingIsReal = within(16, 'everything');
+export const everythingIsReal = within(WALLET_OLD, 'everything');
 /** What is on its way between two places of theirs is counted once: never in both, never in neither. It is there after ten seconds, so the limit is short. */
 export const onItsWayOnce = within(8, 'way');
 /** "You can spend" is never more than is there. */
-export const spendIsThere = within(16, 'spend');
+export const spendIsThere = within(WALLET_OLD, 'spend');
 /** What can't be read is never shown as nothing. */
 export const unknownIsNoZero = always(() => look.current.falseZero === null);
 

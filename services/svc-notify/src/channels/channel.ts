@@ -131,6 +131,8 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
 export const isPushAllowedKind = (kind: string): boolean => Object.hasOwn(PHONE_KINDS, kind);
 /** What whoever has the phone must not be able to silence: no mute holds it back on a way that stands. */
 export const isNeverMuted = (kind: string): boolean => kind === 'money.guard.higher_limit';
+/** A trade or a loan in danger at the exchange, which goes on there while we hold the account frozen. */
+export const isDanger = (kind: string): boolean => kind.startsWith('trade.urgent.') || kind === 'trade.margin_use';
 export const isPushAlwaysKind = (kind: string): boolean => isPushAllowedKind(kind) && PHONE_KINDS[kind] === 'always';
 
 export interface NotificationChannel {

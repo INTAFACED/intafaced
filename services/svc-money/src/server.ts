@@ -1,6 +1,6 @@
 import { callerKey } from '@intafaced/contracts/s2s-env';
 import { overSafeLine } from '@intafaced/db';
-import { freezeReader } from '@intafaced/feature-kit';
+import { freezeReader, logged } from '@intafaced/feature-kit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { App } from './app.js';
 import { openDatabase } from './db.js';
@@ -20,7 +20,7 @@ export interface Running {
 export async function build({ env, identity, notify, trust, rooms, most, network: at }: Settings): Promise<Running> {
   const server = Fastify({
     bodyLimit: 256 * 1024,
-    logger: { level: env.LOG_LEVEL, serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) } },
+    logger: { level: env.LOG_LEVEL, serializers: logged },
   });
   const app: App = {
     sql: overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX)),
@@ -42,6 +42,7 @@ export async function build({ env, identity, notify, trust, rooms, most, network
             timeoutMs: 1_500,
             s2s: callerKey(env, 'svc-money'),
           }),
+    tells: env.NATS_URL !== undefined,
     log: server.log,
     head: null,
     sawAt: 0,

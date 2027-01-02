@@ -444,7 +444,7 @@ canvas{flex:1;min-width:0;height:26px}
   };
   // What the app's own button shows of it. The app knows only that somebody takes feedback here.
   const marks = document.createElement('style');
-  marks.textContent = `button[data-tell]{position:relative}html[data-feedback~=news] button[data-tell]::after{content:"";position:absolute;right:-3px;top:-3px;width:8px;height:8px;border-radius:50%;background:#7ee8b5;box-shadow:0 0 0 2px #0b0f0e}html[data-feedback~=open] button[data-tell]{background:#ffffff24;color:#fff}`;
+  marks.textContent = `button[data-tell]{position:relative}html[data-feedback~=news] button[data-tell]>[data-news]{right:-3px;top:-3px;width:8px;height:8px;border-radius:50%;background:#7ee8b5;box-shadow:0 0 0 2px #0b0f0e}html[data-feedback~=open] button[data-tell]{background:#ffffff24;color:#fff}`;
   const mark = () => {
     const now_ = [!sheet.hidden && 'open', letters.some((l) => !l.seen) && 'news'].filter(Boolean).join(' ');
     if (document.documentElement.dataset.feedback !== now_) document.documentElement.dataset.feedback = now_;

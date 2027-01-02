@@ -4,6 +4,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { copyFileSync, rmSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
+import { keep, logsKeepQuiet } from './logs.mjs';
 import { ownMoney } from './own-money.mjs';
 import { MARKET, Person, onRecord } from './person.mjs';
 import { OUTSIDE as KEPT } from './settings.mjs';
@@ -115,6 +116,11 @@ export async function badDay({ note, fail, ca }) {
   });
   const over = new Promise((yes) => work.on('exit', yes));
   people = await ready;
+  for (const { email, password, cookies } of people) {
+    keep('an e-mail address', email);
+    keep('a password', password);
+    for (const [name, one] of Object.entries(cookies)) keep(`the cookie ${name}`, one.slice(name.length + 1));
+  }
   note(`${people.length} people signed up, connected a wallet and trade, about ${people.length * 2} orders a second`);
   await pause(10_000);
 
@@ -148,6 +154,9 @@ export async function badDay({ note, fail, ca }) {
   await scene('the database dies', () => kill(['postgres']));
   await scene('the message bus dies', () => kill(['nats']));
   await scene('the whole machine goes off and comes back', () => kill(lasting));
+
+  // Before new containers take the place of these: a service that dies in the middle of something writes more than usual.
+  logsKeepQuiet({ note, fail });
 
   // A new version with a new table in the database, one that can't start, and then the old one again.
   run('docker', ['tag', 'intafaced/app:dev', 'intafaced/app:before']);

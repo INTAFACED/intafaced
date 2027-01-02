@@ -19,6 +19,7 @@ async function door(more: Partial<PastDoorOptions['reader']> = {}) {
     coins: () => ['BTC', 'CASHCAT'],
     widestStops: () => ({ CASHCAT: '2.7' }),
     market: async () => ({ sizeDecimals: 5, bid: '10', ask: null }),
+    seconds: async () => null,
     reader: {
       pastCandles: async () => [candle],
       pastFunding: async () => ({ rows: [{ timeMs: HOUR + 12, rate: '-0.00001', premium: null }], isFull: true }),
