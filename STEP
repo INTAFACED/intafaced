@@ -1,4 +1,0 @@
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByText('Pay somebody', { exact: true }).first().click(); await page.waitForTimeout(3000);
-print(page.url() + ' ' + (await page.locator('button:visible, a:visible').allInnerTexts()).filter(Boolean).join(' | ').replace(/\n/g, ' ').slice(-900));
-await t.snap('pay-somebody');
