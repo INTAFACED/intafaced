@@ -24,6 +24,8 @@ const abi = parseAbi([
   'function exactInputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96)) payable returns (uint256)',
   'function depositForBurnWithHook(uint256 amount, uint32 destinationDomain, bytes32 mintRecipient, address burnToken, bytes32 destinationCaller, uint256 maxFee, uint32 minFinalityThreshold, bytes hookData)',
 ]);
+/** What an address answers while it acts as a contract, by the permission a swap for test ETH gives. */
+const LENT = `0xef0100${'e'.repeat(40)}`;
 const usd = (dollars) => BigInt(Math.round(dollars * 1e6));
 
 /** One address on the chain, and what the exchange credits. `over`: what goes wrong. */
@@ -39,6 +41,7 @@ async function withNetwork(over, work) {
     status: '0x1',
     price: 4_800n,
     theirs: 0n,
+    behind: 0,
     ...over,
   };
   const burns = [];
@@ -52,7 +55,8 @@ async function withNetwork(over, work) {
     eth_chainId: () => numberToHex(at.chainId),
     eth_getTransactionCount: ([, tag]) => numberToHex(at.nonce + (tag === 'pending' ? at.waiting : 0)),
     eth_getBalance: () => numberToHex(at.ether),
-    eth_getCode: () => at.code,
+    // `behind`: that many answers still come from before the last transaction.
+    eth_getCode: () => (mined.size > 0 && at.behind-- > 0 ? LENT : at.code),
     // The quoter answers four words, the coin one: what somebody holds.
     eth_call: ([{ data }]) =>
       data.startsWith('0xc6a5026a')
@@ -63,11 +67,20 @@ async function withNetwork(over, work) {
     eth_estimateGas: () => numberToHex(200_000),
     eth_gasPrice: () => numberToHex(10n ** 8n),
     eth_maxPriorityFeePerGas: () => '0x0',
-    eth_blockNumber: () => '0x10',
+    eth_blockNumber: () => (mined.size > 0 && at.behind-- > 0 ? '0xf' : '0x10'),
     eth_getBlockByNumber: () => ({ number: '0x10', baseFeePerGas: numberToHex(10n ** 8n), timestamp: '0x1', transactions: [] }),
     eth_sendRawTransaction: ([raw]) => {
       const hash = keccak256(raw);
-      const { data, to, value } = parseTransaction(raw);
+      const { authorizationList, data, to, value } = parseTransaction(raw);
+      if (authorizationList) {
+        assert.equal(authorizationList[0].address, `0x${'0'.repeat(40)}`);
+        assert.equal(authorizationList[0].nonce, at.nonce + 1);
+        signed.push('plain again');
+        at.nonce += 2;
+        at.code = '0x';
+        mined.set(hash, 'plain again');
+        return hash;
+      }
       const { functionName, args } = decodeFunctionData({ abi, data });
       signed.push(functionName);
       at.nonce += 1;
@@ -223,6 +236,18 @@ test('a wallet short of test ETH swaps for it once before the way back, and only
       assert.equal(swaps(), 0, String(why));
     });
 });
+
+// Catches: a wallet that stays a contract after its swap and so blocks every later way back, also when the node still tells what was before.
+test('a wallet left as a contract is a plain one again before the way back, even with a node that is behind', async () => {
+  for (const behind of [0, 3])
+    await withNetwork({ code: LENT, behind }, async ({ back, signed }) => {
+      await assert.rejects(back(), /isn't a plain wallet/);
+      assert.deepEqual(signed, []);
+      await feesForTheWayBack(owner, { node: NODE, say: () => {} });
+      assert.equal(await back(), usd(17.47));
+      assert.deepEqual(signed, ['plain again', 'approve', 'depositForBurnWithHook']);
+    });
+}, 30_000);
 
 // Catches: a second payment because the first one's answer, receipt or credit is missing, and a green run on an earlier credit of the same amount.
 // A question without an answer is asked again for some seconds first.
