@@ -7,7 +7,7 @@ export default {
   never: [
     'It can neither order nor sign.',
     'Continue, Back, Skip and Escape work at any moment, also when a film never comes.',
-    'It never comes by itself: only from Search or by a link that asks for it.',
+    'It never comes by itself: somebody asks for it by its name, or by a link.',
     'What is an example says so.',
   ],
   note: 'Desktop plays films, the phone draws pictures with live prices. “Show me around” reopens it.',
