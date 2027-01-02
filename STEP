@@ -1,1 +1,14 @@
-console.log('hello', page.url()); return page.viewportSize();
+const out = [];
+const text = async () => (await page.evaluate(() => (document.querySelector('[role=dialog]') || document.body).innerText));
+const q = async (s) => {
+  await t.ask(s); await page.waitForTimeout(1200);
+  await t.snap('l-q-' + s.replace(/[^a-z0-9]+/gi, '-'));
+  const r = await page.evaluate(() => { const i = document.activeElement; let n = i; for (let k = 0; k < 8 && n; k++) n = n.parentElement; return (document.body.innerText.match(/Help\n[^\n]+/) || [''])[0] + ' | ' + (document.body.innerText.includes("I don’t understand") ? 'DONT-UNDERSTAND' : '') + (document.body.innerText.includes('I can’t answer') ? 'CANT-ANSWER' : ''); });
+  out.push(s + ' => ' + r.replace(/\n/g, ' '));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+};
+for (const s of ['first order', 'how much to short?', 'which amount do you mean?', '1.000 or 1,000', 'how much to buy of this']) await q(s);
+await t.ask('which amount do you mean'); await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+await t.snap('l-guide');
+out.push('URL ' + page.url()); out.push(await text().then((x) => x.slice(x.indexOf('Your first trade'), x.indexOf('Your first trade') + 2600)));
+return out.join('\n');
