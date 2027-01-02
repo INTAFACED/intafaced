@@ -47,6 +47,8 @@ export async function begin(t, kit) {
   await t.page.goto('/money');
   await until('the second person', async () => friend.id, { seconds: 30 });
   await spendingOpen(friend);
+  // Nobody is found by their name before they say so.
+  await friend.module('identity', 'write')('handle.setDiscoverable', { discoverable: true });
   const { handle } = await friend.module('identity', 'read')('handle.get');
   return { me, friend, handle, kit, life: null, ids: {}, events: [] };
 }
