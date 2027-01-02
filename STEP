@@ -1,6 +1,10 @@
 const q = mm.t.page;
-await q.getByRole('button', { name: 'Transfer from Trading', exact: true }).first().click(); await q.waitForTimeout(3000);
-const amt = q.getByRole('textbox', { name: /Amount/ }).first(); await amt.fill('150'); await q.waitForTimeout(1500);
-await q.getByRole('button', { name: /^Review/ }).first().click(); await q.waitForTimeout(6000);
-await mm.t.snap('m16-review');
-return [(await q.locator('button:visible').allInnerTexts()).slice(-6), (await q.getByRole('dialog').allInnerTexts()).join('\n').slice(0,700)];
+const b = q.getByRole('button', { name: /^Hold to withdraw/ });
+const box = await b.boundingBox();
+await q.mouse.move(box.x + box.width/2, box.y + box.height/2); await q.mouse.down(); await q.waitForTimeout(2500); await q.mouse.up(); await q.waitForTimeout(6000);
+const out=[];
+for (let i=0;i<4;i++) { const a = await mm.asks().catch(()=>null); if (!a) break; out.push(a.slice(0,200)); await mm.yes(); await q.waitForTimeout(5000); }
+await q.waitForTimeout(25000);
+await mm.t.snap('m17-out');
+out.push((await q.locator('body').innerText()).slice(0,1100));
+return out;
