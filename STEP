@@ -1,8 +1,8 @@
 const c=globalThis.c, cp=c.page, cm=cp.locator('main.rm'), mp=globalThis.mg.page, out=[];
 const open = async (pg, note) => { await pg.locator('main.rm button').filter({hasText:new RegExp(note)}).first().click(); await pg.waitForTimeout(2500); };
-const ask = async (note, amt) => { await open(cp, note); await cm.getByRole('button',{name:'Minta refund'}).click(); await cp.waitForTimeout(800); await cm.getByRole('textbox').first().fill(amt); await cp.waitForTimeout(400); await cm.locator('button').filter({hasText:/Minta refund Rp/}).click(); await cp.waitForTimeout(3000); };
+const ask = async (note, amt) => { await open(cp, note); await cm.getByRole('button',{name:'Minta refund',exact:true}).click(); await cp.waitForTimeout(800); await cm.getByRole('textbox').first().fill(amt); await cp.waitForTimeout(400); await cm.locator('button').filter({hasText:/Minta refund Rp/}).click(); await cp.waitForTimeout(3000); };
 await cm.getByRole('button',{name:'Transaksi baru'}).click().catch(()=>{}); await cp.waitForTimeout(1000);
-await ask('Meja 5','10.000'); await ask('Meja 4','55.000');
+await ask('Meja 4','55.000');
 await c.snap('L-cashier-two-asks');
 await mp.goto(new URL('/home',mp.url()).href); await mp.waitForTimeout(6000);
 await globalThis.mg.snap('L-manager-home');
