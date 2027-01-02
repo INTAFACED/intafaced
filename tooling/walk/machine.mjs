@@ -28,12 +28,11 @@ const sh = (cmd, args, opts = {}) => {
 async function settings() {
   const { stackEnv } = await app('tooling/beta/beta-host.mjs');
   const { partSettings, ROOMS } = await app('tooling/beta/beta-rooms-list.mjs');
-  const { ownPrices, likeReal } = JSON.parse(readFileSync('.walk/START', 'utf8'));
+  const { ownPrices } = JSON.parse(readFileSync('.walk/START', 'utf8'));
   const env = {
     ...stackEnv({ state: process.env.LOCAL_STACK_STATE }, {}, false, null),
     LOCAL_STACK_PUBLIC_ORIGIN: kit.PUBLIC,
     LOCAL_STACK_USER_VENUE: ownPrices ? 'practice-test' : 'practice',
-    ...(ownPrices && likeReal && { TEST_VENUE_LIKE_REAL: 'on' }),
     LOCAL_STACK_PG_DURABLE: '0',
     // Also those that wait before the beta may have them: here is where they pass.
     LOCAL_STACK_ROOMS: 'all',
@@ -100,6 +99,17 @@ async function rooms(state, sha) {
 const PHONE_CERT = ['-addext', 'extendedKeyUsage=serverAuth'];
 /** What a server says of its own connection only. HTTP/2 refuses an answer that carries one. */
 const OF_ONE_LINE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade']);
+/**
+ * What the app's front door adds for somebody who passed the login in front of the beta (beta-front.mjs: `outerLoginBody`, `shortSignUpBody`): who they
+ * are, signed with this stack's own TEST secret. Null: it is another call, or nobody passed, and the call goes on as it came.
+ */
+export async function passedBody(req, body, { ticketOf, secrets }) {
+  const call = /^\/api\/identity\/trpc\/(auth\.(?:outerLogin|signUpShort))$/.exec(String(req.url).split('?')[0])?.[1];
+  const email = new RegExp(`(?:^|;\\s*)${kit.PASSED_COOKIE}=([^;]+)`).exec(String(req.headers.cookie ?? ''))?.[1];
+  if (!call || !email || req.method !== 'POST') return null;
+  const ticket = ticketOf(secrets(), decodeURIComponent(email));
+  return Buffer.from(JSON.stringify(call === 'auth.outerLogin' ? { ticket } : { ...JSON.parse(body.toString('utf8')), passed: ticket }));
+}
 /** Stands where the beta's front stands: TLS under the public names, on this machine only. */
 async function door(ports, beside, phone) {
   const dir = path.join(process.env.RUNNER_TEMP, 'door');
@@ -116,7 +126,12 @@ async function door(ports, beside, phone) {
     `subjectAltName=DNS:*.${kit.ZONE}`,
     ...(phone ? PHONE_CERT : []),
   ]);
-  const { appRequestHeaders } = await app('tooling/beta/beta-front.mjs');
+  const { appRequestHeaders, outerLoginTicket } = await app('tooling/beta/beta-front.mjs');
+  const { outerLoginKey } = await app('tooling/scripts/short-way-in.mjs');
+  const passes = {
+    ticketOf: (secrets, email) => outerLoginTicket(outerLoginKey(secrets), email),
+    secrets: () => JSON.parse(readFileSync(path.join(process.env.LOCAL_STACK_STATE, 'secrets.json'), 'utf8')),
+  };
   const site = { upstreamHost: `localhost:${ports.customer}`, upstreamOrigin: `http://localhost:${ports.customer}` };
   const headers = (req, upgrade) =>
     appRequestHeaders(req.headers, { upgrade, peer: req.socket.remoteAddress, site, publicOrigin: kit.PUBLIC });
@@ -137,16 +152,24 @@ async function door(ports, beside, phone) {
     const page = req.headers.host !== kit.HOST && (beside[req.headers.host] ?? (() => ({ why: 'Nothing stands under this name here.' })));
     const { port, why } = page ? await page() : { port: ports.customer };
     if (why) return void res.writeHead(502, { 'content-type': 'text/plain' }).end(why);
-    const up = http.request(
-      { host: '127.0.0.1', port, method: asked.method, path: asked.url, headers: page ? besideHeaders(req) : headers(req, false) },
-      (from) => {
-        res.writeHead(from.statusCode, Object.fromEntries(Object.entries(from.headers).filter(([name]) => !OF_ONE_LINE.has(name))));
-        from.pipe(res);
-      },
-    );
+    const on = page ? besideHeaders(req) : headers(req, false);
+    let passed = null;
+    if (!page && asked.method === 'POST' && /\/auth\.(outerLogin|signUpShort)$/.test(asked.url.split('?')[0])) {
+      const parts = [];
+      for await (const part of asked) parts.push(part);
+      const came = Buffer.concat(parts);
+      passed = (await passedBody({ method: asked.method, url: asked.url, headers: req.headers }, came, passes)) ?? came;
+      Object.assign(on, { 'content-type': 'application/json', 'content-length': String(passed.length) });
+      delete on['transfer-encoding'];
+    }
+    const up = http.request({ host: '127.0.0.1', port, method: asked.method, path: asked.url, headers: on }, (from) => {
+      res.writeHead(from.statusCode, Object.fromEntries(Object.entries(from.headers).filter(([name]) => !OF_ONE_LINE.has(name))));
+      from.pipe(res);
+    });
     up.on('error', () => (res.headersSent ? (res.stream ?? res).destroy() : res.writeHead(502).end('the app does not answer')));
     res.on('close', () => up.destroy());
-    asked.pipe(up);
+    if (passed) up.end(passed);
+    else asked.pipe(up);
   });
   server.on('upgrade', (req, socket, head) => {
     const up = net.connect(ports.customer, '127.0.0.1', () => {
