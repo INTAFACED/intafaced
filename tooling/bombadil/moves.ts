@@ -240,7 +240,7 @@ const transfer = ownStep('write a transfer', async (document, window, way, amoun
   need(await write('.m-amount input', amount), 'no field for an amount');
 });
 /** What the review of a transfer asks before it can be held: the last four, read off the address above, and a yes to each risk. */
-const agree = ownStep('answer the review', async (document, window) => {
+export const agree = ownStep('answer the review', async (document, window) => {
   const review = [...document.querySelectorAll('.m-form.review')].find((e) => e.checkVisibility());
   if (!review) return;
   for (const box of review.querySelectorAll('input[type=checkbox]:not(:checked)')) box.click();

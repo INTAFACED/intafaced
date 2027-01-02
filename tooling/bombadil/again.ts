@@ -5,7 +5,7 @@
 import { extract, registerCustomAction, actions as offers, type ActionTemplate, type Fingerprint } from '@antithesishq/bombadil/browser';
 import type { Tree } from '@antithesishq/bombadil/actions';
 import { clicks } from '@antithesishq/bombadil/browser/defaults/actions';
-import { settle, steps } from './moves.ts';
+import { agree, settle, steps } from './moves.ts';
 
 type Press = { Click?: At; DoubleClick?: At; Hover?: At; MouseDrag?: { from: Point; to: Point; steps: number; delayMillis: number } };
 type Point = { x: number; y: number };
@@ -116,6 +116,8 @@ export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule
         if (next === 'Reload' || next === 'Back' || next === 'Forward') [stands, began] = [0, now];
         return [next];
       }
+      // The same dollars went this way in an earlier try, so here the app asks for a yes that the first time didn't take.
+      if (steps.current.wants && (list[at] as Press).MouseDrag && now - since < 5000) return [agree()];
       const waited = now - since;
       const wanted = decides(list[at]!);
       const once = wanted && asked && !twice && waited > 3000 ? possible(asked) : null;
