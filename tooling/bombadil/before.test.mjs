@@ -12,8 +12,10 @@ test('what sends an order or keeps a stop is played on two devices and on the ph
   for (const file of ['apps/customer/src/next/live/orders/engine.ts', 'services/svc-trade/src/venue/user-venue-door.ts'])
     assert.deepEqual((await at(file)).slice(0, 2), ['Two devices', 'Phone'], file);
 });
-test('what moves dollars is played in the money rooms', async () =>
-  assert.ok((await at('apps/customer/src/next/live/moves/sending/book.ts')).includes('Money rooms')));
+test('what moves dollars, or adds up what somebody has, is played in the money rooms', async () => {
+  for (const file of ['apps/customer/src/next/live/moves/sending/book.ts', 'apps/customer/src/next/live/money/have.ts'])
+    assert.ok((await at(file)).includes('Money rooms'), file);
+});
 // Catches: everybody waiting six minutes for a word, a test or a page the robot never opens.
 test('most changes wait for nothing', async () => {
   const none = [
