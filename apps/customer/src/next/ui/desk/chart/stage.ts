@@ -33,7 +33,8 @@ import {
 } from './drawings.ts';
 import { Anchors, isAnchor, lineAt, type Ran } from './anchors.ts';
 import { Feed } from './feed.ts';
-import { type Drawn, Slot, rest, wake } from './loop.ts';
+import { type Drawn, rest, wake } from './loop.ts';
+import { Slot } from './slot.ts';
 import type { Wait, WaitLook } from '../../../plug/waits.ts';
 import { typedWait } from '../waits/typed.ts';
 import { type Mark, asks, exitAt, marksOf, tagName } from './marks.ts';

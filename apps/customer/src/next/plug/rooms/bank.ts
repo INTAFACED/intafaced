@@ -92,6 +92,8 @@ export interface BankOrder extends BankPrice,Repeat {
  backByMs?:string|undefined;
  /** Cents that came back after it was paid. */
  backCents?:string|undefined;
+ /** Cents that the shop gave back and that aren't with them yet, and since when. */
+ backOnWay?:{cents:string;sinceMs:string}|undefined;
  /** At a till: cents of `debit` that stayed with us. */
  ours?:string|undefined;
  newGuest?:FirstBill|undefined;

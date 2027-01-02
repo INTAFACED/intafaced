@@ -2,12 +2,14 @@
 // holds off. Every setting the beta gives a service is made for a real server, asked of the owner, or left blank for a reason.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { betaPaths, stackSettings } from '../beta/beta-host.mjs';
+import { draftFounderVault } from '../scripts/local-test-founders.mjs';
 import { ONLY_ON_A_TEST_STACK, reasons } from './left-blank.mjs';
 import { NEEDED, ROOMS, makeSettings, readOwnerFile } from './settings.mjs';
 
@@ -59,15 +61,22 @@ const code = (folder) =>
 const shared = [...code('packages/*'), ...code('crates/service-kit')];
 const readBy = (service) => new Set([...shared, ...code(`*/${service}`)]);
 
+/** The beta as it runs: its two founders are there, and what follows from them is set. It never depends on this machine's own stack. */
 async function theBeta() {
   const before = { ...process.env };
-  Object.assign(process.env, stackSettings(betaPaths(homedir()), null));
+  const state = mkdtempSync(join(tmpdir(), 'the-beta-'));
+  const vault = draftFounderVault();
+  for (const [i, founder] of vault.founders.entries())
+    Object.assign(founder, { userId: `00000000-0000-4000-8000-00000000000${i + 1}`, totpConfirmed: true });
+  writeFileSync(join(state, 'founders.json'), JSON.stringify(vault), { mode: 0o600 });
+  Object.assign(process.env, stackSettings(betaPaths(homedir()), null), { LOCAL_STACK_STATE: state });
   try {
     const { PLAN_SECRETS, localTestServiceEnvs } = await import('../scripts/local-test-stack.mjs');
     return localTestServiceEnvs(PLAN_SECRETS).map(({ name, env }) => ({ service: `svc-${name}`, env }));
   } finally {
     for (const name of Object.keys(process.env)) if (!(name in before)) delete process.env[name];
     Object.assign(process.env, before);
+    rmSync(state, { recursive: true, force: true });
   }
 }
 const isOff = (value) => ['', 'false', 'off', 'no', '0'].includes(String(value ?? '').toLowerCase());
@@ -82,6 +91,7 @@ test('what the beta gives a service, a real server makes, asks for, or leaves bl
   const used = new Set();
   const stacks = await theBeta();
   assert.ok(stacks.length > 10, 'the beta is read');
+  assert.ok(stacks.find(({ service }) => service === 'svc-ops')?.env.OPS_OUTREACH_CONFIG, 'the beta is read with its founders');
   for (const { service, env } of stacks) {
     const given = givenTo(service, production);
     const reads = readBy(service);

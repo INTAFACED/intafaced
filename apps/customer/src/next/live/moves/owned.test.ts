@@ -47,3 +47,13 @@ it('it says nothing about coins that were bought after it, or about a rest too s
   expect(ends([row()], '0.006')).not.toHaveProperty('failed');
   expect(ends([row()], '0.1')).not.toHaveProperty('failed');
 });
+
+// Catches: a stop that sold the coin told as missing, because the crumb below one step stays listed without it (#23233).
+it('a stop that sold is named for as long as none stands, and only once its sale has filled', () => {
+  const sold = row({ status: 'fired' });
+  expect(ends([sold], '0.006').sold).toEqual({ orders: ['old'], rest: false });
+  expect(ends([sold], '2').sold).toEqual({ orders: ['old'], rest: true });
+  expect(ends([sold, row({ id: 'new', status: 'armed' })])).not.toHaveProperty('sold');
+  for (const other of [row({ status: 'firing' }), row({ status: 'cancelled' }), row(), row({ status: 'fired', kind: 'stop_limit' })])
+    expect(ends([other], '0.006')).not.toHaveProperty('sold');
+});

@@ -9,7 +9,7 @@ import type { Mark as Own } from '../columns/chart.tsx';
 import { isAnchor, valuesAt } from '../desk/chart/anchors.ts';
 import { shapeInk } from '../desk/chart/shape-ink.ts';
 import { grips, kindOf, moved, movesBy, spotsOf, type Drawing, type Grip, type Shape, type Spot } from '../desk/chart/drawings.ts';
-import { Slot } from '../desk/chart/loop.ts';
+import { Slot } from '../desk/chart/slot.ts';
 import type { Mark } from '../desk/chart/marks.ts';
 import { pulled, pushed } from '../desk/chart/scale.ts';
 import { placeOf } from '../columns/market-place.ts';
@@ -30,13 +30,27 @@ const FIRST = 5.2,
 
 /** The phone's own inks for the desk's chart, while it is open. Gives back what was there. No yellow: a stop is the colour of a loss, as everywhere on the phone. */
 export function phoneInks(): () => void {
-  const was = { ...ink },
-    letters = faceIs(),
-    tone = (name: 't1' | 't2' | 't3' | 't4' | 'g1' | 'g2', share = 1): string => {
-      const [r, g, b] = look.read().css[`--${name}`]!.split(',').map(Number),
-        two = (v: number): string => Math.round(v).toString(16).padStart(2, '0');
-      return `#${two(r!)}${two(g!)}${two(b!)}${share < 1 ? two(share * 255) : ''}`;
-    };
+  // One chart can go while another already stands: the colours of before come back with the last of them.
+  before ??= { ink: { ...ink }, letters: faceIs() };
+  lit += 1;
+  lightInks();
+  return () => {
+    lit -= 1;
+    if (lit || !before) return;
+    Object.assign(ink, before.ink);
+    setFace(...before.letters);
+    before = null;
+  };
+}
+let lit = 0,
+  before: { readonly ink: typeof ink; readonly letters: ReturnType<typeof faceIs> } | null = null;
+/** The colours as the look is now. */
+export function lightInks(): void {
+  const tone = (name: 't1' | 't2' | 't3' | 't4' | 'g1' | 'g2', share = 1): string => {
+    const [r, g, b] = look.read().css[`--${name}`]!.split(',').map(Number),
+      two = (v: number): string => Math.round(v).toString(16).padStart(2, '0');
+    return `#${two(r!)}${two(g!)}${two(b!)}${share < 1 ? two(share * 255) : ''}`;
+  };
   setFace('Glass', '', round(4));
   Object.assign(ink, {
     last: '#ffffff',
@@ -60,10 +74,6 @@ export function phoneInks(): () => void {
     sand: tone('t1'),
     axis: face(500),
   });
-  return () => {
-    Object.assign(ink, was);
-    setFace(...letters);
-  };
 }
 /** An average price of one day is what everybody means by it. */
 const calledOf = (u: Used): string => (u.id === 'vwap' && u.p[0] === 1 ? 'VWAP' : nameOf(u));

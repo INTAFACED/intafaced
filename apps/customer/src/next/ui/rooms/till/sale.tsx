@@ -428,9 +428,7 @@ function SharedSays({ card, asks }: { card: TillChoice; asks: boolean }): JSX.El
   const left = money(cash(noBetter(card.shared.left)));
   return (
     <small>
-      {asks
-        ? say('More than the {left} left today. @{owner} is asked first.', { left, owner: card.shared.by })
-        : say('{left} left today', { left })}
+      {asks ? say('More than the {left} left. @{owner} is asked first.', { left, owner: card.shared.by }) : say('{left} left', { left })}
     </small>
   );
 }
@@ -616,7 +614,13 @@ function Pay({
       </div>
       {picked === 'card' && confirmation && !card?.frozen ? (
         <p className="rk-note">
-          {confirmed === confirmation ? say('Confirmed. Hold again to pay.') : say('Your wallet card needs a second confirmation.')}
+          {say(
+            confirmed === confirmation
+              ? 'Confirmed. Hold again to pay.'
+              : card?.shared
+                ? 'This card needs a second confirmation.'
+                : 'Your wallet card needs a second confirmation.',
+          )}
         </p>
       ) : null}
       {bring && picked === 'wallet' && of.wallet.short && !unsure ? <Fill amount={page.amount} bring={bring} /> : null}

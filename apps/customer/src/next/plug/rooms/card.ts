@@ -97,7 +97,7 @@ export interface MoreCards {
   once(card: {slot: string; name: string; limit: string}): Promise<HeldCards>;
   end(id: string): Promise<HeldCards>;
   find(name: string): Promise<Sharer>;
-  /** `limit` is for a day. What is above it waits for a yes of theirs. The same `slot` again is the same card. */
+  /** `limit` is for any 24 hours. What is above it waits for a yes of theirs. The same `slot` again is the same card. */
   share(card: {slot: string; name: string; limit: string; to: Sharer}): Promise<HeldCards>;
   /** The first answer counts. No answer is a no. */
   answer(ask: CardAsk, yes: boolean): Promise<HeldCards>;

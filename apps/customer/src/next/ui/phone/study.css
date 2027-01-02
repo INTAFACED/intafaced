@@ -542,3 +542,11 @@
     }
   }
 }
+
+/* ---- which candle the replay starts from: the chart waits for one tap, and the row under it says so */
+.ph .c-picks {
+  flex: 1;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--w1);
+}

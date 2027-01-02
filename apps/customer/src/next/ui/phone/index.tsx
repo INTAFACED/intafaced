@@ -58,6 +58,8 @@ import type { Sheet, SheetProps } from './sheet.tsx';
 import { depthOf, rest } from './slide.ts';
 import { askStudy, readChoice, Study } from './study-way.ts';
 import { TenRoom, type TenPart } from './ten/way.ts';
+import { PastRoom } from './past/way.ts';
+import { backToNow, pastAsked } from '../desk/past/now.ts';
 import { byFinger, light, pressed, staysLit } from './touch.ts';
 import type { FollowPhoneProps } from '../follow/phone.tsx';
 import type { LabPhoneProps } from '../lab/phone.tsx';
@@ -92,13 +94,14 @@ const Tuner = later<{ shut(): void }>(
 /** The sheet holds every form, review and receipt of a trade here. Two more lead to one: the denser form and the large chart (`base/way-out.ts`). */
 const WAY_OUT = [Sheets.prefetch, ProForm.prefetch, Study.prefetch, timedHere, EndedIdeas.prefetch, ToEntry.prefetch, SentLater.prefetch];
 /** `ten`: the recorded trade somebody took over. */
-type PhoneRoom = Room | 'replay' | 'ten' | 'lab' | 'follow' | 'more';
+type PhoneRoom = Room | 'replay' | 'ten' | 'past' | 'lab' | 'follow' | 'more';
 const LATER = {
   markets: MarketsRoom,
   money: MoneyRoom,
   activity: ActivityRoom,
   replay: ReplayRoom,
   ten: TenRoom,
+  past: PastRoom,
   lab: LabRoom,
   follow: FollowRoom,
   more: MoreRooms,
@@ -108,7 +111,7 @@ const BESIDE = ['markets', 'money', 'activity'] as const;
 type Beside = (typeof BESIDE)[number];
 /** These have no dock: whoever is in one is in the middle of something. */
 const bare = (r: PhoneRoom): r is Exclude<PhoneRoom, Room> =>
-  r === 'replay' || r === 'ten' || r === 'lab' || r === 'follow' || r === 'more';
+  r === 'replay' || r === 'ten' || r === 'past' || r === 'lab' || r === 'follow' || r === 'more';
 /** What opens a sheet: a press in a room. Signing in leads to the door. */
 const OPENS = '.ph .room :is(button, [role=button]):not([type=submit], .to-door)';
 const nearRoom = (r: PhoneRoom): void => (r === 'home' ? undefined : LATER[r].near());
@@ -148,7 +151,8 @@ function begin(
     const [pressed, over] = [pressedIn(history.state), kept.over ?? null],
       there = over?.k === 'deal' && over.market === pressed?.market;
     return {
-      room: kept.room,
+      // A replay stands in this page alone. Loaded anew there is none.
+      room: kept.room === 'past' ? 'home' : kept.room,
       page: pressed && !there ? pressed : over,
       first: kept.first,
       have: kept.phone,
@@ -279,7 +283,9 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                 ? { room: 'account' }
                 : room === 'ten'
                   ? { room: 'desk', ...(hour.current ? { part: hour.current } : {}) }
-                  : { room, ...(room === 'more' && been.at(-1) ? { part: been.at(-1)! } : {}) },
+                  : room === 'past'
+                    ? { room: 'home' }
+                    : { room, ...(room === 'more' && been.at(-1) ? { part: been.at(-1)! } : {}) },
         );
       if (on) history.pushState(step, '', url);
       else history.replaceState(step, '', url);
@@ -369,7 +375,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   const { again, leaves, asksIn } = useCompared(live, `${scope}:${room}`, under);
   const visit = useCallback(
     (r: PhoneRoom, to = ''): void => {
-      if (r !== 'ten' && leave && elsewhere?.({ room: r })) {
+      if (r !== 'ten' && r !== 'past' && leave && elsewhere?.({ room: r })) {
         leave({ room: r });
         return;
       }
@@ -506,6 +512,29 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     }),
     [plug, open, times, leave, elsewhere, out, href, visit],
   );
+  // A candle was tapped: the replay stands in a room of its own, and the sheets over it are about that moment. Back to now leads to the coin again.
+  const asked = useSyncExternalStore(pastAsked.watch, pastAsked.read, () => null),
+    [pastPlug, lend] = useState<Plug | null>(null),
+    cameFrom = useRef<{ room: PhoneRoom; id: string } | null>(null);
+  useEffect(() => {
+    const was = cameFrom.current;
+    if (asked?.open && !was) {
+      cameFrom.current = { room: now.current, id: idOf(plug, asked.from.market) };
+      visit('past');
+    } else if (!asked?.open && was) {
+      cameFrom.current = null;
+      if (now.current === 'past') visit(was.room);
+      else if (now.current !== was.room) return;
+      open({ k: 'coin', id: was.id });
+    }
+  }, [asked, visit, open, plug]);
+  // The phone's own way back leaves it too.
+  const wasIn = useRef(room);
+  useEffect(() => {
+    if (wasIn.current === 'past' && room !== 'past') backToNow();
+    wasIn.current = room;
+  }, [room]);
+  const sheetsIn = useMemo(() => (room === 'past' && pastPlug ? { ...house, plug: pastPlug } : house), [room, pastPlug, house]);
   // "Open Money" on a page of the manual that lies over this room.
   useEffect(() => (under ? undefined : manual.leads((to) => house.leave?.(to))), [house, under]);
 
@@ -617,6 +646,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
             inert={under}
             data-covered={back ? '' : undefined}
             data-tunes={tuner ? '' : undefined}
+            data-past={room === 'past' ? '' : undefined}
           >
             <div
               className={`scene${back ? ' back' : ''}`}
@@ -650,6 +680,8 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                           back={() => (walked.length > 1 ? visit('more', walked.at(-2)) : visit('home'))}
                           door={() => leave?.({ room: 'door' })}
                         />
+                      ) : r === 'past' ? (
+                        <PastRoom plug={plug} lend={lend} back={backToNow} />
                       ) : r === 'ten' ? (
                         <TenRoom plug={plug} id={hour.current} part={part} turn={turn} back={home} />
                       ) : (
@@ -678,34 +710,36 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                 </>
               ) : null}
             </div>
-            {SheetIs ? (
-              stack.map((x, i) => {
-                const at = x.out ? stack.slice(0, i).filter((y) => !y.out).length : live.indexOf(x);
-                return (
-                  <SheetIs
-                    key={x.id}
-                    sheet={x}
-                    at={at}
-                    z={i}
-                    next={(live[at + 1]?.page as Page | undefined) ?? null}
-                    from={(live[at - 1]?.page.k as Page['k'] | undefined) ?? null}
-                    close={() => shutId(x.id)}
-                    stay={() => stay(x.id)}
-                    gone={() => gone(x.id)}
-                    top={!under && (x.out || x.id === live.at(-1)?.id)}
-                    under={() => behind(x.id)}
-                    said={
-                      SentIs && !x.out && x.id === live.at(-1)?.id && !QUIET.has(x.page.k) ? (
-                        <SentIs part="line" plug={plug} at={at} />
-                      ) : null
-                    }
-                  />
-                );
-              })
-            ) : live.length ? (
-              <Waits way={way} shut={() => shut(live.length - 1)} from={live.at(-1)?.back} />
-            ) : null}
-            {SentIs ? <SentIs part="judges" plug={plug} /> : null}
+            <HouseIs.Provider value={sheetsIn}>
+              {SheetIs ? (
+                stack.map((x, i) => {
+                  const at = x.out ? stack.slice(0, i).filter((y) => !y.out).length : live.indexOf(x);
+                  return (
+                    <SheetIs
+                      key={x.id}
+                      sheet={x}
+                      at={at}
+                      z={i}
+                      next={(live[at + 1]?.page as Page | undefined) ?? null}
+                      from={(live[at - 1]?.page.k as Page['k'] | undefined) ?? null}
+                      close={() => shutId(x.id)}
+                      stay={() => stay(x.id)}
+                      gone={() => gone(x.id)}
+                      top={!under && (x.out || x.id === live.at(-1)?.id)}
+                      under={() => behind(x.id)}
+                      said={
+                        SentIs && room !== 'past' && !x.out && x.id === live.at(-1)?.id && !QUIET.has(x.page.k) ? (
+                          <SentIs part="line" plug={plug} at={at} />
+                        ) : null
+                      }
+                    />
+                  );
+                })
+              ) : live.length ? (
+                <Waits way={way} shut={() => shut(live.length - 1)} from={live.at(-1)?.back} />
+              ) : null}
+              {SentIs ? <SentIs part="judges" plug={plug} /> : null}
+            </HouseIs.Provider>
             {tuner ? <Tuner shut={() => tune(false)} /> : null}
           </div>
         </WouldIs.Provider>

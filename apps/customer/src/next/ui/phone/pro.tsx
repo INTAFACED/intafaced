@@ -215,12 +215,14 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
   });
   useLayoutEffect(() => begin(), []);
 
+  const past = plug.replayAt !== undefined;
   const way: Way = t.ladder ? 'ladder' : t.when !== null && !selected ? 'stop' : t.kind,
     ways = [
       ['market', 'Market'],
       ['limit', 'Limit'],
       ...(!selected && (t.breaks || t.when !== null) ? ([['stop', 'Stop']] as const) : []),
-      ...(!selected ? ([['ladder', 'Ladder']] as const) : []),
+      // A replay knows neither a book nor a ladder.
+      ...(!selected && !past ? ([['ladder', 'Ladder']] as const) : []),
     ] as const,
     to = (next: Way): void => {
       if (next === way) return;
@@ -399,7 +401,7 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
             </button>
           ))}
         </div>
-        <div className={`p-two${pro.left ? ' left' : ''}`}>
+        <div className={`p-two${past ? ' left alone' : pro.left ? ' left' : ''}`}>
           <div className="p-form">
             {t.ladder ? (
               <>
@@ -590,17 +592,19 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
             </div>
             {selected ? null : <Lever t={t} m={m} />}
           </div>
-          <ProBook
-            m={m}
-            own={t.ladder ? null : way === 'stop' ? t.when : t.kind === 'limit' ? (t.ref ?? null) : null}
-            stops={pos && coverage(pos).trigger ? coverage(pos).trigger! : null}
-            take={take}
-            left={pro.left}
-            swap={() => {
-              tick(4);
-              pro.set({ left: !pro.left });
-            }}
-          />
+          {past ? null : (
+            <ProBook
+              m={m}
+              own={t.ladder ? null : way === 'stop' ? t.when : t.kind === 'limit' ? (t.ref ?? null) : null}
+              stops={pos && coverage(pos).trigger ? coverage(pos).trigger! : null}
+              take={take}
+              left={pro.left}
+              swap={() => {
+                tick(4);
+                pro.set({ left: !pro.left });
+              }}
+            />
+          )}
         </div>
         {edit === 'price' && (way === 'limit' || way === 'stop') ? (
           <Distances name={way === 'stop' ? 'Trigger' : 'Limit'}>

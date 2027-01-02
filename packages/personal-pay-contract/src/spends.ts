@@ -102,8 +102,10 @@ export type Offered = z.infer<typeof offeredSchema>;
 const CARD = { 'personal_pay.card_over': 'CONFLICT', 'personal_pay.not_found': 'NOT_FOUND' } as const;
 /** Of a card that somebody shared with them. */
 const LENT = {
-  /** More than it pays today without its owner's yes. */
+  /** More than it pays now without its owner's yes. */
   'personal_pay.card_asks': 'CONFLICT',
+  /** So much was paid without it that its holder has to confirm this one once more. */
+  'personal_pay.card_confirm': 'CONFLICT',
   /** Something at its owner's stands against it. What, is theirs alone. */
   'personal_pay.card_cant': 'CONFLICT',
 } as const;
@@ -291,7 +293,13 @@ export const SPEND_TOLD = defineProcedure({
     { verdict: 'refuse', input: { id: ID, told: 'returned' } },
   ],
 });
-/** Makes a refund of a payment that was made, whole or a part, and gives what the partner has to sign. One at a time. */
+/**
+ * Makes a refund of a payment that was made, whole or a part, and gives what the partner has to sign. One at a time.
+ *
+ * `reason`: what it is given back for, by a number that never changes, whatever `refund` it is tried under. For one reason something comes back once: another
+ * `refund` is made only when all before it have missed. That is why one with a reason goes as soon as the one before it is seen in a block. Without a reason
+ * it waits until nothing can change any more, because nobody knows then whether two of them mean the same dollars.
+ */
 export const SPEND_REFUND = defineProcedure({
   ...base,
   name: 'personal_pay.spends.refund',
@@ -308,10 +316,11 @@ export const SPEND_REFUND = defineProcedure({
     /** It isn't paid, or another refund of it is on its way. */
     'personal_pay.not_refundable': 'CONFLICT',
   },
-  input: z.object({ id: idSchema, refund: idSchema, amount: amountSchema }).strict(),
+  input: z.object({ id: idSchema, refund: idSchema, amount: amountSchema, reason: idSchema.optional() }).strict(),
   output: z.object({ offered: offeredSchema, refund: spendRefundSchema, toSign: toSignSchema.nullable() }),
   samples: [
     { verdict: 'accept', input: { id: ID, refund: OTHER, amount: '1' } },
+    { verdict: 'accept', input: { id: ID, refund: OTHER, amount: '1', reason: OTHER } },
     { verdict: 'refuse', input: { id: ID, amount: '1' } },
   ],
 });

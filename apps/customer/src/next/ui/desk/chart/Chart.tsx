@@ -54,7 +54,7 @@ import { Draw, toolKey, useDrawAsked } from './Draw';
 import { useDrawn } from './use-drawn.ts';
 import { FIRST } from './first.ts';
 import { goOn, pastAsked, replayFrom } from '../past/now.ts';
-import { Slot } from './loop';
+import { Slot } from './slot.ts';
 import { type Mark } from './marks';
 import { short } from '../../../base/format';
 import { Stage, type Look, type Setup, type Style } from './stage';

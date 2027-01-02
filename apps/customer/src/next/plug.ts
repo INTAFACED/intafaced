@@ -552,6 +552,8 @@ export interface Owned {
   stopsRead: 'known' | 'old' | 'unknown';
   /** Its last stop was reached and didn't sell, and no other stands since. */
   failed?: { stop: Dec; words: string };
+  /** The stops that were reached and sold, while none stands. `rest`: what is left could still be sold. */
+  sold?: { orders: readonly string[]; rest: boolean };
 }
 export interface Event {
   id: string;

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { cmp } from '../../../base/dec.ts';
+import { moment } from '../../../base/moment.ts';
 import type { CardPart, WalletCardView } from '../../../plug/rooms/card.ts';
 import { cash } from '../../columns/figure.ts';
 import { useNumber } from '../../columns/number.ts';
@@ -88,7 +89,10 @@ export function WalletRoom({
           <div className="cd-under">
             <div className="cd-can">
               <h2>{current.frozen ? 'Frozen' : 'Wallet card'}</h2>
-              <p className="rk-note">{cash(current.spent)} spent today · resets at midnight UTC</p>
+              <p className="rk-note">
+                {`${cash(current.spent)} spent in the last 24 hours`}
+                {current.frees ? ` · more left from ${moment(Date.parse(current.frees), Date.now())}` : ''}
+              </p>
             </div>
             <button
               type="button"
