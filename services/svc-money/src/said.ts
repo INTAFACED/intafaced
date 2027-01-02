@@ -15,6 +15,10 @@ export interface PayerRow {
   readonly next_from: Date | null;
   /** Null: from before this was written down, and then it was a day before `next_from`. */
   readonly next_asked: Date | null;
+  /** Since when its owner has been told of it. Null: not yet. */
+  readonly next_told: Date | null;
+  /** It has its second day already. */
+  readonly next_second: boolean;
 }
 const units = (text: string | null): bigint | null => (text === null ? null : BigInt(text));
 export const saidOf = (row: PayerRow | undefined): Said =>

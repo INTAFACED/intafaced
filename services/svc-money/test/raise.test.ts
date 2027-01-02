@@ -1,13 +1,22 @@
 import { randomBytes } from 'node:crypto';
+import { MemoryEventBus, type PayloadOf } from '@intafaced/events';
 import { sure } from '@intafaced/feature-kit';
 import type { Terms } from '@intafaced/money-contract';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Raises } from '../src/raises.js';
+import { Teller } from '../src/tell.js';
 import { Service } from './support/world.js';
 
 let s: Service;
+const bus = new MemoryEventBus('svc-money');
+const heard: PayloadOf<'moneyNotice'>[] = [];
+/** svc-notify hears all there is to say. */
+const tells = async () => {
+  while ((await new Teller(s.running.app, async () => bus).tell()) > 0);
+};
 beforeAll(async () => {
-  s = await Service.start({ copies: 2, env: { MONEY_DAY_MOST: '1000', MONEY_DAY_RAISED_MOST: '5000' } });
+  s = await Service.start({ copies: 2, env: { MONEY_DAY_MOST: '1000', MONEY_DAY_RAISED_MOST: '5000', NATS_URL: 'nats://127.0.0.1:1' } });
+  await bus.subscribe('moneyNotice', async (payload) => void heard.push(payload), { durable: 'test' });
 }, 120_000);
 afterAll(() => s.stop());
 
@@ -30,10 +39,23 @@ const rich = () => {
   const asks = s.payer(me);
   return { me, wallet, pays, asks, ward };
 };
-/** As if they had asked so many milliseconds ago. */
-const askedAgo = (me: string, ms: number) => s.running.app.sql`
-  UPDATE payers SET next_asked = clock_timestamp() - ${`${ms} milliseconds`}::interval,
-    next_from = clock_timestamp() - ${`${ms} milliseconds`}::interval + (next_from - next_asked) WHERE user_id = ${me} AND next_from IS NOT NULL`;
+/** As if they had asked so many milliseconds ago, and as much later everything else of it. */
+const shifts = async (me: string, ms: number) => {
+  const { sql } = s.running.app;
+  const [by] = await sql<{ much: string }[]>`
+    SELECT (clock_timestamp() - ${`${ms} milliseconds`}::interval - next_asked)::text AS much FROM payers WHERE user_id = ${me} AND next_from IS NOT NULL`;
+  if (by === undefined) return;
+  await sql`
+    UPDATE notices n SET at = n.at + ${by.much}::interval, holds_from = date_trunc('milliseconds', n.holds_from + ${by.much}::interval)
+    FROM payers p WHERE p.user_id = ${me} AND n.user_id = ${me} AND n.holds_from = p.next_from`;
+  await sql`
+    UPDATE payers SET next_asked = next_asked + ${by.much}::interval, next_told = next_told + ${by.much}::interval,
+      next_from = date_trunc('milliseconds', next_from + ${by.much}::interval) WHERE user_id = ${me}`;
+};
+const askedAgo = async (me: string, ms: number) => {
+  await tells();
+  await shifts(me, ms);
+};
 const DAY = 86_400_000;
 
 it('a rent of $1,500 goes a day after the raise was asked for, and not a cent above $1,000 before', async () => {
@@ -212,7 +234,7 @@ it('waits its second day also where one went right after it was asked for, and n
   expect(await unknown.ward()).toMatchObject({ day: '1000', next: { day: '5000' } });
   s.ways.answers(true);
   expect(await unknown.pays('1500')).toBe(true);
-  await askedAgo(soon.me, 2 * DAY);
+  await askedAgo(soon.me, 2 * DAY + 5_000);
   expect(await soon.pays('1500')).toBe(true);
 });
 // Catches: a freeze within the second day that ends nothing, because the day it was asked on was reckoned from the end.
@@ -223,4 +245,58 @@ it('a freeze at any time since it was asked for ends the longer wait too', async
   s.freeze(me, true);
   s.freeze(me, false);
   expect((await ward()).next).toBeNull();
+});
+
+// Catches: a raise that counts before its owner was told of it.
+it('counts only once its owner was told, and told late it waits its whole day from then on', async () => {
+  const { me, pays, asks, ward } = rich();
+  await asks.day('5000');
+  await shifts(me, 3 * DAY);
+  await new Raises(s.running.app).look();
+  expect([await pays('1500'), (await ward()).day]).toEqual([false, '1000']);
+  await Promise.all([tells(), tells()]);
+  const { from } = sure((await ward()).next);
+  expect(Math.abs(Date.parse(from) - Date.now() - DAY)).toBeLessThan(20_000);
+  const mine = heard.filter(({ userId }) => userId === me);
+  expect(new Set(mine.map(({ noticeKey, holdsFrom }) => `${noticeKey} ${holdsFrom}`))).toEqual(new Set([`limit:${me}:${from} ${from}`]));
+  expect(await pays('1500')).toBe(false);
+  // Its day is over as it was told, three days after it was asked for.
+  await s.running.app
+    .sql`UPDATE payers SET next_from = clock_timestamp(), next_told = clock_timestamp() - interval '1 day' WHERE user_id = ${me}`;
+  expect(await pays('1500')).toBe(true);
+});
+// Catches: a later day that its owner isn't told of.
+it('tells of the second day too, however long the events were away, and it counts a day after that', async () => {
+  const { me, pays, asks, ward } = rich();
+  await asks.day('5000');
+  const at = Date.now();
+  await askedAgo(me, DAY);
+  s.ways.went(me, at - DAY + 2_000);
+  expect(await pays('1500')).toBe(false);
+  const told = () => heard.filter(({ userId }) => userId === me).length;
+  expect(told()).toBe(1);
+  await shifts(me, 4 * DAY);
+  expect(await pays('1500')).toBe(false);
+  await tells();
+  expect(told()).toBe(2);
+  const { from } = sure((await ward()).next);
+  expect(Math.abs(Date.parse(from) - Date.now() - DAY)).toBeLessThan(20_000);
+  await s.running.app.sql`UPDATE payers SET next_from = clock_timestamp() WHERE user_id = ${me}`;
+  expect(await pays('1500')).toBe(true);
+});
+// Catches: another raise that counts because its owner was told of the one before.
+it('is told anew when another one takes its place, and asking for the same again changes nothing of it', async () => {
+  const { me, pays, asks } = rich();
+  await asks.day('3000');
+  await tells();
+  await asks.day('3000');
+  await asks.day('5000');
+  await shifts(me, DAY);
+  expect(await pays('1500')).toBe(false);
+  await asks.day('1000');
+  await asks.day('3000');
+  await tells();
+  await asks.day('3000');
+  await shifts(me, DAY);
+  expect(await pays('1500')).toBe(true);
 });
