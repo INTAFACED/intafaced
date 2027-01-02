@@ -10,6 +10,8 @@ import {
   checkReader,
   checkReaderPackage,
   checkAsker,
+  checkLoadsReal,
+  checkRealNetwork,
   checkReaderUse,
   checkRecorder,
   checkSchemaTs,
@@ -496,11 +498,49 @@ test('the Raycast extension: one file opens the reader of public accounts, and o
   eq(checkAsker(page, LOOK).length, 1, 'that page in the look');
 });
 
+test('the real network lies in one file that holds only facts, and only the locked start of the venue loads it', () => {
+  const file = readFileSync('packages/venue-hyperliquid/src/real-network.ts', 'utf8');
+  eq(checkRealNetwork(file), [], 'the file');
+  for (const [from, to] of [
+    ["'https://api.hyperliquid.xyz'", "'https://api.hyperliquid.xyz.example.com'"],
+    ["'https://api.hyperliquid.xyz'", "process.env.HL_URL ?? 'https://api.hyperliquid.xyz'"],
+    ["'https://api.hyperliquid.xyz'", "'https://api.' + 'hyperliquid.xyz'"],
+    ["'https://api.hyperliquid.xyz'", '`https://api.hyperliquid.xyz`'],
+    [
+      "import { HL_MAINNET_SIGNING } from './signing.js';",
+      "import { HL_MAINNET_SIGNING } from './signing.js';\nimport './http-server.js';",
+    ],
+    ['signing: HL_MAINNET_SIGNING', 'signing: signed()'],
+    ['logRange: 200,', 'logRange: 200,\n        url: (() => fetch(1))(),'],
+  ])
+    eq(checkRealNetwork(file.replace(from, () => to)).length > 0, true, to);
+  eq(checkRealNetwork(`${file}\nexport const again = HL_MAINNET;`).length > 0, true, 'a second way out of it');
+
+  const venue = 'packages/venue-hyperliquid/src/';
+  eq(checkLoadsReal("import { HL_MAINNET } from './real-network.js';", `${venue}start.ts`), [], 'the start');
+  eq(checkLoadsReal("import { startFrom } from './start.js';", `${venue}serve.ts`), [], 'the process');
+  eq(checkLoadsReal("import { begin } from './start.js';", 'services/svc-trade/src/index.ts'), [], "another service's own start");
+  for (const [text, rel] of [
+    ["export * from './real-network.js';", `${venue}index.ts`],
+    ["const real = await import('./real-' + 'network.js');", `${venue}http-server.ts`],
+    ["export * from './start.js';", `${venue}index.ts`],
+    ["import { HL_MAINNET } from '../../../packages/venue-hyperliquid/src/real-network.js';", 'apps/customer/src/next/live/index.ts'],
+    ["import { startFrom } from '@intafaced/venue-hyperliquid/dist/start.js';", 'services/svc-trade/src/index.ts'],
+    ["const at = ['venue-hyperliquid', 'dist', 'real-network.js'];", 'tooling/scripts/a.mjs'],
+    [
+      '{ "name": "@intafaced/venue-hyperliquid", "exports": { "./real-network": "./dist/real-network.js" } }',
+      'packages/venue-hyperliquid/package.json',
+    ],
+  ])
+    eq(checkLoadsReal(text, rel).length, 1, `${rel}: ${text}`);
+});
+
 test('the real exchange: the scan finds a planted address wherever it stands', () => {
   const root = mkdtempSync(join(tmpdir(), 'boundary-'));
   const plant = {
     [DOOR]: doorText,
     'packages/market-reader/src/reader.ts': "import 'viem';",
+    'packages/venue-hyperliquid/src/index.ts': "export * from './real-network.js';",
     'packages/venue-practice/src/index.ts': "export const URL = 'https://api.' + 'hyperliquid.xyz';",
     'packages/venue-practice/src/inside.ts': "import { askInfo } from '../../market-reader/src/door.js';",
     'packages/venue-practice/src/good.ts': "import { MarketReader } from '@intafaced/market-reader';",
@@ -530,6 +570,7 @@ test('the real exchange: the scan finds a planted address wherever it stands', (
         'R-host apps/customer/tests/a.pw.mjs',
         'R-host crates/a/src/lib.rs',
         'R-host docker-compose.yml',
+        'R-host packages/venue-hyperliquid/src/index.ts',
         'R-host packages/venue-practice/src/a.test.ts',
         'R-host packages/venue-practice/src/index.ts',
         'R-host tooling/scripts/a.mjs',

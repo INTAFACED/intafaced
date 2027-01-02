@@ -574,6 +574,34 @@ services:
       svc-ledger:
         condition: service_healthy # fee income posts through it
 
+  # The one process that signs for Hyperliquid, asked by svc-trade alone: it shares svc-trade's own network, listens on 127.0.0.1 there, and nobody
+  # else can reach it. Off unless asked for (`--profile venue`), and then svc-trade gets TRADE_USER_VENUE_URL=http://127.0.0.1:8546 in its .env.d file.
+  # HL_NETWORK=mainnet starts only with APP_ENV=prod and a release that both founders signed for exactly this build. What it already sent is counted
+  # in its volume, so a new container doesn't begin again at zero.
+  venue:
+    <<: *app
+    container_name: intafaced-venue
+    profiles: ['venue']
+    network_mode: 'service:svc-trade'
+    command: ['node', 'packages/venue-hyperliquid/dist/serve.js']
+    environment:
+      NODE_ENV: production
+      APP_ENV: ${APP_ENV:?APP_ENV must be set to dev, test, staging or prod}
+      INTAFACED_BETA_POSTURE: ${INTAFACED_BETA_POSTURE:-}
+      HL_NETWORK: ${HL_NETWORK:-}
+      HL_VENUE_PORT: '8546'
+      HEALTHCHECK_PORT: '8546'
+      # The two founders' public addresses, the owner's. Blank keeps the lock shut.
+      REAL_MONEY_FOUNDERS: ${REAL_MONEY_FOUNDERS:-}
+      REAL_MONEY_RELEASE_FILE: /run/real-money/release.json
+      REAL_MONEY_TALLY_FILE: /app/.data/real-money.sqlite
+    volumes:
+      - '${REAL_MONEY_DIR:-./.real-money}:/run/real-money:ro'
+      - realmoney:/app/.data
+    healthcheck: *healthcheck
+    depends_on:
+      svc-trade: { condition: service_healthy }
+
   # THE ONLY OTHER PUBLIC PORT IN THE FLEET, AND THE ONE WITH LEAST TO STEAL.
   #
   # Note the environment block: no `*edge-secret`, no `*internal-secret`, no
@@ -1556,4 +1584,5 @@ services:
       - ${LOCAL_STACK_STATE:-/var/lib/intafaced/local-test-stack}:${LOCAL_STACK_STATE:-/var/lib/intafaced/local-test-stack}
 
 volumes:
+  realmoney:
   edgestate:
