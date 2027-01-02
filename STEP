@@ -1,6 +1,9 @@
-await page.reload(); await page.waitForTimeout(8000);
+const f = page.getByRole('form', { name: 'Order for ETH-PERP', exact: true });
+const names = await f.getByRole('button').allInnerTexts();
+const minus = f.getByRole('button', { name: /Take profit/ }).first();
+await minus.click({ timeout: 5000 }).catch(()=>{});
 const r = await t.long('ETH', 1000, { stop: 1450, target: 1650 });
 await page.waitForTimeout(3000);
 const s = await page.locator('body').innerText();
 const i = s.indexOf('Positions'); 
-return [JSON.stringify(r).slice(0,700), s.slice(i, i+700)];
+return [names.join(' | '), JSON.stringify(r).slice(0,700), s.slice(i, i+700)];
