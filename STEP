@@ -1,9 +1,7 @@
 const out={};
 const f=globalThis.friend;
-const fb=(await f.page.locator('body').innerText()); const i=fb.indexOf('Between you and others'); out.friendSays=fb.slice(i,i+300);
-const boxes=page.locator('input:visible');
-await boxes.nth(1).fill('7'); await boxes.nth(2).fill(out.fn||'trader_67070f9e8df2'); await boxes.nth(3).fill('weekly test'); await t.draws(3);
-await t.snap('l-weekly-form');
-const a=(await page.locator('body').innerText()); const j=a.indexOf('Pay\nAsk\nSplit'); out.form=a.slice(j,j+700);
-out.btns=await page.getByRole('button').allInnerTexts().then(x=>x.filter(Boolean).slice(-25));
+await f.go('/money'); await f.draws(4);
+let b=f.page.getByRole('button',{name:'Let others find me'}); out.c=await b.count();
+if(!out.c){ const s=await f.page.locator('body').innerText(); out.s=s.slice(0,600); out.has=s.includes('find me'); }
+else { await b.first().click(); await f.draws(4); const s=await f.page.locator('body').innerText(); const i=s.indexOf('Between you and others'); out.after=s.slice(i,i+400); }
 return out;
