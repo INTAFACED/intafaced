@@ -1,11 +1,9 @@
-const p = ph2.page;
-const inp = p.locator('input[aria-label="Stop loss, a price"]:visible').first();
-await ph2.snap('46b-zec-ticket');
-await inp.tap({timeout:8000}).catch(async()=>{ await inp.click({timeout:5000}); });
-const read=()=>inp.evaluate(e=>e.value+' sel '+e.selectionStart+'-'+e.selectionEnd+' focus '+(document.activeElement===e));
-const seen=[await read()]; const first=await inp.inputValue();
-let i=0; for(;i<90;i++){ await p.waitForTimeout(1000); if(await inp.inputValue()!==first) break; }
-seen.push('after '+i+'s '+await read());
-await p.keyboard.type('850',{delay:900}); await p.waitForTimeout(4000); seen.push('typed '+await read());
-await ph2.snap('47-zec-typed');
-return seen.join(' | ');
+const r=[];
+await page.bringToFront();
+await kit.clock('2027-01-02T08:00:40Z'); await page.waitForTimeout(45000);
+await page.goto('https://app.local-test.invalid/lab'); await page.waitForTimeout(8000);
+const idea = page.locator('button:visible, a:visible',{hasText:/Buy the dip|Buy BTC when it falls/}).last();
+if (await idea.count()) { await idea.click().catch(()=>{}); await page.waitForTimeout(5000); }
+await t.snap('48-idea-after-check');
+r.push((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
+return r.join('\n');
