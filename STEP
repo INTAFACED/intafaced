@@ -1,4 +1,4 @@
-await me.page.mouse.click(585 * W(), 1755 * W());
-await me.page.keyboard.type(me.who.email, { delay: 20 });
-await me.snap('07a');
-return await watch(at(585, 1935), '07') + ' len ' + me.who.email.length;
+const r = [];
+for (const k of ['signup-code', 'signin-code', 'login-code']) r.push(k + ': ' + await Promise.race([me.mailedCode(me.who.email, k).then((x) => 'came ' + x, (e) => 'none ' + String(e).slice(0, 300)), new Promise((f) => setTimeout(() => f('nothing after 20 s'), 20000))]));
+await me.snap('08');
+return r.join('\n');
