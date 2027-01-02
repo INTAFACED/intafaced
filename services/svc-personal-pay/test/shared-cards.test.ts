@@ -405,6 +405,14 @@ it('says that the leave stands only once the network shows that the last card is
     await w.ok(ann, HELD_CARD_END, { at: { id: one }, body: {} });
     const now = await list(ann);
     expect([now.cards[0]?.state, now.stays]).toEqual(['ending', undefined]);
+    // Also where so many newer cards stand in the list that this one is on no page any more.
+    await w.app.sql`
+      INSERT INTO held_cards SELECT (jsonb_populate_record(c, jsonb_build_object('id', '0x' || lpad(to_hex(n), 64, 'a'), 'slot', '0x' || lpad(to_hex(n), 64, 'b'),
+        'holder', c.owner, 'holder_wallet', c.owner_wallet, 'owner_handle', null, 'holder_handle', null, 'end_ready', null, 'end_asked_at', null, 'end_call', null,
+        'settled', true, 'missed', true, 'created_at', c.created_at + interval '1 minute'))).*
+      FROM held_cards c, generate_series(1, 100) n WHERE c.id = ${one}`;
+    const later = await list(ann);
+    expect([later.cards.some(({ id }) => id === one), later.stays]).toEqual([false, undefined]);
   } finally {
     await w.chain.automine(true);
   }

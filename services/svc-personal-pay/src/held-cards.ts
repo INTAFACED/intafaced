@@ -87,6 +87,20 @@ async function leaveAt(app: App, wallet: Address, blockHash: Hex): Promise<{ all
 }
 const openShared = (db: Db, { owner, wallet, guard }: { owner: string; wallet: Address; guard: Address }) => db`
   SELECT 1 FROM held_cards WHERE owner = ${owner} AND holder <> owner AND owner_wallet = ${wallet} AND guard = ${lowerHex(guard)} AND end_asked_at IS NULL AND NOT missed LIMIT 1`;
+/** Whether the network still lets a shared card pay that its owner has ended. Every one is asked about, also one too old for the list. */
+async function stillEnding(
+  app: App,
+  { owner, wallet, guard }: { owner: string; wallet: Address; guard: Address },
+  blockHash: Hex,
+): Promise<boolean> {
+  const ending = await app.sql<{ id: Hex }[]>`
+    SELECT id FROM held_cards WHERE owner = ${owner} AND holder <> owner AND owner_wallet = ${wallet} AND guard = ${lowerHex(guard)}
+      AND end_asked_at IS NOT NULL AND NOT settled`;
+  const all = await Promise.all(ending.map(({ id }) => cardAt(app, id, blockHash))).catch(() => {
+    throw unseen();
+  });
+  return all.some(({ over }) => !over);
+}
 /**
  * The word that takes the leave back, as it lies here, and whether it can go now that the wallet's next word has this number. One that was signed for a
  * later number waits for the word before it, and where no shared card is left nobody brings that one any more.
@@ -130,7 +144,7 @@ export async function listCards(app: App, who: Who): Promise<HeldCards> {
     (SELECT * FROM held_cards WHERE owner = ${who.id} AND owner_wallet = ${wallet} AND guard = ${at} ORDER BY created_at DESC, id LIMIT 100)
     UNION ALL (SELECT * FROM held_cards WHERE holder = ${who.id} AND owner <> holder AND holder_wallet = ${wallet} AND guard = ${at} AND NOT missed
       ORDER BY created_at DESC, id LIMIT 100)`;
-  const [chain, leave, isOpen, goesBack, asked, spends] = await Promise.all([
+  const [chain, leave, isOpen, isEnding, goesBack, asked, spends] = await Promise.all([
     Promise.all(rows.map(({ id }) => cardAt(app, id, head.hash))).catch(() => {
       throw unseen();
     }),
@@ -138,6 +152,7 @@ export async function listCards(app: App, who: Who): Promise<HeldCards> {
       throw unseen();
     }),
     openShared(sql, { owner: who.id, wallet, guard }),
+    stillEnding(app, { owner: who.id, wallet, guard }, head.hash),
     offCalls(sql, { wallet, guard }),
     sql<
       SpendRow[]
@@ -180,7 +195,6 @@ export async function listCards(app: App, who: Who): Promise<HeldCards> {
     };
     return [{ row, view }];
   });
-  const isEnding = views.some(({ row, view }) => row.owner === who.id && isShared(row) && view.state === 'ending');
   const next = { name: network.domain.name, version: network.domain.version, number: String(leave.number) };
   return {
     owner: wallet,
