@@ -6138,6 +6138,10 @@ ui/columns/ended-idea.tsx
   =settled → settled
   EndedIdeas() useEffect#0 → add#0:name
   Withdraw its # → lies
+ui/columns/first-review.tsx
+  at=<LossLine → at
+  cost=<LossLine → abs#0:makes
+  size=<LossLine → many·8 | size
 ui/columns/guard.tsx
   () → last
 ui/columns/half.ts
@@ -10901,6 +10905,7 @@ ui/glass/stage-sure.tsx
   =Later → plain#0:words
   =ends → x
   =figure → earns.amount | set | value ×2
+  =figures → equity | equityAfter
   =filled → size
   =fromHere → ahead
   =near → ahead
@@ -10919,7 +10924,7 @@ ui/glass/stage-sure.tsx
   Dollars → dollars.after | dollars
   Est. fill → price
   Fee inside it → fee
-  Fee → fee ×2
+  Fee → fee ×3
   Hold to sell # → many·8 | amount
   It sells → many·8 | size
   Lead() map#0 → plain#0:x
@@ -10935,7 +10940,7 @@ ui/glass/stage-sure.tsx
   Stop → makes
   Take profit → makes
   The whole trade → whole
-  Worst price → worst
+  Worst price → worst ×2
   Worth → value ×2
   You get about You get → arrives
   You keep → left
@@ -10956,8 +10961,9 @@ ui/glass/stage-sure.tsx
   was=<Tell → a | many·8 | have
   was=Dollars → dollars.before | dollars
   words=Sell ## → plain#0:words
-  …Hold to ## → equity | equityAfter
-  …Your money now after Your trading account now once it fills  → plain#0:words | price
+  …A fast market can make it more. → plain#0:words
+  …Hold to ## → plain#0:allow
+  …Your money now after Your trading account now once it fills  → price
 ui/glass/stage-taken.tsx
   .from → entry ×2
   .lines → entry | makes | put | target
@@ -12778,9 +12784,10 @@ ui/phone/study.tsx
   px,#px,0) → max·14
   translate3d(#px, → max·10
 ui/phone/sure.tsx
-  #Review order##. # → plain#0:no | changed | plain#0:words | equity | equityAfter
+  #Review order##. # → plain#0:no | changed | plain#0:words | value | fee | worst | plain#0:line
   .amount → amount
   =ends → x
+  =figures → equity | equityAfter
   =go → preview.value | safeMoney | move
   =m → risk
   =pairs → from | neg#0:amount | to | arrives
@@ -12805,7 +12812,6 @@ ui/phone/sure.tsx
   Stop loss # · Est. loss → at
   Take profit at # → at
   Transfer() useKnown#0 → safeMoney
-  Your money now after Your money now once it fills after → plain#0:line
   Your wallet now after → dollars.before | dollars ×2 | dollars.after | many·8 ×2 | have | left
   at # → at
   className=<span → earns.amount | makes ×4 | stop | other.makes | other | reach.makes | reach | whole | limit.makes | limit | target
@@ -12816,6 +12822,7 @@ ui/phone/sure.tsx
   onChange=<input → target.value | target ×2
   onClick=<button → move
   …Cancel move Move from trading first Hold to send ##Hold to # → plain#0:words ×3 | to ×2 | changed | keeps | amount ×2 | arrives | takes | before | after | risk.before | risk ×2 | risk.after
+  …Hold to ### → plain#0:allow
   …Your money now after Your money now once it fills after → price ×2 | many·8 ×3 | size ×3 | plain#0:value | value ×2 | worst | earns.amount | leverage | fee | arrives | at ×3 | makes ×4 | stop | other ×3 | other.price | other.makes | reach ×3 | reach.price | reach.makes | whole | limit.price | limit ×2 | limit.makes | target
   …Your wallet now after → many·8 | amount | price | value | fee | gets
 ui/phone/taken.tsx

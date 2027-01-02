@@ -18,6 +18,8 @@ export default {
     'Vende {size} {coin}. Si {coin2} sube a {a} recompra con una pérdida de unos {replace}, comisiones incluidas.',
   'One account to trade, hold and spend': 'Una cuenta para operar, guardar y gastar',
   'I’m new': 'Soy nuevo aquí',
+  'All figures': 'Todas las cifras',
+  'A fast market can make it more.': 'En un mercado rápido puede ser más.',
   'Buy Bitcoin from $100. If the price falls 2%, it sells by itself. You see what that costs before you buy.':
     'Compra Bitcoin desde $100. Si el precio baja 2%, se vende solo. Ves cuánto cuesta eso antes de comprar.',
   'Buy Bitcoin': 'Comprar Bitcoin',
