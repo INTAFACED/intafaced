@@ -1,4 +1,4 @@
-import type { Chain } from 'viem';
+import type { Address, Chain } from 'viem';
 import { baseSepolia } from 'viem/chains';
 
 /** The only network this service runs on. Any other chain id refuses at boot. */
@@ -30,6 +30,15 @@ export const TOKEN = '0x036cbd53842c5426634e7929541ec2318f3dcf7e' as const;
 export const TOKEN_DECIMALS = 6;
 /** The test token calls itself "USDC". Main net USDC signs as "USD Coin", so this is checked against the chain at boot. */
 export const TOKEN_DOMAIN = { name: 'USDC', version: '2', chainId: CHAIN.id, verifyingContract: TOKEN } as const;
+
+/** The dollars a desk pays in, and the words its wallets sign them under. Our contract is made for one of them. */
+export interface Dollar {
+  readonly address: Address;
+  readonly domain: { readonly name: string; readonly version: string; readonly chainId: number; readonly verifyingContract: Address };
+  /** Whether the token can refuse an address (`isBlacklisted`). The app's own test dollars know no such list. */
+  readonly refusesAddresses: boolean;
+}
+export const CIRCLE: Dollar = { address: TOKEN, domain: TOKEN_DOMAIN, refusesAddresses: true };
 
 /** Our contract on this network, for whoever sets `PAYOUT_DESK_CONTRACT` and for `npm run contract:check`. The service takes only the setting. */
 export const ON_THE_NETWORK = '0xF4D7ecC629EAe41247BE56e5EeD72c1f999DB00E' as const;

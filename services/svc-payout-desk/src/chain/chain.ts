@@ -27,9 +27,10 @@ import {
   type TransactionReceipt,
 } from 'viem';
 import { chainUnavailable } from '../errors.js';
-import { BLOCK_HASHES, LIST_CHECK, PAID_CHECK, PAYOUT_DESK, SENT_CHECK } from './artifact.js';
+import { BLOCK_HASHES, LIST_CHECK, PAID_CHECK, SENT_CHECK } from './artifact.js';
 import { DESK_ABI, RECEIVE_TYPES, SAFE_ABI, TOKEN_ABI } from './desk.js';
-import { CHAIN, TOKEN, TOKEN_DECIMALS, TOKEN_DOMAIN } from './network.js';
+import { CHAIN, CIRCLE, TOKEN_DECIMALS, type Dollar } from './network.js';
+import { deskCodeFor } from './place.js';
 import { fieldOf, hexOf, lowerHex, messageOf, sure } from '@intafaced/feature-kit';
 
 export interface Block {
@@ -95,6 +96,8 @@ const REVERTS: ReadonlyArray<readonly [RegExp, Trouble]> = [
   [/authorization is expired/i, 'authorization_expired'],
   [/invalid signature/i, 'signature_no_longer_valid'],
   [/transfer amount exceeds balance/i, 'insufficient_balance'],
+  // The app's own test dollars say it in one word.
+  [/reverted[^\n]{0,24}: *balance\b/i, 'insufficient_balance'],
   [/blacklisted|Pausable: paused/i, 'blocked_by_token'],
   [/out ?of ?gas|gas required exceeds|exceeds allowance \(|intrinsic gas/i, 'too_much_gas'],
   [/execution reverted|reverted with/i, 'refused'],
@@ -118,6 +121,8 @@ const READ_GAS = 5_000_000n;
 
 /** How many blocks back the chain keeps the hashes itself. */
 export const KEPT_HASHES = 8_191n;
+/** A dollar without a list of refused addresses is asked for each of them by itself, so many at the same time. */
+const CODES_AT_ONCE = 40;
 /** Hashes in one answer. The answer passes as the code of a new contract, and that has at most 24,576 bytes, one word of them the count. */
 export const HASHES_AT_ONCE = 767;
 /** The node is there, but it cannot run this: the chain does not keep hashes, or the node has thrown the state of that old block away. */
@@ -184,6 +189,8 @@ const headerOf = (block: { number: bigint; hash: Hex; timestamp: bigint; parentH
 });
 
 export class Chain {
+  readonly contract: Address;
+  readonly dollar: Dollar;
   readonly client: PublicClient<HttpTransport, typeof CHAIN>;
   private readonly safes = new Map<Address, { at: number; safe: { owners: Address[]; threshold: number } }>();
   private feeSeen: { at: number; perGas: bigint } | undefined;
@@ -192,8 +199,10 @@ export class Chain {
   constructor(
     rpcUrl: string,
     readonly logRange: number,
-    readonly contract: Address,
+    { contract, dollar = CIRCLE }: { readonly contract: Address; readonly dollar?: Dollar | undefined },
   ) {
+    this.contract = contract;
+    this.dollar = dollar;
     this.client = clientOf(rpcUrl);
   }
 
@@ -202,21 +211,21 @@ export class Chain {
     const chainId = await this.client.getChainId();
     if (chainId !== CHAIN.id)
       throw new Error(`payout_desk.wrong_chain: this network is ${chainId}; only ${CHAIN.id} (${CHAIN.name}) is allowed`);
-    const token = { address: TOKEN, abi: TOKEN_ABI } as const;
-    if ((await this.client.getCode({ address: TOKEN })) === undefined)
-      throw new Error(`payout_desk.token_missing: no contract at ${TOKEN}`);
+    const { address, domain } = this.dollar;
+    const token = { address, abi: TOKEN_ABI } as const;
+    if ((await this.client.getCode({ address })) === undefined) throw new Error(`payout_desk.token_missing: no contract at ${address}`);
     const [separator, receiveType, decimals, code] = await Promise.all([
       this.client.readContract({ ...token, functionName: 'DOMAIN_SEPARATOR' }),
       this.client.readContract({ ...token, functionName: 'RECEIVE_WITH_AUTHORIZATION_TYPEHASH' }),
       this.client.readContract({ ...token, functionName: 'decimals' }),
       this.client.getCode({ address: this.contract }),
     ]);
-    if (separator !== domainSeparator({ domain: TOKEN_DOMAIN }))
+    if (separator !== domainSeparator({ domain }))
       throw new Error('payout_desk.token_domain_changed: the token signs under another domain');
     if (receiveType !== keccak256(toHex(`ReceiveWithAuthorization(${RECEIVE_TYPES.map((f) => `${f.type} ${f.name}`).join(',')})`)))
       throw new Error('payout_desk.token_types_changed: the token expects another message');
     if (decimals !== TOKEN_DECIMALS) throw new Error(`payout_desk.token_decimals_changed: ${decimals}`);
-    if (code !== PAYOUT_DESK.runtimeCode)
+    if (code !== deskCodeFor(address).runtime)
       throw new Error(`payout_desk.contract_wrong: the code at ${this.contract} is not the payout contract of this version`);
   }
 
@@ -277,7 +286,7 @@ export class Chain {
   async balance(wallet: Address): Promise<bigint> {
     const known = this.balances.get(wallet);
     if (known && Date.now() - known.at < 2_000) return known.units;
-    const units = this.client.readContract({ address: TOKEN, abi: TOKEN_ABI, functionName: 'balanceOf', args: [wallet] });
+    const units = this.client.readContract({ address: this.dollar.address, abi: TOKEN_ABI, functionName: 'balanceOf', args: [wallet] });
     if (this.balances.size > 1_000) this.balances.clear();
     this.balances.set(wallet, { at: Date.now(), units });
     units.catch(() => this.balances.delete(wallet));
@@ -362,7 +371,15 @@ export class Chain {
     const blocked = new Set<Address>();
     const contracts = new Set<Address>();
     if (addresses.length === 0) return { blocked, contracts };
-    const args = encodeAbiParameters([{ type: 'address' }, { type: 'address[]' }], [TOKEN, [...addresses]]);
+    if (!this.dollar.refusesAddresses) {
+      for (let i = 0; i < addresses.length; i += CODES_AT_ONCE) {
+        const some = addresses.slice(i, i + CODES_AT_ONCE);
+        const codes = await Promise.all(some.map((address) => this.client.getCode({ address })));
+        some.forEach((address, n) => codes[n] !== undefined && codes[n] !== '0x' && contracts.add(address));
+      }
+      return { blocked, contracts };
+    }
+    const args = encodeAbiParameters([{ type: 'address' }, { type: 'address[]' }], [this.dollar.address, [...addresses]]);
     const { data } = await this.client.call({ data: concat([LIST_CHECK.creationCode, args]) });
     if (data === undefined || data.length !== 2 + addresses.length * 2) throw new Error('the node did not answer the address check');
     addresses.forEach((address, i) => {
@@ -447,7 +464,9 @@ export class Chain {
     if (receipt.status !== 'success' || ours.length === 0) return [];
     const block = await this.block(receipt.blockNumber);
     if (block === null || block.hash !== receipt.blockHash) throw new Error(`block ${receipt.blockNumber} changed while it was read`);
-    return ours.map((last) => decodeLanding(receipt, { closing: last.logIndex, contract: this.contract, blockTime: block.time }));
+    return ours.map((last) =>
+      decodeLanding(receipt, { closing: last.logIndex, contract: this.contract, blockTime: block.time, token: this.dollar.address }),
+    );
   }
 }
 
@@ -458,7 +477,7 @@ export class Chain {
  */
 export function decodeLanding(
   receipt: TransactionReceipt,
-  { closing, contract, blockTime }: { closing: number; contract: Address; blockTime: bigint },
+  { closing, contract, blockTime, token = CIRCLE.address }: { closing: number; contract: Address; blockTime: bigint; token?: Address },
 ): Landing {
   const strange = (why: string) => new Error(`payout_desk.landing_unreadable: ${receipt.transactionHash} ${why}`);
   const logs = receipt.logs.filter((l) => l.logIndex <= closing).sort((a, b) => a.logIndex - b.logIndex);
@@ -469,7 +488,7 @@ export function decodeLanding(
   let at = logs.length - 2;
   const transfer = (i: number) => {
     const log = logs[i];
-    if (!log || lowerHex(log.address) !== TOKEN) return null;
+    if (!log || lowerHex(log.address) !== token) return null;
     try {
       const { args } = decodeEventLog({ abi: TOKEN_ABI, eventName: 'Transfer', data: log.data, topics: log.topics });
       return { from: lowerHex(args.from), to: lowerHex(args.to), value: args.value, logIndex: log.logIndex };

@@ -4,7 +4,7 @@ import * as calls from '@intafaced/payout-desk-contract';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { getAddress, type Address, type Hex } from 'viem';
 import type { App } from '../app.js';
-import { CHAIN, TOKEN } from '../chain/network.js';
+import { CHAIN } from '../chain/network.js';
 import { approve } from '../domain/approvals.js';
 import { countWrong } from '../domain/callers.js';
 import {
@@ -103,7 +103,7 @@ export function registerApi(server: FastifyInstance, app: App): void {
     explorerUrl: settings.place.explorerUrl,
     practice: settings.place.practice,
     practicePurse: settings.place.practice ? formatAmount(purseFor(settings.limits.perPayout)) : null,
-    token: getAddress(TOKEN),
+    token: getAddress(app.chain.dollar.address),
     contract: getAddress(app.chain.contract),
     maxPeople: settings.limits.people,
     maxPerPerson: formatAmount(settings.limits.perPerson),

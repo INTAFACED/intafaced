@@ -18,7 +18,7 @@ import { getAddress, type Address, type Hex } from 'viem';
 import type { App } from '../app.js';
 import type { Landing } from '../chain/chain.js';
 import { readCursor } from '../chain/cursor.js';
-import { CHAIN, TOKEN } from '../chain/network.js';
+import { CHAIN } from '../chain/network.js';
 import { approversOf, toSign, type ApprovalRow } from '../domain/approvals.js';
 import { firmById, type FirmRow } from '../domain/firms.js';
 import { alsoInNewer, latelySince, linesOf, versionOf, type LineRow, type PayoutRow, type VersionRow } from '../domain/payouts.js';
@@ -94,6 +94,7 @@ export const NOTES: Record<NoteCode, string> = {
   relay_busy: 'It waits for other payouts to finish.',
   relay_failed_too_often:
     'This payout failed on the chain several times, so we do not send it any more. The firm can send it from its own wallet.',
+  payments_wait: 'Payments are paused, or we can’t check right now whether this one may go. Nothing was sent. It is tried again.',
   transaction_failed: 'The transaction failed on the chain and moved nothing. It is tried again.',
   network_did_not_answer: 'The network did not answer. It is tried again.',
   refused: 'The network refuses this payout right now. It is tried again.',
@@ -413,7 +414,7 @@ export async function approvalView(app: App, code: string): Promise<Approval> {
     network: {
       chainId: CHAIN.id,
       ...app.settings.place,
-      token: getAddress(TOKEN),
+      token: getAddress(app.chain.dollar.address),
       contract: getAddress(app.chain.contract),
     },
     terms:
@@ -434,8 +435,10 @@ export async function approvalView(app: App, code: string): Promise<Approval> {
  * Where this one payment can be looked up without us, and nobody else's. On a public network that is what USDC did with this address; the page
  * says that the whole transaction is public there. Our own network shows it itself.
  */
-const proofUrl = ({ settings }: App, { code, address }: { code: string; address: Address | null }): string =>
-  settings.place.practice ? `${settings.publicUrl}/practice/payment/${code}` : `${settings.place.explorerUrl}/token/${TOKEN}?a=${address}`;
+const proofUrl = ({ settings, chain }: App, { code, address }: { code: string; address: Address | null }): string =>
+  settings.place.practice
+    ? `${settings.publicUrl}/practice/payment/${code}`
+    : `${settings.place.explorerUrl}/token/${chain.dollar.address}?a=${address}`;
 
 /** Where the network has the payment behind a personal link. Null as long as there is none. */
 export async function paymentOf(app: App, code: string): Promise<{ hash: Hex; logIndex: number } | null> {

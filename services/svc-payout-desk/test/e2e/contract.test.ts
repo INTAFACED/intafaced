@@ -24,7 +24,7 @@ let chain: LocalChain;
 let reader: Chain;
 beforeAll(async () => {
   chain = await startLocalChain();
-  reader = new Chain(chain.url, 200, chain.contract.toLowerCase() as Address);
+  reader = new Chain(chain.url, 200, { contract: chain.contract.toLowerCase() as Address });
 });
 afterAll(() => chain?.stop());
 
@@ -225,7 +225,7 @@ it('how many transactions an account had sent, proven, and in the same answer at
   const proxy = new RpcProxy(chain.url);
   await proxy.start();
   try {
-    const liar = new Chain(proxy.url, 200, chain.contract.toLowerCase() as Address);
+    const liar = new Chain(proxy.url, 200, { contract: chain.contract.toLowerCase() as Address });
     proxy.rule = (call) => (call.method === 'eth_getTransactionCount' ? 'nothing there' : undefined);
     await expect(liar.sentAt(submitter.address, after.hash!)).rejects.toThrow();
   } finally {

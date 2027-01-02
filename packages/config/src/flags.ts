@@ -122,6 +122,7 @@ export const FLAG_REGISTRY: readonly FlagDef[] = [
   def('getPaid.offers', 'get-paid', null, 'Links, memberships and invoices that people are paid by', NOT_ENFORCED),
   def('savings.moves', 'savings', null, 'Dollars that wait earn, and come back before a payment', NOT_ENFORCED),
   def('money.wallet', 'money', null, 'What is promised out of a wallet, and the limit and the off switch of its owner', NOT_ENFORCED),
+  def('payouts.desk', 'payouts', null, 'A desk that pays a list of people from the wallet of its owner', NOT_ENFORCED),
   def('onchainDesk.orders', 'onchain-desk', null, 'On-chain orders that a person signs with their own wallet', NOT_ENFORCED),
 ];
 

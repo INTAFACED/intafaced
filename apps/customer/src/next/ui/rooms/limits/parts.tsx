@@ -28,6 +28,7 @@ const NAMES: Record<Paid['kind'], string> = {
   membership: 'A membership',
   refund: 'Money you give back',
   saving: 'Into your savings',
+  payout: 'A payout',
   signed: 'Signed by your wallet',
   sent: 'Sent from your wallet',
 };

@@ -1,4 +1,4 @@
-import type { FrontDoor } from '@intafaced/feature-kit';
+import type { FrontDoor, PauseReader, StopReader } from '@intafaced/feature-kit';
 import type { Amount } from '@intafaced/money-math';
 import type { Address } from 'viem';
 import type { Chain } from './chain/chain.js';
@@ -8,6 +8,8 @@ import type { Sql } from './store/db.js';
 import type { AccountOf } from './domain/accounts.js';
 import type { CallerLimits } from './domain/callers.js';
 import type { Practice } from './practice.js';
+import type { People, WhoOf } from './room/people.js';
+import type { Promises } from './room/promises.js';
 
 export interface Settings {
   /** Where people reach this service, without a trailing slash. Approval links, receipt links and the sign-in message carry it. */
@@ -60,6 +62,18 @@ export interface Log {
   warn(data: object, message: string): void;
 }
 
+/** What the desk needs as a room of the app, where the account opens it and the wallet of the app pays. */
+export interface Room {
+  readonly who: WhoOf;
+  readonly people: People;
+  /** Where every payment from the same wallet is promised. */
+  readonly promises: Promises;
+  /** Whether somebody's account is frozen, and when that ended. */
+  readonly freeze: PauseReader;
+  /** Whether payments are stopped for everybody. */
+  readonly stop: StopReader;
+}
+
 export interface App {
   readonly sql: Sql;
   readonly chain: Chain;
@@ -68,6 +82,8 @@ export interface App {
   readonly settings: Settings;
   /** Null: this is a network that others run, and nobody is given anything. */
   readonly practice: Practice | null;
+  /** Null: it stands at an address of its own, where a wallet signs in. */
+  readonly room: Room | null;
   readonly log: Log;
   /** The newest block the scanner has looked at. */
   head: bigint;

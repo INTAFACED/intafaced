@@ -2,6 +2,7 @@ import { formatAmount, parseAmount, sum } from '@intafaced/money-math';
 import { expect, it } from 'vitest';
 // @ts-expect-error the page is plain JavaScript
 import { headingFor, readAs, readings } from '../../page/amounts.js';
+import { TOKEN } from '../../src/chain/network.js';
 import { checkList, readList } from '../../src/domain/list.js';
 import { addressOf } from '../support/sim-chain.js';
 
@@ -12,6 +13,7 @@ const list = (amounts: readonly string[]) =>
 const problemsOf = (lines: ReturnType<typeof list>) =>
   checkList(lines, {
     firmWallet: FIRM,
+    token: TOKEN,
     contract: addressOf(901),
     maxPeople: 100,
     maxPerPerson: parseAmount('1000000'),

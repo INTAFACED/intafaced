@@ -56,6 +56,6 @@ const receipt = await reader.waitForTransactionReceipt({ hash });
 const contract = receipt.status === 'success' ? receipt.contractAddress : null;
 if (!contract) stop('payout_desk.deploy_failed: the transaction failed');
 // The same check the service makes when it starts: the exact code, the token, its signing domain and message.
-await new Chain(url, 200, contract!.toLowerCase() as Hex).checkAtBoot();
+await new Chain(url, 200, { contract: contract!.toLowerCase() as Hex }).checkAtBoot();
 say(`Checked   the code on the chain is exactly this version's`);
 say(`Set       PAYOUT_DESK_CONTRACT=${contract}`);

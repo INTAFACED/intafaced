@@ -121,6 +121,9 @@ const practises = (room, paths) =>
 /** What every program here is told of this machine, and nothing of the beta's own environment. */
 const plain = (env) => Object.fromEntries(['PATH', 'HOME', 'TZ'].flatMap((name) => (env[name] === undefined ? [] : [[name, env[name]]])));
 
+/** A second room on the same service has a database and a role of its own, both by the one word in `database`. */
+const roleOf = ({ schema, database }) => `svc_${database ?? schema}`;
+
 /** All a room is told. Nothing of the beta's own environment is passed on: no other secret, no other address. */
 export function envOf(room, { paths, dbPort, env = process.env }) {
   const own = path.join(paths.rooms, room.name);
@@ -136,7 +139,7 @@ export function envOf(room, { paths, dbPort, env = process.env }) {
     SERVICE_NAME: room.service,
     HTTP_HOST: LOOPBACK,
     HTTP_PORT: String(room.port),
-    DATABASE_URL: `postgres://svc_${room.schema}:${password}@${LOOPBACK}:${dbPort}/${DATABASE}`,
+    DATABASE_URL: `postgres://${roleOf(room)}:${password}@${LOOPBACK}:${dbPort}/${room.database ?? DATABASE}`,
     DATABASE_POOL_MAX: String(room.connections),
     DATABASE_SSL: 'false',
     ...(room.door ? { [room.door]: LOOPBACK } : {}),
@@ -164,16 +167,18 @@ export function envOf(room, { paths, dbPort, env = process.env }) {
 }
 
 /** A role that sees its own tables only, and takes a few connections of the beta's 60. */
-export const roleSql = ({ schema, connections }, password) => {
-  if (!/^[a-z_]+$/.test(schema) || !/^[0-9a-f]{48}$/.test(password)) throw new Error('not a schema and password of ours');
+export const roleSql = ({ schema, connections, database }, password) => {
+  const role = roleOf({ schema, database });
+  if (!/^[a-z_]+$/.test(schema) || !/^[a-z_]+$/.test(role) || !/^[0-9a-f]{48}$/.test(password))
+    throw new Error('not a schema and password of ours');
   return `
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'svc_${schema}') THEN CREATE ROLE svc_${schema}; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN CREATE ROLE ${role}; END IF;
 END $$;
-ALTER ROLE svc_${schema} LOGIN PASSWORD '${password}' CONNECTION LIMIT ${connections + 2};
-CREATE SCHEMA IF NOT EXISTS ${schema} AUTHORIZATION svc_${schema};
-ALTER ROLE svc_${schema} SET search_path TO ${schema}, public;
-GRANT USAGE ON SCHEMA public TO svc_${schema};`;
+ALTER ROLE ${role} LOGIN PASSWORD '${password}' CONNECTION LIMIT ${connections + 2};
+CREATE SCHEMA IF NOT EXISTS ${schema} AUTHORIZATION ${role};
+ALTER ROLE ${role} SET search_path TO ${schema}, public;
+GRANT USAGE ON SCHEMA public TO ${role};`;
 };
 
 /**

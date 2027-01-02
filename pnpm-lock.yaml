@@ -2034,6 +2034,9 @@ importers:
       '@intafaced/feature-kit':
         specifier: workspace:*
         version: link:../../packages/feature-kit
+      '@intafaced/money-contract':
+        specifier: workspace:*
+        version: link:../../packages/money-contract
       '@intafaced/money-math':
         specifier: workspace:*
         version: link:../../packages/money-math

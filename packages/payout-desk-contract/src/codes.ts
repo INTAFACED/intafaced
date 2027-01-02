@@ -68,6 +68,8 @@ export const NOTE_CODES = [
   'relay_day_limit',
   'relay_out_of_gas',
   'relay_failed_too_often',
+  // In the app: payments are stopped for everybody, or nobody can say whether an account is frozen or its dollars are still free.
+  'payments_wait',
   'transaction_failed',
   'network_did_not_answer',
   'refused',

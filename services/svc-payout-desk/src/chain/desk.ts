@@ -1,6 +1,6 @@
 import type { TypedData } from '@intafaced/payout-desk-contract';
 import { concat, encodeAbiParameters, encodeFunctionData, getAddress, keccak256, pad, parseAbi, toHex, type Address, type Hex } from 'viem';
-import { CHAIN, TOKEN, TOKEN_DOMAIN } from './network.js';
+import { CHAIN, CIRCLE, type Dollar } from './network.js';
 
 /** The contract's side of a payout: the exact bytes that are hashed, signed and sent. Must agree with contracts/PayoutDesk.sol. */
 
@@ -24,6 +24,8 @@ export const TOKEN_ABI = parseAbi([
   'function DOMAIN_SEPARATOR() view returns (bytes32)',
   'function RECEIVE_WITH_AUTHORIZATION_TYPEHASH() view returns (bytes32)',
   'function decimals() view returns (uint8)',
+  'function name() view returns (string)',
+  'function version() view returns (string)',
   'function balanceOf(address account) view returns (uint256)',
 ]);
 export const SAFE_ABI = parseAbi(['function getOwners() view returns (address[])', 'function getThreshold() view returns (uint256)']);
@@ -41,6 +43,8 @@ export interface PayoutTerms {
   readonly chainPayoutId: Hex;
   readonly secondApprover: Address | null;
   readonly validBefore: bigint;
+  /** Left out: Circle's USDC. */
+  readonly dollar?: Dollar;
 }
 
 export const RECEIVE_TYPES = [
@@ -103,8 +107,9 @@ export function authorizationNonce(terms: PayoutTerms, hashOfList: Hex): Hex {
 
 /** What the firm's wallet signs: "this contract may take exactly this total, once, before this time". */
 export function firmTypedData(terms: PayoutTerms, nonce: Hex, total: bigint): TypedData {
+  const { domain } = terms.dollar ?? CIRCLE;
   return {
-    domain: { ...TOKEN_DOMAIN, verifyingContract: getAddress(TOKEN) },
+    domain: { ...domain, verifyingContract: getAddress(domain.verifyingContract) },
     types: { EIP712Domain: FULL_DOMAIN, ReceiveWithAuthorization: RECEIVE_TYPES },
     primaryType: 'ReceiveWithAuthorization',
     message: {
