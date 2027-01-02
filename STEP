@@ -1,10 +1,4 @@
 const { g } = globalThis; const p = g.page; const T = Date.now();
-await p.goto(kit.PUBLIC + '/home'); await g.settle();
-print('say', (await g.ask('long btc $500 no stop')).slice(0, 500));
-await p.getByRole('button', { name: 'Review', exact: true }).last().tap(); await kit.wait(2000);
-const a = await book(); await p.getByRole('button', { name: /^Hold to/ }).last().click({ delay: 1300 }); for (let i = 0; i < 40 && (await book()) === a; i++) await kit.wait(250); await kit.wait(800);
-print('exchange', await book());
-await p.goto(kit.PUBLIC + '/home'); await g.settle(); await kit.wait(1500);
-await p.getByRole('button', { name: 'Walk away', exact: true }).tap(); await g.settle(); await kit.wait(3500);
-const d = p.getByRole('dialog').last(); print('WALK', (await kit.vis(d)) ? (await kit.squash(d)).slice(0, 2500) : (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 3000)); print(p.url());
-await g.snap('21-walk'); print(JSON.stringify(await kit.pressable(p)).slice(0, 900), Date.now() - T);
+const a = await book(); await p.getByRole('button', { name: /^Hold to set/ }).last().click({ delay: 1400 }); for (let i = 0; i < 60 && (await book()) === a; i++) await kit.wait(250); await kit.wait(3500);
+print('exchange', await book()); const d = p.getByRole('dialog').last(); print('says', (await kit.vis(d)) ? (await kit.squash(d)).slice(0, 1200) : 'no window'); await g.snap('22-walked');
+await p.goto(kit.PUBLIC + '/home'); await g.settle(); await kit.wait(1500); print('home', (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 1200));
