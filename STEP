@@ -1,7 +1,7 @@
 const s=g.page;
 await g.snap('p08-shop');
 const shop=(await s.locator('body').innerText()).slice(0,700);
-await s.getByRole('button',{name:/Sale received \$6\.10/}).click(); await s.waitForTimeout(6000);
+await s.getByRole('button',{name:/from a wallet/}).click(); await s.waitForTimeout(6000);
 await g.snap('p09-receipt');
 const a=(await s.locator('body').innerText()).slice(0,900);
 await s.waitForTimeout(20000);
