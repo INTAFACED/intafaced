@@ -398,6 +398,21 @@ function findUnknownPostGroupTail(clause: string): string | null {
  * "leave ethereum alone and close the rest", "close my biggest position", "cut half of my worst position").
  * Returns null if the utterance is NOT a portfolio-relative close.
  */
+const ALL =
+  '(?:all|everything|(?:all|every) (?:of )?(?:my |the )?(?:open )?(?:trades?|positions?)|alle?s?|alle (?:meine )?(?:trades|positionen))';
+const WAITS =
+  '(?:all|everything|(?:all )?(?:of )?(?:my |the )?(?:open |waiting |resting )?orders|alles?|alle (?:meine )?(?:orders|auftraege))';
+/** "close all and cancel all", and the same the other way round. */
+const FLAT_RE = new RegExp(
+  `^(?:(?:close|flatten|exit) ${ALL}(?: and| und|,| &| \\+)? cancel ${WAITS}|cancel ${WAITS}(?: and| und|,| &| \\+)? (?:close|flatten|exit) ${ALL})[.!]?$`,
+);
+/** Both halves are about all of it, so it is one press with one review. Any other word in it, and it is read like every other line. */
+export function closesAndCancels(s: Mine, line: string): Said | null {
+  const cleaned = line.trim();
+  if (!FLAT_RE.test(foldDe(cleaned))) return null;
+  if (s.unread) return stopResult('market', 'Your positions can’t be read right now. Try again in a moment.');
+  return { draft: { do: 'close all', orders: 'cancel' }, parts: [{ text: cleaned, means: 'close' }], problems: [], next: [] };
+}
 export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[], cleaned: string): Said | null {
   const low = foldDe(cleaned);
   // IRON SAFETY GUARD 1: NEVER turn a limit / stop(s) / target(s) / take-profit order / order-cancel / spot-only / multi-action request into a market perp close!

@@ -35,7 +35,12 @@ fn not_now(k: &Kit, shop: &Json, minor: &str) -> bool {
         ("minor", Json::str(minor)),
     ]);
     let said = call(k, HOLDER, CUSTOMER, "bankPay.quote", &input).ok();
-    said.get("preview").unwrap().get("notNow") == Some(&Json::Bool(true))
+    let preview = said.get("preview").unwrap();
+    let refused = preview.get("notNow") == Some(&Json::Bool(true));
+    // Whoever reads the price reads the reason with it.
+    let why = preview.get("why").map(|_| text(preview, "why"));
+    assert_eq!(why.as_deref(), refused.then_some("rate"));
+    refused
 }
 /// What still holds.
 fn rings(k: &Kit) -> Vec<String> {

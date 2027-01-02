@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi, type Mock } from 'vitest';
 import { cell } from '../../live/cell.ts';
 import type { Entry } from '../../base/desk-entry.ts';
-import type { Danger, Exit, Known, Market, Plug, Position } from '../../plug.ts';
+import type { Danger, Exit, Known, Market, Order, Plug, Position } from '../../plug.ts';
 import type { Money, MoneyPreview, Somebody } from '../../plug/money.ts';
 import type { House } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
@@ -454,6 +454,100 @@ test('"stop everything" and Enter lead to what stops everything, also beside a t
   const before = aloneAsked.read();
   key('Enter');
   expect(aloneAsked.read()).toBe(before + 1);
+});
+
+// Catches: Home's own list said "BTC stop" for the order that Open orders and Search on the desk call a stop loss.
+test('an exit is called Stop loss or Take profit here too', async () => {
+  const btc = { id: 'BTC', symbol: 'BTC', name: 'Bitcoin', group: 'crypto', main: 'BTC-PERP', future: 'BTC-PERP', markets: ['BTC-PERP'] };
+  const exit = (kind: 'stop' | 'target', trigger: string): Order =>
+    partial<Order>({
+      id: kind,
+      market: 'BTC-PERP',
+      side: 'sell',
+      kind,
+      role: kind,
+      size: '0.01',
+      filled: '0',
+      price: null,
+      trigger,
+      closesOnly: true,
+      at: 1,
+    });
+  Object.assign(plug, {
+    orders: cell(known([exit('stop', '47600'), exit('target', '52000')])),
+    daily: {
+      assets: cell(known([btc])),
+      alerts: { ...cell(known({ list: [] })), ways: cell() },
+      lists: cell(),
+      inbox: cell(),
+      board: cell(),
+      find: () => [],
+      asset: () => cell(known(btc)),
+    },
+  });
+  type('btc');
+  await comes();
+  await passes(1000);
+  expect(lines()).toEqual(['BitcoinBTC', 'BTC stop lossat 47,600.0', 'BTC take profitat 52,000.0']);
+  expect(said()).not.toMatch(/stop order|target/i);
+});
+
+// Catches: Home offering "take profit 2r" for a trade that has one, where "take profit" itself opens the one that stands (#23145).
+test.each([
+  ['take profit', 'Move the take profit of BTC'],
+  ['target', 'Move the take profit of BTC'],
+  ['tp', 'Move the take profit of BTC'],
+  ['stop loss', 'Move the stop loss of BTC'],
+  ['sl', 'Move the stop loss of BTC'],
+])('"%s" offers the exit of the open trade first', async (words, title) => {
+  const { createSay } = await import('../../live/say/index.ts');
+  const btc = { id: 'BTC', symbol: 'BTC', name: 'Bitcoin', group: 'crypto', main: 'BTC-PERP', future: 'BTC-PERP', markets: ['BTC-PERP'] },
+    exit = (trigger: string): Exit => partial<Exit>({ orderId: trigger, trigger, open: null, result: null, covers: '1' }),
+    positions = cell(
+      known([
+        partial<Position>({
+          market: 'BTC-PERP',
+          side: 'long',
+          size: '0.01',
+          entry: '50000',
+          mark: '50000',
+          value: '500',
+          leverage: '2',
+          guardsRead: 'known',
+          stop: exit('48000'),
+          target: exit('52000'),
+        }),
+      ]),
+    );
+  Object.assign(plug, {
+    positions,
+    daily: {
+      assets: cell(known([btc])),
+      alerts: { ...cell(known({ list: [] })), ways: cell() },
+      lists: cell(),
+      inbox: cell(),
+      board: cell(),
+      find: () => [],
+      asset: () => cell(known(btc)),
+    },
+    say: createSay(
+      partial<Parameters<typeof createSay>[0]>({
+        markets: plug.markets,
+        quotes: cell(known({ 'BTC-PERP': { mark: '50000', bid: '50000', ask: '50000' } })),
+        account: cell(known({ equity: '10000', free: '10000' })),
+        positions,
+        orders: plug.orders,
+        holdings: plug.holdings,
+        watchlist: plug.watchlist,
+        setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
+        lastRisk: () => null,
+      }),
+    ),
+  });
+  type(words);
+  await comes();
+  await passes(1000);
+  expect(lines()[0]).toContain(title);
 });
 
 // Catches: the room opening at the trader looked at last, and not at the copy they came to stop.

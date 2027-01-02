@@ -13,6 +13,7 @@ import { isFormula, OwnLines, TYPED, useOwnLines } from './OwnLine';
 import { pressed } from './chart-sets';
 import type { SetsProps } from './Sets';
 import type { Stage } from './stage';
+import { replayFrom } from '../past/now.ts';
 import { INKS, STUDIES } from './studies';
 
 export { Beside } from './Cards';
@@ -217,7 +218,8 @@ export function AtPrice({ x, y, price: p, mark, drawing, m, stage, close }: AtPr
     [candle] = useState(() => stage.under(x)),
     alerts = plug.daily?.alerts,
     [within, choose] = useHorizon();
-  const look = alerts?.look({ market: m.id, price: p }),
+  const closed = stage.menuAt,
+    look = alerts?.look({ market: m.id, price: p }),
     q = val(plug.quote(m.id).read())?.mark,
     below = q ? cmp(p, q) < 0 : true,
     breaks = !!q && m.kind === 'perp' && plug.mode !== 'watching' && val(plug.stopEntries?.read() ?? NOT_READ) === true;
@@ -324,6 +326,12 @@ export function AtPrice({ x, y, price: p, mark, drawing, m, stage, close }: AtPr
         <Glyph d="M3 12h18M8 12h.01" size={13} />
         Draw a level
       </button>
+      {plug.longAgo && m.kind === 'perp' && closed !== null && (
+        <button role="menuitem" type="button" onClick={go(() => replayFrom({ market: m.id, iv: stage.interval, at: closed }))}>
+          <Icon name="history" size={13} />
+          Replay from this candle
+        </button>
+      )}
       {candle && (
         <button role="menuitem" type="button" onClick={draw(() => stage.since(candle))}>
           <Glyph d={VWAP.icon} size={13} />

@@ -23,6 +23,7 @@ import {
   type Wanted,
   type Trouble,
 } from '../../src/chain/chain.js';
+import { CIRCLE } from '../../src/chain/network.js';
 import { authorizationNonce, DESK_ABI, firmTypedData, listHash, NOBODY, secondTypedData, type PayLine } from '../../src/chain/desk.js';
 
 /**
@@ -63,6 +64,7 @@ export const signed = (who: Address, digest: Hex): Hex =>
 
 export class SimChain {
   readonly contract: Address = `0x${'de'.repeat(20)}`;
+  readonly dollar = CIRCLE;
   logRange = 200;
   readonly blocks: SimBlock[] = [];
   readonly waiting: Waiting[] = [];

@@ -165,7 +165,8 @@ export function showApproval(code) {
     done =
       open && missing > 0 && by?.version === p.version && p.approval.approvers.some((a) => a.approvedAt && same(a.address, by.address)),
     warnings = p.problems.filter((x) => x.level === 'warning'),
-    err = h('div.err'),
+    // The list may change while the wallet asks. The answer then stands on the new page, and not only in passing.
+    err = h('div.err', { 'data-said': p.id, 'data-of': `${p.version} ${p.state}` }),
     seen = view,
     count = (n, what) => (n ? `${some(n, 'line')} ${what}` : null);
   title(`Approve ${p.title}`);

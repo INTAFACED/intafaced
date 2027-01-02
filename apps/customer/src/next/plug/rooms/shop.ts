@@ -92,7 +92,7 @@ export interface GoneBack {
  state:'checking'|'done'|'refused';
  atMs:string|null;
 }
-/** What a cashier wants to have given back. Only the owner gives it, with this `id` as the refund's own. `no`: they won't. */
+/** What a cashier wants to have given back. Only the owner gives it, with this `id` as the refund's own. `no`: they won't. `agreed`: they signed a refund in dollars that leaves once the sale is final. */
 export interface RefundAsk {
  id:string;
  sale:string;
@@ -100,6 +100,7 @@ export interface RefundAsk {
  by:string;
  atMs:string;
  no:boolean;
+ agreed?:boolean|undefined;
 }
 /** The same on Home, over both shops of one person. */
 export interface RefundAsked extends RefundAsk {

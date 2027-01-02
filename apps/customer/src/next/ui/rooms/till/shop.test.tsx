@@ -8,7 +8,7 @@ import { rememberLink } from '../../../get-paid/whose.ts';
 import { bookFile } from '../../../live/rooms/shop/file.ts';
 import type { Plug } from '../../../plug.ts';
 import type { Came, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
-import type { Book, CashKept, DrawerDay, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
+import type { Book, CashKept, DrawerDay, RefundAsk, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import { choose } from '../../../speech/lang.ts';
 import { bareDollars, leftInEnglish } from '../../../speech/marked.testkit.ts';
@@ -216,7 +216,9 @@ it('says what the network says of a code', async () => {
       'Waiting for payment',
     ],
     [{ onWay: 'busy' }, 'Not paid yetSomebody is paying this right now.', 'Cancel this code'],
-    [{ onWay: 'received' }, '$4.50 receivedFor a few more minutes the network could still undo it.', 'Give money back'],
+    [{ onWay: 'received' }, '$4.50 receivedFor a few more minutes the network could still undo it.', 'Waiting for payment'],
+    // Given back at once: on the sale's own page the owner signs it, and it leaves once the sale is final.
+    [{ onWay: 'received' }, 'Give money back', 'Cancel this code'],
     [paid, 'Give money back', 'could still undo'],
     [{ closed: true }, 'Nobody can pay this code any more.', 'Waiting'],
   ] as const) {
@@ -239,6 +241,11 @@ it('calls nothing paid that nobody has paid yet', async () => {
   expect(till.text()).toContain('not confirmed yet');
   expect(till.text()).not.toContain('received');
   await till.close();
+  // The sale itself says "received" from that moment on, and the list beside it has no other word.
+  const there = await draw('', { day: async () => ({ ...day, sales: [sale(2, '450', { onWay: 'received' })] }) });
+  expect(there.text()).toContain('received');
+  expect(there.text()).not.toMatch(/just paid|not confirmed yet/);
+  await there.close();
   const open = { no: null, closedMs: null, sales: '0', gross: '0', fee: '0', back: '0', net: '0' },
     book = await draw('book', { day: day2, book: async () => ({ open, gaps: [], going: '0', days: [] }) });
   expect(book.text()).toContain('Nothing has come in since.');
@@ -294,6 +301,28 @@ it('writes the file in dollars and cents', () => {
   expect(file).toContain('0.05');
   expect(file).not.toContain('Rp');
   expect(file).toContain('earlier sales are not in this file');
+});
+// Catches: a cashier who can only ask for a refund in dollars when the guest has long gone.
+it('lets a cashier ask before the sale is final, and says when the refund leaves', async () => {
+  const sold = sale(2, '4500', { onWay: 'received', by: 'Made' }),
+    asked = { id: id(70), sale: id(2), minor: '4050', by: 'Made', atMs: now, no: false },
+    at = (asks: RefundAsk[], more = {}) => ({ day: async () => ({ ...day, me: 'Made', staff: [], sales: [{ ...sold, ...more }], asks }) }),
+    leaves = 'the refund leaves in a few minutes, once the payment is confirmed.',
+    first = await draw(id(2), at([]));
+  await first.press('Ask the owner for a refund');
+  expect(first.text()).toContain(`If the owner says yes, ${leaves}`);
+  await first.close();
+  const waits = await draw(id(2), at([asked]));
+  expect(waits.text()).toContain('The owner was asked to give $40.50 back. Nothing has gone back yet.');
+  expect(waits.text()).toContain(`If the owner says yes, ${leaves}`);
+  await waits.close();
+  const yes = await draw(id(2), at([{ ...asked, agreed: true }]));
+  expect(yes.text()).toContain('The owner said yes. The refund leaves in a few minutes, once the payment is confirmed.');
+  expect(yes.text()).not.toContain('Ask the owner');
+  await yes.close();
+  const final = await draw(id(2), at([asked], paid));
+  expect(final.text()).not.toContain(leaves);
+  await final.close();
 });
 // Catches: a day closed $8.90 too high, because a refund that wasn't finished yet stood nowhere.
 it('says what is still going back, and closes no day before it is there', async () => {

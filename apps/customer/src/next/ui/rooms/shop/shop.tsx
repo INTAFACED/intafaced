@@ -13,7 +13,7 @@ import {
 import { takenIn } from '@intafaced/money-contract/ways';
 import { clockTime, dayIn } from '../../../../shared/time.ts';
 import { add, sub } from '../../../base/dec.ts';
-import { MAY_BE_UNDONE, REFUSED } from '../../../get-paid/words.ts';
+import { MAY_BE_UNDONE, REFUSED, THERE_IN_LIST } from '../../../get-paid/words.ts';
 import type { RefundAsk, Shop, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { SpeechSwitch } from '../../../speech/switch.tsx';
 import { useKnown, useSomeRead } from '../../columns/kit.tsx';
@@ -629,9 +629,10 @@ function Sale({
           {engine ? asksFor : null}
           {next}
           {takeAlong}
-          {!arrivedMs ? null : !engine ? (
+          {!arrivedMs && !signs ? null : !engine ? (
             asksFor
           ) : signs ? (
+            // Also while the network could still undo the sale: signed there, it leaves once the sale is final.
             <button type="button" className="till-back" onClick={signs}>
               {say('Give money back')}
             </button>
@@ -708,7 +709,7 @@ function stateOf(sale: ShopSale, { say, show, usd }: ShopMoney): string {
     return cash ? say('{amount} given back in cash', { amount: show(refunded) }) : say('{amount} given back', { amount: show(refunded) });
   if (cash) return say('cash');
   // `busy` is also a card whose owner is still being asked, or said no.
-  if (!arrivedMs && onWay) return onWay === 'received' ? say('received') : say('not confirmed yet');
+  if (!arrivedMs && onWay) return onWay === 'received' ? say(THERE_IN_LIST) : say('not confirmed yet');
   return arrivedMs ? say('received') : closed ? say(usd ? 'closed, not paid' : 'cancelled') : say('not paid yet');
 }
 const isToday = (one: ShopSale): boolean => dayIn(Number(one.arrivedMs ?? one.madeMs)) === dayIn(Date.now());

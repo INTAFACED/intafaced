@@ -42,6 +42,7 @@ const PAGE = 200;
 const dayOf = (at) => Math.floor((at + JAKARTA) / DAY);
 const dateOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);
 const isRef = (ref) => typeof ref === 'string' && /^[a-z0-9-]{1,64}$/.test(ref);
+const isWallet = (text) => typeof text === 'string' && /^0x[0-9a-f]{40}$/.test(text);
 const isMinor = (minor) => typeof minor === 'string' && /^[1-9]\d{0,11}$/.test(minor);
 /** Ours for what the partner said. Nobody hears "on its way": from there svc-bank takes no "stopped", and a partner can still refuse. */
 const SAYS = new Map([
@@ -65,7 +66,7 @@ export function connection({ db, format, clock, samples = () => null }) {
  CREATE TABLE IF NOT EXISTS prices(token TEXT NOT NULL,minor TEXT NOT NULL,debit TEXT NOT NULL,units TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(token,minor,debit));
  CREATE TABLE IF NOT EXISTS holds(ref TEXT PRIMARY KEY,code TEXT NOT NULL,minor TEXT NOT NULL,units TEXT NOT NULL,until INTEGER NOT NULL,pays TEXT);
  CREATE TABLE IF NOT EXISTS orders(n INTEGER PRIMARY KEY,ref TEXT NOT NULL UNIQUE,terms TEXT NOT NULL,code TEXT NOT NULL,day TEXT NOT NULL,at INTEGER NOT NULL,
-  quoted TEXT NOT NULL,state TEXT NOT NULL,units TEXT,theirs TEXT,receipt TEXT);
+  quoted TEXT NOT NULL,state TEXT NOT NULL,units TEXT,theirs TEXT,receipt TEXT,back_by INTEGER,came TEXT);
  CREATE TABLE IF NOT EXISTS events(ref TEXT NOT NULL,state TEXT NOT NULL,at INTEGER NOT NULL,UNIQUE(ref,state));
  CREATE TABLE IF NOT EXISTS cancelled(ref TEXT PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS lines(seq INTEGER PRIMARY KEY,ref TEXT NOT NULL,kind TEXT NOT NULL,minor TEXT NOT NULL,moved TEXT NOT NULL,at INTEGER NOT NULL,UNIQUE(ref,kind));`);
@@ -167,10 +168,13 @@ export function connection({ db, format, clock, samples = () => null }) {
       ...(state === 'arrived'
         ? { proof: { by: 'answer', receipt: row.receipt ?? row.theirs, shopSees: format.facts.shopSees === true } }
         : {}),
+      // Until when a guest's dollars are back, and then the transaction that brought them.
+      ...(state === 'returning' && row.back_by !== null ? { backByMs: String(BigInt(row.back_by) * 1000n) } : {}),
+      ...(state === 'returned' && row.came !== null ? { came: row.came } : {}),
     };
   }
   /** What the partner said about a payment. What is paid stays paid until it says that it came back. */
-  const learn = (ref, { state: word, units, theirs, receipt }) =>
+  const learn = (ref, { state: word, units, theirs, receipt, backBy, came }) =>
     atomic(() => {
       const row = order.get(ref);
       const wasPaid = ['paid', 'back'].includes(row.state);
@@ -179,13 +183,9 @@ export function connection({ db, format, clock, samples = () => null }) {
       if (state === 'missing' || (wasPaid && !['paid', 'back'].includes(state)) || (row.state === 'back' && state === 'paid')) return;
       changes += 1;
       const cost = units === undefined ? row.units : String(units);
-      db.prepare('UPDATE orders SET state=?,units=?,theirs=coalesce(?,theirs),receipt=coalesce(?,receipt) WHERE ref=?').run(
-        state,
-        cost,
-        theirs ?? null,
-        receipt ?? null,
-        ref,
-      );
+      db.prepare(
+        'UPDATE orders SET state=?,units=?,theirs=coalesce(?,theirs),receipt=coalesce(?,receipt),back_by=coalesce(?,back_by),came=coalesce(?,came) WHERE ref=?',
+      ).run(state, cost, theirs ?? null, receipt ?? null, backBy ?? null, came ?? null, ref);
       if (state !== 'unknown') drop.run(ref);
       note.run(ref, SAYS.get(state), clock());
       const { minor } = JSON.parse(row.terms);
@@ -358,7 +358,7 @@ export function connection({ db, format, clock, samples = () => null }) {
     },
     /** The market's rate, which svc-bank tells. This partner has its own. */
     rate: async () => ({ perDollar: (await format.price('50000')).perDollar }),
-    async hold({ ref, code, minor, guest }) {
+    async hold({ ref, code, minor, guest, from }) {
       const shop = readCode(code);
       const token = shop && db.prepare('SELECT token FROM shops WHERE number=?').get(shop.number)?.token;
       if (!isRef(ref) || !token || !isMinor(minor) || !fits(shop, minor)) return null;
@@ -367,15 +367,23 @@ export function connection({ db, format, clock, samples = () => null }) {
       if (was && (was.minor !== minor || was.code !== code)) return null;
       if (isGuests) {
         if (order.get(ref) || gone.get(ref) || book.get().halted) return { state: 'short', from: 'guest' };
+        // The address is for one wallet, and what doesn't fit goes back there.
+        if (!isWallet(from)) return null;
         const price = await quote({ token, minor });
-        const ready = await format.ready({ ref, guest, code, minor });
+        if (!price) return { state: 'short', from: 'guest' };
+        // The guest reads whole cents and pays exactly that.
+        const exact = BigInt(price.debit) * cent;
+        const ready = await format.ready({ ref, guest, from, code, minor, units: exact });
         // It doesn't know this guest, or doesn't pay this code. Nothing has moved.
         if (ready.no) return { state: ready.no === 'guest' ? 'guest_unknown' : 'short', from: 'guest' };
-        // What it wants for this one is what it said for it before, or nobody pays.
-        if (!price || ready.units > price.units) return { state: 'short', from: 'guest' };
-        const pays = { to: ready.to, unit: format.unit, places: format.places, units: String(ready.units), untilMs: String(ready.until) };
+        if (ready.units !== exact) return { state: 'short', from: 'guest' };
+        const { to, chainId, token: dollars, signature } = ready;
+        const pays = {
+          ...{ from, to, unit: format.unit, places: format.places, units: String(ready.units), untilMs: String(ready.until * 1000) },
+          ...{ chainId, token: dollars, signature },
+        };
         db.prepare('INSERT INTO holds VALUES(?,?,?,?,?,?) ON CONFLICT(ref) DO UPDATE SET until=excluded.until').run(
-          ...[ref, code, minor, pays.units, ready.until, JSON.stringify(pays)],
+          ...[ref, code, minor, pays.units, ready.until * 1000, JSON.stringify(pays)],
         );
         return { state: 'held', from: 'guest', pays, doubtMs: String(format.facts.doubtMs) };
       }

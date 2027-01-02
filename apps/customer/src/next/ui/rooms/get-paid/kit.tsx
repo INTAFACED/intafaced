@@ -116,7 +116,7 @@ export function CameRow({
       <span>
         <b>{c.from}</b>
         <small>
-          {c.toSend
+          {c.toSend || c.waiting?.length
             ? `${what} · refund not sent`
             : gone
               ? `${what} · refunded`
