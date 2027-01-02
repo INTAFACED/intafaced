@@ -1,7 +1,9 @@
 const o = await kit.another('laptop', 'es', {})
-await o.page.goto('https://app.local-test.invalid/my/till'); await o.page.waitForTimeout(8000)
+await o.page.goto('https://app.local-test.invalid/my/till'); await o.page.waitForTimeout(7000)
 const es = o.page.getByRole('button', { name: 'Español' }); if (await es.count()) await es.click()
-await o.page.waitForTimeout(2000)
-await o.page.getByRole('button', { name: /Ahora no|Not now/ }).click(); await o.page.waitForTimeout(3000)
-await o.snap('52-till-es')
-return JSON.stringify({body: (await o.page.locator('body').innerText()).slice(80,700), inputs: await o.page.locator('input').evaluateAll(es=>es.map(e=>[e.getAttribute('aria-label'), e.placeholder, e.closest('label')?.innerText, e.offsetParent!==null])), btns: (await o.page.getByRole('button').allInnerTexts()).filter(Boolean)}, null, 1)
+const skip = o.page.getByRole('button', { name: /Ahora no|Not now/ }); await o.page.waitForTimeout(2000); if (await skip.count()) await skip.click()
+const inp = o.page.getByRole('textbox', { name: 'Importe en dólares' })
+const read = async () => { const b = await o.page.locator('body').innerText(); return b.slice(b.indexOf('Importe'), b.indexOf('Importe')+420) }
+const out = {}
+for (const v of ['1.500','1,500','1.500,50','1,500.50','730']) { await inp.fill(v); await o.page.waitForTimeout(1500); out[v] = await read(); await o.snap('53-es-'+v.replace(/[.,]/g,'_')) }
+return JSON.stringify(out, null, 1)
