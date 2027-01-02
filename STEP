@@ -1,4 +1,12 @@
-await page.getByRole('button', { name: /Pay yourself What your wins/ }).click(); await page.waitForTimeout(3000);
-await t.snap('payyourself');
-const txt = await page.evaluate(() => document.body.innerText);
-return txt.split('Desk')[1]?.slice(0, 1500) + '\n' + JSON.stringify(await kit.pressable(page)).slice(0, 1500);
+const out = [];
+ph = await home('phone'); let pg = ph.page; await pg.waitForTimeout(1000);
+await pg.getByRole('tab', { name: 'Money' }).click(); await pg.waitForTimeout(2500);
+await pg.getByRole('button', { name: /Pay yourself/ }).first().click(); await pg.waitForTimeout(2500);
+await ph.snap('payyourself');
+out.push('phone: ' + (await pg.evaluate(() => document.body.innerText)).split('\n').filter(l => /bill|Spending|wallet\.|set aside/i.test(l)).join(' | '));
+old = await kit.another('laptop', 'older', { older: true });
+await old.go('/money'); await old.page.waitForTimeout(3000);
+await old.page.getByRole('button', { name: /Pay yourself/ }).first().click(); await old.page.waitForTimeout(2500);
+await old.snap('older-payyourself');
+out.push('older: ' + (await old.page.evaluate(() => document.body.innerText)).split('\n').filter(l => /bill|Spending|set aside|can spend/i.test(l)).join(' | '));
+return out.join('\n');
