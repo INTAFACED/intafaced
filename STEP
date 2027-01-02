@@ -1,1 +1,5 @@
-return (await page.locator('body').innerText()).slice(0,900) + '\n' + JSON.stringify(await kit.pressable(page)).slice(0,800);
+const t2 = await open('phone'); const p = t2.page;
+await p.getByRole('button', { name: /^Review/ }).first().click();
+await p.waitForTimeout(3500);
+await t2.snap('p3-review');
+return (await p.locator('body').innerText()).slice(-900) + '\n' + JSON.stringify(await p.getByRole('button', { name: /^Hold/ }).allInnerTexts());
