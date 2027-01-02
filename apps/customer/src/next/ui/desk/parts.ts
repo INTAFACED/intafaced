@@ -6,6 +6,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { moved } from '../../base/at-price';
 import { add } from '../../base/dec';
+import type { Steps } from './doing';
 import type { Dec, Draft, Live, MarketId, Order, Position, Preview } from '../../plug';
 
 /** Boxes with the same number change market together. 0 stands alone. */
@@ -27,6 +28,8 @@ export interface BoxProps<S = unknown> {
   /** What the person chose in this box. It is kept, moved, copied and undone together with the layout. */
   chosen: S;
   choose(next: S): void;
+  /** What was done on this chart, for its own Undo. */
+  steps?: Steps;
 }
 
 /** One kind of box. `parts/index.ts` lists them all; the menu that adds a box and ⌘K read that list. */

@@ -43,6 +43,11 @@ function makeApp(options: { readonly requestLogging?: boolean; readonly dedupeGe
     req.log.warn({ path: req.url, rawUrl: req.url }, 'a line of our own');
     return reply.code(503).send({ code: 'personal_pay.names_unavailable' });
   });
+  for (const room of ['firm-payouts', 'onchain'])
+    app.get(`/api/${room}/v1/*`, async (req) => {
+      rememberCaller(req, { userId: 'user-1', kid: null });
+      return { ok: true };
+    });
   app.get('/boom', async () => {
     throw new Error('boom');
   });
@@ -143,6 +148,35 @@ describe('svc-edge request logging', () => {
     expect(loggedPath('/api/people-pay/v1/links/sign/abc/def')).toBe('/api/people-pay/v1/links/…/…/…');
     expect(loggedPath('/api/people-pay/nina')).toBe('/api/people-pay/…');
     expect(loggedPath('/api/%70eople-pay/v1/people/nina')).not.toContain('nina');
+  });
+
+  // Catches: the code of an invitation or somebody's wallet, beside their account, readable by whoever can read our logs.
+  it('says which room was asked for what, without the codes, wallets and order numbers in the address', async () => {
+    const wallet = `0x${'5e'.repeat(20)}`,
+      order = `0x${'ab'.repeat(32)}${wallet.slice(2)}ffffffff`,
+      id = '0b9f2f0e-3c1d-4f5a-8b6c-7d8e9f0a1b2c';
+    const { app, lines } = makeApp();
+    const asked = {
+      '/api/firm-payouts/v1/room/join/SecretCode_0123456789?from=mail': '/api/firm-payouts/v1/room/join/…?from=…',
+      '/api/firm-payouts/v1/approvals/SecretCode_0123456789': '/api/firm-payouts/v1/approvals/…',
+      '/api/firm-payouts/v1/receipts/SecretCode_0123456789': '/api/firm-payouts/v1/receipts/…',
+      [`/api/firm-payouts/v1/room/payouts/${id}/go-on`]: `/api/firm-payouts/v1/room/payouts/${id}/go-on`,
+      [`/api/onchain/v1/wallets/${wallet}/proof`]: '/api/onchain/v1/wallets/…/proof',
+      [`/api/onchain/v1/wallets/${wallet}/begun/${order}/away`]: '/api/onchain/v1/wallets/…/begun/…/away',
+      [`/api/onchain/v1/orders/${order}/cancellation`]: '/api/onchain/v1/orders/…/cancellation',
+      '/api/onchain/v1/orders/draft': '/api/onchain/v1/orders/draft',
+    };
+    for (const [url, shown] of Object.entries(asked)) {
+      expect(loggedPath(url)).toBe(shown);
+      await app.inject({ method: 'GET', url });
+    }
+    const said = lines.filter((l) => l['msg'] === 'edge.account_call').map((l) => l['path']);
+    expect(said).toEqual(Object.values(asked).map((shown) => shown.split('?')[0]));
+    expect(JSON.stringify(lines)).not.toMatch(/secret|5e5e5e/i);
+    // An address that can't be read says no more than the room.
+    expect(loggedPath('/api/firm-payouts/v1/room/join/SecretCode_0123456789%zz')).toBe('/api/firm-payouts/');
+    expect(loggedPath(`/api/%6fnchain/v1/wallets/${wallet}`)).toBe('/api/onchain/');
+    await app.close();
   });
 
   // Catches: an email address, a code or a whole tRPC input in the address of a call, readable by whoever can read our logs.

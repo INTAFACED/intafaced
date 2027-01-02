@@ -84,6 +84,8 @@ const Profile = extra<{ m: Market; t: Plan }>(
 );
 const LastWeek = extra<{ m: Market }>(() => import('./Snapshot').then((it) => it.LastWeek));
 const Snapshot = extra<{ m: Market }>(() => import('./Snapshot').then((it) => it.Snapshot));
+/** For a test that compares one page with another: nothing says while these are on their way, so they are here before. */
+export const extrasHere = (): Promise<unknown> => Promise.all([Profile, LastWeek, Snapshot].map((one) => one.prefetch()));
 /** The exchange fires a stop or a target of a perpetual by its mark price, not by the last trade. */
 const NO_BILLS: Live<readonly Bill[]> = still<readonly Bill[]>({ is: 'known', value: [], at: 0 });
 const NO_PLACES: Live<readonly unknown[]> = still<readonly unknown[]>({ is: 'known', value: [], at: 0 });

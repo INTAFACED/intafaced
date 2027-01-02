@@ -8,7 +8,6 @@ const get = () => GET(founderRequest('/api/kill-switch'));
 
 beforeEach(() => {
   configureFounderEnv('http://isolated-edge:4000');
-  process.env.ADMIN_OPERATOR_TOKEN = 'isolated-operator-token';
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -25,7 +24,11 @@ describe('kill-switch GET keeps the BFF boundary and typed read refusal', () => 
     const response = await get();
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ status: 'refused', code: 'scope.insufficient', httpStatus: 403 });
-    expect(fetchMock).toHaveBeenCalledWith('http://isolated-edge:4000/admin/kill-switches', expect.objectContaining({ cache: 'no-store' }));
+    // With the founder's own sign-in, so that no key for these switches has to lie on the server.
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://isolated-edge:4000/admin/kill-switches',
+      expect.objectContaining({ cache: 'no-store', headers: { authorization: 'Bearer founder-access-token' } }),
+    );
   });
   it('malformed edge200 propagates a typed unusable read and never an observed zero', async () => {
     stubFounderFetch(vi.fn(async () => Response.json({})));
