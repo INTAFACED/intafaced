@@ -1,6 +1,6 @@
-import { waitingSize } from '../../base/distance.ts';
+import { waitingSize } from '../../base/waiting-size.ts';
 import { useEffect, useRef } from 'react';
-export { aged } from '../../base/held.ts';
+export { aged } from '../../base/held-now.ts';
 import { bareOf, comesLate, forAll, heldByUs, several } from '../../base/cover.ts';
 import { add, cmp, isZero, plain, sub, mul } from '../../base/dec.ts';
 import { OVER_TIME } from '../../base/spread.ts';

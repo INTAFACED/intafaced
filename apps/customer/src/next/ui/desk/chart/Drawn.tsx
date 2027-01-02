@@ -3,11 +3,11 @@ import { useLayoutEffect, useRef } from 'react';
 import { keys } from '../../../base/keys';
 import { Icon, Tool } from '../core';
 import { plotInk } from '../look/chart';
-import { isAnchor, MOST_BANDS } from './anchors';
+import { MOST_BANDS } from './anchors';
 import { drawingKey, Glyph, useSlot } from './Chart';
-import { kindOf, toolOf, type Drawing } from './drawings';
+import { kindOf, toolOf, type Drawing, isAnchor } from './drawings';
 import { forAll, GLYPHS, lined, restyled, stands } from './drawn-words';
-import { shapeInk } from './shapes';
+import { shapeInk } from './shape-ink';
 import type { Stage } from './stage';
 import { INKS } from './studies';
 
@@ -31,10 +31,10 @@ export function Picked({
   const id = useSlot(stage.picked),
     d = drawings.find((x) => x.id === id),
     bar = useRef<HTMLDivElement>(null);
-  // Below the names of the chart: a VWAP says its value there, and that is what somebody reads while they set it up.
+  // Below the candle's figures and the names of the chart: that is what somebody reads while they set a line up.
   useLayoutEffect(() => {
     const names = bar.current?.parentElement?.querySelector<HTMLElement>('.legend:not(.lane)');
-    if (bar.current && d) bar.current.style.top = isAnchor(d) && names ? names.offsetTop + names.offsetHeight + 4 + 'px' : '';
+    if (bar.current && d) bar.current.style.top = names ? names.offsetTop + names.offsetHeight + 4 + 'px' : '';
   });
   if (!d) return null;
   const now = restyled(d);

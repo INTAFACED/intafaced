@@ -2,7 +2,8 @@
 import { nearest } from '../../base/cents.ts';
 import type { Dec, Known, Position } from '../../plug.ts';
 import { clockTime } from '../../../shared/time.ts';
-import { billGoes, billTime, missedBill, sameMiss, type BillLike } from '../../base/bill-goes.ts';
+import { billTime, missedBill, sameMiss, type BillLike } from '../../base/bill-goes.ts';
+import { billGoes } from '../../base/bill-due.ts';
 import { coverOf, unsureSays, type Cover } from '../../base/cover.ts';
 import { price } from '../../base/format.ts';
 import { stopNoun, stopNouns } from '../../base/stop-words.ts';

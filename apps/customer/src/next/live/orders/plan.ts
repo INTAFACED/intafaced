@@ -45,7 +45,7 @@ import {
 import { getsCents, paysCents } from '../moves/coin-figures';
 import { wayOf } from '../our-fee';
 import { noBetter } from '../../base/cents';
-import { exitsOf as exitsShown } from '../../base/exits';
+import { exitsOf as exitsShown } from '../../base/exits-of';
 import { nearStep } from './so-far';
 import { OVER_TIME } from '../../base/spread';
 import { entriesOf, targetWords, type EntryPart } from './targets';

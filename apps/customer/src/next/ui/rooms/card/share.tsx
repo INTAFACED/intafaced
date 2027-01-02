@@ -1,7 +1,7 @@
 /** A card that somebody else pays with. First who that is, then the yes: whoever the name means now is shown before anything is signed. */
 import { useState, type JSX } from 'react';
 import type { MoreCards, Sharer } from '../../../plug/rooms/card.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { useNumber } from '../../columns/number.ts';
 import { newSlot } from './more.tsx';
 import { goodMost } from './parts.tsx';

@@ -9,7 +9,8 @@ import { Pane } from '../glass/pool.tsx';
 import { useBetween } from './all-between.ts';
 import { usePay } from './here.ts';
 import { MyName } from './my-name.tsx';
-import { at as nameOf, hasPaid, keyOf, lastOf, moneyOf, needsMe, needsWords, saysOf, STATE } from './words.ts';
+import { at as nameOf, hasPaid, moneyOf, needsMe, needsWords, saysOf, STATE } from './words.ts';
+import { keyOf, lastOf } from './more-words.ts';
 import './pay.css';
 
 export const Face = ({ of }: { of: Payee | null }): JSX.Element =>

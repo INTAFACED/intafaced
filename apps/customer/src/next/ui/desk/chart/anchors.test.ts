@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Candle, Known, Plug } from '../../../plug.ts';
 import { Anchors, drawAnchored, lineAt, type Run, valuesAt } from './anchors.ts';
+import './counts.ts';
 import { begun, type Drawing, grips, movesBy, type Paper } from './drawings.ts';
 import { HOUR, places } from './steps.ts';
 
