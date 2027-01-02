@@ -1,0 +1,29 @@
+const w = (n) => new Promise((r) => setTimeout(r, n));
+const ok = (is, what) => { print((is ? 'OK ' : 'NOT ') + what); };
+const count = async (n) => { await page.locator('[data-charts]').click(); await page.locator('.deskCharts .countGrid button').filter({ hasText: new RegExp('^' + n + '$') }).click({ timeout: 5000 }); await w(1500); };
+const add = async (i) => { await page.locator('[data-add]').click(); await page.locator('.addGrid button').filter({ hasText: i }).first().click({ timeout: 5000 }); await w(1200); };
+const closes = () => page.evaluate(() => { const l = [...document.querySelectorAll('.ledger')].find((x) => x.offsetWidth && x.querySelector('.openPositions')), s = l.querySelector('.scroll'), r = s.getBoundingClientRect(); return JSON.stringify({ width: l.clientWidth, table: s.scrollWidth, room: s.clientWidth, whole: [...l.querySelectorAll('.rowActions .dangerAction')].map((b) => { const c = b.getBoundingClientRect(), on = document.elementFromPoint(c.x + c.width / 2, c.y + c.height / 2); return c.left >= r.left && c.right <= r.right && (on === b || b.contains(on)); }) }); });
+await t.long('BTC', 9000, { stop: 42000, leverage: 5 });
+await t.short('ETH', 2000, { stop: 1900 });
+await page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await page.setViewportSize({ width: 1710, height: 980 });
+await page.goto('/trade/futures?symbol=BTC-PERP');
+await page.locator('[data-charts]').waitFor();
+await w(4000);
+for (const n of [16, 8]) {
+  await count(n);
+  const box = page.locator('.box:not([data-box="chart1"]):visible').filter({ has: page.locator('.chart .boxMore') }).nth(5);
+  await box.hover();
+  await box.locator('.boxMore').click();
+  await w(900);
+  await page.mouse.move(1600, 960);
+  await w(500);
+  await t.snap('menu-' + n);
+  print(await page.evaluate(() => { const p = document.querySelector('.boxMenu:popover-open'), r = p.getBoundingClientRect(); return JSON.stringify({ seen: getComputedStyle(p).opacity, width: r.width, inside: r.right <= innerWidth && r.bottom <= innerHeight, cut: [...p.querySelectorAll('button')].filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.textContent) }); }));
+  await page.keyboard.press('Escape');
+}
+await add(/Tus mercados/);
+await t.snap('close-watchlist'); print('watchlist', await closes());
+await add(/Escáner/);
+await t.snap('notice-scanner'); print('scanner', await closes());
+print(await page.evaluate(() => { const n = document.querySelector('.deskSaid > div')?.getBoundingClientRect(); return JSON.stringify({ notice: n && [n.x, n.y, n.right, n.bottom], rows: [...document.querySelectorAll('.box')].filter((b) => b.offsetWidth && !b.querySelector('.chart')).filter((b) => { const r = b.getBoundingClientRect(); return n && r.left < n.right && r.right > n.left && r.top < n.bottom && r.bottom > n.top; }).map((b) => b.dataset.box) }); }));
