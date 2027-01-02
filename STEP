@@ -1,2 +1,4 @@
 const o = globalThis.__b;
-await o.snap('p-pay-page', { fullPage: true });
+await o.page.getByRole('button', { name: /^INTAFACED/ }).first().scrollIntoViewIfNeeded(); await kit.wait(1500);
+await o.snap('p-pay-card');
+print(await o.page.getByRole('button', { name: /^INTAFACED/ }).first().innerText());
