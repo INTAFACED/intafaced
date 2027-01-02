@@ -1,12 +1,9 @@
 const { g } = globalThis;
-await kit.wait(1500);
-print('later', (await txt()).slice(150, 2300));
-await mask(); await g.snap('04-read-later');
-for (const name of [/ten minutes/i, /left alone tonight/i]) {
-  const b = g.page.getByRole('button', { name }).or(g.page.getByRole('link', { name })).first();
-  if (await kit.vis(b)) { await b.click(); await g.settle(); await kit.wait(2500); print(String(name), (await txt()).slice(150, 2600)); await mask(); await g.snap('05-' + String(name).replace(/\W+/g, '')); await g.page.keyboard.press('Escape'); }
-  else print('no', String(name));
-}
-const perDay = {}; for (const f of found.f) { const d = new Date(f.time).toISOString().slice(0, 10); perDay[d] = (perDay[d] ?? 0) + +f.closedPnl - +f.fee; }
-print('HL fills', found.f.length, 'net by day', JSON.stringify(perDay), 'coins', JSON.stringify([...new Set(found.f.map((f) => f.coin))]));
-print('last five', JSON.stringify(found.f.slice(0, 5).map((f) => [f.coin, f.dir, f.sz, f.px, f.closedPnl, f.fee, new Date(f.time).toISOString()])));
+const press = async (name) => { const b = g.page.getByRole('button', { name }).filter({ visible: true }).first(); if (!(await kit.vis(b))) return print('not there:', String(name), red(JSON.stringify(await kit.pressable(g.page))).slice(0, 700)); await b.click(); await g.settle(); await kit.wait(1500); };
+const l = g.page.getByRole('link', { name: /left alone tonight/i }).first(); print('tonight leads to', red(String(await l.getAttribute('href').catch(() => 'no link'))));
+await g.page.bringToFront();
+const t1 = Date.now();
+await press(/^Make an account/); print('account', g.page.url().replace(/0x\w+/g, ''), (await txt()).slice(0, 1500)); await mask(); await g.snap('06-account');
+await press(/^(Make (an|my|your) account|Create account|Continue|Open account)/i);
+await kit.wait(5000); print('then', Date.now() - t1, 'ms', (await txt()).slice(0, 2500)); await mask(); await g.snap('07-in');
+print('press:', red(JSON.stringify(await kit.pressable(g.page))).slice(0, 1200), 'wallet', !!g.madeWallet());
