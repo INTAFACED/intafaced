@@ -1,3 +1,3 @@
 const s = Date.now(); let out="";
-await me.page.mouse.click(75,545);
-const c = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('19'); return c+' '+out;
+await me.page.getByRole('button',{name:'Review'}).click({timeout:8000});
+const c = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('20'); return c+' '+out;
