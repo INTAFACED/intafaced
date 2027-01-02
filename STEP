@@ -1,5 +1,4 @@
-globalThis.mm = await kit.metamask();
-await mm.t.page.goto('/');
-await kit.wait(5000);
-print(await mm.t.snap('a'));
-print((await mm.t.page.locator('body').innerText()).slice(0,1500));
+const p = mm.t.page;
+await p.getByRole('button',{name:'Sign in'}).or(p.getByRole('link',{name:'Sign in'})).first().click(); await kit.wait(2500);
+print(p.url(), await mm.t.snap('b'));
+print((await p.locator('button:visible, a:visible, input:visible').evaluateAll(a=>a.map(e=>(e.innerText||e.placeholder||e.ariaLabel||'').replace(/\n/g,' ').slice(0,50)))).join(' | ').slice(0,2500));
