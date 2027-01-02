@@ -3243,7 +3243,7 @@ live/moves/sending/send.ts
   payout() → add#0:id
   rememberPayday() recorded#2 → amount
   rememberPayday() → payday
-  reply() → done
+  replied() → done
   reviewFill() limit#1 → amount
   reviewIn() no#1 → stop
   reviewTo() limitTo#2 → arrives
