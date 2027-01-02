@@ -1,5 +1,6 @@
 const pg = mm.t.page;
-await pg.getByRole('button', { name: 'Sign in' }).click();
-await pg.waitForTimeout(2500);
-await mm.t.snap('mm-03-signin');
-return { press: (await kit.pressable(pg)).slice(0,900), text: (await pg.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,900) };
+await pg.getByRole('button', { name: 'Wallet', exact: true }).click();
+await pg.waitForTimeout(3000);
+await mm.t.snap('mm-04-wallet');
+const a = await mm.asks().catch(e=>String(e));
+return { a, press: (await kit.pressable(pg)).slice(0,600) };
