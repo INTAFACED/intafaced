@@ -1,3 +1,3 @@
 const s = Date.now(); let out="";
-await me.page.getByText('All figures').click({timeout:8000});
-const c = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('21'); return c+' '+out;
+await me.page.mouse.move(195,450); await me.page.mouse.wheel(0,500);
+const c = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('22'); return c+' '+out;
