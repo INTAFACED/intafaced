@@ -1,5 +1,8 @@
-await page.waitForTimeout(240000);
-print(kit.phone().map(x=>x.kind));
-print(kit.phone().filter(x=>x.kind.startsWith('trade.urgent')));
-print(await t.snap('n13-stuck'));
-print((await kit.squash(page.locator('body'))).slice(0,600));
+await kit.depth('SOL', 1000000); await kit.price('SOL', 150);
+print(kit.bookLine(await kit.venueBook(user)));
+await kit.clock('2027-01-08T12:10:00Z');
+await page.waitForTimeout(5000);
+await page.reload(); await page.waitForTimeout(12000);
+print(await page.evaluate(()=>new Date().toISOString()));
+print(await t.snap('n14-clock'));
+print((await kit.squash(page.locator('body'))).match(/.{100}(NFP|Jobs|CPI|jobs).{100}/g));
