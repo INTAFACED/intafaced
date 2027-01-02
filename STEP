@@ -1,7 +1,2 @@
-const fill = async (n,v) => page.getByRole('textbox', {name:n}).fill(v);
-await fill('It gets','3000'); await fill('One trade is worth','500'); await fill('Daily loss limit','100'); await fill('Total loss limit','300');
-await page.getByRole('button', {name:'Every hour is right'}).click(); await page.waitForTimeout(1500);
-const go = page.getByRole('button', {name:'Let it trade'}); print('3000 off=' + await go.isDisabled()); await t.snap('give-3000');
-if (!(await go.isDisabled())) { await go.click(); await page.waitForTimeout(8000); }
-let x = await page.locator('body').innerText(); print(x.split('\n').filter(l=>/spare|can go to it|need the rest|refused|can’t|Nothing/.test(l)).join(' / ').slice(0,600));
-await fill('It gets','2000'); await page.waitForTimeout(1500); print('2000 off=' + await go.isDisabled()); print((await kit.pressable(page)).slice(-500));
+await page.getByRole('button', {name:'Let it trade'}).click(); await page.waitForTimeout(20000);
+await t.snap('given'); let x = await page.locator('main').last().innerText(); print(x.slice(0,900)); print((await kit.pressable(page)).slice(300,1300));
