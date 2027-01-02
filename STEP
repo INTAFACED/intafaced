@@ -1,1 +1,2 @@
-let all = await o.page.locator('body').innerText(); print(all.slice(0,1200)); await o.snap('f-bill-160c'); print(o.page.url());
+await o.page.getByRole('button',{name:/^Your wallet/}).or(o.page.getByRole('radio',{name:/Your wallet/})).first().click(); await o.page.waitForTimeout(4000);
+let all = await o.page.locator('body').innerText(); print(all.slice(all.indexOf('Due 20'), all.indexOf('Payment options'))); await o.snap('f-bill-wallet');
