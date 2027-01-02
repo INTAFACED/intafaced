@@ -1,6 +1,6 @@
-await page.setViewportSize({ width: 1710, height: 1107 });
-await page.getByRole('button', { name: 'Open the desk' }).first().click();
-await page.waitForTimeout(3000);
+const T = Date.now();
+print('btc', await t.long('BTC', 1500, { stop: 45500 }), Date.now() - T);
+print('eth', await t.short('ETH', 900, { stop: 1560 }), Date.now() - T);
+print('sol', await t.long('SOL', 700, { stop: false }), Date.now() - T);
 print(page.url());
-await t.snap('03-desk-laptop');
-print(JSON.stringify((await kit.pressable(page))).slice(0, 7000));
+await t.snap('04-three-trades');
