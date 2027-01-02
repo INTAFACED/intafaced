@@ -1,0 +1,4 @@
+const done = await kit.day('after', { home, elsewhere: async (size='laptop') => { const t = await kit.openTester({ size, shotName: (x) => `elsewhere-${size}-${x}.webp` }); await kit.signIn(t, (await home('laptop')).who); return t; }, user: () => user, print });
+for (const size of ['laptop','phone']) { const t = await home(size); await t.go('/money'); await t.snap('money-at-the-end'); }
+const broken = done.flatMap((r) => r.parts.filter((p) => p.state === 'broken'));
+if (broken.length) kit.fail(`${broken.length} broken`);
