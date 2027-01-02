@@ -1,1 +1,1 @@
-const h = page; await tap(h.getByRole('button',{name:/People you help/}).last()); await h.waitForTimeout(3500); print('HEIR', await flat(h, -900)); print('buttons', (await h.locator('button').allInnerTexts()).slice(-12).join(' | ').replace(/\n/g,' ').replace(/0x\w{6,}/g,'0x…'));
+const h = page; await tap(h.getByRole('button',{name:'Claim account'}).last()); await hold(h, /Hold to claim account/); await h.waitForTimeout(8000); print('claimed', await flat(h, -620)); await t.snap('heir-claimed');
