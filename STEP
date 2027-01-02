@@ -1,0 +1,21 @@
+print('LONG', JSON.stringify(await t.long('ETH', 720, { stop: 2864 })));
+const p = await home('phone');
+const q = p.page;
+const look = () => q.evaluate(() => {
+  const text = (e) => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const shown = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility());
+  return {
+    notice: shown('.price-notice').map(text),
+    wouldBe: shown('.price-notice').some((e) => /^(?:This account, i|I)f .+ (?:falls|rises) [\d.]+%/.test(text(e))),
+    total: shown('strong.total, .total').map(text)[0],
+    trades: shown('.trades .ln-row.trade').map(text),
+    places: shown('[data-goes^="place "]').map(text),
+  };
+});
+await new Promise((r) => setTimeout(r, 3000));
+print('NOW', JSON.stringify(await look()));
+print('SAID', String(await p.ask('What if everything falls 10%?')).slice(0, 400));
+await new Promise((r) => setTimeout(r, 1500));
+print('ASKED', JSON.stringify(await look()));
+print('BUTTONS', JSON.stringify(await q.getByRole('button').filter({ visible: true }).evaluateAll((all) => all.map((e) => (e.ariaLabel ?? e.textContent).trim().slice(0, 50)))));
+await p.snap('asked');
