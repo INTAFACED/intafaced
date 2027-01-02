@@ -104,6 +104,12 @@
   grid-template: none / 1fr;
   gap: 0;
   padding: 4px 16px 6px;
+  &.ft-stranger {
+    padding-block-start: 16px;
+    & .ft-doors-head {
+      padding-block-end: 12px;
+    }
+  }
   & h2 {
     font-size: 16px;
   }

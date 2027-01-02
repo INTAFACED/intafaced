@@ -25,6 +25,7 @@ export default {
   'Buy Bitcoin': 'Comprar Bitcoin',
   'This buys the coin itself. It has no stop loss.': 'Así compras la moneda en sí. No tiene stop loss.',
   'Buy with a stop loss': 'Comprar con stop loss',
+  'A new account starts with simulated funds.': 'Una cuenta nueva empieza con fondos simulados.',
   'I trade already': 'Ya opero',
   'Charts, order book and your own layout on the desk. Or copy your positions from Hyperliquid.':
     'Gráficos, libro de órdenes y tu propia disposición en la mesa. O copia tus posiciones de Hyperliquid.',

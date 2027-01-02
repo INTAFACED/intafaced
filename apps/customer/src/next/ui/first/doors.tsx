@@ -45,7 +45,8 @@ export function TwoDoors({ first, go, phone = false }: { first: First; go: (to: 
     start = phone ? () => go({ k: 'markets' }) : toDesk;
   return (
     <div className={first.visitor ? 'ft-doors ft-stranger' : 'ft-doors'}>
-      {first.visitor ? <What /> : null}
+      {/* On the laptop it stands in the bar. */}
+      {phone && first.visitor ? <What /> : null}
       <div className="ft-doors-head">
         <h2>{ONE_ACCOUNT}</h2>
         <Simulated plug={plug} as="small" />

@@ -21,3 +21,7 @@ export function WithStop({ a, go }: { a: Asset | null | undefined; go: (to: Page
     </p>
   );
 }
+
+/** To a stranger over the press that makes their account: what it begins with. Only where we give the first dollars. */
+export const StartsWith = (): JSX.Element | null =>
+  usePlug().mode === 'practice' ? <p className="first-stop">A new account starts with simulated funds.</p> : null;

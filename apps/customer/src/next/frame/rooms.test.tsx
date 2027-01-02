@@ -259,8 +259,8 @@ it.each([
   ['ui/phone/phone.css', '.ph .dock', ['--h: 104px']],
   ['ui/phone/phone.css', '.ph .say', ['left: 6px', 'bottom: 56px', 'height: 42px']],
   ['ui/phone/phone.css', '.ph .rooms', ['left: 6px', 'bottom: 5px', 'height: 48px']],
-  // The height of the phone's first card is that of these words.
-  ['ui/first/first.css', '.ph .ft-first.ft-start.ft-visitor .ft-intro h2', ['font-size: clamp(19px, 5.35vw, 23px)']],
+  // Where the first words of the phone's first card stand.
+  ['ui/first/doors.css', '.ph .ft-doors', ['padding: 4px 16px 6px', 'padding-block-start: 16px', 'font-size: 16px']],
   ['ui/phone/phone.css', '.ph', ['--side: 10px', '--foot: max(10px, calc(var(--bottom) - 8px))']],
 ])('knows the numbers of %s, %s', (file, rule, numbers) => {
   const css = read(file),

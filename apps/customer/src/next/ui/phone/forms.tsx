@@ -16,7 +16,7 @@ import { standingFields, useTargets } from '../../base/use-targets.ts';
 import { BecauseOf } from '../columns/because.tsx';
 import { MoreTargets, TargetList } from '../columns/target-list.tsx';
 import { LossLine } from '../columns/LossLine.tsx';
-import { WithStop } from '../first/with-stop.tsx';
+import { StartsWith, WithStop } from '../first/with-stop.tsx';
 import { OrderNote } from '../columns/note.tsx';
 import { SmallerLine } from '../columns/SmallerLine.tsx';
 import { leastOf } from '../../base/smaller-next.ts';
@@ -909,9 +909,12 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
     trouble = useTrouble(v?.problems, !less),
     wallet = useStep('wallet'),
     door = useDoor(),
+    anew = useDoor(true),
+    /** All that holds a stranger back in their first order is that they have no account: it says what the order does, and its button makes one. */
+    signsUp = stranger && asksWorth && access !== null,
     asked = useStepOf(waiting || access ? preview?.problems.find((p) => p.field === 'account' && p.weight === 'stops') : trouble),
     /** Without an amount nothing is previewed, and the sheet still says what is missing: its button does that. */
-    asks = asked ?? (access ? (door ?? wallet) : undefined),
+    asks = signsUp ? anew : (asked ?? (access ? (door ?? wallet) : undefined)),
     ready = !!draft && trouble?.weight !== 'stops',
     hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     sizingPx = waitsFor ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),
@@ -928,7 +931,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
           })
         : null,
     /** Why it can't go to the review. It stands at the button, where it is in sight. */ stuck =
-      access ??
+      (signsUp ? null : access) ??
       blocked ??
       // Nothing waits for the exchange while nobody has said an amount.
       (byLoss && text === '' && !share ? (account && free ? `${LOSS_EMPTY} ${youCanUse(account, free)}.` : LOSS_EMPTY) : null) ??
@@ -937,16 +940,18 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       (byLoss && risk && kind === 'at' && !limit ? 'Enter a limit price above zero.' : null) ??
       (kind === 'stop entry' && !breaks ? 'Set the price it waits for, above zero.' : null) ??
       (byLoss && risk && stop === null && !stopAt ? NO_RANGE : null) ??
-      (unread ? `This ${unread} can’t be read as a price.` : trouble?.weight === 'stops' ? plain(trouble.words) : null);
+      (unread ? `This ${unread} can’t be read as a price.` : trouble?.weight === 'stops' && !signsUp ? plain(trouble.words) : null);
   const loss = reviewStop(proposed, v).makes;
   const lossLine =
-    (byLoss || asksWorth) && !trouble && m && v?.size && loss && stopAt ? (
+    (byLoss || asksWorth) && (!trouble || signsUp) && m && v?.size && loss && stopAt ? (
       <LossLine side={side} size={many(v.size, 8)} coin={m.base} at={priced(m, stopAt)} cost={cash(noLess(abs(loss)))} edit={changeStop} />
     ) : null;
   const firstLine = !asksWorth
     ? null
     : (lossLine ??
-      (!amount && !share && stopAt && stopAt !== 'none' && m ? (
+      (!stopAt || stopAt === 'none' || !m ? null : signsUp ? (
+        `${stopCap(side)} ${priced(m, stopAt)}. It closes the trade by itself there.`
+      ) : !amount && !share ? (
         <>
           {stopCap(side)} {priced(m, stopAt)}. {youCanUse(account, free)}.
         </>
@@ -1323,7 +1328,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
             {v?.noLiquidationAfter ? 'No price reaches it' : v?.liquidation.after ? priced(m, v.liquidation.after) : '–'}
           </Fact>
         </div>
-        <Say of={stuck || (less && !limit) ? undefined : trouble} />
+        {signsUp ? <StartsWith /> : <Say of={stuck || (less && !limit) ? undefined : trouble} />}
         {breaks && !trouble ? <p className="f-say">{goesItself(up)}</p> : null}
         {limit && !trouble ? <Waiting side={side} limit={limit} quote={known(quote)} /> : null}
         <OrderNote market={market} held={same ?? against} />
