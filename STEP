@@ -1,12 +1,9 @@
-const side = () => page.locator('section').last();
-print('dialog/section:', (await kit.squash(side())).slice(0,600));
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await t.ask('stop loss on my sol coin at 142.5');
-await page.waitForTimeout(1500);
-const x = await kit.squash(page.locator('body')); print(x.slice(0, 500));
-await t.snap('1e-stop');
+await t.ask('stop SOL-USDC 142.5');
 await page.keyboard.press('Enter');
-await page.waitForTimeout(2000);
 const h = page.getByRole('button', { name: /^(Hold to|Confirm|Allow)/ }).filter({visible:true});
-print(JSON.stringify(await h.allInnerTexts()));
-await t.snap('1f-stop');
+await h.first().waitFor({timeout:8000}).catch(()=>{});
+print(JSON.stringify(await h.allInnerTexts()), page.url());
+await t.snap('1g-stop');
+if (await h.count()) { await h.last().click({ delay: 1500 }); await page.waitForTimeout(4000); print(JSON.stringify(await h.allInnerTexts())); if (await h.count()) { await h.last().click({ delay: 1500 }); await page.waitForTimeout(3000);} await t.snap('1h-stop'); }
+print((await kit.squash(page.locator('section').last())).slice(0,400));
