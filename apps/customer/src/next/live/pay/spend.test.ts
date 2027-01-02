@@ -259,7 +259,7 @@ it('says for sure that nothing was paid when the line drops before the wallet si
 // Met at a till: "whether it signed or sent is not known" above the button to pay, though no signature had reached us.
 it('says that nothing was paid when the wallet’s own answer is lost, and hands nothing in', async () => {
   const s = service();
-  s.sign.mockResolvedValueOnce({ status: 'failed', reason: 'wallet_error', message: 'whether it signed is not known', unanswered: true });
+  s.sign.mockResolvedValueOnce({ status: 'failed', reason: 'not_sent', message: 'whether it signed is not known', unanswered: true });
   await expect(s.pay()).rejects.toThrow(/^Your wallet’s answer never came\. Nothing was paid\./);
   expect(s.signatures).toEqual([]);
   await s.pay();

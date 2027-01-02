@@ -19,7 +19,7 @@ export type SignResult =
       /** `not_sent`: our own wallet says why, and that nothing left. */
       reason: 'timeout' | 'wallet_error' | 'busy' | 'chain_mismatch' | 'not_connected' | 'invalid_request' | 'not_sent';
       message: string;
-      /** Our own wallet was asked and its answer never came: what it did there isn't known. */
+      /** Our own wallet was asked to sign, and the signature never came back. Nobody here has it, so nothing can be done with it. */
       unanswered?: true;
     };
 
@@ -76,9 +76,10 @@ async function askToSign(provider: Eip1193Provider, asked: { method: string; par
 export const SIGN_TIMEOUT_MS = 120_000;
 
 /** Only a wallet of ours knows for certain whether anything left, and only its words for it are passed on. Any other wallet could say what it likes. */
-const TOLD = new WeakMap<object, 'nothing sent' | 'not known'>();
+type Told = 'nothing sent' | 'not known' | 'signature lost';
+const TOLD = new WeakMap<object, Told>();
 const OURS = new WeakSet<Eip1193Provider>();
-export function tellsItself<E extends Error>(error: E, what: 'nothing sent' | 'not known'): E {
+export function tellsItself<E extends Error>(error: E, what: Told): E {
   TOLD.set(error, what);
   return error;
 }
@@ -159,7 +160,7 @@ export async function runSignRequest(
           status: 'failed',
           reason: told === 'not known' ? 'wallet_error' : isLimitExceeded(error) ? 'busy' : 'not_sent',
           message: error.message,
-          ...(told === 'not known' && { unanswered: true }),
+          ...(told === 'signature lost' && { unanswered: true }),
         };
       if (isLimitExceeded(error))
         return {
