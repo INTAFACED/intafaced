@@ -1,0 +1,14 @@
+const t = await open('laptop');
+await t.go('/');
+await t.page.getByRole('button', { name: 'Open the desk' }).or(t.page.getByRole('link', { name: 'Open the desk' })).first().click();
+await t.page.getByRole('form', { name: /^Order for / }).first().waitFor({ timeout: 30000 });
+print(t.page.url());
+for (const [name, words] of [['name', 'Safe Superintelligence'], ['safe', 'am I safe?']]) {
+  await t.page.keyboard.press('Control+k');
+  const box = t.page.getByRole('combobox').filter({ visible: true }).last();
+  await box.fill(words);
+  await t.page.waitForTimeout(4000);
+  await t.snap(`desk-${name}`);
+  await t.page.keyboard.press('Escape');
+  await t.page.keyboard.press('Escape');
+}
