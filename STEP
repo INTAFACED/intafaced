@@ -1,17 +1,7 @@
-const { g } = globalThis; const p = g.page; const T = Date.now(); const u = globalThis.me;
-await p.keyboard.press('Escape'); await kit.wait(900); const close = p.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true }); 
-const X = 815, mid = (r) => r && (r[0] + r[1]) / 2, r = p.locator('dialog.review');
-const held = async () => { const b = await kit.venueBook(u); return b.orders.filter((o) => o.symbol === 'SOL-PERP' && o.trigger).map((o) => o.trigger.price + ' x ' + o.remaining).join(' + '); };
-print('now', await held());
-for (const [i, by] of [-15, 10, -22, 12, 18, -28, 8, -10, 16, -14].entries()) {
-  if (Date.now() - T > 130000) { print('time'); break; }
-  let y = mid(await labelY()); if (!y) { print('no label'); break; }
-  await p.mouse.move(X, y); await kit.wait(150); await p.mouse.down(); for (let k = 1; k <= 8; k++) { await p.mouse.move(X, y + (by * k) / 8); await kit.wait(35); } await kit.wait(350);
-  const card = (await p.locator('[data-box="chart1"]').innerText()).replace(/\s+/g, ' ').match(/Stop (\d[\d.,]*)/)?.[1]; const inHand = mid(await labelY()); await p.mouse.up();
-  const yes = r.locator('.confirmFoot').getByRole('button', { name: /^(Move|Set) / }); await yes.waitFor({ timeout: 5000 }).catch(() => {});
-  if (!(await kit.vis(yes))) { print(i + 1, by, 'no review', (await p.locator('[data-box="chart1"]').innerText()).replace(/\s+/g, ' ').slice(-200)); continue; }
-  const words = await yes.innerText(); const atReview = mid(await labelY()); const wider = r.getByRole('checkbox', { name: 'Accept wider stop' }); if (await kit.vis(wider)) await wider.check(); await yes.click();
-  const want = words.match(/to ([\d.,]+)/)?.[1]; for (let q = 0; q < 24 && !(await held()).startsWith(String(+want)); q++) await kit.wait(200); await kit.wait(1100);
-  const rest = mid(await labelY()); print(JSON.stringify({ i: i + 1, by, card, words, exchange: await held(), handOff: +(inHand - y - by).toFixed(1), restOff: rest && +(rest - y - by).toFixed(1) })); await p.keyboard.press('Escape'); await kit.wait(300);
-}
-await g.snap('21-ten-placed'); print('ms', Date.now() - T, await book());
+const { g } = globalThis; const p = g.page; const T = Date.now(); const u = globalThis.me; g.user = u;
+const eq = async () => String(await kit.venueMoney(u));
+const row = async () => (await kit.squash(p.locator('table.openPositions tbody tr').filter({ hasText: 'SOL' }))).slice(0, 200);
+print('row', await row());
+print('half:', await g.close('SOL', { half: true })); print('exchange', await book()); print('row', await row());
+print('rest:', await g.close('SOL')); print('exchange', await book(), 'free', await eq(), Date.now() - T); await g.snap('22-closed');
+await p.keyboard.press('Escape'); await p.locator('[role="tab"]:visible').filter({ hasText: 'History' }).click(); await kit.wait(1500); print('history', (await kit.squash(p.locator('section.ledger:visible').last())).slice(0, 900)); await g.snap('23-history');
