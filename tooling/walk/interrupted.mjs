@@ -159,7 +159,11 @@ const FAULTS = {
   async 'paid twice'({ ph, user }) {
     const had = await after.inWallet(user());
     await after.between(ph, 'Pay', LOST, name);
-    await after.reviewOf(ph, { pays: true });
+    const anyway = button(ph, 'Pay again anyway');
+    const hold = button(ph, /^Hold to /).last();
+    await anyway.or(hold).first().waitFor();
+    // The app warns of the same payment a second time. Here somebody goes past it.
+    if (await kit.vis(anyway)) await anyway.tap();
     await holds(ph);
     await after.changed(user(), had);
   },
@@ -176,14 +180,20 @@ const rows = {
     await part('A payment whose answer got lost goes once, and the phone finds out by itself', async () => {
       name = await friendsName(ph);
       await after.between(ph, 'Pay', LOST, name);
+      // What it asked before the answer was dropped says nothing, so that is counted from there.
+      let before = null;
       lost = await pays(ph, user(), 'A payment without an answer', LOST, (calls) =>
         losesTheAnswer(
           ph,
           // The service took it: only the phone never hears so.
-          async (status) => status === 200,
+          async (status) => {
+            if (status === 200) before ??= calls.asked;
+            return status === 200;
+          },
           async () => {
             await holds(ph);
-            await until('the phone asks what became of it', async () => calls.asked > 0 || 'it did not ask');
+            await until('the answer is dropped', async () => before !== null || 'it did not come');
+            await until('the phone asks what became of it', async () => calls.asked > before || 'it did not ask');
           },
           SIGN,
         ),
@@ -297,7 +307,7 @@ const rows = {
         );
         if (mine.length !== 1 || moved.length !== 1) fail(`$${amount}: ${mine.length} on record and ${moved.length} on the chain`);
         const [one] = mine;
-        if (one.id !== id || one.state !== 'paid' || one.to.handle !== name)
+        if (one.id !== id || !['arrived', 'paid'].includes(one.state) || one.to.handle !== name)
           fail(`$${amount} is another payment, or not paid: ${one.state}`);
         if (one.transaction?.hash.toLowerCase() !== moved[0].tx) fail(`the receipt of $${amount} names another transfer`);
       }

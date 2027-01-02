@@ -27,16 +27,40 @@ export async function canSpend(amount, ...all) {
     await visit(t, '/money');
     await until(
       `${t.size}: they have ${dollars(amount)} to spend, and ${dollars(goes(amount, paid))} of it can go now`,
-      async () => {
-        const text = await t.page.evaluate(() => document.body.innerText);
-        const now = /You can spend(?: now)?\s+(\$[\d,.]+\d)/.exec(text)?.[1];
-        const there = /(\$[\d,.]+\d) is there in all/.exec(text)?.[1] ?? now;
-        const says = (sum) => there === dollars(sum) && now === dollars(goes(sum, paid));
-        return says(amount) || `it says ${now} now, of ${there}`;
-      },
+      () => says(t, amount),
       150_000,
     );
   }
+}
+/** Whether Money says right now that they have this, or what it says instead. */
+async function says(t, amount) {
+  const paid = t === friend ? friendPaid : paidToday;
+  const text = await t.page.evaluate(() => document.body.innerText);
+  const now = /You can spend(?: now)?\s+(\$[\d,.]+\d)/.exec(text)?.[1];
+  const there = /(\$[\d,.]+\d) is there in all/.exec(text)?.[1] ?? now;
+  return (
+    (there === dollars(amount) && now === dollars(goes(amount, paid))) ||
+    `it says ${now} now, of ${there}, and it should be ${dollars(amount)}`
+  );
+}
+/**
+ * The same with savings in it. Their interest can pass a whole cent between the service's answer and the page, so where the two differ both are read
+ * again. Every time it has to be the exact cent.
+ */
+async function canSpendWithSavings(...all) {
+  for (const t of all)
+    await until(
+      `${t.size}: they can spend what is in the wallet and in savings`,
+      async () => {
+        const { savings } = await answered(t, '/my/savings', '/savings/v1/overview');
+        const amount = units(KEEP) + centsDown(savedNow(savings));
+        await visit(t, '/money');
+        let said;
+        for (let i = 0; i < 20 && (said = await says(t, amount)) !== true; i++) await wait(250);
+        return said;
+      },
+      90_000,
+    );
 }
 /** An amount as a page writes it. */
 const read = (text) => units(text.replaceAll(',', ''));
@@ -350,7 +374,7 @@ export async function accounted({ at, part, user, print, on }) {
     if (overview.plan?.keep !== KEEP) fail(`savings keep ${overview.plan?.keep} in the wallet, and they said ${KEEP}`);
     if ((await stopOf(at)) !== outstanding) fail(`the stop is ${await stopOf(at)}, and it was ${outstanding}`);
     if ((await at.waiting('BTC')).length) fail('an order waits that nobody placed');
-    await canSpend(units(KEEP) + centsDown(savedNow(overview.savings)), ...devices);
+    await canSpendWithSavings(...devices);
     for (const t of devices) {
       await visit(t, t.size === 'phone' ? '/home' : '/trade/futures?symbol=BTC-PERP');
       await until(
