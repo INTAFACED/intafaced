@@ -1,7 +1,5 @@
-const h = await kit.another('laptop','holder'); globalThis.holder = h;
-await h.page.getByRole('button',{name:'Home', exact:true}).first().click(); await h.page.waitForTimeout(2500);
-await h.page.getByRole('button',{name:/^Your account/}).first().click(); await h.page.waitForTimeout(3000);
-const name = await h.page.getByRole('button',{name:/the name others see/}).innerText(); globalThis.holderName = name.split(/\s/)[0];
-const sw = h.page.getByRole('button',{name:/Others can find me by it/}).or(h.page.getByRole('switch',{name:/Others can find me/})).first(); await sw.click(); await h.page.waitForTimeout(5000); await h.snap('37-holder-findable');
-print('holder', holderName, (await h.page.locator('body').innerText()).split('\n').filter(l=>/find|confirm|sign/i.test(l)).slice(0,6));
-print((await h.page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/confirm|turn|yes|find|hold/i.test(x)));
+const o = owner; await o.page.getByRole('textbox',{name:'Who pays with it'}).fill(holderName); await o.page.waitForTimeout(800);
+await o.page.getByRole('textbox',{name:'Card name'}).fill('Till card'); await o.page.getByRole('textbox',{name:'Per day'}).last().fill('10'); await o.page.waitForTimeout(800);
+await o.page.getByRole('button',{name:'Continue'}).click(); await o.page.waitForTimeout(7000); await o.snap('38-card-confirm');
+print((await o.page.locator('body').innerText()).replace(/\n+/g,' | ').split('More cards').pop().slice(0,700));
+print((await o.page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).slice(-6));
