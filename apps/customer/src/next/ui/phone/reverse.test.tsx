@@ -37,7 +37,7 @@ async function running<T>(job: Promise<T>): Promise<T> {
   return job;
 }
 
-// Catches: "Turn around" in the phone's menu and "Hold to turn BTC around" in its review, for what the desk calls Reverse (project-state#6069).
+// Catches: "Turn around" in the phone's menu and "Hold to turn BTC around" in its review, for what the desk calls Reverse.
 it.each([
   ['long', 'short', '48000', '53000', '52,000', '47,000'],
   ['short', 'long', '52000', '47000', '48,000', '53,000'],
