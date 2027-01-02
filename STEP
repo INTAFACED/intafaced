@@ -1,0 +1,15 @@
+globalThis.guest = await kit.another('phone', 'guest');
+const g = guest.page; page.setDefaultTimeout(8000); g.setDefaultTimeout(8000);
+await page.goto(`${kit.PUBLIC}/my/shop`); await t.settle();
+const not = page.getByRole('button', { name: 'Not now' }); if (await kit.vis(not)) await not.click();
+await page.getByRole('textbox', { name: 'Shop name' }).fill('Kopi Satu');
+await page.getByRole('textbox', { name: 'Town' }).fill('Ubud');
+await page.getByRole('button', { name: 'Open the shop' }).click();
+await page.getByRole('textbox', { name: 'Amount in rupiah' }).fill('45.000');
+await page.getByRole('button', { name: 'Show code' }).click();
+await page.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.copied = x; }; });
+await page.getByRole('button', { name: 'Copy code' }).click(); await kit.wait(300);
+globalThis.code = await page.evaluate(() => window.copied); globalThis.sale = page.url();
+await g.goto(`${kit.PUBLIC}/my/pay/shop`); await guest.settle();
+await g.locator('.py-paste input').fill(code); await kit.wait(3500);
+print((await kit.squash(g.locator('body'))).slice(0, 560));
