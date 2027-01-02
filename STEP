@@ -1,20 +1,5 @@
 const o = globalThis.ph ?? await kit.another('phone', 'older2', { older: true }); const p=o.page;
-const w = (ms) => new Promise(r=>setTimeout(r,ms));
-await p.goto(new URL('/money',p.url()).href); await w(5000); await p.getByText('Spending', {exact:true}).first().click(); await w(1500); await p.getByRole('button',{name:'Move to your wallet'}).last().click({timeout:5000}); await w(1500);
-const box = p.getByRole('textbox', { name: /^Amount/ }).last(); await box.fill('200'); await box.blur(); await w(1500);
-await p.getByRole('button', { name: /^Review\b/ }).last().click({timeout:8000}); await w(2500);
-const sample = () => p.evaluate(() => {
-  const t = document.body.innerText.replace(/\u00a0/g,' ').split('\n').map(x=>x.trim()).filter(Boolean);
-  const after = (n) => { const i = t.findIndex(x=>x===n||x.startsWith(n+' ')); return i<0?'-':(t[i]===n?t[i+1]:t[i].slice(n.length)); };
-  return ['Everything','Trading','Your wallet','Spending','Went out','You have now','Correction'].map(n => n + ' ' + after(n)).join(' | ') + (/on its way/i.test(t.join(' ')) ? ' | on its way' : '');
-}).catch(() => 'loading');
-let sent=null; p.on('request', (r) => { if (/ownMoves\.toWallet/.test(r.url())) sent ??= Date.now(); });
-const b = p.getByRole('button', { name: /^Hold to/ }).last(); const at = await b.boundingBox(); print(await b.innerText());
-const c = await p.context().newCDPSession(p); const pt=[{x:at.x+at.width/2,y:at.y+at.height/2}];
-await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:pt});
-for (let i=0;i<80 && !sent;i++) await w(100);
-await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-print('sent '+!!sent+' at '+p.url()); await w(300);
-const t0=Date.now(); await p.reload({waitUntil:'commit'}); let last=''; p.getByText('Month by month').first().click({timeout:9000}).catch(()=>{});
-while (Date.now()-t0<15000){ const s=await sample(); if(s!==last) print(((Date.now()-t0)/1000).toFixed(1)+' s: '+s); last=s; await w(200);}
-await o.snap('ph-after2');
+const f=()=>p.evaluate(()=>{const t=document.body.innerText;const i=t.indexOf('be read right now');return i<0?'none':t.slice(Math.max(0,i-200),i+150)});
+print('now: '+await f());
+await p.goto(new URL('/money',p.url()).href); await new Promise(r=>setTimeout(r,8000)); print('after 8 s: '+await f());
+const html = await p.evaluate(()=>{const w=document.createTreeWalker(document.body,4);let n;while((n=w.nextNode()))if(/be read right now/.test(n.data)){const e=n.parentElement;return e.outerHTML.slice(0,300)+' <= '+e.parentElement.className+' <= '+e.parentElement.parentElement.className+' visible '+!!e.offsetParent}return ''}); print(html);
