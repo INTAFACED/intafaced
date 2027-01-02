@@ -38,7 +38,7 @@ export const onRecord = async (owner, path, more = {}) => {
     try {
       return (await exchange(path, { account: { venueId: venue.id, owner, subAccount: null }, ...more })).value;
     } catch (err) {
-      if (tries >= 12 || !/share of the venue's weight is spent|rate limit/.test(err.message)) throw err;
+      if (tries >= 12 || !/weight is spent|rate limit/.test(err.message)) throw err;
       await pause(10_000);
     }
 };
