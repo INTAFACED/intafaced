@@ -1,10 +1,4 @@
 const pg = mm.t.page;
-const out=[];
-for (let i=0;i<5;i++){ await mm.yes().catch(e=>out.push('yes:'+e.message.slice(0,80))); await pg.waitForTimeout(1200); const a = String(await mm.asks().catch(e=>'')); out.push(a.slice(0,200)); if(!a || a==='null') break; }
-const t0 = await pg.locator('body').innerText();
-const first = { notConnected: (t0.match(/[^\n]*(not connected|isn.t connected)[^\n]*/gi)||[]) };
-await mm.t.snap('mm-19-right-after');
-await pg.waitForTimeout(8000);
-await mm.t.snap('mm-20-8s-later');
-const t1 = await pg.locator('body').innerText();
-return { out, first, later: t1.match(/[^\n]*(not connected|isn.t connected)[^\n]*/gi), top: t1.slice(0,500) };
+await mm.t.go('/money'); await pg.waitForTimeout(6000);
+await mm.t.snap('mm-21-money');
+return { press: (await kit.pressable(pg)).slice(0,1500), text: (await pg.locator('body').innerText()).slice(0,1500) };
