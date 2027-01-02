@@ -20,6 +20,7 @@ import { STEPS, Study, useChoice, type StudyStep } from '../study-way.ts';
 import { makeSpot, useSpot } from '../there.tsx';
 import { tick } from '../touch.ts';
 import type { PastRoomProps } from './way.ts';
+import '../pro.css';
 import './past.css';
 
 /** What the phone's order pages ask besides: what the thing is called. Its name says nothing of a price. */

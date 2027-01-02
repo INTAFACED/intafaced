@@ -100,7 +100,7 @@
     white-space: nowrap;
   }
 }
-.ph .pro .p-pick {
+.ph :is(.pro, .ps-room) .p-pick {
   position: relative;
   flex: none;
   display: inline-flex;

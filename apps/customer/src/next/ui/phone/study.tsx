@@ -27,7 +27,7 @@ import { makes } from './cents.ts';
 import { takes } from './finger.tsx';
 import type { Any } from './opens.ts';
 import { BehindSheet } from './pool.tsx';
-import { PhoneStage, phoneInks } from './study-stage.ts';
+import { lightInks, PhoneStage, phoneInks } from './study-stage.ts';
 import { thumb } from './study-thumb.ts';
 import type { Choice, Pen, StudyStep } from './study-way.ts';
 import type { Spot } from './there.tsx';
@@ -203,7 +203,7 @@ export function Study({
       whole: () => latest.current.whole,
     });
     const colours = look.watch(() => {
-      phoneInks();
+      lightInks();
       one.repaint();
     });
     return () => {

@@ -1,13 +1,11 @@
 /* The replay on the phone. The chart takes the height that is left, and everything that is pressed lies under the thumb. */
-.ph .room:has(.ps-room) {
-  overflow: hidden;
-}
 .ph .ps-room {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  /* What the room itself keeps free above and below. */
-  height: calc(100dvh - var(--ps-over, 0px));
+  padding: 8px 0 var(--foot);
+  /* The room keeps the notch free, and this fills what is left: nothing scrolls here. */
+  height: calc(100dvh - var(--top));
   /* It is never taken for the account of now: the line goes all round, as on the desk. */
   &::before {
     content: '';
@@ -131,8 +129,35 @@
       stroke-linecap: round;
     }
     & .p-pick {
-      min-width: 58px;
-      min-height: 44px;
+      height: 44px;
+      padding-inline: 14px 12px;
+      font-size: 13px;
+    }
+    & .p-pick select {
+      inset: 0;
+      width: 100%;
+    }
+  }
+  /* Every room fades out at its foot, for the dock. There is none here. */
+  & .c-bar {
+    z-index: 6;
+    flex: none;
+  }
+}
+/* On its side the chart takes the whole height, and what is pressed stands beside it. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .ph .ps-room {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 312px;
+    grid-template-rows: repeat(3, auto) 1fr auto auto;
+    column-gap: 14px;
+    & > * {
+      grid-column: 2;
+    }
+    & > .ps-chart {
+      grid-column: 1;
+      grid-row: 1 / -1;
+      min-height: 0;
     }
   }
 }
