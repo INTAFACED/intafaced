@@ -653,17 +653,32 @@ export function reloadAllVenueReads() {
 function currentOtherChart(entry: Entry, asset: string): boolean {
   const other = /^next-past:([A-Z0-9]+)-(?:PERP|USDC) (?:15m|30m|2h|1d)$/.exec(entry.key)?.[1];
   if (!other || other === asset) return false;
-  if (entry.live || entry.inFlight || entry.startedFromKept || entry.lastReadFailedAt !== null || entry.snapshot.failure || !fresh(entry))
-    return false;
   const data = entry.snapshot.data;
   const value = plain(data) ? data.value : null;
   if (!plain(value) || typeof value.close !== 'string' || !value.close) return false;
+  return keepsItsTurn(entry);
+}
+
+/** It was read well not long ago, and its next turn is set. */
+function keepsItsTurn(entry: Entry): boolean {
+  if (entry.live || entry.inFlight || entry.startedFromKept || entry.lastReadFailedAt !== null || entry.snapshot.failure || !fresh(entry))
+    return false;
   return entry.timer !== undefined && nextRefreshAt(entry, every(entry)) > Date.now();
 }
 
+/**
+ * What an order can't change: money that came or went, who may act for them, other accounts, and what a withdrawal costs. The exchange counts each of these
+ * ten times as dear as a position, and read after every order they used up its minute, so that the next close was declined (intafaced#23141).
+ */
+const NOT_BY_AN_ORDER =
+  /^next-(?:arrivals|departures|deposits|withdrawals|withdrawal-terms|own-moves|vaults|programs|our-programs|sub-accounts-used|builder-fee):/;
+
 export function reloadAfterOrder(market: string) {
   const asset = /^([A-Z0-9]+)-PERP$/.exec(market)?.[1];
-  for (const entry of entries.values()) if (!asset || !currentOtherChart(entry, asset)) restart(entry);
+  for (const entry of entries.values()) {
+    const stays = (NOT_BY_AN_ORDER.test(entry.key) && keepsItsTurn(entry)) || (asset !== undefined && currentOtherChart(entry, asset));
+    if (!stays) restart(entry);
+  }
 }
 
 /** All that was read about this account, and nothing beside it: what every market looks like, or how somebody signs in, is the same for another one. */

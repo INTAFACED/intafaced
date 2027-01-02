@@ -211,6 +211,29 @@ it.each(['positions', 'prepare'] as const)('is stopped at once before it left, a
   expect(x.took).toHaveLength(1);
 });
 
+// Catches: a cancel stopped while it was being made ready, which ended as an error of the app that nobody caught (#23157).
+it('stops a cancel before it left without breaking anything, and the order stands until the next one', async () => {
+  const { x, tab, quiet, speaks } = slow();
+  const broke = vi.fn();
+  vi.stubGlobal('reportError', broke);
+  const rests = { ...buy, kind: 'limit', price: '49000', stop: 'none' } as Draft;
+  await soon(tab.send(await reviewed(tab, rests)));
+  const before = x.state.submits;
+  const cancel: Draft = { do: 'cancel', orders: 'all' };
+  const made = await reviewed(tab, cancel);
+  quiet.prepare = true;
+  const one = pressed(tab, made);
+  await vi.advanceTimersByTimeAsync(2_000);
+  one.stop();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(one).toMatchObject({ answer: { result: 'refused', code: 'next.stopped' }, left: 0 });
+  await speaks();
+  expect(broke).not.toHaveBeenCalled();
+  expect(x.state.submits).toBe(before);
+  expect(await soon(tab.send(await reviewed(tab, cancel)))).toMatchObject({ result: 'accepted' });
+  expect(x.state.submits).toBe(before + 1);
+});
+
 it('is never called back once it left: the answer that comes is told, and one that never comes is looked up', async () => {
   const { x, tab, quiet, speaks } = slow();
   await soon(tab.send(await reviewed(tab, buy)));

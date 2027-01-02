@@ -395,37 +395,3 @@
     gap: 8px;
   }
 }
-.ph .p-said {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 0 4px calc(var(--pad) - 12px);
-  font-size: 13px;
-  line-height: 17px;
-  color: var(--w1);
-  &[data-is='no'] > span {
-    color: var(--warn);
-  }
-  & > span {
-    flex: 1;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  & .f-cut,
-  & .p-x {
-    flex: none;
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0 6px;
-    white-space: nowrap;
-  }
-  & .f-cut {
-    font-weight: 560;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-  & .p-x {
-    font-size: 17px;
-    color: var(--w3);
-  }
-}

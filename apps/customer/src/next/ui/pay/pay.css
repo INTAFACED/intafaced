@@ -2,7 +2,7 @@
 .ph .pay-tabs {
   display: flex;
   gap: 20px;
-  padding: 0 58px 0 var(--pad);
+  padding: 0 var(--beside-x, 58px) 0 var(--pad);
   & button {
     min-height: 44px;
     font-size: 16px;

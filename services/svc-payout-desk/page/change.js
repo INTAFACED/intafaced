@@ -119,9 +119,9 @@ export function ListBox(value = '') {
   const lines = h('span.dim'),
     count = () => {
       const rows = box.value.split(/\r\n|\r|\n/).filter((l) => l.replace(/[,;\s]/g, '')),
-        // A row with an address in it is a person already.
+        // A row with an address in it is a payment already.
         n = rows.length - (/0x[0-9a-f]{40}/i.test(rows[0] ?? '') ? 0 : 1);
-      lines.textContent = n > 0 ? some(n, 'person', 'people') : '';
+      lines.textContent = n > 0 ? some(n, 'payment') : '';
     };
   box.addEventListener('input', count);
   count();

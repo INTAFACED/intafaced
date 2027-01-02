@@ -1,20 +1,29 @@
 # What the cloud builds by itself
 
-GitHub starts a cloud session on each issue of ours that is opened with the label `bug`, `defect`, `flaky` or `flaky-test`, and on each issue or pull request that gets the label `cloud`. A second builder starts on each issue that gets the label `cloud-2`.
+GitHub starts a cloud session on each issue of ours that is opened with the label `bug`, `defect`, `flaky` or `flaky-test`, and on each issue or pull request that gets the label `cloud`. It is there within a minute and usually merged within half an hour.
 
 ## Give it work
 
-**An issue that one of our workflows opened starts nothing,** not even when we add the label `cloud` (tried on 1 January 2027 with #21541, while an issue of our own started within a minute). Until that is changed, a builder on our machines takes it.
+**Cloud first:** a job for this app that needs nothing from the list below starts here and not on our own machines.
 
-- **A build job:** open an issue here with one label and no other, `cloud` or `cloud-2` (project-state's `machine/accounts.py cloud` names the one with the most room). Never both, and add no label while it is being built: each new label starts one more session. Write it so that somebody who sees only this repository can finish: what a person can do then, where in the code, "Done when" in things a test can show, the steps that lead a person to it, and of the wish only its number (`project-state#n`). The owner's own words, prices and partners stay out. #23081 and #23082 are good examples: each was in main after 24 minutes. Its branch ends in `fix-<number>`; the pull request says `Fixes #<number>`. A big job is several issues that don't touch the same files.
+- **A build job:** an issue with the one label `cloud`. Write it so that somebody who sees only this repository can finish:
+
+  ```
+  gh issue create -R INTAFACED/intafaced --label cloud --title "<what a person can do then>" --body "
+  Why it matters to them, in a sentence or two. Of the wish only its number: project-state#n.
+  Where: the files and screens.
+  Done when: what a test or a picture can show.
+  Steps: how a person gets there, for the walk."
+  ```
+
+  #23081 and #23082 are good examples: each was in main after 24 minutes. A big job is several issues that don't touch the same files.
+
 - **A red check:** give your pull request the label `cloud`, and leave its branch alone from then on.
 - **You repair it yourself:** write "Being repaired now" in the issue's text when you open it.
 - **You look at it afterwards.** The job ends with the merge. Whoever opened the issue sees it on the beta.
-- **It stays with us:** what needs the beta, a real key, a private file or another website (#23080), a look nobody has picked, a change to this page (a session can't rewrite its own orders), and everything with `money-path`, `security`, `regression` or `blocked`. The job is public: nothing private and no security hole stands in it.
+- **It stays with us:** what needs the beta to build it, a real key, a private file or another website (#23080), a look nobody has picked, a change to this page (a session can't rewrite its own orders), and everything with `money-path`, `security`, `regression` or `blocked`. The job is public: the owner's own words, prices, partners and security holes stay out.
 
-Give the cloud the first try. If it has no capacity, or if a job has no owner after 45 minutes, an available local builder can take it. The watcher checks claims, branches and pull requests first. When no local builder can take it, the cloud still gets at most one retry when it has room. A job for a builder that nobody began within 15 minutes goes to the other one by itself, once.
-
-Before starting locally, read the issue again. Leave any active work with its owner. Record the handoff with “Being repaired now” and check again for competing claims before editing. Link the repair with `Fixes #<n>`. The same tests and safeguards apply whoever takes the job.
+The rest happens by itself. Add no label and start no second builder: a job that nobody began, that stopped halfway, whose account is full or that the cloud handed back goes on to another account (`cloud-2` is one; only our watcher sets it) or to a builder on our machines. An issue that one of our workflows opened starts nothing (#21541): open one of your own that names it.
 
 ## Your orders, when you are that session
 

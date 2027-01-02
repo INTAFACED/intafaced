@@ -3,7 +3,18 @@
  * first line when it is scrolled to the top; let go it keeps the finger's speed; in the air it can be taken again. From the left edge it is
  * pushed aside: one step back. A coin rises out of the line that was pressed, and goes back into it.
  */
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type JSX } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type JSX,
+  type ReactNode,
+} from 'react';
 import { ColIs, HouseIs, Sign, type Col, type House } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { PageOf } from '../columns/pages.tsx';
@@ -93,13 +104,14 @@ export interface SheetProps {
   /** It was taken out of the air and put back. False: something else took its place meanwhile. */ stay(): boolean;
   /** It is out of sight. */ gone(): void;
   /** What stepped back behind it, or null when that stays back for another sheet. */ under(): HTMLElement | null;
+  /** What became of the last orders (`sent.tsx`), over its foot. */ said?: ReactNode;
 }
 /** It comes down after the keyboard: the way its style gives it, and no second one over that. */
 const comesDown = (box: HTMLElement): boolean =>
   box.getAnimations().some((x) => 'transitionProperty' in x && x.transitionProperty === 'max-height');
 /** So far up, and the name at the top of a page is out of sight: from there on it stands in the narrow line. The keyboard likes to stop just past it. */
 const NAME_UP = 22;
-export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, under }: SheetProps): JSX.Element {
+export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, under, said }: SheetProps): JSX.Element {
   const el = useRef<HTMLDivElement>(null),
     veil = useRef<HTMLDivElement>(null),
     keys = useKeyboard(),
@@ -574,6 +586,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
                 <BehindSheet.Provider value={!top}>
                   <Guard close={close}>{body(p, at)}</Guard>
                 </BehindSheet.Provider>
+                {said}
               </div>
             </ColIs.Provider>
           </Opens.Provider>

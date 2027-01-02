@@ -22,6 +22,8 @@ const GOES = [
   'alone-asks',
   'real-trades-address',
   'desk:receipt:*',
+  // An order that was refused or filled in part: a market, a size and a price.
+  'desk:unseen:*',
   'follow-asks',
   // The order that their own limit held back: a market, a size and a price.
   'held-back',

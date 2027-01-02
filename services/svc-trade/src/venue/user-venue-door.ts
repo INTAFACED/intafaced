@@ -3022,6 +3022,11 @@ export class UserVenueDoor {
   async preview(principal: Principal, owner: string, intent: VenueIntent) {
     if (intent?.kind !== 'place_order') invalid('preview takes an order intent (kind place_order)');
     assertPlaceIntent(intent);
+    if (getsOut(intent) && requestLane() !== 'exit') return inExitLane(() => this.previewed(principal, owner, intent));
+    return this.previewed(principal, owner, intent);
+  }
+
+  private async previewed(principal: Principal, owner: string, intent: PlaceUserOrderIntent) {
     const desk = this.deps.leaderParts?.of(owner, SHOWN_TERMS_MS) ?? null;
     const venue = await this.venue();
     const withFee = await this.withBuilderFee(venue, intent);
