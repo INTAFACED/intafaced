@@ -1,4 +1,7 @@
-const p = me.page;
-const r = await watch(async () => { await p.mouse.move(195, 802); await p.mouse.down(); await p.waitForTimeout(700); await me.snap('11a'); await p.waitForTimeout(900); await p.mouse.up(); }, 12000);
-await me.snap('11');
-return r;
+const s = Date.now();
+await me.page.mouse.click(1065/3, 987/3);
+await me.page.waitForTimeout(700);
+const d = Date.now() - s;
+await me.page.waitForTimeout(1500);
+await me.snap('12');
+return d;
