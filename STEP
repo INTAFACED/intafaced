@@ -1,24 +1,3 @@
 const p = await home('phone');
-const dlg = async () => (await p.page.getByRole('dialog').last().innerText().catch(()=>'(none)')).replace(/\n/g,' / ').slice(0,900);
-const out = [];
-await p.ask('what protects my money'); await p.page.waitForTimeout(2500); await p.snap('p2-protects');
-out.push((await p.page.locator('body').innerText()).slice(-350));
-const pop = p.page.context().waitForEvent('page', { timeout: 8000 }).catch(()=>null);
-await p.page.getByRole('button', { name: /^(Open|Do it)/ }).last().click().catch(async ()=>{ await p.page.keyboard.press('Enter'); });
-const n = await pop; if (n) { await n.waitForLoadState(); await n.waitForTimeout(3000); await n.screenshot(); out.push(n.url(), (await n.locator('body').innerText()).slice(0,200)); await n.close(); } else { await p.page.waitForTimeout(3000); out.push('no popup ' + p.page.url()); }
-await p.page.bringToFront();
-const p2 = await home('phone');
-await p2.ask('long btc risk 100 stop 46000'); await p2.page.waitForTimeout(2500);
-await p2.page.getByRole('button', { name: /^Review/ }).last().click(); await p2.page.waitForTimeout(3000);
-const seen=[];
-for (let n=0;n<24;n++) {
-  const d = (await p2.page.locator('body').innerText());
-  const s = (d.match(/Buy [\d.]+ BTC|The size went[^\n]*/g)||[]).slice(-2).join(' | ');
-  seen.push(s);
-  if (/The size went/.test(d)) { await p2.snap('p3-size-went'); break; }
-  const again = p2.page.getByRole('button', { name: /review again/i });
-  if (await again.count()) await again.first().click().catch(()=>{});
-  await p2.page.waitForTimeout(5000);
-}
-out.push([...new Set(seen)]);
-return out;
+await p.snap('p4-now');
+return [p.page.url(), p.page.context().pages().map(x=>x.url()), (await p.page.locator('button:visible').allInnerTexts()).slice(-15)];
