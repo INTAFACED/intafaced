@@ -2939,6 +2939,12 @@
       }
     }
   }
+  /* The question of a first order, above its one field. */
+  & .firstQuestion {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--fg);
+  }
   & .lossDetails {
     align-self: flex-start;
     color: var(--dim);

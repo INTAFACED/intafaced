@@ -121,6 +121,7 @@ import {
   cents,
   ANOTHER_ACCOUNT,
   bothFirst,
+  brokeUnsent,
   EXCHANGE_AWAY,
   feeFirst,
   MOVE_UNFINISHED,
@@ -1480,10 +1481,8 @@ export function createOrders(deps: OrdersDeps) {
       each.map((mine) =>
         // Whoever pressed always gets an answer, also when something here breaks: nothing went out, or nobody knows yet.
         toldSoon((says) =>
-          inTime(press, (way) => sendOnce(mine, way, says, reads, first, leaves)).catch((): Outcome =>
-            mine.left === null
-              ? refused({ refused: 'next.failed', words: 'That went wrong before anything was sent.' })
-              : { result: 'unanswered', words: mine.left },
+          inTime(press, (way) => sendOnce(mine, way, says, reads, first, leaves)).catch((why: unknown): Outcome =>
+            mine.left === null ? refused(brokeUnsent(why)) : { result: 'unanswered', words: mine.left },
           ),
         ).then((answer) => (answer.result === 'unanswered' ? { ...answer, presses: [mine.id] } : answer)),
       ),
@@ -1877,13 +1876,8 @@ export function createOrders(deps: OrdersDeps) {
       const not = several ? stops() : null;
       const sent = not
         ? turnedDown(not)
-        : await sendStep(sized(step), facts, note, judgedAt, last ? flat : undefined).catch((): Sent =>
-            hold.sent.length > before
-              ? { is: 'unanswered' }
-              : {
-                  is: 'refused',
-                  refusal: { refused: 'next.failed', words: `That went wrong before ${step.rung ? 'it' : 'anything'} was sent.` },
-                },
+        : await sendStep(sized(step), facts, note, judgedAt, last ? flat : undefined).catch((why: unknown): Sent =>
+            hold.sent.length > before ? { is: 'unanswered' } : { is: 'refused', refusal: brokeUnsent(why, step.rung ? 'it' : 'anything') },
           );
       if (step.do === 'sweep' && !(sent.is === 'taken' && sent.parts?.length === 0)) cancelled = true;
       if (sent.is === 'unanswered') {

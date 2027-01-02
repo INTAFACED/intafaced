@@ -1071,6 +1071,9 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     // A stolen everyday wallet is ended from the phone that has it too, so the main key needn't be at hand.
     if (order.do === 'stop all' && (order.by === 'everyday wallet' || (account.key !== 'main' && account.key !== 'wallet')))
       return account.everydayHere ? { call: { do: 'stop all', safe }, by: 'everyday wallet', waits: null } : NOT_HERE;
+    // Somebody who lives on the everyday wallet needs no main key to say that they are there.
+    if (order.do === 'alive' && account.key !== 'main' && account.key !== 'wallet')
+      return account.everydayHere ? { call: { do: 'alive', safe }, by: 'everyday wallet', waits: null } : NOT_HERE;
     if (account.key !== 'main' && account.key !== 'wallet') return NOT_HERE;
     if (order.do === 'stop all') return { call: { do: 'stop all', safe }, by, waits: null };
     if (order.do === 'alive') return { call: { do: 'alive', safe }, by, waits: null };

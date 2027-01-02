@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -83,7 +84,7 @@ test('a run of only some files, of the first trade, of the wallets or of the way
   const issue = daily.slice(daily.indexOf('\n  issue:'));
   assert.match(
     issue,
-    /if: \$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/main' && !inputs\.files && !inputs\.only_first_trade && !inputs\.only_wallets && !inputs\.only_return && !inputs\.only_gather \}\}/,
+    /if: \$\{\{ !cancelled\(\) && needs\.turn\.result == 'success' && github\.ref == 'refs\/heads\/main' && !inputs\.files && !inputs\.only_first_trade && !inputs\.only_wallets && !inputs\.only_return && !inputs\.only_gather \}\}/,
   );
 });
 
@@ -112,24 +113,24 @@ const DEPOSIT = 'next-hl-deposit-venue.pw.mjs';
 const FROZEN = 'next-hl-frozen-venue.pw.mjs';
 const MONEY = 'next-hl-money-venue.pw.mjs';
 
-// Catches: a run that starts although its later walks can't be paid for. On 2 January 2027 the first wallet had 38.60, more than the 35 each walk asks
+// Catches: a run that starts although its later walks can't be paid for. On 2 January 2027 the first wallet had 38.60, more than the 35 each walk then asked
 // for, and the deposit walk took 6 out before the next one looked.
 test('the first wallet needs what its walks take out of it one after the other, and more when nothing lies ready for the bridge', () => {
-  assert.equal(leastFor([FROZEN], 0n).least, usd(35));
-  assert.deepEqual(leastFor([DEPOSIT, FROZEN, MONEY], usd(10)), { what: MONEY, least: usd(41.8) });
-  assert.equal(leastFor([DEPOSIT, FROZEN, MONEY], usd(14)).least, usd(37.8));
-  assert.equal(leastFor([DEPOSIT, FROZEN, MONEY], usd(15)).least, usd(35.8));
-  assert.equal(leastFor([DEPOSIT, FROZEN, MONEY], usd(5)).least, usd(46.8));
-  assert.equal(leastFor([DEPOSIT, FROZEN, MONEY], 0n).least, usd(52.8));
+  assert.equal(leastFor([FROZEN], 0n).least, usd(34));
+  assert.deepEqual(leastFor([DEPOSIT, FROZEN, MONEY], usd(10)), { what: MONEY, least: usd(40.8) });
+  assert.equal(leastFor([DEPOSIT, FROZEN, MONEY], usd(14)).least, usd(36.8));
+  assert.equal(leastFor([DEPOSIT, FROZEN, MONEY], usd(15)).least, usd(34.8));
+  assert.equal(leastFor([DEPOSIT, FROZEN, MONEY], usd(5)).least, usd(45.8));
+  assert.equal(leastFor([DEPOSIT, FROZEN, MONEY], 0n).least, usd(51.8));
   assert.equal(leastFor(['first-trade'], 0n).least, usd(30.3));
 });
 
 // Catches: a short wallet, or one that nobody could read, that starts anyway or passes.
 test('a short or unknown wallet stops before anything starts, and says what is missing', async () => {
-  const reads = { trading: async () => usd(38.6), onArbitrum: async () => usd(10), say: () => {} };
+  const reads = { trading: async () => usd(37.6), onArbitrum: async () => usd(10), say: () => {} };
   await assert.rejects(
     enoughFor([DEPOSIT, FROZEN, MONEY], reads),
-    /38\.6 test USDC .* needs 41\.8 .*: 3\.2 is missing\. Nothing was started/,
+    /37\.6 test USDC .* needs 40\.8 .*: 3\.2 is missing\. Nothing was started/,
   );
   let asked = 0;
   const silent = async () => {
@@ -139,7 +140,7 @@ test('a short or unknown wallet stops before anything starts, and says what is m
   await assert.rejects(enoughFor([FROZEN], { ...reads, trading: silent }), /isn't known: TEST no answer/);
   assert.equal(asked, 4);
   await enoughFor([FROZEN], reads);
-  await enoughFor([DEPOSIT, FROZEN, MONEY], { ...reads, trading: async () => usd(41.8) });
+  await enoughFor([DEPOSIT, FROZEN, MONEY], { ...reads, trading: async () => usd(40.8) });
 });
 
 // Catches: a wallet that is a hair short and is rounded up to enough, and dollars that can't be moved over counted as if they could.
@@ -147,9 +148,9 @@ test('what a wallet can trade with is never rounded up, and idle dollars count o
   const has = (accountValue, total, hold = '0.0') =>
     tradable({ marginSummary: { accountValue } }, { balances: [{ coin: 'USDC', total, hold }] });
   const at = { onArbitrum: async () => 0n, say: () => {} };
-  assert.equal(has('34.99999999', '0.0'), 34_999_999n);
-  await assert.rejects(enoughFor([FROZEN], { ...at, trading: async () => has('34.99999999', '20.99999999') }), /: 0\.000001 is missing/);
-  await enoughFor([FROZEN], { ...at, trading: async () => has('35.0', '0.0') });
+  assert.equal(has('33.99999999', '0.0'), 33_999_999n);
+  await assert.rejects(enoughFor([FROZEN], { ...at, trading: async () => has('33.99999999', '20.99999999') }), /: 0\.000001 is missing/);
+  await enoughFor([FROZEN], { ...at, trading: async () => has('34.0', '0.0') });
   assert.equal(has('9007199254.740993', '0.0'), 9_007_199_254_740_993n);
   assert.equal(has('-0.0000001', '0.0'), -1n);
   // 20 stay, less than 1 isn't moved, and the rest goes over in whole cents.
@@ -194,7 +195,7 @@ test('the two money steps by hand do nothing else, on main alone and never besid
     .split(/\n(?= {2}[a-z-]+:\n)/)
     .slice(1);
   const conditions = Object.fromEntries(jobs.map((job) => [job.trim().split(':')[0], /\n {4}if: (.*)/.exec(job)[1]]));
-  assert.deepEqual(Object.keys(conditions).sort(), ['first-trade', 'gather', 'issue', 'live', 'way-back']);
+  assert.deepEqual(Object.keys(conditions).sort(), ['first-trade', 'gather', 'issue', 'live', 'turn', 'way-back']);
   assert.equal(conditions['way-back'], "github.ref == 'refs/heads/main' && inputs.only_return");
   assert.equal(conditions.gather, "github.ref == 'refs/heads/main' && inputs.only_gather");
   for (const other of ['first-trade', 'issue', 'live'])
@@ -209,4 +210,34 @@ test('the second wallet gives only what it can spare, first to the third and the
   assert.deepEqual(given(39.5, 30), { toThird: usd(1.5), toFirst: 0n });
   assert.deepEqual(given(38.999999, 30), { toThird: 0n, toFirst: 0n });
   assert.deepEqual(given(20, 30), { toThird: 0n, toFirst: 0n });
+});
+
+// Catches: a run by hand that spends what was filled in for a row that is being counted, and a schedule that such a row keeps from running.
+test("while a row is counted another run by hand starts nothing, and the day's own run does", () => {
+  const daily = fs.readFileSync('.github/workflows/hl-venue-daily.yml', 'utf8');
+  const jobs = daily
+    .slice(daily.indexOf('\njobs:'))
+    .split(/\n(?= {2}[a-z-]+:\n)/)
+    .slice(1);
+  const of = (name) => jobs.find((job) => job.trim().startsWith(`${name}:`));
+  for (const name of ['live', 'way-back', 'gather']) assert.match(of(name), /\n {4}needs: turn\n/, name);
+  for (const name of ['first-trade', 'issue']) {
+    assert.match(of(name), /\n {4}needs: \[turn, /, name);
+    assert.match(of(name), /\n {4}if: .*!cancelled\(\) && needs\.turn\.result == 'success' && /, name);
+  }
+  assert.match(of('turn'), /- if: github\.event_name == 'workflow_dispatch' && !inputs\.row\n/);
+  const filter = /--jq '([^']+)'/.exec(of('turn'))[1];
+  const at = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString().replace(/\.\d+Z/, 'Z');
+  const found = (...runs) =>
+    execFileSync('jq', ['-r', filter], {
+      encoding: 'utf8',
+      input: JSON.stringify({
+        workflow_runs: runs.map(([display_title, status, updated_at], n) => ({ display_title, status, updated_at, html_url: `run ${n}` })),
+      }),
+    }).trim();
+  const [plain, row] = ['Hyperliquid venue daily', 'Hyperliquid venue daily, counted row'];
+  assert.equal(found([plain, 'in_progress', at(0)], [plain, 'completed', at(1)]), '');
+  assert.equal(found([plain, 'in_progress', at(0)], [row, 'completed', at(44)]), 'run 1');
+  assert.equal(found([row, 'in_progress', at(90)]), 'run 0');
+  assert.equal(found([row, 'completed', at(46)]), '');
 });

@@ -308,6 +308,10 @@ export default {
   'Bill tested as due now. Estimate only. Nothing moves.': 'Factura probada como si venciera ahora. Solo una estimación. No se mueve nada.',
   'Bills are paid from Spending, and nothing is there yet. Move dollars in, then set one aside.':
     'Las facturas se pagan desde Spending, y ahí todavía no hay nada. Pasa dólares y luego aparta una.',
+  'Bills are paid from Spending, and you have none yet. Nothing was set aside.':
+    'Las facturas se pagan desde Spending, y todavía no tienes. No se apartó nada.',
+  'Bills are only set aside from Spending. You spend from your own wallet.':
+    'Las facturas solo se apartan desde Spending. Tú gastas desde tu propia billetera.',
   'Bills you have set aside keep their dates.': 'Las facturas que apartaste mantienen sus fechas.',
   'Borrower defaults': 'El prestatario no paga',
   'Bought this on another device? Connect the wallet you paid with.':
@@ -1327,9 +1331,9 @@ export default {
   'The shop cancelled this code. Nothing left your account. Ask for a new one.':
     'La tienda canceló este código. No salió nada de tu cuenta. Pide uno nuevo.',
   'The shop couldn’t be paid. {cash} is back in your Spending.': 'No se pudo pagar a la tienda. {cash} están de vuelta en tu Spending.',
+  'The shop was paid. {cash} is back in your wallet all the same.': 'La tienda cobró. Aun así, {cash} están de vuelta en tu billetera.',
   'The shop couldn’t be paid. {cash} is back in your wallet.': 'No se pudo pagar a la tienda. {cash} están de vuelta en tu billetera.',
   'The shop gets': 'La tienda recibe',
-  'The shop has its rupiah. This is being written down.': 'La tienda tiene sus rupias. Se está anotando.',
   'The shop says {n} is right': 'La tienda dice que {n} es correcto',
   'The shop wasn’t paid. {cash} is on its way back to your wallet.': 'No se pagó a la tienda. {cash} van de vuelta a tu billetera.',
   'The wallet open here': 'La billetera abierta aquí',
@@ -1618,7 +1622,9 @@ export default {
     'Tu comprador escanea un código. Los dólares ({name}) llegan a tu billetera.',
   'Your computer has begun a connection. The six words appear here once your assistant starts.':
     'Tu computadora empezó una conexión. Las seis palabras aparecen aquí cuando arranque tu asistente.',
-  'Your customer opens Pay and presses Scan. It can be paid once.': 'Tu cliente abre Pay y pulsa Escanear. Se puede pagar una vez.',
+  'Pay with the INTAFACED app': 'Paga con la app de INTAFACED',
+  'Your customer opens Pay in the INTAFACED app and presses Scan. Other bank and wallet apps can’t pay this code. It can be paid once.':
+    'Tu cliente abre Pay en la app de INTAFACED y pulsa Escanear. Otras apps de bancos y billeteras no pueden pagar este código. Se puede pagar una vez.',
   'Your customers read who they pay. Now that is {name}.': 'Tus clientes leen a quién pagan. Ahora es {name}.',
   'Your daily limit lets {cash} go now.': 'Tu límite diario deja salir {cash} ahora.',
   'Your earlier purchase': 'Tu compra anterior',

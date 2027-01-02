@@ -735,7 +735,15 @@ function body(p: Any, at: number): JSX.Element {
         </div>
       );
     case 'alert':
-      return <AlertForm id={p.id} market={p.market} {...(p.at ? { first: p.at } : {})} at={at} />;
+      return (
+        <AlertForm
+          id={p.id}
+          market={p.market}
+          {...(p.at ? { first: p.at } : {})}
+          {...(p.since === undefined ? {} : { since: { t: p.since, step: p.step ?? '1h' } })}
+          at={at}
+        />
+      );
     case 'add':
       return (
         <div className="sh-body">

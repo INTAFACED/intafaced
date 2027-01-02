@@ -2600,6 +2600,45 @@ body {
   right: 52px;
   top: 17px;
 }
+/* Where that button is, the first line of a page ends before it, and the figure at its end stands whole in a line below (#23030). */
+[data-feedback] .ph .sh {
+  --told: 136px;
+  & .c-head,
+  & .deal > header {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    padding-right: var(--told);
+  }
+  /* That line lies under the button and the cross, so it has the whole width. */
+  & .c-price,
+  & .deal > header > .figure {
+    flex: 1 0 calc(100% + var(--told) - var(--pad));
+    margin-right: calc(var(--pad) - var(--told));
+    box-sizing: border-box;
+    padding-inline-start: 43px;
+    display: flex;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+  }
+  & .sh-slim {
+    padding-right: var(--told);
+  }
+  /* The name of the market, its price and its change don't fit beside the button in one line. */
+  & .sh-slim:has(> span) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 0 9px;
+    & > :is(i:first-child, b) {
+      grid-row: 1 / 3;
+    }
+    & > :is(span:not(:first-child), small) {
+      grid-column: 3;
+      text-align: end;
+    }
+  }
+}
 .ph .sh-x {
   position: absolute;
   right: 7px;

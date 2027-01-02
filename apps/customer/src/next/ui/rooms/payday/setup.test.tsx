@@ -23,6 +23,8 @@ async function visit(
     free?: string | null;
     /** Their dollars lie in their own wallet, and there is no Spending. */
     atHome?: boolean;
+    /** And no bank is connected, so nobody but their own money says so. */
+    noBank?: boolean;
   } = {},
 ) {
   vi.setSystemTime(new Date('2027-01-31T12:00:00Z'));
@@ -44,7 +46,13 @@ async function visit(
       withdrawals: [],
     })),
     seen: partial<NonNullable<Plug['seen']>>({ activity: live(partial<Drawn>({ trades, gaps: [], untold: [] })) }),
-    payPlan: live({ weekly: opts.weekly ?? true, moves: [], rule: null, bills: opts.bill ? [opts.bill] : [] }),
+    payPlan: live({
+      weekly: opts.weekly ?? true,
+      moves: [],
+      rule: null,
+      bills: opts.bill ? [opts.bill] : [],
+      ...(opts.atHome ? { dollarsIn: 'wallet' } : {}),
+    }),
     spend: partial<NonNullable<Plug['spend']>>({
       now: live({
         now: '9500',
@@ -63,7 +71,10 @@ async function visit(
           more: partial<NonNullable<Plug['more']>>({
             part: (async () => ({
               bank: {
-                home: async () => ({ directory: [{ name: 'Test Apartment' }], payees: [], invoices: [], orders: [], onlyWallet: true }),
+                home: async () =>
+                  opts.noBank
+                    ? { directory: [], payees: [], orders: [], receiving: null }
+                    : { directory: [{ name: 'Test Apartment' }], payees: [], invoices: [], orders: [], onlyWallet: true },
               },
             })) as never,
           }),
@@ -146,15 +157,18 @@ it('never counts another pocket or a pending payment as free Spending and leaves
     { free: null, weekly: false },
   ));
 // Catches: a bill set aside out of a Spending that somebody doesn't have, because all their dollars lie in their own wallet.
-it('sets no bill aside for somebody who pays from their own wallet', async () =>
+it.each([false, true])('sets no bill aside for somebody who pays from their own wallet, without a bank: %s', async (noBank) =>
   visit(
     async (el) => {
       for (let i = 0; i < 10; i++) await act(async () => {});
       expect(el.textContent).toContain('Friday');
+      expect(el.textContent).toContain('You spend from your own wallet');
+      expect(btn(el, 'Review bill')).toBeUndefined();
       expect(el.textContent).not.toMatch(/Set aside a bill|free Spending|Set up this bill/);
     },
-    { atHome: true },
-  ));
+    { atHome: true, noBank },
+  ),
+);
 it('does not count money twice for an existing dated bill', async () =>
   visit(
     async (el) => {

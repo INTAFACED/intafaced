@@ -104,7 +104,7 @@ import { marginDone } from '../columns/margin.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { triesAgain } from '../columns/ask-review.ts';
 
-import { notYet } from '../columns/sure.tsx';
+import { notYet, pending, useShifts } from '../columns/sure.tsx';
 import { useMeant } from '../columns/meant.ts';
 import { waitingAfter } from '../columns/waiting.ts';
 import { becameOf, closed as closes, closedSince, countsWords, madeBy, type Made } from '../columns/made.ts';
@@ -148,15 +148,18 @@ const names: Record<Draft['do'], string> = {
   withdraw: 'Withdraw',
 };
 /** What it does to the stop, the target or both: "Set BTC stop to 45,200", and "Remove BTC stop, set target" where it takes one of them away. */
-function exitsOf({ market, stop, target, trail, targets }: Extract<Draft, { do: 'protect' }>) {
+function exitsOf(d: Extract<Draft, { do: 'protect' }>, shifts: Preview['shifts']) {
+  const { market, stop, target, trail, targets } = d,
+    yet = pending(d, shifts),
+    puts = yet === 'Not moved yet' ? 'Move' : yet === 'Not changed yet' ? 'Change' : 'Set';
   const coin = base(market);
-  if (targets && stop === 'keep') return `Set ${coin} take profits`;
+  if (targets && stop === 'keep') return `${puts} ${coin} take profits`;
   if (trail && target === 'keep') return `Set ${coin} trailing stop ${trailShown(trail)}`;
   const at = (to: string) => (to === 'entry' ? 'entry' : price(to)),
-    one = (name: string, to: string) => (to === 'none' ? `Remove ${coin} ${name}` : `Set ${coin} ${name} to ${at(to)}`);
+    one = (name: string, to: string) => (to === 'none' ? `Remove ${coin} ${name}` : `${puts} ${coin} ${name} to ${at(to)}`);
   if (target === 'keep') return one('stop', stop);
   if (stop === 'keep') return one('take profit', target);
-  if ((stop === 'none') === (target === 'none')) return `${stop === 'none' ? 'Remove' : 'Set'} ${coin} stop loss and take profit`;
+  if ((stop === 'none') === (target === 'none')) return `${stop === 'none' ? 'Remove' : puts} ${coin} stop loss and take profit`;
   return stop === 'none' ? `Remove ${coin} stop loss, set take profit` : `Remove ${coin} take profit, set stop loss`;
 }
 /** Keep the instrument type in both the heading and the last action, even when the ticker is identical. */
@@ -164,12 +167,12 @@ const sortOf = (d: Draft, markets: readonly Market[] | undefined): string => {
   const kind = d.do === 'open' ? markets?.find((m) => m.id === d.market)?.kind : undefined;
   return (kind === 'perp' ? ' futures' : kind === 'spot' ? ' spot' : '') + (d.do === 'open' && d.when ? ' stop entry' : '');
 };
-function headline(d: Draft, markets?: readonly Market[]) {
+function headline(d: Draft, markets?: readonly Market[], shifts?: Preview['shifts']) {
   if (d.do === 'move orders' && markets) {
     const m = markets.find((one) => one.id === d.market);
     return moveTitle(d, m?.kind === 'spot' ? `${m.base} coin` : (m?.base ?? d.market));
   }
-  if (d.do === 'protect' && !(d.stop === 'keep' && d.target === 'keep')) return exitsOf(d);
+  if (d.do === 'protect' && !(d.stop === 'keep' && d.target === 'keep')) return exitsOf(d, shifts);
   if (d.do === 'close' && d.share === '0.5') return 'Close half';
   // A part is never called the whole position: a waiting close keeps its amount when the position grows.
   if (d.do === 'close' && cmp(d.share, '1') < 0) return 'Close ' + pct(d.share, 2, false).replace('.00%', '%');
@@ -193,7 +196,7 @@ function headline(d: Draft, markets?: readonly Market[]) {
   return names[d.do];
 }
 /** On the button there is room for a number, not for every name: those stand in the title. */
-function pressed(d: Draft) {
+function pressed(d: Draft, shifts?: Preview['shifts']) {
   if (d.do === 'leave') return leaveTitle(d);
   if (d.do === 'close all') {
     const part =
@@ -206,7 +209,7 @@ function pressed(d: Draft) {
     if (d.except?.length)
       return `Close ${part}all but ` + (d.except.length > 1 || base(d.except[0]!).length > 5 ? d.except.length : base(d.except[0]!));
   }
-  return headline(d);
+  return headline(d, undefined, shifts);
 }
 /**
  * "Confirm buy": of an order that opens, the word that says which way it goes stands in the colour of its side. All of it is one line of words beside
@@ -530,6 +533,7 @@ function Confirm({
     part = v.stops && cmp(v.stops.covers, v.stops.of) < 0 ? v.stops : null;
   const summary = marketReview(sealed);
   const details = orderSummary(sealed);
+  const yet = pending(d, v.shifts);
   const { makes: stopResult, other, reach } = reviewStop(d, v, !!summary);
   const aim = targetOf(v);
   const several = severalOf(current) > 1;
@@ -877,7 +881,7 @@ function Confirm({
             'Checking the order…'
           ) : (
             <>
-              {notYet(d) ? 'Not set yet · ' : ''}
+              {yet ? `${yet} · ` : ''}
               {stale ? (
                 priceBehind && online && val(account) != null && (d.do === 'open' || d.do === 'ladder' || d.do === 'flip') ? (
                   'Waiting for a fresh price. Check your connection and device time.'
@@ -909,7 +913,7 @@ function Confirm({
           ) : (
             <>
               {d.do === 'protect' || d.do === 'protect all' || d.do === 'leave' ? (
-                pressed(whatGoes(d, v))
+                pressed(whatGoes(d, v), v.shifts)
               ) : (
                 <Confirms what={pressed(d) + sortOf(d, val(listed))} side={!!opens} />
               )}{' '}
@@ -1855,6 +1859,7 @@ function Looks({ draft }: { draft: Draft }) {
 }
 /** No review yet. What the person can allow right here is the button, and then the same order is reviewed again: nothing is typed twice. */
 function NotYet({ draft, why, close, again }: { draft: Draft; why: Refused; close: () => void; again: () => void }) {
+  const shifts = useShifts(usePlug(), draft);
   const [asking, ask] = useState(false),
     { next } = why,
     { ref, ...permit } = useMeant(
@@ -1878,7 +1883,7 @@ function NotYet({ draft, why, close, again }: { draft: Draft; why: Refused; clos
   return (
     <>
       <p className="statement" role="alert">
-        {dollars(why.again ? triesAgain(why.words, notYet(draft) ?? undefined) : why.words)}
+        {dollars(why.again ? triesAgain(why.words, notYet(draft, shifts(null)) ?? undefined) : why.words)}
       </p>
       {why.again ? (
         <button className="primary" onClick={again}>
@@ -2242,7 +2247,9 @@ export function Review({
     // Only by the names of this press, and only on the account that sent it. An answer for the same market, even of the same moment, is another press's.
     late = out?.result === 'unanswered' && !anotherAccount && !accountUnread ? answersTo(out.presses, told) : undefined;
   // What did reach the exchange can be a step before the order, so this never says that the order went through: the words below do.
-  const goes = sealed && !('refused' in sealed) ? whatGoes(sealed.draft, sealed.preview) : draft,
+  const shifts = useShifts(p, draft);
+  const ready = sealed && !('refused' in sealed) ? sealed : null,
+    goes = ready ? whatGoes(ready.draft, ready.preview) : draft,
     title = late
       ? late.some((one) => one.reached)
         ? 'Exchange answered'
@@ -2256,7 +2263,7 @@ export function Review({
               ? 'Not sent'
               : 'Declined'
             : 'Unconfirmed'
-        : 'Review · ' + headline(goes, listed) + sortOf(goes, listed);
+        : 'Review · ' + headline(goes, listed, shifts(ready)) + sortOf(goes, listed);
   if (dismiss) return null;
   /** There is nothing left to decide or to find out. */
   const final = late
@@ -2671,7 +2678,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
           Cover all of it
         </button>
       )}
-      {tooLate(current ?? r, shownStop) && (
+      {valid(shownStop) && tooLate(current ?? r, shownStop) && (
         <p role="status" className="warn">
           This {stopNoun(r.side)} doesn’t clear liquidation at {price((current ?? r).liquidation)}.
         </p>

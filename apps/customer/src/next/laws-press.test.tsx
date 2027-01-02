@@ -4688,7 +4688,7 @@ it('the desk: what the bar of the chart is told is what the chart becomes', asyn
     },
     wrong: string[] = [];
   for (const name of ['Chart type', 'Draw']) {
-    const all = [...(await menu(name)).querySelectorAll('[aria-pressed]')].map(wordsOf);
+    const all = [...(await menu(name)).querySelectorAll('[aria-pressed]:not(.tool)')].map(wordsOf);
     expect(all.length).toBeGreaterThan(3);
     for (const says of all) {
       await menu(name);
@@ -4700,7 +4700,19 @@ it('the desk: what the bar of the chart is told is what the chart becomes', asyn
     if (name === 'Draw') {
       await press(button(all.at(-1)!, open()));
       await menu(name);
-      if (on().length) wrong.push(`“${all.at(-1)}” is held after a second press`);
+      if (open().querySelector('[aria-pressed=true]:not(.tool)')) wrong.push(`“${all.at(-1)}” is held after a second press`);
+      const pins = (): HTMLElement[] => [...open().querySelectorAll<HTMLElement>('.tool[aria-pressed]')],
+        held = (): string =>
+          pins()
+            .map((x) => x.getAttribute('aria-pressed'))
+            .join();
+      for (const n of [0, 1]) {
+        const was = held().split(',');
+        await press(pins().at(n)!);
+        const now = held().split(',');
+        if (now.filter((x, i) => x !== was[i]).length !== 1 || now[n] === was[n])
+          wrong.push(`pin ${n} of the tools made ${was} into ${now}`);
+      }
     }
     await shut();
   }

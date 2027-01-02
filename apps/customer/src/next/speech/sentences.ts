@@ -112,6 +112,7 @@ export const SENTENCES = {
       'Vas a poder devolverlo en unos minutos, cuando el pago esté confirmado del todo.',
     'Checking…': 'Revisando…',
     'Keep holding until it is full': 'Seguí apretando hasta que se llene',
+    'Not sent.': 'No se envió.',
     'Card returns aren’t available.': 'Ahora no se puede devolver a una tarjeta.',
     'No response yet. Hold again to check: it goes back only once.':
       'Todavía no hay respuesta. Mantené apretado de nuevo para revisar: se devuelve una sola vez.',
@@ -340,6 +341,9 @@ export const SENTENCES = {
     'Payment link expired': 'El enlace de pago venció',
     'Ask the sender for a new one.': 'Pedile uno nuevo a quien te lo mandó.',
     'Payments are paused right now': 'Los pagos están en pausa ahora',
+    'This link is out of date': 'Este enlace ya no sirve',
+    'The seller is paid into another wallet now. Ask them for a new link.':
+      'Quien vende ahora cobra en otra billetera. Pedile un enlace nuevo.',
     'Nothing is charged. This page resumes automatically.': 'No se cobra nada. Esta página sigue sola.',
     'Closed to new members': 'Cerrado a nuevos miembros',
     'Current members keep their access. Ask the seller when it reopens.':
@@ -903,6 +907,7 @@ export const SENTENCES = {
     'This isn’t in the book.': 'Esto no está en los registros.',
     'Write it down again': 'Anotarlo de nuevo',
     'Leave it out': 'Dejarlo afuera',
+    'Change due': 'Vuelto',
     'Change from {amount}': 'Vuelto de {amount}',
     'No answer from the shop’s book yet. It is saved here and recorded automatically, once.':
       'Los registros todavía no responden. Queda guardado acá y entra solo, una sola vez.',
@@ -1139,6 +1144,10 @@ export const REFUSED = {
   'get_paid.wallet_off': [
     'You stopped payments from your wallet. Nothing was sent.',
     'Frenaste los pagos de tu billetera. No se envió nada.',
+  ],
+  'get_paid.wallet_theirs': [
+    'This wallet belongs to another account here. Choose one that is only yours.',
+    'Esta billetera es de otra cuenta de acá. Elegí una que sea solo tuya.',
   ],
   'get_paid.whole_cents': ['Ask for whole cents.', 'Usá centavos enteros.'],
   'get_paid.yourself': ['This is your own link.', 'Este enlace es tuyo.'],

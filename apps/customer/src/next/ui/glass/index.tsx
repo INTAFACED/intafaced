@@ -4,6 +4,7 @@ import './veil.css';
 import { Activity, memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { askDesk, askMoney } from '../../base/ask-ahead.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
+import { bringWayOut } from '../../base/way-out.ts';
 import { onceItRests } from '../../base/press.ts';
 import { followLook } from '../../base/follow-of.ts';
 import { labLeads, labMarket } from '../../base/lab-of.ts';
@@ -87,6 +88,8 @@ const Tuner = later<{ shut(): void }>(
   () => import('./tuner.tsx').then((m) => m.Tuner),
   (p) => p.shut,
 );
+/** The sheet holds every form, review and receipt of a trade here (`base/way-out.ts`). */
+const WAY_OUT = [Stage.prefetch];
 const LATER = {
   markets: MarketsRoom,
   money: MoneyRoom,
@@ -155,6 +158,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
   useEffect(() => {
     cameAt.current = performance.now();
   }, [room]);
+  useEffect(() => bringWayOut(WAY_OUT), []);
   // The rooms beside this one are built before anybody goes there. A hidden room asks for nothing and hears of nothing.
   useEffect(() => {
     if (ALONE.has(room) || room === 'account' || under) return;

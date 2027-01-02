@@ -1409,6 +1409,33 @@
   text-align: start;
   color: var(--w2);
 }
+/* The very first order: its one sentence is what they read before they say yes, so it stands as bright and as large as the amount's own words. */
+.glass .say-so.first-line {
+  min-height: 3lh;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--w1);
+  & .lossPrice {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: rgba(var(--t1), 0.4);
+    text-underline-offset: 3px;
+  }
+}
+.glass .first-more {
+  align-self: start;
+  font-size: 12px;
+  color: var(--w3);
+  &::before {
+    content: '▸ ';
+  }
+  &[aria-expanded='true']::before {
+    content: '▾ ';
+  }
+  &:hover {
+    color: var(--w1);
+  }
+}
 .glass .say-so {
   font-size: 12px;
   line-height: 18px;

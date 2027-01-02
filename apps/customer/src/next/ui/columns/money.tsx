@@ -15,7 +15,7 @@ import { handleIn, putAs } from '../pay/elsewhere.ts';
 import { usePay, useTellsRoom } from '../pay/here.ts';
 import { FROZEN } from '../pay/words.ts';
 import { Moves } from './below.tsx';
-import { PASTE, ends, isFeeCoin, looksUpNames, staysHome } from './can.ts';
+import { PASTE, ends, feeCoinWords, isFeeCoin, looksUpNames, staysHome } from './can.ts';
 import { MadeOf } from './home.tsx';
 import { PLACE } from './mine.tsx';
 import { sentTo } from './called.tsx';
@@ -258,6 +258,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
     done = useKnown(plug.trades) ?? [],
     { leave } = useContext(HouseIs),
     { rows } = useCol();
+  useKnown(plug.money?.feeCoinFrom);
   if (!p || !may)
     return (
       <>
@@ -353,7 +354,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               to={h.asset === 'USDC' ? null : { k: 'coin', id: h.asset }}
               face={<Face of={h.asset} />}
               name={h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset)}
-              more={where === 'wallet' && isFeeCoin(plug, h.asset) ? 'Pays network fees' : null}
+              more={where === 'wallet' && isFeeCoin(plug, h.asset) ? feeCoinWords(plug, h.asset, 'Pays network fees') : null}
               a={h.asset === 'USDC' ? '' : many(h.amount)}
               b={cash(inCents(h))}
               c={h.asset === 'USDC' ? '' : <span className={tone(h.change24h, 4)}>{pct(h.change24h)}</span>}
@@ -512,7 +513,7 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
         name={o.lead}
         sub={o.under}
         figure={o.figure}
-        more={when(m.startedAt)}
+        more={speech.date(when(m.startedAt), m.startedAt)}
       />
       <div className="body">
         {o.now ? <p className="lead">{o.now}</p> : null}

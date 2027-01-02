@@ -284,7 +284,7 @@ export function WaitsAt({ market, at, unread = at }: { market: MarketId; at: Dec
   const m = useMarket(market);
   return <>{m ? waitsAt(m, at) : unread}</>;
 }
-export { day, hour, when } from '../../base/locale.ts';
+export { day, exactHour, hour, when } from '../../base/locale.ts';
 export const long = (ms: number): string => {
   const m = Math.max(0, Math.round(ms / 60_000));
   return m < 1 ? 'under a minute' : m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`;

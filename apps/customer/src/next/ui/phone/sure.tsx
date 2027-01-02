@@ -57,6 +57,8 @@ import {
   arrives,
   draftTitle,
   notYet,
+  pending,
+  useShifts,
   entryReview,
   priceIs,
   sendReviewed,
@@ -114,6 +116,8 @@ export const PhoneSure = (p: OrderAsk): JSX.Element => (
   </Anew>
 );
 function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const plug = usePlug(),
     /** Made smaller here, so that it endangers nothing else. What was typed no longer says this order. */ [cut, cutTo] =
       useState<Draft | null>(null),
@@ -127,7 +131,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
     buys = m?.kind === 'spot' && draft.do === 'open' && draft.side === 'long';
   const [state, put] = useState<Going>('read'),
     sent = useRef<string | null>(null),
-    none = notYet(draft),
+    shifts = useShifts(plug, draft),
     {
       r,
       old,
@@ -136,7 +140,8 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
       awake,
       retired,
       step = retired ? undefined : first,
-    } = useReview<Draft, Reviewed>(draft, (d) => openReview(plug, d), state !== 'read', 0, none ?? undefined),
+    } = useReview<Draft, Reviewed>(draft, (d) => openReview(plug, d), state !== 'read', 0, notYet(draft, shifts(null)) ?? undefined),
+    yet = pending(draft, shifts(r)),
     danger = useDanger(plug, draft, m, state !== 'read');
   const size = useResized(r, b);
   useWatchBook(market);
@@ -176,7 +181,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
     ends = endsAt(v, (x) => priced(m, x)),
     cuts = useCuts(draft, v, m?.kind === 'spot'),
     entry = entryReview(draft, m, b, cuts),
-    title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one)),
+    title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one), shifts(r)),
     red = draft.do === 'cancel' || draft.do === 'close all' || draft.do === 'close' || (draft.do === 'protect' && draft.stop === 'none');
   return (
     <div className="sure">
@@ -184,7 +189,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         {b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
         <span>
           <b>{entry?.title ?? title}</b>
-          <small>{state === 'read' ? `${none ? 'Not set yet. ' : ''}Review order` : SAYS[state]}</small>
+          <small>{state === 'read' ? `${yet ? `${yet}. ` : ''}Review order` : SAYS[state]}</small>
         </span>
       </div>
       {entry?.lead ? <p className="lead">{entry.lead}</p> : null}
@@ -353,7 +358,14 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         {no && step ? (
           <StepBar step={step} />
         ) : (
-          <Hold thumb off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} red={red} go={go}>
+          <Hold
+            thumb
+            off={!r || !awake || state !== 'read'}
+            why={state === 'read' ? NOT_READY : undefined}
+            unsent={state === 'read' ? unsent : undefined}
+            red={red}
+            go={go}
+          >
             {state === 'read' ? `Hold to ${title.charAt(0).toLowerCase()}${title.slice(1)}` : GOING[state]}
           </Hold>
         )}
@@ -423,6 +435,8 @@ export const PhoneSureMoney = (p: { draft: MoneyDraft; at: number; shop?: true |
   </Anew>
 );
 function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: true | undefined }): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const plug = usePlug(),
     wallet = useStep('wallet'),
     money = plug.money!,
@@ -614,6 +628,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
           <Hold
             thumb
             off={!r || !ready || state !== 'read'}
+            unsent={state === 'read' && !must.missing ? unsent : undefined}
             red={draft.do === 'send'}
             duration={isDip ? safeDip!.holdMs : undefined}
             go={go}
@@ -656,6 +671,8 @@ export const PhoneSureSell = (p: { ask: SaleAsk; at: number }): JSX.Element => (
   </Anew>
 );
 function Sale({ ask, at }: { ask: SaleAsk; at: number }): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const plug = usePlug(),
     sale = plug.money!.sale!,
     open = useOpens(),
@@ -745,7 +762,13 @@ function Sale({ ask, at }: { ask: SaleAsk; at: number }): JSX.Element {
         {no && step ? (
           <StepBar step={step} />
         ) : (
-          <Hold thumb off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} go={go}>
+          <Hold
+            thumb
+            off={!r || !awake || state !== 'read'}
+            why={state === 'read' ? NOT_READY : undefined}
+            unsent={state === 'read' ? unsent : undefined}
+            go={go}
+          >
             {state === 'sending'
               ? 'Selling…'
               : state === 'sent'
