@@ -7786,7 +7786,9 @@ ui/desk/asked.ts
 ui/desk/boxes/AddPanel.tsx
   =at → min#0:nth
   =id → add#0:k | add#2:spot
+  =left → max·4 | min#0:left
   =where → by
+  AddPanel() useLayoutEffect#0 → style.left
   ref=<i → style.left
 ui/desk/boxes/BoxMenuInside.tsx
   onChange=Find market → target.value | target

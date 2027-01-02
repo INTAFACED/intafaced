@@ -692,6 +692,25 @@
     fill: color-mix(in srgb, var(--accent) 45%, transparent);
     stroke: var(--accent);
   }
+  @container desk (max-width: 1380px) {
+    & .addGrid [role='group'] {
+      grid-template-columns: repeat(var(--many), 80px);
+    }
+  }
+  /* No room beside the pictures: one line under them, and the desk itself shows the place. */
+  @container desk (max-width: 1260px) {
+    & .addWhere {
+      width: 100%;
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      padding: 6px 4px 0;
+      border: 0;
+    }
+    & .addWhere > svg {
+      display: none;
+    }
+  }
   /* What the desk would be, drawn over it. */
   & .addPlaces {
     position: absolute;
