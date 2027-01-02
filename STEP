@@ -1,6 +1,7 @@
 const ph = await open('phone');
-print(ph.page.url());
-await ph.snap('stopped');
-const u = new URL(ph.page.url());
-await ph.page.goto(u.origin + '/money'); await ph.settle(); await kit.wait(6000);
-print(JSON.stringify(await kit.pressable(ph.page)).slice(0, 700));
+await ph.page.getByRole('button', { name: /^Protected money/ }).first().click(); await kit.wait(2500);
+await ph.page.getByRole('button', { name: 'Deposit', exact: true }).click(); await kit.wait(1000);
+await ph.page.getByRole('textbox', { name: 'Amount to deposit' }).fill('1500');
+await ph.page.getByRole('button', { name: 'Review', exact: true }).click(); await kit.wait(7000);
+await ph.snap('dep-while-stopped');
+print((await kit.squash(ph.page.locator('body'))).match(/You stopped[^.]*\.[^.]*\.?|Hold to deposit|Your limit lets[^.]*\./g)?.join(' | '));
