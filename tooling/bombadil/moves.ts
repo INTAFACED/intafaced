@@ -81,7 +81,9 @@ export const steps = extract((state) => {
     if (works) add('review', inSheet('button.go:not([aria-disabled=true])'));
     if (page === 'move') add('goes on', inSheet('button.go:not([aria-disabled=true])', /^(Sign it|Go on)$/));
     if (/^(coin|deal)$/.test(page)) {
-      add('acts', inSheet('.c-acts button:not(.dots)', /^(?!Alert|Share|Replay|Margin)/));
+      // Coins are bought and sold beside the trades, and not as often.
+      add('acts', inSheet('.c-acts button:not(.dots)', /^(?!Alert|Share|Replay|Margin|Buy|Sell)/));
+      add('coins', inSheet('.c-acts button:not(.dots)', /^(Buy|Sell)/));
       add('more', inSheet('.c-acts .dots:not(.on)'));
       add('position', inSheet('.own-trade p button'));
     }
@@ -620,11 +622,10 @@ const safe = clicks.filter(
 const inReview = clicks.filter(() => steps.current.review);
 /** Now and then somebody first reads how much there is, which the page to withdraw says only until they type. */
 const reads = () => steps.current.page === 'shift' && steps.current.second % 20 < 6;
-const patience = offers(() =>
-  steps.current.rises || reads() || (steps.current.review && !steps.current.found.some((one) => one.is === 'confirm' || one.is === 'hold'))
-    ? [settle()]
-    : [],
-);
+/** On the phone a page that still loads has nothing of its own to press. Whoever reloads it again and again never gets to trade. */
+const loads = () => steps.current.small && !steps.current.found.length;
+const readsReview = () => steps.current.review && !steps.current.found.some((one) => one.is === 'confirm' || one.is === 'hold');
+const patience = offers(() => (steps.current.rises || loads() || reads() || readsReview() ? [settle()] : []));
 
 /** Somebody who reloads every few seconds never sees a wait without an end, so a page that has waited for a while is left alone until it is done. */
 const leaves = (way) => way.filter(() => !steps.current.stuck);
@@ -638,6 +639,7 @@ export const actions = weighted([
   [50, forTrades(press('finds'))],
   [60, forTrades(press('acts'))],
   [10, forTrades(press('more'))],
+  [8, forTrades(press('coins'))],
   [30, press('sets')],
   [60, press('lost')],
   [3, press('shut')],
