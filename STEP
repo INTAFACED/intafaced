@@ -1,6 +1,5 @@
 const pg = mm.t.page;
-await mm.t.go('/home').catch(()=>{});
-const s = pg.getByRole('combobox', { name: 'Search or say what to do' });
-await s.click(); await s.fill('connect wallet'); await pg.waitForTimeout(2000);
-await mm.t.snap('mm-15-search');
-return { opts: (await pg.getByRole('option').allInnerTexts().catch(()=>[])).slice(0,12) };
+await pg.getByRole('option', { name: /My wallet/ }).first().click();
+await pg.waitForTimeout(4000);
+await mm.t.snap('mm-16-mywallet');
+return { url: pg.url(), press: (await kit.pressable(pg)).slice(0,1800) };
