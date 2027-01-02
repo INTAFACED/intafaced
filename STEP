@@ -1,8 +1,10 @@
 const pg = mm.t.page;
-const code = await mm.t.mailedCode('mm.walk@local-test.invalid', 'signup-code');
-await pg.getByRole('textbox', { name: '6-digit code' }).fill(code);
-const b = pg.getByRole('button', { name: 'Verify email' });
-if (await b.isEnabled().catch(()=>false)) await b.click();
-await pg.waitForTimeout(4000);
-await mm.t.snap('mm-09-verified');
-return { url: pg.url(), press: (await kit.pressable(pg)).slice(0,900), text: (await pg.locator('body').innerText()).slice(0,600) };
+await pg.getByRole('textbox', { name: 'Full legal name' }).fill('Walk Tester');
+await pg.getByRole('textbox', { name: /Birth date/ }).fill('01011990');
+for (const n of ['Nationality','Country of residence']) {
+  await pg.getByRole('button', { name: n }).click(); await pg.waitForTimeout(600);
+  await pg.keyboard.type('Indonesia'); await pg.waitForTimeout(600); await pg.keyboard.press('Enter'); await pg.waitForTimeout(600);
+}
+const nos = pg.getByRole('textbox', { name: 'No' });
+await mm.t.snap('mm-10-form');
+return { press: (await kit.pressable(pg)).slice(0,900), text: (await pg.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,900) };
