@@ -225,7 +225,7 @@ export function GlassPay({
           ? ''
           : f.way !== 'pay'
             ? `Nothing leaves your account. They can pay for ${LINK_DAYS} days, or say no.`
-            : ((f.now?.off ? <span className="warn">{speech.heard(f.now.off, 'Payments can’t go out right now.')}</span> : null) ??
+            : ((f.now?.off ? <span className="warn has">{speech.heard(f.now.off, 'Payments can’t go out right now.')}</span> : null) ??
               (f.now?.cant ? (
                 // The form says it already, as soon as it is filled in.
                 f.bad?.field === 'account' ? (
