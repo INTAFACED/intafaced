@@ -2,7 +2,7 @@
  * "From my wallet" on the phone: a choice where somebody buys or sells a coin, its review, the page of one order, and what the wallet has allowed. What an
  * order can be and what is said of it are shared with the Mac (form.ts, acts.ts, words.ts).
  */
-import { useRef, useState, type JSX, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { FromWallet, WalletAsk, WalletOrder } from '../../plug/from-wallet.ts';
@@ -12,7 +12,7 @@ import { useAsset } from '../columns/pieces.tsx';
 import { pct } from '../columns/figure.ts';
 import { Anew } from '../columns/sure.tsx';
 import { Hold } from '../glass/hold.tsx';
-import { Amount, Chips, End, Fact, GoBar, SwapForm, Top } from '../phone/forms.tsx';
+import { Amount, AmountBegun, Chips, End, Fact, GoBar, SwapForm, Top } from '../phone/forms.tsx';
 import { Line, Title } from '../phone/home.tsx';
 import { afterLift, useOpens } from '../phone/opens.ts';
 import { Pane } from '../phone/pool.tsx';
@@ -80,18 +80,34 @@ export function PhoneSwap({
 }): JSX.Element {
   const plug = usePlug(),
     a = useAsset(id),
-    it = useTradesFromWallet(a?.symbol),
-    now = useKnown(it?.now),
+    offered = useTradesFromWallet(a?.symbol),
+    now = useKnown(plug.fromWallet?.now),
     account = useKnown(plug.account),
     // Whoever has dollars only in their wallet begins there. Nothing turns under the finger later.
     [where, take] = useState<'trading' | 'wallet' | null>(from ?? null),
     [begins] = useState<'trading' | 'wallet'>(() => {
       const free = buysWith(account),
-        own = now?.have['USDC'];
+        own = offered && now?.have['USDC'];
       return way === 'buy' && free && cmp(free, '0') <= 0 && own && cmp(own, '0') > 0 ? 'wallet' : 'trading';
     }),
-    on = where ?? begins;
-  if (!it || !a) return alone ?? <SwapForm id={id} way={way} {...(amount ? { amount } : {})} {...(first ? { first } : {})} at={at} />;
+    on = where ?? begins,
+    wrote = useRef(false),
+    begun = useCallback((): void => void (wrote.current = true), []),
+    stood = useRef(false);
+  // Once somebody began an amount its form stays, whatever becomes known of the wallet meanwhile (#23713). Two turns are left: the choice may come over a
+  // form that stays the same one, and a form of the wallet goes once it is known that the wallet can't trade this coin.
+  const last = plug.fromWallet ?? null,
+    it = !wrote.current
+      ? offered
+      : stood.current
+        ? (offered ?? (on === 'trading' || !now ? last : null))
+        : on === 'trading' && !alone
+          ? offered
+          : null;
+  stood.current = !!it;
+  const within = (form: JSX.Element): JSX.Element => <AmountBegun.Provider value={begun}>{form}</AmountBegun.Provider>;
+  if (!it || !a)
+    return within(alone ?? <SwapForm id={id} way={way} {...(amount ? { amount } : {})} {...(first ? { first } : {})} at={at} />);
   const pick = (
     <div className="f-tabs" role="group" aria-label="Where the money comes from">
       {FROM.map(([k, w]) => (
@@ -101,10 +117,12 @@ export function PhoneSwap({
       ))}
     </div>
   );
-  return on === 'wallet' ? (
-    <WalletForm key={id} it={it} id={id} way={way} {...(amount ? { amount } : {})} {...(first ? { first } : {})} at={at} pick={pick} />
-  ) : (
-    <SwapForm id={id} way={way} {...(amount ? { amount } : {})} {...(first ? { first } : {})} at={at} from={pick} />
+  return within(
+    on === 'wallet' ? (
+      <WalletForm key={id} it={it} id={id} way={way} {...(amount ? { amount } : {})} {...(first ? { first } : {})} at={at} pick={pick} />
+    ) : (
+      <SwapForm id={id} way={way} {...(amount ? { amount } : {})} {...(first ? { first } : {})} at={at} from={pick} />
+    ),
   );
 }
 

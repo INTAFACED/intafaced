@@ -9,6 +9,7 @@ import type { FromWallet, WalletAsk, WalletNow, WalletOrder, WalletOutcome, Wall
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { soon } from '../columns/home.tsx';
 import { needs, type Page } from '../columns/trail.ts';
+import { SellForm } from '../phone/forms.tsx';
 import { Opens } from '../phone/opens.ts';
 import { useSureWallet } from './acts.ts';
 import { useCountedOn } from './form.ts';
@@ -240,6 +241,64 @@ test('the choice stands only where the wallet can trade that coin, and nothing o
     <CoinWalletLines coin="ETH" />,
   );
   expect(box.textContent!.match(/Buy ETH for \$50 at \$2,000/g)).toHaveLength(1);
+});
+
+// Catches: an amount that is gone because the service answered, or fell silent, while somebody typed (#23713).
+test('a sale keeps its form and the typed amount when it becomes known, or stops being known, that the wallet can trade the coin', async () => {
+  const sells = cell<Known<WalletNow>>({ is: 'loading' }),
+    base = plugOf(wallet({ now: sells })),
+    plug: Plug = { ...base, daily: partial<NonNullable<Plug['daily']>>({ ...base.daily, swap: () => ({ problems: [] }) as never }) },
+    form = <PhoneSwap id="ETH" way="sell" at={0} alone={<SellForm id="ETH" at={0} />} />,
+    field = (): HTMLInputElement => box.querySelector('input[aria-label="You sell"]')!,
+    type = (text: string, into = field()): Promise<void> =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(into, text);
+        into.dispatchEvent(new Event('input', { bubbles: true }));
+      }),
+    turns = (to: Known<WalletNow>): Promise<void> => act(async () => sells.set(to)),
+    here: Known<WalletNow> = { is: 'known', value: now, at: 0 },
+    silent: Known<WalletNow> = { is: 'unknown', why: 'TEST' },
+    fresh = async (): Promise<void> => {
+      await act(async () => root.render(null));
+      await show(plug, form);
+    };
+  // It answers after the amount.
+  await show(plug, form);
+  await type('0.5');
+  await turns(here);
+  expect(field().value).toBe('0.5');
+  expect(button('From my wallet')).toBeUndefined();
+  // A purchase is one form with or without the choice, so there the choice still comes.
+  await turns(silent);
+  await act(async () => root.render(null));
+  await show(plug, <PhoneSwap id="ETH" way="buy" at={0} />);
+  const pays = box.querySelector<HTMLInputElement>('input[aria-label="You pay"]')!;
+  await type('20', pays);
+  await turns(here);
+  expect(box.querySelector('input[aria-label="You pay"]')).toBe(pays);
+  expect(pays.value).toBe('20');
+  expect(button('From my wallet')).toBeDefined();
+  // It answers before the amount: the choice comes, and stays when the service falls silent or no longer trades the coin.
+  await turns(silent);
+  await fresh();
+  await turns(here);
+  expect(button('From my wallet')).toBeDefined();
+  await type('0.25');
+  await turns(silent);
+  expect(field().value).toBe('0.25');
+  await turns({ is: 'known', value: { ...now, coins: [] }, at: 0 });
+  expect(field().value).toBe('0.25');
+  // From the wallet: silence keeps the amount and allows no review. Once it is known that the wallet can't trade the coin, that form is gone.
+  await turns(here);
+  await press('From my wallet');
+  await type('0.75');
+  expect(button('Review')!.getAttribute('aria-disabled') ?? button('Review')!.disabled).toBe(false);
+  await turns(silent);
+  expect(field().value).toBe('0.75');
+  expect(button('Review')!.getAttribute('aria-disabled') === 'true' || button('Review')!.disabled).toBe(true);
+  await turns({ is: 'known', value: { ...now, coins: [] }, at: 0 });
+  expect(button('From my wallet')).toBeUndefined();
+  expect(field().value).toBe('');
 });
 
 // Catches: a person who allows a stop and thinks it is a guarantee, or doesn't know what leaves, what it costs, when it ends or how to end it.
