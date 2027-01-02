@@ -1,12 +1,5 @@
-const mg=globalThis.mg, p=mg.page; await p.waitForTimeout(3000);
-const out=[(await p.locator('main.rm').innerText()).slice(0,700)];
-await mg.snap('manager-till-with-ask');
+const mg=globalThis.mg, p=mg.page;
 await p.goto(new URL('/home',p.url()).href); await p.waitForTimeout(6000);
-await mg.snap('manager-home');
-out.push((await p.locator('body').innerText()).slice(0,700));
-await p.goto(new URL(new URL(globalThis.links['Manajer Uji']).pathname,p.url()).href); await p.waitForTimeout(5000);
-out.push((await p.locator('main.rm').innerText()).slice(0,700));
-const o=await page.goto(new URL('/home',page.url()).href); await page.waitForTimeout(6000);
-await t.snap('owner-home-while-manager-can-answer');
-out.push((await page.locator('body').innerText()).slice(0,600));
-return out;
+await p.getByRole('button',{name:/Answer|Give it back or decline/}).first().click(); await p.waitForTimeout(4000);
+await mg.snap('manager-answer');
+return [p.url().replace(/^https?:\/\/[^/]+/,'').replace(/work-[^#]*/,'work-…'), (await p.locator('main.rm').innerText()).slice(0,700), await p.locator('main.rm button:visible, main.rm input:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.innerText||e.value||e.type).slice(0,60)))];
