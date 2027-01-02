@@ -794,6 +794,15 @@ const pricesSettled = ({ trade, storedAt }: StoredJournalTrade): boolean => {
   );
 };
 
+/** So long after a close a list of orders, also one that was kept for five minutes, names every stop that the trade had. */
+const STOPS_LISTED_MS = 10 * 60_000;
+const STOPS_KNOWN = 20_000;
+/**
+ * Whether the stop of a closed trade came later than its entry. That never changes again, and the venue tells it only with the whole history of orders:
+ * the dearest read there is, which every open page would ask for every few minutes without one new trade.
+ */
+const stopsKnown = new WeakMap<TradeJournalStore, Map<string, boolean>>();
+
 export async function workTradeJournal(
   deps: TradeJournalDeps,
   input: TradeJournalInput,
@@ -820,11 +829,10 @@ export async function workTradeJournal(
   const account = await deps.account(input.owner, input.subAccount ?? null);
 
   const fundingSince = new Date(Math.floor(since.getTime() / DAY_MS) * DAY_MS);
-  const [markets, fills, positions, orders, funding, warnings, moves, cooled] = await Promise.all([
+  const [markets, fills, positions, funding, warnings, moves, cooled] = await Promise.all([
     venue.markets(null),
     venue.fills(account, since),
     venue.positions(account),
-    historyOf(account),
     fundingOrUnknown(fundingOf, account, fundingSince),
     deps.warned ? deps.warned({ userId, venueId: venue.venue.id, owner: account.owner }) : Promise.resolve([]),
     deps.doorActions ? triggerMovesOf(deps.doorActions, userId, account.owner) : Promise.resolve([]),
@@ -853,7 +861,24 @@ export async function workTradeJournal(
       .filter((r) => journalTradeComplete(r.trade) || pricesSettled(r))
       .map((r) => [r.trade.tradeId, r.trade] as const),
   );
-  const stopLater = new Set(trips.filter((trip) => stopCameLater(trip, orders.value)).map((trip) => trip.tradeId));
+  const keptOf = (trip: RoundTrip): JournalTradeFigures | null => {
+    const kept = keptComplete.get(trip.tradeId);
+    return kept && sameFills(kept.fillIds, [...new Set(trip.parts.map((p) => p.fillId))]) ? kept : null;
+  };
+  const stops = stopsKnown.get(deps.store) ?? new Map<string, boolean>();
+  stopsKnown.set(deps.store, stops);
+  const knownAs = (trip: RoundTrip) => `${book.venueId}:${book.owner.toLowerCase()}:${book.subAccount ?? ''}:${trip.tradeId}`;
+  const isKnown = (trip: RoundTrip) => keptOf(trip) !== null && stops.has(knownAs(trip));
+  const orders = trips.every(isKnown) ? [] : (await historyOf(account)).value;
+  const stopLater = new Set<string>();
+  for (const trip of trips) {
+    const later = isKnown(trip) ? stops.get(knownAs(trip)) === true : stopCameLater(trip, orders);
+    if (later) stopLater.add(trip.tradeId);
+    if (isKnown(trip) || now.getTime() - trip.closedAt.getTime() < STOPS_LISTED_MS) continue;
+    const [oldest] = stops.keys();
+    if (oldest !== undefined && stops.size >= STOPS_KNOWN) stops.delete(oldest);
+    stops.set(knownAs(trip), later);
+  }
   // Also for a trade that was kept with a risk before this was asked.
   const risked = (trade: JournalTradeFigures) => (stopLater.has(trade.tradeId) ? openedWithoutStop(trade) : trade);
   const candleReads = new Map<string, Promise<readonly VenueCandle[]>>();
@@ -870,10 +895,9 @@ export async function workTradeJournal(
   const replays: KeptReplay[] = [];
   const worked = await Promise.all(
     trips.map(async (trip) => {
-      const kept = keptComplete.get(trip.tradeId);
+      const kept = keptOf(trip);
       const otherTrades = windows.filter((w) => w.symbol === trip.symbol && w.id !== trip.tradeId);
-      if (kept && sameFills(kept.fillIds, [...new Set(trip.parts.map((p) => p.fillId))]))
-        return settleRecord(kept, byId, fundingFor(trip, funding?.value ?? null, otherTrades));
+      if (kept) return settleRecord(kept, byId, fundingFor(trip, funding?.value ?? null, otherTrades));
       const from = new Date(bucketOf(trip.openedAt) - REPLAY_BARS_BEFORE_ENTRY * MINUTE_MS);
       const key = `${trip.symbol}|${from.getTime()}`;
       let read = candleReads.get(key);
@@ -886,7 +910,7 @@ export async function workTradeJournal(
       const candles = await read;
       const shared = sharedMinutes(trip, perpFills);
       const prints = shared.length === 0 ? null : await printsFor(trip.symbol);
-      const trade = journalTrade(trip, plannedLevels(trip, orders.value, moves), {
+      const trade = journalTrade(trip, plannedLevels(trip, orders, moves), {
         candles,
         boundary: { shared, prints },
         funding: funding?.value ?? null,
@@ -899,7 +923,7 @@ export async function workTradeJournal(
         complete: trade.excursion.complete,
         interval: JOURNAL_CANDLE_INTERVAL,
         bars: replayBarsOf(trip, candles),
-        stops: stopTimeline(trip, orders.value, moves).map((x) => ({ price: formatAmount(x.price), placedAt: x.placedAt.toISOString() })),
+        stops: stopTimeline(trip, orders, moves).map((x) => ({ price: formatAmount(x.price), placedAt: x.placedAt.toISOString() })),
       });
       return risked(trade);
     }),
