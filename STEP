@@ -1,5 +1,0 @@
-print(await t.close('SOL').then((x) => String(x).slice(0, 260)));
-await page.waitForTimeout(600); await t.snap('08-after-close');
-await page.getByRole('button', { name: 'History', exact: true }).first().click({ timeout: 4000 }); await page.waitForTimeout(700);
-await t.snap('09-history');
-print((await page.evaluate(() => [...document.querySelectorAll('section.panel')].filter((e) => /Fills|Closed trades|Results/.test(e.innerText)).map((e) => e.innerText).join(' || '))).replace(/\s+/g, ' ').slice(0, 900));
