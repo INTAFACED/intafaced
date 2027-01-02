@@ -597,7 +597,10 @@ export function ToldSum({ x }: { x: Asked }): JSX.Element {
   const { manual: page } = x;
   return (
     <>
-      {x.reads ? <ReadSum /> : x.picture ? <Drawn of={x.picture} /> : <Lines x={x} />}
+      {x.reads ? <ReadSum /> : x.picture ? null : <Lines x={x} />}
+      {/* What is said beside a picture stands right under the answer, as on the desk. */}
+      {x.picture && !x.reads ? x.lines.map(({ words }) => <p key={words}>{words}</p>) : null}
+      {x.picture && !x.reads ? <Drawn of={x.picture} /> : null}
       {page ? (
         <button type="button" className="manual-more" onPointerDown={(e) => e.preventDefault()} onClick={() => manual.open(page)}>
           Read more
