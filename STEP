@@ -22,7 +22,6 @@ if (link) {
   const other = await kit.another('laptop', 'friend', { older: true }); const op = other.page;
   await op.goto(link.match(/https?:\/\/\S+/)[0]); await new Promise(r=>setTimeout(r,8000)); await other.draws(30);
   await other.snap('o-collect');
-  const skip = op.locator('button:visible', { hasText: /^Skip$/ }); if (await skip.count()) await skip.first().click();
   const seen = [];
   const cut = async (route) => { const r = route.request(); if (r.method() === 'GET') return route.fallback(); const u = r.url().replace(/^https?:\/\/[^/]+/,'').split('?')[0]; seen.push(u); if (/claim|collect|link/i.test(u)) { await route.fetch().catch(()=>{}); return route.abort(); } return route.fallback(); };
   await op.route('**/api/**', cut);
