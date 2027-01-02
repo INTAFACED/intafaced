@@ -1,6 +1,11 @@
 const p=t.page;
-await p.getByRole('button',{name:'New alert'}).first().click(); await p.waitForTimeout(700);
-print(await p.evaluate(()=>{const f=document.activeElement?.closest('form')??document.querySelector('form.cond,.cond');return f?.innerText.slice(0,500)}));
-const s=p.locator('.cond select').first(); print(await p.locator('select').count());
-print(await p.evaluate(()=>[...document.querySelectorAll('select')].map(s=>[s.getAttribute('aria-label'),[...s.options].map(o=>o.text+'='+o.value).slice(-4)])));
-await t.snap('new-alert');
+await p.locator('select[aria-label="Alert metric"]').selectOption('own'); await p.waitForTimeout(400);
+await p.getByLabel('Formula',{exact:true}).fill('close > open');
+await p.getByRole('button',{name:'1m',exact:true}).last().click();
+await p.getByText('As soon as it happens').click();
+await p.getByText('Every time',{exact:true}).click();
+await p.waitForTimeout(600);
+print(await p.evaluate(()=>document.querySelector('.cond-says')?.innerText));
+await p.getByRole('button',{name:/Set the alert/}).click(); await p.waitForTimeout(1500);
+for(let i=0;i<9;i++){ await p.waitForTimeout(10000); const s=await p.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert]')].map(x=>x.innerText).filter(Boolean).join(' / ')); print(i,s.slice(0,300)); if(/rang|comes true|came true|is true/i.test(s)&&i>1)break;}
+await t.snap('rings');
