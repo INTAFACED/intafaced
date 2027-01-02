@@ -12,6 +12,8 @@ export interface Place {
   rects: readonly Rect[];
   /** Where its number stands: on the seam it would open, or on the edge it would take, because nothing is written there. */
   mark: { x: number; y: number };
+  /** The seam beside it, for when something covers that one. */
+  beside: number;
 }
 /** What moves on this desk when the panel takes its place, each with where it stands now. */
 export interface Room {
@@ -78,8 +80,10 @@ export function places(d: Desk, kind: string, r: Rect, kinds: Kinds, away: reado
           : 'by' in spot
             ? edge(now.groups.get(spot.by)!, spot.side)
             : { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 },
+      by = 'by' in spot ? now.groups.get(spot.by)! : null,
+      beside = by ? (by.x > r.x ? by.x - GAP / 2 : by.x + by.w + GAP / 2) : on.x,
       mark = { x: Math.max(HALF, Math.min(r.w - HALF, on.x)), y: Math.max(HALF, Math.min(r.h - HALF, on.y)) };
-    return [{ spot, tree, rect, at, mark }];
+    return [{ spot, tree, rect, at, mark, beside: Math.max(HALF, Math.min(r.w - HALF, beside)) }];
   });
   const first = all.find((p) => JSON.stringify(p.tree) === key);
   if (!first) return [];
