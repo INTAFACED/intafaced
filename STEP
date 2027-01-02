@@ -1,19 +1,22 @@
-const fresh=async()=>{ await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(3000); };
-await fresh();
-const cv = page.locator('canvas[aria-label^="BTC chart"]').first(); let box = await cv.boundingBox();
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(3000);
+const cv = page.locator('canvas[aria-label^="BTC chart"]').first(); const box = await cv.boundingBox();
 const at=(fx,fy)=>[box.x+box.width*fx, box.y+box.height*fy];
-const foc=()=>page.evaluate(()=>{const a=document.activeElement;return a.tagName+'/'+(a.getAttribute('aria-label')||a.name||a.id||'').slice(0,50)+'/'+(a.value??'')});
-const form=page.getByRole('form',{name:/Order for/}).first(); const sz=()=>form.getByRole('textbox',{name:/^Size/}).first().inputValue().catch(e=>'none');
-const dia=async()=>(await page.getByRole('dialog').filter({visible:true}).allInnerTexts()).map(x=>x.replace(/\s+/g,' ').slice(0,160)).join(' || ');
-print('A focus at start '+await foc());
-await page.mouse.click(...at(.3,.3)); await page.waitForTimeout(500); print('A after chart click focus '+await foc()+' size='+await sz());
-await page.keyboard.type('15',{delay:80}); print('A typed 15: focus '+await foc()+' size='+await sz());
-await page.keyboard.press('Enter'); await page.waitForTimeout(900); print('A Enter: dialogs: '+await dia()); await t.snap('12-typed-15-enter');
-await fresh(); box=await cv.boundingBox();
-// B hover only, no click
-await page.mouse.move(...at(.5,.3)); await page.keyboard.press('Alt+KeyH'); await page.waitForTimeout(300); print('B hover Alt+H: pressed tool = '+await page.getByRole('button',{name:'Level tool'}).first().getAttribute('aria-pressed')+' focus '+await foc());
-await page.mouse.click(...at(.3,.3)); await page.waitForTimeout(300); await page.keyboard.press('Alt+KeyH'); await page.waitForTimeout(300); print('C click then Alt+H: '+await page.getByRole('button',{name:'Level tool'}).first().getAttribute('aria-pressed')+' focus '+await foc());
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); print('C after 2 Esc focus '+await foc()); await page.keyboard.press('Alt+KeyH'); await page.waitForTimeout(300); print('C after Esc Alt+H: '+await page.getByRole('button',{name:'Level tool'}).first().getAttribute('aria-pressed'));
-await cv.focus(); await page.mouse.move(...at(.5,.3)); await page.keyboard.press('Alt+KeyH'); await page.waitForTimeout(300); print('D chart focused Alt+H: '+await page.getByRole('button',{name:'Level tool'}).first().getAttribute('aria-pressed'));
-await page.mouse.click(...at(.5,.3)); await page.waitForTimeout(500); print('D focus after drawing '+await foc()); await t.snap('13-level-drawn');
-await page.keyboard.press('Alt+KeyT'); await page.mouse.click(...at(.22,.62)); await page.mouse.move(...at(.6,.45),{steps:5}); await page.mouse.click(...at(.6,.45)); await page.waitForTimeout(500); await t.snap('14-trend-drawn');
+const on=async n=>page.getByRole('button',{name:n}).first().getAttribute('aria-pressed');
+await page.getByRole('button',{name:'15m',exact:true}).first().click(); await page.waitForTimeout(800);
+// trend line by button: presses = 1 + 2
+await page.getByRole('button',{name:'Trend line tool'}).first().click(); await page.mouse.click(...at(.22,.62)); await page.mouse.move(...at(.6,.45),{steps:6}); await page.mouse.click(...at(.6,.45)); await page.waitForTimeout(600);
+print('tool still held after line: '+await on('Trend line tool')); await t.snap('14-trend-drawn');
+const st=await page.evaluate(()=>[...document.querySelectorAll('.floating,.drawn,[role=toolbar]')].filter(e=>e.offsetParent||e.matches(':popover-open')).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,200)+' :: '+[...e.querySelectorAll('button')].map(b=>b.getAttribute('aria-label')||b.textContent).join(',').slice(0,400)));
+print('bar on the line: '+JSON.stringify(st));
+// undo, redo
+await page.keyboard.press('Control+z'); await page.waitForTimeout(300); await t.snap('15-undone'); await page.keyboard.press('Control+Shift+z'); await page.waitForTimeout(300); await t.snap('16-redone');
+// select the line, clone and delete
+await page.mouse.click(...at(.41,.535)); await page.waitForTimeout(500); await t.snap('17-picked');
+const bs=await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.checkVisibility()&&/alert|line|colour|color|lock|hide|width|delete|remove|copy|style/i.test(b.getAttribute('aria-label')||b.textContent)).map(b=>(b.getAttribute('aria-label')||b.textContent).slice(0,40)));
+print('buttons now: '+JSON.stringify(bs));
+// quick measure by shift drag
+await page.mouse.move(...at(.3,.7)); await page.keyboard.down('Shift'); await page.mouse.down(); await page.mouse.move(...at(.5,.5),{steps:6}); await page.waitForTimeout(200); await t.snap('18-shift-measure'); await page.mouse.up(); await page.keyboard.up('Shift');
+// Draw menu
+await page.keyboard.press('Escape'); await page.getByRole('button',{name:'Draw',exact:true}).first().click(); await page.waitForTimeout(600); await t.snap('19-draw-menu'); await page.keyboard.press('Escape');
+// indicators
+await page.getByRole('button',{name:'Indicators and comparisons'}).first().click(); await page.waitForTimeout(900); await page.keyboard.type('rsi',{delay:60}); await page.waitForTimeout(200); await t.snap('20-ind-typed'); await page.keyboard.press('Enter'); await page.waitForTimeout(400); await page.keyboard.press('Escape'); await page.waitForTimeout(600); await t.snap('21-rsi-on');
