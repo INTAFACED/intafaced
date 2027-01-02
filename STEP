@@ -1,2 +1,14 @@
-const code = await me.mailedCode(me.who.email, 'signup-code');
-return me.watch('09', 6000, async () => { await me.page.mouse.click(50, 680); await me.page.keyboard.type(code, { delay: 60 }); });
+await me.page.mouse.click(195, 437); await me.page.keyboard.type('TEST Walk Person');
+await me.page.mouse.click(90, 493); await me.page.keyboard.type('01051990');
+const sel = me.page.locator('select:visible');
+const n = await sel.count();
+await sel.nth(n - 2).selectOption({ label: 'Philippines' });
+await me.page.waitForTimeout(400);
+await me.snap('10a');
+const v2 = await sel.nth(n - 1).inputValue();
+if (!v2) await sel.nth(n - 1).selectOption({ label: 'Philippines' });
+await me.page.mouse.click(275, 605);
+await me.page.mouse.click(160, 661); await me.page.keyboard.type(me.who.password);
+await me.page.waitForTimeout(700);
+await me.snap('10');
+return n + ' residence prefilled: ' + v2;
