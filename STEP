@@ -1,6 +1,6 @@
 const p = await open('phone'); const pg = p.page;
 const w = async()=>(await pg.locator('body').innerText()).replace(/\n+/g,' | ');
 await kit.price('BTC', 60000); await pg.waitForTimeout(5000);
-await p.long('BTC', 1000, { stop: false }); await kit.price('BTC', 66000); await pg.waitForTimeout(6000); await p.close('BTC'); await pg.waitForTimeout(8000); await p.snap('h01-win');
-print(JSON.stringify(await pg.getByRole('button', { name: /^Pay with/ }).allInnerTexts()), (await w()).match(/.{120}made.{120}/)?.[0] ?? '');
-const b = pg.getByRole('button', { name: /^Pay with/ }).first(); if (await b.count()) { await b.click(); await pg.waitForTimeout(5000); await p.snap('h02-press'); const x = await w(); print('SHEET', x.slice(Math.max(0, x.indexOf('Withdraw to your wallet')), x.indexOf('Withdraw to your wallet') + 450)); }
+await p.long('BTC', 1000, { stop: false }); await kit.price('BTC', 66000); await pg.waitForTimeout(6000);
+const r = await p.close('BTC'); print('close answered', JSON.stringify(r).slice(0,300)); 
+for (const s of [1, 4, 8]) { await pg.waitForTimeout(s*1000); const x = await w(); print(s, await pg.getByRole('button', { name: /^Pay with/ }).count(), (x.match(/.{0,160}(Closed|made)[^|]*\|.{0,200}/)?.[0] ?? '').slice(0,300)); await p.snap('h03-after-'+s); }
