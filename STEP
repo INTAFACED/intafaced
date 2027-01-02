@@ -1,8 +1,2 @@
-const body = async (p = page) => (await p.locator('body').innerText()).replace(/\s+/g,' ');
-const from = kit.phone().length;
-const tell = () => JSON.stringify(kit.phone().slice(from).map((m) => m.title + ' / ' + m.body + ' / ' + m.href));
-const go = async (to, p = page) => { await p.goto(new URL(to, page.url()).href); await p.waitForTimeout(5000); };
-await kit.price('BTC', 9000); const end = Date.now() + 130000; while (kit.phone().length < from + 1 && Date.now() < end) await page.waitForTimeout(2000); await page.waitForTimeout(65000); print('9000 PHONE', tell());
-await go('/my/borrow'); let s = await body(); print('BORROW', s.slice(60, 420)); print('LINE', /Liquidated.{0,120}/.exec(s)?.[0]); await t.snap('borrow-all-sold');
-await go('/money'); print('MONEY', (await body()).slice(60, 700)); await go('/home'); print('HOME', (await body()).slice(60, 900)); await t.snap('home-all-sold');
-const ph = await home('phone'); await go('/my/borrow', ph.page); print('ON PHONE', /Liquidated.{0,120}/.exec(await body(ph.page))?.[0]); await ph.snap('phone-borrow-sold');
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["a transfer of another amount than its review"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAsnS/LCYYlvSTi+uyaZ0s\n4r8A0w6djSiHeCrMhestOP1l/Vq8rxUN+wkl6VDwomhXgR9XiAC1Wa+0HuuPsQXK\ne6P327BoLSsUUBQUFgn9C6xrPEvPA7yah9mCVJO+4HkHNayflXxZXjBi8EiFZw2A\n0A4RSsXXY7QobFEztwYDkT0+LSQyhhX7PSebBnE1zqTk6OQ4IqFEKeLiaVfBPEkp\nTNBjPu5LLqUDBWWRgENIudyqggf482vvBOzF2hnJ9tHjg2dMEpUVCqgpsCZBp1Uc\nnW+v5OZxGqj8qYdlDLCTOA5ciKomC1zztOFCC4ufHj9U+MtNRnNK+JW9IT3BAbJE\nuCMCUyH7odWsmBtwGUMHMGZ06oPZdyYzpCS03lTQIViBKcm0iMaKBleF1GVPuNoU\nl3miVVWSL/Js21tZ87fGGmUCME8wS7bmZjoqvHTDGoNWDyPPOZzmrIDsoXboGcUV\nTCHZ9tBnihUN5yoESByHaVpsX4nUsoLrARJh82E16D55bZ3ZsP7Kq3zPlgq7wh3P\nmrn1crbxwShZXS/eN6GelOzV7ayIz/kKhZH0q5P2iu3TQf0GOFzB7UPKJRqvZlte\nQj5JbX3/WYleAs4DQDRJkzMYhMMxDCbiISooIJctRne09l7vbOf4T/2l8v1uDGHG\nNtA+ulqkeLEKjQB2Tr6EgKsCAwEAAQ==\n-----END PUBLIC KEY-----\n" });

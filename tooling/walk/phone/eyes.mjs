@@ -4,7 +4,7 @@ export function eyes({ want, pattern, flags, nth = -1, box = false }) {
     'button, a[href], input, textarea, select, label, summary, [role=button], [role=tab], [role=option], [role=radio], [role=switch], [role=checkbox], [role=link], [role=menuitem], [role=slider], [role=combobox]';
   const flat = (x) => (x ?? '').replace(/\s+/g, ' ').trim();
   // A code is typed into a field that is drawn clear over six boxes.
-  const seen = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: !box }) && !e.closest('[inert]');
+  const seen = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: !box }) && !e.closest('[inert],[data-shut]');
   const says = (e) =>
     flat(
       (e.getAttribute('aria-labelledby') ?? '')
@@ -69,7 +69,7 @@ export function eyes({ want, pattern, flags, nth = -1, box = false }) {
 /** Everything that can be pressed or filled, with what lies outside the free part of the screen marked. */
 export function names() {
   const vv = window.visualViewport;
-  const seen = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !e.closest('[inert]');
+  const seen = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !e.closest('[inert],[data-shut]');
   const top = [...document.querySelectorAll('[role=dialog], dialog[open]')].filter(seen).at(-1) ?? document.body;
   return [...top.querySelectorAll('button, a[href], input, textarea, select, [role=button], [role=tab], [role=option]')]
     .filter(seen)
