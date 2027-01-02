@@ -1,4 +1,9 @@
 for (const [x,n] of [[b,'b'],[t,'t']]) {
+  const p=x.page; const c=p.getByRole('button',{name:'Close',exact:true}).filter({visible:true}).first();
+  for (let i=0;i<4 && await c.isVisible().catch(()=>false);i++){ print(n+' closing'); await c.click().catch(()=>{}); await p.waitForTimeout(900);}
+}
+await (async()=>{})();
+for (const [x,n] of [[b,'b'],[t,'t']]) {
   const p=x.page;
   await p.getByRole('button',{name:'Pay',exact:true}).first().click(); await x.settle();
   const f=p.getByRole('button',{name:'Let others find me'}).first();
