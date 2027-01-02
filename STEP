@@ -1,9 +1,8 @@
-await page.getByRole('textbox', { name: 'Amount in rupiah' }).fill('45.000');
-await page.getByRole('button', { name: 'Show code' }).click();
-await kit.wait(2500);
-print(page.url(), (await kit.squash(page.locator('body'))).slice(90, 700));
-print(JSON.stringify(await page.getByRole('button').allInnerTexts()));
 const g = guest.page;
-await g.goto(`${kit.PUBLIC}/home`); await guest.settle();
-await g.getByRole('button', { name: 'Pay', exact: true }).first().tap(); await kit.wait(1500);
-print(g.url(), (await kit.squash(g.locator('body'))).slice(0, 200), JSON.stringify(await g.getByRole('button').evaluateAll((l) => l.filter((b) => b.offsetParent).map((b) => b.innerText || b.getAttribute('aria-label')))));
+await page.evaluate(() => { navigator.clipboard.writeText = async (x) => { window.copied = x; }; });
+await page.getByRole('button', { name: 'Copy code' }).click(); await kit.wait(300);
+globalThis.code = await page.evaluate(() => window.copied);
+print(String(code).length);
+await g.goto(`${kit.PUBLIC}/my/pay/shop`); await guest.settle();
+await g.locator('.py-paste input').fill(code); await kit.wait(3500);
+print(g.url(), (await kit.squash(g.locator('body'))).slice(0, 900), JSON.stringify(await g.getByRole('button').evaluateAll((l) => l.filter((b) => b.offsetParent).map((b) => b.innerText || b.getAttribute('aria-label')))));
