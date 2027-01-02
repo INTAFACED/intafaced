@@ -1,0 +1,24 @@
+print(String(await t.long('BTC', 1000)));
+const p = await home('phone'); const pg = p.page;
+const at = () => pg.evaluate(() => {
+  const a = document.activeElement, top = [...document.querySelectorAll('.sh.on')].at(-1);
+  const where = !a || a === document.body ? 'NOWHERE' : top?.contains(a) ? 'sheet' : 'OUTSIDE';
+  return where + ': ' + (a?.getAttribute('aria-label') || a?.innerText || a?.tagName || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+});
+const round = async (key, n) => { const seen = []; for (let i = 0; i < n; i++) { await pg.keyboard.press(key); seen.push(await at()); }
+  const out = seen.filter((s) => !s.startsWith('sheet'));
+  print(key + ' x' + n + ': ' + out.length + ' outside the sheet' + (out.length ? ' -> ' + out.slice(0, 4).join(' | ') : '') + '; round: ' + [...new Set(seen)].length + ' stops'); };
+await pg.goto(new URL('/home', pg.url()).href); await p.settle();
+const add = pg.getByRole('button', { name: 'Add', exact: true }).filter({ visible: true }).first();
+const trade = pg.locator('.scene button, .scene a').filter({ hasText: /Bitcoin|BTC/ }).filter({ visible: true }).first();
+for (const [name, b] of [['add', add], ['position', trade]]) {
+  print('pressing ' + name + ': ' + (await b.innerText().catch(() => 'not there')).replace(/\s+/g, ' ').slice(0, 60));
+  await b.focus(); await pg.keyboard.press('Enter');
+  await pg.locator('.sh.on').last().waitFor(); await wait(1200);
+  print(name + ' sheet ' + (await pg.locator('.sh.on').last().getAttribute('data-page')) + ', focus ' + (await at()));
+  await round('Shift+Tab', 2); await round('Tab', 40); await round('Shift+Tab', 40);
+  await p.snap('sheet-' + name);
+  await pg.keyboard.press('Escape'); await wait(1200);
+  print(name + ' after Escape: ' + (await at()) + ', sheets ' + (await pg.locator('.sh.on').count()));
+}
+await p.snap('home-after');
