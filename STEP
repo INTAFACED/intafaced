@@ -1,3 +1,2 @@
-await m.getByRole('button',{name:'Create main key'}).click({force:true});
-await m.waitForTimeout(15000);
-return [(await m.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900), (await kit.pressable(m)).slice(-400), await m.locator('input').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder))];
+globalThis.h = await kit.another('laptop', 'heir');
+return [typeof h.wallet, h.wallet && typeof h.wallet === 'object' ? Object.keys(h.wallet) : null, String(h.wallet).slice(0,40).replace(/0x[0-9a-fA-F]{6,}/,'0x…'), typeof h.madeWallet];
