@@ -1,16 +1,7 @@
-const code = globalThis.url.split('/').pop(), m1 = globalThis.m;
-let key = null;
-m1.page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.endsWith('/groups/mine')) key ??= { auth: r.headers().authorization, mine: u.searchParams.get('owner') }; });
-await m1.page.goto('/join/' + code);
-await m1.page.getByText('doesn’t show their results').waitFor();
-await m1.snap('13-results-off');
-const ask = (path, { of = code, body = null } = {}) => m1.page.evaluate(async ({ path, owner, of, body, auth }) => {
-  const r = await fetch('/api/v1/groups/' + path + (body ? '' : `?owner=${owner}&code=${of}`), { method: body ? 'POST' : 'GET', headers: { authorization: auth, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify({ owner, code: of, ...body }) } : {}) });
-  return r.status + ' ' + (await r.text()).slice(0, 170);
-}, { path, owner: key.mine, of, body, auth: key.auth });
-print('member changes the page → ' + await ask('page', { body: { version: 9, change: { results: true } } }));
-print('no such group → ' + await ask('page', { of: 'nothing-here-1' }));
-print('results switched off → ' + await ask('results'));
-print('without signing in → ' + await m1.page.evaluate(async (at) => { const r = await fetch(at, { credentials: 'omit' }); return r.status + ' ' + (await r.text()).slice(0, 120); }, `/api/v1/groups/page?owner=${key.mine}&code=${code}`));
-// Two groups on the phone, and the phone as a member.
-await kit.another; 
+const ph = (globalThis.ph = await kit.sameAt('phone', globalThis.m, globalThis.m.who, { shotName: (x) => `phone-${x}.webp` }));
+const P = ph.page ?? ph.t?.page; print(Object.keys(ph));
+await P.goto('/join/' + globalThis.url.split('/').pop());
+await P.getByText('You trade in').waitFor();
+await new Promise((ok) => setTimeout(ok, 2000));
+await (ph.snap ?? ph.t.snap)('20-member-top');
+await (ph.snap ?? ph.t.snap)('21-member-full', { fullPage: true });
