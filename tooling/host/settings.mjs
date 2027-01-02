@@ -184,7 +184,8 @@ function pushSender(kept, site) {
 }
 
 /** The services in compose that call another one and so sign, and the ones that are only asked. */
-const SIGNS = /^svc-(bank|edge|get-paid|identity|ledger|money|notify|ops|partner-desk|personal-pay|protocol|support|trade|ws)$/;
+const SIGNS =
+  /^svc-(bank|edge|get-paid|identity|ledger|money|notify|onchain-desk|ops|partner-desk|payout-desk|personal-pay|protocol|savings|support|trade|ws)$/;
 
 /** What the rooms that start need, and what the rest has to know about them: `{ env, own }`. */
 function roomSettings(named, { compose, site, desks }) {
