@@ -1,1 +1,1 @@
-await H.goto(B+'/my/pay',{waitUntil:'commit'}); await UN(H,/Recent payments/,15); await H.waitForTimeout(3000); print(now(),'FRIEND',(await S(H,620)).slice(50)); 
+await X.goto(B+'/my/pay',{waitUntil:'commit'}); await UN(X,/Recent payments/,15); await X.waitForTimeout(3000); print(now(),'PAYER',(await S(X,720)).slice(50));
