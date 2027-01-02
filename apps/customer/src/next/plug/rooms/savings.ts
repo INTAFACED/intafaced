@@ -24,5 +24,9 @@ export interface SavingsPart {
   bring(need: Dec): Promise<Refused | null>;
   /** Off at once, also when the wallet then signs nothing. */
   off(): Promise<Refused | null>;
+  /** Off already (`canSignStop`): the one signature that ends their approval for good. It switches nothing off. Null: it is there, or nothing is left to end. */
+  end(): Promise<Refused | null>;
+  /** For Home: that signature is still missing. Null: nothing is. */
+  readonly waits: Live<string | null>;
   attempt(what: TryOut): Promise<Refused | null>;
 }

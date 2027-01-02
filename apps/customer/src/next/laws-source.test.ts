@@ -5510,6 +5510,7 @@ live/rooms/index.ts
   group .goes → waits
   passes .goes → left
   payouts .goes → waits
+  savings .goes → waits
   savings .title → savings
 live/rooms/limits/index.ts
   .amount → fact.amount | amount ×3
@@ -5558,7 +5559,7 @@ live/rooms/payouts/index.ts
 live/rooms/payouts/may-sign.ts
   =listOf → amount
 live/rooms/savings/index.ts
-  .dollars → value.dollars | value | dollars
+  .dollars → dollars | value.dollars | value
   =by → elsewhere
   during() → done
 live/rooms/savings/may-sign.ts
@@ -5567,7 +5568,7 @@ live/rooms/savings/may-sign.ts
   wrongStop() contractsFor#0 → dollars
 live/rooms/savings/reading.ts
   .takenOut → takenOut
-  .watch → add#0:tell
+  .watch → add#0:tell ×2
   .worth → worth
   =beside → sub#1:there
   =heardAt → max#1:at
@@ -16877,7 +16878,7 @@ live/rooms/card/wallet.ts → 0 | 4
 live/rooms/fees/index.ts → 3 | 2
 live/rooms/follow-bill.ts → 0 | 1
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
-live/rooms/get-paid/index.ts → 20 | 16
+live/rooms/get-paid/index.ts → 21 | 16
 live/rooms/get-paid/moved.ts → 4 | 0
 live/rooms/get-paid/waits.ts → 3 | 0
 live/rooms/get-paid/web.ts → 0 | 1

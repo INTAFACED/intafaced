@@ -253,6 +253,7 @@ export const ROOMS: readonly RoomOf[] = [
     under: 'keep',
     needs: ['savings'],
     engine: (deps) => import('./savings').then((m) => m.createSavings(deps)),
+    goes: (savings) => savings.waits,
   }),
   roomOf<BorrowPart>({
     name: 'borrow',
