@@ -1,1 +1,2 @@
-await t.tap(/^Bitcoin/); await kit.wait(3000); await t.snap('02-coin'); print(await t.names().then(s=>s.slice(0,1800)));
+await t.tap('Make the chart large'); await kit.wait(2500); await t.snap('03-large'); print(await t.names().then(s=>s.slice(0,1500)));
+await t.tap(/^Draw/); await kit.wait(1000); await t.snap('04-draw'); print(await t.names().then(s=>s.slice(0,1500)));
