@@ -1,3 +1,2 @@
-await me.snap('15');
-const e = await me.page.evaluate(() => { const n = performance.now(); return performance.getEntriesByType('resource').slice(-25).map((r) => [Math.round(r.startTime - n), Math.round(r.duration), r.name.split('/').slice(3).join('/').slice(0, 60)].join(' ')).join('\n'); });
-return me.page.url().replace(/^https?:\/\/[^/]+/, '') + '\n' + e;
+const r = await watch(at(225, 1636), '16');
+return r + ' paid: ' + JSON.stringify(await Promise.race([globalThis.paid, 'pending'])).slice(0, 200);
