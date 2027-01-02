@@ -1,3 +1,5 @@
-await t.go('/money'); await page.waitForTimeout(8000);
-await t.snap('money-after-hawker2');
-const y = await page.locator('body').innerText(); print(y.slice(0,450)); print('----'); print(y.slice(y.indexOf('Recent transfers'), y.indexOf('Month by month')));
+t = await open('laptop');
+await t.go('/money'); await page.getByRole('button', {name:'Savings'}).first().click(); await page.waitForTimeout(5000);
+await page.getByRole('button', {name:'Turn off and withdraw all'}).click(); await page.waitForTimeout(5000);
+await t.snap('savings-off');
+print((await page.locator('button:visible').allInnerTexts()).filter(x=>x).join(' | ').slice(-300));
