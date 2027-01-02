@@ -461,7 +461,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
     </>
   );
   return (
-    <div className={`form review${draft.do === 'cancel' || asksIn ? ' brief' : ''}`} key="review">
+    <div className={`form review${asksIn ? ' brief' : draft.do === 'cancel' ? ' cancels' : ''}`} key="review">
       {!back && v && coin?.k === 'coin' ? <Laid draft={draft} v={v} id={coin.id} market={market!} side={stopSide} /> : null}
       <Lead
         face={b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
