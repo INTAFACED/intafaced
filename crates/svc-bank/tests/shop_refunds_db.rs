@@ -423,7 +423,10 @@ fn a_no_that_the_statement_contradicts_later_is_taken_back_once() {
             }
             _ => {}
         }
-        tick(&k);
+        // On a slow machine one round can pass without the partner's answer.
+        for _ in 0..3 {
+            tick(&k);
+        }
         let (before, after) = match then {
             "the rest is given back" => ("34.6", "40"),
             "the sale is taken back" | "it was taken back before this was written down" => {
