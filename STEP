@@ -1,0 +1,31 @@
+// A person with one waiting order asks the search to cancel all, and reads the review before holding.
+await t.long('ETH', 100, { limit: 1200, stop: false });
+const look = async (one, name) => {
+  await one.go('/');
+  print(name, await one.ask('cancel all my orders'));
+  const box = one.page.getByRole('combobox').filter({ visible: true }).last();
+  await box.press('Enter');
+  const hold = one.page.getByRole('button', { name: /^Hold to cancel/i }).filter({ visible: true }).last();
+  await hold.waitFor({ timeout: 20000 });
+  await one.page.getByText('Reserved', { exact: true }).filter({ visible: true }).last().waitFor({ timeout: 20000 });
+  await kit.wait(1500);
+  print(name, await one.snap(name));
+  const r = await hold.evaluate((b) => {
+    const top = b.getBoundingClientRect().top, dialog = b.closest('[role=dialog]'), page = b.closest('.s-page');
+    const rows = [...dialog.querySelectorAll('.tell, .say-so')].map((e) => ({ says: e.innerText.replace(/\s+/g, ' '), bottom: Math.round(e.getBoundingClientRect().bottom) }));
+    return { dialog: Math.round(dialog.getBoundingClientRect().height), button: Math.round(top), rows, content: page?.scrollHeight, room: page?.clientHeight };
+  });
+  print(name, JSON.stringify(r));
+  return r;
+};
+const r = await look(t, 'cancel-laptop');
+const phone = await open('phone');
+await phone.go('/');
+await phone.ask('cancel all my orders');
+await phone.page.getByRole('combobox').filter({ visible: true }).last().press('Enter');
+await phone.page.getByText('Reserved', { exact: true }).filter({ visible: true }).last().waitFor({ timeout: 20000 }).catch(() => print('phone: no Reserved'));
+await kit.wait(1500);
+print(await phone.snap('cancel-phone'));
+const under = r.rows.filter((x) => x.bottom > r.button);
+if (!r.rows.length || under.length || r.content > r.room) throw new Error(`hidden under the button: ${JSON.stringify(under)}, ${r.content} px of content in ${r.room}`);
+print('every row stands above the button, nothing scrolls');
