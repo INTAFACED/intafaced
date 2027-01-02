@@ -535,7 +535,7 @@ export default {
   'Left {from}': 'Salió de {from}',
   'From {from}': 'Desde {from}',
   '{left} to {to}, arrived': '{left} a {to}, llegó',
-  '{big} received': '{big} recibió',
+  '{big} received': '{big} recibido',
   '{big} received {got}': '{big} recibió {got}',
   'Arrived {there}': 'Llegó {there}',
   '{got} from {from}': '{got} de {from}',

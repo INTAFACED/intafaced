@@ -1183,4 +1183,163 @@ export default {
   'buy {shown} {coin}, take profit {shown2}': 'comprar {shown} {coin}, take profit {shown2}',
   'sell {shown} {coin}, take profit {shown2}': 'vender {shown} {coin}, take profit {shown2}',
   '{when} short': '{when} short',
+  'used just now': 'usado ahora mismo',
+  free: 'gratis',
+  held: 'retenido',
+  'Signed in with the password': 'Sesión iniciada con la contraseña',
+  'Signed in with an email code': 'Sesión iniciada con un código del correo',
+  'Signed in with a passkey': 'Sesión iniciada con una llave de acceso',
+  'Signed in with a wallet': 'Sesión iniciada con una billetera',
+  'Sign out {device}': 'Cerrar la sesión de {device}',
+  'Add a note, {market} {side}': 'Añadir una nota, {market} {side}',
+  'What a public address really made, after every fee.': 'Lo que una dirección pública ganó de verdad, después de todas las comisiones.',
+  'A whole list of people, sent at once from your own wallet.':
+    'Una lista entera de personas, enviada de una vez desde tu propia billetera.',
+  'Your group trades, and you earn a part of the fee.': 'Tu grupo opera, y tú ganas una parte de la comisión.',
+  '{fee} on $1,000': '{fee} por cada $1,000',
+  '{route} costs only the network fee and takes {takes}': '{route} cuesta solo la comisión de red y tarda {takes}',
+  '{route} costs only the network fee': '{route} cuesta solo la comisión de red',
+  '{route} is free and takes {takes}': '{route} es gratis y tarda {takes}',
+  '{route} costs {cash} and takes {takes}': '{route} cuesta {cash} y tarda {takes}',
+  'Paying somebody by name is free.': 'Pagar a alguien por su nombre es gratis.',
+  'So is an address': 'A una dirección también',
+  'To an address you pay only the network fee': 'A una dirección pagas solo la comisión de red',
+  ', and the effect of INTAFACED’s fee': ', y el efecto de la comisión de INTAFACED',
+  'and the effect of INTAFACED’s fee': 'y el efecto de la comisión de INTAFACED',
+  'Past results.': 'Resultados pasados.',
+  'They don’t predict future ones.': 'No predicen los futuros.',
+  'Whether they trade with other accounts or on other exchanges.': 'Si opera con otras cuentas o en otros exchanges.',
+  'A trade here may hedge one there.': 'Una operación de aquí puede cubrir otra de allí.',
+  'Why they trade.': 'Por qué opera.',
+  'They haven’t agreed to be copied and don’t know about it.': 'No ha aceptado que lo copien y no sabe que ocurre.',
+  'Market depth.': 'La profundidad del mercado.',
+  'A large order, or many people copying the same trader at once, gets worse fills than this.':
+    'Una orden grande, o mucha gente que copia al mismo trader a la vez, consigue peores ejecuciones que estas.',
+  'Only 15-minute or hourly prices are available for {coarse} of their {counted}.':
+    'Solo hay precios de cada 15 minutos o de cada hora para {coarse} de sus {counted}.',
+  'Your drawdown between two checks.': 'Tu caída entre dos revisiones.',
+  'We check hourly, after every order and after every payment.': 'Revisamos cada hora, después de cada orden y después de cada pago.',
+  'With all prices in between at their worst at once, it was {percent}.':
+    'Con todos los precios de ese intervalo en su peor punto a la vez, fue de {percent}.',
+  'Your orders fill {seconds} after theirs.': 'Tus órdenes se ejecutan {seconds} después de las suyas.',
+  'Your fill price is estimated between theirs and the next known price: one minute later for recent days, up to an hour for older trades.':
+    'Tu precio de ejecución se estima entre el suyo y el siguiente precio conocido: un minuto después en los días recientes, hasta una hora en operaciones más antiguas.',
+  'The range uses the worst and the best price of that minute or hour for every order.':
+    'El rango usa el peor y el mejor precio de ese minuto u hora en cada orden.',
+  'Market orders, so each one costs half the bid-ask spread.':
+    'Órdenes a mercado, así que cada una cuesta la mitad del spread entre compra y venta.',
+  'The spread is from our last reading, at most six hours old.': 'El spread es de nuestra última lectura, de hace seis horas como máximo.',
+  'The exchange’s taker fee at the lowest volume tier.': 'La comisión taker del exchange en el nivel de volumen más bajo.',
+  'INTAFACED’s fee is added.': 'Se suma la comisión de INTAFACED.',
+  'Minimum order ${smallest}, except to close a whole position.': 'Orden mínima de ${smallest}, salvo para cerrar una posición entera.',
+  'A long with a stop loss needs slightly more, so that the stop loss still meets the minimum at a lower price.':
+    'Un long con stop loss necesita un poco más, para que el stop loss siga llegando al mínimo a un precio más bajo.',
+  'Smaller amounts wait until they reach it.': 'Los importes más pequeños esperan hasta alcanzarlo.',
+  'Each new position takes the same share of your money as of their futures account at that time.':
+    'Cada posición nueva toma la misma parte de tu dinero que tomó de su cuenta de futuros en ese momento.',
+  'No leverage: open positions never exceed your own money.': 'Sin apalancamiento: las posiciones abiertas nunca superan tu propio dinero.',
+  'At most your full amount in one market and {leverage} in total.': 'Como máximo tu importe completo en un mercado y {leverage} en total.',
+  'At most {most} in one market and {leverage} in total.': 'Como máximo {most} en un mercado y {leverage} en total.',
+  'your full amount': 'tu importe completo',
+  '{value} times your amount': '{value} veces tu importe',
+  'The copy stops at a {percent} loss.': 'La copia se detiene con una pérdida de {percent}.',
+  'Every opening order has a stop loss {percent} from its price.': 'Cada orden de apertura tiene un stop loss a {percent} de su precio.',
+  'It fills there, or at the first price beyond it.': 'Se ejecuta ahí, o al primer precio más allá.',
+  'That market isn’t copied again until they have closed.': 'Ese mercado no se vuelve a copiar hasta que el trader haya cerrado.',
+  'All stop losses together stay within your loss limit, so some orders are smaller.':
+    'Todos los stop loss juntos quedan dentro de tu límite de pérdida, así que algunas órdenes son más pequeñas.',
+  'Markets below 5× max leverage or with isolated margin only are left out.':
+    'Quedan fuera los mercados con apalancamiento máximo menor de 5× o solo con margen aislado.',
+  'Stop losses trigger on the mark price, which can differ slightly from traded prices.':
+    'Los stop loss saltan con el precio de marca, que puede diferir un poco de los precios negociados.',
+  'Positions they opened before you started aren’t copied until they have closed them.':
+    'Las posiciones que abrió antes de que empezaras no se copian hasta que las haya cerrado.',
+  'You join their open positions at the price of that hour.': 'Te unes a sus posiciones abiertas al precio de esa hora.',
+  'Funding at their rate of the same hour, scaled to your size.': 'Funding a su tasa de la misma hora, ajustado a tu tamaño.',
+  'Where theirs is unknown, the exchange’s public rate of that hour.':
+    'Donde la suya no se conoce, la tasa pública del exchange de esa hora.',
+  'Positions still open at the end are closed at the last price, including costs.':
+    'Las posiciones que siguen abiertas al final se cierran al último precio, costos incluidos.',
+  'Liquidation follows the exchange’s current rules, with cross margin.':
+    'La liquidación sigue las reglas actuales del exchange, con margen cruzado.',
+  'For markets with isolated margin, the low end of the range assumes only the minimum margin the exchange takes.':
+    'En mercados con margen aislado, el extremo bajo del rango supone solo el margen mínimo que toma el exchange.',
+  'The loss limit is checked once an hour, so a fast move can exceed it.':
+    'El límite de pérdida se revisa una vez por hora, así que un movimiento rápido puede superarlo.',
+  'The exchange’s history starts on {day}, so the period begins there.':
+    'El historial del exchange empieza el {day}, así que el período empieza ahí.',
+  'Skill or luck.': 'Habilidad o suerte.',
+  'Fewer than {few} closed trades can’t show which.': 'Menos de {few} operaciones cerradas no pueden mostrar cuál.',
+  '{trades} on {markets} are left out, because they can’t be copied here or because they are too small to change the answer: {share} of all they traded.':
+    'Quedan fuera {trades} en {markets}, porque aquí no se pueden copiar o porque son demasiado pequeñas para cambiar la respuesta: {share} de todo lo que operó.',
+  '{trades} on {markets} are left out, because they can’t be copied here (on {coins} liquidation would come before your stop loss) or because they are too small to change the answer: {share} of all they traded.':
+    'Quedan fuera {trades} en {markets}, porque aquí no se pueden copiar (en {coins} la liquidación llegaría antes que tu stop loss) o porque son demasiado pequeñas para cambiar la respuesta: {share} de todo lo que operó.',
+  '{trades} on {markets} that are now delisted: {share} of their volume.':
+    '{trades} en {markets} que ya no cotizan: {share} de su volumen.',
+  'You would have copied them too, and their result can’t be calculated any more.':
+    'También las habrías copiado, y su resultado ya no se puede calcular.',
+  'Whether a position was liquidated.': 'Si se liquidó una posición.',
+  'At the worst prices of an hour its isolated margin was too low, and the low end of the range counts that.':
+    'A los peores precios de una hora su margen aislado era demasiado bajo, y el extremo bajo del rango lo cuenta.',
+  'Whether all positions were liquidated.': 'Si se liquidaron todas las posiciones.',
+  'With the worst prices of an hour all at once the margin was too low, so the low end of the range is zero.':
+    'Con los peores precios de una hora todos a la vez el margen era demasiado bajo, así que el extremo bajo del rango es cero.',
+  'How much is left after a full liquidation.': 'Cuánto queda después de una liquidación total.',
+  'At worst nothing.': 'En el peor caso, nada.',
+  'Whether the price hit one of your stop losses while it was active.': 'Si el precio tocó uno de tus stop loss mientras estaba activo.',
+  'Only the high and low of that hour are available, so the range covers both cases.':
+    'Solo se conocen el máximo y el mínimo de esa hora, así que el rango cubre ambos casos.',
+  'What they do in their other accounts.': 'Qué hace en sus otras cuentas.',
+  'This is one of several sub-accounts, and a trade here may hedge one there.':
+    'Esta es una de varias subcuentas, y una operación de aquí puede cubrir otra de allí.',
+  'They have {n} sub-account, and a trade here may hedge one there.':
+    'Tiene {n} subcuenta, y una operación de aquí puede cubrir otra de allí.',
+  'They have {n} sub-accounts, and a trade here may hedge one there.':
+    'Tiene {n} subcuentas, y una operación de aquí puede cubrir otra de allí.',
+  'The latest prices are missing for {n} position, so it was closed at an older price.':
+    'Faltan los últimos precios de {n} posición, así que se cerró a un precio más antiguo.',
+  'The latest prices are missing for {n} positions, so they were closed at an older price.':
+    'Faltan los últimos precios de {n} posiciones, así que se cerraron a un precio más antiguo.',
+  '{n} time their position changed without a trade in the exchange’s history.':
+    '{n} vez su posición cambió sin una operación en el historial del exchange.',
+  '{n} times their position changed without a trade in the exchange’s history.':
+    '{n} veces su posición cambió sin una operación en el historial del exchange.',
+  'Price history is missing for {n} trade of theirs, so their own fill price is used.':
+    'Falta el historial de precios de {n} operación suya, así que se usa su propio precio de ejecución.',
+  'Price history is missing for {n} trades of theirs, so their own fill price is used.':
+    'Falta el historial de precios de {n} operaciones suyas, así que se usa su propio precio de ejecución.',
+  'Price history is missing for some hours, so the last known price is used.':
+    'Falta el historial de precios de algunas horas, así que se usa el último precio conocido.',
+  '{n} market had no live prices, so the widest spread of the others is used there.':
+    '{n} mercado no tenía precios en vivo, así que ahí se usa el spread más ancho de los demás.',
+  '{n} markets had no live prices, so the widest spread of the others is used there.':
+    '{n} mercados no tenían precios en vivo, así que ahí se usa el spread más ancho de los demás.',
+  'Funding is unknown for {n} of {hours}.': 'No se conoce el funding de {n} de {hours}.',
+  'The range assumes the exchange’s maximum rate, paid or received.': 'El rango supone la tasa máxima del exchange, pagada o recibida.',
+  'When a position with isolated margin is liquidated.': 'Cuándo se liquida una posición con margen aislado.',
+  'The range covers both cases: all your money as margin, and the minimum the exchange takes.':
+    'El rango cubre ambos casos: todo tu dinero como margen, y el mínimo que toma el exchange.',
+  'Their account size when they opened {n} position: money moved without a record, or much of it was in coins or elsewhere.':
+    'El tamaño de su cuenta cuando abrió {n} posición: se movió dinero sin registro, o gran parte estaba en monedas o en otro lugar.',
+  'Their account size when they opened {n} positions: money moved without a record, or much of it was in coins or elsewhere.':
+    'El tamaño de su cuenta cuando abrió {n} posiciones: se movió dinero sin registro, o gran parte estaba en monedas o en otro lugar.',
+  'With the other possible size you would have been left with {dollars}.': 'Con el otro tamaño posible te habrían quedado {dollars}.',
+  'The trader’s own result.': 'El resultado propio del trader.',
+  'The exchange’s history doesn’t show it for this period.': 'El historial del exchange no lo muestra para este período.',
+  'Trading to your wallet': 'De Trading a tu billetera',
+  'Trading to spending': 'De Trading a Spending',
+  'Trading to outside': 'De Trading a una dirección externa',
+  'Trading to somebody': 'De Trading a alguien',
+  'Your wallet to trading': 'De tu billetera a Trading',
+  'Your wallet to spending': 'De tu billetera a Spending',
+  'Your wallet to outside': 'De tu billetera a una dirección externa',
+  'Your wallet to somebody': 'De tu billetera a alguien',
+  'Spending to trading': 'De Spending a Trading',
+  'Spending to your wallet': 'De Spending a tu billetera',
+  'Spending to outside': 'De Spending a una dirección externa',
+  'Spending to somebody': 'De Spending a alguien',
+  'Outside to trading': 'De fuera a Trading',
+  'Outside to your wallet': 'De fuera a tu billetera',
+  'Outside to spending': 'De fuera a Spending',
+  'Outside to somebody': 'De fuera a alguien',
 };

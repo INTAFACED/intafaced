@@ -929,7 +929,7 @@ export default {
   'Ask for your passkey': 'Pedir tu llave de acceso',
   'Your mail': 'Tu correo',
   'Your password': 'Tu contraseña',
-  'This device, unlocked': 'Este dispositivo, desbloqueado',
+  'This device, unlocked': 'Dispositivo desbloqueado',
   'The freeze': 'El bloqueo',
   'You froze it for a break.': 'La bloqueaste para tomarte un descanso.',
   'You froze it.': 'La bloqueaste tú.',

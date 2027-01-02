@@ -692,7 +692,7 @@ export default {
   'Can change sign-in': 'Puede cambiar el acceso',
   'Your mail': 'Tu correo',
   'Your password': 'Tu contraseña',
-  'This device, unlocked': 'Este dispositivo, desbloqueado',
+  'This device, unlocked': 'Dispositivo desbloqueado',
   'see everything': 'verlo todo',
   'can see everything': 'puede verlo todo',
   'can change how you sign in': 'puede cambiar cómo inicias sesión',
