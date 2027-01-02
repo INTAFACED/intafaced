@@ -1,4 +1,5 @@
-await m.getByRole('button',{name:'Review'}).click({force:true});
-await m.waitForTimeout(8000);
-await m.screenshot({ path: '/tmp/w5988v/gh/m-review.png' }).catch(()=>{});
-return [(await m.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700).replaceAll(HEIR,'[heir]'), (await kit.pressable(m)).slice(-250)];
+const b = m.getByRole('button',{name:'Hold to protect'});
+await b.scrollIntoViewIfNeeded(); await b.hover({force:true}); await m.mouse.down(); await m.waitForTimeout(3200); await m.mouse.up();
+await m.waitForTimeout(40000);
+await m.screenshot({ path: '/tmp/w5988v/gh/m-protected.png' }).catch(()=>{});
+return [(await m.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900).replaceAll(HEIR,'[heir]'), (await kit.pressable(m)).slice(-400)];
