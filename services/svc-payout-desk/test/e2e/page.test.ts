@@ -271,6 +271,61 @@ it('the same title with every amount a cent higher: what each got is said, and o
   expect(page.text('.the-list')).toContain(`got ${people[0]!.amount} today, July 2098`);
 });
 
+// Catches: the list of all payouts said "1 to fix" and no amount when only the second person was missing, also for a draft that isn't open.
+it('a draft put right: its row follows at once, and goes on doing so when another payout is open', async ({ firm, open }) => {
+  const { page, wallets } = await firm('Follows');
+  const people = w.people(3).map((p) => ({ ...p, amount: '400' }));
+  const row = (title: string): string =>
+    page
+      .all('.all .list button')
+      .find((b) => b.textContent.includes(title))
+      ?.textContent.replaceAll(/\s+/g, ' ') ?? '';
+  await check(page, 'Follow me', csv(people.map((p, i) => ({ ...p, address: i === 1 ? ('0x12' as const) : p.address }))));
+  await page.sees('To fix first', '.now');
+  // The address, and from 1,000 on a second person.
+  expect(row('Follow me')).toContain('Draft, 2 to fix–');
+  await page.fill('.the-list .row input', people[1]!.address);
+  await page.press('Check again');
+  await page.sees('It takes a second person', '.now');
+  expect(row('Follow me')).toContain('Draft1,200.00');
+
+  await check(page, 'Still wrong', csv(w.people(2).map((p, i) => ({ ...p, address: i ? p.address : ('0x12' as const) }))));
+  await page.sees('To fix first', '.now');
+  expect(row('Follow me')).toContain('Draft1,200.00');
+  expect(row('Still wrong')).toContain('Draft, 1 to fix–');
+
+  // A browser that never had that draft open says the same.
+  const anew = await open(w.server.url, { wallets });
+  await anew.press('Sign in with wallet');
+  await anew.sees('Still wrong', '.hero');
+  expect(anew.text('.all .list')).toContain('Follow meDraft1,200.00');
+});
+
+// Catches: one person with two lines was counted as two people, and as two who were never paid before.
+it('one person twice in a list is one person with two payments, before and after it is paid', async ({ firm }) => {
+  const { page } = await firm('Twice Listed');
+  const people = w.people(3);
+  await check(page, 'Two for one', csv([...people, { ...people[0]!, reference: 'the-second-line', amount: '7' }]));
+  await page.sees('Two for one', '.all');
+  expect(page.text('.hero .read')).toContain('to 3 people in 4 payments');
+  expect(page.text('.hero .side-fig')).toContain('Never paid before3');
+  expect(page.text('.all .list')).toContain('4 payments');
+  expect(page.text()).not.toContain('4 people');
+  if (page.all('.now input[type=checkbox]').length) page.all('.now input[type=checkbox]')[0].click();
+  await approve(page);
+  expect(page.text('.hero .read')).toContain('to 3 people in 4 payments');
+  // USDC refuses an address and so both of its payments.
+  await w.chain.block(people[0]!.address);
+  await page.press('Approve');
+  await page.sees('Came back: ', '.now');
+  expect(page.text()).toMatch(/to 2 people/);
+  await page.press('Back to the desk');
+  await page.sees('The network confirms: 2 people got the amount in this list, and USDC refused the other one.', '.now');
+  expect(page.text('.hero .read')).toContain('to 2 of 3 people, in one transaction');
+  expect(page.text('.hero .read')).toContain('2 payments came back');
+  expect(page.text('.now').split(people[0]!.name)).toHaveLength(2);
+});
+
 // Catches: at 400 lines a fault, a changed line or somebody who wasn't paid stands hundreds of rows below what people see, and the sum is gone
 // because of one line.
 it('400 people: the faults on top with the sum beside them, what changed on top for the second person, and a file with who got what', async ({

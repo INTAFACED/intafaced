@@ -17,6 +17,7 @@ import {
   no,
   NO_VALUE,
   Pane,
+  peopleIn,
   plain,
   Said,
   same,
@@ -98,7 +99,7 @@ function practiceButtons(code, seen, err, words) {
 /** What the people of this list got in the last days, said before anybody approves. Each amount stands beside its line. */
 function Lately({ lines }) {
   const got = new Map(lines.filter((l) => l.lately).map((l) => [l.address.toLowerCase(), l])),
-    all = new Set(lines.map((l) => l.address.toLowerCase())).size;
+    all = peopleIn(lines);
   if (!got.size) return null;
   const them = [...got.values()],
     one = them[0];
@@ -270,7 +271,7 @@ export function showApproval(code) {
               p.approval && open ? KV('Until', `${when(p.approval.expiresAt)}, ${left(p.approval.expiresAt)} left`) : null,
               p.transaction ? KV('Transaction', TxLink(p.transaction)) : null,
               p.state === 'paid' && p.result
-                ? KV('Paid', usdc(p.result.paid), ` to ${some(p.result.paidPeople, 'person', 'people')}`)
+                ? KV('Paid', usdc(p.result.paid), ` to ${some(peopleIn(p.lines.filter((l) => l.state === 'paid')), 'person', 'people')}`)
                 : null,
             ),
             p.state === 'paid' && p.result?.returnedPeople > 0
