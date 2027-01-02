@@ -34,7 +34,7 @@ import { HyperliquidNetworkRefusedError } from './signing.js';
 import { atMarks } from './reprice.js';
 import { afterQuietPress, holdsAny, sparesMoneyOf, type QuietPress } from './own-press.js';
 import { CARRIED_READS, laterWhenFull, listOf, MONEY_READS, ORDER_LISTS, OVER_TIME_READS, StandingAnswers } from './standing.js';
-import { WaitingOrders } from './waiting-orders.js';
+import { stopsCover, WaitingOrders } from './waiting-orders.js';
 import { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
 
 export { amt, arr, int, messageOf, obj, str, type Json } from './wire-json.js';
@@ -87,11 +87,13 @@ const RARE_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents', 'activeA
 /** Changed by an action we send ourselves, which drops them, or on the exchange's own page, where an order then says so. */
 const SETTLED_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents', 'subAccounts']);
 const MARKET_LISTS = new Set(['meta', 'spotMeta']);
+const STATE = 'clearinghouseState';
 /**
- * What goes before what: each goes ahead of whatever hasn't waited so much longer. Money weighs 2 and a list 20, so ten people see theirs for what
- * one list costs. Without somebody's mode their balance can't be told at all. And a figure that is there, only old, lets go before it what was never there.
+ * What goes before what: each goes ahead of whatever hasn't waited so much longer. `shown` is what moved of somebody whose figures are on their
+ * screen: it weighs little, and nobody's money gets old because somebody new came. `first` is what a newcomer needs, one whole person after the
+ * other, because money without the list of orders can't be told to stay true and would be asked for again and again.
  */
-const AHEAD_MS = { money: 60_000, mode: 60_000, orderByOrder: 40_000, firstOrders: 30_000, markets: 30_000, rest: 0 } as const;
+const AHEAD_MS = { shown: 600_000, markets: 600_000, first: 60_000, rest: 0 } as const;
 const LACKED_MS = 60_000;
 /** With the two seconds between two looks of a page no figure of it is older than ten. */
 const MONEY_KEPT_MS = 6_000;
@@ -101,6 +103,8 @@ const JUDGED_BY_MS = 30_000;
 const SAID_MS = 5_000;
 const ONE_BY_ONE: ReadonlySet<VenueLane> = new Set(['person', 'exit', 'watch']);
 const WHOLE_AGAIN_MS = [60_000, 600_000] as const;
+/** Of somebody who holds nothing and waits for nothing: what opens something reserves money, which is looked at far more often. */
+const NOTHING_AGAIN_MS = [60_000, 1_800_000] as const;
 const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
   approveAgent: ['extraAgents'],
   approveBuilderFee: ['maxBuilderFee'],
@@ -399,6 +403,8 @@ export abstract class HyperliquidCore {
   private readonly grown = new GrownLists();
   private readonly waiting = new WaitingOrders();
   private readonly lackingSince = new Map<string, { readonly sinceMs: number; readonly askedMs: number }>();
+  /** Room that both halves of somebody's money are waiting for, by account. */
+  private readonly moneyRoom = new Map<string, { readonly halves: Set<string>; readonly admitted: ReturnType<WeightBudget['admit']> }>();
   private readonly seats: AccountSeats | null;
   /** Which kept answers about an account are still true. Null where no live connection tells of every trade. */
   private readonly standing: StandingAnswers | null;
@@ -714,12 +720,15 @@ export abstract class HyperliquidCore {
             return text;
           };
           if (!isOneByOne) return whole();
-          const isWatch = this.laneOf() === 'watch';
-          return this.ordersOneByOne({ key, user }, { ...how, of: (askedMs) => (startedMs = askedMs) }).then((text) =>
-            // Nobody is told that a trade has no stop because they set it at the exchange itself a minute ago.
-            text === null || (isWatch && this.lacksAStop(user, listOf(key), text)) ? whole() : text,
+          const isLeaving = this.laneOf() === 'exit';
+          return this.ordersOneByOne({ key, user }, { ...how, of: (askedMs) => (startedMs = askedMs) }).then(async (text) =>
+            // Nobody hears that a trade has no stop, or too small a one, because they set it at the exchange itself a minute ago.
+            text !== null && (isLeaving || (await this.coversAll(key, user, text))) ? text : whole(),
           );
         }
+        const isPageMoney = MONEY_READS.has(type) && user !== null && body.dex === undefined && this.laneOf() === 'person' && !hasRoom;
+        if (isPageMoney && (this.moneyRoom.has(user) || this.weightBudget?.hasRoom('person', user, 2) === false))
+          return this.moneyAtOnce(body, { ...how, user });
         if (!sinceOf || typeof body.startTime !== 'number') return this.readOnce(body, how);
         const list = {
           key,
@@ -825,23 +834,74 @@ export abstract class HyperliquidCore {
   /** Whether the list of what waits was read whole lately enough to go on from there. */
   private knowsOrders(key: string, user: string): boolean {
     const wholeMs = this.waiting.wholeMs(key);
+    const againMs = this.standing?.hasNothing(user) === true ? NOTHING_AGAIN_MS : WHOLE_AGAIN_MS;
     return (
       wholeMs !== null &&
-      this.clock().getTime() - wholeMs < laterWhenFull(this.fullness(), WHOLE_AGAIN_MS) &&
+      this.clock().getTime() - wholeMs < laterWhenFull(this.fullness(), againMs) &&
       wholeMs > (this.standing?.elsewhereMs(user) ?? Number.POSITIVE_INFINITY)
     );
   }
 
-  /** Some trade has nothing waiting that a price sets off, or nobody knows which trades are open. */
-  private lacksAStop(user: string, dex: string, orders: string): boolean {
-    const state = [...this.kept].find(([key, one]) => one.type === 'clearinghouseState' && one.user === user && listOf(key) === dex);
-    const said = state ? parseJson(state[1].text) : null;
-    const rows = parseJson(orders);
-    if (!isObj(said) || !Array.isArray(said.assetPositions) || !Array.isArray(rows)) return true;
-    return said.assetPositions.some((one) => {
-      const coin = isObj(one) && isObj(one.position) ? one.position.coin : null;
-      return !rows.some((row) => isObj(row) && row.isTrigger === true && row.coin === coin);
-    });
+  /** Whether the stops in this list cover every trade. Where they don't, one that was set at the exchange itself could be missing from it. */
+  private async coversAll(key: string, user: string, orders: string): Promise<boolean> {
+    const dex = listOf(key);
+    return stopsCover(await this.info({ type: 'clearinghouseState', user, ...(dex === '' ? {} : { dex }) }), parseJson(orders));
+  }
+
+  /**
+   * A page shows somebody's money from two reads. One that is there while the other still waits is too old by the time that comes, and is asked for
+   * again. So they wait as one and are asked for together.
+   */
+  private async moneyAtOnce(
+    body: Record<string, Json>,
+    {
+      user,
+      wanted,
+      ...how
+    }: { readonly user: string; readonly wanted: () => boolean; readonly retry429: boolean; readonly onRoom: () => void },
+  ): Promise<string> {
+    const budget = this.weightBudget;
+    if (budget === null) return await this.readOnce(body, { ...how, wanted });
+    const type = String(body.type);
+    const other = { ...body, type: type === STATE ? 'spotClearinghouseState' : STATE };
+    let room = this.moneyRoom.get(user);
+    const isFirst = room?.halves.has(type) !== true;
+    if (room === undefined) {
+      const place = this.placeOf(JSON.stringify({ ...body, type: STATE }), STATE);
+      const halves = new Set([type]);
+      const both = async () => {
+        // Whoever asks for both asks at the same moment.
+        await Promise.resolve();
+        const isShown = halves.has(other.type) || (this.kept.has(JSON.stringify(other)) && !this.isKnown(other, user));
+        const weight = isShown ? 4 : 2;
+        if (weight === 2) halves.add(other.type);
+        return await budget.admit('person', user, { weight, wanted, place });
+      };
+      room = { halves, admitted: both() };
+      this.moneyRoom.set(user, room);
+      void room.admitted.finally(() => this.moneyRoom.delete(user)).catch(() => {});
+    }
+    room.halves.add(type);
+    const admitted = await room.admitted;
+    if (!admitted.ok) throw this.noRoomFor(type, admitted.refusal);
+    // It waited for less than both.
+    if (!isFirst) return await this.readOnce(body, { ...how, wanted });
+    this.lackingSince.delete(JSON.stringify({ ...body, type: STATE }));
+    if (!room.halves.has(other.type)) {
+      room.halves.add(other.type);
+      void this.infoText(other, { hasRoom: true }).catch(() => {});
+    }
+    const text = await this.readOnce(body, { ...how, wanted, hasRoom: true });
+    budget.settle(admitted.entry, admitted.entry.weight);
+    return text;
+  }
+
+  /** Whether a page would be given the kept answer to this. */
+  private isKnown(body: Record<string, Json>, user: string): boolean {
+    const key = JSON.stringify(body);
+    const kept = this.kept.get(key);
+    if (kept === undefined) return false;
+    return this.clock().getTime() - kept.atMs < this.keptFor(kept.type) || (this.standing?.trueUntil(key, user) ?? null) !== null;
   }
 
   /** `of` hears when the first of the answers was asked for. What the exchange said of one after our last press needn't be asked again. */
@@ -1149,19 +1209,18 @@ export abstract class HyperliquidCore {
     for (const [one, { askedMs }] of this.lackingSince) if (now - askedMs >= LACKED_MS) this.lackingSince.delete(one);
     const sinceMs = this.lackingSince.get(key)?.sinceMs ?? now;
     this.lackingSince.set(key, { sinceMs, askedMs: now });
-    const ahead = MONEY_READS.has(type)
-      ? 'money'
-      : type === 'orderStatus'
-        ? 'orderByOrder'
-        : MODE_READS.has(type)
-          ? 'mode'
-          : MARKET_LISTS.has(type)
-            ? 'markets'
-            : type === 'frontendOpenOrders' && !this.kept.has(key)
-              ? 'firstOrders'
-              : 'rest';
+    const isState = MONEY_READS.has(type) || type === 'orderStatus' || type === 'frontendOpenOrders';
+    const ahead = MARKET_LISTS.has(type) ? 'markets' : isState ? this.aheadOf(key, type) : MODE_READS.has(type) ? 'first' : 'rest';
     const isLater = ahead === 'rest' && (RARE_READS.has(type) || type === 'referral' || isLongList(type));
     return { key, sinceMs: sinceMs - AHEAD_MS[ahead], isLater };
+  }
+
+  /** A whole list goes before what newcomers wait for only where money can't be told to be true without it. */
+  private aheadOf(key: string, type: string): 'shown' | 'first' {
+    const body = parseJson(key);
+    const user = body !== null && typeof body === 'object' && !Array.isArray(body) ? body.user : undefined;
+    const has = typeof user === 'string' ? this.standing?.hasAll(user.toLowerCase()) : undefined;
+    return has === 'outdated orders' || (has === 'all' && type !== 'frontendOpenOrders') ? 'shown' : 'first';
   }
 
   private noRoomFor(type: string, { reason, retryInMs }: BudgetRefusal): VenueRefusalError {

@@ -53,7 +53,7 @@ class FakeSocket implements MarketStreamSocket {
 const ME = `0x${'a'.repeat(40)}`;
 const OTHER = `0x${'b'.repeat(40)}`;
 const START = Date.parse('2027-01-02T08:00:00.000Z');
-const ORDER = { coin: 'ETH', side: 'A', limitPx: '1900', sz: '1', oid: 7, isTrigger: true };
+const ORDER = { coin: 'ETH', side: 'A', limitPx: '1900', sz: '1', oid: 7, isTrigger: true, reduceOnly: true, orderType: 'Stop Market' };
 const STATE = { type: 'clearinghouseState', user: ME };
 const ORDERS = { type: 'frontendOpenOrders', user: ME };
 const FILLS = { type: 'userFillsByTime', user: ME, startTime: START - 3_600_000 };
@@ -121,11 +121,14 @@ function setup({ held = false } = {}) {
       await Promise.resolve();
     }
   };
-  /** What a page asks for over and over. Gives back what was really sent for it. */
+  /**
+   * What a page asks for over and over. Gives back what was really sent for it. Whether the stops in a list cover the trades takes the trades, which
+   * a page asks for anyway: they are told only where they were asked for here.
+   */
   const look = async (...bodies: Record<string, Json>[]) => {
     calls.length = 0;
     for (const body of bodies) await venue.read(body);
-    return [...calls];
+    return bodies.some(({ type }) => type === STATE.type) ? [...calls] : calls.filter((type) => type !== STATE.type);
   };
   const trade = (...users: string[]) => sockets.at(-1)?.push('trades', [{ coin: 'ETH', time: now, tid: now, px: '2000', sz: '1', users }]);
   /** Long enough for every list to be read once while the trades are followed. */
@@ -478,15 +481,25 @@ describe('the orders that wait, asked for one by one', () => {
     await page;
   });
 
-  // Catches: somebody told at night that their trade has no stop, which they had set at the exchange itself a minute before.
-  it('are read as a list for the watch where a trade has no stop among them', async () => {
-    const s = await began([waits(1)], { held: true });
+  // Catches: somebody told that their trade has no stop, or that a part of it has none, though they had set it at the exchange itself a minute before.
+  it.each([
+    ['person', 'for too little', { sz: '0.5' }, true],
+    ['watch', 'for too little', { sz: '0.5' }, true],
+    ['watch', 'on the other side', { side: 'B' }, true],
+    ['watch', 'of another market', { coin: 'BTC' }, true],
+    ['watch', 'that is a target', { orderType: 'Take Profit Market' }, true],
+    ['person', 'that is large enough', {}, false],
+    ['watch', 'for the whole trade, whatever its size', { sz: '0.0', isPositionTpsl: true }, false],
+  ] as const)('are read as a list for a %s where the only stop is one %s', async (lane, _, stop, isWhole) => {
+    const known = waits(1, stop);
+    const s = await began([known], { held: true });
     await s.pass(20_000);
     s.venue.orders([]);
-    Object.assign(s.account, { orders: [waits(2)], gone: [waits(1)] });
-    s.caller.lane = 'watch';
-    expect(await s.look(ORDERS)).toEqual(['orderStatus', 'frontendOpenOrders']);
-    expect(await s.venue.read(ORDERS)).toEqual([waits(2)]);
+    const all = [waits(2), known];
+    s.account.orders = all;
+    s.caller.lane = lane;
+    expect(await s.look(ORDERS)).toEqual(isWhole ? ['orderStatus', 'frontendOpenOrders'] : ['orderStatus']);
+    expect(await s.venue.read(ORDERS)).toEqual(isWhole ? all : [known]);
   });
 });
 
@@ -560,9 +573,9 @@ describe('an order of ours that traded nothing', () => {
     await s.settle();
     happens(s);
     await s.pass(16_000);
-    const asked = await s.look(ORDERS, FILLS);
-    expect(['orderStatus', 'frontendOpenOrders']).toContain(asked[0]);
-    expect(asked.at(-1)).toBe('userFillsByTime');
+    const asked = await s.look(FILLS, ORDERS);
+    expect(asked[0]).toBe('userFillsByTime');
+    expect(['orderStatus', 'frontendOpenOrders']).toContain(asked[1]);
   });
 
   // Catches: a list that was only ever worked out, and is never compared with the exchange in a busy minute.
