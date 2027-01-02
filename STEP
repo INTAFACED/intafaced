@@ -1,0 +1,8 @@
+t = await home('phone');
+print(await t.long('BTC', 300, { limit: 50000, stop: 48000 }));
+await t.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await t.page.goto(t.page.url().replace(/\/coin.*/, '/coin/BTC'));
+await new Promise((r) => setTimeout(r, 6000));
+await t.snap('coin');
+const names = await t.page.getByRole('button').filter({ visible: true }).allInnerTexts();
+print(JSON.stringify(names.map((n) => n.replace(/\s+/g, ' ').slice(0, 90))));
