@@ -1,12 +1,2 @@
-t = await home('phone'); page = t.page; page.setDefaultTimeout(5000);
-await page.getByRole('button', { name: /BTC/ }).filter({ hasText: 'Long' }).first().tap(); await page.waitForTimeout(1200);
-await page.getByRole('button', { name: 'Make the chart large' }).last().tap(); await page.waitForTimeout(1500);
-if (await page.getByRole('button', { name: 'Candles', exact: true }).count()) { await page.getByRole('button', { name: 'Candles', exact: true }).last().tap(); await page.waitForTimeout(1800); }
-const pull = (steps, end) => page.evaluate(async ([steps, end]) => {
-  const el = (window.__el ??= document.elementFromPoint(356, 623)); const send = (type, x, y) => { const one = new Touch({ identifier: 1, target: el, clientX: x, clientY: y }); el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [one], targetTouches: type === 'touchend' ? [] : [one], changedTouches: [one] })); };
-  for (const [type, x, y] of steps) { send(type, x, y); await new Promise((r) => requestAnimationFrame(r)); }
-  return el.tagName + '.' + el.className;
-}, [steps, end]);
-print(await pull([['touchstart', 356, 623], ['touchmove', 356, 630], ['touchmove', 356, 637], ['touchmove', 356, 645], ['touchmove', 356, 653]])); await page.waitForTimeout(300); print(await t.snap('pull-first'));
-await pull(Array.from({ length: 150 }, (_, i) => ['touchmove', 356 + (i % 2), 653])); await page.waitForTimeout(300); print(await t.snap('pull-trembled'));
-await pull([['touchmove', 356, 653], ['touchend', 356, 653]]); await page.waitForTimeout(1300); print(await t.snap('pull-review'));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"room":"/trade/futures","start":"day","mood":"fair"}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAj3TMosrwIo+0IBnMHmOj\nkYvHUJEqzQFyuyb6fd376E8GB4056+A67JVit4MIdp1wB50oMwIgXNMQwbpGpEFi\nahB4MYXVQqETo1hjMsKUYvp8U4BiI3NgtCFQbo6vuIK9/wQ1cOoHMja8e0pUonjm\nvKOwfVuAsc2N5+jsMYaHamyeFT1lhove8fRYIm+0yVeV0U+FRYlmbyG/60rwI++d\nnsVPAt5JEy/zDEVvbc6+ue4ZzbicwgAmVRqWtijidu8pvFyu565jrg0yTuP238aG\nhyynFykqUq9HnPODI0G2gtESrt2wV33OArVxYTgP/zjFWljsSbSHdtKXehq0lyaV\n+wJzhz1eQ5wUT7YpgoQq9UcRIw8JT6wFuaTexqc/Y4bBUb9Yhv2GsuE0FveEeB2L\nPh6wzPOkhymgqTHrphSD3/8S1wCWGKh0+9MfpE8VjMe4EXuHq6didrYOiKPDwe/p\nMXKMO6e0Nwi8yImbrJ9ET9ZJql0VWaIycLsQRbV4WAkJVyj/Za56VBfDQCvQaw+i\nx033HG4pUEB8eZbQOKTuHWdo5AnPrS1NrYpMYITrtHoVO4I0iBTPmFxeT7cETf34\nei3jiOVcOr+l21y9H++PJGv+cpEEn/+lXdKVOgFsesjHN9nTHFCelh8sFTWOEo8J\ngq7KkQGolvj9LSN2KuWhWA8CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
