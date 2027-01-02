@@ -1,1 +1,7 @@
-return (await page.locator('body').innerText()).slice(0,2500)
+const out={};
+await t.go('/account').catch(e=>out.err=e.message.slice(0,300)); await t.draws(2); await t.snap('l-account');
+out.a=(await page.locator('body').innerText()).slice(0,2200);
+await page.getByText('Savings',{exact:true}).first().count();
+const u = await kit.another('laptop','friend');
+out.friendKeys=Object.keys(u);
+return out;
