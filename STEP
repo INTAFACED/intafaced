@@ -1,5 +1,5 @@
 await page.goto(new URL('/home',page.url()).href); await page.waitForTimeout(3000);
 await t.go('/money'); await page.waitForTimeout(1500);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.type('borrow'); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(8000);
-await t.snap('l47-borrow');
-return {url:page.url().replace(/[A-Za-z0-9_-]{16,}/g,'…'), text:(await page.locator('body').innerText()).slice(0,1800), buttons:(await page.getByRole('button').allInnerTexts()).slice(0,30)};
+await page.getByRole('button',{name:/^Bitcoin.*Buy/s}).first().click(); await page.waitForTimeout(5000);
+await t.snap('l48-buycoin');
+return {url:page.url().replace(/[A-Za-z0-9_-]{16,}/g,'…'), text:(await page.locator('body').innerText()).slice(-900), inputs: await page.locator('input:visible').evaluateAll(e=>e.map(i=>[i.getAttribute('aria-label'),i.labels?.[0]?.innerText,i.placeholder])), buttons:(await page.getByRole('button').allInnerTexts()).filter(x=>/Buy|Hold|Review/.test(x)).slice(0,10)};
