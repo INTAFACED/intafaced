@@ -1,4 +1,13 @@
 const p=page;
-await p.getByRole('textbox',{name:'Shop name'}).fill('Test Warung'); await p.waitForTimeout(500);
-await p.getByRole('button',{name:'Open the shop'}).click(); await p.waitForTimeout(9000); await t.snap('shop-opened');
-return p.url()+'\n'+(await p.locator('body').innerText()).slice(60,1800)+'\nPRESS '+JSON.stringify(await kit.pressable(p)).slice(-900);
+globalThis.mk=async(amt,what)=>{ await page.getByRole('textbox',{name:/Amount, in dollars/}).fill(amt); await page.getByRole('textbox',{name:'What for?'}).fill(what); await page.getByRole('button',{name:'Show code'}).click(); await page.waitForTimeout(5000); return copyLink(); };
+const link=await mk('8.20','Vegetables'); globalThis.sale2=link;
+const q=o.page; await q.goto(link); await q.waitForTimeout(7000);
+await q.getByRole('button',{name:'Pay with your INTAFACED account'}).click(); await q.waitForTimeout(7000);
+// the shop opens its Book while the buyer is at the button
+await p.goto(new URL('/my/till',p.url()).href); await p.waitForTimeout(6000);
+await p.getByRole('button',{name:'Book',exact:true}).click(); await p.waitForTimeout(3000);
+const before=(await p.locator('body').innerText()).slice(60,700);
+const b=q.getByRole('button',{name:/^Hold to pay/}); await b.hover(); await q.mouse.down(); await q.waitForTimeout(2200); await q.mouse.up();
+let seen='', at=Date.now();
+for(let i=0;i<60;i++){ const x=await p.locator('body').innerText(); if(/just paid/i.test(x)){ seen=x.slice(60,900); await t.snap('book-justpaid'); break;} await p.waitForTimeout(500); }
+return before+'\n=== after '+(Date.now()-at)+'ms\n'+(seen||(await p.locator('body').innerText()).slice(60,900));
