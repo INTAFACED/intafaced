@@ -1,2 +1,15 @@
-const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
-await step({ kit, print, job: {"minutes":5,"mood":"storm","phone":false,"from":15}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAmho/6cBmul8jUPz8NTpR\nwXMQqURBGzpWAYz6HCK/qJo0WiGEUOc3+PeYd6VBwvgSz/HSOTEyJgZaYwL9Ij+b\nlSyAY9r6cX6Ayr9uQyu15G9h4u7S47BDfWJd1L/PBUUNPBCGlWni5fTpYGk+YRUa\n6IWm4YkqVoCcmVM8hJRk9h5dmpV4zdGKgldWBBDnGZHyf++T4bO7rKhvKj/oGcEz\nG7Gw9fjb2Jc5OkYn33UaAb0cADIsPVKV8HdnjSaPWwjRi11ZKrCcj8I6zlVnYYxI\nLSyS0PU7AFrM2bDbBoCt9tl/7rvjOsU6Gpe+qaTj/TojBrqsCEl2slxlFWQDWt7J\nf2dItPQ4gfY7Pd2HYqeDqAaRWf+W4+oVg0UZhf4rfgud2uUDK+XbJx8k+l1WMDvD\nqxVvekR41xhJF1+0tgj+YtIjhhv6wUF2J894laJhdKy8K4PztYF4V4QNzy51N5N1\nYEcnPUpIxSnMhsQ8fMenWgAB9FqT9QJ3zaXA0TYHCQ3+68VYA0GvBQ9VWUZeOOOV\na68KTzMfXfWsp2ku4l98Pv7te122nAWUc2sVnCrALP2/lQweAeneLtOTzFgmKDiR\nghHps+SZDin2FtG5xg6pmow3VjKGPqK/+4a2C7TYgc79nXpicDAm+V7ZS3isrsfk\n2QJ0A0Z7t+WbzQdlV8pgojcCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
+const t = await kit.another();
+const errors = []; t.page.on('pageerror', (e) => errors.push(String(e.message).slice(0, 120)));
+await t.page.goto(kit.PUBLIC + '/trade/futures'); await t.settle(); await kit.wait(2500);
+const form = t.page.locator('form[aria-label^="Order for"]').first();
+const stop = form.locator('.field[data-label="Stop loss price"] input');
+for (const typed of ['55245s', '55245']) {
+  await stop.fill(typed); await kit.wait(300);
+  for (const name of ['Max', '25%']) {
+    errors.length = 0;
+    await form.getByRole('button', { name, exact: true }).click(); await kit.wait(700);
+    const size = await form.locator('.field[data-label="Size"] input').inputValue();
+    const says = (await form.innerText()).split('\n').filter((l) => /price above zero|stop/i.test(l)).slice(0, 5).join(' / ');
+    print(`SEEN stop=${typed} press=${name} size=${size} errors=${JSON.stringify(errors)} says=${says}`);
+  }
+}
