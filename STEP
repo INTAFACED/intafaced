@@ -1,3 +1,10 @@
 const w = async()=>(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.getByText('What your wins can pay for').click(); await page.waitForTimeout(9000); await t.snap('p12-ready'); let x = await w(); print(x.slice(x.lastIndexOf('Comes in')-400, x.lastIndexOf('Comes in')+900));
-print(JSON.stringify((await page.getByRole('button').allInnerTexts()).filter(x=>/Move|Pay|ready|Confirm|Hold/i.test(x)).map(x=>x.replace(/\n/g,' '))));
+const look = (x)=>{ const i = x.indexOf('244.99'); return x.slice(Math.max(0,i-400), i+700); };
+await t.snap('p13-ready'); print('READY', look(await w()));
+const other = await page.context().newPage(); await other.goto(new URL('/money', page.url()).href); await other.waitForTimeout(9000);
+print('second tab button', await other.getByRole('button', { name: 'Move $244.99 to wallet' }).count());
+const a = page.getByRole('button', { name: 'Move $244.99 to wallet' }); await a.scrollIntoViewIfNeeded(); await a.evaluate(e=>{ e.click(); e.click(); });
+await page.waitForTimeout(3000); await other.getByRole('button', { name: 'Move $244.99 to wallet' }).evaluate(e=>e.click()).catch(()=>print('second tab: button gone'));
+await page.waitForTimeout(30000); await t.snap('p14-moved'); print('MOVED', look(await w()));
+const x = await w(); print('transfers', x.slice(x.indexOf('Recent transfers'), x.indexOf('Recent transfers')+300));
+print(JSON.stringify((await page.getByRole('button').allInnerTexts()).filter(x=>/Move \$|^Pay$|ready|Hold/.test(x)).map(x=>x.replace(/\n/g,' '))));
