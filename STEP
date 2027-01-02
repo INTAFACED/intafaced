@@ -1,2 +1,4 @@
-await page.getByText(/55\.710 \/|\/ Ninguno/).last().click({timeout:6000}).catch(e=>print('cell', e.message.slice(0,80))); await page.waitForTimeout(2000); await t.snap('s-editstop');
-const p=(await kit.pressable(page)).split(', '); print(p.filter(l=>/Confirm|Revisar|Guardar|Mover|textbox|stop|Descartar|Cancelar/i.test(l)).join(', ').slice(0,600));
+await page.getByRole('textbox',{name:'Stop loss'}).fill('56.5',{timeout:6000}); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Revisar salidas'}).click({timeout:8000}); await page.waitForTimeout(2500); await t.snap('s-stopreview');
+await page.getByRole('button',{name:/^Confirmar/}).first().click({timeout:8000}); await page.waitForTimeout(6000);
+print('book', kit.bookLine(await kit.venueBook(user))); await t.snap('s-moved');
