@@ -1,6 +1,7 @@
-const fs = await import('node:fs'); const path = await import('node:path');
-const got = []; const f = async (r) => { if (/schedule|quote|spends|bankPay\.order/.test(r.url())) got.push(`${r.status()} ${new URL(r.url()).pathname} > ${(r.request().postData() ?? '').slice(0, 700)} < ${(await r.text().catch(() => '')).slice(0, 900)}`); };
-page.on('response', f); await w.scan(); await w.hold(); await kit.wait(3000); page.off('response', f);
-print([...new Set(got)].slice(-5).join('\n\n')); print(await w.read());
-for (const n of fs.readdirSync(path.join(kit.here.state, 'logs'))) if (/^bank/.test(n)) print(n, fs.readFileSync(path.join(kit.here.state, 'logs', n), 'utf8').slice(-900));
-print('partner log', w.partner.log().slice(-600));
+await page.route('**/trpc/bankPay.quote*', async (route) => { const r = await kit.askedFor(route.request()); await route.fulfill({ status: r.status, headers: r.headers, body: String(r.body).replace('"straight":true', '"straight":true,"wallet":"0x3333333333333333333333333333333333333333"') }); });
+const got = []; page.on('response', async (r) => { if (/schedule|spends\//.test(r.url()) && r.status() >= 400) got.push(`${r.status()} ${new URL(r.url()).pathname} ${(await r.text().catch(() => '')).slice(0, 400)}`); });
+await w.scan(); await w.ready(); const had = await w.partner.has(user);
+await w.hold();
+print('3', await w.until(/with the partner|Nothing was/, 20)); await t.snap('3-with-the-partner');
+print('4', await w.until(/\bPaid\b/, 30)); await t.snap('4-paid');
+print('left', String(had - (await w.partner.has(user))), await w.last(), got);
