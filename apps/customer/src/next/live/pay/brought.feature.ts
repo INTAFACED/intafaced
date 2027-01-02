@@ -3,14 +3,14 @@ import type { Feature } from '../../feature';
 export default {
   name: 'Pay from a wallet you brought',
   called: ['pay from MetaMask', 'pay from my own wallet', 'external wallet'],
-  for: 'Pays a person, a shop or a bill straight from MetaMask or another wallet.',
+  for: 'Pays a person, shop or bill straight from MetaMask or another wallet.',
   never: [
     'One form makes one payment, signed by one wallet.',
     'What an ended connection signed never goes.',
     'A late yes never pays twice, or after they went back.',
-    'The limit, a freeze and our pause count for the person, over all their wallets.',
-    'What was signed and not sent counts in the limit until the network can’t take it any more, and the page says until when.',
-    'A wallet that is a contract is refused before anybody types.',
+    'The limit, a freeze and our pause count over all wallets.',
+    'A dropped signature counts in the limit while it can be used.',
+    'A contract wallet is refused before anybody types.',
   ],
   note: 'Repeats, links and savings stay with the wallet we made.',
   reads: ['spendable', 'account'],
