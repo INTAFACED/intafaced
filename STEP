@@ -1,7 +1,12 @@
 const clean=s=>String(s).replace(/0x[0-9a-fA-F…]+/g,'0x…');
 const rooms = page.getByRole('tablist',{name:'Rooms'});
-await rooms.getByRole('tab',{name:'Home'}).click(); await page.waitForTimeout(1000);
-await t.ask('your ai'); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-await t.snap('your-ai');
-const o=[clean((await page.locator('body').innerText()).slice(0,2800)), (await kit.pressable(page)).toString().match(/(button|tab) "[^"]*"/g).slice(0,30).join(', ')];
-return o.join('\n---\n');
+await rooms.getByRole('tab',{name:'Home'}).click(); await page.waitForTimeout(800);
+await page.getByRole('button',{name:/^Follow a trader/}).click(); await page.waitForTimeout(2000);
+const o=[];
+for (const [n,nm] of [['follow-losing','Profitable trader, losing copy'],['follow-fast','Too fast to copy']]) {
+  await page.getByRole('button',{name:nm}).click(); await page.waitForTimeout(2000);
+  await t.snap(n);
+  const txt = clean(await page.locator('body').innerText());
+  o.push(txt.slice(txt.indexOf('Fictional trader'), txt.indexOf('Recent traders')).slice(0,3000));
+}
+return o.join('\n=====\n');
