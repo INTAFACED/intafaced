@@ -1,10 +1,7 @@
-const pp = ph.page; const out={};
-await pp.goto(new URL('/money', pp.url()).href); await pp.waitForTimeout(8000); await ph.snap('esm-03-money');
-out.money = [...new Set((await pp.locator('body').innerText()).split('\n').filter(s=>EN.test(s)))];
-await pp.goto(new URL('/my', pp.url()).href); await pp.waitForTimeout(6000); await ph.snap('esm-04-my');
-out.my = [...new Set((await pp.locator('body').innerText()).split('\n').filter(s=>EN.test(s)))];
-await pp.getByText('Dinero protegido', {exact:true}).first().click({timeout:8000}).catch(e=>out.e=e.message.slice(0,60)); await pp.waitForTimeout(7000); await ph.snap('esm-05-protected');
-const p = await pp.locator('body').innerText();
-out.min = p.match(/[^\n]*\bminute\b[^\n]*/gi); out.cut = p.match(/[^\n]*firman en[^\n]*/g);
-out.press = (await kit.pressable(pp)).slice(0,700);
+const out={};
+await rows(page, t, ['Dinero protegido'], 'es-pm');
+const p = await page.locator('body').innerText();
+out.min = p.match(/[^\n]*\bminute\b[^\n]*/gi);
+out.cut = await page.evaluate(()=>{const e=[...document.querySelectorAll('*')].find(e=>e.children.length===0 && /firman en 7 minutos, y/.test(e.textContent)); return e && [e.textContent, e.scrollWidth, e.clientWidth, getComputedStyle(e).overflow, getComputedStyle(e).textOverflow, getComputedStyle(e).whiteSpace]});
+await t.snap('es-pm-again');
 return out;
