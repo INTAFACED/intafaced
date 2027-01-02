@@ -1,1 +1,5 @@
-return { url: page.url(), text: (await page.locator('body').innerText()).slice(0, 2000) };
+await t.ask('long 0.06 btc stop 45000 over 180 minutes');
+await page.keyboard.press('Enter');
+await page.waitForTimeout(4000);
+await t.snap('spread-review');
+return { text: (await page.getByRole('dialog').last().innerText().catch(async () => (await page.locator('.found, .inkbody').filter({ visible: true }).last().innerText()))).slice(0, 2000), pressable: kit.pressable ? (await kit.pressable(page)).toString().slice(-800) : '' };
