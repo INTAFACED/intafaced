@@ -1,7 +1,34 @@
-await page.setViewportSize({ width: 5120, height: 1310 }); await page.waitForTimeout(2000);
-const add = page.getByRole('button', { name: 'Add a box', exact: true }), d = page.getByRole('dialog', { name: 'Add a box' });
-await page.getByRole('button', { name: 'Pro desk', exact: true }).click(); await page.waitForTimeout(3500);
-await add.click(); await d.getByRole('button', { name: /^Depth/ }).hover(); await page.waitForTimeout(900);
-await t.snap('final-wide');
-await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(1500);
-await page.keyboard.press('Escape'); await add.click(); await page.waitForTimeout(600); await t.snap('small');
+const { sealed } = await import(process.cwd() + '/tooling/bombadil/hunt.mjs');
+const fs = await import('node:fs'); const path = await import('node:path');
+const into = path.join(process.env.RUNNER_TEMP, 'scene'); fs.mkdirSync(into, { recursive: true });
+const keep = []; const say = (x) => keep.push(x);
+try {
+  const t = await kit.another();
+  t.page.on('request', (r) => { if (/venue\/(prepare|submit)/.test(r.url())) say({ url: r.url().split('/').at(-1), body: (r.postData() ?? '').slice(0, 2500) }); });
+  const at = async (route, more = {}) => (await (await fetch(kit.here.exchange + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(more) })).json());
+  const info = (await (await fetch(kit.here.exchange + '/venue')).json()).venue; say({ venue: info });
+  const account = { venueId: info.id, owner: t.user, subAccount: null };
+  await t.long('SOL', 900, { limit: 149, stop: 140 });
+  const look = async (what) => { const [o, p] = await Promise.all([at('/open-orders', { account }), at('/positions', { account })]);
+    say({ what, ms: Date.now(), orders: o.value.map((x) => ({ id: x.venueClientOrderId, side: x.side, amount: x.amount, remaining: x.remaining, filled: x.filled, waits: x.waitsForEntry, parent: x.parentClientOrderId, role: x.trigger?.role, state: x.trigger?.state, placedAt: x.placedAt, status: x.status })), positions: p.value.map((x) => [x.symbol, x.side, x.size]) }); return o.value; };
+  const first = (await look('resting')).find((x) => !x.reduceOnly);
+  const { createRequire } = await import('node:module');
+  const { privateKeyToAccount } = createRequire(path.resolve('packages/venue-practice/package.json'))('viem/accounts');
+  const agent = JSON.parse(await t.page.evaluate(() => Object.entries(localStorage).find(([k]) => k.includes('kept-trading-key'))[1]));
+  const signer = privateKeyToAccount(agent.privateKey);
+  const direct = async (intent) => { const q = await at('/prepare', { account, signer: { role: 'agent', address: agent.address }, intent });
+    const { domain, types, primaryType, message } = q.typedData; const signature = await signer.signTypedData({ domain, types, primaryType, message });
+    return at('/submit', { prepared: q, signature: { digest: q.digest, signature, signedBy: agent.address } }); };
+  const cell = async (what) => say({ what, ms: Date.now(), rows: await t.page.evaluate(() => [...document.querySelectorAll('table.openPositions > tbody > tr')].map((r) => r.innerText.replace(/\s+/g, ' ').slice(0, 260))) });
+  await t.page.goto(kit.PUBLIC + '/trade/futures'); await t.settle();
+  say({ trade: await at('/test/trade', { symbol: 'SOL-PERP', side: 'sell', price: '148.9', amount: '2' }) });
+  for (let i = 0; i < 8; i++) { await kit.wait(500); await look('filled 2'); await cell('filled 2'); }
+  const part = (await look('before')).filter((o) => o.trigger?.role === 'stop_loss' && !o.waitsForEntry);
+  const done = await direct({ kind: 'cancel_orders', orders: part.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId })) });
+  say({ taken: part.length, accepted: done.accepted ?? done.outcome ?? null });
+  for (let i = 0; i < 60; i++) { await kit.wait(500); if (i % 4 === 0) await look('taken away'); await cell('taken away'); }
+} catch (e) { say({ error: String(e?.stack ?? e).slice(0, 1500) }); }
+fs.writeFileSync(path.join(into, 'scene.json'), JSON.stringify(keep, null, 1));
+const key = path.join(process.env.RUNNER_TEMP, 'scene.pem'); fs.writeFileSync(key, "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAhn20J++rn4JgNRZcNI4H\n/hc5JvtcnPp1xuioxP1NfqbB9On9JUBI9pxCgDyALH/KMUBn7Amr425FLt1rz9+Y\nXG0DPH3zKlnyI12Ujki2xDzrK4hvibfQloLcJgXnE52B4mo8tkEU+p++SAgyHRLF\nOhRJp0ZcKqo+z3rjXj9rkYU9FDUMyqQILs2RrliG5PRbOqUmyNz85EFCywPTLQoH\nrgsRfpsFQFl9NISi1IFBZ97oxHrkoogv/BNFsmKLV58xbitz1KmeW2LCeCDYUsU9\nymzauLGEcH1QXtdiHqEVsNihZjkwK88uBtnihM6+FDJby7AHtakfeosrkU99qRIp\nTztFS1SxQC2D7D5iowgICwL4ctO8+bZB+uiYrWlLEZ7TzFPW6vEhZUoZt0ypnl8Q\nM7OKQbIuELffx5ps+onWlo78cMiodc7u0s9/vDK9NoyN170juJrWGydlt/i1X8kc\nHyXbwVTE4NJmK/JXcuH16/ItoAcETFASXbVOqkUUU5jlfyKAp+rcHhjtsa11bkue\nGagaCsf5dHiqp/Lcw68wTND+SqUdC/mVrYK13UU4fzPoMXNRrI7Zkbm/VESMIQmL\nIcWvhMUXYgRFTejhAEGBIqT9YPjZu1dWZ5qKixNeN38ObAiIY11EErmo5NiYrbea\nLozNWjIfbFGnw2feOW6J1xcCAwEAAQ==\n-----END PUBLIC KEY-----\n");
+sealed(into, path.join(kit.here.out, 'scene.sealed'), key);
+print('scene kept: ' + keep.length);
