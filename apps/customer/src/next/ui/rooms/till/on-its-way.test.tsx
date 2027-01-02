@@ -74,6 +74,7 @@ async function till(back: string, paid: Paid) {
         },
       })) as never,
       again: () => undefined,
+      choose: () => undefined,
       moved: () => undefined,
     },
     { origin: () => 'https://here.test', wait: async () => undefined },

@@ -215,6 +215,17 @@ it('says what an old reading had in all and what kept the rest of it, in Search 
   vi.useRealTimers();
 });
 
+// Catches: "holds back $0.01 for now" in Money and Search, where Pay knew the hour: 981.509999 was left, and written as $981.51 it was no longer the $981.50 above it.
+it('says when the rest can go, also where less than a cent more is left of the day', () => {
+  vi.setSystemTime(NOON);
+  const today = { left: '981.509999', more: { from: NOON + 3_600_000, amount: '700' } };
+  expect(canSpend(plugOf({ spend: known({ ...HAS, today: '981.5' }), pay: { today } }), cash)).toMatchObject({
+    title: 'You can spend $981.50 now',
+    words: expect.stringContaining('Your limit for 24 hours holds back $0.01 until 13:00.') as string,
+  });
+  vi.useRealTimers();
+});
+
 // Catches: $799 that had just arrived reads "You can spend $0.00, No balance yet" some seconds after the connection drops: those dollars lack the network's
 // coin, so only a payment by name takes them, and payments were the first to go silent (#22460).
 it('goes on telling what was there when payments can’t be reached, and no zero', () => {

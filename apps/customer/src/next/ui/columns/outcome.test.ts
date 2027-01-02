@@ -258,3 +258,17 @@ test('a savings move stands in a list in cents, and on its page to the last digi
   expect(outcomeOf(back)).toMatchObject({ line: '$199.66 arrived in your wallet', figure: '$199.669957' });
   expect(outcomeOf({ ...back, from: { where: 'trading' } }).line).toBe('$199.669957 arrived in your wallet');
 });
+
+// Catches: a phone's list that cuts off who sent the coin for network fees, and a stranger's coin told the same way.
+test('the coin we gave for network fees says so in a list, and who sent it stands under it', () => {
+  const eth = { kind: 'receive', asset: 'ETH', amount: '0.001', fee: '0', arrives: '0.001', to: { where: 'wallet' } } as const,
+    from = { where: 'outside', address: '0x1', name: 'INTAFACED' } as const;
+  expect(outcomeOf(move({ ...eth, from, forFees: true }))).toMatchObject({
+    line: '0.001 ETH for network fees',
+    from: 'From INTAFACED',
+    under: 'For network fees, from INTAFACED',
+  });
+  const other = outcomeOf(move({ ...eth, from: { where: 'outside', address: '0x1' } }));
+  expect(other.line).toBe('0.001 ETH arrived in your wallet');
+  expect(other.from).toBeUndefined();
+});

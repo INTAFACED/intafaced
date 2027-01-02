@@ -229,8 +229,10 @@ export type StopSoldNow =
       readonly average: boolean;
       /** Whether the price has gone on since: lower than a long was sold at, higher than a short was bought back at. */
       readonly than: 'further' | 'under a cent' | 'not further';
-      /** Only with `further`: by how much for that size, in dollars. */
+      /** Only with `further`: how much less that size is worth now, or how much more it costs, in dollars. Never how far the price went. */
       readonly by: Dec | null;
+      /** The price now, written like `price`. */
+      readonly now: string;
       readonly until: Time;
     }
   /** Only a part of a trade was ended. The app doesn't compare that with the price now. */

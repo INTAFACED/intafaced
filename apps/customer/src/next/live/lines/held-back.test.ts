@@ -95,12 +95,14 @@ const tried = (draft = long(), mark = '60000') => {
 
 describe('what a limit of their own held back', () => {
   // Catches: an amount of another size or from another price, one rounded up, and a sentence that says more than two prices do.
-  it('says which order it was and how much lower the price is now for exactly its size, to the cent', () => {
+  it('says which order it was and the price now, and how much less exactly its size costs at it, to the cent', () => {
     const one = tried();
     expect(one.says()).toBeNull();
     // 0.03333 BTC are $1,999.80 at $60,000. $935 less for each is $31.16355.
     one.at('59065');
-    expect(one.says()).toBe('Your daily limit held back your BTC long of $1,999.80 at $60,000. The price is now $31.16 lower for it.');
+    expect(one.says()).toBe(
+      'Your daily limit held back your BTC long of $1,999.80 at $60,000. The price is now $59,065: the same size costs $31.16 less.',
+    );
     const line = one.line()!;
     expect(line).toMatchObject({ moment: 'held', button: 'OK', press: { open: 'dismiss' }, stake: '31.16', until: START + 12 * HOUR });
     expect(line.words).not.toMatch(/saved|would|lost/i);
@@ -115,7 +117,7 @@ describe('what a limit of their own held back', () => {
     one.part.tried(long({ side: 'short' }));
     expect(one.at('59000').says()).toBeNull();
     expect(one.at('60100').says()).toBe(
-      'You were done for now, so your BTC short of $1,999.80 at $60,000 didn’t go out. The price is now $3.33 higher for it.',
+      'You were done for now, so your BTC short of $1,999.80 at $60,000 didn’t go out. The price is now $60,100: the same size sells for $3.33 more.',
     );
   });
 
@@ -173,11 +175,11 @@ describe('what a limit of their own held back', () => {
       one.at(mark).part.tried(long({ stop: String(Number(mark) * 0.95) }));
     }
     expect(one.kept()).toMatchObject({ price: '60000', at: START });
-    expect(one.at('59065').says()).toContain('$31.16 lower');
+    expect(one.at('59065').says()).toContain('costs $31.16 less');
     one.is.size = '0.05';
     one.part.tried(long({ size: { in: 'quote', amount: '3000' } }));
     expect(one.at('58965').says()).toBe(
-      'Your daily limit held back your BTC long of $2,953.25 at $59,065. The price is now $5.00 lower for it.',
+      'Your daily limit held back your BTC long of $2,953.25 at $59,065. The price is now $58,965: the same size costs $5.00 less.',
     );
   });
 
@@ -186,7 +188,7 @@ describe('what a limit of their own held back', () => {
     const one = tried(long({ kind: 'limit', price: '59000' }));
     expect(one.at('59500').says()).toBeNull();
     expect(one.at('58900').says()).toBe(
-      'Your daily limit held back your BTC long of $1,966.47 at $59,000. The price is now $3.33 lower for it.',
+      'Your daily limit held back your BTC long of $1,966.47 at $59,000. The price is now $58,900: the same size costs $3.33 less.',
     );
     // One that the price had passed already goes at the price.
     expect(tried(long({ kind: 'limit', price: '61000' })).kept()).toMatchObject({ price: '60000' });

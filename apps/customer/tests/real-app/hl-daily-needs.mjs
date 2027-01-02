@@ -23,8 +23,11 @@ export const BRIDGE_FEE = '1';
 export const BROUGHT = '5';
 /** TEST: for how many days the wallet then holds what the bridge takes in. */
 export const DAYS_AHEAD = 2;
-/** TEST: what trading holds at the start of each walk, and what stays beside it with the coins. */
-export const TRADING_NEEDS = '35';
+/**
+ * TEST: what trading holds at the start of each walk, and what stays beside it with the coins. By the exchange's fills of 2 January 2027 a walk ties up 26.3
+ * at most at 1×, and the large order in pieces asks for 27 at 5×. A walk that buys more at 1× raises this first.
+ */
+export const TRADING_NEEDS = '34';
 export const COINS_KEEP = '20';
 /** TEST: less than this isn't worth moving over from the coins. */
 export const WORTH_A_MOVE = '1';

@@ -55,9 +55,12 @@ export function Warnings({ account, phone, go }: { account: Account; phone: bool
     [busy, setBusy] = useState(false),
     [said, say] = useState<string | null>(null),
     part = usePlug().protected,
-    onlySigns = useKnown(part?.offer)?.onlySigns === true && account.key === 'wallet',
+    cantSend = useKnown(part?.offer)?.onlySigns === true,
+    onlySigns = cantSend && account.key === 'wallet',
     owns = account.key === 'wallet' ? 'wallet' : 'main key',
-    canStop = account.key === 'main' || (account.key === 'wallet' && !onlySigns);
+    canStop = account.key === 'main' || (account.key === 'wallet' && !onlySigns),
+    /** The everyday wallet says that they are there, and ends the heir's claim with it. It stops nothing else here. */
+    saysHere = !canStop && !!heir?.opens && account.everydayHere && !cantSend;
   if (!alarmed(account)) return null;
   const standing = next?.overrules && canStop;
   return (
@@ -82,6 +85,15 @@ export function Warnings({ account, phone, go }: { account: Account; phone: bool
           They can take it from {at(heir.opens)}, unless you stop it before then.
         </p>
       ) : null}
+      {saysHere ? (
+        <Order
+          order={{ do: 'alive', account: account.address }}
+          look="End the heir’s claim"
+          hold="Hold to end the heir’s claim"
+          phone={phone}
+          red
+        />
+      ) : null}
       {waiting.map((one) => (
         <div key={one.id}>
           <p>
@@ -101,7 +113,7 @@ export function Warnings({ account, phone, go }: { account: Account; phone: bool
           ) : null}
         </div>
       ))}
-      {!canStop ? (
+      {saysHere && !next && waiting.length === 0 ? null : !canStop ? (
         <>
           {onlySigns ? <CantSend /> : <p>{whoStops(account)}</p>}
           {findsInWarning(account) ? <FindKey account={account} /> : null}

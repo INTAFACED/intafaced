@@ -2,6 +2,10 @@ import { expect, it } from 'vitest';
 import { runState } from '../plug/rooms/ai.ts';
 import type { AssistantJob } from '../plug/person.ts';
 import type { AloneRun } from '../plug/alone.ts';
+import type { PayItem } from '../plug/pay.ts';
+import { job as readJob, paid } from '../live/rooms/your-ai/index.ts';
+import { preparedOf } from '../ui/rooms/pay/prepared.ts';
+import { allowsOf, lineOf } from '../ui/rooms/your-ai/state.ts';
 const partial = <T>(v: Partial<T>) => v as T;
 it('uses current positions for a job, and requires a confirmed empty exchange before saying closed', () => {
   const job = partial<AssistantJob>({ id: 'J' });
@@ -70,4 +74,76 @@ it('ages the list separately from the last trading figures and a failed read', (
   expect(runState(job, later, 21000)).toBe('running');
   expect(later.value[0]?.made?.at).toBe(1000);
   expect(runState(job, { ...later, is: 'old' }, 21001)).toBe('unknown');
+});
+
+/** What the service keeps of two models that ask for the same: one prepared the payment last, the other first and with its test still under way. */
+const ID = '52a39e5e-45f0-8a08-84d3-184d43e12345',
+  END = '2027-01-02T12:00:00.000Z',
+  idea = {
+    tool: 'test',
+    market: 'BTC',
+    interval: '1h',
+    days: 90,
+    rule: 'ema_cross',
+    fast: 20,
+    slow: 50,
+    money: '200',
+    order: '50',
+    stopPercent: '2',
+  } as const,
+  limits = {
+    tool: 'prepare_run',
+    maxOpen: '150',
+    maxLeverage: '1',
+    dailyLoss: '5',
+    totalLoss: '10',
+    ordersPerMinute: 2,
+    until: END,
+  } as const,
+  payment = { tool: 'prepare_payment', handle: 'river', amount: '8', asset: 'USDC', note: 'Dinner' } as const;
+it.each<{ style: string; kept: Partial<AssistantJob> }>([
+  { style: 'the payment last', kept: { proposals: [idea, limits, payment] } },
+  { style: 'the payment first', kept: { proposals: [payment, idea, limits], testProgress: 'waiting_for_lab' } },
+])('shows the same request, state and receipt whichever model asked: $style', ({ kept }) => {
+  const now = Date.parse('2027-01-02T08:00:00.000Z'),
+    job = partial<AssistantJob>({ id: ID, state: 'open', until: END, ...kept }),
+    list = (...value: AloneRun[]) => ({ is: 'known' as const, at: now, value }),
+    inbox = (...jobs: AssistantJob[]) => ({ is: 'known' as const, at: now, value: { jobs } }),
+    told = (of: AssistantJob, ...runs: AloneRun[]) => lineOf(of, runState(of, list(...runs), now), now);
+  expect(readJob(job, now)).toEqual({ state: 'draft', test: idea, limits, payment });
+  const read = readJob(job, now);
+  expect(allowsOf(read.test!, read.limits!)).toEqual([
+    ['Allocation', '$200'],
+    ['Order size', '$50'],
+    ['Max open', '$150, up to 1×'],
+    ['Loss limit', '$5 per day, $10 total'],
+    ['Order rate', 'Max 2 per minute'],
+  ]);
+  // A request, a yes whose start nobody saw, a start that waits, one taken back before it traded, and a connection that ended.
+  const waits = partial<AloneRun>({ id: ID, state: 'waiting', began: null, holds: [] });
+  expect(told(job)).toBe('Automated trading request');
+  expect(told({ ...job, reviewedTest: 'T' })).toBe('Trading status unknown');
+  expect(told({ ...job, reviewedTest: 'T' }, waits)).toBe('Waiting for your wallet');
+  expect(told({ ...job, reviewedTest: 'T' }, { ...waits, state: 'over' })).toContain('Ended without trades');
+  expect(told({ ...job, state: 'ended', proposals: [] })).toBe('Disconnected');
+
+  // The payment opens as exactly that, once. Withdrawn while it waits, it doesn't open.
+  const item = partial<PayItem>({
+    id: ID,
+    kind: 'payment',
+    way: 'out',
+    state: 'arrived',
+    final: true,
+    once: 'river',
+    amount: '8',
+    note: 'Dinner',
+  });
+  expect(preparedOf(ID, inbox(job), [], now)).toEqual({ is: 'opens', of: payment });
+  expect(preparedOf(ID, inbox(job), [item], now)).toEqual({ is: 'went' });
+  expect(preparedOf(ID, inbox({ ...job, state: 'ended', proposals: [] }), [], now).is).toBe('stays');
+  expect(paid(job, [item])).toBe(item);
+  // One figure off is another request, and no receipt of this one.
+  const altered = { ...job, proposals: job.proposals.map((p) => (p.tool === 'prepare_payment' ? { ...p, amount: '8.000001' } : p)) };
+  expect(preparedOf(ID, inbox(altered), [], now)).not.toEqual({ is: 'opens', of: payment });
+  expect(paid(altered, [item])).toBeNull();
 });

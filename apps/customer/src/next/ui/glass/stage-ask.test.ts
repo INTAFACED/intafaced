@@ -332,7 +332,9 @@ it('leaves ambiguous dollar amounts in Search instead of prefilling a form', () 
   ])
     expect(formsOf(mine, line), line).toEqual([]);
   // A price and a number of coins are what they say.
-  expect(formsOf(mine, 'long sol 500 at 61.234')[0]?.page).toMatchObject({ amount: '500', at: '61.234' });
+  expect(formsOf(mine, 'long sol 500 at 59.234')[0]?.page).toMatchObject({ amount: '500', at: '59.234' });
+  // Above the price the line asks whether to wait or go in now, and no form stands there without that price.
+  expect(formsOf(mine, 'long sol 500 at 61.234')).toEqual([]);
   const worth = { ...mine, preview: () => partial<Preview>({ value: '60' }) };
   expect(formsOf(worth, 'long 1.000 sol')[0]?.page).toMatchObject({ k: 'trade', amount: '60' });
   expect(formsOf({ ...plug([]), money: mine.money }, 'send $1.000 to Ana')).toEqual([]);
