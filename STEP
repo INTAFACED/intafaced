@@ -1,7 +1,8 @@
-const p = page;
-await p.getByRole('button', { name: /Confirm with my passkey/ }).last().click({ delay: 2500 });
-await p.waitForTimeout(5000);
-await t.snap('close-kept');
-const l = (await p.locator('body').innerText()).split('\n');
-const ctl = await p.locator('button:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean));
-return { s: l.filter(x=>/clos|keep|stays/i.test(x)).slice(0,12), c: ctl.slice(-6) };
+const ph = await open('phone');
+const p = ph.page;
+for (let i=0;i<3;i++){ const c = p.getByRole('button', { name: 'Close this page' }); if (await c.count()) { await c.first().click({timeout:4000}).catch(()=>{}); await p.waitForTimeout(700);} }
+await p.keyboard.press('Escape'); await p.waitForTimeout(700);
+const ctl = async () => p.locator('button:visible, [role=tab]:visible, input:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean));
+await ph.ask('close my account'); await p.waitForTimeout(2000);
+await ph.snap('close-search');
+return (await ctl()).slice(-14);
