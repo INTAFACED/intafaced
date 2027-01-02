@@ -1,8 +1,7 @@
-await me.page.mouse.click(170, 437);
-await me.page.keyboard.type('TEST Walk Person');
-await me.page.mouse.click(100, 493);
-await me.page.keyboard.type('01051990');
-await me.page.mouse.click(280, 493);
+await me.page.keyboard.press('Escape').catch(()=>{});
+const n = await me.page.locator('select').count();
+const r = [n];
+if (n >= 2) { for (const i of [0,1]) { await me.page.locator('select').nth(i).selectOption({ label: 'Spain' }, { timeout: 3000 }).catch(e => r.push(String(e).slice(0,200))); } }
 await me.page.waitForTimeout(700);
-await me.snap('15');
-return 'ok';
+await me.snap('16');
+return r;
