@@ -1,0 +1,44 @@
+const steps = async (one, size) => {
+  const p = one.page, B = 'https://app.local-test.invalid';
+  const open = async (at) => { await p.goto(B + at).catch(() => p.goto(B + at)); await one.settle(); };
+  const b = (name) => p.getByRole('button', { name }).filter({ visible: true }).last();
+  const tell = async (name) => print(name, JSON.stringify((await p.locator('form.y-form, .y-form').last().innerText()).slice(0, 700)));
+  await open('/uc/account');
+  await b(/^Freeze everything/).scrollIntoViewIfNeeded();
+  print('button', await b(/^Freeze everything/).innerText());
+  await one.snap('1-button');
+  for (const [name, at] of [['break', '/uc/safe/break'], ['got-in', '/uc/safe/compromised'], ['freeze', '/uc/safe/freeze']]) {
+    await open(at);
+    await b('Add a passkey first').waitFor();
+    await tell(name);
+    await one.snap('2-' + name);
+  }
+  await p.evaluate(() => localStorage.setItem('if.speech', 'es'));
+  await open('/uc/safe/freeze');
+  await b('Añade antes una llave de acceso').waitFor();
+  await tell('spanish');
+  await one.snap('3-spanish');
+  await p.evaluate(() => localStorage.setItem('if.speech', 'en'));
+  await open('/uc/safe/break');
+  await b('Add a passkey first').click();
+  await b('Back to the freeze').waitFor();
+  await tell('adding');
+  await one.snap('4-adding');
+  await b('Back to the freeze').click();
+  await b('Add a passkey first').waitFor();
+  await tell('back without one');
+  return { p, open, b, tell };
+};
+const { p, open, b, tell } = await steps(t, 'laptop');
+await b('Add a passkey first').click();
+await b('Make my passkey').click();
+await p.getByText('Your passkey is ready.').waitFor();
+await tell('made');
+await t.snap('5-made');
+await b('Back to the freeze').click();
+await b(/^Hold to freeze/).waitFor();
+await tell('back with one');
+await t.snap('6-back');
+if (await p.getByText('only Support can unfreeze').count()) throw new Error('still says that only Support can');
+await open('/uc/account');
+print('button', await b(/^Freeze everything/).innerText());
