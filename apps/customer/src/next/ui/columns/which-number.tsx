@@ -1,6 +1,6 @@
 /** "1.000" in a field: the two amounts it can mean, each one press. Until one of them is pressed or typed, the field holds no amount. */
 import type { JSX } from 'react';
-import { unsureIn } from '../../base/command/numbers.ts';
+import { chosenIn, unsureIn } from '../../base/command/numbers.ts';
 import { grouped } from './number.ts';
 import './which-number.css';
 
@@ -11,9 +11,14 @@ export function WhichNumber({
 }: {
   value: string;
   pick(amount: string): void;
-  unit?: string | undefined;
+  /** What the field counts, unless the person typed it beside the number. */ unit?: string | undefined;
 }): JSX.Element | null {
   const two = unsureIn(value);
+  const says = (one: string): string => {
+    const n = grouped(one);
+    if (/[$a-z]/i.test(value)) return chosenIn(value, n).trim();
+    return unit === '$' ? `$${n}` : `${n}${unit ? ` ${unit}` : ''}`;
+  };
   return (
     two && (
       <div className="which-number" role="group" aria-label="Which amount do you mean?">
@@ -24,9 +29,9 @@ export function WhichNumber({
             type="button"
             // The cursor stays in the field, so that Enter goes on from there.
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => pick(one)}
+            onClick={() => pick(chosenIn(value, one))}
           >
-            {unit === '$' ? `$${grouped(one)}` : `${grouped(one)}${unit ? ` ${unit}` : ''}`}
+            {says(one)}
           </button>
         ))}
       </div>

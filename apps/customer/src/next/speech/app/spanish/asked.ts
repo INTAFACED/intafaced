@@ -414,6 +414,7 @@ export default {
   'at entry': 'en la entrada',
   'from {from} to {to}': 'de {from} a {to}',
   'Withdraw {amount} from trading to your wallet': 'Retirar {amount} de Trading a tu billetera',
+  'Pay a whole list of people at once, from your own wallet.': 'Paga a toda una lista de personas a la vez, desde tu propia billetera.',
   'Which amount do you mean?': '¿Qué importe quieres decir?',
   'from trading to your wallet': 'de Trading a tu billetera',
   'from your wallet to trading': 'de tu billetera a Trading',

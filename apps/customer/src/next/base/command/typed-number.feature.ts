@@ -1,7 +1,7 @@
 import type { Feature } from '../../feature';
 
 export default {
-  name: 'Typed amount',
+  name: 'One or a thousand',
   called: ['1.000', 'thousands', 'decimal comma', 'which amount do you mean'],
   for: 'Reads 1.000,50 and 1,000.50 alike, and asks with two buttons where a number can mean one or a thousand.',
   never: [

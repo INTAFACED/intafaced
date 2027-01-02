@@ -70,6 +70,7 @@ import {
   useFreeIn,
 } from '../columns/kit.tsx';
 import { costs, gets, makes } from '../columns/cents.ts';
+import { unsureIn, withoutDoubt } from '../../base/command/numbers.ts';
 import { plainly } from '../columns/number.ts';
 import { useMarginForm, type End as Ending, type Way } from '../columns/margin.ts';
 import { baseOf, known } from '../columns/trail.ts';
@@ -1090,10 +1091,10 @@ function Sell({ id, amount, ask: review }: { id: string; amount?: string; ask(s:
     sym = a?.symbol ?? id;
   useLive(plug.holdings);
   useLive(a ? plug.quote(a.main) : NO_QUOTE);
-  const said = /^\s*(\$)?\s*([\d.,]*)\s*(\$|usdc|usd|dollars?|[a-z]+)?\s*$/i.exec(text),
+  const said = /^\s*(\$)?\s*([\d.,]*)\s*(\$|usdc|usd|dollars?|[a-z]+)?\s*$/i.exec(withoutDoubt(text)),
     word = said?.[3]?.toLowerCase(),
     dollars = said?.[1] || (word && /^(\$|usdc?|dollars?)$/.test(word)) ? true : word === sym.toLowerCase() ? false : usd,
-    n = good(plainly(said?.[2] ?? ''));
+    n = unsureIn(text) ? null : good(plainly(said?.[2] ?? ''));
   const price = plug.money!.sale!.look({ asset: sym, amount: 'all' }).price,
     ask: SaleAsk | null = !n
       ? null

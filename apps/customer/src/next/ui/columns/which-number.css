@@ -7,6 +7,13 @@
   margin: 4px 0;
   font-size: 12px;
   text-align: start;
+  .ph & {
+    margin-inline: 12px;
+  }
+  /* A narrow field keeps the two side by side, under the question. */
+  .field & > span {
+    flex: 1 0 100%;
+  }
   & button {
     min-height: 24px;
     padding: 0 10px;

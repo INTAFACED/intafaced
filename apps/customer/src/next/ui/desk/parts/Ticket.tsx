@@ -2,6 +2,7 @@ import { nearest, noBetter, noLess } from '../../../base/cents.ts';
 import { SpreadField, spreadBudget, useSlips } from '../../columns/spread';
 import { visibleTickets } from '../ticket-target';
 import { madeInCents } from '../../../base/total.ts';
+import { unsureIn } from '../../../base/command/numbers';
 import { whileItRests } from '../../../base/press';
 import { firstAmounts, firstQuestion } from '../../../base/first-order.ts';
 import { LossLine } from '../../columns/LossLine.tsx';
@@ -679,7 +680,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
       if (!limit.stay) focusSize(form.current);
     }
   }, [limit, m.id, t]);
-  const emptySize = t.sizeText === '' && t.issue === 'Enter a size above zero';
+  const emptySize = (t.sizeText === '' || unsureIn(t.sizeText) !== null) && t.issue === 'Enter a size above zero';
   /** The one figure that is still missing. The key stays pressable and puts the cursor there, and never fills in an amount by itself. */
   const missing = m.open && t.issue && (t.issue !== NO_PRICE || (t.kind === 'limit' && !t.ladder)) ? MISSING[t.issue] : undefined;
   const resolvedOrderLine = orderLine ?? (deskLine ? <TicketOneLine line={deskLine} /> : null);

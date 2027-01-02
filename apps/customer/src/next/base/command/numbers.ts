@@ -112,7 +112,8 @@ export function fieldReads(typed: string, counts?: Counts): string {
     large = whole + rest,
     as = (one: string): string => before + one + behind,
     unclear = mark === '.' ? `${t}?` : as(large);
-  if (counts === 'dollars') return unclear;
+  // "$1.000" counts dollars by itself, also in a field that counts a coin.
+  if (counts === 'dollars' || (!('near' in counts) && /\$|^\s*(?:usdc?|dollars?)$/i.test(before + behind))) return unclear;
   if ('near' in counts)
     return counts.near ? as(cmp(mul(counts.near, counts.near, 'floor'), mul(small, large, 'floor')) < 0 ? small : large) : plainly(t);
   if (!counts.most) return plainly(t);
@@ -126,6 +127,8 @@ export function unsureIn(value: string): readonly [string, string] | null {
 }
 /** What stands in the field: the question mark is for the app alone. */
 export const withoutDoubt = (value: string): string => value.replace(/\?$/, '');
+/** The same with the chosen one in it. A "$" or a word that was typed beside the number stays there, or 1,000 dollars would become 1,000 coins. */
+export const chosenIn = (value: string, one: string): string => withoutDoubt(value).replace(/\d[\d.]*/, one);
 /** Dollars out of a field that takes cents and nothing smaller: "$200", "1,200" and "12,50". A comma is never taken away before it is read: that made 1250 of the last. */
 export function dollarsIn(typed: string): Dec | null {
   const n = plainly(typed.trim().replace(/^\$\s*/, ''));

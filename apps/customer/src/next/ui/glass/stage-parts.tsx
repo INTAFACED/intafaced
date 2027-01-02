@@ -185,7 +185,7 @@ export function Big({ label, value, set, go, wrong, dollars, unit, said, units, 
           {unit ? <em>{unit}</em> : null}
         </span>
       </label>
-      <WhichNumber value={value} pick={set} unit={dollars ? '$' : unit} />
+      <WhichNumber value={value} pick={set} unit={dollars ? '$' : (unit ?? units?.of.find(([one]) => one === units.on)?.[1])} />
       {units ? <Lens label="Counted in" of={units.of} on={units.on} set={units.set} /> : null}
       {under ? <p className="big-under">{under}</p> : null}
     </div>

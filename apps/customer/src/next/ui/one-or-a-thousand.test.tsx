@@ -6,14 +6,16 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fieldReads, type Counts } from '../base/command/numbers.ts';
 import { NOT_YET, still } from '../base/known.ts';
-import type { Account, Draft, Market, Plug, Preview, Quote } from '../plug.ts';
-import type { Money, MoneyDraft, MoneyPreview, Way } from '../plug/money.ts';
+import type { Account, Draft, Holding, Market, Plug, Preview, Quote } from '../plug.ts';
+import type { Asset } from '../plug/markets.ts';
+import type { Money, MoneyDraft, MoneyPreview, Sale, SaleAsk, Way } from '../plug/money.ts';
 import type { PayDraft, Payee, PayNow } from '../plug/pay.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
 import { Engine, Shell } from './desk/core.tsx';
 import { TicketLink } from './desk/Link.tsx';
 import { Ticket } from './desk/parts/Ticket.tsx';
 import { Form as MacMoney, type Till } from './glass/money-form.tsx';
+import { SwapForm } from './glass/stage-forms.tsx';
 import { GlassPay } from './pay/glass.tsx';
 import { PhonePay } from './pay/phone.tsx';
 import { ShiftForm } from './phone/forms.tsx';
@@ -39,6 +41,8 @@ it.each<[string, Counts | undefined, string]>([
   ['1,234', { near: '1.2' }, '1.234'],
   ['1.500', { most: '10' }, '1.500'],
   ['1.500', { most: '2000' }, '1.500?'],
+  ['$1.000', { most: '10' }, '$1.000?'],
+  ['1.500 btc', 'dollars', '1.500 btc?'],
 ])('reads %s, where it counts %o, as %s', (typed, counts, is) => expect(fieldReads(typed, counts)).toBe(is));
 
 let box: HTMLElement, root: ReturnType<typeof createRoot>;
@@ -173,6 +177,41 @@ describe.each<[name: string, () => JSX.Element, string]>([
       expect(two()).toEqual([]);
     }
   });
+});
+
+// Catches: "$1.000" in a form that counts coins, answered with "1,000", and then 1,000 coins on the way to the market instead of 1,000 dollars of them.
+it.each([
+  ['$1.000', ['$1', '$1,000'], '20'],
+  ['1.000 usd', ['1 usd', '1,000 usd'], '20'],
+  ['1.000 sol', ['1 sol', '1,000 sol'], '1000'],
+  ['1.000', ['1 SOL', '1,000 SOL'], '1000'],
+])('selling from the wallet, %s stays what it was typed as', async (raw, offers, sold) => {
+  const sol = partial<Asset>({ id: 'SOL', symbol: 'SOL', name: 'Solana', main: 'SOL-PERP', own: null, markets: [] }),
+    look = vi.fn(({ amount }: SaleAsk) =>
+      partial<Sale>({ asset: 'SOL', amount: amount === 'all' ? '5000' : amount, price: '50', value: '1', fee: '0', gets: '1', left: '0', have: '5000', problem: null }),
+    );
+  const asked = () => [...new Set(look.mock.calls.map(([one]) => one.amount))].filter((n) => n !== 'all');
+  await draw(
+    <HouseIs.Provider
+      value={partial<House>({
+        plug: {
+          ...plug,
+          daily: partial<NonNullable<Plug['daily']>>({ asset: () => live(sol) }),
+          holdings: live([partial<Holding>({ asset: 'SOL', where: 'wallet', amount: '5000', free: '5000' })]),
+          quote: () => NOT_YET,
+          money: { ...plug.money!, sale: partial<NonNullable<Money['sale']>>({ look }) },
+        },
+        leave: vi.fn(),
+      })}
+    >
+      <SwapForm id="SOL" way="sell" />
+    </HouseIs.Provider>,
+  );
+  await type(box.querySelector<HTMLInputElement>('.big input')!, raw);
+  expect(asked()).toEqual([]);
+  expect(two().map((b) => b.textContent)).toEqual(offers);
+  await act(async () => two()[1]!.click());
+  expect(asked()).toEqual([sold]);
 });
 
 // Catches: an order for $1 or at 58 dollars out of "1.000" and "58.068" on the desk.
