@@ -1,1 +1,2 @@
-const all = await kit.pressable(page); print(all.slice(4400, 9000));
+const items = await page.evaluate(()=>[...document.querySelectorAll('button,input,select,[role=tab],[role=checkbox]')].filter(e=>e.checkVisibility()).map(e=>(e.getAttribute('role')||e.tagName.toLowerCase()+(e.type?':'+e.type:''))+' "'+((e.ariaLabel||e.labels?.[0]?.innerText||e.innerText||e.placeholder||'').replace(/\s+/g,' ').trim())+'"').filter(s=>!/^button "[A-Za-z0-9]+ [\d,.]+ [+−-][\d.]+%"/.test(s)));
+print(items.join(' | ').slice(0,5000));
