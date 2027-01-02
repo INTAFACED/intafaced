@@ -1,0 +1,71 @@
+// The owner of a shared card has nothing left of their own limit, and its holder asks for more.
+const name = async (x) => {
+  await x.page.goto(`${kit.PUBLIC}/money`);
+  await x.page.getByRole('tab', { name: 'People', exact: true }).click();
+  await x.page.getByRole('button', { name: 'Let others find me', exact: true }).click({ timeout: 20000 });
+  for (const end = Date.now() + 30000; Date.now() < end; await kit.wait(300)) {
+    const m = /You are @(\w+)/.exec(await x.page.evaluate(() => document.body.innerText));
+    if (m) return m[1];
+  }
+  return kit.fail('no name');
+};
+const holds = (x, label) => x.page.getByRole('button', { name: label }).last().click({ delay: 1800, timeout: 30000 });
+const [holder, shop] = [await kit.another('laptop', 'holder'), await kit.another('laptop', 'shop')];
+const rio = await name(holder);
+print(`holder is there`);
+// Their own limit: $20 a day.
+await page.goto(`${kit.PUBLIC}/my/limits`);
+await page.getByRole('radio', { name: 'Another' }).or(page.getByRole('button', { name: 'Another', exact: true })).first().click({ timeout: 20000 });
+await page.getByLabel('Another limit in dollars').fill('45');
+await page.getByRole('button', { name: /^\$45.* a day$/ }).last().click();
+await kit.wait(2500);
+await t.snap('1-limit');
+// A card that takes up $20 of them.
+await page.goto(`${kit.PUBLIC}/my/card`);
+await page.getByRole('button', { name: 'Share a card' }).first().click({ timeout: 30000 });
+await page.getByLabel('Who pays with it').fill(rio);
+await page.getByLabel('Card name').fill('Groceries');
+await page.getByRole('region', { name: 'More cards' }).getByLabel('Per day').fill('20');
+await page.getByRole('button', { name: 'Continue' }).click();
+await page.getByRole('button', { name: 'Share card' }).click({ timeout: 20000 });
+await page.getByText('Cards you share').waitFor({ timeout: 90000 });
+await kit.wait(8000);
+await t.snap('2-shared');
+// A shop asks for more than the card pays by itself.
+await shop.page.goto(`${kit.PUBLIC}/my/till`);
+const later = shop.page.getByRole('button', { name: 'Not now' });
+await later.or(shop.page.getByLabel('Amount in dollars')).first().waitFor({ timeout: 30000 });
+if (await later.isVisible()) await later.click();
+await shop.page.getByLabel('Amount in dollars').fill('22');
+await shop.page.getByRole('button', { name: /^Show code for/ }).click();
+await shop.page.waitForURL(/my\/till\/sale\//, { timeout: 30000 });
+const code = shop.page.url().split('/sale/')[1];
+await holder.page.goto(`${kit.PUBLIC}/my/till/pay/${code}`);
+await holder.page.getByRole('radio', { name: /Groceries/ }).click({ timeout: 60000 });
+await holder.snap('3-holder-asks');
+await holder.page.getByLabel('Last 6 characters').fill(shop.user.slice(-6));
+await holds(holder, /^Hold to ask for/);
+await holder.page.getByText(/asked|answer/i).first().waitFor({ timeout: 60000 });
+// What the owner sees.
+await page.goto(`${kit.PUBLIC}/my/card`);
+const ask = page.getByRole('group', { name: 'Waiting for your answer' });
+await ask.waitFor({ timeout: 60000 });
+await kit.wait(3000);
+print(await kit.squash(ask));
+await t.snap('4-owner-laptop');
+
+// In another tab the limit goes down, right before the yes.
+const tab = await page.context().newPage();
+await tab.goto(`${kit.PUBLIC}/my/limits`);
+await tab.getByRole('radio', { name: 'Another' }).or(tab.getByRole('button', { name: 'Another', exact: true })).first().click({ timeout: 20000 });
+await tab.getByLabel('Another limit in dollars').fill('25');
+await tab.getByRole('button', { name: /^\$25.* a day$/ }).last().click();
+await tab.getByText('$25').first().waitFor();
+await kit.wait(700);
+await page.bringToFront();
+const hold = ask.getByRole('button', { name: /^Hold to pay/ });
+print('still offered: ' + (await hold.count()));
+if (await hold.count()) await hold.click({ delay: 1800 });
+await kit.wait(5000);
+print('after the yes: ' + (await kit.squash(page.locator('.cd-more').first())));
+await t.snap('6-in-between');
