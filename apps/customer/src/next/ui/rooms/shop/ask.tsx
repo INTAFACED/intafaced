@@ -1,10 +1,11 @@
 /** A cashier can’t give money back. They ask the owner from the sale, while the guest stands there, and the owner says yes or no to exactly that amount. */
-import { useState, type JSX } from 'react';
+import { useId, useState, type JSX } from 'react';
 import type { RefundAsk, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { useOne } from '../family.tsx';
 import { leftOf } from './back.tsx';
 import { MoneyIn, Typed, useShopMoney } from './money.tsx';
+import { named, WHO } from './who.tsx';
 
 type Of = { readonly engine: ShopPart; readonly sale: ShopSale; again(): Promise<unknown> };
 
@@ -93,13 +94,14 @@ export function AskOwner({ engine, sale, ask, again }: Of & { ask: RefundAsk | u
 export function Asked({ engine, sale, ask, again, signs }: Of & { ask: RefundAsk; signs: (() => void) | null }): JSX.Element {
   const { say, heard, show } = useShopMoney(),
     { busy, bad, run } = useOne(),
+    title = useId(),
     amount = show(ask.minor),
     // The partner said no to this number for good, and another one goes through "Give money back" below.
     isUsed = sale.refunds.some((one) => one.id === ask.id) || BigInt(ask.minor) > BigInt(leftOf(sale));
   return (
-    <section className="till-form till-giveback" aria-label={say('{who} asks to give {amount} back.', { who: ask.by, amount })}>
+    <section className="till-form till-giveback" aria-labelledby={title}>
       <p role="status">
-        <b>{say('{who} asks to give {amount} back.', { who: ask.by, amount })}</b>
+        <b id={title}>{named(say('{who} asks to give {amount} back.', { who: WHO, amount }), [ask.by])}</b>
       </p>
       {bad ? <p role="alert">{heard(bad, 'This wasn’t given back. Nothing has moved.')}</p> : null}
       {signs ? (
