@@ -1,6 +1,6 @@
-const fs = await import('node:fs'); const os = await import('node:os'); const dns = await import('node:dns/promises');
-const src = fs.readFileSync(os.tmpdir() + '/intafaced-882a9b65.mjs', 'utf8');
-const hosts = [...new Set([...src.matchAll(/(?:https?|wss?):\/\/([a-z0-9.\-]+(?::\d+)?)/gi)].map(m => m[1]))].slice(0, 6);
-const res = await Promise.all(hosts.map(h => dns.lookup(h.split(':')[0]).then(() => h + ' resolves', () => h + ' does not resolve outside the browser')));
-mcp.child.kill();
-return res.join('\n');
+const f = globalThis.friend;
+const p = await kit.sameAt('phone', f, f.who, { shotName: (x) => `ph-${x}.webp` }); p.who = f.who; globalThis.fp = p; await f.ctx.close();
+await p.page.goto('https://app.local-test.invalid/money'); await p.page.waitForTimeout(8000);
+const a = await p.long('BTC', 500); await p.snap('long'); const c = await p.close('BTC');
+await p.go('/money'); await p.page.waitForTimeout(5000); await p.both ? 0 : 0; await p.snap('money');
+return JSON.stringify(a).slice(0,300) + '\n' + JSON.stringify(c).slice(0,200) + '\n' + (await p.page.locator('body').innerText()).split('Balances').pop().slice(0,300) + '\nBTN ' + (await p.page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).slice(0,16).join(' | ').replace(/\n/g,' ');
