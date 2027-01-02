@@ -283,6 +283,22 @@ const look = extract((state) => {
   const isWhole =
     truth?.calmFor > 16_000 && truth.at - said[0]?.at > 14_000 && said.every((one, i) => !i || one.at - said[i - 1].at < 3000);
   if (small && isWhole && wrongFor.free > 1000 && !said.some(fits)) wrongFor.free = Math.max(wrongFor.free, 15_001);
+  // Nothing to read is no zero, and that holds at once: a wrong $0.00 frightens in one second. But where nothing really lay until just now, because all of
+  // it was taken out and the next dollars have only come, $0.00 was read and is only old. As with every other figure that ends after 15 seconds.
+  const empty = JSON.parse(window.sessionStorage.getItem('bombadil empty') ?? '{}');
+  const isFalse = ([place, shows, is]) => {
+    const key = `${truth.who} ${place}`;
+    if (Number(is) <= 1) empty[key] = truth.at;
+    return shows !== null && Number(shows) === 0 && Number(is) > 1 && !(truth.at - empty[key] < 15_000);
+  };
+  const falseZeros = truth?.wallet
+    ? [
+        ['the wallet', walletDollars, truth.wallet.dollars],
+        ['trading', equity, truth.total],
+        ['everything', everything, truth.total],
+      ].filter(isFalse)
+    : [];
+  window.sessionStorage.setItem('bombadil empty', JSON.stringify(empty));
   return {
     at: Date.now(),
     path: window.location.pathname,
@@ -296,15 +312,7 @@ const look = extract((state) => {
     walletDollars: walletDollars ?? walletWhole,
     everything,
     canSpend,
-    // Nothing to read is no zero, and that holds at once: a wrong $0.00 frightens in one second.
-    falseZero:
-      truth?.wallet && !hidden
-        ? ([
-            ['the wallet', walletDollars, truth.wallet.dollars],
-            ['trading', equity, truth.total],
-            ['everything', everything, truth.total],
-          ].find(([, said, is]) => said !== null && Number(said) === 0 && Number(is) > 1)?.[0] ?? null)
-        : null,
+    falseZero: hidden ? null : (falseZeros[0]?.[0] ?? null),
     free,
     review: review ? { label: review.ariaLabel, words: text(review).slice(0, 600) } : null,
     nonsense: /(?:^|[\s($:])(?:NaN|undefined|null|Infinity)(?=$|[\s),.%])|\[object Object\]/.exec(body)?.[0] ?? null,
