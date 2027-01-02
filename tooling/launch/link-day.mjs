@@ -190,6 +190,15 @@ try {
   const again = typed(box('account'), [invite[0], 'somebody_else', 'else@mail.intafaced.test', 'four-words-nobody-says-8']);
   ok(!/\n?200\n/.test(again.text), `the same invitation opens no second one: ${again.text.replace(/\s+/g, ' ').slice(0, 200)}`);
 
+  // The box waits for the code while the mail is under way.
+  const asks = spawn('bash', ['-c', box('mail')], { cwd: '/root' });
+  let answered = '';
+  for (const out of [asks.stdout, asks.stderr]) out.on('data', (d) => (answered += d));
+  const done = new Promise((over) => asks.on('exit', over));
+  asks.stdin.end(`${(await post(email).catch((err) => (console.log(answered), Promise.reject(err)))).code}\n`);
+  await done;
+  ok(/"confirmed":true.* 200/.test(answered), `the seller's e-mail is confirmed: ${answered.replace(/\s+/g, ' ').slice(0, 300)}`);
+
   // 2. sign in, in a browser
   const { page } = seller;
   await page.goto('/login');
