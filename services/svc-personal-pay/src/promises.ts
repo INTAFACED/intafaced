@@ -6,7 +6,7 @@ import { frozen } from './freeze.js';
 import { toAmount, toUnits } from './money.js';
 import { otherAccount } from './people.js';
 import type { LinkRow, PaymentRow } from './rows.js';
-import { isFixed, isStraight, payerOfSpend, type Fixed, type SpendRow } from './spends.js';
+import { isFixed, isStraight, payerOfSpend, spendTermsOf, type Fixed, type SpendRow } from './spends.js';
 
 const PAGE = 100;
 
@@ -58,7 +58,7 @@ const termsOfSpend = (s: Fixed, pay: Address): Terms => ({
   diesAt: toInstant(s.put_in_before),
   what: { kind: 'purchase', title: oneLine(s.title), payee: oneLine(s.payee).slice(0, 80) || null },
   refunds: null,
-  ...(s.card_wallet !== null && { by: s.from_wallet }),
+  ...(s.card_wallet !== null && { by: hexOf(spendTermsOf(s).payer.toLowerCase()) }),
   ...(s.from_savings !== null && { beside: toAmount(BigInt(s.from_savings)) }),
 });
 

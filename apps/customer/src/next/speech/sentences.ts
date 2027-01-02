@@ -187,8 +187,8 @@ export const SENTENCES = {
     'Limit {limit} · Closes after this payment': 'Límite {limit} · Se cierra con este pago',
     'Your wallet: {balance}': 'Tu billetera: {balance}',
     '@{owner}’s card': 'Tarjeta de @{owner}',
-    '{left} left today': 'Quedan {left} hoy',
-    'More than the {left} left today. @{owner} is asked first.': 'Más que los {left} que quedan hoy. Antes se le pregunta a @{owner}.',
+    '{left} left': 'Quedan {left}',
+    'More than the {left} left. @{owner} is asked first.': 'Más que los {left} que quedan. Antes se le pregunta a @{owner}.',
     'Hold to ask for {amount}': 'Mantené apretado para pedir {amount}',
     'Waiting for @{owner}': 'Esperando a @{owner}',
     'Nothing is paid before they say yes. No answer within 5 minutes is a no.':
@@ -199,6 +199,7 @@ export const SENTENCES = {
     'This would take you over your daily card limit.': 'Con esta compra superarías el límite diario de tu tarjeta.',
     'Confirmed. Hold again to pay.': 'Confirmado. Volvé a mantener apretado para pagar.',
     'Your wallet card needs a second confirmation.': 'La tarjeta de tu billetera necesita una segunda confirmación.',
+    'This card needs a second confirmation.': 'Esta tarjeta necesita una segunda confirmación.',
     'Hold to pay {amount}': 'Mantené apretado para pagar {amount}',
     'This code has expired.': 'Este código venció.',
     'No response yet. Don’t pay another way. Hold again to check: your card pays only once.':
@@ -362,6 +363,9 @@ export const SENTENCES = {
     'Payment link expired': 'El enlace de pago venció',
     'Ask the sender for a new one.': 'Pedile uno nuevo a quien te lo mandó.',
     'Payments are paused right now': 'Los pagos están en pausa ahora',
+    'This link is paused': 'Este enlace está en pausa',
+    'The seller takes no payments right now. Nothing is charged. This page resumes automatically.':
+      'Quien vende no está cobrando ahora. No se cobra nada. Esta página sigue sola.',
     'This link is out of date': 'Este enlace ya no sirve',
     'The seller is paid into another wallet now. Ask them for a new link.':
       'Quien vende ahora cobra en otra billetera. Pedile un enlace nuevo.',
@@ -867,6 +871,10 @@ export const SENTENCES = {
     'The whole bill is paid: {amount}': 'La cuenta está pagada completa: {amount}',
     'The whole bill was paid: {amount}. {back} of it went back.': 'La cuenta se pagó completa: {amount}. De eso se devolvieron {back}.',
     'Nobody can pay this code any more.': 'Ya nadie puede pagar este código.',
+    'Refunds for this sale: cash only.': 'Devoluciones de esta venta: solo en efectivo.',
+    'The last payment didn’t arrive. This code can be paid again.': 'El último pago no llegó. Este código se puede pagar de nuevo.',
+    'This payment was reversed after it arrived. Check your account before you hand anything over.':
+      'Este pago se revirtió después de llegar. Revisá tu cuenta antes de entregar algo.',
     'Can’t check this sale right now. It may have been paid: don’t charge again.':
       'Ahora no podemos revisar esta venta. Puede que ya esté pagada: no la cobres de nuevo.',
     'Back to the bill': 'Volver a la cuenta',
@@ -1318,8 +1326,12 @@ export const REFUSED = {
   ],
   'personal_pay.card_over': ['This card is over. It pays nothing any more.', 'Esta tarjeta ya terminó. No paga nada más.'],
   'personal_pay.card_asks': [
-    'This is more than the card pays today without asking. Ask its owner.',
-    'Esto es más de lo que la tarjeta paga hoy sin preguntar. Preguntale a su dueño.',
+    'This is more than the card pays now without asking. Ask its owner.',
+    'Esto es más de lo que la tarjeta paga ahora sin preguntar. Preguntale a su dueño.',
+  ],
+  'personal_pay.card_confirm': [
+    'This card needs your confirmation again. Nothing was sent.',
+    'Esta tarjeta necesita que confirmes otra vez. No se envió nada.',
   ],
   'personal_pay.card_cant': [
     'This card can’t pay this right now. Nothing was sent. Ask its owner.',
@@ -1497,6 +1509,7 @@ export const REFUSED = {
   'next.unread': ['Get paid can’t be reached right now.', 'No podemos conectarnos con los cobros ahora.'],
   'next.wallet_failed': ['Your wallet didn’t sign. Nothing was sent.', 'Tu billetera no firmó. No se envió nada.'],
   'next.wallet_rejected': ['Rejected in your wallet. Nothing was sent.', 'Lo rechazaste en tu billetera. No se envió nada.'],
+  'next.wallet_shut': ['Your wallet isn’t connected any more. Nothing was sent.', 'Tu billetera ya no está conectada. No se envió nada.'],
   'next.ward': [
     'Your limit, or a stop of your own, keeps this in your wallet. Nothing was sent.',
     'Tu límite, o un freno tuyo, deja esto en tu billetera. No se envió nada.',

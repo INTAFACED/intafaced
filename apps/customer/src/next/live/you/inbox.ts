@@ -196,6 +196,14 @@ function traderRead({ title, body, params }: Notification): Own | null {
   const at = Date.parse(text(params.askedAt) ?? '');
   return Number.isNaN(at) ? null : { title, words: `You asked at ${new Date(at).toTimeString().slice(0, 5)}. ${body.trim()}` };
 }
+/** From when a seller's money goes to another wallet, in the time of this device. */
+function sellsTo({ kind, title, body, params }: Notification): Own | null {
+  const from = text(params.holdsFrom),
+    at = Date.parse(`${from?.replace(' ', 'T')}Z`);
+  return kind !== 'money.guard.paid_into_asked' || !from || Number.isNaN(at)
+    ? null
+    : { title: title.replace(`${from} (UTC)`, `${day(at)}, ${hour(at)}`), words: body.trim() };
+}
 /** Protected money, or a limit that goes up: the time from which something can happen, in the time of this device and no longer in UTC. */
 function ownTime({ kind, title, body, params }: Notification): Own | null {
   const [from, at] = [text(params.from), Date.parse(text(params.fromAt) ?? '')];
@@ -205,7 +213,11 @@ function ownTime({ kind, title, body, params }: Notification): Own | null {
 }
 export function messageOf(one: Notification): Message {
   const own =
-      one.kind === 'trade.fill' ? fill(one) : one.kind.startsWith('follow.look.') ? traderRead(one) : (ownTime(one) ?? warning(one)),
+      one.kind === 'trade.fill'
+        ? fill(one)
+        : one.kind.startsWith('follow.look.')
+          ? traderRead(one)
+          : (sellsTo(one) ?? ownTime(one) ?? warning(one)),
     run = one.kind.startsWith('trade.strategy_run.') ? text(one.params.runId) : null,
     // It trades in every market, so it is about none of them.
     isCopy = run !== null && one.params.symbol === '*',
@@ -220,7 +232,9 @@ export function messageOf(one: Notification): Message {
     ...(own?.fills ? { fills: own.fills } : {}),
     ...(one.kind.startsWith('follow.look.') && text(one.params.lookId) ? { look: text(one.params.lookId)! } : {}),
     ...(one.kind === ASKS_HOW && text(one.params.ticketId) ? { letter: text(one.params.ticketId)! } : {}),
-    ...(one.kind === 'money.card_asks' ? { place: 'card' } : one.kind.startsWith('money.guard.') ? { place: 'limits' } : {}),
+    ...(one.kind === 'money.card_asks' ? { place: 'card' } : {}),
+    ...(one.kind === 'money.guard.higher_limit' ? { place: 'limits' } : {}),
+    ...(/^money\.guard\.(paid_into_|links_paused)/.test(one.kind) ? { place: 'get-paid/into' } : {}),
     ...(one.kind === 'bank.shop.refund_asked' && text(one.params.saleId)
       ? { place: `${one.params.dollars === 'yes' ? 'till' : 'shop'}/${text(one.params.saleId)!}` }
       : {}),

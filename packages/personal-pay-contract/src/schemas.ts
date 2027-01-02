@@ -355,7 +355,9 @@ export const walletCardSchema = z.object({
   pending: z.boolean(),
   current: walletCardSettingsSchema
     .extend({
+      /** In the last 24 hours, and from when on some of it doesn't count any more. Left out: nothing counts now, or the service doesn't say it yet. */
       spent: amountSchema,
+      frees: instantSchema.optional(),
       sinceConfirmation: amountSchema,
       withoutPin: z.number().int().nonnegative(),
     })

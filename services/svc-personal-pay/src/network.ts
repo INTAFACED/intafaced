@@ -10,9 +10,9 @@ import {
   payTogetherAddress,
   payTogetherDeployment,
   walletCardAddress,
-  walletCardDeployment,
   moreCardsAddress,
-  moreCardsDeployment,
+  isNewest,
+  putNewest,
   vaultAddress,
   vaultDeployment,
   type LinkTerms,
@@ -173,24 +173,19 @@ export class Network {
 
   /** Our contracts, and what makes each. Only the one address that proves how it was made counts. */
   readonly contracts = (
-    practice = false,
     together = false,
   ): readonly { readonly at: Address; readonly making: { readonly to: Address; readonly data: Hex } }[] => [
     { at: this.vault, making: { to: DEPLOYER, data: vaultDeployment(this.at.token, LONGEST_LINK) } },
     ...(this.at.house === null
       ? []
       : [
-          ...(practice && this.at.house === PRACTICE_HOUSE
-            ? [{ at: this.card, making: { to: DEPLOYER, data: walletCardDeployment(this.pay) } }]
-            : []),
           { at: this.pay, making: { to: DEPLOYER, data: payOnceDeployment(this.at.token, this.at.house) } },
           ...(together ? [{ at: this.together, making: { to: DEPLOYER, data: payTogetherDeployment(this.pay) } }] : []),
-          // After the one that it asks for its dollars when it is made.
-          ...(practice && this.at.house === PRACTICE_HOUSE
-            ? [{ at: this.moreCards, making: { to: DEPLOYER, data: moreCardsDeployment(this.pay) } }]
-            : []),
         ]),
   ];
+  /** Only a practice network has cards, and always the newest contract for them. */
+  hasCards = (which: 'card' | 'moreCards'): Promise<boolean> => isNewest(this.client, this.pay, which);
+  putCards = (which: 'card' | 'moreCards'): Promise<void> => putNewest(this.client, this.pay, which);
   spendsThere = async (): Promise<boolean> => this.at.house !== null && (await this.isThere(this.pay));
   async isThere(address: Address): Promise<boolean> {
     return ((await this.client.getCode({ address })) ?? '0x') !== '0x';

@@ -5,6 +5,7 @@ import {
   CARD_CONFIRM_TOTAL,
   cardConfirmationTypedData,
   cardPaymentTypedData,
+  heldCardConfirmationTypedData,
   heldCardPaymentTypedData,
   heldCardProof,
   payOnceAddress,
@@ -51,6 +52,12 @@ type Outcome = 'taken' | 'declined' | 'unanswered' | 'asked';
 const asking = new Map<string, string>();
 const askOf = (deps: CheckoutDeps, code: string) => `${deps.userId.read()}:${code}`;
 
+interface Pays {
+  readonly paymentId: Hex;
+  readonly to: Address;
+  readonly amount: bigint;
+  readonly deadline: bigint;
+}
 interface Card {
   readonly owner: Address;
   readonly chainId: number;
@@ -60,9 +67,12 @@ interface Card {
   readonly version: string;
   /** What the till is told besides: one of the cards beside the everyday one. */
   readonly card?: string;
-  /** More than it pays by itself today: its owner is asked. */
+  /** More than it pays by itself now: its owner is asked. */
   readonly asks?: boolean;
-  proof(pays: { paymentId: Hex; to: Address; amount: bigint; deadline: bigint }): Promise<Hex>;
+  /** What is signed for the card alone, where its owner's dollars pay. Left out: the person signs for their own dollars too. */
+  words?(pays: Pays): ReturnType<typeof heldCardPaymentTypedData>;
+  /** `signature`: what was signed for the card alone. */
+  proof(pays: Pays, signature?: Hex): Promise<Hex>;
 }
 async function everyday(deps: CardDeps, check: () => Address, choice: TillChoice, amount: bigint, confirmed: boolean): Promise<Card> {
   const view = await readWalletCard(deps);
@@ -85,8 +95,11 @@ async function everyday(deps: CardDeps, check: () => Address, choice: TillChoice
     },
   };
 }
-/** Somebody else's. They sign for themselves, and never learn whose wallet it is. */
-async function fromShared(deps: CardDeps, check: () => Address, choice: TillChoice, amount: bigint): Promise<Card> {
+/**
+ * Somebody else's. They sign for the card and never for its owner's dollars, and never learn whose wallet it is. From time to time they confirm a payment once
+ * more, as with a card of their own. The owner isn't there to do it, and a yes of theirs to a dear payment says nothing about who has the phone.
+ */
+async function fromShared(deps: CardDeps, check: () => Address, choice: TillChoice, amount: bigint, confirmed: boolean): Promise<Card> {
   const view = await readCards(deps);
   const { owner, chainId, guard } = checkCards(view, check());
   const card = view.lent.find((one) => one.id === choice.id);
@@ -95,11 +108,19 @@ async function fromShared(deps: CardDeps, check: () => Address, choice: TillChoi
   // What they read was that it pays by itself, or that its owner is asked. That may not turn into the other one under their thumb.
   if (!asks && amount > units(choice.shared?.left ?? '0')) throw changed();
   if (asks && amount <= units(choice.shared?.left ?? '0')) throw changed();
+  if (!asks && card.quick !== undefined && amount > units(card.quick) && !confirmed)
+    throw new Error('Confirm this purchase again before paying.');
+  const at = { chainId, guard };
   return {
     ...{ owner, chainId, guard, token: view.token, time: view.time, version: '1', card: card.id, asks },
-    async proof(pays) {
+    words: (pays) => heldCardPaymentTypedData(at, { cardId: card.id as Hex, ...pays }),
+    async proof(pays, signature) {
       const instruction = { cardId: card.id as Hex, ...pays };
-      return heldCardProof(instruction, await cardSignature(deps, check, heldCardPaymentTypedData({ chainId, guard }, instruction)));
+      if (!signature) throw changed();
+      // Above the limit its owner says yes to this very one, and the contract asks nothing more of whoever holds the card.
+      const isTwice = confirmed && !asks;
+      const confirmation = isTwice ? await cardSignature(deps, check, heldCardConfirmationTypedData(at, instruction)) : undefined;
+      return heldCardProof(instruction, signature, { confirmation });
     },
   };
 }
@@ -127,7 +148,7 @@ export async function payWithCard(deps: CardDeps, page: Page, choice: TillChoice
   const result = await deps.alone(check().toLowerCase(), async (): Promise<Outcome> => {
     const amount = units(page.amount);
     const card = await (choice.shared
-      ? fromShared(deps, check, choice, amount)
+      ? fromShared(deps, check, choice, amount, confirmed)
       : choice.once
         ? forOnePurchase(deps, check, choice, amount)
         : everyday(deps, check, choice, amount, confirmed));
@@ -184,22 +205,35 @@ export async function payWithCard(deps: CardDeps, page: Page, choice: TillChoice
       throw changed();
     const token = getAddress(card.token);
     const pay = payOnceAddress(token);
-    const terms = { payer: owner, partner, guard, amount, ours: 0n, purpose: purposeOf(id, agreed), until: 0n };
+    // With somebody else's card its contract pays, so that whatever comes back gets to the card's owner.
+    const payer = card.words ? guard : owner;
+    const terms = { payer, partner, guard, amount, ours: 0n, purpose: purposeOf(id, agreed), until: 0n };
     const paymentId = spendId({ chainId, pay }, terms);
+    const pays = { paymentId, to: partner, amount, deadline };
+    const forCard = card.words?.(pays);
     if (
       data.domain.chainId !== chainId ||
-      getAddress(data.domain.verifyingContract) !== token ||
-      data.message.nonce !== paymentId ||
-      data.message.validBefore !== String(deadline) ||
-      data.message.value !== String(amount)
+      (forCard
+        ? getAddress(data.domain.verifyingContract) !== getAddress(guard) ||
+          data.message.cardId !== forCard.message.cardId ||
+          data.message.paymentId !== paymentId ||
+          data.message.deadline !== String(deadline) ||
+          data.message.amount !== String(amount)
+        : getAddress(data.domain.verifyingContract) !== token ||
+          data.message.nonce !== paymentId ||
+          data.message.validBefore !== String(deadline) ||
+          data.message.value !== String(amount))
     )
       throw changed();
-    const proof = await card.proof({ paymentId, to: partner, amount, deadline });
-    const signature = await cardSignature(
-      deps,
-      check,
-      spendTypedData({ ...data.domain, verifyingContract: token }, pay, { terms, validBefore: deadline }),
-    );
+    let signature: Hex, proof: Hex;
+    if (forCard) {
+      signature = await cardSignature(deps, check, forCard);
+      proof = await card.proof(pays, signature);
+    } else {
+      proof = await card.proof(pays);
+      const dollars = spendTypedData({ ...data.domain, verifyingContract: token }, pay, { terms, validBefore: deadline });
+      signature = await cardSignature(deps, check, dollars);
+    }
     check();
     const paid = await deps
       .api()
@@ -220,6 +254,7 @@ export async function payWithCard(deps: CardDeps, page: Page, choice: TillChoice
           'personal_pay.wallet_off',
           'personal_pay.card_over',
           'personal_pay.card_asks',
+          'personal_pay.card_confirm',
           'personal_pay.card_cant',
         ].includes(paid.code ?? '')
       )

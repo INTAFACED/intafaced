@@ -102,6 +102,9 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
   'money.card_asks': 'always',
   // Their own limit for a day goes up, and for 24 hours they can still stop it.
   'money.guard.higher_limit': 'always',
+  // Only to the seller. They have a day to stop another wallet, and nobody else can.
+  'money.guard.paid_into_asked': 'always',
+  'money.guard.paid_into_counts': 'always',
   'protocol.protected_account.own.payment_asked': 'always',
   'protocol.protected_account.own.leave_asked': 'always',
   'protocol.protected_account.own.change_asked': 'always',

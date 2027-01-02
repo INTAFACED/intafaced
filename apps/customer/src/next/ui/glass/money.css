@@ -2849,8 +2849,7 @@
 }
 /* No room for a card of its own: it stands in the bar above, which opens it as well. */
 @media (max-height: 860px) {
-  .money .aparts,
-  .money .m-pair:has(.aparts + .aparts) {
+  .money .f-right > .aparts {
     display: none;
   }
 }
@@ -3499,46 +3498,72 @@
       margin-bottom: 22px;
     }
   }
-  /* Under a tall sum the wallet keeps its name and its amount, so that no card below is pushed over the months. */
-  @container places (max-height: 272px) {
-    .money .f-right:has(.spending) .vessel.wallet {
-      min-height: 56px;
-    }
-  }
-  @container places (max-height: 215px) {
-    .money .f-right .vessel.wallet {
-      min-height: 56px;
-    }
-  }
   /* The form beside it takes every amount, these three as well. */
-  @container places (max-height: 304px) {
-    .money .vessel.spending .v-in > :not(.v-head) {
-      display: none;
-    }
-  }
-}
-/* Between the lowest windows and the tall ones the sum above can take several lines more, as it does for whoever has bills, savings and trades. Then the
-   wallet's lower lines give way, and after them the three amounts of spending, so that savings and Get paid stand whole above the months. */
-@media (min-width: 1161px) and (min-height: 861px) {
-  .money .vessel.wallet {
-    min-height: 96px;
-  }
   @container places (max-height: 398px) {
     .money .vessel.spending .v-in > :not(.v-head) {
       display: none;
     }
   }
-  /* Not even then: they are in the bar above, as in a low window. */
+  /* Savings and Get paid have no other way in here: an empty savings account and Get paid don't stand in the bar above (#23166). So the wallet gives way
+     before them, down to its name and its amount, and then every card is a line. */
+  @container places (max-height: 364px) {
+    .money .f-right .vessel.wallet {
+      min-height: 56px;
+    }
+    .money .f-right :is(.outside, .wallet) {
+      margin-bottom: 22px;
+    }
+  }
   @container places (max-height: 340px) {
-    .money .m-pair:has(.aparts + .aparts) {
+    .money .f-right.pays:has(.spending) .vessel.wallet .v-in > :not(.v-head) {
+      display: none;
+    }
+  }
+  @container places (max-height: 329px) {
+    .money .f-right:has(.spending) .vessel.wallet .v-in > :not(.v-head) {
+      display: none;
+    }
+  }
+  @container places (max-height: 301px) {
+    .money .f-right.pays:has(.spending) :is(.spending, .m-pair) .v-head {
+      height: 34px;
+      & small {
+        display: none;
+      }
+    }
+  }
+  @container places (max-height: 290px) {
+    .money .f-right:has(.spending) :is(.spending, .m-pair) .v-head {
+      height: 34px;
+      & small {
+        display: none;
+      }
+    }
+  }
+  @container places (max-height: 233px) {
+    .money .f-right .m-pair:has(.aparts) .aparts .v-head {
+      height: 34px;
+    }
+  }
+  /* Not even a line each: then they would lie over the months. */
+  @container places (max-height: 276px) {
+    .money .f-right.pays:has(.spending) .m-pair .aparts {
+      display: none;
+    }
+  }
+  @container places (max-height: 265px) {
+    .money .f-right:has(.spending) .m-pair .aparts {
+      display: none;
+    }
+  }
+  @container places (max-height: 220px) {
+    .money .f-right .m-pair .aparts {
       display: none;
     }
   }
 }
-@media (min-width: 1161px) and (min-height: 901px) {
-  @container places (max-height: 356px) {
-    .money .m-pair:has(.aparts + .aparts) {
-      display: none;
-    }
+@media (min-width: 1161px) and (min-height: 861px) {
+  .money .vessel.wallet {
+    min-height: 96px;
   }
 }

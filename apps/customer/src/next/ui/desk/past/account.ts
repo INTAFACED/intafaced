@@ -4,6 +4,7 @@
  * It is never luckier than a candle can prove. A candle says how far the price went and not in which order, so the stop comes before the target, a
  * candle that fills an entry can't also pay its target, and a price that jumped over a stop fills it where the candle opened.
  */
+import { price as written } from '../../../base/format.ts';
 import { moved } from '../../../base/at-price.ts';
 import { abs, add, cmp, div, isZero, max, min, mul, sub, toStep } from '../../../base/dec.ts';
 import type { Dec, Fill, MarketId, Side, Time, Trade } from '../../../plug.ts';
@@ -402,7 +403,7 @@ export class PastAccount {
     }
   }
   private say(market: MarketId, words: string, price: Dec, at: Time): void {
-    this.said = { words: `${market.replace(/-PERP$/, '')} ${words} ${price}`, at };
+    this.said = { words: `${market.replace(/-PERP$/, '')} ${words} ${written(price, price)}`, at };
   }
   /** What everything made since the start, after fees. */
   get result(): Dec {

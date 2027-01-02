@@ -836,6 +836,29 @@ describe('a notice about money', () => {
       ['security', 'limits'],
     ]);
   });
+  // Catches: a seller who hears that their sales go elsewhere and has to look for where to stop it, or reads a time that isn't theirs.
+  it('about another wallet for what they sell leads to where one press stops it, in the time of this device', () => {
+    const at = new Date(2027, 0, 3, 10, 5),
+      from = at.toISOString().slice(0, 16).replace('T', ' ');
+    const message = messageOf(
+      partial<Notification>({
+        id: 'n',
+        kind: 'money.guard.paid_into_asked',
+        title: `Your sales go to another wallet from ${from} (UTC)`,
+        body: 'If this wasn’t you, press Stop.',
+        severity: 'action',
+        readAt: null,
+        createdAt: '2027-01-02T10:00:00Z',
+        params: { holdsFrom: from },
+      }),
+    );
+    expect(message).toMatchObject({
+      place: 'get-paid/into',
+      about: 'security',
+      weight: 'act',
+      title: 'Your sales go to another wallet from 3 Jan, 10:05',
+    });
+  });
 });
 
 describe('an answer about a trader', () => {
