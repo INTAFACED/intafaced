@@ -14257,6 +14257,7 @@ ui/rooms/receipt-file.tsx
 ui/rooms/referral.tsx
   AskReferral() → value
   Set INTAFACED as your referrer: the exchange takes → pct·0 | takesOff
+  What changes: of every $100 in exchange fees you pay → mul·half-up | sub#1:takesOff
   off its fees for you, and pays us → pct·0 | bringsUs
 ui/rooms/savings/parts.tsx
   .most → offers.most
@@ -14685,7 +14686,10 @@ ui/spend/said.ts
   # is set aside for → amount
   # now# .figure → sum
   .stop → stop
+  .whole → everything
+  =everything → everything
   =from → value
+  =none → sum
   =opens → spend
   =told → spend.trading | spend
   From Trading # · Fee → most
@@ -15186,7 +15190,7 @@ live/money/past.ts → 6 | 5
 live/money/protected.ts → 15 | 5
 live/money/reads.ts → 35 | 17
 live/money/recalled.ts → 1 | 0
-live/money/rooms.ts → 65 | 20
+live/money/rooms.ts → 66 | 20
 live/money/savings.ts → 17 | 3
 live/money/settled.ts → 4 | 1
 live/money/spared.ts → 1 | 5
@@ -15733,6 +15737,7 @@ ui/rooms/payday/win-pays.ts → 4 | 0
 ui/rooms/payday/win-row.tsx → 2 | 0
 ui/rooms/pays-to.tsx → 0 | 3
 ui/rooms/receipt-file.tsx → 0 | 2
+ui/rooms/referral.feature.ts → 0 | 2
 ui/rooms/referral.tsx → 5 | 2
 ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
@@ -15766,7 +15771,7 @@ ui/sheet/figures.ts → 0 | 1
 ui/sheet/histories.ts → 7 | 2
 ui/sheet/moment.ts → 8 | 0
 ui/sheet/rows.ts → 10 | 14
-ui/spend/said.ts → 9 | 10
+ui/spend/said.ts → 10 | 11
 ui/wallet/index.tsx → 2 | 1
 ui/wallet/need.ts → 3 | 0
 ui/wallet/ways.tsx → 0 | 1
