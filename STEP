@@ -1,0 +1,52 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+await t.go('/trade/futures');
+await t.settle();
+const count = async (n) => {
+  await page.locator('button[data-charts]').click();
+  await page.getByRole('button', { name: n + (n === 1 ? ' chart' : ' charts'), exact: true }).click();
+  await page.waitForFunction((k) => document.querySelectorAll('section.chart[data-market] .ohlc').length >= k, n, { timeout: 30000 }).catch(() => print('not all charts have candles'));
+  await page.waitForTimeout(1500);
+};
+const dress = async (i) => {
+  const c = page.locator('section.chart[data-market]').nth(i);
+  if (await c.locator('.legend button').count()) return;
+  await c.getByRole('button', { name: 'Indicators and comparisons' }).click();
+  const find = page.getByRole('textbox', { name: 'Find an indicator or a market' });
+  for (const [word, hit] of [['ema', 'ema'], ['vwap', 'vwap'], ['rsi', 'rsi']]) {
+    await find.fill(word);
+    await page.locator('#hit-' + hit).filter({ visible: true }).click();
+  }
+  await page.keyboard.press('Escape');
+  await c.getByRole('button', { name: 'Draw', exact: true }).click();
+  await page.getByRole('button', { name: 'Line', exact: true }).filter({ visible: true }).click();
+  const b = await c.locator('.plot').boundingBox();
+  await page.mouse.click(b.x + 12, b.y + 70);
+  await page.mouse.move(b.x + 100, b.y + 40, { steps: 4 });
+  await page.mouse.click(b.x + 190, b.y + 22);
+  await page.keyboard.press('Escape');
+};
+const say = async (name) => {
+  print(name, JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('section.chart[data-market]')].map((c) => {
+    const p = c.querySelector('.plot').getBoundingClientRect();
+    return [c.dataset.market, Math.round(p.width), Math.round(p.height), ...[...c.querySelectorAll('.legend > div > button:first-child, .legend.lane > button:first-child')].map((b) => {
+      const r = b.getBoundingClientRect(), s = b.querySelector('span') ?? b;
+      return b.textContent + ' @' + Math.round(r.x - p.x) + ',' + Math.round(r.y - p.y) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' ' + getComputedStyle(s).backgroundColor;
+    })];
+  }))));
+  await t.snap(name, { type: 'png' });
+};
+const near = async (name, i) => {
+  const b = await page.locator('section.chart[data-market] .plot').nth(i).boundingBox();
+  await t.snap(name, { type: 'png', clip: { x: b.x, y: b.y, width: Math.min(b.width, 420), height: Math.min(b.height, 300) } });
+};
+await count(8);
+for (let i = 0; i < 8; i++) await dress(i).catch((e) => print('chart ' + i + ': ' + String(e).slice(0, 300)));
+await say('eight'); await near('near-first', 0); await near('near-below', 4); await near('near-right', 3);
+const b = await page.locator('section.chart[data-market] .plot').nth(0).boundingBox();
+const closeUp = (name) => page.screenshot({ type: 'png', path: kit.here.out + '/' + name + '.png', clip: { x: b.x, y: b.y, width: 340, height: 270 } });
+await page.mouse.move(b.x + 50, b.y + 47); await page.waitForTimeout(600); await closeUp('hover');
+for (const f of ['2', '3']) {
+  await page.evaluate((x) => { document.querySelector('.summit').dataset.finish = x; }, f);
+  await page.waitForTimeout(500);
+  await near('finish-' + f, 0);
+}
