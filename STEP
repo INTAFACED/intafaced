@@ -1,0 +1,11 @@
+await page.setViewportSize({width:1710,height:1107});
+print(await t.long('BTC', 2000, {stop:58800}));
+await page.waitForTimeout(1500); await page.keyboard.press('Escape');
+const cv = page.locator('canvas[aria-label^="BTC chart"]').first(); const box = await cv.boundingBox();
+await t.snap('01-position');
+// where is the stop label? search by hovering down the axis and reading the cursor / cards
+const probe=async()=>{ const r=[]; for(let y=box.y+10;y<box.y+box.height-30;y+=6){ await page.mouse.move(box.x+box.width-60,y); await page.waitForTimeout(25); const c=await page.evaluate(()=>[...document.querySelectorAll('.atPointer')].filter(e=>e.checkVisibility()).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,90)).join('|')); if(c&&r.at(-1)?.[1]!==c) r.push([Math.round(y),c]); } return r; };
+const ps=await probe(); print(JSON.stringify(ps));
+const st=ps.find(p=>/stop/i.test(p[1])); 
+if(st){ const y=st[0]+4,x=box.x+box.width-60; const s=Date.now(); await page.mouse.move(x,y); await page.mouse.down(); await page.mouse.move(x,y-20,{steps:6}); await page.waitForTimeout(150); print('while pulling: '+await page.evaluate(()=>[...document.querySelectorAll('.atPointer')].filter(e=>e.checkVisibility()).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,200)).join('|'))); await page.mouse.up(); await page.waitForTimeout(1200);
+ print('after drop: '+await page.evaluate(()=>[...document.querySelectorAll('[role=dialog],[popover]')].filter(e=>e.checkVisibility()).map(e=>e.innerText.replace(/\s+/g,' ').slice(0,500)).join(' || '))); await t.snap('02-stop-dropped'); }
