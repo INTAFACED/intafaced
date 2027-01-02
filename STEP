@@ -1,8 +1,10 @@
-const pg = ph.page;
-await prooms(/^Savings/); await pg.getByRole('button',{name:'Turn on savings'}).click(); await pg.waitForTimeout(15000); await ph.snap('savings-on');
-const a=(await pg.locator('body').innerText()).slice(0,300).replace(/\n+/g,' | ');
-await pg.getByRole('button',{name:'Turn off and withdraw all'}).click(); await pg.waitForTimeout(2000); await pg.getByRole('button',{name:/^(Confirm|Withdraw all|Turn off and withdraw|Yes)/}).first().click({timeout:3000}).catch(()=>{}); await pg.waitForTimeout(15000); await ph.snap('savings-off');
-const b=(await pg.locator('body').innerText()).slice(0,500).replace(/\n+/g,' | ');
-await pg.goto('https://app.local-test.invalid/money'); await pg.waitForTimeout(6000); const m = pg.getByText('Month by month').first(); await m.scrollIntoViewIfNeeded().catch(()=>{}); await pg.waitForTimeout(800); await ph.snap('money-month-2');
-const c=await pg.locator('body').innerText(); const i=c.indexOf('Month by month');
-return a+'\n---\n'+b+'\n---\n'+c.slice(i,i+350).replace(/\n+/g,' | ');
+const s = globalThis.seller, p = s.page, pg = ph.page;
+await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(2500); await p.getByRole('button',{name:/^Everything you can do/}).click(); await p.waitForTimeout(1000); await p.getByRole('button',{name:/^Your shop Take QRIS/}).first().click(); await p.waitForTimeout(3000);
+await p.getByRole('textbox',{name:/Amount/}).first().pressSequentially('31000'); await p.getByRole('button',{name:'Show code for Rp 31,000'}).click(); await p.waitForTimeout(3500); await s.snap('m-qr');
+await p.evaluate(()=>{ navigator.clipboard.writeText = async (x)=>{ window.__copied = x; }; }); await p.getByRole('button',{name:'Copy code'}).click(); await p.waitForTimeout(400);
+const qr = await p.evaluate(()=>window.__copied);
+await prooms(/^Pay Pay people/); await pg.getByRole('textbox',{name:'Pay to'}).fill(qr); await pg.waitForTimeout(1200); await pg.keyboard.press('Enter'); await pg.waitForTimeout(6000); await ph.snap('qr-pay');
+const h = pg.getByRole('button',{name:/Hold to pay/}).first(); await h.hover(); await pg.mouse.down(); await pg.waitForTimeout(2200); await pg.mouse.up(); await pg.waitForTimeout(15000); await ph.snap('qr-paid');
+const a=(await pg.locator('body').innerText()).slice(0,250).replace(/\n+/g,' | ');
+await p.getByRole('button',{name:'Give money back'}).click(); await p.waitForTimeout(1500); const g=p.getByRole('button',{name:/Hold to give back/}); await g.hover(); await p.mouse.down(); await p.waitForTimeout(2200); await p.mouse.up(); await p.waitForTimeout(9000); await s.snap('m-back');
+return a+'\n---\n'+(await p.locator('body').innerText()).slice(0,600).replace(/\n+/g,' | ');
