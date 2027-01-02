@@ -1,10 +1,8 @@
 const p = globalThis.p, mm = globalThis.mm, sql = globalThis.sql;
 const body = async () => (await p.locator('body').innerText()).replace(/\n+/g, ' · ');
-await p.locator('button:visible').filter({ hasText: /^Cancel$/ }).first().click(); await p.waitForTimeout(1200);
-await p.locator('button:visible').filter({ hasText: /Not paid: the wallet was disconnected/ }).first().click(); await p.waitForTimeout(2500);
-await p.setViewportSize({ width: 393, height: 852 }); await p.waitForTimeout(2500); await mm.t.snap('item-narrow'); await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(2000);
-print('leave buttons ' + (await p.locator('button:visible').filter({ hasText: /^Leave it$/ }).count()));
+await p.goto('/my/pay'); await p.waitForTimeout(6000);
+if (!(await p.locator('button:visible').filter({ hasText: /^Leave it$/ }).count())) { await p.locator('button:visible').filter({ hasText: /Not paid: the wallet was disconnected/ }).first().click(); await p.waitForTimeout(2500); }
 await p.locator('button:visible').filter({ hasText: /^Leave it$/ }).first().click(); await p.waitForTimeout(3000);
 print('mm: ' + ((await mm.yes()) ?? 'nothing').slice(0, 330)); await p.waitForTimeout(5000);
 const d = await body(); const k = d.lastIndexOf('To @trader'); print('LEFT ' + d.slice(k, k + 420)); await mm.t.snap('leaving');
-for (let i = 0; i < 12; i++) { const [r] = await sql`SELECT seen, outcome FROM personal_pay.payments ORDER BY created_at LIMIT 1`; const [m] = await sql`SELECT seen, ended FROM money.promises ORDER BY id LIMIT 1`; if (i % 3 === 0 || r.outcome) print(JSON.stringify([r, m])); if (r.outcome && m.ended) break; await p.waitForTimeout(5000); }
+for (let i = 0; i < 14; i++) { const [r] = await sql`SELECT seen, outcome FROM personal_pay.payments ORDER BY created_at LIMIT 1`; const [m] = await sql`SELECT seen, ended FROM money.promises ORDER BY id LIMIT 1`; if (i % 4 === 0 || (r.outcome && m.ended)) print(JSON.stringify([r, m])); if (r.outcome && m.ended) break; await p.waitForTimeout(5000); }
