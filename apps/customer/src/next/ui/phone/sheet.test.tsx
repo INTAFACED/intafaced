@@ -592,6 +592,8 @@ function orderSheet(
     quote = partial<Quote>({ mark: '60' }),
     price = live(quote),
     plug = partial<Plug>({
+      who: live({ as: 'person', name: 'A', blocked: null } as never),
+      fills: live([]),
       markets: live([market, spot]),
       quotes: live({ [market.id]: quote, [spot.id]: quote }),
       quote: () => price,

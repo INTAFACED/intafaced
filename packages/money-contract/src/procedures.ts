@@ -26,10 +26,13 @@ import {
 } from './schemas.js';
 
 /** Who may ask, and for which part of the app it speaks. Nobody says it in the call: the signature of the calling service decides it. */
-export const ROOM_OF = { 'svc-personal-pay': 'people-pay', 'svc-get-paid': 'get-paid', 'svc-savings': 'save' } as const satisfies Partial<
-  Record<ServiceName, Room>
->;
-const callers: (keyof typeof ROOM_OF)[] = ['svc-personal-pay', 'svc-get-paid', 'svc-savings'];
+export const ROOM_OF = {
+  'svc-personal-pay': 'people-pay',
+  'svc-get-paid': 'get-paid',
+  'svc-savings': 'save',
+  'svc-payout-desk': 'payouts',
+} as const satisfies Partial<Record<ServiceName, Room>>;
+const callers: (keyof typeof ROOM_OF)[] = ['svc-personal-pay', 'svc-get-paid', 'svc-savings', 'svc-payout-desk'];
 
 const base = { service: 'svc-money', transport: 'http', method: 'POST', access: { caller: 'service', callers } } as const;
 const CALL = { 'money.input_invalid': 'BAD_REQUEST', 'money.service_only': 'UNAUTHORIZED' } as const;

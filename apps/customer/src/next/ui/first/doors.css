@@ -20,6 +20,10 @@
     letter-spacing: -0.012em;
     color: var(--w1);
   }
+  /* That the money isn't real is said here, where they see their first dollars. */
+  & .ft-doors-head small {
+    margin-inline-end: auto;
+  }
   & .ft-later {
     min-height: 24px;
     font-size: 12px;

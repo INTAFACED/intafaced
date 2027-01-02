@@ -33,6 +33,8 @@ export const scan = (code: string | null): void => {
   scanned = code;
 };
 const NOT_NOW = 'Shops can’t be paid right now. Nothing was sent. Pay another way.';
+/** Nobody can confirm what a dollar is worth in rupiah, or the partner's price is too far from it. */
+const NO_RATE = 'There’s no fair rate for rupiah right now. Nothing was sent. Pay another way.';
 type Bank = PayPart['bank'];
 /** A part of nothing is none. */
 const taken = (ours: string | undefined): boolean => !!ours && ours !== '0';
@@ -509,7 +511,9 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
       {/* One thing went wrong, so one sentence says it: what came of the hold, or else that nothing can be read. */}
       {asked.lost !== null && !bad ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {frozen || own.halted ? <p className="rk-warn">{frozen ? FROZEN : HALTED}</p> : null}
-      {notNow && !own.halted && !(isOwn && costs && own.tooMuch(costs)) ? <p className="rk-warn">{NOT_NOW}</p> : null}
+      {notNow && !own.halted && !(isOwn && costs && own.tooMuch(costs)) ? (
+        <p className="rk-warn">{preview.why === 'rate' ? NO_RATE : NOT_NOW}</p>
+      ) : null}
       {lacks && !settling ? (
         <p className={coming ? 'rk-note' : 'rk-warn'} role="status">
           {coming ? comingSays(coming) : isOwn ? ownNo : `Spending is ${cash(lacks)} short.`}

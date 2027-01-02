@@ -380,6 +380,28 @@ export class Network {
     );
     return all.flat();
   }
+  /** The same where no contract kept the dollars: exactly so much came to this wallet from somebody else. */
+  async paidBack({ to, units }: { to: Address; units: bigint }, transactions: readonly Hex[], at: Block) {
+    const all = await Promise.all(
+      transactions.map(async (tx) => {
+        const receipt = await this.client.getTransactionReceipt({ hash: tx }).catch((err: unknown) => {
+          if (err instanceof TransactionReceiptNotFoundError) return null;
+          throw err;
+        });
+        if (receipt === null || receipt.status !== 'success' || receipt.blockNumber > at.number) return [];
+        if (!(await this.under({ number: receipt.blockNumber, hash: receipt.blockHash }, at))) return [];
+        const its = parseEventLogs({ abi: TOKEN_ABI, eventName: 'Transfer', logs: receipt.logs }).find(
+          (one) =>
+            lowerHex(one.address) === this.token &&
+            lowerHex(one.args.to) === to &&
+            lowerHex(one.args.from) !== to &&
+            one.args.value === units,
+        );
+        return its === undefined ? [] : [{ tx, log: its.logIndex, units, block: await this.block({ blockHash: receipt.blockHash }) }];
+      }),
+    );
+    return all.flat();
+  }
 
   /** How many transactions of its own a wallet had sent, up to and with this block. */
   private sent = async (wallet: Address, hash: Hex): Promise<bigint> =>

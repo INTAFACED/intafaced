@@ -92,6 +92,7 @@ export const DEFAULT_MODULE_RULES: Readonly<Record<ModuleId, JurisdictionRule>> 
   'get-paid': { status: 'open', minTier: 'none' },
   savings: { status: 'open', minTier: 'none' },
   money: { status: 'open', minTier: 'none' },
+  payouts: { status: 'open', minTier: 'none' },
   'onchain-desk': { status: 'open', minTier: 'none' },
 };
 
