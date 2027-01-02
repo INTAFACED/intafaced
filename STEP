@@ -1,6 +1,7 @@
 const p = page;
-await p.getByRole('button', { name: /Pay somebody/ }).first().click();
-await p.waitForTimeout(2000);
-await t.snap('pay-open');
-const c = await p.locator('button:visible, [role=tab]:visible, input:visible, textarea:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean));
-return c.slice(-30);
+await p.getByText('To an address', { exact: true }).last().click();
+await p.waitForTimeout(1500);
+await t.snap('pay-address');
+const c = await p.locator('input:visible, textarea:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.getAttribute('placeholder')||'').trim()));
+const b = await p.locator('button:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean));
+return { c, b: b.slice(-12) };
