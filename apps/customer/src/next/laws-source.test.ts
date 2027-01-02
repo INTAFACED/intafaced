@@ -6034,7 +6034,7 @@ live/waits/words.ts
   waitsFor() shown#0 → price
   waitsFor() → says
 live/wallet-first.ts
-  .words → value
+  .words → value ×2
   =next → value
   =words → value
 live/wallet-shut.ts
