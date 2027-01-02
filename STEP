@@ -1,3 +1,11 @@
 const g = globalThis;
-g.ayu = await kit.another('phone', 'manager');
-print('manager there');
+g.hand = (x) => ({ p: x.page, press: (n) => g.press(x.page, n) });
+for (const [x, name, pin] of [[g.made, 'Made', '135790'], [g.ayu, 'Ayu', '246810']]) {
+  await x.page.goto(`${kit.PUBLIC}/my/shop/work-${g.staff[name]}`);
+  await x.page.getByRole('textbox', { name: 'PIN' }).fill(pin);
+  await g.press(x.page, 'Open the till');
+  await x.page.getByRole('button', { name: 'End my shift' }).waitFor();
+  await x.page.waitForTimeout(1500);
+  print(name, await g.text(x.page));
+  await x.snap('front');
+}
