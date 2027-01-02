@@ -1,6 +1,9 @@
-await o.page.getByRole('button', {name:/Others can find me by it/}).or(o.page.getByRole('switch')).first().click().catch(e=>print('toggle '+e.message.slice(0,100))); await o.page.waitForTimeout(4000);
-const handle = (await o.page.locator('body').innerText()).match(/trader_[0-9a-f]{12}/)[0]; globalThis.h = handle; print(handle);
-await mm.page.goto(new URL('/my/pay', mm.page.url()).href); await mm.page.waitForTimeout(6000);
-await mm.page.getByRole('button', {name:/^Request money/}).click(); await mm.page.waitForTimeout(3000);
-await mm.snap('ask-1');
-print((await mm.page.locator('button:visible, input:visible').evaluateAll(x=>x.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,40)))).filter(Boolean).slice(8,30).join(' | '));
+const f = mm.page;
+await f.locator('input[placeholder="Their @handle"], input[aria-label="Their @handle"]').first().fill('@'+h).catch(async()=>{ await f.getByPlaceholder('Their @handle').fill('@'+h); });
+const ask = async (amt) => { await f.getByRole('textbox').first().fill(amt).catch(()=>{}); };
+await f.locator('input:visible').first().waitFor();
+const inputs = f.locator('input:visible'); print(await inputs.evaluateAll(x=>x.map(e=>e.placeholder||e.getAttribute('aria-label'))).then(a=>a.join(',')));
+const amount = f.locator('input[placeholder="0"]:visible').first();
+await amount.fill('1100'); await f.waitForTimeout(3000);
+await mm.snap('ask-2');
+print((await f.locator('button:visible').evaluateAll(x=>x.map(e=>(e.innerText||'').replace(/\n/g,' ').slice(0,40)))).filter(x=>/ask|request|send|review/i.test(x)).join(' | '));
