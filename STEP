@@ -1,17 +1,6 @@
-const open = async () => (await page.locator('dialog[open], [role=dialog]:visible, :popover-open').last().innerText().catch(() => '-')).replace(/\s+/g, ' ').slice(0, 160);
-const sym = () => new URL(page.url()).searchParams.get('symbol');
-// keys a Legend trader brings
-await page.mouse.click(1400, 24); await page.keyboard.press('Escape');
-for (const k of ['Shift+B', 'Shift+Alt+B', 'Shift+Alt+S', 'Shift+Alt+F', 'Alt+ArrowRight', 'Alt+n', '/', 'F', 'E', 'M', 'ArrowDown', 'ArrowDown']) {
-  await page.keyboard.press(k); await page.waitForTimeout(450);
-  print(k, '|', sym(), '|', await open());
-  await page.keyboard.press('Escape'); await page.waitForTimeout(120);
-}
-// one pick on another position: what follows, how long
-const btc = page.locator('tr[data-market="BTC-PERP"] .marketLink').first();
-const a = Date.now(); await btc.click(); await page.waitForFunction(() => location.search.includes('BTC')); print('pick ms', Date.now() - a);
-await page.waitForTimeout(700); await t.snap('w04-picked-btc');
-// right click: order row, watchlist row, position row, small chart
-for (const [n, l] of [['watch', page.getByRole('button', { name: /^DOGE/ }).first()], ['pos', btc], ['order', page.locator('.openOrders tbody tr').first()]]) {
-  await l.click({ button: 'right' }).catch((e) => print(n, 'x')); await page.waitForTimeout(300); print('right', n, '|', await open()); await page.keyboard.press('Escape');
-}
+const open = () => page.evaluate(() => ([...document.querySelectorAll('dialog[open],:popover-open,[role=dialog],[role=menu]')].at(-1)?.innerText ?? '-').replace(/\s+/g, ' ').slice(0, 220));
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+const spots = await page.evaluate(() => { const c = (e) => { const r = e?.getBoundingClientRect(); return r && r.width ? [r.x + Math.min(60, r.width / 2), r.y + r.height / 2] : null; };
+  return { pos: c(document.querySelector('.openPositions tbody tr')), posSize: c(document.querySelector('.openPositions tbody tr td:nth-child(5)')), order: c(document.querySelector('.openOrders tbody tr')), watch: c([...document.querySelectorAll('.watchrow')][8]), book: c([...document.querySelectorAll('canvas')].at(-1)) }; });
+print(JSON.stringify(spots));
+for (const [n, at] of Object.entries(spots)) if (at) { await page.mouse.click(at[0], at[1], { button: 'right' }); await page.waitForTimeout(350); print('right', n, '|', await open()); await page.keyboard.press('Escape'); }
