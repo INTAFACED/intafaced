@@ -1,1 +1,1 @@
-const h=H.getByRole('button',{name:/^(Tahan|Tekan)/}).last(); print(await h.innerText()); await HO(H,/^(Tahan|Tekan)/,2300); await H.waitForTimeout(6000); print(await LOOK(H,'shop-refunded-id',700)); print('M '+(await S(M,400,40)));
+await GO(M,'/money',/Tu billetera|Puedes/,10); await M.waitForTimeout(3000); print(await LOOK(M,'mm-money-es',1100)); print(await BT(M));
