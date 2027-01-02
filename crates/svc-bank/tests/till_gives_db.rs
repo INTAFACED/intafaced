@@ -396,7 +396,7 @@ fn the_owner_reads_at_once_what_only_they_can_answer_and_the_rest_after_ten_minu
     allow(&k, "20000", "50000").ok();
     let small = wants(&k, made, &two, "15000");
     let big = wants(&k, made, &three, "25000");
-    assert_eq!(home(&k, OWNER), [big.clone()]);
+    assert_eq!(home(&k, OWNER), vec![big.clone()]);
     assert_eq!(home(&k, ayu), [first.clone(), small.clone()]);
     assert_eq!(
         (told(&k, &small), told(&k, &big)),
