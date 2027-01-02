@@ -162,10 +162,17 @@ contract AccountKeeperTest is KeeperKit {
         require(shop.balance == 1 ether, "not paid");
     }
 
-    // Catches: the daily key reaching anything but `pay`.
+    // Catches: the daily key reaching anything but `pay`, `alive`, which moves and sets nothing, and the one stop.
     function test_daily_key_can_do_nothing_else() public {
         bytes[] memory calls = _ownerCalls();
-        for (uint256 i; i < calls.length; ++i) _no(daily, calls[i], NOT_YOURS);
+        bytes32 here = keccak256(abi.encodeCall(AccountKeeper.alive, (safe)));
+        uint256 refused;
+        for (uint256 i; i < calls.length; ++i) {
+            if (keccak256(calls[i]) == here) continue;
+            _no(daily, calls[i], NOT_YOURS);
+            ++refused;
+        }
+        require(refused == calls.length - 1, "more than one is left out");
         _no(daily, _takeCall(), NOT_YOURS);
         _no(daily, _acceptCall(), NOT_YOURS);
         _no(daily, abi.encodeCall(AccountKeeper.inherit, (safe)), NOT_YOURS);
@@ -609,20 +616,17 @@ contract AccountKeeperTest is KeeperKit {
 
     // ── The heir ────────────────────────────────────────────────────────────
 
-    // Catches: an heir who gets in early, without notice, or whom the daily key or a stranger can keep out.
+    // Catches: an heir who gets in early, without notice, or whom a stranger can keep out.
     function test_the_heir_waits_for_silence_and_then_for_the_notice() public {
         bytes memory inherit = abi.encodeCall(AccountKeeper.inherit, (safe));
         _later(uint256(SILENCE) - 1);
         _no(heir, inherit, TOO_SOON);
         _no(heir, _takeCall(), NOT_ALLOWED);
-        _yes(daily, _payCall(shop, 1)); // no sign of life
         _later(1);
         _no(thief, inherit, NOT_YOURS);
         _yes(heir, inherit);
         _no(heir, _payCall(heir, 1), NOT_YOURS);
-        _yes(daily, _payCall(shop, 1));
         _later(30 days - 1);
-        _yes(daily, _payCall(shop, 1));
         _no(heir, _takeCall(), TOO_SOON);
         _no(heir, inherit, TOO_SOON);
         _later(1);
@@ -649,6 +653,66 @@ contract AccountKeeperTest is KeeperKit {
             _no(heir, inherit, TOO_SOON);
             require(keeper.accountOf(safe).heirFrom == 0, "the notice still runs");
         }
+    }
+
+    // Catches: somebody who pays with the everyday wallet alone, and counts as gone.
+    function test_paying_with_the_daily_key_keeps_the_heir_out() public {
+        bytes memory inherit = abi.encodeCall(AccountKeeper.inherit, (safe));
+        for (uint256 week; week < 60; ++week) {
+            _yes(daily, _payCall(shop, 10));
+            _later(7 days);
+            _no(heir, inherit, TOO_SOON);
+            _no(heir, _takeCall(), NOT_ALLOWED);
+        }
+        // Away for long, and the heir has asked already: each of the three ends it, and the heir waits all over again.
+        bytes[3] memory calls = [_payCall(shop, 10), abi.encodeCall(AccountKeeper.alive, (safe)), abi.encodeCall(AccountKeeper.stopAll, (safe))];
+        for (uint256 i; i < 3; ++i) {
+            _later(SILENCE);
+            _yes(heir, inherit);
+            _later(30 days - 1);
+            _yes(daily, calls[i]);
+            require(keeper.accountOf(safe).heirFrom == 0, "the notice still runs");
+            _later(1);
+            _no(heir, _takeCall(), NOT_ALLOWED);
+            _later(uint256(SILENCE) - 2);
+            _no(heir, inherit, TOO_SOON);
+        }
+        // Control: after the last of them nobody is there any more.
+        _later(1);
+        _yes(heir, inherit);
+        _later(30 days);
+        _yes(heir, _takeCall());
+    }
+
+    // Catches: a payment that was refused, or a wallet that pays no more, and the heir of somebody who died waits for good.
+    function test_what_is_no_sign_of_life() public {
+        bytes memory alive = abi.encodeCall(AccountKeeper.alive, (safe));
+        uint48 seen = keeper.accountOf(safe).lastSeen;
+        _later(DAY);
+        _no(daily, _payCall(shop, 1_001), AccountKeeper.OverLimit.selector);
+        address[4] memory others = [thief, heir, friends[0], shop];
+        for (uint256 i; i < 4; ++i) _no(others[i], alive, NOT_YOURS);
+        require(keeper.accountOf(safe).lastSeen == seen, "somebody else was there");
+        _yes(owner, abi.encodeCall(AccountKeeper.setDaily, (safe, address(0))));
+        _no(daily, alive, NOT_YOURS);
+    }
+
+    // Catches: an everyday wallet in the wrong hands that friends can't end, now that paying counts as being there.
+    function test_friends_end_a_stolen_daily_key_that_keeps_the_heir_out() public {
+        bytes memory alive = abi.encodeCall(AccountKeeper.alive, (safe));
+        _later(SILENCE);
+        _yes(daily, _payCall(thief, 400));
+        _no(heir, abi.encodeCall(AccountKeeper.inherit, (safe)), TOO_SOON);
+        _yes(shop, _recover(fresh));
+        _no(daily, _payCall(thief, 1), DISPUTED);
+        _yes(daily, alive);
+        _later(3 days);
+        _yes(daily, alive);
+        AccountKeeper.Start memory mine = _start();
+        mine.daily = address(0);
+        _yes(fresh, _takeWith(mine));
+        _no(daily, alive, NOT_YOURS);
+        _no(daily, _payCall(thief, 1), NOT_YOURS);
     }
 
     // Catches: an heir who takes it from an owner whom the friends are just bringing back.

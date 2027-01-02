@@ -421,7 +421,7 @@ export default {
   'Needs your wallet signature.': 'Necesita la firma de tu billetera.',
   'Bill reminders': 'Recordatorios de facturas',
   '+ Add reminder': '+ Añadir recordatorio',
-  'Review bills and reminders in Pay yourself.': 'Revisa facturas y recordatorios en Pay yourself.',
+  'Review bills and reminders in Pay yourself.': 'Revisa facturas y recordatorios en Págate a ti.',
   'Can be paid by name now': 'Ya se puede pagar por nombre',
   'It can’t be read right now': 'Ahora no se puede leer',
   '{cash} to pay by name': '{cash} para pagar por nombre',
