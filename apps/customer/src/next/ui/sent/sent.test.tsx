@@ -4,6 +4,7 @@ import '../desk/no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { isHeld } from '../../base/renews.ts';
 import { cell } from '../../live/cell.ts';
 import type { Draft, Exit, Known, Market, Order, Outcome, Plug, Position, Preview, Reviewed, Told, Who } from '../../plug.ts';
 import { Engine, Shell } from '../desk/core.tsx';
@@ -290,6 +291,39 @@ it('keeps the answer in a receipt that was opened while it was still waiting for
   }
 });
 
+// Catches: the trade of another account, or its missing stop, read as what became of this order because somebody switched while its receipt was open.
+it('shows an opened receipt only in the account that sent the order', async () => {
+  await render();
+  await goes(filled('5'), IN_BTC);
+  const one = sentOf(plug).read().all.at(-1) as Sent;
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ review, popup, tell: () => {}, market: 'SOL-PERP' } as never}>
+          <SentLine />
+          <SentReceipt sent={one} close={() => {}} />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  const receipt = () => document.querySelector('dialog')!.textContent!;
+  expect(receipt()).toContain('Order filled');
+  // The other one has such a trade too, without a stop.
+  await act(async () => {
+    scope.set(known('TEST two'));
+    positions.set(known([partial<Position>({ ...BTC, stop: null, guards: [] })]));
+  });
+  expect(receipt()).toContain('Switch back to the account that placed this order to see its receipt.');
+  expect(receipt()).not.toMatch(/Order filled|no stop loss|140/);
+  await act(async () => scope.set(known(null)));
+  expect(receipt()).not.toMatch(/no stop loss|Closed since/);
+  await act(async () => {
+    scope.set(known('TEST one'));
+    positions.set(known([partial<Position>(BTC)]));
+  });
+  expect(receipt()).toContain('Order filled');
+});
+
 // Catches: a page over the phone that goes on saying "no answer yet" after the order filled.
 it('opens no page on the phone of an order that still waits for its answer', async () => {
   await render(true);
@@ -424,4 +458,12 @@ it('offers one-click trading once, after ten orders by hand', async () => {
   for (let i = 0; i < 20; i++) await act(async () => countHand(plug, LONG, filled('5')));
   await pass(60_000);
   expect(box.textContent).toBe('');
+});
+
+// Catches: a page that loads itself anew in the night, and takes the lost answer or the missing stop that nobody has read with it.
+it('keeps the page from loading itself anew while a line stands that nobody has read', async () => {
+  await render();
+  expect(isHeld()).toBe(false);
+  await goes(NO, IN_BTC);
+  expect(isHeld()).toBe(true);
 });

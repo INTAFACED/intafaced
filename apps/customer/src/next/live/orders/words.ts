@@ -143,7 +143,7 @@ export const feeFirst = (up: Pick<VenueUp, 'builder'> | null): Refusal => ({
  */
 export const bothFirst = (up: Pick<VenueUp, 'builder'> | null, asks: boolean): Refusal => ({
   refused: TRADING_FIRST.refused,
-  words: `Two things to allow, only this once. First, this browser may trade for you, and never withdraw. Then our fee: ${feeWords(up)}${asks ? ' Your wallet asks you about each.' : ''}`,
+  words: `Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: ${feeWords(up)}${asks ? ' Your wallet asks you about each.' : ''}`,
   allow: 'trading and fee',
 });
 

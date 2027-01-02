@@ -641,6 +641,11 @@ describe('a time of day with its place', () => {
       for (const offer of offersFor(text)) expect(offer.text).not.toMatch(/price [a-z ]*\b8\b/);
     },
   );
+  it.each(['9 my time', '4 berlin time', '9 sydney time'])(
+    'an hour of every day that nobody can place is still asked about: at %s',
+    (hour) =>
+      expect(() => read(`buy btc every day at ${hour}, sell after 3 hours, stop 4%`)).toThrow('the lab cannot know which hour that is'),
+  );
   it.each([
     'buy btc tonight at 8 and sell four hours later, stop at 4%',
     'buy btc tonight at 8, sell after 3 hours',
@@ -656,6 +661,24 @@ describe('a time of day with its place', () => {
     ['buy btc tonight at 1 utc, sell after 3 hours, stop 4%', 'it is 01:00 UTC'],
     ['buy xrp tonight at $2, stop 4%', 'price is at or below 2'],
     ['buy btc at 9 berlin time, sell after 3 hours, stop 4%', 'it is 09:00 in Berlin (08:00 UTC in winter and 07:00 UTC in summer)'],
+    [
+      'Buy BTC every day at 9 Berlin time, sell after 3 hours, stop 4%',
+      'it is 09:00 in Berlin (08:00 UTC in winter and 07:00 UTC in summer)',
+    ],
+    [
+      'buy btc every day at 9 london time, sell after 3 hours, stop 4%',
+      'it is 09:00 in London (09:00 UTC in winter and 08:00 UTC in summer)',
+    ],
+    [
+      'buy btc every day at 9:00 berlin time, sell after 3 hours, stop 4%',
+      'it is 09:00 in Berlin (08:00 UTC in winter and 07:00 UTC in summer)',
+    ],
+    [
+      'buy btc every day at 9 in berlin, sell after 3 hours, stop 4%',
+      'it is 09:00 in Berlin (08:00 UTC in winter and 07:00 UTC in summer)',
+    ],
+    ['buy btc daily at 9 berlin time, sell after 3 hours, stop 4%', 'it is 09:00 in Berlin (08:00 UTC in winter and 07:00 UTC in summer)'],
+    ['buy btc each day at 21 berlin time, sell after 3 hours, stop 4%', 'it is 21:00 in Berlin'],
     ['buy btc every monday at 9:00 berlin time, sell after 3 hours, stop 4%', 'it is Monday and it is 09:00 in Berlin'],
     ['buy btc every monday at 8:00 london time, sell after 3 hours, stop 4%', 'it is Monday and it is 08:00 in London'],
   ])('%s', (text, back) => expect(said(text)).toContain(back));

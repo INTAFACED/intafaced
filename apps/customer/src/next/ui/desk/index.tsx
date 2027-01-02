@@ -6,6 +6,7 @@ import { ticketChoice, visibleTickets, type TicketChoice } from './ticket-target
 import { MovingStop } from './parts/StopKeys';
 import type { RowHold } from './parts/RowExit';
 // The line at the last trade is where you can try a different future and see what it would cost you.
+import { deskOf } from './one-click-send';
 import { recordOf, sharedAtStart, useCame } from './parts/shared-link';
 import { useMeant } from './asked';
 import { useSuggestion } from '../../base/command/use-suggestion.ts';
@@ -19,6 +20,7 @@ import { TARGETS } from './parts/Targets';
 import { waitsHere } from './waits';
 import { timedHere } from '../columns/spread';
 import { useWentOn } from '../../base/go-on';
+import { staysFor } from '../../base/renews';
 import { bringWayOut } from '../../base/way-out';
 import { toldOf } from './told';
 import { heldOf, TicketLink, useLink } from './Link';
@@ -33,6 +35,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -1375,6 +1378,13 @@ function WorkspaceApp({
       stop();
     };
   }, [reads]);
+  // What a reload would lose: a window that stands open, a half-written order, words that nobody has read yet.
+  const holdsOn = useEffectEvent(
+    () => !!modal || !!(notice.words && !notice.good) || !!deskOf(p).said() || p.replayAt !== undefined || p.mode === 'watching',
+  );
+  useEffect(() => staysFor(() => holdsOn()), []);
+  // Also while the desk rests behind Home, where an effect of the other kind would have ended.
+  useInsertionEffect(() => staysFor(() => drafts.any()), [drafts]);
   const shutModal = useCallback(() => show(null), []);
   useShutBehind(!!modal || under);
   return (

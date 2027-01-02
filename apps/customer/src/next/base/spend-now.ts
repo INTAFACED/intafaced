@@ -38,7 +38,7 @@ export function limitSays(
     held = shown(sub(noBetter(home), noBetter(now)));
   if (more === null)
     return unused
-      ? `${there} Your limit is ${shown(unused)} in 24 hours, so ${held} has to wait.`
+      ? `${there} At most ${shown(unused)} can leave in 24 hours, so ${held} has to wait.`
       : `${there} Your limit for 24 hours holds back ${held} for now.`;
   // All that waits is one amount, also where it is said a second time.
   const rest = theRest([more, ...later], waits, (amount) => (cmp(amount, waits) === 0 ? held : shown(amount)), at);

@@ -2209,8 +2209,10 @@ export function SentReceipt({ sent, close: shut }: { sent: Sent; close: () => vo
     now = listed ?? last,
     wrong = bad.find((x) => x.of.id === sent.id),
     told = val(useFeed(toldOf(p))),
+    /** Whose account stands here by now. Empty: not known. Only the one that sent it says what became of its trade. */ here = scopeOf(p),
+    other = here !== '' && here !== sent.scope,
     { out, sealed } = now,
-    late = out.result === 'unanswered' ? answersTo(out.presses, told) : undefined;
+    late = out.result === 'unanswered' && here === sent.scope ? answersTo(out.presses, told) : undefined;
   if (listed && listed !== last) keeps(listed);
   const close = () => {
     shut();
@@ -2231,11 +2233,14 @@ export function SentReceipt({ sent, close: shut }: { sent: Sent; close: () => vo
         : 'Unconfirmed';
   return (
     <Window title={title} kind="review" close={close}>
-      {late ? (
+      {other ? (
+        <OtherAccount unanswered={out.result === 'unanswered'} close={close} />
+      ) : late ? (
         <Late told={late} atOnce={out.result === 'unanswered' ? out.atOnce : undefined} draft={sealed.draft} close={close} />
       ) : (
         <Receipt
           key={out.result}
+          accountUnread={here === ''}
           out={out}
           sealed={sealed}
           since={now.since}

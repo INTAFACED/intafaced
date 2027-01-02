@@ -1,6 +1,7 @@
 /** Looks after every order that was just sent, also one that no longer has the line to itself: what goes wrong with it a moment later is still said. */
 import { useEffect, useRef, type JSX } from 'react';
 import { useFeed, val } from '../desk/core.tsx';
+import { staysFor } from '../../base/renews.ts';
 import { memory } from '../desk/after/memory.ts';
 import type { Plug } from '../../plug.ts';
 import { useLine } from './line.ts';
@@ -69,6 +70,8 @@ export function Judges({ p, still }: { p: Plug; still: boolean }): JSX.Element {
     list = sentOf(p),
     last = all.at(-1);
   useEffect(() => list.stands(), [list]);
+  // The page doesn't load itself anew while a line stands that waits for its answer, or that nobody has read.
+  useEffect(() => staysFor(() => list.read().all.length > 0), [list]);
   useEffect(() => {
     if (!last || isSent(last) || last.bad || still) return;
     const t = setTimeout(() => list.drop(last.id), READ_MS);

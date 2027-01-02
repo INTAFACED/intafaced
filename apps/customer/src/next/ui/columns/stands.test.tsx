@@ -57,6 +57,7 @@ let root: Root, box: HTMLElement;
 const text = (): string => box.textContent ?? '';
 const show = (page: JSX.Element, more: Partial<Plug>, open?: House['open']): void => {
   const plug = partial<Plug>({
+    who: cell({ as: 'person', name: null, blocked: null }),
     markets: cell([market('SOL-PERP', 'perp'), market('SOL-USDC', 'spot')]),
     dangers: cell([]),
     holds: cell([]),
@@ -377,4 +378,32 @@ test('the phone promises nothing while nobody could read what needs somebody', (
   });
   expect(text()).toContain('Stop loss placed');
   expect(text()).not.toContain(ALONE);
+});
+
+// Catches: what the other account has in that market, read as what became of this order, because somebody switched while the page was open.
+test('the phone: a receipt stays with the account that placed its order', () => {
+  const used = cell({ used: '0xone' }),
+    more = partial<Plug>({
+      person: partial<NonNullable<Plug['person']>>({ wallets: used as never }),
+      positions: cell([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '1' })]),
+    }),
+    draft = {
+      do: 'open',
+      market: 'SOL-PERP',
+      side: 'long',
+      size: { base: '1' },
+      at: 'market',
+      leverage: 2,
+      stop: null,
+      target: null,
+    } as never as Draft,
+    own = <Done draft={draft} out={accepted({ filled: '1', price: '60' })} words="TEST" since={Date.now()} />;
+  show(own, more);
+  expect(text()).toMatch(/SOL/);
+  expect(text()).not.toContain('Switch back');
+  act(() => used.set({ used: '0xtwo' }));
+  expect(text()).toContain('Switch back to the account that placed this order to see its receipt.');
+  expect(text()).not.toMatch(/Bought|SOL/);
+  act(() => used.set({ used: '0xone' }));
+  expect(text()).not.toContain('Switch back');
 });
