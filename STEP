@@ -1,13 +1,6 @@
-const p = await home('phone'); const P = p.page;
-const trim = (h) => h.replace(/<svg[\s\S]*?<\/svg>/g,'<svg/>').replace(/ style="[^"]*"/g,'').replace(/\s+/g,' ');
-print('ROW', trim(await P.evaluate(() => document.querySelector('button.ln-row.trade').parentElement.outerHTML)).slice(0,2500));
-print('ORDER', trim(await P.evaluate(() => document.querySelector('[data-goes^="order "]').outerHTML)).slice(0,700));
-const see = async (name) => { await p.settle(); print('#### ' + name); print(await P.evaluate(() => { const all = [...document.querySelectorAll('button,input,[role=slider],[role=dialog],dialog,h1,h2')].filter((e) => { const r = e.getBoundingClientRect(); const x = document.elementFromPoint(r.left + r.width/2, r.top + r.height/2); return e.checkVisibility() && x && (e === x || e.contains(x)); }); return all.map((e) => `${e.tagName.toLowerCase()}.${(e.className.baseVal ?? e.className).toString().slice(0,40)}|${e.ariaLabel ?? ''}|${(e.innerText ?? '').replace(/\s+/g,' ').slice(0,160)}|${e.inputMode ?? ''}|${e.dataset.goes ?? ''}${e.disabled ? '|DISABLED' : ''}`).join('\n').slice(0,2500); })); await p.snap(name); };
-await P.locator('button', { hasText: /^Close$/ }).first().click(); await see('close');
-await P.keyboard.press('Escape'); await p.settle(); await P.goto(kit.PUBLIC + '/home'); await p.settle();
-await P.locator('button', { hasText: /^Half$/ }).first().click(); await see('half');
-await P.goto(kit.PUBLIC + '/home'); await p.settle();
-await P.locator('button', { hasText: /^Buy$/ }).first().click(); await see('buy');
-await P.goto(kit.PUBLIC + '/home'); await p.settle();
-await P.locator('[data-goes="coin BTC"]').first().click(); await see('coin'); print(P.url());
-await P.locator('button', { hasText: /^(Buy|Long|Buy \/ Long|Trade)/ }).last().click().catch((e) => print(String(e).slice(0,200))); await see('coin-buy'); print(P.url());
+const P = t.page; await P.goto(kit.PUBLIC + '/trade/futures'); await t.settle();
+await t.long('SOL', 300, { limit: 101, stop: 90 }).catch((e) => print(String(e).slice(0,200)));
+await P.route('**/api/v1/venue/prepare', () => {});
+const go = t.long('ETH', 300, { limit: 2500, stop: 2000 }).catch((e) => print('ENDED', String(e).slice(0,300)));
+for (let i = 0; i < 16; i++) { await kit.wait(1500); print(i, await P.evaluate(() => { const b = document.body.innerText.replace(/\s+/g,' '); const d = document.querySelector('dialog[open]'); return (d ? d.innerText.replace(/\s+/g,' ').slice(0,260) : 'no dialog') + ' ## ' + (b.match(/[A-Z][^.]{0,50}…/g) ?? []).join(' ; ').slice(0,300); })); }
+await t.snap('held');
