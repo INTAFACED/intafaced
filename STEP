@@ -1,9 +1,8 @@
 const s = Date.now();
-const code = await me.mailedCode(me.who.email, 'signup-code');
-await me.page.keyboard.type(String(code));
-await me.page.waitForTimeout(600);
-const b = me.page.getByRole('button', { name: 'Verify email' });
-if (await b.isVisible().catch(()=>false)) await b.click({ timeout: 3000 }).catch(()=>{});
-await me.page.waitForTimeout(1500);
-await me.snap('12');
+await me.page.keyboard.type('TEST Walk Person');
+await me.page.getByText('Birth date').first().click({ timeout: 4000 }).catch(()=>me.page.mouse.click(627,413));
+await me.page.keyboard.type('01051990');
+await me.page.mouse.click(811,413);
+await me.page.waitForTimeout(700);
+await me.snap('13');
 return Date.now() - s;
