@@ -1,1 +1,2 @@
-const y = await page.locator('body').innerText(); print(y.replace(/\n+/g,' · ').slice(0,700));
+await t.go('/money'); await page.waitForTimeout(5000);
+const y = await page.locator('body').innerText(); print(y.slice(y.indexOf('You can spend'), y.indexOf('You can spend')+500).replace(/\n+/g,' · '));
