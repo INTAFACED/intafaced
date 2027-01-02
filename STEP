@@ -1,6 +1,9 @@
-globalThis.lines2 = ['sell my eth stop entry 1400', 'sell my eth breakout 1400', 'sell my eth if it breaks below 1400', 'sell 0.1 eth breakout 1400', 'sell $100 eth if it breaks 1400', 'vende mis eth si rompe 1400', 'short eth $500 breakout 1400 stop 1480'];
-const p = t.page; await hold(t, 'Hold to buy ETH', 1800); await kit.wait(3000); await at2(p, '/', 2500); for (const w of lines2) print('LAPTOP', w, '\n   =>', (await typeIt(t, w)).slice(0, 300));
-await typeIt(t, lines2[3]); await t.snap('asks'); await p.getByText('sell 0.1 of my eth', { exact: true }).last().click(); await kit.wait(1500); print('CHOSEN', (await sq(p, 300)));
-globalThis.ph = await home('phone'); const q = ph.page; await at2(q, '/', 2500); const shut = q.locator('button[aria-label="Close this page"]'); if (await shut.count()) { await shut.first().tap(); await kit.wait(900); }
-globalThis.phoneSay = async (w) => { const b = q.locator('input[aria-label="Search or say what to do"]').first(); await b.tap(); await b.fill(w); await kit.wait(1500); return (await q.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(-300); };
-for (const w of lines2) print('PHONE', w, '\n   =>', await phoneSay(w)); await phoneSay(lines2[3]); await ph.snap('asks-phone');
+await t.long('BTC', 500);
+await page.goto(home + '/trade/futures');
+await page.waitForTimeout(4000);
+await t.ask('freeze my account');
+await page.waitForTimeout(1200);
+await page.screenshot({ path: 'desk-search.png' }).catch(() => {});
+await page.keyboard.press('Enter');
+await page.waitForTimeout(3500);
+print({ at: page.url(), text: (await page.locator('.y-form, dialog, [role=dialog]').first().innerText().catch((e) => String(e))).slice(0, 1800) });
