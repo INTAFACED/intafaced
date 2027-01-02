@@ -5060,7 +5060,6 @@ live/rooms/get-paid/index.ts
   =leavesByItself → from ×2
   =mine → value.buys | value
   =network → value
-  =now → value
   =readOf → done
   =renew → done
   =seller → value
