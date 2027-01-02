@@ -1957,7 +1957,7 @@ export default {
   'The last payment didn’t arrive. This code can be paid again.': 'El último pago no llegó. Este código se puede pagar de nuevo.',
   'This payment was reversed after it arrived. Check your account before you hand anything over.':
     'Este pago se revirtió después de llegar. Revisa tu cuenta antes de entregar algo.',
-  'Refunds for this sale: cash only.': 'Devoluciones de esta venta: solo en efectivo.',
+  'Refunds for this sale: cash only.': 'Reembolsos de esta venta: solo en efectivo.',
   'This sale can’t be given back here. Give the money back in cash.':
     'Esta venta no se puede devolver aquí. Devuelve el dinero en efectivo.',
   // Dollars that go straight from the wallet to the partner that pays the shop.

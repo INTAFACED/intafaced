@@ -59,9 +59,13 @@ export const MAY_BE_UNDONE = 'For a few more minutes the network could still und
 export const REFUSED = 'Payment refused. Nobody can pay this code before {time}. Cancel it and show a new one.';
 /** What a list calls money that is there and not final yet. The sale itself says "Received" (`thereSays`), so no list has another word for it. */
 export const THERE_IN_LIST = 'received';
-/** What went back of a payment: it is there only once nothing can undo it, and until then it is on its way. The sale and every list ask here. */
-export const refundIs = ({ back, backComing, backAt }: Pick<Payment, 'back' | 'backComing' | 'backAt'>): 'none' | 'going' | 'there' =>
-  parseAmount(backComing) > 0n || (parseAmount(back) > 0n && backAt === null) ? 'going' : parseAmount(back) > 0n ? 'there' : 'none';
+/** What went back of a payment. `arrived`: whoever paid has it, and the network could still undo that. The sale and every list ask here. */
+export const refundIs = ({
+  back,
+  backComing,
+  backAt,
+}: Pick<Payment, 'back' | 'backComing' | 'backAt'>): 'none' | 'going' | 'arrived' | 'there' =>
+  parseAmount(backComing) > 0n ? 'going' : parseAmount(back) === 0n ? 'none' : backAt === null ? 'arrived' : 'there';
 /** To whoever gives back, while it waits for the payment to be final. `byItself`: nobody has to press again. */
 export const waitsSays = (
   { amount, finalAt, byItself }: { readonly amount: string; readonly finalAt?: string | undefined; readonly byItself: boolean },
@@ -84,7 +88,8 @@ export const agreedSays = (
 ): string | null => {
   if (backAgreed === undefined) return null;
   const of = { amount: money(sumInCents(backAgreed)) };
-  if (final) return say('You get {amount} back. The seller still has to send it.', of);
+  // The seller's side reads the same of it: whose app sends it, so that neither waits for the other.
+  if (final) return say('You get {amount} back. It’s sent from the seller’s app, which has to be open. You have it seconds later.', of);
   return finalAt === undefined
     ? say(
         'You get {amount} back. It leaves in a few minutes, once your payment is confirmed. Until then the seller can still cancel it.',

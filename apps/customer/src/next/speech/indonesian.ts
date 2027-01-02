@@ -108,12 +108,16 @@ export const SHARED = {
     'Permintaan refund {amount} sudah dikirim ke pemilik. Belum ada uang yang kembali.',
   'If the owner says yes, the refund leaves in a few minutes, once the payment is confirmed.':
     'Kalau pemilik setuju, refund dikirim dalam beberapa menit, setelah pembayaran dikonfirmasi.',
-  'The owner said yes. The refund leaves in a few minutes, once the payment is confirmed.':
-    'Pemilik setuju. Refund dikirim dalam beberapa menit, setelah pembayaran dikonfirmasi.',
-  'The owner said yes. The refund hasn’t left yet.': 'Pemilik setuju. Refund belum dikirim.',
   'The owner said no to giving {amount} back.': 'Pemilik menolak refund {amount}.',
   'The owner wasn’t asked. Nothing has moved.': 'Permintaan belum terkirim ke pemilik. Tidak ada uang yang keluar.',
   'Not asked yet. Press again: the owner is asked once.': 'Belum terkirim. Tekan lagi: pemilik hanya menerima satu permintaan.',
+  '{amount} goes back to the guest. It leaves in a few minutes, once the payment is confirmed. Until then the owner can still cancel it.':
+    'Refund {amount} untuk pelanggan dikirim dalam beberapa menit, setelah pembayaran dikonfirmasi. Sampai saat itu pemilik masih bisa membatalkannya.',
+  '{amount} goes back to the guest. It’s sent from the owner’s app, which has to be open. The guest has it seconds later.':
+    'Refund {amount} untuk pelanggan dikirim dari aplikasi pemilik, yang harus terbuka. Beberapa detik kemudian pelanggan menerimanya.',
+  '{amount} is in the guest’s wallet. For a few more minutes the network could still undo it.':
+    '{amount} sudah masuk ke dompet pelanggan. Dalam beberapa menit ke depan jaringan masih bisa membatalkannya.',
+  '{amount} in the guest’s wallet': '{amount} di dompet pelanggan',
   'The owner is giving money of this sale back already.': 'Pemilik sudah memproses refund untuk transaksi ini.',
   'The owner has been asked already.': 'Pemilik sudah dimintai refund untuk transaksi ini.',
   '{who} asks to give {amount} back.': '{who} minta refund {amount}.',

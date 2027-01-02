@@ -283,7 +283,7 @@ export default {
     'Ahora no se puede comprobar esta venta. Deja esta página abierta para volver a comprobarla.',
   'Refund on the way': 'Reembolso en camino',
   '{amount} back in Spending at {time}': '{amount} de vuelta en Spending a las {time}',
-  '{amount} going back': '{amount} en devolución',
+  '{amount} going back': '{amount} en camino de vuelta',
   'Amount to refund in dollars': 'Cantidad a reembolsar en dólares',
   'At most {amount} can go back.': 'Se pueden devolver {amount} como máximo.',
   '{amount} stays with you.': '{amount} se quedan contigo.',

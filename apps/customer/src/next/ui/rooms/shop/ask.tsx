@@ -3,7 +3,7 @@ import { useState, type JSX } from 'react';
 import type { RefundAsk, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { useOne } from '../family.tsx';
-import { leftOf } from './back.tsx';
+import { GiveBack, leftOf } from './back.tsx';
 import { MoneyIn, Typed, useShopMoney } from './money.tsx';
 
 type Of = { readonly engine: ShopPart; readonly sale: ShopSale; again(): Promise<unknown> };
@@ -26,16 +26,10 @@ export function AskOwner({ engine, sale, ask, again }: Of & { ask: RefundAsk | u
     };
   // Dollars are there before the sale is final. A refund can be signed by then, and leaves only after it.
   const waits = !sale.arrivedMs && !sale.cash;
-  if (ask?.agreed)
-    return (
-      <p role="status">
-        {say(
-          waits
-            ? 'The owner said yes. The refund leaves in a few minutes, once the payment is confirmed.'
-            : 'The owner said yes. The refund hasn’t left yet.',
-        )}
-      </p>
-    );
+  // What the owner has signed stands with the sale (`WentBack`), with the sum they really signed. The same dollars aren't asked for twice.
+  if (sale.backAgreed) return null;
+  // They signed one, and right now nobody can say how much.
+  if (ask?.agreed) return <p role="status">{say('The owner is giving money of this sale back already.')}</p>;
   const after = waits ? <p>{say('If the owner says yes, the refund leaves in a few minutes, once the payment is confirmed.')}</p> : null;
   if (ask && !ask.no)
     return (
@@ -89,36 +83,68 @@ export function AskOwner({ engine, sale, ask, again }: Of & { ask: RefundAsk | u
   );
 }
 
-/** For the owner. Held, it gives back under the number of the ask, so a yes on two devices goes out once. `signs`: dollars, which leave from their own wallet. */
+/**
+ * For the owner, and the one way to give back while it stands there. The sum is the one that was asked for until they write another. Held, it goes out under
+ * the number of the ask whatever the sum is, so a yes on two devices goes out once. `signs`: dollars, which leave from their own wallet.
+ */
 export function Asked({ engine, sale, ask, again, signs }: Of & { ask: RefundAsk; signs: (() => void) | null }): JSX.Element {
-  const { say, heard, show } = useShopMoney(),
-    { busy, bad, run } = useOne(),
+  const m = useShopMoney(),
+    { say, heard, show } = m,
+    { busy, bad, run, hush } = useOne(),
     amount = show(ask.minor),
-    // The partner said no to this number for good, and another one goes through "Give money back" below.
-    isUsed = sale.refunds.some((one) => one.id === ask.id) || BigInt(ask.minor) > BigInt(leftOf(sale));
+    left = leftOf(sale),
+    [typed, type] = useState(() => m.typed(ask.minor)),
+    minor = m.read(typed),
+    over = !!minor && BigInt(minor) > BigInt(left),
+    ready = !!minor && !over,
+    write = (to: string): void => {
+      hush();
+      type(to);
+    },
+    used = sale.refunds.find((one) => one.id === ask.id);
   return (
     <section className="till-form till-giveback" aria-label={say('{who} asks to give {amount} back.', { who: ask.by, amount })}>
       <p role="status">
         <b>{say('{who} asks to give {amount} back.', { who: ask.by, amount })}</b>
       </p>
+      {signs || used ? null : (
+        <>
+          <label>
+            {say('Give back')}
+            <MoneyIn label="Give back" value={typed} busy={!!busy} set={write} />
+          </label>
+          <Typed value={typed} set={write} busy={!!busy} />
+          {over ? <p role="alert">{say('Only {amount} of this sale can still go back.', { amount: show(left) })}</p> : null}
+        </>
+      )}
       {bad ? <p role="alert">{heard(bad, 'This wasn’t given back. Nothing has moved.')}</p> : null}
       {signs ? (
         <button type="button" className="press" onClick={signs}>
           {say('Give money back')}
         </button>
-      ) : isUsed ? null : (
+      ) : used ? (
+        // The partner said no to this number for good, so the next try gets one of its own.
+        used.state === 'refused' ? (
+          <GiveBack engine={engine} sale={sale} again={again} asked={ask.minor} />
+        ) : null
+      ) : (
         <div className="till-return">
           <Hold
-            off={!!busy}
+            off={!ready || !!busy}
             go={() =>
               void run('back', async () => {
-                const state = await engine.giveBack({ id: ask.id, sale: sale.id, minor: ask.minor });
+                if (!minor || over) return;
+                const state = await engine.giveBack({ id: ask.id, sale: sale.id, minor });
                 await again();
                 if (state === 'refused') throw new Error('This wasn’t given back. Nothing has moved.');
               })
             }
           >
-            {busy === 'back' ? say('Giving back…') : say('Hold to give back {amount}', { amount })}
+            {busy === 'back'
+              ? say('Giving back…')
+              : ready
+                ? say('Hold to give back {amount}', { amount: show(minor) })
+                : say('Hold to give back')}
           </Hold>
         </div>
       )}

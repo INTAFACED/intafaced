@@ -64,27 +64,30 @@ function Receipt({
     agreed = buyer ? agreedSays(line, speech) : null;
   const refund = refundIs(line),
     going = refund === 'going',
+    arrived = refund === 'arrived',
     returned = refund === 'there' && cmp(line.back, line.amount) >= 0;
   return (
     <section className="till-receipt" role="status">
-      <h2 className={!buyer && !going && !returned ? 'till-paid' : undefined}>
+      <h2 className={!buyer && !going && !arrived && !returned ? 'till-paid' : undefined}>
         {returned
           ? say('Refunded')
           : going
             ? say('Refund on the way')
-            : extra
-              ? say('{amount} more came', { amount: money(cash(line.amount)) })
-              : say(thereSays(line.final || byCard))}
+            : arrived
+              ? say('Refund arrived')
+              : extra
+                ? say('{amount} more came', { amount: money(cash(line.amount)) })
+                : say(thereSays(line.final || byCard))}
       </h2>
-      {(at && !returned && !going) || byCard ? (
-        <p>{[at && !returned && !going ? clock(at) : null, byCard ? say('by card') : null].filter(Boolean).join(' · ')}</p>
+      {(at && !returned && !going && !arrived) || byCard ? (
+        <p>{[at && !returned && !going && !arrived ? clock(at) : null, byCard ? say('by card') : null].filter(Boolean).join(' · ')}</p>
       ) : null}
       {line.final ? null : <p>{say(MAY_BE_UNDONE)}</p>}
       {line.final || byCard || buyer || extra ? null : (
         <p>{say('Something small you can hand over now. For something valuable, wait until this says Paid.')}</p>
       )}
       {children}
-      {extra && !returned && !going ? <p>{say('It didn’t pay for this sale. Give it back.')}</p> : null}
+      {extra && !returned && !going && !arrived ? <p>{say('It didn’t pay for this sale. Give it back.')}</p> : null}
       {line.backAt && cmp(line.back, '0') > 0 ? (
         <p>
           {say(
@@ -94,6 +97,16 @@ function Receipt({
                 ? '{amount} back in Spending at {time}'
                 : '{amount} back in your wallet at {time}',
             { amount: money(cash(line.back)), time: clock(line.backAt) },
+          )}
+        </p>
+      ) : null}
+      {arrived ? (
+        <p>
+          {say(
+            buyer
+              ? '{amount} is in your wallet. For a few more minutes the network could still undo it.'
+              : '{amount} is in the guest’s wallet. For a few more minutes the network could still undo it.',
+            { amount: money(cash(line.back)) },
           )}
         </p>
       ) : null}

@@ -282,7 +282,7 @@ it('a refund that the wallet didn’t send yet says so, and is sent by one press
   expect(box.textContent).toContain('se devuelve una sola vez');
   isSpanish('not sent');
   till(`sale/${code}`, at({ toSend: { ...toSend, over: true } }), { sendBack });
-  expect(box.textContent).toContain('En unos minutos podés empezarla de nuevo');
+  expect(box.textContent).toContain('En unos minutos podés empezarlo de nuevo');
   expect(button('Mantené')).toBeUndefined();
   isSpanish('too late');
 });
@@ -293,7 +293,7 @@ it('a refund that waits for the sale says when it leaves to both, and can be can
     some = { final: false, ownBack: true as const, left: '530', toSend: null, waiting: [{ back: 'b', amount: '200' }], finalAt };
   for (const byItself of [true, false]) {
     till(`sale/${code}`, { sale: { offer: { ...offer, paid: true }, came: [came(some)] } }, { cancelBack, leavesByItself: () => byItself });
-    expect(box.textContent).toContain(byItself ? 'sale sola alrededor de las' : 'La podés enviar alrededor de las');
+    expect(box.textContent).toContain(byItself ? 'sale solo alrededor de las' : 'Lo podés enviar alrededor de las');
     expect(box.textContent).not.toContain('Devuelto');
     expect(box.querySelector('h2')?.textContent).toBe('‹Recibido›');
     isSpanish('waits');
@@ -319,10 +319,12 @@ it('a refund that waits for the sale says when it leaves to both, and can be can
   isSpanish('the guest');
   // Nobody is told to wait for the other: both read whose app sends it, and that it is there as soon as it is.
   for (const [more, says, not] of [
-    [{ backAgreed: '200' }, 'Sale de la app del vendedor, que tiene que estar abierta.', 'todavía tiene que'],
+    [{ backAgreed: '200' }, 'Salen de la app del vendedor, que tiene que estar abierta.', 'todavía tiene que'],
     [{ back: '200' }, 'US$\u00a0200,00 ya están en tu billetera.', 'en camino'],
   ] as const) {
-    till(`pay/${code}`, { buys: [partial<Purchase>({ code, payments: [partial<Payment>({ ...paid, state: 'paid', final: true, ...more })] })] });
+    till(`pay/${code}`, {
+      buys: [partial<Purchase>({ code, payments: [partial<Payment>({ ...paid, state: 'paid', final: true, ...more })] })],
+    });
     expect(box.textContent).toContain(says);
     expect(box.textContent).not.toContain(not);
     isSpanish('the guest, once it may go');
