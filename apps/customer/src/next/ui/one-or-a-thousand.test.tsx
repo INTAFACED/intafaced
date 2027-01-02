@@ -42,7 +42,9 @@ it.each<[string, Counts | undefined, string]>([
   ['1,234', { near: '1.2' }, '1.234'],
   ['1.500', { most: '10' }, '1.500'],
   ['1.500', { most: '2000' }, '1.500?'],
-  ['1,200', { most: '10' }, '1200'],
+  ['1,234', { most: '10' }, '1.234'],
+  ['1,000', { most: '10' }, '1000'],
+  ['1,200', 'dollars', '1200'],
   ['$1.000', { most: '10' }, '$1.000?'],
   ['1.500 btc', 'dollars', '1.500 btc?'],
 ])('reads %s, where it counts %o, as %s', (typed, counts, is) => expect(fieldReads(typed, counts)).toBe(is));
