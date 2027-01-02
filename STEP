@@ -1,4 +1,7 @@
-await h.page.getByRole('textbox',{name:'What you call them'}).fill('Sam'); 
-await h.page.getByRole('button',{name:'Save'}).click(); await h.page.waitForTimeout(8000);
-await h.snap('heir-saved-laptop');
-return [(await h.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700), (await kit.pressable(h.page)).slice(-300)];
+await h.page.getByRole('button',{name:'Claim account'}).click(); await h.page.waitForTimeout(5000);
+const names = (await kit.pressable(h.page)).slice(-250);
+const b = h.page.getByRole('button',{name:/^Hold/}).last();
+await b.scrollIntoViewIfNeeded(); await b.hover(); await h.page.mouse.down(); await h.page.waitForTimeout(3200); await h.page.mouse.up();
+await h.page.waitForTimeout(20000);
+await h.snap('heir-claimed-laptop');
+return [names, (await h.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600)];
