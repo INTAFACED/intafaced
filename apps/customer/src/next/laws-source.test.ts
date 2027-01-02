@@ -8536,6 +8536,7 @@ ui/desk/chart/stage.ts
   =p → price
   =passed → max·1 ×2 | max#1:min·64 | min#1:last
   =pinch → abs#0:dy
+  =pinches → min#0:x | min#1:X
   =place → max·0 ×2 | min#1:i
   =price → price
   =put → max#0:most | max#1:finer.at

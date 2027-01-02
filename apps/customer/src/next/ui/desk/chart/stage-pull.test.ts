@@ -46,7 +46,7 @@ class Seen extends Stage {
   get picture(): { lo: number; hi: number } {
     return { ...this.range! };
   }
-  get wide(): number {
+  get pixelsACandle(): number {
     return this.bar;
   }
   get perPixel(): number {
@@ -262,18 +262,18 @@ it('takes two fingers on a Mac’s trackpad in Safari for the candles, and keeps
   open(520, 'long', 'stop', '48400');
   const pinch = (type: string, scale: number): boolean => {
     const e = Object.assign(new MouseEvent(type, { clientX: 200, clientY: 200, bubbles: true, cancelable: true }), { scale });
-    stage.host.querySelector('canvas')!.dispatchEvent(e);
+    document.querySelector('canvas')!.dispatchEvent(e);
     return e.defaultPrevented;
   };
-  const before = stage.wide;
+  const before = stage.pixelsACandle;
   expect(pinch('gesturestart', 1)).toBe(true);
   for (const scale of [1.2, 1.5, 2]) expect(pinch('gesturechange', scale)).toBe(true);
   expect(pinch('gestureend', 2)).toBe(true);
   frames(60);
-  expect(stage.wide / before).toBeCloseTo(2, 1);
+  expect(stage.pixelsACandle / before).toBeCloseTo(2, 1);
   pinch('gesturestart', 1);
   pinch('gesturechange', 0.5);
   pinch('gestureend', 0.5);
   frames(60);
-  expect(stage.wide / before).toBeCloseTo(1, 1);
+  expect(stage.pixelsACandle / before).toBeCloseTo(1, 1);
 });
