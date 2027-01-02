@@ -7836,6 +7836,9 @@ ui/desk/boxes/between-tabs.ts
   =raw → value
   keep() → last
   setUp() keys#0 → before
+ui/desk/boxes/chart-steps.ts
+  () → ahead
+  .go → was ×2
 ui/desk/boxes/desks.ts
   .at → plain#0:x
   .before → before
@@ -7962,6 +7965,7 @@ ui/desk/boxes/store.ts
   =b → now.away ×2
   =boxOf → away
   =by → mine.by
+  =chosen → was ×2
   =desk → research.from ×2
   =from → research.from
   =hear → others
@@ -8058,10 +8062,10 @@ ui/desk/chart/Cards.tsx
 ui/desk/chart/Chart.tsx
   .left → max·4
   .volume → volume
-  =at → target
   =away → away
   =here → here
   =left → max·4 | min#0:x
+  =on → target
   =picked → picked
   =proposed → price
   =quoteStatus → waits
@@ -8529,6 +8533,8 @@ ui/desk/core.tsx
   Coins → sub#0:all | sub#1:futures | sub#1:dollars
   number() money#0 → v
   number() → money·
+ui/desk/doing.ts
+  =since → max·0
 ui/desk/drafts.ts
   .any → size
   .frees → add#0:press
