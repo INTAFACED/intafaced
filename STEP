@@ -1,3 +1,1 @@
-const s = Date.now();
-await me.page.mouse.click(1330, 100); await me.page.waitForTimeout(700);
-const e = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('28'); return e;
+return await Promise.race([Promise.resolve(globalThis.paid), new Promise(r=>setTimeout(()=>r("pending"),2000))]).then(x=>typeof x)
