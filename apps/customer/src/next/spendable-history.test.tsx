@@ -310,6 +310,11 @@ const drawn = (): Record<string, string | undefined> =>
   Object.fromEntries(
     roots.map(({ name }) => [name, /You can spend(?: now)?[\s:]*(\$[\d,]+\.\d\d|nothing now)/i.exec(text(name))?.[1]?.toLowerCase()]),
   );
+/** What a surface says lies in each place, in cents. */
+const places = (name: string): readonly [spending: string | undefined, wallet: string | undefined] => {
+  const at = (place: string) => new RegExp(`\\$([\\d,]+\\.\\d\\d) in ${place}`, 'i').exec(text(name))?.[1];
+  return [at('Spending'), at('your wallet')];
+};
 /** Where nothing can go, Money says so in words, beside all they have. Pay and Search write the zero. */
 const all = (figure: string): Record<string, string> =>
   Object.fromEntries(Object.keys(SURFACES).map((name) => [name, figure === '$0.00' && name.startsWith('Money') ? 'nothing now' : figure]));
@@ -388,6 +393,24 @@ it('says the same exact amount on every open surface through a history of limits
   // Looking signed and sent nothing.
   expect(own.calls).toEqual(['/v1/sends']);
   expect(own.sign).not.toHaveBeenCalled();
+});
+
+// Catches: "$105.50 in Spending, $70.25 in your wallet" under "You can spend $175.76" (#23110). By hand: 105.509999 and 70.254999 are 175.764998.
+it('says the places in cents that come to the figure above them, on every surface', async () => {
+  const own = account(START);
+  await open(plugOf(own));
+  for (const [hold, spending] of [
+    [20_000_000n, '105.51'],
+    // 85.499999 and 70.254999 are 155.754998.
+    [40_010_000n, '85.50'],
+    [0n, '125.51'],
+  ] as const)
+    // The second limit lets only a part of it go, and then the places come to what is there in all.
+    for (const left of [1_000_000_000n, 50_000_000n]) {
+      await act(async () => own.says({ hold, left }));
+      await settle();
+      for (const name of Object.keys(SURFACES)) expect(places(name), `${name}, ${hold} held, ${left} left`).toEqual([spending, '70.25']);
+    }
 });
 
 // Catches: a test that only compares the surfaces with each other. They all ask one decision, so a mistake in it is the same everywhere.
