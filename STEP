@@ -1,3 +1,3 @@
-await page.locator('button', { hasText: 'trader_69163b3f16bf' }).filter({ visible: true }).first().click(); await page.waitForTimeout(4000);
-await t.snap('seller-payment');
-return (await page.evaluate(() => document.body.innerText)).split('Desk')[1]?.slice(0, 500) + '\n' + JSON.stringify(await kit.pressable(page)).slice(-500);
+await page.getByRole('button', { name: 'Refund', exact: true }).click(); await page.waitForTimeout(3000);
+await t.snap('refund-form');
+return (await page.evaluate(() => document.body.innerText)).split('Refund all')[1]?.slice(0, 500) + '\n' + JSON.stringify(await page.locator('input:visible').evaluateAll(e => e.map(x => [x.value, x.closest('label')?.innerText, x.getAttribute('aria-label')]))) + '\n' + JSON.stringify(await kit.pressable(page)).slice(-300);
