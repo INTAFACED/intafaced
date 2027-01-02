@@ -1,7 +1,7 @@
-const p = t.page;
-const b = p.getByRole('button', { name: /Hold to long SOL/ });
-await b.click({ delay: 2000 });
+const ph = await open('phone');
+await ph.long('SOL', 300, { stop: 50, send: false });
+const p = ph.page;
+await p.getByText('Hold to long SOL').click({ delay: 2000 });
 await p.waitForTimeout(7000);
-await t.snap('receipt-phone');
-const txt = await p.locator('[role=dialog]').last().innerText().catch(async () => (await p.locator('body').innerText()).slice(0,1500));
-return txt.slice(0,2000);
+await ph.snap('receipt-phone');
+return (await p.locator('body').innerText()).split('\n').slice(-60).join('\n');
