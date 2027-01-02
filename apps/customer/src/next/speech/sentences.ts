@@ -904,9 +904,15 @@ export const SENTENCES = {
     'Asking…': 'Pidiendo…',
     'The owner was asked to give {amount} back. Nothing has gone back yet.':
       'Le pedimos al dueño que devuelva {amount}. Todavía no se devolvió nada.',
+    'If the owner says yes, the refund leaves in a few minutes, once the payment is confirmed.':
+      'Si el dueño dice que sí, la devolución sale en unos minutos, cuando el pago esté confirmado.',
+    'The owner said yes. The refund leaves in a few minutes, once the payment is confirmed.':
+      'El dueño dijo que sí. La devolución sale en unos minutos, cuando el pago esté confirmado.',
+    'The owner said yes. The refund hasn’t left yet.': 'El dueño dijo que sí. La devolución todavía no salió.',
     'The owner said no to giving {amount} back.': 'El dueño dijo que no a devolver {amount}.',
     'The owner wasn’t asked. Nothing has moved.': 'No se le pidió al dueño. No se movió nada.',
     'Not asked yet. Press again: the owner is asked once.': 'Todavía no se pidió. Apretá de nuevo: al dueño se le pide una sola vez.',
+    'The owner is giving money of this sale back already.': 'El dueño ya está devolviendo dinero de esta venta.',
     'The owner has been asked already.': 'Al dueño ya se le pidió.',
     '{who} asks to give {amount} back.': '{who} pide devolver {amount}.',
     'Don’t give it back': 'No devolverlo',
