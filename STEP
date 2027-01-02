@@ -1,6 +1,7 @@
 const p = g.page;
-await p.getByRole('button', { name: 'Buy Bitcoin', exact: true }).first().click(); await kit.wait(2500);
-print(at(), 'form'); await g.snap('02-form');
-const s = p.getByRole('dialog').last(); print(await kit.squash((await s.count()) ? s : p.locator('main').last()));
-const c = p.getByRole('button', { name: /^\$100/ }).first(); if (await kit.vis(c)) await c.click(); await kit.wait(1500);
-await g.snap('03-form-100'); print('PRESS', await kit.pressable(p));
+await p.getByRole('button', { name: /^Create an account/ }).last().click(); const a = Date.now();
+for (let i = 0; i < 40; i++) { await kit.wait(500); const x = (await kit.pressable(p)); if (!/Create an account/.test(x) && /Review|Allow/.test(x)) break; }
+print(at(), 'account', (Date.now() - a) / 1000); await g.snap('04-account'); print('PRESS', await kit.pressable(p));
+const r = p.getByRole('button', { name: /^Review/ }).last();
+if (await kit.vis(r)) { await r.click(); await kit.wait(2500); print(at(), 'review'); await g.snap('05-review'); print('PRESS', await kit.pressable(p)); }
+print(await kit.squash(p.locator('body')));
