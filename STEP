@@ -1,0 +1,51 @@
+const ph = await open('phone');
+const p = ph.page;
+await ph.ctx.addInitScript(() => {
+  const set = () => document.documentElement && ((document.documentElement.dataset.feedback = ''), true);
+  if (!set()) new MutationObserver((_, o) => set() && o.disconnect()).observe(document, { childList: true });
+});
+const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+let H = 844;
+const look = async (name) => {
+  for (const width of [390, 360]) {
+    await p.setViewportSize({ width, height: H });
+    await pause(900);
+    print(name, width, JSON.stringify(await p.evaluate(() => {
+      const sheet = [...document.querySelectorAll('.sh.on')].at(-1);
+      if (!sheet) return 'no sheet';
+      const f = sheet.querySelector('.feedback');
+      if (!f) return 'no Feedback';
+      const r = f.getBoundingClientRect(), on = [];
+      for (const e of sheet.querySelectorAll('.sh-in *, .sh-slim.on *, .sh-x')) {
+        if (!e.matches('button,input,a') && ![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) continue;
+        let b = e.getBoundingClientRect();
+        if (!e.matches('button,input,a')) { const w = document.createRange(); w.selectNodeContents(e); b = w.getBoundingClientRect(); }
+        if (b.width && b.left < r.right && r.left < b.right && b.top < r.bottom + 8 && r.top - 8 < b.bottom) on.push(e.textContent.trim().slice(0, 30) || e.className);
+      }
+      return { page: sheet.dataset.page, word: f.textContent, left: Math.round(r.left), covers: on };
+    })));
+    await ph.snap(`${name}-${width}`);
+  }
+  await p.setViewportSize({ width: 390, height: 844 });
+};
+const tried = async (name, act) => { try { await act(); } catch (e) { print('FAILED', name, String(e).slice(0, 400)); await ph.snap(`failed-${name}`).catch(() => {}); } };
+const scrolled = () => p.evaluate(() => { const b = [...document.querySelectorAll('.sh.on .sh-body')].at(-1); b.scrollTop = 60; });
+
+await p.goto('/home'); await ph.settle();
+await tried('order-en', async () => {
+  await p.goto('/coin/BTC'); await ph.settle(); await pause(1000);
+  H = 560; await p.setViewportSize({ width: 390, height: H }); await scrolled(); await pause(500); await look('slim-en'); H = 844;
+  await p.locator('.sh.on button').filter({ hasText: /^Short$/ }).last().tap(); await pause(1500); await look('order-en');
+  await p.getByRole('dialog').last().locator('input').first().fill('1000'); await pause(1000);
+  await p.getByRole('dialog').last().getByRole('button', { name: 'Review', exact: true }).tap(); await pause(2000); await look('review-en');
+});
+await tried('arrived-es', async () => {
+  await ph.out(500, { send: true });
+  await p.evaluate(() => localStorage.setItem('if.speech', 'es'));
+  await p.goto('/money/activity'); await ph.settle(); await pause(1500);
+  await p.getByText(/USDC movidos a tu billetera/).first().tap(); await pause(1500); await look('arrived-es');
+});
+await tried('slim-es', async () => {
+  await p.goto('/coin/BTC'); await ph.settle(); await pause(1000);
+  H = 560; await p.setViewportSize({ width: 390, height: H }); await scrolled(); await pause(500); await look('slim-es');
+});
