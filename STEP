@@ -1,5 +1,18 @@
-print('CLOCK', new Date().toISOString(), 'friend', typeof globalThis.friend);
-if (!globalThis.friend) globalThis.friend = await kit.another('laptop', 'friend', {});
-const says = async (p) => { await p.goto('https://app.local-test.invalid/my/pay'); await p.waitForTimeout(3500); return (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 1100); };
-print('FRIEND', await says(globalThis.friend.page));
-print('ME', await says(page));
+const P = 'https://app.local-test.invalid/my/pay', f = globalThis.friend.page;
+const text = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ');
+globalThis.ptext = text;
+await f.goto(P); await f.getByRole('button', { name: /Let others find me/ }).first().click(); await f.waitForTimeout(2500);
+const name = /@(trader_[0-9a-f]+)/.exec(await text(f))[1];
+globalThis.fname = name;
+print('friend', name);
+await page.goto(P); await page.waitForTimeout(2500);
+const line = page.getByPlaceholder(/Name, shop, address/).first();
+await line.fill(name + ' 10 Window'); await page.waitForTimeout(2500);
+print('LINE', (await text(page)).slice(0, 700));
+await line.press('Enter'); await page.waitForTimeout(2500);
+print('FORM', (await text(page)).slice(0, 900));
+const week = page.getByRole('button', { name: /Every week/ }).first();
+if (await week.count()) { await week.click(); await page.waitForTimeout(1200); }
+print('WEEK', (await text(page)).slice(0, 1200));
+print('BUTTONS', (await page.getByRole('button').allInnerTexts()).join(' | ').replace(/\s+/g, ' ').slice(0, 1200));
+await t.snap('form');
