@@ -1,6 +1,9 @@
 const out={};
-await t.ask('what can leave'); await t.draws(2);
-out.s=(await page.locator('body').innerText()).slice(-900);
-await page.keyboard.press('Enter'); await t.draws(3); await t.snap('l-leave');
-out.url=page.url(); out.a=(await page.locator('body').innerText()).slice(0,2600);
+globalThis.friend = globalThis.friend || await kit.another('laptop','friend2');
+const f=globalThis.friend;
+await f.go('/account'); await f.draws(2);
+out.fn=((await f.page.locator('body').innerText()).match(/You\n(trader_\w+)/)||[])[1];
+await t.go('/money'); await t.draws(1);
+await page.getByText('Pay somebody',{exact:true}).first().click(); await t.draws(3); await t.snap('l-paysomebody');
+out.url=page.url(); out.a=(await page.locator('body').innerText()).slice(0,2200);
 return out;
