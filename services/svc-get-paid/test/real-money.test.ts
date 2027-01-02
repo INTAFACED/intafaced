@@ -216,11 +216,13 @@ it('eight sellers who refund in the same moment are all answered, and the servic
   const { practice } = w.app;
   Object.assign(w.app, { practice: null });
   try {
-    const late = new Promise<'nobody answered'>((done) => setTimeout(() => done('nobody answered'), 15_000).unref());
-    const asks = all.map(({ seller, came }) =>
-      w.ask(seller, call.BACKS_CREATE, { params: { id: came }, body: { id: randomUUID(), amount: '1', left: '20' } }).then((r) => r.status),
-    );
-    expect(await Promise.race([Promise.all(asks), late])).toEqual(Array(8).fill(200));
+    const answers: number[] = [];
+    for (const { seller, came } of all)
+      void w
+        .ask(seller, call.BACKS_CREATE, { params: { id: came }, body: { id: randomUUID(), amount: '1', left: '20' } })
+        .then((r) => answers.push(r.status));
+    await until('all eight to be answered', () => answers, { good: (got) => got.length === 8, seconds: 15 });
+    expect(answers).toEqual(Array(8).fill(200));
     expect((await fetch(`${w.url}/ready`)).status).toBe(200);
   } finally {
     Object.assign(w.app, { practice });
