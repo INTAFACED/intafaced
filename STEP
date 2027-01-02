@@ -1,0 +1,28 @@
+const sampler = () => {
+  const seen = (window.__rows = []);
+  const txt = (e) => (e ? e.textContent.replace(/\s+/g, ' ').trim() : null);
+  const look = () => {
+    const w = [...document.querySelectorAll('.vessel')].find((e) => e.ariaLabel === 'Your wallet');
+    const tr = [...document.querySelectorAll('.vessel')].find((e) => e.ariaLabel === 'Trading');
+    const one = JSON.stringify([txt(w?.querySelector('.v-head strong')), w ? [...w.querySelectorAll('.v-coin')].map((e) => `${txt(e.querySelector('.name'))} ${txt([...e.querySelectorAll('.n')].at(-2))}`) : null, txt(tr?.querySelector('.v-head strong')), txt(document.querySelector('.m-all strong'))]);
+    if (seen.at(-1)?.[1] !== one) seen.push([Math.round(performance.now()), one]);
+    requestAnimationFrame(look);
+  };
+  look();
+};
+await page.addInitScript(sampler);
+await page.goto(new URL('/money', page.url()).href);
+await page.waitForTimeout(9000);
+const dump = async (name) => print(name + '\n' + (await page.evaluate(() => window.__rows.map(([t, s]) => t + ' ' + s).join('\n'))));
+await dump('first');
+await t.out(500);
+await page.waitForTimeout(12000);
+await dump('after out 500');
+let cut = true;
+await page.route('**/api/**', (route) => (cut ? route.fulfill({ status: 503, json: { code: 'unavailable', message: 'TEST' } }) : route.fallback()));
+await page.goto(new URL('/money', page.url()).href);
+await page.waitForTimeout(4000);
+cut = false;
+await page.waitForTimeout(14000);
+await dump('reload, cut 4 s');
+print(await page.evaluate(() => Object.entries(localStorage).filter(([k]) => /last-seen/.test(k)).map(([, v]) => JSON.stringify(JSON.parse(v).all.holdings)).join('\n').slice(0, 1500)));
