@@ -50,7 +50,8 @@ const view = ({
 function out() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-out-'));
   const dir = path.join(root, 'reports-out');
-  const all = () => (fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []).map((f) => ({ f, ...JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')) }));
+  const all = () =>
+    (fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []).map((f) => ({ f, ...JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')) }));
   return {
     deps: outDeps(root),
     dir,
