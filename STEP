@@ -1,9 +1,11 @@
-const fs = await import('node:fs'); const { spawn, execFileSync } = await import('node:child_process'); const D = globalThis.D = {};
-D.ask = async (m, p, b) => { const r = await fetch('http://127.0.0.1:4556' + p, { method: m, ...(b && { body: JSON.stringify(b), headers: { 'content-type': 'application/json' } }), signal: AbortSignal.timeout(90000) }); const j = await r.json(); if (!r.ok) throw Error(JSON.stringify(j.value).slice(0, 300)); return j.value; };
-try { const s = await D.ask('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'safari', acceptInsecureCerts: true } } }); D.id = s.sessionId; print('Safari', s.capabilities.browserVersion, s.capabilities['safari:platformVersion']); } catch (e) { print('session', String(e.cause ?? e), fs.readFileSync('/tmp/sd.log', 'utf8').slice(0, 400)); }
-if (D.id) {
-D.s = (m, p, b) => D.ask(m, `/session/${D.id}${p}`, b);
-D.js = (f, ...a) => D.s('POST', '/execute/sync', { script: `return (${f}).apply(null, arguments)`, args: a });
-D.snap = async (n) => { await kit.wait(700); fs.writeFileSync(`${kit.here.out}/macsafari-${n}.png`, Buffer.from(await D.s('GET', '/screenshot'), 'base64')); return n; };
-await D.s('POST', '/window/rect', { x: 0, y: 0, width: 1710, height: 1060 }).catch((e) => print('rect', kit.why(e)));
-await D.s('POST', '/url', { url: kit.PUBLIC + '/' }).catch((e) => print('url', kit.why(e))); await kit.wait(5000); print(await D.js(() => [innerWidth, innerHeight, location.href, document.body.innerText.slice(0, 200)])); print(await D.snap('01-open')); }
+const { spawn, spawnSync } = await import('node:child_process'); const net = await import('node:net'); const http = await import('node:http'); const path = await import('node:path'); const { createRequire } = await import('node:module');
+const t0 = Date.now(); const x = spawnSync('sh', ['-c', 'node_modules/.bin/playwright install webkit 2>&1 | tail -2'], { encoding: 'utf8', timeout: 90000 }); print('install', Math.round((Date.now() - t0) / 1000), x.stdout.slice(-200));
+const [host, port] = kit.here.door.split(':'); const px = http.createServer((q, a) => a.writeHead(502).end());
+px.on('connect', (req, s, head) => { const ours = /\.local-test\.invalid:443$/.test(req.url); const u = net.connect(ours ? Number(port) : 1, ours ? host : '127.0.0.1', () => { s.write('HTTP/1.1 200 OK\r\n\r\n'); u.write(head); u.pipe(s); s.pipe(u); }); u.on('error', () => s.destroy()); s.on('error', () => u.destroy()); });
+await new Promise((ok) => px.listen(18443, '127.0.0.1', ok));
+const { webkit } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test'); const W = globalThis.W = {};
+W.b = await webkit.launch({ headless: false, proxy: { server: 'http://127.0.0.1:18443' } }); print('webkit', W.b.version());
+const ctx = await W.b.newContext({ ignoreHTTPSErrors: true, baseURL: kit.PUBLIC, viewport: { width: 1710, height: 980 } }); const who = W.who = kit.freshTester();
+await ctx.addCookies([{ name: kit.PASSED_COOKIE, value: who.email, url: kit.PUBLIC, secure: true, httpOnly: true }]);
+const p = W.mac = await ctx.newPage(); p.setDefaultTimeout(15000); W.snap = async (n) => { await kit.wait(600); await p.screenshot({ path: `${kit.here.out}/mac-${n}.jpg`, type: 'jpeg', quality: 80 }); };
+await p.goto('/'); await p.getByRole('button', { name: /^Buy Bitcoin/ }).first().click(); await kit.wait(3500); await W.snap('02-buy'); print(await p.evaluate(() => navigator.userAgent));
