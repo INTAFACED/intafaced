@@ -70,6 +70,30 @@ function work() {
   };
 }
 
+/** Which containers died or came back, and why, and how much memory is left. */
+function fallen() {
+  const run = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 2 ** 28 });
+  const clean = (line) => line.replace(/[A-Za-z0-9+/_=-]{24,}/g, '…').slice(0, 260);
+  try {
+    const ids = run('ps', '-aq').trim().split('\n');
+    const all = JSON.parse(run('inspect', ...ids));
+    const odd = all.filter(({ State, RestartCount }) => RestartCount > 0 || State.OOMKilled || (!State.Running && State.ExitCode !== 0) || State.Health?.Status === 'unhealthy');
+    const free = execFileSync('free', ['-m'], { encoding: 'utf8' }).split('\n')[1];
+    const lines = [`memory: ${free}`];
+    for (const { Name, State, RestartCount, Id, HostConfig } of odd) {
+      lines.push(`${Name} ${State.Status} ${State.Health?.Status ?? ''} exit ${State.ExitCode} oom ${State.OOMKilled} restarts ${RestartCount} limit ${HostConfig.Memory} finished ${State.FinishedAt} ${State.Error}`);
+      const said = execFileSync('sh', ['-c', `docker logs --tail 4000 ${Id} 2>&1 | grep -iE "fatal|heap|out of memory|panic|uncaught|unhandled|EMFILE|too many open|SIGTERM|killed" | tail -6`], { encoding: 'utf8' });
+      for (const line of said.split('\n').filter(Boolean)) lines.push(`    ${clean(line)}`);
+    }
+    try {
+      for (const line of execFileSync('sh', ['-c', 'sudo dmesg -T | grep -iE "out of memory|oom|killed process" | tail -8'], { encoding: 'utf8' }).split('\n').filter(Boolean)) lines.push(`  kernel: ${clean(line)}`);
+    } catch { /* nothing there */ }
+    return lines.map((line) => `  fallen: ${line}`).join('\n');
+  } catch (error) {
+    return `  fallen: could not look: ${String(error.message).slice(0, 200)}`;
+  }
+}
+
 /** What was asked, each part by itself and how often in a minute, whether it came alone or with others. */
 function partsOf(calls) {
   const often = new Map();
@@ -209,6 +233,7 @@ export async function limits({ note, fail, ca, report }) {
         .join(', ')}`,
     );
     console.log(`  this machine: ${worked()}`);
+    console.log(fallen());
     for (const { ms: age, heard, who, hereMs } of reports
       .flatMap(({ oldest }) => oldest)
       .sort((a, b) => b.ms - a.ms)
