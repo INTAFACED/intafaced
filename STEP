@@ -1,7 +1,4 @@
-const box = page.getByRole('textbox',{name:'Dollars to receive'});
-await box.click(); await box.pressSequentially('50',{delay:100}); await page.waitForTimeout(2000);
-const set = page.getByRole('button',{name:'Set my Friday'});
-const on = await set.isEnabled();
-if (on) { await set.click(); await page.waitForTimeout(9000); }
-await t.snap('04-friday-set');
-return {on, press:(await kit.pressable(page)).slice(-600)};
+await t.snap('05-friday-confirm');
+await page.getByRole('button',{name:'Confirm'}).click(); await page.waitForTimeout(10000);
+await t.snap('06-friday-done');
+return (await kit.pressable(page)).slice(-500);
