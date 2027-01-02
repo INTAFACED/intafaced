@@ -103,6 +103,8 @@ const JUDGED_BY_MS = 30_000;
 const SAID_MS = 5_000;
 const ONE_BY_ONE: ReadonlySet<VenueLane> = new Set(['person', 'exit', 'watch']);
 const WHOLE_AGAIN_MS = [60_000, 600_000] as const;
+/** Of somebody who holds nothing and waits for nothing: what opens something reserves money, which is looked at far more often. */
+const NOTHING_AGAIN_MS = [60_000, 1_800_000] as const;
 const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
   approveAgent: ['extraAgents'],
   approveBuilderFee: ['maxBuilderFee'],
@@ -832,9 +834,10 @@ export abstract class HyperliquidCore {
   /** Whether the list of what waits was read whole lately enough to go on from there. */
   private knowsOrders(key: string, user: string): boolean {
     const wholeMs = this.waiting.wholeMs(key);
+    const againMs = this.standing?.hasNothing(user) === true ? NOTHING_AGAIN_MS : WHOLE_AGAIN_MS;
     return (
       wholeMs !== null &&
-      this.clock().getTime() - wholeMs < laterWhenFull(this.fullness(), WHOLE_AGAIN_MS) &&
+      this.clock().getTime() - wholeMs < laterWhenFull(this.fullness(), againMs) &&
       wholeMs > (this.standing?.elsewhereMs(user) ?? Number.POSITIVE_INFINITY)
     );
   }

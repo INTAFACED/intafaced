@@ -280,6 +280,12 @@ export class StandingAnswers {
     return orders.knowsMs < person.movedMs ? 'outdated orders' : 'all';
   }
 
+  /** Whether their last reading showed no position and no order that waits, in any list of markets. */
+  hasNothing(user: string): boolean {
+    const known = this.people.get(user)?.known;
+    return known !== undefined && this.hasAll(user) === 'all' && [...known.values()].every(({ coins }) => coins.length === 0);
+  }
+
   /** When something was last heard of this account that no order of ours explains. */
   elsewhereMs(user: string): number {
     const person = this.people.get(user);
@@ -383,6 +389,8 @@ function saidBy(type: string, text: string): Pick<Known, 'figures' | 'coins' | '
   const cash = isObj(said.marginSummary) ? said.marginSummary.totalRawUsd : undefined;
   if (coins.length !== open.length || typeof cash !== 'string') return null;
   const held = JSON.stringify(open.map(({ coin, szi, leverage }) => [coin, szi, isObj(leverage) ? [leverage.type, leverage.value] : null]));
-  return { figures: `${held} ${cash}`, coins, held: open.length === 0 ? null : held };
+  // With no position it moves with no price, and an order that opens something takes from it.
+  const free = open.length === 0 && typeof said.withdrawable === 'string' ? ` ${said.withdrawable}` : '';
+  return { figures: `${held} ${cash}${free}`, coins, held: open.length === 0 ? null : held };
 }
 const arrayOf = (value: Json | undefined): readonly Json[] => (Array.isArray(value) ? value : []);
