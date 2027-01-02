@@ -1,8 +1,9 @@
+t = await home('laptop');
+print(await t.long('BTC', 300, { limit: 40000, stop: 38000 }));
+print(await t.book());
 t = await home('phone');
-print(await t.long('BTC', 300, { limit: 50000, stop: 48000 }));
 await t.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
-await t.page.goto(t.page.url().replace(/\/coin.*/, '/coin/BTC'));
+await t.page.goto(new URL('/coin/BTC', t.page.url()).href);
 await new Promise((r) => setTimeout(r, 6000));
 await t.snap('coin');
-const names = await t.page.getByRole('button').filter({ visible: true }).allInnerTexts();
-print(JSON.stringify(names.map((n) => n.replace(/\s+/g, ' ').slice(0, 90))));
+print(JSON.stringify((await t.page.getByRole('button').filter({ visible: true }).allInnerTexts()).map((n) => n.replace(/\s+/g, ' ').slice(0, 90))));
