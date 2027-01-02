@@ -172,6 +172,56 @@ describe('an account that nothing happens to', () => {
     expect(await s.look(STATE)).toEqual(['clearinghouseState']);
   });
 
+  // Catches: a close that is refused because the minute is full of what pages read, though what it asks for is known.
+  it('in a full minute gives an exit the money that is known to be right, and refuses what is not known', async () => {
+    const s = setup();
+    await s.settle();
+    s.caller.lane = 'exit';
+    const OTHERS = { type: 'clearinghouseState', user: OTHER };
+    const isRead = (oid: number) =>
+      s.venue.read({ type: 'orderStatus', user: ME, oid }).then(
+        () => true,
+        () => false,
+      );
+    for (let oid = 0; await isRead(oid);) oid += 1;
+    expect(await s.look(STATE)).toEqual([]);
+    await expect(s.look(OTHERS)).rejects.toThrow('weight is spent');
+  });
+
+  // Catches: a list of 20 points read again every 45 seconds by everybody, though funding is paid once an hour.
+  it('is asked for its funding after the full hour, once more a minute later, and not before the next one', async () => {
+    const s = setup({ held: true });
+    const FUNDING = { type: 'userFunding', user: ME, startTime: START - 3_600_000 };
+    await s.look(FUNDING);
+    const times: number[] = [];
+    for (let i = 0; i < 1_800; i += 1) {
+      await s.pass(4_000);
+      if ((await s.look(FUNDING)).length > 0) times.push(Math.round(((s.now() - START) % 3_600_000) / 1_000));
+    }
+    expect(times.filter((at) => at > 130 && at < 3_590)).toEqual([]);
+    expect(times.length).toBeLessThanOrEqual(6);
+    expect(times.length).toBeGreaterThanOrEqual(4);
+  });
+
+  // Catches: three lists of 20 points after every press for orders over time nobody has, and one that began elsewhere and is never seen.
+  it('without an order over time is asked for none after a press, and after a trade that no press explains', async () => {
+    const s = setup();
+    const PIECES = { type: 'userTwapSliceFillsByTime', user: ME, startTime: START - 3_600_000 };
+    await s.settle();
+    await s.look(PIECES);
+    await s.pass(60_000);
+    s.venue.sends('order');
+    s.trade(OTHER, ME);
+    await s.pass(5_000);
+    expect(await s.look(PIECES)).toEqual([]);
+    await s.pass(20_000);
+    s.trade(OTHER, ME);
+    await s.pass(5_000);
+    expect(await s.look(PIECES)).toEqual(['userTwapSliceFillsByTime']);
+    s.venue.sends('twapOrder');
+    expect(await s.look(PIECES)).toEqual(['userTwapSliceFillsByTime']);
+  });
+
   // Catches: a trade that went by while the connection was gone, and is never heard of.
   it.each([
     ['their money is the same as before', '100.0', []],

@@ -72,9 +72,12 @@ const SLOW_READS = new Set(['meta', 'spotMeta', 'perpDexs', 'twapHistory']);
 const HISTORY_READS = new Set(['historicalOrders', 'portfolio', 'predictedFundings']);
 export const HOUR_MS = 3_600_000;
 export const NO_ACCOUNT = '0x0000000000000000000000000000000000000000';
+const MODE_READS = new Set(['userAbstraction']);
 const RARE_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents', 'activeAssetData', 'userAbstraction']);
 /** Changed by an action we send ourselves, which drops them, or on the exchange's own page, where an order then says so. */
 const SETTLED_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents']);
+/** How an account counts its money, what it has waiting, and which markets there are: without them nothing of it can be shown. */
+const FIRST_READS = new Set([...MODE_READS, 'frontendOpenOrders', 'meta', 'spotMeta']);
 const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
   approveAgent: ['extraAgents'],
   approveBuilderFee: ['maxBuilderFee'],
@@ -88,7 +91,6 @@ const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
   sendToEvmWithData: [],
 };
 export const READ_FRESH_MS = { light: 2_000, heavy: 15_000, slow: 30_000, history: 45_000, rare: 300_000, mode: 1_800_000 } as const;
-const MODE_READS = new Set(['userAbstraction']);
 const ACCOUNT_HISTORY_READS = new Set(['portfolio', 'userFunding', 'userNonFundingLedgerUpdates']);
 const NAMED_READS = new Set([...RARE_READS, ...ACCOUNT_HISTORY_READS]);
 const APPROVALS: ReadonlySet<string> = new Set(['approveAgent', 'approveBuilderFee']);
@@ -550,9 +552,12 @@ export abstract class HyperliquidCore {
   }
 
   /** The answer, and when it was asked for: what happened after that can be missing from it, also where it was kept since. */
-  protected async infoAsked(body: Record<string, Json>): Promise<{ readonly answer: Json; readonly askedAt: Date }> {
+  protected async infoAsked(
+    body: Record<string, Json>,
+    how: { readonly withinMs?: number } = {},
+  ): Promise<{ readonly answer: Json; readonly askedAt: Date }> {
     const now = this.clock();
-    const answer = await this.info(body);
+    const answer = await this.info(body, how);
     return { answer, askedAt: this.trueAt(body) ?? now };
   }
 
@@ -940,7 +945,11 @@ export abstract class HyperliquidCore {
     let listDone = () => {};
     if (this.weightBudget !== null) {
       const who = user?.toLowerCase() === NO_ACCOUNT ? null : user;
-      const ask = { weight: askedWeight(body), wanted };
+      const ask = {
+        weight: askedWeight(body),
+        wanted,
+        turn: FIRST_READS.has(type) ? ('first' as const) : RARE_READS.has(type) ? ('later' as const) : undefined,
+      };
       if (most === null) counted = await this.weightBudget.admit(lane, who, ask);
       else ({ admitted: counted, done: listDone } = await this.weightBudget.admitList(lane, who, { ...ask, most }));
       if (!counted.ok) {

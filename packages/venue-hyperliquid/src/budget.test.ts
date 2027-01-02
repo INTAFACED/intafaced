@@ -53,6 +53,48 @@ describe('the box venue weight budget', () => {
     expect(closes).toEqual([true, true, true, false]);
   });
 
+  // Catches: twenty people who trade all day and a hundred pages beside them: the fifteenth close of a minute waits behind somebody's history.
+  it('keeps for exits and for other orders what they needed lately, not only what is set, and never everything', async () => {
+    const { b, tick } = setup({
+      limit: 1_000,
+      background: 100,
+      backgroundFloor: 0,
+      orderFloor: 20,
+      exitFloor: 50,
+      perAccount: 900,
+      waitMs: 0,
+    });
+    for (let i = 0; i < 60; i += 1) await b.admit('exit', '0xa', { weight: 5 });
+    for (let i = 0; i < 20; i += 1) await b.admit('order', '0xa', { weight: 5 });
+    tick(60_000);
+    const pages = async () => {
+      while ((await b.admit('person', '0xb', { weight: 10 })).ok);
+      return b.used({ lane: 'person' });
+    };
+    expect(await pages()).toBe(1_000 - 300 - 100);
+    for (let i = 0; i < 60; i += 1) expect((await b.admit('exit', '0xa', { weight: 5 })).ok).toBe(true);
+    for (let i = 0; i < 20; i += 1) expect((await b.admit('order', '0xa', { weight: 5 })).ok).toBe(true);
+    // Nobody trades any more: after ten minutes only what is set is kept.
+    tick(660_000);
+    expect(await pages()).toBe(1_000 - 50 - 20);
+    tick(60_000);
+    for (let i = 0; i < 180; i += 1) await b.admit('exit', '0xa', { weight: 5 });
+    tick(60_000);
+    expect(await pages()).toBeGreaterThanOrEqual(600);
+  });
+
+  // Catches: a balance that gets old because somebody's history took the last of the minute.
+  it('lets a list of what somebody did wait until the balances and positions of all pages have theirs', async () => {
+    const { b, tick } = setup({ limit: 1_000, background: 100, backgroundFloor: 0, perAccount: 900, waitMs: 0 });
+    for (let i = 0; i < 100; i += 1) await b.admit('person', `0x${i}`, { weight: 2 });
+    tick(60_000);
+    const lists = [];
+    for (let i = 0; i < 20; i += 1) lists.push(b.admitList('person', '0xb', { weight: 100, most: 100 }));
+    for (const list of lists) (await list).done();
+    expect(b.used()).toBe(800);
+    for (let i = 0; i < 100; i += 1) expect((await b.admit('person', `0x${i}`, { weight: 2 })).ok).toBe(true);
+  });
+
   // Catches: two of our services at one address that together ask for more than it has, so that the exchange shuts both out.
   it('leaves others at the same address their room, keeps every floor, and refuses a setting it could not work with', async () => {
     for (const nobody of [undefined, '', ' ', '0']) expect(boxBudgetBeside(nobody)).toEqual(BOX_WEIGHT_BUDGET);
