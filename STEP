@@ -1,0 +1,1 @@
+await page.setViewportSize({width:1710,height:980});for (const [n,r] of [['home','/home'],['markets','/trade'],['money','/money'],['activity','/money/activity']]){await t.go(r);await t.snap('m-'+n)}
