@@ -8,7 +8,8 @@ import { flushSync } from 'react-dom';
 import { afterNextPicture } from '../../base/free.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, MarketId, Position } from '../../plug.ts';
-import { many, Sign, priced, useMarket, usePlug } from '../columns/kit.tsx';
+import { Sign, useMarket, usePlug } from '../columns/kit.tsx';
+import { many, priced } from '../columns/figure.ts';
 import { useAt } from '../columns/times.tsx';
 import type { TradeThen } from './would.ts';
 

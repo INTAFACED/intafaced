@@ -8,11 +8,12 @@ import { inDollars, rateOf } from '../../base/aside.ts';
 import { allAtStops, atStops } from '../../base/at-stops.ts';
 import { noBetter } from '../../base/cents.ts';
 import { add, cmp } from '../../base/dec.ts';
-import { stopRisk } from '../../base/held.ts';
+import { stopRisk } from '../../base/held-now.ts';
 import { filteredAnswers, still } from '../../base/known.ts';
 import type { Account, Danger, Dec, Draft, Known, Live, MarketId, Outcome, Position, Told } from '../../plug.ts';
 import { usePart } from '../../base/use-live.ts';
-import { cash, tone, useKnown, usePlug } from './kit.tsx';
+import { useKnown, usePlug } from './kit.tsx';
+import { cash, tone } from './figure.ts';
 import { At } from './times.tsx';
 import { known } from './trail.ts';
 

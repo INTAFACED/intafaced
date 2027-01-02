@@ -1,6 +1,7 @@
 /** The orders that can still open a trade: what a close leaves at the exchange, said on its receipt with the way to cancel it. */
-import { waitingSize } from '../../base/distance.ts';
-import { many, priced, useKnown, usePlug } from './kit.tsx';
+import { waitingSize } from '../../base/waiting-size.ts';
+import { useKnown, usePlug } from './kit.tsx';
+import { many, priced } from './figure.ts';
 import { trades } from './landed.ts';
 import { baseOf } from './trail.ts';
 import type { Draft, Market, Order, Outcome, Plug, Position, Preview } from '../../plug.ts';

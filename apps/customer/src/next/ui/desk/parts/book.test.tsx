@@ -236,6 +236,8 @@ test('the card of a price is drawn on the desk itself, beside its row, and is no
   const row = document.querySelector<HTMLElement>('[data-price="0.003814"]')!;
   row.getBoundingClientRect = () => new DOMRect(1100, 300, 200, 20);
   await act(async () => row.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })));
+  // Its files come with the first hand that rests on a price.
+  await act(async () => void (await import('./PriceCard')));
   const card = document.querySelector<HTMLElement>('[role="tooltip"]')!;
   expect(card.parentElement?.className).toBe('summit');
   expect(card.hasAttribute('popover')).toBe(false);

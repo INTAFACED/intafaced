@@ -16,6 +16,18 @@
       "types": "./dist/studies.d.ts",
       "default": "./dist/studies.js"
     },
+    "./study-kinds": {
+      "types": "./dist/study-kinds.d.ts",
+      "default": "./dist/study-kinds.js"
+    },
+    "./anchored": {
+      "types": "./dist/anchored.d.ts",
+      "default": "./dist/anchored.js"
+    },
+    "./own-id": {
+      "types": "./dist/own-id.d.ts",
+      "default": "./dist/own-id.js"
+    },
     "./own-line": {
       "types": "./dist/own-line.d.ts",
       "default": "./dist/own-line.js"

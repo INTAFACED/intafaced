@@ -18,7 +18,7 @@ import { offeredStop, standsAlone } from '../worst-day.ts';
 import { askNoStopButton, stopAction } from '../stop-words.ts';
 import { asksRealTrades } from './desk-things.ts';
 import type { Shelf } from './markets.ts';
-import { plain } from './match.ts';
+import { plain } from './plain.ts';
 import { inOurWords } from './our-words.ts';
 import { lostThing } from './room-names.ts';
 import { answer } from './typed.ts';

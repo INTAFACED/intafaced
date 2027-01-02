@@ -70,6 +70,8 @@ node dist/plants.js --of wallet-promises
 
 A mistake that random days hardly ever meet names the scene that shows it.
 
+The nightly on main (`random-stories-nightly.yml`) looks whether every one of them still has its place (`--fits`) and plays a twelfth of them.
+
 `src/bank/scenes.ts` plays what once went wrong at the bank, without any dice. They were red on the bank that had those faults.
 
 **A year of rent** (`src/bank/year.ts`) is one named bill for every month until its owner stops it. They begin on the last days of a month, in zones whose clocks change, and go through fourteen months: some paid, one skipped, some held in a freeze, one that finds too little, and the last one stopped while the other bank is away. The bank loses its power at any point, and is sometimes off for hours or days around the day itself. Held against the calendar on the wall: one order for each month, due at that minute and no other, paid once or never, with the reason that was there, and nothing more after the stop. Every process reads the time from one file, so a month takes a moment. That needs libfaketime, so `--scenes all` leaves it out:

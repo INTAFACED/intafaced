@@ -3,7 +3,7 @@ import type { Account, Holding, Live, Plug } from '../../plug.ts';
 import type { WalletNow } from '../../plug/from-wallet.ts';
 import type { Place, Way } from '../../plug/money.ts';
 import { buysWith } from '../../base/free-in.ts';
-import { payers, staysInWallet, youCanUse } from './can.ts';
+import { payers, staysInWallet, youCanUse } from './can-pay.ts';
 
 const account = (free: string | null) => ({ equity: '100', free }) as Account;
 

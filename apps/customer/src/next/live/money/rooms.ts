@@ -64,7 +64,7 @@ import { neverThere } from './never-there';
 import { cameIn, isDollar, type Moment } from './past';
 import { depositRoute, intoSpending, spending, staysHome, wallet, summary as paydaySummary } from './reads';
 import { isHere, settled } from './settled';
-import { answer, beganBy, holdsOn, paidAt, pastFor } from './then';
+import { answer, beganBy, holdsOn, paidInTime, pastFor } from './then';
 import { elsewhere, missing as missingAnywhere, pastOver, seenBy, theirs, toldOnce } from './together';
 import { unlisted, unlistedInWallet } from './unlisted';
 import { waysOf } from './ways';
@@ -169,7 +169,7 @@ const hasLikely = perObject((moved: readonly Moved[]) => moved.some((one) => one
 const told = derive((get): Answer<Told> => {
   const lists = get(recalled);
   if (!has(lists)) return lists;
-  const price = paidAt(get, lists.value.moved);
+  const price = paidInTime(get, lists.value.moved);
   if (price === 'loading') return LOADING;
   const { fills, funding, moved } = lists.value;
   const { ended, trades, untold, unshared } = counted({ fills, funding });

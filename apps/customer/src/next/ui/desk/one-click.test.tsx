@@ -31,7 +31,8 @@ import { Book } from './parts/Book';
 import { Ticket } from './parts/Ticket';
 import { SentLine } from './SentLine';
 
-vi.mock('./parts/Levels', () => ({ AtLevels: () => null, Profile: () => null }));
+vi.mock('./parts/Levels', () => ({ AtLevels: () => null }));
+vi.mock('./parts/PriceCurve', () => ({ Profile: () => null }));
 vi.mock('./parts/DepthCost', () => ({ DepthCost: () => null }));
 vi.mock('./parts/Snapshot', () => ({ LastWeek: () => null, Snapshot: () => null }));
 vi.mock('./boxes/Boxes', () => ({ useBench: () => ({ store: { read: () => ({ desk: { boxes: {} } }), show: () => {}, add: () => {} } }) }));

@@ -11,7 +11,8 @@ import { cash, day, makes, pct, price, time as clock, tone, units, useFeed, useP
 import { OneClick } from '../one-click';
 import { entryOf, madeAt, useHands } from '../parts';
 import { several } from '../protection';
-import { signed, useDaily, useHorizon, useSlot } from './Chart';
+import { useDaily, useHorizon } from './Band';
+import { signed, useSlot } from './Chart';
 import { timesRisk } from './marks';
 import { noiseWords, reached } from './noise';
 import { growing, onTheWay } from './point';

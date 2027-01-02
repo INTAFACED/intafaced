@@ -6,7 +6,8 @@ import { cmp } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Dec, Refused } from '../../../plug.ts';
 import type { SavingsNow, SavingsPart, TryOut } from '../../../plug/rooms/savings.ts';
-import { cash, when } from '../../columns/kit.tsx';
+import { when } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import { brief, canUse, Sum, useOne } from '../family.tsx';
 import {
   dollarSays,

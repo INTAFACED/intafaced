@@ -27,7 +27,7 @@ const realProd = (extra: Env = {}): Env => ({
   INTERNAL_SERVICE_SECRET: REAL,
   INTERNAL_SERVICE_BODY_BIND: 'require',
   S2S_AUTH_MODE: 'keypair',
-  DATABASE_URL: cred('postgres', 'svc', 'Zr7LpT4nBw9K', 'db.internal:5432/app'),
+  DATABASE_URL: cred('postgres', 'svc', 'Zr7LpT4nBw9K', 'db.internal:5432/app?sslmode=verify-full'),
   ...extra,
 });
 
@@ -49,6 +49,24 @@ describe('isProductionPosture', () => {
 });
 
 describe('productionPostureIssues', () => {
+  // Catches: one blank setting, and passwords, sessions and orders go to the database in the open.
+  it('refuses a database on another machine without an encrypted line that checks who answers', () => {
+    const at = (rest: string, more: Env = {}) =>
+      productionPostureIssues(realProd({ DATABASE_URL: cred('postgres', 'svc', 'Zr7LpT4nBw9K', rest), ...more }));
+    for (const rest of ['postgres:5432/app', 'postgres:5432/app?sslmode=require', 'postgres:5432/app?sslmode=prefer'])
+      expect(at(rest)).toHaveLength(1);
+    expect([...at('127.0.0.1:5432/app'), ...at('postgres:5432/app', { DATABASE_WITHOUT_ENCRYPTION: 'postgres' })]).toEqual([]);
+  });
+
+  it('refuses what is for the practice exchange alone, and a door beside the keys', () => {
+    expect(productionPostureIssues(realProd({ PRACTICE_VENUE_LENDS: 'on' }))).toHaveLength(1);
+    expect(
+      productionPostureIssues(realProd({ PRACTICE_VENUE_LENDS: 'on', APP_ENV: 'staging', [BETA_POSTURE_ENV]: BETA_POSTURE_VALUE })),
+    ).toEqual([]);
+    expect(productionPostureS2sIssues(realProd({ IDENTITY_FREEZE_READ_SECRET: REAL }))).toHaveLength(1);
+    expect(productionPostureS2sIssues(realProd())).toEqual([]);
+  });
+
   it('refuses every well-known Anvil key, with or without 0x and in any case', () => {
     for (const k of KNOWN_DEV_PRIVATE_KEYS) {
       expect(productionPostureIssues(realProd({ HOT_KEY: k })).length).toBe(1);
@@ -89,7 +107,7 @@ describe('productionPostureIssues', () => {
       ['PGPASSWORD', 'intafaced'],
       ['REDIS_URL', cred('redis', 'default', 'intafaced', 'cache:6379')],
     ] as const) {
-      expect(productionPostureIssues(realProd({ [key]: value })).length, key).toBe(1);
+      expect(productionPostureIssues(realProd({ [key]: value })).filter((one) => one.includes('published')).length, key).toBe(1);
     }
   });
 
