@@ -1,5 +1,5 @@
 const T = globalThis.f; const p = T.page;
-await p.getByRole('button',{name:/^0x5fc0/}).click();
+await p.getByRole("button",{name:/^0x5fc0/}).first().click();
 for (let i=0;i<70;i++){ await p.waitForTimeout(3000); if (await p.getByRole('button',{name:'Copy the answer'}).count() && /0x5fc0…4137/.test(await p.locator('body').innerText()) && !/Loading|Reading/.test((await p.locator('body').innerText()).slice(0,1500))) break; }
 await p.waitForTimeout(3000);
 await T.snap('31-phone-answer');
