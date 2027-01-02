@@ -272,6 +272,7 @@ export function DrawMenu({
   drawings,
   close,
   turn,
+  turns,
   stays,
   keepTool,
 }: {
@@ -280,6 +281,8 @@ export function DrawMenu({
   keepTool: (is: boolean) => void;
   /** Undo and redo, over everything that was done on this chart. */
   turn: (way: Way) => void;
+  /** Whether there is a step that way. */
+  turns: (way: Way) => boolean;
   tool: Shape | null;
   take: (s: Tool) => void;
   mine: readonly string[];
@@ -336,11 +339,11 @@ export function DrawMenu({
       </p>
       <hr />
       <div className="two">
-        <button type="button" onClick={() => turn('back')}>
+        <button type="button" disabled={!turns('back')} onClick={() => turn('back')}>
           <Glyph d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" size={14} />
           Undo<small>{keys('mod Z')}</small>
         </button>
-        <button type="button" onClick={() => turn('ahead')}>
+        <button type="button" disabled={!turns('ahead')} onClick={() => turn('ahead')}>
           <Glyph d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" size={14} />
           Redo<small>{keys('mod shift Z')}</small>
         </button>
