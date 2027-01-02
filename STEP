@@ -1,0 +1,7 @@
+globalThis.mm = await kit.metamask();
+globalThis.who = kit.freshTester();
+await kit.signUp(mm.t, who);
+globalThis.card = async (p) => (await p.locator('.while').first().innerText().catch(()=>'no card')).replace(/\n+/g,' ');
+const p = mm.t.page;
+await p.goto('/home'); await kit.wait(5000);
+print('connected account:', await card(p)); print(await mm.t.snap('1-before-metamask'));
