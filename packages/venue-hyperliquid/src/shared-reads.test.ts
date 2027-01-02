@@ -284,7 +284,7 @@ describe('after the exchange refused a read for its rate', () => {
     const fetch: FetchLike = async (_url, init) => {
       const { type } = JSON.parse(init.body) as { type: string };
       sent.push(type);
-      const status = type === 'historicalOrders' ? 429 : 200;
+      const status = type === 'spotClearinghouseState' ? 429 : 200;
       return { ok: status === 200, status, text: async () => '[]' };
     };
     const venue = new Probe({ appEnv: 'test', fetch, clock: () => new Date(NOW), lane: () => lane, budget: BOX_WEIGHT_BUDGET });
@@ -295,10 +295,65 @@ describe('after the exchange refused a read for its rate', () => {
         () => 'held',
       )
     );
-    expect(await read('person', 'historicalOrders')).toBe('held');
+    expect(await read('person', 'spotClearinghouseState')).toBe('held');
     expect(await read(sends, 'frontendOpenOrders')).toBe('answered');
     expect(await read('person', 'clearinghouseState')).toBe('held');
-    expect(sent).toEqual(['historicalOrders', 'frontendOpenOrders']);
+    expect(sent).toEqual(['spotClearinghouseState', 'frontendOpenOrders']);
+  });
+
+  // Catches: everybody's balances, positions and orders standing still for ten seconds and more, because the exchange refused one person's long history.
+  it("one person's history holds up nobody's balances, positions or open orders, only the long lists", async () => {
+    let now = NOW;
+    let refuses = 'historicalOrders';
+    const sent: string[] = [];
+    const fetch: FetchLike = async (_url, init) => {
+      const { type, user } = JSON.parse(init.body) as { type: string; user?: string };
+      sent.push(user === undefined ? type : `${type} ${user.slice(-1)}`);
+      const status = type === refuses ? 429 : 200;
+      const answers: Record<string, unknown> = {
+        clearinghouseState: {
+          marginSummary: { accountValue: '125.5', totalNtlPos: '0', totalRawUsd: '125.5', totalMarginUsed: '0' },
+          crossMaintenanceMarginUsed: '0',
+          withdrawable: '125.5',
+          assetPositions: [],
+          time: now,
+        },
+        spotClearinghouseState: { balances: [{ coin: 'USDC', token: 0, total: '40', hold: '10', entryNtl: '0' }] },
+        userAbstraction: 'default',
+        meta: { universe: [] },
+        spotMeta: { universe: [], tokens: [] },
+      };
+      return { ok: status === 200, status, text: async () => JSON.stringify(status === 200 ? (answers[type] ?? []) : null) };
+    };
+    const venue = new Probe({ appEnv: 'test', fetch, clock: () => new Date(now), lane: () => 'person', budget: BOX_WEIGHT_BUDGET });
+    const of = (who: string) => ({ venueId: venue.venue.id, owner: `0x${who.repeat(40)}`, subAccount: null });
+    const look = (who: string) => Promise.allSettled([venue.balances(of(who)), venue.positions(of(who)), venue.openOrders(of(who))]);
+    const states = async (who: string) => (await look(who)).map(({ status }) => status);
+
+    await expect(venue.orderHistory(of('a'))).rejects.toMatchObject({ name: 'VenueReadsHeldError' });
+    expect(await states('b')).toEqual(['fulfilled', 'fulfilled', 'fulfilled']);
+    expect((await venue.balances(of('b'))).value).toContainEqual(
+      expect.objectContaining({ asset: 'USDC', total: 40_000_000_000_000_000_000n }),
+    );
+    expect(await states('a')).toEqual(['fulfilled', 'fulfilled', 'fulfilled']);
+
+    // The address has to rest from the long ones, whoever asks for them.
+    const before = sent.length;
+    await expect(venue.orderHistory(of('b'))).rejects.toMatchObject({ name: 'VenueReadsHeldError' });
+    await expect(venue.fills(of('b'), new Date(NOW - 1_000))).rejects.toMatchObject({ name: 'VenueReadsHeldError' });
+    expect(sent).toHaveLength(before);
+
+    // The address has nothing left at all: now everything waits, and a balance is refused, never told as nothing.
+    refuses = 'clearinghouseState';
+    expect(await states('b')).toContain('rejected');
+    const asked = sent.length;
+    await expect(venue.balances(of('a'))).rejects.toMatchObject({ name: 'VenueReadsHeldError' });
+    expect(sent).toHaveLength(asked);
+
+    refuses = '';
+    now += 10_000;
+    expect(await states('a')).toEqual(['fulfilled', 'fulfilled', 'fulfilled']);
+    expect((await venue.orderHistory(of('b'))).value).toEqual([]);
   });
 });
 
@@ -549,5 +604,90 @@ describe('the withdrawals an account signed', () => {
     const s = account({ [OWNER]: Array.from({ length: VENUE_CUTS_AT + 1 }, () => deposit(START - 1_000)) });
     await expect(s.venue.deposits({ venueId: s.venue.venue.id, owner: OWNER, subAccount: null })).rejects.toThrow('cannot page past them');
     expect(s.starts).toEqual([0, START - 1_000]);
+  });
+});
+
+// Catches: one person's fills read three times a minute because the journal, today's loss and the notices each count from another day; and a shorter
+// list that lacks the newest fill, holds one from before its beginning, or is older than one that was read by itself.
+describe('the lists of one account that begin at different times', () => {
+  const HOUR = 3_600_000;
+  const WHO = `0x${'a'.repeat(40)}`;
+  const row = (type: string, time: number) => {
+    const fill = { time, tid: time };
+    return type === 'userTwapSliceFillsByTime' ? { fill, twapId: 1 } : fill;
+  };
+  function account(type: string) {
+    let now = NOW;
+    const times: number[] = [NOW - 50 * HOUR, NOW - 5 * HOUR, NOW - HOUR, NOW - 1_000];
+    const starts: number[] = [];
+    const fetch: FetchLike = async (_url, init) => {
+      const { startTime } = JSON.parse(init.body) as { startTime: number };
+      starts.push(startTime);
+      const listed = times.filter((time) => time >= startTime).slice(0, 2_000);
+      return { ok: true, status: 200, text: async () => JSON.stringify(listed.map((time) => row(type, time))) };
+    };
+    const venue = new Probe({ appEnv: 'test', fetch, clock: () => new Date(now), shareReads: true });
+    const since = async (startTime: number, user = WHO) => {
+      const list = (await venue.read({ type, user, startTime })) as { time?: number; fill?: { time: number } }[];
+      return list.map((one) => one.time ?? one.fill?.time);
+    };
+    return { times, starts, since, venue, tick: (ms: number) => (now += ms) };
+  }
+
+  it.each(['userFillsByTime', 'userTwapSliceFillsByTime', 'userFunding'])('are cut from the longest one: %s', async (type) => {
+    const s = account(type);
+    const [long, day, hour] = [NOW - 90 * 24 * HOUR, NOW - 5 * HOUR, NOW - HOUR];
+    const ask = async () => [await s.since(hour), await s.since(day), await s.since(long)];
+    const said = () => [s.times.filter((t) => t >= hour), s.times.filter((t) => t >= day), s.times];
+    expect(await ask()).toEqual(said());
+    expect(s.starts).toEqual([hour, day, long]);
+
+    s.tick(60_000);
+    s.times.push(NOW + 30_000);
+    s.starts.length = 0;
+    expect(await ask()).toEqual(said());
+    expect(s.starts).toEqual([long]);
+
+    // Their own order makes the next look a new one, and nobody else's list is cut from theirs.
+    s.venue.forget([WHO], type === 'userFunding' ? undefined : 'order');
+    s.times.push(NOW + 59_000);
+    expect(await s.since(hour)).toEqual(s.times.filter((t) => t >= hour));
+    await s.since(hour, `0x${'b'.repeat(40)}`);
+    expect(s.starts).toEqual([long, long, hour]);
+  });
+
+  it('are each read by themselves where the longest is a long one, or was asked for long ago', async () => {
+    const s = account('userFillsByTime');
+    const [long, hour] = [NOW - 90 * 24 * HOUR, NOW - HOUR];
+    await s.since(long);
+    s.tick(10 * 60_000);
+    await s.since(hour);
+    expect(s.starts).toEqual([long, hour]);
+
+    s.times.unshift(...Array.from({ length: 3_000 }, (_, i) => NOW - 60 * 24 * HOUR + i));
+    await s.since(long);
+    s.tick(60_000);
+    s.starts.length = 0;
+    expect(await s.since(hour)).toEqual([NOW - HOUR, NOW - 1_000]);
+    expect(s.starts).toEqual([hour]);
+
+    // The next longest then answers for the shorter ones.
+    const day = NOW - 5 * HOUR;
+    await s.since(day);
+    s.tick(60_000);
+    await s.since(long);
+    s.starts.length = 0;
+    expect(await s.since(hour)).toEqual([NOW - HOUR, NOW - 1_000]);
+    expect(s.starts).toEqual([day]);
+  });
+
+  // Catches: the newest fills missing from a short list because the long one grew past what the venue lists in one answer.
+  it('are never cut from a list that grew too long since', async () => {
+    const s = account('userFillsByTime');
+    const [long, hour] = [NOW - 90 * 24 * HOUR, NOW - HOUR];
+    await s.since(long);
+    s.times.unshift(...Array.from({ length: 2_500 }, (_, i) => NOW - 60 * 24 * HOUR + i));
+    s.tick(60_000);
+    expect(await s.since(hour)).toEqual([NOW - HOUR, NOW - 1_000]);
   });
 });

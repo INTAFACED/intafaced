@@ -7,6 +7,7 @@ import { useScheduledOrders } from '../../base/use-scheduled-orders.ts';
 import { someRead } from '../../base/known.ts';
 import { NY_CLOSE, dayIn, spanWords } from '../../base/day.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
+import { offersToWait } from '../../base/command/breakout-words.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { asksWatch, trails } from '../../base/command/newer-lines.ts';
 import { lacking, overTime } from '../../base/command/over-time.ts';
@@ -476,6 +477,8 @@ export function asked(plug: Plug, typed: string, known_: boolean, row?: Row): As
   if (row?.thing.is === 'line' && ordinary(text, (w) => shelf.calls.has(w) || shelf.said.has(w))) return null;
   // "Long btc 1000 and sell half at 70000": the line says that it holds two sides. The price of Bitcoin would stand in place of that.
   if (row?.thing.is === 'line' && row.off?.startsWith('Two sides:')) return null;
+  // "Long sol $1500 at 61", with the price at 60: the line asks whether to wait or go in now.
+  if (row?.thing.is === 'line' && row.off && offersToWait(row.thing.said.next)) return null;
   // "Nvidia and gold" is the list of the two, and not which of them did better.
   if (row?.named) return null;
   const t = inOurWords(text).trim();

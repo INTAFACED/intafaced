@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOX_WEIGHT_BUDGET } from './budget.js';
+import { BOX_WEIGHT_BUDGET, type VenueLane } from './budget.js';
 import type { FetchLike, Json } from './core.js';
 import type { MarketStreamSocket } from './market-stream.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
@@ -45,6 +45,7 @@ function setup({ held = false } = {}) {
   const sockets: FakeSocket[] = [];
   const later: Array<{ readonly at: number; readonly run: () => void }> = [];
   const ticks = new Set<() => void>();
+  const caller: { lane: VenueLane } = { lane: 'person' };
   const account = { cash: '100.0', orders: [ORDER] as Json[] };
   const answers: Record<string, () => Json> = {
     clearinghouseState: () => ({
@@ -65,7 +66,7 @@ function setup({ held = false } = {}) {
     clock: () => new Date(now),
     shareReads: true,
     budget: BOX_WEIGHT_BUDGET,
-    lane: () => 'person',
+    lane: () => caller.lane,
     warn: () => {},
     marketStream: {
       connect: () => {
@@ -106,7 +107,7 @@ function setup({ held = false } = {}) {
     await look(STATE, ORDERS, FILLS);
     await pass(3_000);
   };
-  return { venue, account, sockets, pass, look, trade, settle, now: () => now };
+  return { venue, account, caller, sockets, pass, look, trade, settle, now: () => now };
 }
 
 describe('an account that nothing happens to', () => {
@@ -160,6 +161,15 @@ describe('an account that nothing happens to', () => {
     s.trade(OTHER, OTHER);
     await s.pass(20_000);
     expect(await s.look(ORDERS, FILLS)).toEqual([]);
+  });
+
+  // Catches: an order judged by money that left the account a minute ago, which no trade tells of.
+  it.each(['order', 'exit'] as const)('is asked for its money itself before an %s', async (lane) => {
+    const s = setup();
+    await s.settle();
+    expect(await s.look(STATE)).toEqual([]);
+    s.caller.lane = lane;
+    expect(await s.look(STATE)).toEqual(['clearinghouseState']);
   });
 
   // Catches: a trade that went by while the connection was gone, and is never heard of.

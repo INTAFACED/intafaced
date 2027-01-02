@@ -39,12 +39,13 @@ const PAID_MS = 10_000;
 const HOUR_MS = 3_600_000;
 const hourOf = (ms: number): number => Math.floor(ms / HOUR_MS) * HOUR_MS;
 
-const LIGHT = new Set(['clearinghouseState', 'spotClearinghouseState']);
+/** Positions and money. */
+export const MONEY_READS: ReadonlySet<string> = new Set(['clearinghouseState', 'spotClearinghouseState']);
 const ORDERS = 'frontendOpenOrders';
 const STATE = 'clearinghouseState';
 /** Answers that only a trade, an order or money that moves can change. */
 const STANDS = new Set([
-  ...LIGHT,
+  ...MONEY_READS,
   ORDERS,
   'openOrders',
   'historicalOrders',
@@ -57,6 +58,8 @@ const STANDS = new Set([
 interface Answer {
   readonly type: string;
   readonly askedMs: number;
+  /** Something that happened up to this moment is in it. An answer that was asked for can come from a server that is behind. */
+  readonly knowsMs: number;
 }
 /** One list of markets of an account: the main one or a perp DEX. */
 interface Known {
@@ -66,6 +69,7 @@ interface Known {
   /** The positions alone, or null where there are none. */
   readonly held: string | null;
   readonly askedMs: number;
+  readonly knowsMs: number;
   /** When the first of the readings was asked for that all said the same, up to this one. */
   readonly sameSinceMs: number;
 }
@@ -104,24 +108,27 @@ export class StandingAnswers {
     readonly type: string;
     readonly text: string;
     readonly askedMs: number;
+    /** It came by itself, over the connection that tells of every change in the order they happened. */
+    readonly isPushed?: boolean;
   }): void {
-    const { key, user, type, text, askedMs } = read;
+    const { key, user, type, text, askedMs, isPushed = false } = read;
+    const knowsMs = isPushed ? askedMs + SETTLE_MS : askedMs;
     if (!STANDS.has(type)) return;
     const person = this.person(user);
     const last = person.answers.get(key);
     if (last !== undefined && last.askedMs > askedMs) return;
-    person.answers.set(key, { type, askedMs });
-    const said = type === ORDERS || LIGHT.has(type) ? saidBy(type, text) : undefined;
+    person.answers.set(key, { type, askedMs, knowsMs });
+    const said = type === ORDERS || MONEY_READS.has(type) ? saidBy(type, text) : undefined;
     if (said === undefined) return;
     const at = `${type}:${listOf(key)}`;
     const before = person.known.get(at);
     if (said === null) return void person.known.delete(at);
-    const counts = before !== undefined && before.askedMs >= person.movedMs;
+    const counts = before !== undefined && before.knowsMs >= person.movedMs;
     const isSame = counts && before.figures === said.figures;
     // Funding changes the cash and nothing else, so over a full hour another sum proves nothing, one way or the other.
     const isPaid =
       counts && !isSame && said.held !== null && before.held === said.held && hourOf(before.askedMs - PAID_MS) < hourOf(askedMs);
-    person.known.set(at, { ...said, askedMs, sameSinceMs: isSame ? before.sameSinceMs : askedMs });
+    person.known.set(at, { ...said, askedMs, knowsMs, sameSinceMs: isSame ? before.sameSinceMs : askedMs });
     for (const coin of said.coins) this.follow(coin);
     if (counts && !isSame && !isPaid) person.movedMs = askedMs;
   }
@@ -142,13 +149,13 @@ export class StandingAnswers {
     if (person === undefined || answer === undefined) return null;
     const now = this.now();
     if (isAsked) person.usedMs = now;
-    if (answer.askedMs < person.movedMs || now - answer.askedMs >= this.againMs(answer.type)) return null;
+    if (answer.knowsMs < person.movedMs || now - answer.askedMs >= this.againMs(answer.type)) return null;
     let untilMs = now;
     for (const list of this.of.lists) {
       const [state, orders] = [person.known.get(`${STATE}:${list}`), person.known.get(`${ORDERS}:${list}`)];
-      if (state === undefined || orders === undefined || Math.min(state.askedMs, orders.askedMs) < person.movedMs) return null;
+      if (state === undefined || orders === undefined || Math.min(state.knowsMs, orders.knowsMs) < person.movedMs) return null;
       // Somebody who holds something pays or gets funding at every full hour.
-      if (LIGHT.has(answer.type) && state.coins.length > 0 && answer.askedMs < hourOf(now) + PAID_MS) return null;
+      if (MONEY_READS.has(answer.type) && state.coins.length > 0 && answer.askedMs < hourOf(now) + PAID_MS) return null;
       const provenMs = state.sameSinceMs <= answer.askedMs ? Math.max(answer.askedMs, state.askedMs) : answer.askedMs;
       for (const coin of new Set([...state.coins, ...orders.coins])) {
         const { sinceMs } = this.follow(coin);
@@ -191,7 +198,7 @@ export class StandingAnswers {
   }
 
   private againMs(type: string): number {
-    const [soon, late] = LIGHT.has(type) ? LIGHT_AGAIN_MS : LIST_AGAIN_MS;
+    const [soon, late] = MONEY_READS.has(type) ? LIGHT_AGAIN_MS : LIST_AGAIN_MS;
     const full = Math.min(1, Math.max(0, (this.of.spent() - ROOM[0]) / (ROOM[1] - ROOM[0])));
     return soon + (late - soon) * full;
   }

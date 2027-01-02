@@ -72,7 +72,10 @@ const OF_USER = new Set([
   'clearinghouseState',
   'openOrders',
   'spotState',
+  'activeAssetData',
 ]);
+/** They name a person and a market. */
+const OF_USER_IN_MARKET = new Set(['activeAssetData']);
 /** They name no market: each tells of all of them. */
 const OF_ALL = new Set(['allMids', 'assetCtxs', 'fastAssetCtxs']);
 /** What an account has comes at every change, and as often as this without one. */
@@ -246,13 +249,14 @@ export class Stream {
     const feed = Object.hasOwn(this.feeds, type) ? this.feeds[type] : undefined;
     const isOfUser = OF_USER.has(type);
     const isReadable = isOfUser
-      ? /^0x[0-9a-f]{40}$/.test(user)
+      ? /^0x[0-9a-f]{40}$/.test(user) && (!OF_USER_IN_MARKET.has(type) || coin !== '')
       : OF_ALL.has(type) || (coin !== '' && (type !== 'candle' || Object.hasOwn(INTERVALS, interval)));
     // Rounded books are not made here: better none than one that is not rounded.
     if (!feed || !isReadable || (wanted.nSigFigs ?? null) !== null || word(wanted.dex) !== '')
       return say('error', `Invalid subscription ${JSON.stringify(wanted)}`);
 
-    const key = [type, isOfUser ? user : OF_ALL.has(type) ? '' : coin, type === 'candle' ? interval : '']
+    const isInMarket = OF_USER_IN_MARKET.has(type);
+    const key = [type, isOfUser ? user : OF_ALL.has(type) ? '' : coin, type === 'candle' ? interval : isInMarket ? coin : '']
       .filter((part) => part !== '')
       .join('|');
     const subscription = { ...FILLED_IN[type], ...wanted };
@@ -261,7 +265,7 @@ export class Stream {
       return say('subscriptionResponse', { method: 'unsubscribe', subscription });
     }
     if (line.subs.has(key)) return say('error', `Already subscribed: ${JSON.stringify(wanted)}`);
-    if (!isOfUser && !OF_ALL.has(type) && !this.hasMarket(coin)) {
+    if ((!isOfUser || isInMarket) && !OF_ALL.has(type) && !this.hasMarket(coin)) {
       if (this.unknownMarket === 'close') return line.ws.terminate();
       return say('error', `Invalid subscription ${coin}`);
     }
@@ -312,7 +316,11 @@ export class Stream {
   }
 
   /** What one read would answer, now, when the account's own doing changed it, and every so often. */
-  private stateOf(user: string, { type, start }: { type: string; start: View }, say: (answer: unknown) => void): (view: View) => void {
+  private stateOf(
+    user: string,
+    { type, coin, start }: { type: string; coin?: string; start: View },
+    say: (answer: unknown) => void,
+  ): (view: View) => void {
     const news = [newRows(this.rowsOf(user, 'fills')), newRows(this.rowsOf(user, 'funding')), newRows(this.rowsOf(user, 'ledger'))];
     const orders = orderNews(this.world, user, start);
     for (const one of news) one(start);
@@ -321,7 +329,7 @@ export class Stream {
       const moved = [...news.map((one) => one(view)), orders(view)].some((rows) => rows.length > 0);
       if (!moved && view.time - toldAt < STATE_MS) return;
       toldAt = view.time;
-      say(info(this.world, view, { type, user }));
+      say(info(this.world, view, { type, user, ...(coin === undefined ? {} : { coin }) }));
     };
     look(start);
     return look;
@@ -419,6 +427,7 @@ export class Stream {
       this.stateOf(user, { type: 'frontendOpenOrders', start }, (orders) => say({ dex: '', user, orders })),
     spotState: ({ user }, start, say) =>
       this.stateOf(user, { type: 'spotClearinghouseState', start }, (spotState) => say({ user, spotState })),
+    activeAssetData: ({ user, coin }, start, say) => this.stateOf(user, { type: 'activeAssetData', coin, start }, (data) => say(data)),
     userFills: ({ user }, start, say) => {
       const news = newRows(this.rowsOf(user, 'fills'));
       const past = news(start).map((r) => r.row);

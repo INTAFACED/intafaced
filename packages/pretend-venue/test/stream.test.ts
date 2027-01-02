@@ -254,6 +254,16 @@ describe('an account', () => {
     world.advance(1_000);
     expect(said()).toEqual(all);
   });
+  it('the leverage and the room in one market come for each market by itself, at once and after each change of its own', () => {
+    const { ws, world } = make();
+    world.deposit(USER, '100000');
+    ws.subscribe(...['BTC', 'ETH'].map((coin) => ({ type: 'activeAssetData', user, coin })));
+    const heard = ws.heard();
+    expect(heard.map((m) => [m.channel, m.data.user, m.data.coin])).toEqual(['BTC', 'ETH'].map((coin) => ['activeAssetData', USER, coin]));
+    expect(heard[0]?.data.leverage.value).toBeGreaterThan(0);
+    place(world, order({}));
+    expect(ws.heard().length).toBeGreaterThan(0);
+  });
   it('first what there was, then what is new; orders and events only what is new', () => {
     const { ws, world } = make();
     world.deposit(USER, '100000');

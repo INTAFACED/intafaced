@@ -9,6 +9,8 @@ import { exchange, pause } from './stack.mjs';
 import { stranger } from './stranger.mjs';
 
 const TRADERS = 20;
+/** Each of them goes in, moves the stop, takes an order back and goes out again in this time: six presses. */
+const ROUND_MS = Number(process.env.ROUND_SECONDS || '45') * 1_000;
 const PEOPLE = (process.env.PEOPLE || '10,50,100,300').split(',').map(Number);
 /** With so many the exchange is also slow, silent and restarted. It is the number the launch has to hold. */
 const HELD = 100;
@@ -73,7 +75,16 @@ export async function limits({ note, fail, ca, report }) {
   const waits = [];
   const come = (people, traders) =>
     new Promise((yes, no) => {
-      const workerData = { ca, desk: plan, people, traders, tag: randomBytes(3).toString('hex'), venueId: venue.id, door: DOOR };
+      const workerData = {
+        ca,
+        desk: plan,
+        people,
+        traders,
+        roundMs: ROUND_MS,
+        tag: randomBytes(3).toString('hex'),
+        venueId: venue.id,
+        door: DOOR,
+      };
       const crowd = new Worker(new URL('./limits-crowd.mjs', import.meta.url), { workerData });
       crowds.push(crowd);
       crowd.on('error', no);

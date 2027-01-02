@@ -43,6 +43,8 @@ class Seen extends Stage {
 }
 type Side = 'long' | 'short';
 type Exit = 'stop' | 'target';
+/** How far down the page the chart stands. */
+let stands = 0;
 let asked: Draft[], stage: Seen, t: number, touch: (type: string, x: number, y: number) => void;
 /** A chart of 48,000 to 50,000 with a position whose stop or target stands just outside. */
 const open = (height: number, side: Side, exit: Exit, price: string, setup: Partial<Setup> = {}): void => {
@@ -53,7 +55,8 @@ const open = (height: number, side: Side, exit: Exit, price: string, setup: Part
       return { t: i * 3_600_000, o: c - 40, h: c + 100, l: c - 100, c, v: 10 };
     });
   Object.defineProperties(host, { clientWidth: { value: W }, clientHeight: { value: height } });
-  host.getBoundingClientRect = () => new DOMRect(0, 0, W, height);
+  stands = 0;
+  host.getBoundingClientRect = () => new DOMRect(0, stands, W, height);
   host.append(...sheets);
   const at = partial<NonNullable<Position['stop']>>({ orderId: exit, trigger: price });
   stage = new Seen(
@@ -186,4 +189,20 @@ it('keeps the scale still while the hand stays in the picture', () => {
     { price, picture } = pull('stop', -40, 30);
   expect(picture).toEqual(before);
   expect(price).toBeCloseTo(48_400 + 40 * per, -1);
+});
+
+// Catches: a line above the charts that goes away while a stop is held. The chart slid up under the hand, and a pull upwards offered a lower stop.
+it.each([-51, 51])('keeps the price in the hand when the chart itself moves by %i pixels', (by) => {
+  open(520, 'long', 'stop', '48200');
+  const y = stage.tag('stop');
+  touch('pointermove', X, y);
+  touch('pointerdown', X, y);
+  touch('pointermove', X, y - 10);
+  frames(1);
+  const held = Number(stage.held);
+  expect(held).toBeGreaterThan(48_200);
+  stands = by;
+  touch('pointermove', X + 1, y - 10);
+  frames(1);
+  expect(Number(stage.held)).toBe(held);
 });

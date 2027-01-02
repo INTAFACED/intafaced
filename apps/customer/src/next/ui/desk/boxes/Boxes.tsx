@@ -39,6 +39,7 @@ import { type Group, groups, type Id, ids, type Rect, stand } from './layout';
 import { place } from './place';
 import { Hand } from './hand';
 import { roomOf, sharpOf } from '../../../base/size';
+import { wanted } from '../../../base/wanted';
 import { boxOf, type Now, Store } from './store';
 import { BoxMenu, Mark } from './BoxMenu';
 import { type KeysAsk, MainAsks, type OrderAt, useOrderAsk, useUnasked } from './order-ask';
@@ -176,7 +177,12 @@ export function Bench({ children, bolder, keys }: { children: ReactNode; bolder?
       .soon(market)
       .map((b) => p.candles(b.market, madeOf({ ...(partOf('chart')!.first as ChartChoice), ...(b.chosen as object) }.step), 'chart')),
   );
-  useEffect(() => bench.store.listen(), [bench]);
+  useEffect(() => {
+    const stop = bench.store.listen(),
+      id = p.borrowed ? null : wanted('desk');
+    if (id) bench.store.brings(id);
+    return stop;
+  }, [bench, p]);
   useEffect(() => {
     const meet = () => bench.store.meet(!!val(p.markets.read()) && !!val(p.quotes.read()) && !!val(p.positions.read()));
     const offs = [p.markets.watch(meet), p.quotes.watch(meet), p.positions.watch(meet)];

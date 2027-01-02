@@ -43,7 +43,7 @@ impl Slice {
 }
 
 /// Every call, sorted by path.
-pub static CALLS: [Call; 155] = [
+pub static CALLS: [Call; 156] = [
     Call {
         path: "addMoney.methods",
         kind: Kind::Query,
@@ -1374,6 +1374,18 @@ pub static CALLS: [Call; 155] = [
         kind: Kind::Mutation,
         access: Access::Scope(Scoped {
             scope: "admin:treasury",
+            tier: None,
+            person: false,
+            region: None,
+        }),
+        slice: Slice::OpsDesk,
+        has_input: true,
+    },
+    Call {
+        path: "ops.settleShopAlarm",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "admin:write",
             tier: None,
             person: false,
             region: None,

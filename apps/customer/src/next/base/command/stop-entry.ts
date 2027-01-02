@@ -324,11 +324,12 @@ export function stopEntryLine(s: Seen, names: Shelf, text: string): Row | null {
     // The order that asks first knows it as the sale of their coin.
     if (then && !(then.do === 'open' && then.side === 'short')) return null;
     const at = said.price ?? mark;
+    // Their coin can't wait for a lower price, so what is offered of it is the sale at once, and it says so.
     return off(
-      `You have ${market.base}. Sell it, or go short?`,
+      `You have ${market.base}. Sell it now, or go short${at ? ` below ${shown(at)}` : ''}?`,
       at
         ? [
-            `sell ${said.size ? `${said.size.replace(/ .*$/, '')} of ` : ''}my ${market.base.toLowerCase()} if it drops to ${at}`,
+            `sell ${said.size ? `${said.size.replace(/ .*$/, '')} of ` : ''}my ${market.base.toLowerCase()}`,
             `short ${coin} below ${at} ${said.size ?? '$500'} ${said.tail || 'stop 2%'}`,
           ]
         : [],
