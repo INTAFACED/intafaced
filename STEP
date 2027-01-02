@@ -6,7 +6,7 @@ if (!(await find.count())) return { noFind: (await r.page.locator('body').innerT
 await find.click(); await r.page.waitForTimeout(8000)
 const handle = ((await r.page.locator('body').innerText()).match(/@trader_[a-z0-9]+/)||[])[0]
 if (!handle) return { noHandle: (await r.page.locator('body').innerText()).slice(-600) }
-await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(10000)
+await page.goto('https://app.local-test.invalid/'); await page.waitForTimeout(3000); await page.keyboard.press('Escape'); await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(10000); await page.keyboard.press('Escape'); await page.waitForTimeout(1500)
 await page.getByRole('textbox', { name: 'Pay to' }).fill(handle + ' 0.50'); await page.waitForTimeout(2000)
 await page.keyboard.press('Enter'); await page.waitForTimeout(6000)
 await page.getByRole('button', { name: 'Every week', exact: true }).click({ timeout: 8000 }); await page.waitForTimeout(1500)
