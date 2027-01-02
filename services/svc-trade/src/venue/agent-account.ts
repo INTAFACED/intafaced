@@ -605,7 +605,7 @@ export class AgentAccounts {
         const o = stored?.lastOutcome ?? null;
         if (o?.definite && o.accepted && o.venueRef) a = await this.deps.store.update(a.userId, a.accountId, { subAccount: o.venueRef });
         else if (o) {
-          const found = (await venue.subAccounts(main)).value.find((s) => s.name === a.name);
+          const found = (await venue.subAccounts(main, a.name)).value.find((s) => s.name === a.name);
           if (found) a = await this.deps.store.update(a.userId, a.accountId, { subAccount: found.subAccount });
           else if (o.definite && !o.accepted) {
             refusal = o.refusal;

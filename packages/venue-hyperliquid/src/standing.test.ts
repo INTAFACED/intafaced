@@ -74,7 +74,14 @@ function setup({ held = false, budget = BOX_WEIGHT_BUDGET } = {}) {
   const later: Array<{ readonly at: number; readonly run: () => void }> = [];
   const ticks = new Set<() => void>();
   const caller: { lane: VenueLane } = { lane: 'person' };
-  const account = { cash: '100.0', free: '100.0', orders: [ORDER] as Json[], gone: [] as Json[] };
+  const account = {
+    cash: '100.0',
+    free: '100.0',
+    orders: [ORDER] as Json[],
+    gone: [] as Json[],
+    payments: [] as Json[],
+    beside: [] as Json[],
+  };
   const answers: Record<string, (asked: Record<string, Json>) => Json> = {
     clearinghouseState: () => ({
       marginSummary: { accountValue: account.cash, totalRawUsd: account.cash },
@@ -84,6 +91,8 @@ function setup({ held = false, budget = BOX_WEIGHT_BUDGET } = {}) {
     }),
     frontendOpenOrders: () => account.orders,
     orderStatus: ({ oid }) => statusOf(account, oid),
+    userNonFundingLedgerUpdates: () => account.payments,
+    subAccounts: () => account.beside.map((name) => ({ name, subAccountUser: `0x${String(name).repeat(40)}` })),
   };
   const fetch: FetchLike = async (_url, init) => {
     const asked = JSON.parse(init.body) as Record<string, Json>;
@@ -303,6 +312,71 @@ describe('an account that nothing happens to', () => {
     }
   });
 
+  // Catches: orders and balance that never come for somebody who trades all the time, because each trade makes the page wait for the next moment of rest.
+  it('in a full minute has its orders read though it trades again and again', async () => {
+    const s = setup({ budget: { ...BOX_WEIGHT_BUDGET, backgroundFloor: 0, exitFloor: 0 } });
+    await s.settle();
+    for (let i = 0; i < 35; i += 1) await s.venue.read({ type: 'meta', i });
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      s.trade(ME, OTHER);
+      s.calls.length = 0;
+      let isThere = false;
+      const page = s.venue.read(ORDERS).then(() => (isThere = true));
+      for (let i = 0; i < 4; i += 1) {
+        await s.pass(1_000);
+        s.trade(ME, OTHER);
+        await vi.advanceTimersByTimeAsync(1_000);
+      }
+      expect(isThere).toBe(true);
+      await page;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Catches: everybody in a trade read again and again in the ten seconds after each full hour, when the exchange may not have paid the funding yet.
+  it('that holds something is shown as it stood at the full hour until the funding is surely paid, and is read then', async () => {
+    const s = setup({ held: true });
+    const hour = START + 3_600_000;
+    await s.pass(3_600_000 - 36_000);
+    await s.settle();
+    await s.pass(hour + 7_000 - s.now());
+    expect(s.venue.of(STATE)).toBe(hour);
+    await s.pass(4_000);
+    // Not known to be true any more: it is as old as its reading.
+    expect(s.venue.of(STATE)).toBeLessThan(hour);
+    expect(await s.look(STATE)).toEqual(['clearinghouseState']);
+  });
+
+  // Catches: money shown as on its way for up to three hours after the bridge paid it, which the exchange lists minutes after it left the account.
+  it('has a withdrawal looked for that the exchange lists minutes later, and not with every look of the page', async () => {
+    const s = setup();
+    await s.settle();
+    const nonce = s.now();
+    const withdrawal = async () =>
+      (await s.venue.withdrawal({ venueId: s.venue.venue.id, owner: ME, subAccount: null }, String(nonce))).value?.status ?? null;
+    s.venue.sends('withdraw3');
+    s.account.cash = '90.0';
+    let asked = 0;
+    const until = async (ms: number) => {
+      for (const end = s.now() + ms; s.now() < end; await s.pass(5_000)) {
+        await s.look(STATE, ORDERS);
+        s.calls.length = 0;
+        const said = await withdrawal();
+        asked += s.calls.length;
+        if (said !== null) return said;
+      }
+      return null;
+    };
+    expect(await until(280_000)).toBeNull();
+    expect(asked).toBeLessThanOrEqual(7);
+    s.account.payments = [
+      { time: s.now(), hash: `0x${'1'.repeat(64)}`, delta: { type: 'withdraw', usdc: '9.0', nonce: nonce * 1_000, fee: '1.0' } },
+    ];
+    expect(await until(70_000)).toBe('done');
+  });
+
   it('is left alone when others trade', async () => {
     const s = setup();
     await s.settle();
@@ -444,6 +518,45 @@ describe('an account that nothing happens to', () => {
   });
 });
 
+describe('the accounts beside the main one', () => {
+  const main = (s: ReturnType<typeof setup>) => ({ venueId: s.venue.venue.id, owner: ME, subAccount: null });
+  const names = async (s: ReturnType<typeof setup>, wanted?: string) =>
+    (await s.venue.subAccounts(main(s), wanted)).value.map(({ name }) => name);
+
+  // Catches: somebody told that the account they opened a minute ago isn't theirs, until a list that is kept for minutes runs out.
+  it('are asked for again when one is wanted that the kept list lacks, by address or by name, and not at every look', async () => {
+    const s = setup();
+    s.account.beside = ['1'];
+    expect(await names(s)).toEqual(['1']);
+    await s.pass(60_000);
+    s.account.beside = ['1', '2', '3'];
+    s.calls.length = 0;
+    expect(await names(s)).toEqual(['1']);
+    expect(await names(s, '1')).toEqual(['1']);
+    expect(s.calls).toEqual([]);
+    expect(await names(s, `0x${'2'.repeat(40)}`)).toEqual(['1', '2', '3']);
+    await names(s, '3');
+    for (let i = 0; i < 5; i += 1) await names(s, 'nobody');
+    expect(s.calls).toEqual(['subAccounts']);
+  });
+
+  // Catches: an account that was just opened and that a server of the exchange doesn't know yet, missing from every list for minutes.
+  it('are read again soon after one was opened, and for whoever is no page as often as before', async () => {
+    const s = setup();
+    await names(s);
+    s.venue.sends('createSubAccount');
+    expect(await names(s)).toEqual([]);
+    s.account.beside = ['1'];
+    await s.pass(16_000);
+    expect(await names(s)).toEqual(['1']);
+    await s.pass(16_000);
+    s.account.beside = ['1', '2'];
+    expect(await names(s)).toEqual(['1']);
+    s.caller.lane = 'watch';
+    expect(await names(s)).toEqual(['1', '2']);
+  });
+});
+
 describe('the orders that wait, asked for one by one', () => {
   const waits = (oid: number, more: Record<string, Json> = {}) => ({ ...ORDER, oid, cloid: `0x${oid}`, sz: '1', origSz: '1', ...more });
   /** Long enough that a page asks again. */
@@ -577,6 +690,38 @@ describe('the orders that wait, asked for one by one', () => {
     s.caller.lane = 'order';
     expect(await s.look(ORDERS)).toContain('frontendOpenOrders');
     await page;
+  });
+
+  // Catches: the account of everybody in a trade getting old every ten minutes, because their page waits for the whole list, which weighs 20.
+  it('go on being asked for each while the whole list finds no room', async () => {
+    const s = await began([waits(1)], { budget: { ...BOX_WEIGHT_BUDGET, waitMs: 0 } });
+    const fill = async () => {
+      for (let i = 0; i < 60; i += 1) await s.venue.read({ type: 'meta', i: s.now() + i }).catch(() => null);
+    };
+    const asked: string[] = [];
+    for (const from = s.now(); s.now() - from < 700_000; await s.pass(4_000)) {
+      await fill();
+      s.calls.length = 0;
+      await s.venue.read(STATE).catch(() => null);
+      await s.venue.read(ORDERS);
+      asked.push(...s.calls);
+    }
+    expect(asked).toContain('orderStatus');
+    expect(asked).not.toContain('frontendOpenOrders');
+  });
+
+  // Catches: an order placed at the exchange itself that comes five minutes later than it could, because nobody asks again for a list that found no room.
+  it('are read whole behind the page as soon as that is due and has room, and the next look has it', async () => {
+    const s = await began([waits(1)], { budget: { ...BOX_WEIGHT_BUDGET, waitMs: 0 } });
+    const all = [waits(2), waits(1)];
+    s.account.orders = all;
+    let isWhole = false;
+    for (const from = s.now(); s.now() - from < 600_000 && !isWhole; await s.pass(4_000)) {
+      for (let i = 0; i < 3; i += 1) await s.venue.read({ type: 'meta', i: s.now() + i }).catch(() => null);
+      await s.venue.read(STATE).catch(() => null);
+      isWhole = JSON.stringify(await s.venue.read(ORDERS)) === JSON.stringify(all);
+    }
+    expect(isWhole).toBe(true);
   });
 
   // Catches: the page, or the watch, given what an exit read a moment ago, for which nobody looked whether a stop is missing from it.

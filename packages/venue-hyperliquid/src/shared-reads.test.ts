@@ -551,6 +551,54 @@ describe('the market listing while the venue does not answer', () => {
   );
 });
 
+describe('the market listing while our own minute is full', () => {
+  // Catches: every close waiting for seconds each time the listing is five minutes old, behind a read that waits in a page's place.
+  it('serves a close from what was last read, for ten minutes more, and is read as soon as there is room', async () => {
+    let now = Date.parse('2026-12-24T01:26:00.000Z');
+    let lane: VenueLane = 'person';
+    let listingReads = 0;
+    const fetch: FetchLike = async (_url, init) => {
+      const { type } = JSON.parse(init.body) as { type: string };
+      if (type === 'meta') listingReads += 1;
+      const answers: Record<string, Json> = {
+        meta: { universe: [{ name: 'BTC', szDecimals: 5, maxLeverage: 40 }] },
+        spotMeta: { tokens: [], universe: [] },
+        allMids: { BTC: '1' },
+      };
+      return { ok: true, status: 200, text: async () => JSON.stringify(answers[type] ?? []) };
+    };
+    const budget = { limit: 200, background: 40, backgroundFloor: 0, orderFloor: 0, exitFloor: 10, perAccount: 160, waitMs: 0 };
+    const venue = new Probe({
+      appEnv: 'test',
+      fetch,
+      clock: () => new Date(now),
+      shareReads: true,
+      lane: () => lane,
+      warn: () => {},
+      budget,
+    });
+    const fullMinutes = async (minutes: number) => {
+      for (let i = 0; i < minutes * 30; i += 1) {
+        now += 2_000;
+        lane = 'order';
+        for (let n = 0; n < 99; n += 1)
+          await venue.read({ type: n < 9 ? 'userFees' : 'orderStatus', user: `0x${i}${n}` }).catch(() => null);
+        lane = 'person';
+        await venue.mids().catch(() => null);
+      }
+      lane = 'exit';
+    };
+    await venue.mids();
+    await fullMinutes(8);
+    // A close has room for itself, and none for the listing.
+    expect((await venue.mids()).value.size).toBe(1);
+    expect(listingReads).toBe(1);
+    now += 61_000;
+    await venue.mids();
+    await vi.waitFor(() => expect(listingReads).toBe(2));
+  });
+});
+
 describe('the withdrawals an account signed', () => {
   const OWNER = `0x${'a1'.repeat(20)}`;
   const STRANGER = `0x${'b2'.repeat(20)}`;

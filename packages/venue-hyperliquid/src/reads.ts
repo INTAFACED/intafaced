@@ -143,6 +143,7 @@ import {
   PERP_MAX_DECIMALS,
   SPOT_MAX_DECIMALS,
 } from './wire.js';
+import { laterWhenFull } from './standing.js';
 import { TAKES } from './waiting-orders.js';
 
 /** External: the coin Hyperliquid's `nativeTokenFee` is in. */
@@ -179,6 +180,9 @@ const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
 /** A list of ledger updates with fewer entries than this was not cut short by the venue. */
 const LEDGER_UPDATES_SURELY_WHOLE = 500;
 const LISTED_WITHDRAWALS_KEPT = 10_000;
+/** How often a withdrawal that isn't listed yet is looked for, while the minute has room and while it has hardly any, and for how long. */
+const WITHDRAWAL_AGAIN_MS = [60_000, 300_000] as const;
+const WITHDRAWAL_LOOKED_FOR_MS = 24 * HOUR_MS;
 const LONG_LEDGERS_KEPT = 50;
 /**
  * An account that still owes the opening fee is looked at again this often. What it sends from here is seen at once. Until the next look only a move
@@ -365,6 +369,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   private closedSizesVersion = 0;
   /** Withdrawals the venue has listed, by account and signed nonce. */
   private readonly listedWithdrawals = new Map<string, ListedWithdrawal>();
+  private readonly withdrawalsLookedMs = new Map<string, number>();
   private readonly longLedgers = new Map<string, LongLedger>();
   /** Accounts whose one-time opening fee is paid. It never comes back, so their list of moves isn't read for it again. */
   private readonly opened = new Set<string>();
@@ -2206,14 +2211,33 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    * External: the venue answers a range from its oldest entry on and leaves out the newest ones past its limit (500 by its docs, 2,000 as
    * the testnet answered on 24 Dec 2026). So a long list without the entry proves nothing, and the withdrawal's own time is asked for.
    */
+  /** Whether the list is asked for once more, for a withdrawal that isn't in it: all that somebody waits for are looked for with one read. */
+  private looksAgain(user: string, nonce: string): boolean {
+    const now = this.clock().getTime();
+    if (now - Number(nonce) >= WITHDRAWAL_LOOKED_FOR_MS) return false;
+    const lastMs = Math.max(
+      this.withdrawalsLookedMs.get(user) ?? 0,
+      this.trueAt({ type: 'userNonFundingLedgerUpdates', user, startTime: 0 }, 'asked')?.getTime() ?? 0,
+    );
+    if (now - lastMs < laterWhenFull(this.fullness(), WITHDRAWAL_AGAIN_MS)) return false;
+    for (const [one, atMs] of this.withdrawalsLookedMs) if (now - atMs >= HOUR_MS) this.withdrawalsLookedMs.delete(one);
+    this.withdrawalsLookedMs.set(user, now);
+    return true;
+  }
+
   private async listedWithdrawal(user: string, nonce: string): Promise<ListedWithdrawal | null> {
     const key = `${user}:${nonce}`;
     const known = this.listedWithdrawals.get(key);
     if (known) return known;
-    const from = async (startTime: number) =>
-      arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime }), 'ledger updates');
-    const all = await from(0);
+    const from = async (startTime: number, fresh = false) =>
+      arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime }, { fresh }), 'ledger updates');
+    let all = await from(0);
     let listed = withdrawalIn(all, nonce);
+    // It is listed minutes after the money left, and then nothing of the account's money moves that would tell of it.
+    if (listed === null && this.looksAgain(user, nonce)) {
+      all = await from(0, true);
+      listed = withdrawalIn(all, nonce);
+    }
     if (listed === null && all.length >= LEDGER_UPDATES_SURELY_WHOLE) {
       listed = withdrawalIn(await from(Math.max(0, Number(nonce) - 60_000)), nonce);
     }
@@ -2737,19 +2761,22 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     );
   }
 
-  async subAccounts(account: UserVenueAccount): Promise<AsOf<readonly UserVenueSubAccount[]>> {
+  async subAccounts(account: UserVenueAccount, wanted?: string): Promise<AsOf<readonly UserVenueSubAccount[]>> {
     if (account.subAccount !== null)
       throw refusal(this.venue.id, 'venue_rejected', "sub-accounts are listed under the owner's main account, not under a sub-account");
-    const listed = await this.info({ type: 'subAccounts', user: account.owner.toLowerCase() });
-    if (listed === null) return this.asOf([]);
-    return this.asOf(
-      arr(listed, 'subAccounts').map((entry) => {
+    const read = async (how: { readonly withinMs?: number } = {}): Promise<UserVenueSubAccount[]> => {
+      const listed = await this.info({ type: 'subAccounts', user: account.owner.toLowerCase() }, how);
+      return (listed === null ? [] : arr(listed, 'subAccounts')).map((entry) => {
         const s = obj(entry, 'sub-account');
         const address = str(s.subAccountUser, 'subAccountUser').toLowerCase();
         if (!/^0x[0-9a-f]{40}$/.test(address)) throw new Error(`venue answer: ${address} is not a sub-account address`);
         return { subAccount: address, name: str(s.name, 'sub-account name') };
-      }),
-    );
+      });
+    };
+    const known = await read();
+    const isKnown = known.some(({ subAccount, name }) => subAccount === wanted?.toLowerCase() || name === wanted);
+    // Opened since the kept list was read, here or at the exchange itself.
+    return this.asOf(wanted === undefined || isKnown ? known : await read({ withinMs: READ_FRESH_MS.heavy }));
   }
 
   async subAccountOpening(account: UserVenueAccount): Promise<AsOf<UserVenueSubAccountOpening>> {

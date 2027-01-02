@@ -512,7 +512,7 @@ export class LiveRuns {
 
     const venue = await this.venue();
     if (!hasSubAccountReads(venue)) fail('quant.live_sub_account_unknown', `${venue.venue.displayName} offers no sub-accounts`, 422);
-    const listed = (await venue.subAccounts({ venueId: venue.venue.id, owner, subAccount: null })).value;
+    const listed = (await venue.subAccounts({ venueId: venue.venue.id, owner, subAccount: null }, subAccount)).value;
     if (!listed.some((s) => s.subAccount.toLowerCase() === subAccount)) {
       fail('quant.live_sub_account_unknown', `the venue lists no sub-account ${subAccount} under ${owner}`, 422);
     }

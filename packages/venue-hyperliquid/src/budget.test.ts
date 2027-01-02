@@ -272,6 +272,43 @@ describe('the box venue weight budget', () => {
     expect((await b.admit('background', null, { weight: 60 })).ok).toBe(true);
   });
 
+  // Catches: a close that waits for seconds because pages used the room our own jobs left idle, and a press still left all of it to them.
+  it('a close, a cancel, a stop and an order find room however much of it pages took that our own jobs left idle', async () => {
+    const { b, tick } = setup({
+      limit: 1_000,
+      background: 300,
+      backgroundFloor: 100,
+      exitFloor: 40,
+      orderFloor: 20,
+      perAccount: 800,
+      waitMs: 0,
+    });
+    tick(600_000);
+    for (let i = 0; (await b.admit('person', `0x${i}`, { weight: 2 })).ok; i += 1);
+    for (let i = 0; i < 5; i += 1) expect((await b.admit('exit', '0xa', { weight: 2 })).ok).toBe(true);
+    for (let i = 0; i < 5; i += 1) expect((await b.admit('exit', '0xa', { weight: 6 })).ok).toBe(true);
+    expect((await b.admit('order', '0xa', { weight: 20 })).ok).toBe(true);
+  });
+
+  // Catches: everybody's balance half a minute old after every full hour, because histories had just filled the minute in which all are read again.
+  it('histories leave room around the full hour for the money of whoever is paid then, and for nobody where nobody is', async () => {
+    const histories = async (weighs: number, atMs: number) => {
+      const { b, tick } = setup({ limit: 1_000, backgroundFloor: 0, perAccount: 900, waitMs: 0 });
+      b.beforeTheHour(() => weighs);
+      tick(atMs);
+      const place = { key: 'past', sinceMs: NOW, isLater: true };
+      let got = 0;
+      while ((await b.admit('person', `0x${got}`, { weight: 20, place })).ok) got += 20;
+      return got;
+    };
+    const before = 3_600_000 - 30_000;
+    const all = await histories(0, before);
+    expect(await histories(200, before)).toBeLessThanOrEqual(all - 180);
+    expect(await histories(200, 3_600_000 + 10_000)).toBeLessThanOrEqual(all - 180);
+    expect(await histories(200, 1_800_000)).toBe(all);
+    expect(await histories(5_000, before)).toBeGreaterThanOrEqual(680);
+  });
+
   // Catches: the margin watch refused because page reads or other jobs spent its room, so a warning near liquidation comes
   // hours late (#17180), or the watch taking more than its own; types see one more number, and the cases above have no watch.
   it('the margin watch has its own room while everybody else has spent theirs, and no more than that', async () => {

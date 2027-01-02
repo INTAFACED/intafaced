@@ -2223,7 +2223,8 @@ export interface UserVenue {
 }
 
 export interface UserVenueSubAccountReads {
-  subAccounts(account: UserVenueAccount): Promise<AsOf<readonly UserVenueSubAccount[]>>;
+  /** `wanted`: the address or the name of one the caller looks for. A list kept from before that lacks it is asked for again first. */
+  subAccounts(account: UserVenueAccount, wanted?: string): Promise<AsOf<readonly UserVenueSubAccount[]>>;
   transfer(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueTransfer | null>>;
   subAccountOpening(account: UserVenueAccount): Promise<AsOf<UserVenueSubAccountOpening>>;
 }

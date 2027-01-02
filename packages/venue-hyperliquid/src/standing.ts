@@ -61,6 +61,9 @@ export const ORDER_LISTS: ReadonlySet<string> = new Set([ORDERS, 'openOrders', '
 export const laterWhenFull = (spent: number, [soonMs, lateMs]: readonly [number, number]): number =>
   soonMs + (lateMs - soonMs) * Math.min(1, Math.max(0, (spent - ROOM[0]) / (ROOM[1] - ROOM[0])));
 
+/** Everybody who holds something is read at the full hour. So that they don't all come due together again, each address has its own share. */
+const spreadOf = (user: string): number => 0.7 + (0.3 * (Number.parseInt(user.slice(-2), 16) || 0)) / 255;
+
 /** Funding is paid at the full hour and at no other time. */
 const FUNDING = 'userFunding';
 /** Orders over time and their pieces. Somebody who never had one gets none by trading or by any other order. */
@@ -250,7 +253,7 @@ export class StandingAnswers {
       const sincePaidMs = answer.askedMs - hourOf(now);
       return sincePaidMs >= SURELY_PAID_MS || (sincePaidMs >= PAID_MS && now - answer.askedMs < SURELY_PAID_MS) ? now : null;
     }
-    if (now - answer.askedMs >= this.againMs(answer.type)) return null;
+    if (now - answer.askedMs >= this.againMs(answer.type, user)) return null;
     if (answer.isNone && OVER_TIME_READS.has(answer.type)) {
       if (answer.knowsMs < person.overTimeMs) return null;
       return ORDER_LISTS.has(answer.type) ? answer.askedMs : now;
@@ -264,8 +267,11 @@ export class StandingAnswers {
     for (const list of this.of.lists) {
       const [state, orders] = [person.known.get(`${STATE}:${list}`), person.known.get(`${ORDERS}:${list}`)];
       if (state === undefined || orders === undefined || Math.min(state.knowsMs, orders.knowsMs) < person.movedMs) return null;
-      // Somebody who holds something pays or gets funding at every full hour.
-      if (MONEY_READS.has(answer.type) && state.coins.length > 0 && answer.askedMs < hourOf(now) + PAID_MS) return null;
+      // Somebody who holds something pays or gets funding at every full hour. Until that is in every answer, what stood at the hour is said of then.
+      if (MONEY_READS.has(answer.type) && state.coins.length > 0 && answer.askedMs < hourOf(now) + PAID_MS) {
+        if (now >= hourOf(now) + PAID_MS) return null;
+        untilMs = Math.min(untilMs, Math.max(hourOf(now), answer.askedMs));
+      }
       const provenMs = state.sameSinceMs <= answer.askedMs ? Math.max(answer.askedMs, state.askedMs) : answer.askedMs;
       for (const coin of new Set([...state.coins, ...orders.coins])) {
         const { sinceMs } = this.follow(coin);
@@ -289,6 +295,14 @@ export class StandingAnswers {
   hasNothing(user: string): boolean {
     const known = this.people.get(user)?.known;
     return known !== undefined && this.hasAll(user) === 'all' && [...known.values()].every(({ coins }) => coins.length === 0);
+  }
+
+  /** What it weighs to read the money of everybody whose page is open and who holds something: both halves of it, 2 each. */
+  paidAtTheHour(): number {
+    const fromMs = this.now() - LEFT_MS;
+    return (
+      4 * [...this.people.values()].filter(({ usedMs, known }) => usedMs > fromMs && (known.get(`${STATE}:`)?.coins.length ?? 0) > 0).length
+    );
   }
 
   /** When something was last heard of this account that no order of ours explains. */
@@ -336,11 +350,11 @@ export class StandingAnswers {
     return person;
   }
 
-  private againMs(type: string): number {
+  private againMs(type: string, user: string): number {
     return laterWhenFull(
       this.of.spent(),
       MONEY_READS.has(type)
-        ? LIGHT_AGAIN_MS
+        ? [LIGHT_AGAIN_MS[0], LIGHT_AGAIN_MS[1] * spreadOf(user)]
         : type === ORDERS || type === 'openOrders'
           ? ORDERS_AGAIN_MS
           : type === 'historicalOrders'

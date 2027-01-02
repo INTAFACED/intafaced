@@ -74,7 +74,7 @@ const LEARNED = {
 const AHEAD = 0.25;
 type Learned = keyof typeof LEARNED;
 /**
- * Our own jobs keep their floor. Pages only leave them as much of it as they needed, or asked for in vain, in their busiest minute of the last ten:
+ * Our own jobs keep their floor. Pages and presses only leave them as much of it as they needed, or asked for in vain, in their busiest minute of the last ten:
  * the rest would lie idle every minute. `least` is one read, so that the next job can begin.
  */
 const JOBS = { forMs: 600_000, least: 20 } as const;
@@ -102,6 +102,13 @@ export interface Place {
   readonly isLater: boolean;
   readonly isShown?: boolean;
 }
+/**
+ * External: funding is paid at the full hour, and then the money of everybody who holds something is read again within seconds. Histories leave
+ * room for that from a while before it, but never more than this share of the limit.
+ */
+const FULL_HOUR = { beforeMs: 50_000, afterMs: 25_000, most: 0.3 } as const;
+const HOUR_MS = 3_600_000;
+const isFullHour = (nowMs: number): boolean => (nowMs + FULL_HOUR.beforeMs) % HOUR_MS < FULL_HOUR.beforeMs + FULL_HOUR.afterMs;
 /** So long after it last asked a place is kept. */
 const PLACE_KEPT_MS = 5_000;
 /** Histories leave room for everybody in front. Among the others at most so much stays free for them. Without it what weighs 2 would always fit before what weighs 20, and with all of it much would lie idle. */
@@ -121,6 +128,7 @@ export class WeightBudget {
   private readonly sums = new Map<VenueLane | 'later' | 'shown', number>();
   private readonly waiting = new Map<string, number>();
   private readonly queue = new Map<string, Place & { readonly weight: number; readonly askedMs: number }>();
+  private paidAtTheHour = () => 0;
   /** When an order last found no room, if none has got any since. */
   private orderWaitedMs: number | null = null;
   private jobs: { readonly weight: number; readonly atMs: number };
@@ -327,6 +335,11 @@ export class WeightBudget {
     return Math.max(ahead, floor - this.needed(of));
   }
 
+  /** What the money of everybody who is paid at the full hour weighs. */
+  beforeTheHour(weighs: () => number): void {
+    this.paidAtTheHour = weighs;
+  }
+
   /** What a page of a person could still ask for in this minute. */
   left(): number {
     return Math.max(0, this.roomFor('person') - this.used());
@@ -345,7 +358,8 @@ export class WeightBudget {
             ? this.stillFor('order', orderFloor) + this.stillFor('exit', exitFloor)
             : keptFor('order', orderFloor) + keptFor('exit', exitFloor);
     const lately = this.clock().getTime() - this.jobs.atMs < JOBS.forMs ? this.jobs.weight : 0;
-    const jobs = lane === 'person' ? Math.min(backgroundFloor, Math.max(JOBS.least, lately)) : backgroundFloor;
+    // A press leaves them no more than a page does: otherwise pages would fill the room that a close waits for.
+    const jobs = ownJob(lane) ? backgroundFloor : Math.min(backgroundFloor, Math.max(JOBS.least, lately));
     return limit - keptFor('background', jobs) - orders - keptFor('watch', watch);
   }
 
@@ -387,7 +401,10 @@ export class WeightBudget {
       if (nowMs - other.askedMs >= PLACE_KEPT_MS) this.queue.delete(one);
       else if (one !== key && (other.isLater === isLater ? other.sinceMs < sinceMs : isLater)) front += other.weight;
     }
-    if (isLater) return front + this.stillFor('page');
+    if (isLater)
+      return (
+        front + Math.max(this.stillFor('page'), isFullHour(nowMs) ? Math.min(this.paidAtTheHour(), this.budget.limit * FULL_HOUR.most) : 0)
+      );
     return Math.min(front, LEFT_FOR_FRONT) + (isShown === true ? 0 : this.stillFor('shown'));
   }
 

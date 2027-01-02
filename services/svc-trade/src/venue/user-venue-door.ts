@@ -1881,7 +1881,7 @@ export class UserVenueDoor {
     if (account.subAccount === null) return account;
     const id = account.subAccount.trim().toLowerCase();
     const venue = await this.venue();
-    const listed = hasSubAccountReads(venue) ? (await venue.subAccounts({ ...account, subAccount: null })).value : [];
+    const listed = hasSubAccountReads(venue) ? (await venue.subAccounts({ ...account, subAccount: null }, id)).value : [];
     if (!listed.some((s) => s.subAccount.toLowerCase() === id)) {
       throw new UserVenueDoorError(
         `${id} is not one of the sub-accounts ${venue.venue.displayName} lists under this wallet's main account`,
