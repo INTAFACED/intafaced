@@ -1,0 +1,5 @@
+page.setDefaultTimeout(8000);
+await page.setViewportSize({ width: 1710, height: 1107 });
+for (const [f, c, w] of [['long', 'BTC', 2000], ['short', 'ETH', 1500], ['long', 'SOL', 800]]) { await t[f](c, w, { stop: false }); print(c, await t.close(c)); }
+await page.goto('https://app.local-test.invalid/my/group'); await kit.settlePage(page);
+print(page.url(), await t.snap('group-start')); print((await kit.squash(page.locator('main, body').first())).slice(0, 1200));
