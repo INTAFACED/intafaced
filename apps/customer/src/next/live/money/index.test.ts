@@ -186,6 +186,8 @@ beforeEach(() => {
   w.owner.set({ address: '0xann', unknown: false });
   w.walletNow.set({ connected: null, address: null, chainId: null });
   w.made.set({ data: { value: { wallet: null, provider: null } }, failure: null, at: 1 });
+  // one wallet, and our service says so: a browser that never heard it waits for that
+  w.answers.set('next-money-wallets:ann', ok({ connections: [], made: null }));
   const up = { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit: null };
   w.venueStatus.set({ up, closed: null });
   w.venueSays.set({ value: up, at: 1 });
@@ -539,6 +541,70 @@ describe('whose money it is', () => {
         'The trading account of your INTAFACED wallet isn’t connected, so it isn’t counted',
       ]);
       expect(all.drawnAccount.read()).toMatchObject({ value: { everything: '10049', part: true } });
+    });
+
+    // Catches: the next cause that nobody thought of. Whatever of the other wallet doesn't answer, the total is either all of it or calls itself a part and
+    // names what is missing.
+    const refused = { data: null, failure: { message: '', code: UNCONNECTED }, at: 0 };
+    const ofMade = [
+      'perps-account-summary:',
+      'b:',
+      'p:',
+      'o:',
+      'next-withdrawals:',
+      'next-deposits:',
+      'next-money-copy-of:',
+      'next-own-moves:',
+    ];
+    it.each(
+      ['0xann', '0xmade'].flatMap((here) =>
+        [...ofMade, 'wallet ', 'list'].flatMap((what) =>
+          [no, refused].map((says) => [here, what, says === no ? 'silent' : 'refused', says] as const),
+        ),
+      ),
+    )('with %s open never shows a smaller sum as all they have: %s of the other is %s', async (here, what, _how, says) => {
+      account('0xann', 'ann', '9850');
+      account('0xmade', 'ann', '10000');
+      w.answers.set('wallet 0xann', rows('149'));
+      w.answers.set('wallet 0xmade', rows('50'));
+      await theirs();
+      await practising([], ['0xANN', '0xOLD'], { address: '0xMADE', status: 'live' });
+      const other = here === '0xann' ? '0xmade' : '0xann';
+      const key = [...w.answers.keys()].filter((one) => one.startsWith(what === 'list' ? 'next-money-wallets:' : `${what}${other}`));
+      expect(key.length).toBeGreaterThan(0);
+      for (const one of key) w.answers.set(one, says);
+      open(here);
+      const all = await load('./together');
+      onTestFinished(all.drawnAccount.watch(() => undefined));
+      await load('./together-sums');
+      await vi.waitFor(() => expect(all.total.read().is).not.toBe('loading'));
+      const [now, gaps] = [all.drawnAccount.read(), all.missing.read()];
+      const everything = 'value' in now ? now.value.everything : null;
+      const words = 'value' in gaps ? gaps.value.map((one) => one.words) : [];
+      const isWhole = everything === '20049';
+      const isSaid = everything === null || ('value' in now && now.value.part === true && words.length > 0);
+      expect({ everything, words, isHonest: isWhole || isSaid }).toMatchObject({ isHonest: true });
+    });
+    it('names a wallet that our service blocked, and waits on a new browser until it is known whether there are more', async () => {
+      const kept = browserKeeps();
+      account('0xmade', 'ann', '10000');
+      w.answers.set('wallet 0xmade', rows('50'));
+      await theirs();
+      const blocked = ok({ connections: [{ address: '0xBAD', status: 'blocked' }], made: null });
+      w.answers.set('next-money-wallets:ann', { data: null, failure: null, at: 0 });
+      open('0xmade');
+      const all = await load('./together');
+      onTestFinished(all.drawnAccount.watch(() => undefined));
+      expect(all.total.read().is).toBe('loading');
+      reading('next-money-wallets:ann').set(blocked);
+      await load('./together-sums');
+      const words = () => {
+        const gaps = all.missing.read();
+        return 'value' in gaps && gaps.value.map((one) => one.words);
+      };
+      await vi.waitFor(() => expect(words()).toEqual(['Your wallet 0xbad is blocked, so it isn’t counted']));
+      expect(all.drawnAccount.read()).toMatchObject({ value: { everything: '10050', part: true } });
+      expect(JSON.parse(kept['if.next.wallets-at.ann']!)).toEqual(['0xmade']);
     });
 
     // Catches: a total that jumps by what is under way when they switch, and $499 that read as come in with one wallet open and as gone with the other.

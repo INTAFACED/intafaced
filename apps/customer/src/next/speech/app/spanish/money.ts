@@ -71,6 +71,8 @@ export default {
   'The trading account of {whose} isn’t connected, so it isn’t counted':
     'La cuenta de trading de {whose} no está conectada, así que no se cuenta',
   'Your other wallets couldn’t be read': 'No se pudieron leer tus otras billeteras',
+  'Whether you have other wallets couldn’t be read': 'No se pudo leer si tienes otras billeteras',
+  'Your wallet {short} is blocked, so it isn’t counted': 'Tu billetera {short} está bloqueada, así que no se cuenta',
   'Whether {amount} {asset} has arrived in your other wallet is unknown': 'No se sabe si {amount} {asset} llegaron a tu otra billetera',
   '“Came in” has the {cash} that lay in {whose} when its first month began.':
     '«Entró» incluye los {cash} que había en {whose} cuando empezó su primer mes.',

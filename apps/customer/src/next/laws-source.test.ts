@@ -2403,6 +2403,7 @@ live/money/reads.ts
   .value → value ×3
   =aside → value
   =block → value
+  =blocked → value
   =byUs → value
   =coins → value
   =day → value
@@ -2748,10 +2749,11 @@ live/money/together-sums.ts
   =fees → value
   =fly → value.worth ×2 | value ×2
   =flying → add#1:worth
-  =gaps → value
   =is → began
   =isApart → value.apart ×2 | value ×2
-  =isPart → stands.part | value.stands | value ×2
+  =isLong → one ×2
+  =isPart → value.unknown | value ×3 | stands.part | value.stands
+  =lacksOne → stands.everything | stands
   =lists → value.moved | value
   =loose → value
   =missing → sub#0:ZERO
@@ -2760,9 +2762,11 @@ live/money/together-sums.ts
   =own → value.everything | value
   =rest → sub#0:everything | sub#1:own
   =rows → open | value
+  =said → value
   =silent → stands
   =stands → sum | stands.everything | stands | everything
-  =total → value ×2 | value.unknown | one
+  =total → value ×2 | value.unknown | one ×3
+  =unsaid → value
   isNothing() dec#0 → value.everything | value
   isNothing() → value.everything | value ×2 | value.moved
 live/money/together.ts
@@ -2783,6 +2787,7 @@ live/money/together.ts
   =own → have
   =theirs → value
   =total → total
+  =unread → value
   =value → value
   =withAll → value
   =withTotal → value
@@ -16613,7 +16618,7 @@ live/money/over-circle.ts → 2 | 0
 live/money/past.ts → 6 | 5
 live/money/place-memory.ts → 1 | 0
 live/money/protected.ts → 18 | 5
-live/money/reads.ts → 41 | 18
+live/money/reads.ts → 42 | 18
 live/money/recalled.ts → 1 | 0
 live/money/rooms.ts → 68 | 21
 live/money/savings.ts → 17 | 3
@@ -16625,8 +16630,8 @@ live/money/statements.ts → 22 | 10
 live/money/tax-file.ts → 1 | 7
 live/money/tax-report.feature.ts → 0 | 1
 live/money/then.ts → 135 | 44
-live/money/together-sums.ts → 45 | 12
-live/money/together.ts → 21 | 7
+live/money/together-sums.ts → 46 | 16
+live/money/together.ts → 24 | 8
 live/money/told.ts → 4 | 0
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 9
