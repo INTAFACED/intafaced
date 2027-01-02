@@ -42,6 +42,7 @@ export async function build({ env, identity, notify, trust, rooms, most, network
             timeoutMs: 1_500,
             s2s: callerKey(env, 'svc-money'),
           }),
+    tells: env.NATS_URL !== undefined,
     log: server.log,
     head: null,
     sawAt: 0,

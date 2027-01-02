@@ -141,12 +141,7 @@ describe.skipIf(!available)('svc-notify is told that a sign-in ended, however it
   ];
 
   /** With these the person takes their account back, so a chat or an address set up before hears nothing more either. */
-  const takesBack = new Set([
-    'change the password',
-    'somebody got in',
-    'a new password from the mail, signed out',
-    'support freezes the account',
-  ]);
+  const takesBack = new Set(['change the password', 'somebody got in', 'a new password from the mail, signed out']);
 
   let n = 0;
   // Catches: a way to end a sign-in that leaves its device hearing, and one that silences the device the person is on.
@@ -165,6 +160,10 @@ describe.skipIf(!available)('svc-notify is told that a sign-in ended, however it
     expect(await hears()).toEqual({ here: true, other: true });
     await end({ userId: here.userId, email, here, other, otherFamily, ctx });
     expect(await hears()).toEqual({ here: staysHere, other: false });
-    expect(await takenBackAt(here.userId)).toEqual(takesBack.has(name) ? expect.any(Date) : null);
+    // What we freeze ourselves isn't taken back by the person: its trades go on, and they still hear of a danger.
+    const frozen = { frozen: true, at: null };
+    expect(await takenBackAt(here.userId)).toEqual(
+      takesBack.has(name) ? expect.any(Date) : name === 'support freezes the account' ? frozen : null,
+    );
   });
 });

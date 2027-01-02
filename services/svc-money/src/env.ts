@@ -41,7 +41,7 @@ const schema = baseEnvSchema
       MONEY_DAY_RAISED_MOST: blankable(payAmountSchema.optional()),
       /** The same for money that is set aside for bills, which counts for itself. */
       MONEY_BILLS_MOST: blankable(payAmountSchema.optional()),
-      /** Where svc-notify hears what people have to know of their money. Blank: nobody is told, and everything else goes on. */
+      /** Where svc-notify hears what people have to know of their money. Blank: nobody is told, and everything else goes on. NO DEFAULT money.events_unset, once MONEY_DAY_RAISED_MOST is set */
       NATS_URL: blankable(z.string().trim().min(1).optional()),
       MONEY_POLL_MS: blankable(z.coerce.number().int().min(20).max(60_000).default(2_000)),
       /** Who knows whether somebody has frozen everything of theirs. NO DEFAULT money.identity_unset */
@@ -91,6 +91,8 @@ export function readSettings() {
     throw new Error(
       'money.notify_unset: NOTIFY_URL says who knows whether the owner of an account can hear of a raise, so without it nobody gets one',
     );
+  if (env.MONEY_DAY_RAISED_MOST !== undefined && env.NATS_URL === undefined)
+    throw new Error('money.events_unset: NATS_URL says where the owner of an account hears of a raise, so without it nobody gets one');
   return {
     env,
     notify: env.NOTIFY_URL,

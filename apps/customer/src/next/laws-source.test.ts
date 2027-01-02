@@ -8187,27 +8187,16 @@ ui/desk/chart/city-sessions.ts
   =at → month | hour
   hoursOf() UTC#1 → month
   sessionsIn() sort#0 → from ×2
-ui/desk/chart/draw-tool.ts
-  =from → p
-  =its → up | down
-  =to → p
-  drawTool() flag#2 → max·16 ×2
-  drawTool() percent#0 → div·half-up | sub#0:to | sub#1:from | div#1:from
 ui/desk/chart/drawings.ts
   .by → by
   .list → told
-  .p → max#0:entry | max#1:p | min#0:entry | min#1:p
   = → max#0:n
-  =inside → min#0:x0 | min#1:x1 | max#0:x0 | max#1:x1 | min#0:y0 | min#1:y1 | max#0:y0 | max#1:y1
   =its → by
-  =k → max·0 | max#1:min·1 | min#1:k
   =list → by ×2
   =my → by
   =now → value
   =told → told ×2
-  =x → max#0:right | min#0:left
   did() → ahead
-  grips() y#0 → low ×2 | size
 ui/desk/chart/drawn-words.ts
   =i → max·0
 ui/desk/chart/feed.ts
@@ -8322,34 +8311,11 @@ ui/desk/chart/scale.ts
 ui/desk/chart/shapes.ts
   .exact → exact
   .picked → picked
-  .x → min#0:x1 | min#1:right
   =at → min#1:x
-  =entry → p
-  =fillStyle → fall
-  =foot → low
-  =from → p
-  =ink2 → up | down
-  =m → abs#0:ms
-  =r → div·half-up | div#0:won | div#1:risk
-  =risk → sub#0:entry | sub#1:stop
   =rungs → next | max#0:x0 | max#1:left
-  =share → div·half-up | sub#0:b | sub#1:a | div#1:a
-  =stop → p
   =strokeStyle → last
-  =target → p
-  =to → p
-  =top → low | size
   =v → l
-  =won → sub#0:target | sub#1:entry
-  =y → round#0:l | max·16
-  VAH → high
-  VAL → low
-  drawShape() flag#0 → toFixed·2
-  drawShape() flag#3 → up | down | last
-  drawShape() say#1 → max#0:x0 | max#1:left
-  drawShape() stroke#0 → round#0:x
-  drawShape() stroke#2 → round#0:x
-  drawShape() thin#0 → last | up | down
+  =y → round#0:l
 ui/desk/chart/slot.ts
   () → value ×3 | add#0:hear
 ui/desk/chart/snap.ts
@@ -8515,9 +8481,37 @@ ui/desk/chart/study-draw.ts
   drawTraces() arc#2 → min·1.7
   drawTraces() fillRect#1 → min#0:top | min#1:zero
   drawTraces() fillRect#3 → max·1
-ui/desk/chart/tools.ts
+ui/desk/chart/tools/dates.ts
+  Date range .draw → max·16
+ui/desk/chart/tools/geometry.ts
   =far → abs#0:dx | abs#0:dy
+  =k → max·0 | max#1:min·1 | min#1:k
   =within → min#0:one | min#1:two | max#0:one | max#1:two
+  =x → max#0:right | min#0:left
+ui/desk/chart/tools/measure.ts
+  =from → p
+  =its → up | down
+  =to → p
+  =y → max·16
+ui/desk/chart/tools/plan.ts
+  # position# .draw → p ×3 | last ×2 | up ×2 | down ×2 | toFixed·2
+  =fillStyle → fall
+  =p → max#0:entry | max#1:p | min#0:entry | min#1:p
+  =r → div·half-up | sub#0:target | sub#1:entry | div#1:risk
+  =risk → sub#0:entry | sub#1:stop
+ui/desk/chart/tools/prices.ts
+  =from → p
+  =its → up | down
+  =to → p
+  Price range .draw → max·16
+ui/desk/chart/tools/profile.ts
+  =foot → low
+  =top → low | size
+  Volume profile .body → low ×2 | size
+  Volume profile .draw → round#0:x ×2 | min#0:x1 | min#1:right | max#0:x0 | max#1:left
+ui/desk/chart/tools/say.ts
+  =m → abs#0:ms
+  =share → div·half-up | sub#0:b | sub#1:a | div#1:a
 ui/desk/chart/use-drawn.ts
   =drawings → value
 ui/desk/chart/volumes.ts
@@ -10081,6 +10075,9 @@ ui/first/welcome.tsx
   =v → current.value | target.value | target
   Your money → everything
   onClick=<button → open
+ui/first/with-stop.tsx
+  Your account is open, with # in simulated funds. → free
+  Your account is open, with # to trade. → free
 ui/follow/chart.tsx
   .b → bitcoin
   .t → from
@@ -12198,13 +12195,13 @@ ui/glass/tiles.tsx
   =t → value
   =v → value
   =w → week
-  Chart unavailable Waiting for history → price
+  Chart unavailable Loading chart → price
   Ten() cash#0 → v
   choose() toPixel#0 → volume ×3
   data-least=<b → least
   least=<Fits → least
   many=<Waits → many
-  …Chart unavailable Waiting for history → change
+  …Chart unavailable Loading chart → change
 ui/glass/tone.ts
   () put#0 → plain#0:now
   .hear → plain#0:now
@@ -13724,6 +13721,7 @@ ui/phone/slider.tsx
   =to → target.value | target
   onKeyDown=<input → max·0 | max#1:min·100
 ui/phone/study-draw.tsx
+  Draw → short
   d=<Glyph → open ×2
   onChange=Words on the chart → target.value | target
   onClick=<button → picked
@@ -15638,7 +15636,7 @@ ui/rooms/till/fill.tsx
   .fee → fee
   onClick=<button → leaves
 ui/rooms/till/sale.tsx
-  .amount → amount ×8 | back | backComing | left | sub#0:left | sub#1:part | noBetter#0:amount
+  .amount → amount ×8 | back ×2 | backComing | left | sub#0:left | sub#1:part | noBetter#0:amount
   .by → shared.by | shared
   .limit → upTo
   .owner → shared.by ×2 | shared ×2 | by ×2
@@ -15696,7 +15694,7 @@ ui/rooms/till/ticket.tsx
   Ticket() cash#0 → amount
   onFocus=<input → target
 ui/rooms/till/today.tsx
-  .amount → back | owed
+  .amount → back ×2 | owed
   .kept → sub#0:took | sub#1:returned
   .returned → returned
   .taken → took

@@ -2,6 +2,7 @@
  * Finds the Spanish of an English text that is about to stand on a page. English is its own key, with a {gap} for whatever is filled in, so nobody who
  * writes a screen has to think of it: what isn't on the list stays English, whole.
  */
+import { inDollars } from '../dollars.ts';
 
 /** Stands for an element in the middle of a sentence: "We sent a code to <b>…</b>." */
 const FIRST = 0xe000,
@@ -248,6 +249,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     }
     // An example of what can be typed stays as it is typed: an order is read in English.
     if (name === 'line') return text;
+    // Only what a refund on Home comes to, written as the till writes it: the two name the same one. Every other amount keeps the app's own way.
+    if (name === 'refund') return LETTERS.test(text) && !/^Rp /.test(text) ? null : inDollars(text);
     if (!LETTERS.test(text)) return text;
     // "This account: the stop loss on BTC …" goes on with a sentence that begins large where it stands alone.
     if (name === 'words' && /^\p{Ll}/u.test(text)) {

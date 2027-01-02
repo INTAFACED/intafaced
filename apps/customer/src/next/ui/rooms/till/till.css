@@ -180,6 +180,8 @@
   }
   & ul {
     display: grid;
+    /* A long line beside an amount is cut short, so that the amount never leaves the card. */
+    grid-template-columns: minmax(0, 1fr);
     list-style: none;
   }
   & li + li {

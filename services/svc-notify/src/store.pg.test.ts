@@ -405,6 +405,21 @@ describe.skipIf(!available)('whether a way of somebody went', () => {
     expect([await gone(removed), await gone(replaced), await gone(out), await gone(other)]).toEqual([true, true, true, false]);
     expect(await gone(removed, -3 * MINUTE, -2 * MINUTE)).toBe(false);
   });
+  // Catches: a chat that takes no messages any more and still counts as one that does.
+  it('counts a chat as gone from when it stops taking messages, once, and not when it comes back', async () => {
+    const [me, chatId] = [randomUUID(), randomUUID()];
+    const chats = new PostgresTelegramStore(sql);
+    const code = createHash('sha256').update(me).digest('hex');
+    await chats.putCode(me, code, new Date(Date.now() + MINUTE));
+    await chats.redeemCode(code, { chatId, handle: null }, new Date());
+    expect(await gone(me)).toBe(false);
+    await chats.setLost(chatId, new Date());
+    expect(await gone(me)).toBe(true);
+    await sql`DELETE FROM notify.ways_gone WHERE user_id = ${me}`;
+    await chats.setLost(chatId, new Date());
+    await chats.setLost(chatId, null);
+    expect(await gone(me)).toBe(false);
+  });
   it('says nothing where it can’t be known who is still signed in, and forgets one that was never confirmed', async () => {
     const [me, never] = [randomUUID(), randomUUID()];
     await (
