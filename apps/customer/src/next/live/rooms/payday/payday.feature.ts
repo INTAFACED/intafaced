@@ -11,7 +11,7 @@ export default {
     'Monthly bills keep amount, recipient and local day. Skips leave the next month intact.',
     'Frozen months need fresh consent. Stops work offline at the bank.',
     'Waiting differs from insufficient funds.',
-    'Larger bills always ring; their day starts when heard. Wallets sign afterwards, once.',
+    'Larger bills always ring; a heard day precedes leaving, signing.',
   ],
   reads: ['spendable', 'result', 'balance', 'position'],
   changes: ['transfer', 'rule', 'spendable'],
