@@ -1,5 +1,3 @@
 const o = globalThis.ph ?? await kit.another('phone', 'older2', { older: true }); const p=o.page;
-const f=()=>p.evaluate(()=>{const t=document.body.innerText;const i=t.indexOf('be read right now');return i<0?'none':t.slice(Math.max(0,i-200),i+150)});
-print('now: '+await f());
-await p.goto(new URL('/money',p.url()).href); await new Promise(r=>setTimeout(r,8000)); print('after 8 s: '+await f());
-const html = await p.evaluate(()=>{const w=document.createTreeWalker(document.body,4);let n;while((n=w.nextNode()))if(/be read right now/.test(n.data)){const e=n.parentElement;return e.outerHTML.slice(0,300)+' <= '+e.parentElement.className+' <= '+e.parentElement.parentElement.className+' visible '+!!e.offsetParent}return ''}); print(html);
+const seen=[]; p.on('response', async r=>{ if(/people|pay|purse|spend/i.test(r.url()) && !/\.js/.test(r.url())) seen.push(r.status()+' '+r.url().replace(/^https?:\/\/[^/]+/,'').slice(0,90)+' '+(r.status()>=400?(await r.text().catch(()=>'')).slice(0,200):''))});
+await p.goto(new URL('/money',p.url()).href); await new Promise(r=>setTimeout(r,8000)); print([...new Set(seen)].join('\n'));
