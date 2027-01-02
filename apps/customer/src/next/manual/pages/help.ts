@@ -75,7 +75,8 @@ export default {
             'Let your program send it with every request, in the header `Authorization`, as `Bearer` and then the key.',
           ],
         },
-        'It reads `/api/v1/venue/positions`, `/api/v1/venue/balances`, `/api/v1/venue/orders/open` and `/api/v1/venue/fills`, at the same web address as this app.',
+        'Every request names your wallet, whose address stands in **Your account** under **Your wallet**: `/api/v1/venue/positions?owner=0x…`, at the same web address as this app. In place of `positions` it can ask for `balances` or `orders/open`.',
+        'Your fills also need the day they start from: `/api/v1/venue/fills?owner=0x…&since=2027-01-01T00:00:00Z`.',
       ],
     },
     {

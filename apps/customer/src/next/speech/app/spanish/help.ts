@@ -538,8 +538,10 @@ export default {
     'Ponle el nombre del programa, confirma y copia la clave. Se muestra una sola vez y termina sola a los 90 días.',
   'Let your program send it with every request, in the header `Authorization`, as `Bearer` and then the key.':
     'Haz que tu programa la envíe con cada petición, en la cabecera `Authorization`, como `Bearer` y después la clave.',
-  'It reads `/api/v1/venue/positions`, `/api/v1/venue/balances`, `/api/v1/venue/orders/open` and `/api/v1/venue/fills`, at the same web address as this app.':
-    'Lee `/api/v1/venue/positions`, `/api/v1/venue/balances`, `/api/v1/venue/orders/open` y `/api/v1/venue/fills`, en la misma dirección web que esta app.',
+  'Every request names your wallet, whose address stands in **Your account** under **Your wallet**: `/api/v1/venue/positions?owner=0x…`, at the same web address as this app. In place of `positions` it can ask for `balances` or `orders/open`.':
+    'Cada petición nombra tu billetera, cuya dirección está en **Tu cuenta**, en **Tu billetera**: `/api/v1/venue/positions?owner=0x…`, en la misma dirección web que esta app. En lugar de `positions` puede pedir `balances` u `orders/open`.',
+  'Your fills also need the day they start from: `/api/v1/venue/fills?owner=0x…&since=2027-01-01T00:00:00Z`.':
+    'Tus ejecuciones también necesitan el día desde el que empiezan: `/api/v1/venue/fills?owner=0x…&since=2027-01-01T00:00:00Z`.',
   'Your own AI': 'Tu propia IA',
   'In **Your AI** you connect an assistant that runs on your computer and supports MCP. It can draft a strategy and [test it](test-an-idea). It can’t start one, send a payment or sign. What it prepares waits for your yes.':
     'En **Tu IA** conectas un asistente que funciona en tu computadora y admite MCP. Puede redactar una estrategia y [probarla](test-an-idea). No puede iniciar una, enviar un pago ni firmar. Lo que prepara espera tu sí.',
