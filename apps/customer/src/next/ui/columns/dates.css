@@ -10,6 +10,7 @@
     width: 18px;
     height: 20px;
     padding: 0;
+    z-index: 1;
     translate: -50% 0;
     background: none;
     cursor: pointer;
@@ -52,6 +53,7 @@
   gap: 1px;
   & a {
     justify-self: start;
+    color: inherit;
     text-decoration: underline;
     text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
     text-underline-offset: 2px;
@@ -69,15 +71,20 @@
     }
     & .next {
       position: absolute;
-      bottom: 2px;
-      height: 21px;
-      padding: 0 7px;
+      bottom: 3px;
+      height: 18px;
+      /* The time under it fades out instead of being cut in two. */
+      padding: 0 2px 0 30px;
       gap: 5px;
       font-size: var(--sm);
       color: var(--text);
-      background: var(--glass);
-      box-shadow: var(--hair);
+      background: linear-gradient(to right, transparent, var(--canvas) 24px);
+      box-shadow: none;
       white-space: nowrap;
+      &:hover,
+      &[aria-expanded='true'] {
+        color: var(--fg);
+      }
       & span {
         color: var(--dim);
       }
@@ -139,6 +146,7 @@
     }
   }
   & .nextDate {
+    margin-inline: 16px;
     font-size: 13px;
     color: var(--w2);
     & summary {

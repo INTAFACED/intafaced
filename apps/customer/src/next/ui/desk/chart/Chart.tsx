@@ -481,7 +481,7 @@ function View({
             <Legends stage={stage} chosen={chosen} set={set} m={m} asks={asksAlert} />
             <Keys stage={stage} plug={plug} market={m.id} />
             <ToNow stage={stage} />
-            <DateMarks plug={plug} m={m} stage={stage} />
+            <DateMarks plug={plug} m={m} stage={stage} names={whole} />
             {!menu && <Beside stage={stage} m={m} />}
             <Picked
               stage={stage}

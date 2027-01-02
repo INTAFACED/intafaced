@@ -51,7 +51,7 @@ function Told({ all, of, now }: { all: BigDates; of: readonly BigDate[]; now: Ti
           <div key={idOf([one])} className="bigDate">
             <b>{name}</b>
             <p>
-              {atTime(one.at)} <span>{fromNow(one.at, now)}</span>
+              {atTime(one.at)} <span>{`· ${fromNow(one.at, now)}`}</span>
             </p>
             {doubts(all, one, now).map((words) => (
               <p key={words} className="doubt">
@@ -76,24 +76,26 @@ export interface DatesProps {
   plug: Plug;
   m: Market;
   stage: Axis;
-  /** Under a thumb a mark takes more room, and what comes next stands under the chart (`NextDate`) instead of in its corner. */
+  /** What comes within a day and lies beyond the candles is named at the end of the axis. Once on a desk is enough, so only its large chart does. */
+  names?: boolean;
+  /** Under a thumb a mark takes more room. */
   thumb?: boolean;
 }
-export function Dates({ plug, m, stage, thumb = false }: DatesProps): JSX.Element | null {
+export function Dates({ plug, m, stage, names: says = false, thumb = false }: DatesProps): JSX.Element | null {
   const all = known(useLive(plug.dates ?? NONE));
   // What is played back is another day, and nobody knows which dates stood in the calendar then.
-  return all && plug.replayAt === undefined ? <Marks all={all} m={m} stage={stage} thumb={thumb} /> : null;
+  return all && plug.replayAt === undefined ? <Marks all={all} m={m} stage={stage} says={says} thumb={thumb} /> : null;
 }
-function Marks({ all, m, stage, thumb }: { all: BigDates; m: Market; stage: Axis; thumb: boolean }): JSX.Element {
+function Marks({ all, m, stage, says, thumb }: { all: BigDates; m: Market; stage: Axis; says: boolean; thumb: boolean }): JSX.Element {
   useSyncExternalStore(stage.view.watch, stage.view.read);
   const now = useNow(15_000),
     [open, show] = useState<string | null>(null),
     box = useRef<HTMLDivElement>(null),
     mine = all.dates.filter(({ kind }) => touches(kind, m)),
     spots = spotsOf(mine, stage, thumb ? 44 : 18),
-    next = thumb
-      ? undefined
-      : nextOf(all, now).find(({ kind, at }) => touches(kind, m) && at - now <= DAY && stage.xAt(at) > stage.plotWidth - 8),
+    next = says
+      ? nextOf(all, now).find(({ kind, at }) => touches(kind, m) && at - now <= DAY && stage.xAt(at) > stage.plotWidth - 8)
+      : undefined,
     later = next ? mine.filter((one) => one.at === next.at && !one.gone) : [],
     at = open === 'next' ? (next ? { x: stage.plotWidth, of: later } : null) : (spots.find(({ of }) => idOf(of) === open) ?? null),
     shut = at === null;

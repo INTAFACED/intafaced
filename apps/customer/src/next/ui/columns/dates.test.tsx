@@ -34,7 +34,7 @@ afterEach(() => {
 const draw = async (plug: Partial<Plug>): Promise<HTMLElement> => {
   vi.useFakeTimers({ now: NOW });
   const host = document.body.appendChild(document.createElement('div'));
-  await act(async () => createRoot(host).render(<Dates plug={plug as Plug} m={BTC} stage={axis} />));
+  await act(async () => createRoot(host).render(<Dates plug={plug as Plug} m={BTC} stage={axis} names />));
   return host;
 };
 const press = (el: Element | null | undefined) => act(async () => (el as HTMLElement).click());
@@ -51,7 +51,7 @@ it('a press says what it was, that it was moved, and who publishes it', async ()
   expect(marks.map((one) => one.getAttribute('aria-label'))).toEqual([expect.stringMatching(/^Fed rate decision, Wed 13 Jan, \d\d:25$/)]);
   await press(marks[0]);
   expect(host.querySelector('.card')?.textContent).toMatch(
-    /^Fed rate decisionWed 13 Jan, \d\d:25 5 h agoMoved from Tue 12 Jan, \d\d:25Federal Reserve$/,
+    /^Fed rate decisionWed 13 Jan, \d\d:25 · 5 h agoMoved from Tue 12 Jan, \d\d:25Federal Reserve$/,
   );
   await act(async () => marks[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
   expect(host.querySelector('.card')).toBeNull();

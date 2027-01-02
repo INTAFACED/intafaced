@@ -121,7 +121,7 @@ export function useRoomCard(
     title: calm || (walk && walk.is !== 'go') ? aloneTitle(trades, walk, safe, asked) : 'Account status',
     words: safe.words + (press ? walk!.line : words + aloneBut(walk) + aheadOf(walk)),
     read: true,
-    speaks: (!safe.clear && !safe.reading) || (calm && !!aloneBut(walk)),
+    speaks: (!safe.clear && !safe.reading) || (calm && !!(aloneBut(walk) + aheadOf(walk))),
     press,
   };
 }
