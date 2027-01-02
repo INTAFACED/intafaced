@@ -1,9 +1,15 @@
-const p = mm.t.page;
-const btns = async () => (await p.getByRole('button').evaluateAll(a=>a.filter(x=>x.offsetParent).map(x=>(x.ariaLabel||x.innerText).replace(/\s+/g,' ').slice(0,70))));
-await p.getByRole('button', { name: '$100', exact: true }).first().click();
-await kit.wait(1500);
-print((await btns()).slice(-60).join(' | '));
-const go = p.getByRole('button', { name: /^(Review|Move|Take|Hold)/ }).filter({visible:true}).first();
-if (await go.count()) { const words = (await go.innerText()); print('press', words); await go.click(); await kit.wait(2500); }
-print((await btns()).slice(-60).join(' | '));
-print(await mm.t.snap('d-review'));
+const p = mm.t.page, body = async () => (await p.locator('body').innerText()).replace(/\s+/g,' ');
+const pane = p.getByRole('region', { name: 'Move, send, add', exact: true });
+await p.getByRole('button', { name: 'Take back' }).first().click();
+await kit.wait(1000);
+await pane.getByRole('button', { name: '$100', exact: true }).click();
+await pane.getByRole('button', { name: /^Review/ }).click();
+await kit.wait(2500);
+print('pane', (await pane.innerText()).replace(/\s+/g,' ').slice(0,700));
+const hold = p.getByRole('button', { name: /hold/i }).filter({ visible: true }).first();
+print('hold', await hold.count(), await hold.innerText().catch(()=>''));
+await hold.hover(); await p.mouse.down(); await kit.wait(2500); await p.mouse.up();
+await kit.wait(14000);
+print('pane', (await pane.innerText()).replace(/\s+/g,' ').slice(0,500));
+print((await body()).match(/Recent transfers.{0,700}/)?.[0]);
+print(await mm.t.snap('d-taken'));
