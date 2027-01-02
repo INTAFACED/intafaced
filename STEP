@@ -1,13 +1,9 @@
 const s = Date.now();
-await me.page.mouse.move(195, 802); await me.page.mouse.down();
-await me.page.waitForTimeout(500);
-await me.snap('15');
-let held = 0;
-while (Date.now() - s < 4000) { if (!(await me.page.getByText('Hold to buy BTC').isVisible().catch(() => false))) { held = Date.now() - s; break; } await me.page.waitForTimeout(100); }
-await me.page.mouse.up();
+await me.page.mouse.click(355, 329);
 await me.page.waitForTimeout(700);
 const d = Date.now() - s;
-await me.snap('16');
-await me.page.waitForTimeout(1500);
-await me.snap('17');
-return [held, d, Date.now() - s];
+await me.snap('18');
+await me.page.mouse.move(195, 400); await me.page.mouse.wheel(0, 500);
+await me.page.waitForTimeout(700);
+await me.snap('19');
+return d;
