@@ -1,2 +1,5 @@
-await page.getByRole('button',{name:/^What can leave/}).click(); await page.waitForTimeout(6000); await t.snap('limits2');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(60,1200)+'\nPRESS '+JSON.stringify(await kit.pressable(page)).slice(-700);
+await page.getByRole('button',{name:'$100',exact:true}).click(); await page.waitForTimeout(3000); await t.snap('limits-100');
+const a=(await page.locator('body').innerText()).slice(60,800);
+await page.goto(new URL('/my/pay',page.url()).href); await page.waitForTimeout(7000);
+const b=(await kit.pressable(page));
+return a+'\n===\n'+(await page.locator('body').innerText()).slice(60,400)+'\nPRESS '+JSON.stringify(b).slice(-900);
