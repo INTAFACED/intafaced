@@ -1,7 +1,8 @@
-const say = async () => (await page.locator('dialog[open], [role=dialog]:visible').last().innerText().catch(() => '-')).replace(/\s+/g, ' ');
-for (const q of ['take half off btc at 48000', 'sell 50% of btc at 48000 and 50% at 49000', 'add to btc $500 at 46000', 'buy $500 more btc', 'scale into btc $900 3 orders 46000 to 45000', 'move stop on btc and eth to entry', 'trim sol 25%', 'sl to be btc', 'how did i do today', 'next position']) {
-  await t.ask(q).catch((e) => print('ask failed', String(e).slice(0, 90)));
-  await page.waitForTimeout(450);
-  print(q, '=>', (await say()).slice(0, 230));
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+const open = async () => (await page.evaluate(() => [...document.querySelectorAll('dialog[open],:popover-open,[role=dialog],[role=menu]')].at(-1)?.innerText ?? '-')).replace(/\s+/g, ' ').slice(0, 150);
+const note = () => page.evaluate(() => [...document.querySelectorAll('[role=status],[role=alert]')].map((e) => e.textContent).filter(Boolean).join(' / ').slice(0, 160));
+await page.mouse.click(1200, 16); await page.keyboard.press('Escape');
+for (const k of ['Shift+Alt+B', 'Shift+Alt+F', 'Alt+ArrowRight', 'Alt+n', 'e', 'm', 'ArrowDown']) {
+  await page.keyboard.press(k); await page.waitForTimeout(350);
+  print(k, '|', new URL(page.url()).searchParams.get('symbol'), '|', await open(), '|', await note());
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100);
 }
