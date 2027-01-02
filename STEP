@@ -1,4 +1,7 @@
-await q.getByPlaceholder('0x…').fill(OURS); await q.locator('input[placeholder="0"]').filter({ visible: true }).last().fill('149'); await q.waitForTimeout(2500); print((await txt(q)).slice(-420));
-await q.getByRole('button', { name: /^Review/ }).last().click().catch((e) => print('no review ' + String(e.message).slice(0, 200))); await q.waitForTimeout(3500);
-const four = q.locator('input').filter({ visible: true }); const labels = await four.evaluateAll((l) => l.map((x) => x.type + ':' + (x.getAttribute('aria-label') || x.placeholder || '') + ':' + x.maxLength)); print(labels.join(' / ')); const at = labels.findIndex((x) => /:4$/.test(x)); if (at >= 0) await four.nth(at).fill(OURS.slice(-4));
-const box = q.getByText(/I am not located in/).first(); if (await box.count()) await box.click(); await q.waitForTimeout(700); print('BTN ' + (await q.getByRole('button').allInnerTexts()).map((x) => x.replace(/\n/g, ' ')).filter((x) => /hold|send|sign/i.test(x)).join(' / ')); await mm.t.snap('2-review');
+const h = q.getByRole('button', { name: /^Hold to send/ }); print('HOLD ' + (await h.count())); await h.hover(); await q.mouse.down(); await q.waitForTimeout(2200); await q.mouse.up();
+const seen = []; let t1 = 0; const note = async (w) => { const s = ((Date.now() - t1) / 1000).toFixed(1) + 's ' + w + ' ' + (await sum()) + ' ' + ((await txt(q)).match(/On its way[^|]*\|[^|]*\|/)?.[0] ?? ''); if (!seen.length || seen.at(-1).replace(/^\S+ /, '') !== s.replace(/^\S+ /, '')) seen.push(s); };
+for (let i = 0; i < 9 && !t1; i++) { await q.waitForTimeout(1200); const s = await mm.asks(); if (s) { print('ASKS ' + s.slice(0, 300)); await mm.yes(); if (/TransferWith|Value|Transfer/i.test(s)) t1 = Date.now(); } } await q.bringToFront(); t1 ||= Date.now();
+for (let i = 0; i < 5; i++) { await note('meta'); await q.waitForTimeout(250); }
+const o = q.getByRole('button', { name: /^Open your INTAFACED wallet/ }).first(); print('SWITCH ' + (await o.count())); await o.click({ timeout: 4000 }).catch((e) => print('no ' + String(e.message).slice(0, 150)));
+while (Date.now() - t1 < 26000) { await note('ours'); await q.waitForTimeout(300); }
+print('SEEN\n' + seen.join('\n')); print(await figs('3-sent'));
