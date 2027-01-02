@@ -89,12 +89,12 @@ const bankSections: readonly DeskSection[] = [
           text('settledBy', 'Settled by (account id)', { nullable: true, detail: true }),
           text('againWhy', 'Not settled after all, because', { nullable: true, detail: true }),
           text('againBy', 'Said by (account id)', { nullable: true, detail: true }),
-          text('ends', 'How it ends', {
+          text('ends', 'Left to do here', {
             detail: true,
             words: {
-              settle: 'When somebody here settles it',
-              open: 'Settled by somebody here',
-              none: 'By itself',
+              settle: 'Settle it once it is sorted out',
+              open: 'Nothing, unless it isn’t settled after all',
+              none: 'Nothing',
             },
           }),
         ],
