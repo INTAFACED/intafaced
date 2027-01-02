@@ -6,6 +6,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { generateInvites } from '../scripts/local-founder-seed.mjs';
 import { envFileValue } from '../scripts/local-test-compose-env.mjs';
+import { busFile, keyName, MAKES_STREAMS, ON_THE_BUS } from './bus.mjs';
 
 /** What whoever runs the platform decides and nobody pays for. The owner's file may say otherwise. */
 const RUNNING = {
@@ -333,6 +334,8 @@ export function makeSettings({ as, owner, compose }) {
   // Every role a service or its migrations sign in with. A role that nothing signs in with any more can't sign in.
   const roles = [...new Set([...compose.matchAll(/\$\{(SVC_[A-Z0-9_]+_DB_PASSWORD):-/g)].map((found) => found[1]))];
   for (const name of roles) env[name] = secret();
+  // Nobody speaks on the message bus without a key, and each service has its own.
+  for (const name of [...Object.keys(ON_THE_BUS), MAKES_STREAMS]) env[keyName(name)] = secret();
   const store = {
     PGBACKREST_REPO1_TYPE: 's3',
     PGBACKREST_REPO1_PATH: `/${as}/database`,
@@ -393,6 +396,10 @@ export function writeSettings(root, { env, own, store, sender }, { storeCa, outs
   open('ca.pem', `${ours}${outsideCa ?? ''}`);
   open('store.pem', storeCa ?? readFileSync('/etc/ssl/certs/ca-certificates.crt', 'utf8'));
   open('roles.sql', rolesSql(env));
+  open(
+    'bus.conf',
+    busFile((name) => env[keyName(name)]),
+  );
   open('sender.json', `${JSON.stringify(sender)}\n`);
   // A certificate the owner brings. Without one the front gets its own.
   for (const [i, text] of (certificate ?? []).entries())

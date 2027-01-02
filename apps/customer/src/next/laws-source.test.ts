@@ -2764,16 +2764,21 @@ live/money/together-sums.ts
   isNothing() dec#0 → value.everything | value
   isNothing() → value.everything | value ×2 | value.moved
 live/money/together.ts
-  .everything → everything
-  .value → value
+  .at → value
+  .everything → everything | value.everything | value
+  .here → value.everything | value
   =began → began ×2
+  =drawnTogether → open
   =elsewhere → others
   =isAlone → value
   =isCopy → value
+  =isKnown → value ×2 | value.everything
   =isWhole → everything
   =known → value
   =main → value
+  =mine → value ×2
   =more → value
+  =own → have
   =theirs → value
   =total → total
   =withAll → value
@@ -4334,6 +4339,7 @@ live/pay/whose-payment.ts
   betweenOf() put#1 → from ×2
   betweenOf() → sent
 live/protected/check.ts
+  =raises → aDay ×2 | perPayee ×2
   =to → to | wallet
 live/protected/index.ts
   .ahead → max·1 | max#1:nonce | ahead
@@ -7838,6 +7844,9 @@ ui/desk/boxes/between-tabs.ts
   =raw → value
   keep() → last
   setUp() keys#0 → before
+ui/desk/boxes/chart-steps.ts
+  () → ahead
+  .go → was ×2
 ui/desk/boxes/desks.ts
   .at → plain#0:x
   .before → before
@@ -7964,6 +7973,8 @@ ui/desk/boxes/store.ts
   =b → now.away ×2
   =boxOf → away
   =by → mine.by
+  =chose → was ×2
+  =chosen → was ×2
   =desk → research.from ×2
   =from → research.from
   =hear → others
@@ -8059,11 +8070,12 @@ ui/desk/chart/Cards.tsx
   …or more, liquidated at at its before fees → result
 ui/desk/chart/Chart.tsx
   .left → max·4
+  .stays → current.stays
   .volume → volume
-  =at → target
   =away → away
   =here → here
   =left → max·4 | min#0:x
+  =on → target
   =picked → picked
   =proposed → price
   =quoteStatus → waits
@@ -8099,7 +8111,7 @@ ui/desk/chart/Drawn.tsx
   d=Unlock Lock → open
 ui/desk/chart/Drops.tsx
   =v → target.value | target
-  onChange=<input → target.value | target
+  onChange=<input → target.value | target ×2
   onChange=Your own interval → target.value | target
   onKeyDown=<input → toFixed·3 ×2
 ui/desk/chart/Lines.tsx
@@ -8531,6 +8543,8 @@ ui/desk/core.tsx
   Coins → sub#0:all | sub#1:futures | sub#1:dollars
   number() money#0 → v
   number() → money·
+ui/desk/doing.ts
+  =since → max·0
 ui/desk/drafts.ts
   .any → size
   .frees → add#0:press
@@ -16553,7 +16567,7 @@ live/money/tax-file.ts → 1 | 7
 live/money/tax-report.feature.ts → 0 | 1
 live/money/then.ts → 135 | 44
 live/money/together-sums.ts → 43 | 12
-live/money/together.ts → 17 | 7
+live/money/together.ts → 21 | 7
 live/money/told.ts → 4 | 0
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 9

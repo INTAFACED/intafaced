@@ -2010,6 +2010,12 @@ export default {
   'With five friends, it takes three.': 'Con cinco amigos hacen falta tres.',
   'Key stolen: all {n}.': 'Clave robada: los {n}.',
   '{n} friends on this account.': '{n} amigos en esta cuenta.',
+  '{n} coins have a daily limit: {join}.': '{n} monedas tienen límite diario: {join}.',
+  'Each can be withdrawn up to its own limit every day.': 'De cada una se puede retirar cada día hasta su propio límite.',
+  'Keep one, and set the others to 0 under Daily limit.': 'Deja una y pon las demás en 0 en Límite diario.',
+  '{asset} has no daily limit.': '{asset} no tiene límite diario.',
+  'Only one coin can have a daily limit. Set the other one to 0 first.':
+    'Solo una moneda puede tener límite diario. Pon primero la otra en 0.',
   'Add them under Friends.': 'Añádelos en Amigos.',
   'Nobody can recover it': 'Nadie puede recuperarla',
   'lost for good': 'perdida para siempre',

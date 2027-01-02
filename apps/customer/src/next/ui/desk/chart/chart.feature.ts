@@ -14,6 +14,8 @@ export default {
     'value area',
     'type an interval',
     'type a market',
+    'undo an indicator',
+    'undo an interval',
   ],
   for: 'Shows a market’s candles with studies, drawings and the person’s own orders and trades on it.',
   never: [
@@ -31,6 +33,7 @@ export default {
   code: [
     'apps/customer/src/next/ui/desk/chart/Chart.tsx',
     'apps/customer/src/next/ui/desk/chart/Typed.tsx',
+    'apps/customer/src/next/ui/desk/boxes/chart-steps.ts',
     'packages/conditions/src/studies.ts#STUDIES',
     'apps/customer/src/next/ui/desk/chart/own-studies.ts',
     'apps/customer/src/next/ui/desk/chart/drawings.ts',
@@ -45,6 +48,8 @@ export default {
   ],
   proof: [
     'apps/customer/src/next/ui/desk/chart/typed.test.tsx',
+    'apps/customer/src/next/ui/desk/chart/one-time.test.tsx',
+    'apps/customer/src/next/ui/desk/boxes/chart-steps.test.ts',
     'apps/customer/src/next/ui/desk/chart/point.test.ts',
     'apps/customer/src/next/ui/desk/chart/profile.test.ts',
     'apps/customer/src/next/ui/desk/chart/between-tabs.test.ts',

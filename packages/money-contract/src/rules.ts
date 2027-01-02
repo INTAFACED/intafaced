@@ -198,22 +198,32 @@ export const canGo = ({ validFrom, diesAt }: Pick<Terms, 'validFrom' | 'diesAt'>
  */
 export interface SharedCard {
   readonly name: string;
+  /** Its owner's, out of which it pays. */
+  readonly wallet: string;
   readonly limit: bigint;
   /** What it took by itself. What its owner said yes to isn't in here: the contract counts that for no limit. In milliseconds. */
   readonly took: readonly { readonly units: bigint; readonly at: number }[];
 }
+/** A payment that such a card makes: promised, and not in a block that we have seen. */
+export interface WithCard extends Counted {
+  /** Whose dollars it takes. */
+  readonly wallet: string;
+}
 /**
- * How much of each card's limit counts by itself already: what it took, and what is promised and on its way. `going`: all of that from all their cards
- * together, because a promise doesn't say with which one it goes. It is taken off once, so the sum is right whichever it is.
+ * How much of each card's limit counts by itself already: what it took, and what is promised with it and on its way. A promise doesn't say with which card
+ * of that wallet it goes, so it is taken off once, and the sum is right whichever it is. Only for as long as it counts itself: what begins on a later day,
+ * or has been over for a day, leaves the card all of its own.
  */
-export function usedWithCards(cards: readonly SharedCard[], going: bigint, now: number): ReadonlyMap<string, bigint> {
-  let rest = going;
+export function usedWithCards(cards: readonly SharedCard[], going: readonly WithCard[], now: number): ReadonlyMap<string, bigint> {
+  const rest = new Map<string, bigint>();
+  for (const one of going) if (one.at <= now && overAt(one) > now) rest.set(one.wallet, (rest.get(one.wallet) ?? 0n) + one.units);
   return new Map(
-    cards.map(({ name, limit, took }) => {
+    cards.map(({ name, wallet, limit, took }) => {
       const used = sum(took.filter(({ at }) => at + DAY_MS > now).map(({ units }) => units));
       const left = limit > used ? limit - used : 0n;
-      const cut = rest < left ? rest : left;
-      rest -= cut;
+      const its = rest.get(wallet) ?? 0n;
+      const cut = its < left ? its : left;
+      rest.set(wallet, its - cut);
       return [name, used + cut] as const;
     }),
   );

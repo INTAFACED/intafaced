@@ -1,6 +1,8 @@
 import { parseAmount } from '@intafaced/money-math';
+import { allSavingsPlaces } from '@intafaced/savings-pool';
 import { describe, expect, it } from 'vitest';
-import { TOKEN } from '../chain/network.js';
+import { ON_THE_NETWORK, TOKEN } from '../chain/network.js';
+import { deskPlace } from '../chain/place.js';
 import { checkList, clean, HEADINGS, readList, sameThing, type Known } from './list.js';
 
 const A = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed';
@@ -236,6 +238,17 @@ describe('every line is checked', () => {
     expect(codes(`address,amount\n${A},1\n${B},1`, { blocked: new Set([A.toLowerCase()]), contracts: new Set([B.toLowerCase()]) })).toEqual(
       ['2 address_blocked', '3 address_is_a_contract'],
     );
+  });
+  // Catches: dollars paid to a contract of ours, which can never come back out. Another network may not know it as a contract, so that alone would say nothing.
+  it.each([
+    ['this desk elsewhere', ON_THE_NETWORK],
+    ['this desk by its code', deskPlace(TOKEN).address],
+    ['a stop order', '0xc9Ef086E54E8F5c358F29F0220D8684bA1E20d62'],
+    ['a repeated order', '0x61FCa4bafE6c7dAb826F161f7069ae246d182cD3'],
+    ...allSavingsPlaces(TOKEN).map(({ address }, i): [string, string] => [`savings, contract ${i + 1}`, address]),
+  ])('nobody can be paid at the address of %s', (_, address) => {
+    expect(codes(`address,amount\n${address},5\n${B},5`)).toEqual(['2 address_nobody']);
+    expect(codes(`address,amount\n${address},5`, { contracts: new Set([address.toLowerCase()]) })).toEqual(['2 address_nobody']);
   });
   it('a reference twice in the list, or used by another payout', () => {
     expect(codes(`address,amount,reference\n${A},1,x\n${B},1,x`)).toEqual(['3 reference_twice']);

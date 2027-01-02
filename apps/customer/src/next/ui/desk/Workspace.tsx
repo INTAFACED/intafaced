@@ -133,6 +133,10 @@ export function KeyGuide() {
           {row('Market', sign('SOL enter'))}
           {row('Keys back to the order', 'Esc')}
           {row('Limit price', 'Press the price scale')}
+          {row('Alert at the pointer', sign('alt A'))}
+          {row('Newest candle', sign('alt R'))}
+          {row('Undo', sign('mod Z'))}
+          {row('Redo', sign('Ctrl Y'))}
         </section>
         <section>
           <b>Boxes</b>
