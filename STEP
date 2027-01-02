@@ -1,6 +1,9 @@
 const p = mm.t.page;
-// Somebody to be paid: the tester's own name, and whether others can find them by it.
-print('friend', user, JSON.stringify(await page.evaluate(() => fetch('/api/identity/trpc/auth.me').then((r) => r.text()).catch(String)).then((x) => x.slice(0, 300))));
-const mine = p.getByRole('button', { name: /MetaMask/ });
-print(await mine.allInnerTexts());
-await mm.t.snap('chooser');
+const d = p.getByRole('dialog').last();
+await d.getByRole('button', { name: /MetaMask/ }).click();
+await kit.wait(2500);
+print('asks', (await mm.yes())?.slice(0, 500));
+await kit.wait(2500);
+print('asks2', (await mm.asks())?.slice(0, 500));
+await mm.t.snap('after-connect');
+print((await kit.squash(d)).slice(0, 700));
