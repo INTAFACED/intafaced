@@ -66,6 +66,7 @@ async function page(
     markets: live([market]),
     positions: live(positions),
     orders: live([]),
+    fills: live([]),
     holds: live([]),
     told: live([]),
     holdings: live([]),

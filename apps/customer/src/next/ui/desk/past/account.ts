@@ -338,6 +338,8 @@ export class PastAccount {
     let entered = false;
     this.exits(market, c, at, null);
     for (const one of this.orders) {
+      // What a fill before it in this candle took away is gone.
+      if (!this.orders.includes(one)) continue;
       if (one.market !== market || one.kind !== 'limit' || (one.side === 'buy' ? cmp(c.l, one.price) > 0 : cmp(c.h, one.price) < 0))
         continue;
       const it = this.held.get(market),
@@ -392,7 +394,7 @@ export class PastAccount {
           .sort((a, b) => (long ? 1 : -1) * cmp(a.triggerPrice!, b.triggerPrice!))[0];
       if (!one) return;
       const trigger = one.triggerPrice!,
-        jumped = one.kind === 'stop' ? under(c.o, trigger) && !fresh : under(trigger, c.o),
+        jumped = one.kind === 'stop' ? under(c.o, trigger) : under(trigger, c.o),
         price = jumped ? c.o : trigger;
       this.drop((x) => x.id === one.id);
       this.fill(market, one.side, min(one.size, it.size), price, at, { ended: one.kind === 'stop' ? 'stop' : 'target' });

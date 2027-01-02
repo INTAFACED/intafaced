@@ -7,6 +7,15 @@ import { runSignRequest, type Eip1193Provider, type SignRequest } from './eip119
 const CHAIN = 11155111;
 const ME = '0x1111111111111111111111111111111111111111';
 const SEND: SignRequest = { kind: 'transaction', to: '0x3333333333333333333333333333333333333333', value: '0x1', nonce: '0x0' };
+const TYPED = {
+  types: {
+    EIP712Domain: ['name', 'version', 'chainId'].map((name) => ({ name, type: name === 'chainId' ? 'uint256' : 'string' })),
+    Mail: [{ name: 'text', type: 'string' }],
+  },
+  primaryType: 'Mail',
+  domain: { name: 'Mail', version: '1', chainId: CHAIN },
+  message: { text: 'Hello' },
+};
 const NOTHING = 'Nothing was signed or sent.';
 
 const partial = <T>(x: Partial<T>): T => x as T;
@@ -36,6 +45,7 @@ describe('our own wallet', () => {
   it('never says that nothing was sent when nobody knows', async () => {
     const lost = await run(oursThat(async () => ({ ok: false, failure: 'down' })));
     expect(lost).toMatchObject({ status: 'failed', reason: 'wallet_error', message: expect.stringContaining('is not known') });
+    expect(lost).not.toHaveProperty('unanswered');
     vi.useFakeTimers();
     const silent = run(
       oursThat(() => new Promise(() => {})),
@@ -49,6 +59,29 @@ describe('our own wallet', () => {
       reason: 'timeout',
       message: 'The wallet did not answer in time. Whether it was sent is not known.',
     });
+  });
+
+  // Catches: a payment that can't say "nothing was paid" though the signature for it never came back.
+  it('says when the answer to a signature got lost, and not when it never asked', async () => {
+    const signs = (answer: Awaited<ReturnType<EmbeddedWalletClient['signTypedData']>>) =>
+      runSignRequest(
+        embeddedProvider({
+          client: partial<EmbeddedWalletClient>({ read: async () => `0x${CHAIN.toString(16)}`, signTypedData: async () => answer }),
+          ...{ walletId: 'sub/wallet', address: ME, authorised: true, chainId: CHAIN },
+        }),
+        ME,
+        { kind: 'typedData', typedData: TYPED },
+        1_000,
+        CHAIN,
+      );
+    expect(await signs({ ok: false, failure: 'down' })).toMatchObject({
+      ...{ status: 'failed', unanswered: true, message: expect.stringContaining('whether it signed') },
+    });
+    for (const sure of [
+      { ok: false, failure: 'down', nothingSent: true },
+      { ok: false, failure: 'passkey' },
+    ] as const)
+      expect(await signs(sure)).not.toHaveProperty('unanswered');
   });
 
   // Catches: "nothing was sent" about one that was sent, and one that stays open for good though another one has its place.
