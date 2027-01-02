@@ -24,7 +24,7 @@ const nothing: Live<never> = { read: () => LOADING, watch: () => () => undefined
 const SOLD = partial<Sentence>({
   id: 'sold:0xstop',
   moment: 'sold',
-  words: 'Your stop loss sold at $49,000. The price is now $240.00 lower for your 1.5 BTC.',
+  words: 'Your stop loss sold at $49,000. The price is now $48,840: 1.5 BTC is worth $240.00 less.',
   button: 'OK',
   press: { open: 'dismiss' },
   stake: '240',
@@ -35,14 +35,14 @@ const SOLD = partial<Sentence>({
 const BOUGHT_BACK = partial<Sentence>({
   ...SOLD,
   id: 'sold:0xshort',
-  words: 'Your stop loss bought back at $49,000. The price is now $240.00 higher for your 1.5 BTC.',
+  words: 'Your stop loss bought back at $49,000. The price is now $49,160: 1.5 BTC costs $240.00 more.',
   side: 'short',
 });
 const HELD = partial<Sentence>({
   ...SOLD,
   id: 'held:1',
   moment: 'held',
-  words: 'Your daily limit held back your BTC long of $1,999.80 at $60,000. The price is now $31.16 lower for it.',
+  words: 'Your daily limit held back your BTC long of $1,999.80 at $60,000. The price is now $59,065: the same size costs $31.16 less.',
 });
 
 // Catches: "Last trade" over a stop loss although another trade was closed since, "stop loss" over a short's, "Needs you" over a sentence that

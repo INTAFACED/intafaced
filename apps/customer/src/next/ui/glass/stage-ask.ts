@@ -14,6 +14,7 @@ import { asksWhichDollars, badNumberIn, numbersIn, priceWord, readsAsDollars, un
 import { overTime, spreads } from '../../base/command/over-time.ts';
 import { isSale, ownSale, ownThing } from '../../base/command/own-sale.ts';
 import { asksAfford, ordinary } from '../../base/command/ordinary.ts';
+import { heard } from '../../base/command/heard.ts';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
 import { marketsOf } from '../../base/command/rows.ts';
@@ -348,7 +349,8 @@ function payOf(plug: Plug, words: string): Opens | null {
  * Its form, and what else could be meant. An empty list: the sentence isn't one of these. A name that only begins several ("pen"), or that two things
  * carry at different prices, isn't guessed: each of them stands there, and he picks.
  */
-export function formsOf(plug: Plug, words: string): readonly Opens[] {
+export function formsOf(plug: Plug, typed: string): readonly Opens[] {
+  const words = heard(typed);
   // "Tell me when ETH's RSI is below 30" is no alert at a price of 30, and "trail eth 2%" no stop at 2.
   const { calls, said } = marketsOf(plug),
     own = ownSale(words, (w) => !!(calls.get(w) ?? said.get(w))?.length);
@@ -797,7 +799,13 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       },
       amount ? 'Go on' : 'Say how much',
     );
-    return foreign ? { ...form, note: IN_DOLLARS, asks: true } : form;
+    if (foreign) return { ...form, note: IN_DOLLARS, asks: true };
+    // "Long sol $500 at 61", with the price at 60: the line asks whether to wait or go in now, and a form would leave that price out.
+    const asksWhen = [said, dollars].some((one) => {
+      const read = one ? say(one) : null;
+      return !!read && !read.draft && read.next.some((next) => /^(?:buy|sell) stop /.test(next));
+    });
+    return asksWhen ? { ...form, leaves: 'untold' } : form;
   };
   /** A coin of his own, or one he wants to own: how much, and the price it waits for. */
   const swap = (x: Asset, way: 'buy' | 'sell', note: string): Opens => {

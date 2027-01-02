@@ -5,7 +5,12 @@ import { SHARED_TRADE_READ, SHARED_TRADE_SHARE } from '@intafaced/contracts/trad
 import { ENTRY_EXITS_LIST } from '@intafaced/contracts/trade-entry-exits-procedures';
 import { VENUE_ACTION_RELEASE } from '@intafaced/contracts/trade-venue-action-procedures';
 import { VENUE_ORDER_LABELS_LIST } from '@intafaced/contracts/trade-venue-order-labels-procedures';
-import { venueAgentsSchema, venueDeparturesSchema, venueOwnMovesSchema } from '@intafaced/contracts/protocol-venue-account';
+import {
+  venueAgentsSchema,
+  venueDeparturesSchema,
+  venueDepositsSchema,
+  venueOwnMovesSchema,
+} from '@intafaced/contracts/protocol-venue-account';
 import { decimalSchema, formatAmount, parseAmount } from '../../shared/money';
 import { keptHere } from '../../shared/kept-here';
 import { notePractice } from '../../shared/practice';
@@ -578,7 +583,9 @@ export function venueApi(api: ApiClient) {
       } = {},
     ) => ownRead('fills', '/fills', asOf(z.array(venueFillSchema)), { owner, since, ...at }, signal),
     arrivals: (owner: string, signal?: AbortSignal, at: { venueId?: string; subAccount?: string } = {}) =>
-      read('/arrivals', asOf(z.array(venueArrivalSchema)), { owner, ...at }, signal),
+      ownRead('arrivals', '/arrivals', asOf(z.array(venueArrivalSchema)), { owner, ...at }, signal),
+    /** For a screen. What sends money asks our service (`createVenueAccountApi`). */
+    deposits: (owner: string, signal?: AbortSignal) => ownRead('deposits', '/deposits', venueDepositsSchema, { owner }, signal),
     positions: (owner: string, signal?: AbortSignal, at: { venueId?: string; subAccount?: string } = {}) =>
       ownRead('positions', '/positions', asOf(z.array(venuePositionSchema)), { owner, ...at }, signal),
     subAccounts: (owner: string, signal?: AbortSignal, venueId?: string) =>
@@ -694,7 +701,9 @@ export function venueApi(api: ApiClient) {
     },
     /** Gives back the market of an action that was made ready and never sent. It goes on when the page closes. */
     release: (actionKey: string) => api.call(VENUE_ACTION_RELEASE, { actionKey }, { keepalive: true }),
-    protections: (owner: string, signal?: AbortSignal) => read('/protections', protectionListSchema, { owner }, signal),
+    /** `engine`: only what our server holds, which costs the exchange nothing. Without it also every stop that was sent there. */
+    protections: (owner: string, signal?: AbortSignal, restsOn?: 'engine') =>
+      read('/protections', protectionListSchema, { owner, restsOn }, signal),
     entryExits: (owner: string, signal?: AbortSignal) => api.call(ENTRY_EXITS_LIST, { owner }, { signal }),
     shareTrade: (own: z.input<(typeof SHARED_TRADE_SHARE)['input']>, signal?: AbortSignal) => api.call(SHARED_TRADE_SHARE, own, { signal }),
     sharedTrade: (code: string, signal?: AbortSignal) => api.call(SHARED_TRADE_READ, { code }, { signal }),

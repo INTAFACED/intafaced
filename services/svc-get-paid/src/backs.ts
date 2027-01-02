@@ -8,7 +8,8 @@ import { sumOf, toAmount, toUnits } from './money.js';
 import { DAY, READY } from './months.js';
 import { madeBefore, notFound, positive } from './offers.js';
 import { AT_LEAST, isSigned, lastLook, paysFee } from './own-send.js';
-import { isOverdue, notFrozen, walletOf, type Who } from './people.js';
+import { paidWallet, refundsFrom } from './paid-into.js';
+import { isOverdue, notFrozen, type Who } from './people.js';
 import { early, saidNo, unseen } from './promises.js';
 import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
 import { cameUnits, isGone, isIn, isToSend, termsOf, type PaymentRow } from './rows.js';
@@ -45,7 +46,11 @@ export async function createBack(
   who: Who,
   asked: { payment: string; id: string; amount: string; left: string },
 ): Promise<{ back: Back; toSign: ToSign[] }> {
-  const me = await walletOf(app, who);
+  const me = await paidWallet(app, who);
+  const [paid] = await app.sql<
+    Pick<PaymentRow, 'to_wallet'>[]
+  >`SELECT to_wallet FROM payments WHERE id::text = ${asked.payment} AND owner = ${who.id} AND kind = 'pay'`;
+  const from = paid?.to_wallet ? await refundsFrom(app, me, paid.to_wallet) : me.into;
   const units = positive(asked.amount);
   const hash = hashOf(['back', asked.payment, units.toString()]);
   const known = async (db: Db) => {
@@ -55,15 +60,16 @@ export async function createBack(
   const ownSend = sellerSends(app);
   if (!(await known(app.sql))) {
     // Said before they sign: a refund that their wallet can't send would only keep the money for nothing.
-    if (ownSend) await paysFee(app, me.wallet);
-    await withMoney(app, me.wallet, async (tx, enough) => {
+    if (ownSend) await paysFee(app, from);
+    await withMoney(app, from, async (tx, enough) => {
       const [pay] = await tx<PaymentRow[]>`SELECT * FROM payments WHERE id::text = ${asked.payment} AND owner = ${who.id} AND kind = 'pay'`;
       if (!pay) throw notFound();
       await oneAtATime(tx, `backs:${pay.member_id}`);
       if (await known(tx)) return;
       if (!isIn(pay)) throw over('This hasn’t arrived, so there is nothing to give back.');
       if (pay.how === 'card') throw over('This was paid by card. Give it back at your till.');
-      if (pay.from_wallet === me.wallet || pay.back_to === me.wallet) throw over('This came from your own wallet.');
+      if ([me.wallet, me.paid_into, from].some((own) => own !== null && (pay.from_wallet === own || pay.back_to === own)))
+        throw over('This came from your own wallet.');
       // Once it has left their wallet nobody can hold it back, so the payment has to be there for good first.
       if (ownSend && pay.outcome !== 'paid')
         throw over('This payment isn’t confirmed for good yet. You can refund it in a few minutes. Nothing was sent.');
@@ -76,19 +82,19 @@ export async function createBack(
         throw new Refusal('get_paid.back_cents', 'A sale goes back in whole cents. Nothing was sent.');
       await enough(units);
       const id = ownId(who.id, asked.id);
-      if (ownSend) await app.gate.check({ id, seller: me.wallet, units });
+      if (ownSend) await app.gate.check({ id, seller: from, units });
       const [last] = await tx<{ n: number }[]>`
         SELECT coalesce(max(n), 0)::int AS n FROM payments WHERE member_id = ${pay.member_id} AND kind = 'back'`;
       await tx`
         INSERT INTO payments (id, given, kind, member_id, offer_id, owner, back_of, n, from_wallet, to_wallet, units, valid_after, valid_before, own_send, nonce, request_hash, left_units)
-        VALUES (${id}, ${asked.id}, 'back', ${pay.member_id}, ${pay.offer_id}, ${who.id}, ${pay.id}, ${(last?.n ?? 0) + 1}, ${me.wallet},
+        VALUES (${id}, ${asked.id}, 'back', ${pay.member_id}, ${pay.offer_id}, ${who.id}, ${pay.id}, ${(last?.n ?? 0) + 1}, ${from},
           ${pay.back_to ?? pay.from_wallet}, ${units.toString()}, 0, ${seenNow(app).time + (ownSend ? READY : DAY)}, ${ownSend}, ${nonceOf(id)}, ${hash}, ${left.toString()})`;
       await stir(tx, pay.offer_id);
     });
   }
   const { back, pay } = await mine(app.sql, who, asked.id);
   const open = back.signature === null && back.dead_at === null && back.outcome === null && back.seen === null;
-  if (open) await app.promises?.goesBack(back, pay);
+  if (open && back.from_wallet === me.wallet) await app.promises?.goesBack(back, pay);
   return { back: await backOf(app, back, pay), toSign: open ? [{ id: back.id, typedData: app.network.payData(termsOf(back)) }] : [] };
 }
 
@@ -98,7 +104,10 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
     if (back.outcome !== null || back.dead_at !== null || back.valid_before <= seenNow(app).time)
       throw over('This took too long. Start again.');
     await notFrozen(app, [who.id]);
-    const { promises } = app;
+    // Only the wallet that the app gave them is paid from elsewhere here too. What leaves one of their own, its owner alone has promised.
+    const [me] = await app.sql<{ wallet: string | null }[]>`SELECT wallet FROM people WHERE user_id = ${who.id}`;
+    const isOurs = back.from_wallet === me?.wallet;
+    const promises = isOurs ? app.promises : null;
     if (promises && !(await promises.hears())) throw unseen();
     let no: bigint | null = null;
     const good = await fitting([back], signatures, (p) => app.network.payData(termsOf(p)));
@@ -117,7 +126,7 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
       no = promises === null ? null : await promises.next(tx);
       const done = await tx`
         UPDATE payments SET signature = ${good.get(back.id) ?? null}, signed_at = now(), was_sent = was_sent OR own_send,
-          by_user = ${who.id}, asks = ${no !== null}, take_no = ${no}, asked_units = ${no === null ? null : back.units}, no_code = NULL,
+          by_user = ${isOurs ? who.id : null}, asks = ${no !== null}, take_no = ${no}, asked_units = ${no === null ? null : back.units}, no_code = NULL,
           sent_at = ${no === null ? null : tx`now()`}
         WHERE id = ${back.id} AND outcome IS NULL AND seen IS NULL RETURNING id`;
       if (done.length === 0) throw over('It changed at this very moment. Look at it again.');

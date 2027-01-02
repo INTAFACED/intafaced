@@ -192,8 +192,12 @@ pub const FILES: [(&str, &str); 49] = [
         include_str!("../migrations/20270102080000_bill_from_wallet.sql"),
     ),
     (
-        "20270102100000_shop_rates.sql",
-        include_str!("../migrations/20270102100000_shop_rates.sql"),
+        "20270102120000_till_paying.sql",
+        include_str!("../migrations/20270102120000_till_paying.sql"),
+    ),
+    (
+        "20270102130000_shop_rates.sql",
+        include_str!("../migrations/20270102130000_shop_rates.sql"),
     ),
     (
         "20270102110000_shop_doubt.sql",
