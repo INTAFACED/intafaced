@@ -1,12 +1,6 @@
-const clean=s=>String(s).replace(/0x[0-9a-fA-F…]+/g,'0x…');
-const rooms = page.getByRole('tablist',{name:'Rooms'});
-await rooms.getByRole('tab',{name:'Home'}).click(); await page.waitForTimeout(800);
-await page.getByRole('button',{name:/^Follow a trader/}).click(); await page.waitForTimeout(2000);
-const o=[];
-for (const [n,nm] of [['follow-losing','Profitable trader, losing copy'],['follow-fast','Too fast to copy']]) {
-  await page.getByRole('button',{name:nm}).click(); await page.waitForTimeout(2000);
-  await t.snap(n);
-  const txt = clean(await page.locator('body').innerText());
-  o.push(txt.slice(txt.indexOf('Fictional trader'), txt.indexOf('Recent traders')).slice(0,3000));
-}
-return o.join('\n=====\n');
+const p = await home('phone');
+globalThis.p = p;
+const o=[Object.keys(p).join(' ')];
+try { o.push(JSON.stringify(await p.long('BTC', 1000, { stop: 45000, target: 52000 }))); } catch(e) { o.push(e.message.slice(0,400)); }
+await p.snap('ph-long-sent');
+return o.join('\n---\n');
