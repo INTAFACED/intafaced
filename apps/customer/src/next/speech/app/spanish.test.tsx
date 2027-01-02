@@ -178,7 +178,7 @@ it('writes a refund on Home with the word and the amount of the till', () => {
     'Refund of {refund} not sent yet',
   ]);
   const ofTill = Object.values(SENTENCES).flatMap((group) => Object.values(group)),
-    ofApp = ['Refund of {refund} not sent yet', '{name} asks for a refund', 'A cashier asks for a refund', '{amount} going back'];
+    ofApp = ['Refund of {refund} not sent yet', '{name} asks for a refund', 'A refund waits for an answer', '{amount} going back'];
   for (const words of [...ofTill, ...ofApp.map((one) => ALL[one] ?? 'devolución')]) expect(words).not.toMatch(/devoluci/i);
 });
 // Catches: a screen nobody has translated yet, half in Spanish, with a word of the sentence taken for the name of a coin.

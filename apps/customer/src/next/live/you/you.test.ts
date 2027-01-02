@@ -820,7 +820,7 @@ describe('a notice about money', () => {
         ...partial<Notification>({
           id: 'n',
           kind: 'bank.shop.refund_asked',
-          title: 'A cashier asks for a refund',
+          title: 'A refund waits for an answer',
           body: '',
           createdAt: '2027-01-02T10:00:00Z',
         }),

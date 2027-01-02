@@ -344,10 +344,10 @@ export default {
   'Sends while the app is open, until {time}': 'Se envía con la app abierta, hasta las {time}',
   'Send it from your wallet until {time}': 'Envíalo desde tu billetera hasta las {time}',
   'Send it once the sale is confirmed, until {time}': 'Envíalo cuando la venta esté confirmada, hasta las {time}',
-  'Only you can give it back': 'Solo tú puedes devolverlo',
-  'A cashier asks for a refund': 'Un cajero pide un reembolso',
-  '{name} asks to give {amount} of a sale back. Only you can do it. Nothing has gone back yet.':
-    '{name} pide devolver {amount} de una venta. Solo tú puedes hacerlo. Todavía no se devolvió nada.',
+  'Give it back or decline': 'Devuélvelo o recházalo',
+  'A refund waits for an answer': 'Un reembolso espera respuesta',
+  '{name} asks to give {amount} of a sale back. Nothing has gone back yet.':
+    '{name} pide devolver {amount} de una venta. Todavía no se devolvió nada.',
   '{who} asks to use your card': '{who} pide usar tu tarjeta',
   '{shop} · answer by {time}': '{shop} · responde antes de las {time}',
   'answer by': 'responde antes de las',

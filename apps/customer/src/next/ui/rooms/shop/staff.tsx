@@ -1,9 +1,9 @@
 /** Who works at the till: the owner adds them and says who manages, a manager removes cashiers, and each begins on their own phone with a link and a PIN. */
 import { useState, type JSX } from 'react';
-import type { Cashier, ShopPart } from '../../../plug/rooms/shop.ts';
+import type { Cashier, Limits, ShopPart } from '../../../plug/rooms/shop.ts';
 import { useOne } from '../family.tsx';
 import { Code } from '../till/ticket.tsx';
-import { useShopMoney } from './money.tsx';
+import { MoneyIn, Typed, useShopMoney } from './money.tsx';
 import { named, WHO } from './who.tsx';
 
 /** The end of a cashier's own address in this room. */
@@ -29,10 +29,73 @@ function Pin({ value, set, busy, shown }: { value: string; set(to: string): void
   );
 }
 
+/** How much managers give back without the owner. Nothing until both are set. */
+function GiveLimits({ engine, limits, again }: { engine: ShopPart; limits: Limits | null; again(): Promise<unknown> }): JSX.Element {
+  const m = useShopMoney(),
+    { say, heard, show } = m,
+    [one, setOne] = useState(() => (limits ? m.typed(limits.one) : '')),
+    [day, setDay] = useState(() => (limits ? m.typed(limits.day) : '')),
+    { busy, bad, run, hush } = useOne(),
+    ofOne = m.read(one),
+    inDay = m.read(day),
+    isOver = !!ofOne && !!inDay && BigInt(ofOne) > BigInt(inDay),
+    isSame = !!limits && ofOne === limits.one && inDay === limits.day,
+    save = async (most: Pick<Limits, 'one' | 'day'> | null): Promise<void> => {
+      await engine.limits(most);
+      await again();
+    },
+    amount = (label: 'At most for one sale' | 'At most in 24 hours', value: string, set: (to: string) => void): JSX.Element => {
+      const write = (to: string): void => {
+        hush();
+        set(to);
+      };
+      return (
+        <>
+          <label>
+            {say(label)}
+            <MoneyIn label={label} value={value} busy={!!busy} set={write} />
+          </label>
+          <Typed value={value} set={write} busy={!!busy} />
+        </>
+      );
+    };
+  return (
+    <section aria-label={say('Refunds by managers')}>
+      <h3>{say('Refunds by managers')}</h3>
+      <p role="status">
+        {limits
+          ? say('{used} of {most} given back in the last 24 hours.', { used: show(limits.used), most: show(limits.day) })
+          : say('They give nothing back until you set both amounts.')}
+      </p>
+      <form
+        className="till-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ofOne && inDay && !isOver && !isSame) void run('save', () => save({ one: ofOne, day: inDay }));
+        }}
+      >
+        {amount('At most for one sale', one, setOne)}
+        {amount('At most in 24 hours', day, setDay)}
+        {isOver ? <p role="alert">{say('One sale can’t be more than the amount for 24 hours.')}</p> : null}
+        {bad ? <p role="alert">{heard(bad)}</p> : null}
+        <button className={isSame ? 'press quiet' : 'press'} disabled={!ofOne || !inDay || isOver || isSame || !!busy}>
+          {say(busy === 'save' ? 'Saving…' : 'Save')}
+        </button>
+        {limits ? (
+          <button type="button" className="till-back" disabled={!!busy} onClick={() => void run('stop', () => save(null))}>
+            {say(busy === 'stop' ? 'Saving…' : 'No refunds by managers')}
+          </button>
+        ) : null}
+      </form>
+    </section>
+  );
+}
+
 export function Cashiers({
   engine,
   hands = '',
   staff,
+  limits,
   manages,
   again,
   back,
@@ -40,6 +103,7 @@ export function Cashiers({
   engine: ShopPart;
   /** What their link says behind its #, where no server sees it. */ hands?: string | undefined;
   staff: readonly Cashier[];
+  /** Undefined: this shop's service knows none yet. */ limits?: Limits | null | undefined;
   /** A manager reads this: no link, no PIN, and nobody new. */ manages: boolean;
   again(): Promise<unknown>;
   back(): void;
@@ -73,7 +137,7 @@ export function Cashiers({
         {manages ? null : (
           <>
             <Code url={linkOf(one.id, usd) + hands} words={say('Or scan it with the camera.')} />
-            <p>{say('A manager also reads every sale, closes the day and removes cashiers.')}</p>
+            <p>{say('A manager also reads every sale, closes the day, removes cashiers and gives back what you allow.')}</p>
             <button
               type="button"
               className="till-back"
@@ -142,6 +206,9 @@ export function Cashiers({
             </li>
           ))}
         </ul>
+      ) : null}
+      {!manages && limits !== undefined && staff.some((each) => each.manages) ? (
+        <GiveLimits key={`${limits?.one} ${limits?.day}`} engine={engine} limits={limits} again={again} />
       ) : null}
       {manages ? null : (
         <form
