@@ -1,5 +1,9 @@
-const { g } = globalThis; const p = g.page; const u = g.user; const T = Date.now();
-globalThis.book = async () => { const b = await kit.venueBook(u); return JSON.stringify({ pos: b.positions.map((x) => [x.symbol, x.side, x.size, x.entryPrice]), ord: b.orders.map((o) => [o.symbol, o.side, o.type, o.remaining, o.price, o.reduceOnly ? 'reduce' : 'open', o.trigger?.role ?? '', o.trigger?.price ?? '', o.parentClientOrderId ? 'child' : '']) }); };
+const { g } = globalThis; const p = g.page;
+await p.getByRole('button', { name: 'Review', exact: true }).last().tap(); await kit.wait(2500);
+print('review', (await kit.squash(p.getByRole('dialog').last())).slice(0, 700));
+const a = await book(); const hold = p.getByRole('button', { name: /^Hold to/ }).last(); print(await hold.innerText()); await hold.click({ delay: 1300 }); for (let i = 0; i < 40 && (await book()) === a; i++) await kit.wait(250); await kit.wait(1200);
+print('exchange', await book()); await g.snap('15-said-market');
 await p.goto(kit.PUBLIC + '/home'); await g.settle();
-print('answer', (await g.ask('long sol $1000 stop 3%')).slice(0, 900)); await g.snap('14-say-market');
-print(JSON.stringify(await kit.pressable(p)).slice(0, 700));
+print('waits', (await g.ask('buy sol at 55 for $1000 stop 53')).slice(0, 800)); await g.snap('16-say-waits');
+const b2 = p.getByRole('button', { name: 'Review', exact: true }).last(); await b2.tap(); await kit.wait(2500); print('review', (await kit.squash(p.getByRole('dialog').last())).slice(0, 800));
+print(JSON.stringify(await kit.pressable(p)).slice(0, 500));
