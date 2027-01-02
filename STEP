@@ -1,0 +1,30 @@
+// An isolated ETH trade at 10x. Its margin page is asked for more than can come out: row and sentence must say one figure.
+await t.go('/trade/futures?symbol=ETH-PERP');
+await t.settle();
+const form = page.getByRole('form', { name: 'Order for ETH-PERP', exact: true });
+await form.waitFor();
+await page.locator('.marginFace').filter({ visible: true }).first().click();
+const panel = page.locator('.marginChoices');
+await panel.getByRole('button', { name: 'Isolated', exact: true }).click();
+await panel.getByRole('button', { name: '10×', exact: true }).click();
+await page.keyboard.press('Escape');
+print(await t.long('ETH', 993, { stop: false }));
+
+const look = async (w, name) => {
+  const p = w.page;
+  const field = p.getByRole('textbox', { name: 'Take out of this trade' }).last();
+  await field.fill('5000');
+  await p.waitForTimeout(1500);
+  const text = (await p.locator('body').innerText()).replace(/\s+/g, ' ');
+  const row = /Minimum margin \$([\d,.]+\d)/.exec(text)?.[1];
+  const said = /exchange wants \$?([\d,.]+\d)/.exec(text)?.[1];
+  print(`${name}: row ${row}, sentence ${said}`);
+  await w.snap(name);
+  if (!row || row !== said) throw new Error(`${name}: the two differ: ${row} and ${said}`);
+};
+
+await page.goto(new URL('/coin/ETH', page.url()).href);
+await t.settle();
+await page.getByText('Its own margin').first().click();
+await page.getByText('Take out', { exact: true }).first().click();
+await look(t, 'laptop-margin');
