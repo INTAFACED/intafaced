@@ -1,6 +1,6 @@
 await me.page.waitForTimeout(500);
 const s = Date.now();
-await me.page.mouse.click(1044, 103);
+await me.page.getByRole('button', { name: '$100', exact: true }).click({ timeout: 8000 });
 await me.page.waitForTimeout(700);
-await me.snap('03');
+await me.snap('04');
 return Date.now() - s;
