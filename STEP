@@ -1,9 +1,7 @@
 const out={};
 const o=globalThis.old;
-await o.page.getByRole('button',{name:'Close this page'}).click(); await o.draws(4);
-out.tabs=await o.page.getByRole('tab').allInnerTexts();
-await o.page.getByRole('tab',{name:'Money'}).click().catch(async()=>{await o.page.getByText('Money',{exact:true}).last().click();}); await o.draws(8);
-let s=await o.page.locator('body').innerText(); out.top=s.slice(0,700);
-out.btns=(await o.page.getByRole('button').allInnerTexts()).filter(x=>x.length<40&&x).slice(0,25);
-await o.snap('p-older-money');
+await o.page.getByRole('button',{name:/^Spending\n?Partner/}).first().click(); await o.draws(6);
+out.btns=(await o.page.getByRole('button').allInnerTexts()).filter(x=>x.length<40&&x).slice(0,15);
+let s=await o.page.locator('body').innerText(); out.panel=s.slice(-400);
+await o.snap('p-older-spending');
 return out;
