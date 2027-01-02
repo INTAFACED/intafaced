@@ -1,7 +1,9 @@
-t = await open('phone');
-const pg = t.page;
-await pg.getByRole('button', { name: 'To an address' }).first().click();
-await pg.waitForTimeout(3000);
-const focus = await pg.evaluate(() => { const a = document.activeElement; return a && [a.tagName, a.getAttribute('placeholder'), a.closest('label')?.innerText].join(' | '); });
-await t.snap('p-send');
-return {focus};
+t = await open('phone'); await t.page.getByRole('button', { name: '×' }).first().click().catch(()=>{}); await t.page.keyboard.press('Escape');
+t = await open('laptop');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(800);
+const c1 = await t.close('BTC');
+const c2 = await t.close('ETH');
+await page.keyboard.press('Escape');
+const o = await t.out(500);
+return {c1: c1.slice(0,300), c2: c2.slice(0,300), o};
