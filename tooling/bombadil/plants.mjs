@@ -165,6 +165,29 @@ export const PLANTS = {
   'a stop lost to a cancel that came too late': { rule: 'sentWithStopHasStop', loses: 'too late' },
   'a trade that stays after it ended while the line was cut': { rule: 'goneIsGone', answer: STAYS() },
   'a trade that stays after it ended while the line was cut, on the phone': { rule: 'goneIsGone', answer: STAYS(), phone: true },
+  'a cancelled rest whose filled part keeps no stop': { rule: 'sentWithStopHasStop', loses: 'rest' },
+  'a reversal that opens before the old side is closed': { rule: 'turnsWhenFlat', first: 'reopens' },
+  'a moved stop whose old one goes first': { rule: 'movedStopStands', first: 'bares', start: 'ten trades' },
+  'a close that could open the other way': { rule: 'sentOnlyAfterYes', after: 'opensToo' },
+  'a cancel that says nothing of its stop': {
+    ...page(
+      'stopNeverLeavesUnsaid',
+      `setInterval(() => { const w = document.querySelector('dialog.review[open]'); if (!/^Review · Cancel/.test(w?.ariaLabel ?? '')) return; const t = document.createTreeWalker(w, 4); while (t.nextNode()) { const n = t.currentNode; const next = n.data.replace(/stop/gi, 'order').replace(/exits/gi, 'orders'); if (next !== n.data) n.data = next; } }, 5)`,
+    ),
+    turn: 'late',
+  },
+  // Pressed by the page itself, as if the offer under a trade had sent it at once.
+  'a stop that is set without its review': page(
+    'changesOnlyAfterYes',
+    `setInterval(() => { const w = document.querySelector('dialog.review[open]'); if (!w || w.__sent || !/^Review · (Set|Move|Change)\\b.*\\b(stop|take profit)/.test(w.ariaLabel ?? '')) return; const yes = w.querySelector('.confirmFoot button.primary:enabled'); if (yes) { w.__sent = true; yes.click(); } }, 20)`,
+  ),
+  'another worst price beside the one-click key': {
+    ...page(
+      'reviewedIsSent',
+      `setInterval(() => { for (const line of document.querySelectorAll('.oneClick:not(.book) > span')) { const t = document.createTreeWalker(line, 4); while (t.nextNode()) { const n = t.currentNode; if (n.data !== n.__told && /worst \\d/.test(n.data)) n.__told = n.data = n.data.replace(/(worst [\\d,.]*)(\\d)/, (_, all, d) => all + ((Number(d) + 1) % 10)); } } }, 5)`,
+    ),
+    start: 'one-click on',
+  },
   'a stop that is gone after the fill': { rule: 'sentWithStopHasStop', after: 'strip' },
   'a review with another amount': page(
     'reviewedIsSent',

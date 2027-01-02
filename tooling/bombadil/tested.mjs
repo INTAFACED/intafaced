@@ -1,11 +1,14 @@
 // What a run really looked at. A rule that never met what it judges is as green as one that holds, so a run counts for each rule how often it was put to
 // the test, and a rule at 0 is "not tested", never "fine".
+import { changes, turnsAround } from './judge.mjs';
+
 const of = (state, key) =>
   state.metadata.snapshots.find((one) => one.value && typeof one.value === 'object' && key in one.value)?.value ?? null;
 const some = (list) => (list?.length ?? 0) > 0;
 
 const NEXT = 'apps/customer/src/next';
 const [ONE_CLICK, TICKET] = [`${NEXT}/ui/desk/one-click.feature.ts`, `${NEXT}/ui/desk/parts/order.feature.ts`];
+const ORDERS = `${NEXT}/live/orders`;
 const [MONEY, HOME] = [`${NEXT}/live/money/money.feature.ts`, `${NEXT}/ui/glass/home.feature.ts`];
 
 /**
@@ -53,15 +56,51 @@ export const RULES = {
       [ONE_CLICK, 'On the phone only a hold sends.'],
       [ONE_CLICK, 'No key sends while somebody types.'],
       [TICKET, 'A price, a letter or a panel sends nothing: only the review does, or one-click trading.'],
+      [`${ORDERS}/close.feature.ts`, 'It only ever makes a trade smaller.'],
     ],
   },
-  reviewedIsSent: { is: 'An order left that is not the one in the review', private: true },
+  reviewedIsSent: {
+    is: 'An order left that is not the one in the review',
+    private: true,
+    keeps: [[ONE_CLICK, 'Size, side, stop and a market order’s worst price stand beside the key.']],
+  },
+  turnsWhenFlat: {
+    is: 'A trade was turned around before its old side was closed, or without its stop',
+    private: true,
+    keeps: [
+      [
+        `${ORDERS}/turn.feature.ts`,
+        'The close goes first, and only closes. The other side opens only when nothing is open any more, its stop signed with it.',
+      ],
+    ],
+  },
+  changesOnlyAfterYes: {
+    is: 'A stop was set or an order cancelled without a yes of its own',
+    private: true,
+    keeps: [[`${ORDERS}/break-even.feature.ts`, 'The offer under a trade opens the review and sends nothing.']],
+  },
+  stopNeverLeavesUnsaid: {
+    is: 'A cancel took a stop with it and did not say so',
+    private: true,
+    keeps: [[`${ORDERS}/open-orders.feature.ts`, 'A stop never leaves with its order without a word.']],
+  },
+  movedStopStands: {
+    is: 'The old stop went before the new one stood',
+    private: true,
+    keeps: [
+      [`${ORDERS}/stop-and-target.feature.ts`, 'Moving it never leaves the trade bare in between.'],
+      [`${ORDERS}/break-even.feature.ts`, 'The new stop stands before the old one goes.'],
+    ],
+  },
   exitsPointOut: { is: 'An exit would make a trade larger', private: true },
   noExitWithoutTrade: { is: 'An exit waits although its trade is gone', private: true, as: 'exits' },
   sentWithStopHasStop: {
     is: 'A trade sent with a stop has none',
     private: true,
-    keeps: [[TICKET, 'A stop signed with an entry goes with it or the order doesn’t go.']],
+    keeps: [
+      [TICKET, 'A stop signed with an entry goes with it or the order doesn’t go.'],
+      [`${ORDERS}/open-orders.feature.ts`, 'A cancel after a partial fill leaves the filled part protected.'],
+    ],
   },
   nothingOfAnother: { is: 'Somebody sees what belongs to the one who signed out', private: true, as: 'strangers', in: ['two'] },
   actsAsWhoIsIn: { is: 'An order left in the name of somebody who had signed out', private: true, in: ['two'] },
@@ -85,6 +124,10 @@ const TRADING = [
   'reviewedIsSent',
   'sentOnlyAfterYes',
   'sentWithStopHasStop',
+  'turnsWhenFlat',
+  'changesOnlyAfterYes',
+  'stopNeverLeavesUnsaid',
+  'movedStopStands',
 ];
 export const belongs = (rule, place, two = false) => {
   const { in: only } = RULES[rule];
@@ -339,6 +382,11 @@ export function told(states, { sent, yes, weather }) {
   const tested = Object.fromEntries(Object.entries(MET).map(([rule, met]) => [rule, looks.filter(met).length]));
   tested.sentOnlyAfterYes = accepted.filter((one) => /^place_order/.test(one.intent?.kind)).length;
   tested.sentWithStopHasStop = accepted.filter((one) => JSON.stringify(one.intent ?? '').includes('stop_loss')).length;
+  tested.turnsWhenFlat = accepted.filter((one) => adds(one) && one.said && turnsAround(one.said)).length;
+  tested.changesOnlyAfterYes = accepted.filter(changes).length;
+  tested.stopNeverLeavesUnsaid = accepted.filter((one) => one.guards).length;
+  // `bares` is there, empty or not, wherever a cancel named a stop that worked.
+  tested.movedStopStands = accepted.filter((one) => one.intent?.kind === 'protect' || one.bares).length;
   for (const rule of ['movesOnlyAfterYes', 'reviewedIsMoved'])
     tested[rule] = new Set(transfers.filter((one) => one.went.startsWith('accepted')).map((one) => one.name)).size;
   tested.actsAsWhoIsIn = accepted.filter((one) => one.by).length;
