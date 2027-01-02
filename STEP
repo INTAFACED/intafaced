@@ -1,4 +1,14 @@
 const p = await home('phone');
-for (const x of p.page.context().pages()) if (x !== p.page) await x.close();
-await p.ask('long btc risk 100 stop 46000'); await p.page.waitForTimeout(2500); await p.snap('p5-risk');
-return [(await p.page.locator('body').innerText()).slice(-800), (await p.page.locator('button:visible').allInnerTexts()).slice(-8)];
+await p.page.getByRole('button', { name: 'Review', exact: true }).last().click(); await p.page.waitForTimeout(3000);
+await p.snap('p6-risk-review');
+const seen=[];
+for (let n=0;n<24;n++) {
+  const d = await p.page.locator('body').innerText();
+  seen.push((d.match(/[\d.]{6,} BTC|The size went[^\n]*/g)||[]).join(' | '));
+  if (/The size went/.test(d)) { await p.snap('p7-size-went'); break; }
+  const again = p.page.getByRole('button', { name: /review again/i });
+  if (await again.count()) await again.first().click().catch(()=>{});
+  await p.page.waitForTimeout(5000);
+}
+const d = await p.page.locator('body').innerText();
+return [[...new Set(seen)], d.slice(-700)];
