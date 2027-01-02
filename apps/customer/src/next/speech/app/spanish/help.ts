@@ -518,8 +518,8 @@ export default {
     'Abre **Lo que puede salir** y elige un importe en **En un día**. Cuenta lo que sale con tarjeta, por banco, a personas, a vendedores, por enlace, y a una dirección desde la billetera que creamos para ti.',
   'It counts the last 24 hours, not the day on the calendar. Everybody starts at $1,000 and can go up to $5,000.':
     'Cuenta las últimas 24 horas, no el día del calendario. Todos empiezan con $1,000 y pueden subir hasta $5,000.',
-  'A lower limit holds at once. A higher one counts 24 hours after you ask, or a day later if a device or an address of yours was removed shortly before or after. We tell you at once, and one press stops it.':
-    'Un límite más bajo vale al momento. Uno más alto vale 24 horas después de que lo pidas, o un día más tarde si poco antes o después se quitó un dispositivo o una dirección tuya. Te avisamos al instante, y una pulsación lo detiene.',
+  'A lower limit holds at once. A higher one counts 24 hours after you ask, or a day later if a device or an address of yours was removed shortly before or after. We tell you at once, and one press stops it. If nothing reaches you at once, the 24 hours begin when it does.':
+    'Un límite más bajo vale al momento. Uno más alto vale 24 horas después de que lo pidas, o un día más tarde si poco antes o después se quitó un dispositivo o una dirección tuya. Te avisamos al instante, y una pulsación lo detiene. Si nada te llega al instante, las 24 horas empiezan cuando te llega.',
   'Press **Stop now** under **Stop new payments**. Until you press **Let payments go again**, nobody can send or swap money from your wallet in this app, or take its key.':
     'Pulsa **Detener ahora** en **Detener nuevos pagos**. Hasta que pulses **Permitir pagos de nuevo**, nadie puede enviar ni cambiar dinero de tu billetera en esta app, ni llevarse su clave.',
   'Above it stands what can still go. A payment you signed before is one of them: it can still arrive.':
@@ -744,6 +744,8 @@ export default {
     'Esto es para los dólares en Spending. Si todos los tuyos están en tu propia billetera, el botón no aparece, y [pagas una factura en Pagar](pay-a-shop) cuando vence.',
   'Press **Set aside a bill**, type a name, the dollars and the day it is due, and read the review. The money is put aside and goes out on that day. A bill can come back every month: **Skip this month** leaves one out, and **Stop monthly bill** ends it.':
     'Pulsa **Apartar una factura**, escribe un nombre, los dólares y el día en que vence, y lee la revisión. El dinero se aparta y sale ese día. Una factura puede volver cada mes: **Saltar este mes** omite una, y **Detener factura mensual** la termina.',
+  'A bill of more than $1,000 to somebody new, or for over a tenth more than before, leaves 24 hours after we told you at the earliest. One press stops it.':
+    'Una factura de más de $1,000 a alguien nuevo, o de más de una décima parte por encima de la anterior, sale como pronto 24 horas después de avisarte. Una pulsación la detiene.',
   'Only new wins count.': 'Solo cuentan las ganancias nuevas.',
   'After a loss you first earn it back. The same win never pays twice.':
     'Después de una pérdida, primero la recuperas. La misma ganancia nunca paga dos veces.',
