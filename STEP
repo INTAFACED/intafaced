@@ -1,3 +1,6 @@
-await t.page.getByRole('button',{name:/Trading/}).filter({hasText:/^To/}).first().click().catch(async()=>{ await t.page.getByText(/^To$/).last().click(); }); await kit.wait(2000);
-await t.snap('b12-to');
-print(JSON.stringify(await kit.pressable(t.page)).match(/(button|option|radio|menuitem)[^,]*(Protected|Trading|wallet)[^,]*/gi)?.slice(0,14));
+await t.page.keyboard.press('Escape'); await kit.wait(500);
+await t.page.getByRole('button',{name:'Transfer from Trading'}).first().click(); await kit.wait(3000);
+await t.snap('b13-from-trading');
+const x = await t.page.locator('body').innerText();
+print(x.match(/(Move|Transfer)[^\n]*\n(People\n)?[\s\S]{0,50}From[\s\S]{0,250}/)?.[0]);
+const to = t.page.getByRole('radio'); print(await to.count(), JSON.stringify(await kit.pressable(t.page)).match(/radio[^,]*/g));
