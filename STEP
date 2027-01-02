@@ -1,7 +1,7 @@
 t = await open('laptop');
 await page.goto(`${kit.PUBLIC}/my/pay/shop`);
 await page.waitForTimeout(6000);
-await page.getByRole('button', { name: /Kopi Ubud/ }).first().click();
+await page.getByRole('button', { name: /Kopi Ubud/ }).first().click(); await page.waitForTimeout(1500); await page.getByText(/^Receipt …/).first().click();
 const out = {};
 await page.waitForTimeout(3000);
 const rows = await page.getByRole('button').allInnerTexts();
