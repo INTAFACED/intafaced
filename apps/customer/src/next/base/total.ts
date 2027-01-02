@@ -9,6 +9,8 @@ export const accountAmount = (a: Account | null, field: 'equity' | 'withdrawable
 /** What an account shows as its total. Null: the exchange gave no such figure, and what it gave is a part of it, so nobody may read it as the whole. */
 export const totalOf = (a: Account): Dec | null =>
   a.everything ?? (a.lends ? (a.inTrading ?? null) : a.forCoins && a.inTrading === null ? null : accountAmount(a, 'equity'));
+/** Whether that total lacks a place nobody could read, or is trading alone. It is no later point of a line that counted everything: joined to it, the line would fall as if money were lost. */
+export const isPartTotal = (a: Account): boolean => a.part === true || a.everything === undefined;
 /** What lies in the open wallet, its trading account and the places that belong to no wallet: all that an order or a payment can be measured against. */
 export const hereOf = (a: Account | null | undefined): Dec | null => a?.here ?? a?.everything ?? null;
 /**

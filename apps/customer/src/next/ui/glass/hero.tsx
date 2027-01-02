@@ -13,7 +13,7 @@ import { useBlank } from '../../base/blank.ts';
 import { add, sign, sub, toPixel } from '../../base/dec.ts';
 import { exactGain, shareOf } from '../../base/made.ts';
 import { usePart } from '../../base/use-live.ts';
-import { hasApart, totalOf } from '../../base/total.ts';
+import { hasApart, isPartTotal, totalOf } from '../../base/total.ts';
 import type { Dec, Plug, Point } from '../../plug.ts';
 import { HouseIs, everyTrade, marketsBy, seenOf, usePlug, useSize } from '../columns/kit.tsx';
 import { cash, pct, priced, tone } from '../columns/figure.ts';
@@ -214,6 +214,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       return stood.current !== null && Math.abs(v - stood.current) < step.current ? stood.current : (stood.current = v);
     }),
     total = 'value' in k ? k.value : null,
+    isPart = known(usePart(seenOf(plug).account, isPartTotal)) === true,
     /** What a move makes is worked out for the open wallet alone. */ apart = known(usePart(seenOf(plug).account, hasApart)) === true;
   // What a move of every price would make is worked out again when something was traded, or when prices went a twentieth of a percent.
   const own = usePart(plug.positions, (p) =>
@@ -239,8 +240,11 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
         ms / 400,
       );
     }, [points, ms]),
-    most = past.reduce((x, p) => Math.max(x, p.v), total ?? 0),
-    gut = w > 420 ? gutOf(most, total ?? 0, h) : 0;
+    // While a place is missing in the total, the line and its scale end at the last point that counted everything.
+    open = total !== null && isPart && past.length > 1,
+    end = open ? past.at(-1)!.v : total,
+    most = past.reduce((x, p) => Math.max(x, p.v), end ?? 0),
+    gut = w > 420 ? gutOf(most, end ?? 0, h) : 0;
   // Money that came in or went out, and the trades that ended.
   const came = useOutside(),
     over = usePart(everyTrade(plug) ?? NONE, (l) => `${l.length}|${l[0]?.id}`),
@@ -335,9 +339,9 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
   });
   const blank = useBlank(ink);
   const [, settle] = useReducer((n: number) => n + 1, 0);
-  useOnLayout([w, h, total, past, plug, devicePixelRatio, inked, right, sure, counted, turn, l, marks, gut, note, blank], () => {
+  useOnLayout([w, h, end, open, past, plug, devicePixelRatio, inked, right, sure, counted, turn, l, marks, gut, note, blank], () => {
     const cv = ink.current;
-    if (!cv || !w || h < 60 || total === null) return;
+    if (!cv || !w || h < 60 || end === null) return;
     const k = devicePixelRatio || 1,
       W = Math.round(w * k),
       H = Math.round(h * k);
@@ -354,11 +358,11 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       bent = flat.map((x) => ({ move: x.move, change: x.change + leans(x.move) })),
       leaning = bent.some((x, i) => Math.abs(x.change - flat[i]!.change) > 0.5),
       was = scale.current,
-      s = (scale.current = scaleOf(past, total, leaning ? [...bent, ...flat] : flat, h, down)),
+      s = (scale.current = scaleOf(past, end, leaning ? [...bent, ...flat] : flat, h, down)),
       p = pen(g, k, h),
       now = Date.now();
     step.current = Math.max(0.01, ((s.hi - s.lo) / Math.max(1, bottom - TOP - 8)) * 0.5);
-    drawLeft(p, { pts: past, from: now - ms, now, gut, nowX: then, marks }, s, total);
+    drawLeft(p, { pts: past, from: now - ms, now, gut, nowX: then, open, marks }, s, end);
     if (right) drawRight(p, { exposure: right.exposure, flat, bent: leaning ? bent : null, stops: right.stops, x0, x1, edge: w }, s);
     else if (!sure) {
       g.font = '500 11px Glass, sans-serif';
@@ -368,7 +372,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     }
     shape.current++;
     // The dot was placed on the scale before this one: in a window of another size it would stand off its line until something moves.
-    if (!was || Math.abs(was.y(total) - s.y(total)) > 0.25 || Math.abs(was.yr(0) - s.yr(0)) > 0.25 || (m.is === 'if' && was.far !== s.far))
+    if (!was || Math.abs(was.y(end) - s.y(end)) > 0.25 || Math.abs(was.yr(0) - s.yr(0)) > 0.25 || (m.is === 'if' && was.far !== s.far))
       settle();
   });
   const x = xOf(m),
@@ -380,9 +384,9 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
         ? s.y(Number(stand))
         : m.is === 'if'
           ? s.yr(scenario ? toPixel(scenario.result?.answer.change ?? '0') : (times.ahead?.change ?? 0) + leans(m.move))
-          : total === null
+          : end === null
             ? 0
-            : s.y(total),
+            : s.y(end),
     side = m.is === 'if' ? (m.move > 0 ? 'left' : 'right') : x > then - 250 ? 'left' : 'right';
   const put = (e: React.PointerEvent, held?: boolean): void => {
       // A drag can outlast the page it began on.
@@ -452,7 +456,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
           {scenario && !scenario.result ? null : (
             <>
               <i className={`line-rule${hot || m.is !== 'now' ? ' on' : ''}`} style={{ transform: `translateX(${x}px)`, height: bottom }} />
-              <i className="line-dot" style={{ transform: `translate(${x}px,${dotY}px)` }} />
+              {open && m.is === 'now' ? null : <i className="line-dot" style={{ transform: `translate(${x}px,${dotY}px)` }} />}
             </>
           )}
           {m.is === 'now' || scenario ? null : (
