@@ -1,8 +1,9 @@
 const pp = ph.page;
-await pp.getByRole('button', { name: 'Cerrar esta página' }).last().click(); await pp.waitForTimeout(1000);
-await pp.getByRole('button', { name: 'Ninguno', exact: true }).first().click({timeout:8000}); await pp.waitForTimeout(800);
-await pp.getByRole('button', { name: 'Revisar' }).click({timeout:8000}); await pp.waitForTimeout(2500);
-const b = pp.getByRole('button', { name: /^Mantén/ }).last(); await b.hover(); await pp.mouse.down(); await pp.waitForTimeout(3200); await pp.mouse.up();
-await pp.waitForTimeout(7000);
-await ph.snap('esm-17-opened');
-return (await kit.pressable(pp)).slice(-900);
+await pp.getByRole('button', { name: 'Poner stop loss', exact: true }).click({timeout:8000}); await pp.waitForTimeout(2500);
+await ph.snap('esm-18-stop-form');
+const press = (await kit.pressable(pp)).slice(-500);
+await pp.getByRole('button', { name: /^Revisar/ }).click({timeout:8000}).catch(()=>{}); await pp.waitForTimeout(2500);
+await ph.snap('esm-19-stop-review');
+const h = (await kit.pressable(pp)).slice(-300);
+const en = (await pp.locator('[role=dialog]').last().innerText().catch(()=>'')).split('\n').filter(s=>EN.test(s));
+return { press, h, en };
