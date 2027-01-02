@@ -1,6 +1,9 @@
-const p=c.page;
-await p.getByText('Not now').first().click(); await kit.wait(1000);
-print((await p.locator('body').innerText()).slice(0,900));
-print(await p.locator('button, input').evaluateAll(els=>els.map(e=>(e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||'')).slice(0,50)).join(' | ')));
-const q=b.page; await q.getByRole('button',{name:'Your account'}).first().click(); await kit.wait(1500);
-print((await q.locator('body').innerText()).slice(0,2500)); await b.snap('acct');
+await b.page.getByText('Others can find me by it').first().click(); await kit.wait(1500);
+await page.getByRole('button',{name:'Share a card'}).click(); await kit.wait(800);
+print(await page.locator('.cd-more input').evaluateAll(els=>els.map(e=>e.getAttribute('aria-label')).join('|')));
+await page.getByLabel('Who pays with it').fill('trader_06f6bae98193'); await page.getByLabel('Card name').fill('Groceries'); await page.locator('.cd-more').getByLabel('Per day').fill('80');
+await page.getByRole('button',{name:'Continue'}).click(); await kit.wait(1500); await t.snap('share-review');
+print((await page.locator('.cd-more').innerText()));
+await page.getByRole('button',{name:'Share card'}).click(); await kit.wait(20000);
+print((await page.locator('.cd-more').innerText())); await t.snap('shared');
+print(await c.page.locator('button, input').evaluateAll(els=>els.map(e=>(e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||'')).slice(0,50)).join(' | ')));
