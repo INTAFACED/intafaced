@@ -1,6 +1,12 @@
 const p = (await open('laptop')).page;
-await p.getByRole('button', { name: 'Test the first day' }).click(); await p.waitForTimeout(8000); await (await open('laptop')).snap('y-tested');
-const until = new Date(Date.now() + 40 * 60000); until.setUTCSeconds(59, 0);
-const r = await globalThis.aside.ask('prepare_run', { maxOpen: '100', maxLeverage: '1', dailyLoss: '20', totalLoss: '25', ordersPerMinute: 2, until: until.toISOString() });
-await p.reload(); await p.waitForTimeout(8000); await (await open('laptop')).snap('y-run');
-return JSON.stringify({ ok: r.ok, reason: r.reason, until: until.toISOString() }) + '\n' + (await p.locator('body').innerText()).match(/End time[\s\S]{0,120}|Rules used[\s\S]{0,600}/)?.[0] + '\n' + JSON.stringify(await kit.pressable(p)).slice(0, 500);
+await p.waitForTimeout(100000); await p.reload(); await p.waitForTimeout(8000);
+const st = await globalThis.aside.ask('status');
+if (!/End time/.test(await p.locator('body').innerText())) {
+  const b = p.getByRole('button', { name: 'Test the first day' }); if (await b.count() && await b.isEnabled()) { await b.click(); await p.waitForTimeout(15000); }
+  const until = new Date(Date.now() + 40 * 60000); until.setUTCSeconds(59, 0);
+  const r = await globalThis.aside.ask('prepare_run', { maxOpen: '100', maxLeverage: '1', dailyLoss: '20', totalLoss: '25', ordersPerMinute: 2, until: until.toISOString() });
+  st.run = { ok: r.ok, reason: r.reason };
+  await p.reload(); await p.waitForTimeout(8000);
+}
+await (await open('laptop')).snap('y-run2');
+return JSON.stringify(st).slice(0, 500) + '\n' + (await p.locator('body').innerText()).match(/Idea[\s\S]{0,900}/)?.[0];
