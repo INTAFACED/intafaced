@@ -1,0 +1,43 @@
+// An interrupted shop payment: the service has it, its answer never reaches the page, and the page loads again.
+const read = async (p) => (await kit.squash(p.locator('.py-till'))).replace('Simulated money. Not a real payment. ', '').slice(0, 170);
+const until = async (p, what, s = 25) => {
+  let now = '';
+  for (const end = Date.now() + s * 1000; Date.now() < end; await kit.wait(100)) {
+    now = await read(p).catch(() => '');
+    if (what.test(now)) return now;
+  }
+  return `NEVER ${what}: ${now}`;
+};
+const one = (await kit.another('phone', 'older', { older: true })), p = one.page;
+for (const [where, name, answer] of [['spending','Kopi Satu','*bankPay.schedule*']]) {
+  await p.goto(`${kit.PUBLIC}/my/pay/shop`);
+  await until(p, /Try one of these/);
+  await p.locator('.py-tries .py-hit').filter({ hasText: name }).filter({ hasText: '·' }).first().click();
+  const hold = p.getByRole('button', { name: /^Hold to pay \$/ });
+  await hold.waitFor();
+  for (let i = 0; i < 40 && ((await hold.isDisabled()) || (await hold.getAttribute('aria-disabled')) === 'true'); i++) await kit.wait(250);
+  print(`${where} BEFORE: ${await read(p)}`);
+  const cdp = await one.ctx.newCDPSession(p);
+  let sent = 0, here;
+  const held = new Promise((r) => (here = r));
+  cdp.on('Fetch.requestPaused', (x) => { sent++; here(x.responseStatusCode); });
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: answer, requestStage: 'Response' }] });
+  await hold.click({ delay: 1400 });
+  print(`${where} answer held back, status ${await Promise.race([held, kit.wait(15000).then(() => 'NONE')])}`);
+  let again = 0;
+  p.on('request', (r) => { if (r.method() === 'POST' && /\/signature|bankPay\.schedule/.test(r.url())) again++; });
+  await cdp.send('Page.reload').catch(() => {});
+  await cdp.detach().catch(() => {});
+  await p.waitForLoadState('domcontentloaded');
+  await p.locator('.py-till').waitFor();
+  print(`${where} AT ONCE: ${await until(p, /Checking|Paying|Paid|Scan/)}`);
+  await one.snap(`${where}-1-at-once`);
+  print(`${where} RESULT: ${await until(p, /Paid \d/)}`);
+  await one.snap(`${where}-2-result`);
+  print(`${where} sent again after the reload: ${again}`);
+  await p.goto(`${kit.PUBLIC}/home`);
+  await kit.wait(500);
+  await p.goto(`${kit.PUBLIC}/my/pay/shop`);
+  print(`${where} NEXT VISIT: ${await until(p, /Try one of these/)}`);
+  await one.snap(`${where}-3-next-visit`);
+}
