@@ -1,26 +1,2 @@
-globalThis.me = await kit.openTester({ size: 'laptop', shotName: (x) => `m-${x}.webp` });
-me.who = kit.freshTester();
-const p = me.page, press = (name) => p.getByRole('button').filter({ hasText: name }).last().click({ timeout: 15000 });
-// The wallet takes twelve seconds to be made.
-await me.ctx.route(/embeddedWallet\.create/, async (r) => { await new Promise((go) => setTimeout(go, 12000)); await r.continue(); });
-await p.goto('/'); await p.waitForTimeout(2500);
-await p.getByRole('button', { name: 'Buy Bitcoin' }).first().click(); await p.waitForTimeout(900);
-await press(/^\$100$/); await p.waitForTimeout(900);
-await press(/^Create an account/); await p.waitForTimeout(900);
-const f = (k, x) => p.getByLabel(k).first().fill(x);
-await f('Email', me.who.email); await press(/^Send code/);
-await f('6-digit code', await me.mailedCode(me.who.email, 'signup-code'));
-await f('Full legal name', 'TEST Walk Person'); await f(/Birth date/, '01051990');
-for (const l of ['Nationality', 'Country of residence']) await p.getByLabel(l).first().selectOption('DE');
-await p.getByRole('radio', { name: 'No', exact: true }).check();
-await f('Choose a password', me.who.password);
-await p.evaluate(() => {
-  globalThis.told = []; const t0 = performance.now();
-  setInterval(() => { const x = document.body.innerText, s = ['Opening your account', 'You have no wallet yet', 'Create a wallet', 'You can use –', 'You can use $'].filter((y) => x.includes(y)).join(', ') + ' | ' + document.querySelectorAll('input[autocomplete="new-password"]').length; if (told.at(-1)?.[1] !== s) told.push([Math.round(performance.now() - t0), s]); }, 50);
-});
-await press(/^Create account/);
-await p.waitForTimeout(10000); await me.snap('making');
-await p.waitForTimeout(9000); await me.snap('made');
-const seen = JSON.stringify(await p.evaluate(() => told));
-await press(/^Review/).catch((e) => String(e).slice(0, 100)); await p.waitForTimeout(2500); await me.snap('permission');
-return seen;
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":5,"start":"day","room":"/money","mood":"money","phone":false}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEApmNPSv++bKLw0M0rLWjA\niGTHw20LDVR0ITzRyXVVk1RLXGdb0DBi/6HSER4/2oSeb8qG6CrUfoAYPKdJqXi7\ne2W6far98C1OQszFBwlstzq929dorrCCkwvuCyUvpLaJe7K8qT56DJOZXN+oN5Ih\nUkbSsRjP96WHbwA8OuAUvIxoQB4vLKyAkw6xmqmxK2138BSPOM/rc4yls9mi2SzA\nEYj6KQgdY0En6QfLb+Ds9p8pz0U0c4gEVU0wPW7ReqERsO1gbaRqnOGN5QyJGtaU\nQRXG0gzRh0+Pub7s1VPBUZGlLYC5fF5ZwYBieAGtM3Zk+ER6GaictwuQAqdTta5g\nUUuA6Ebg3GvjmQQ+9NwybFcH2pUvYNsZ4ozcVejq5RjXM44vgm8m11cJttchAx4g\npBtkqygo+cY9cxxyvOP46ZVIfThzfv/25n2LnnhorNaTuZKsW5oVW/62jCs3bVj8\nQjL8XhpaxrNNOoX/ddT7iC3dQlEg76Pk+05WSOtbb5jBKL0OhWhYhDVCuxwVdqX/\nI4SG96m5jjfljhZAvw0iHc247ZJkHkMKSkqVjJGivVm8SKz538azD6gVdfbGL+Xn\nyod1ns8TmXomEPrOx3UGKQr5BaXO5SMmAH3uy2ZXSIsFzoMUQ5smv81CBY7+1K2S\nRpJcf8P5Xsf/nKU+a0yNmPECAwEAAQ==\n-----END PUBLIC KEY-----\n" });
