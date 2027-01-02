@@ -1,11 +1,7 @@
-const b = page.getByRole('button', { name: /^Hold to (buy|sell)/ });
-const label = await b.innerText();
-await b.scrollIntoViewIfNeeded();
-const r = await b.boundingBox();
-await page.mouse.move(r.x + r.width/2, r.y + r.height/2);
-await page.mouse.down();
-await page.waitForTimeout(2500);
-await page.mouse.up();
-await page.waitForTimeout(5000);
-await t.snap('held');
-return { label, text: (await page.locator('body').innerText()).slice(-700) };
+await page.keyboard.press('Escape');
+await page.getByRole('tab', { name: 'Activity' }).first().click();
+await page.waitForTimeout(4000);
+await t.snap('made1');
+const body = await page.locator('body').innerText();
+const i = body.indexOf('Made by');
+return { made: body.slice(i, i+200), today: body.match(/BTC sold[\s\S]{0,60}/g) };
