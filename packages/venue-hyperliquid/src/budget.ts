@@ -272,8 +272,9 @@ export class WeightBudget {
     const mayAdd = (of: readonly VenueLane[]) => [...this.lists].reduce((sum, one) => sum + (of.includes(one.lane) ? one.mayAdd : 0), 0);
     const own = lane === 'background' ? mayAdd(['background']) : 0;
     if (own > 0 && this.used({ lane }) + own + most > this.budget.background) return true;
-    const all = mayAdd(LANES);
-    return this.used() + all + most > this.roomFor(lane) - this.keptBefore(lane, place);
+    const over = this.used() + mayAdd(LANES) + most - this.roomFor(lane);
+    // Hundreds of lists ask this many times a second while the minute is full, and mostly this says it already.
+    return over > 0 || over + this.keptBefore(lane, place) > 0;
   }
 
   share(user: string, lane: 'exit' | 'order' | 'person' = 'person'): number {
@@ -379,9 +380,11 @@ export class WeightBudget {
     const nowMs = this.clock().getTime();
     if (this.orderWaitedMs !== null && nowMs - this.orderWaitedMs < PLACE_KEPT_MS) return this.budget.limit;
     const { key, sinceMs, isLater, isShown } = place ?? { key: null, sinceMs: nowMs, isLater: false, isShown: true };
+    const most = isLater ? this.budget.limit : LEFT_FOR_FRONT;
     let front = 0;
-    for (const [one, { askedMs, ...other }] of this.queue) {
-      if (nowMs - askedMs >= PLACE_KEPT_MS) this.queue.delete(one);
+    for (const [one, other] of this.queue) {
+      if (front >= most) break;
+      if (nowMs - other.askedMs >= PLACE_KEPT_MS) this.queue.delete(one);
       else if (one !== key && (other.isLater === isLater ? other.sinceMs < sinceMs : isLater)) front += other.weight;
     }
     if (isLater) return front + this.stillFor('page');

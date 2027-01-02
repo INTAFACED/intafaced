@@ -407,6 +407,7 @@ export abstract class HyperliquidCore {
   private readonly grown = new GrownLists();
   private readonly waiting = new WaitingOrders();
   private readonly lackingSince = new Map<string, { readonly sinceMs: number; readonly askedMs: number }>();
+  private sweptMs = 0;
   private readonly came = new Map<string, { readonly sinceMs: number; readonly askedMs: number }>();
   /** Room that both halves of somebody's money are waiting for, by account. */
   private readonly moneyRoom = new Map<string, { readonly halves: Set<string>; readonly admitted: ReturnType<WeightBudget['admit']> }>();
@@ -1220,8 +1221,12 @@ export abstract class HyperliquidCore {
   /** Where this read stands: by when it was first asked for since it was last there. Somebody asks again every few seconds, so a place is kept. */
   private placeOf(key: string, type: string): Place {
     const now = this.clock().getTime();
-    for (const [one, { askedMs }] of this.lackingSince) if (now - askedMs >= LACKED_MS) this.lackingSince.delete(one);
-    const lacksMs = this.lackingSince.get(key)?.sinceMs ?? now;
+    if (now - this.sweptMs >= 1_000) {
+      this.sweptMs = now;
+      for (const [one, { askedMs }] of this.lackingSince) if (now - askedMs >= LACKED_MS) this.lackingSince.delete(one);
+    }
+    const lacked = this.lackingSince.get(key);
+    const lacksMs = lacked !== undefined && now - lacked.askedMs < LACKED_MS ? lacked.sinceMs : now;
     this.lackingSince.set(key, { sinceMs: lacksMs, askedMs: now });
     const isState = MONEY_READS.has(type) || type === 'orderStatus' || type === 'frontendOpenOrders';
     const user = isState || MODE_READS.has(type) ? userOf(key) : null;
