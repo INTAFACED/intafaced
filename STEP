@@ -1,3 +1,8 @@
-await page.getByPlaceholder('0x…').fill('0x52908400098527886E0F7030069857D2E4169EE7'); await page.waitForTimeout(3500);
-await t.snap('l44-address-filled');
-return {text:(await page.locator('body').innerText()).match(/Withdraw\nPeople[\s\S]*/)[0].slice(0,900), buttons:(await page.getByRole('button').allInnerTexts()).filter(x=>/Review|Hold|Choose|Say|Change/i.test(x))};
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(5000);
+await t.snap('l45-withdraw-review');
+const a=(await page.locator('body').innerText()).slice(-800);
+const b=page.getByRole('button',{name:/Hold/}).last();
+const box=await b.boundingBox(); await page.mouse.move(box.x+box.width/2,box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(15000);
+await t.snap('l46-withdraw-done');
+return {a, after:(await page.locator('body').innerText()).slice(-900)};
