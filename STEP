@@ -1,3 +1,5 @@
-t = await home('phone');
-await t.snap('03-phone-home');
-return { press: await kit.pressable(page) , url: page.url(), hasT: Object.keys(t) };
+await t.go('/markets');
+await page.getByRole('button',{name:/Bitcoin/}).first().click();
+await t.settle?.();
+await t.snap('04-phone-btc');
+return { press: await kit.pressable(page) , url: page.url()};
