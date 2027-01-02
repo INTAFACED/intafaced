@@ -1,3 +1,2 @@
-await t.snap('pay-1');
-await page.goto(globalThis.link); await page.waitForTimeout(5000); await t.snap('pay-link');
-return page.url().replace(/#.*/,'').replace(/\/pay\/.*/,'/pay/…')+'\n'+(await page.locator('body').innerText()).slice(0,1200)+'\n'+(await page.locator('button:visible,[role=radio]:visible').allInnerTexts()).join(' | ');
+await page.getByRole('button',{name:'Pay with your INTAFACED account'}).click(); await page.waitForTimeout(6000); await t.snap('pay-acct');
+return page.url().replace(/#.*/,'').replace(/\/pay\/.*/,'/pay/…')+'\n'+(await page.locator('body').innerText()).slice(0,1300)+'\n'+(await page.locator('button:visible,[role=radio]:visible').evaluateAll(a=>a.map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')+(b.getAttribute('aria-checked')?' checked='+b.getAttribute('aria-checked'):'')))).join(' | ');
