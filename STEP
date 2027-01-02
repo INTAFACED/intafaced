@@ -4,10 +4,10 @@ const press = async (l) => { await l.waitFor({ timeout: 4000 }); phone ? await l
 const b = (name, exact = true) => p.getByRole('button', { name, exact }).filter({ visible: true }).last();
 const began = Date.now(); let bad = null;
 try {
-await press(b('Retirar')); await new Promise((r)=>setTimeout(r,1000));
+await press(b('$100')); const a=p.getByRole('textbox',{name:/^Importe/}).filter({visible:true}).last(); await a.fill('50'); await new Promise((r)=>setTimeout(r,1000)); print('PANE', (await p.getByRole('region',{name:/Mover/}).last().innerText()).replace(/\n+/g,' | '));
 } catch (e) { bad = String(e.message).slice(0, 250); }
 await new Promise((r) => setTimeout(r, 1000));
-await t.snap('12-retirar');
+await t.snap('13-importe');
 const top = p.getByRole('dialog').filter({ visible: true }).last();
 if (bad) print('NOT PRESSED', bad);
 print('URL', new URL(p.url()).pathname + new URL(p.url()).search, 'clock', new Date().toISOString().slice(11, 19));
