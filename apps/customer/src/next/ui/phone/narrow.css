@@ -118,7 +118,7 @@
   .you.phone .y-far header {
     padding-bottom: 19px;
     position: relative;
-    & .y-key {
+    & .y-legend {
       position: absolute;
       inset-inline-start: 0;
       bottom: 2px;

@@ -77,7 +77,7 @@
 .glass .home .ft-doors {
   flex: 1;
   min-height: 0;
-  padding: 12px 20px 18px 22px;
+  padding: 12px 18px 18px;
   overflow: auto;
 }
 /* The line that stands here later needs its height. Two doors don't, so what lies under them gets it. */

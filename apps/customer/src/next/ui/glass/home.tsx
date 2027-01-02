@@ -1386,7 +1386,7 @@ export function Offers({
           <Face of={a.symbol} />
           <span className="name">
             {a.name ?? a.symbol}
-            <small>{a.name ? a.symbol : ''}</small>
+            <small>{a.name && a.name !== a.symbol ? a.symbol : ''}</small>
           </span>
           <SmallOf id={a.main} path={paths?.[a.id]} />
           <span className="n">

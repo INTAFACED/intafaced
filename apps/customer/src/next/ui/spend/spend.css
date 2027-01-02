@@ -1,8 +1,8 @@
 /* The one figure Money opens with. What everything comes to stands beside it, smaller. */
 .money .m-spend {
-  flex: 0 1 auto;
+  /* So that what trading can add and its button share a line in low windows, where every line counts. As wide before that is read, or the sums beside it move. */
+  flex: 0 1 340px;
   min-width: 250px;
-  /* So that what trading can add and its button share a line in low windows, where every line counts. */
   max-width: 340px;
   & .from {
     color: var(--w3);
@@ -23,6 +23,12 @@
 .money .m-total.spends {
   align-items: flex-start;
   gap: 24px;
+}
+/* As tall from the first frame as it is with every line read, so that the picture under it doesn't move when they come. */
+@media (min-width: 1161px) and (min-height: 751px) {
+  .money .flow .m-total.spends {
+    min-height: 133px;
+  }
 }
 /* Nothing of it can be spent now: then all they have is the one figure, and this stands beside it, smaller. */
 .money .m-total.spends .m-spend .none {
@@ -66,7 +72,6 @@
   text-wrap: pretty;
   & button {
     position: relative;
-    margin-inline-start: 8px;
     font-weight: 560;
     color: var(--w1);
     text-align: start;
