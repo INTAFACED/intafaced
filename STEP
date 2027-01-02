@@ -1,10 +1,11 @@
 const q = mm.t.page;
-await mm.t.snap('m18-spend-mm');
-const first = (await q.locator('body').innerText()).slice(0,260);
 await q.getByRole('button', { name: 'Your account', exact: true }).first().click(); await q.waitForTimeout(3000);
 await q.getByRole('button', { name: /^Your wallet/ }).first().click(); await q.waitForTimeout(4000);
-await q.getByRole('button', { name: /^INTAFACED wallet/ }).last().click().catch(e=>{}); await q.waitForTimeout(6000);
-const w = (await q.locator('body').innerText()).slice(-500);
-await q.getByRole('tab', { name: 'Money' }).first().click().catch(async()=>{ await q.getByRole('button', { name: 'Money', exact: true }).first().click(); }); await q.waitForTimeout(9000);
-await mm.t.snap('m19-spend-ours');
-return [first, w, (await q.locator('body').innerText()).slice(0,900)];
+await q.getByRole('button', { name: /^MetaMask/ }).last().click(); await q.waitForTimeout(5000);
+for (let i=0;i<4;i++) { const a = await mm.asks().catch(()=>null); if (!a) break; await mm.yes(); await q.waitForTimeout(4000); }
+await q.getByRole('tab', { name: 'Money' }).first().click().catch(async()=>{ await q.getByRole('button', { name: 'Money', exact: true }).first().click(); }); await q.waitForTimeout(8000);
+const money = (await q.locator('body').innerText()).slice(0,330);
+await q.getByRole('button', { name: /^Pay somebody/ }).first().click(); await q.waitForTimeout(5000);
+await mm.t.snap('m20-pay');
+const b = await q.locator('body').innerText();
+return [money, b.slice(0,1500)];
