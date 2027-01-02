@@ -1,8 +1,7 @@
-await page.getByRole('button', { name: 'Share card' }).click(); await page.waitForTimeout(9000);
-await t.snap('share-done');
-const a = (await page.evaluate(() => document.body.innerText)).split('Desk')[1]?.slice(0, 900);
+await page.waitForTimeout(25000);
+await t.snap('share-live');
+const a = (await page.evaluate(() => document.body.innerText)).split('Cards you share')[1]?.slice(0, 400);
 const o = await kit.another('laptop', 'payer');
-await o.page.keyboard.press('Escape');
-await o.page.keyboard.press('Control+k'); await o.page.keyboard.type('card', { delay: 20 }); await o.page.waitForTimeout(1500); await o.page.keyboard.press('Enter'); await o.page.waitForTimeout(3500);
-await o.snap('payer-card');
-return a + '\n=== payer\n' + (await o.page.evaluate(() => document.body.innerText)).slice(0, 900);
+await o.page.reload(); await o.page.waitForTimeout(8000);
+await o.snap('payer-card2');
+return a + '\n=== payer\n' + (await o.page.evaluate(() => document.body.innerText)).split('More cards')[1]?.slice(0, 600);
