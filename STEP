@@ -1,3 +1,6 @@
 const tp = await open('phone'); const ph = tp.page;
-await tp.snap('p10-pro-state');
-print(await ph.locator('input').evaluateAll(x => x.filter(i=>i.offsetParent).map(i => [i.getAttribute('aria-label') || i.closest('label')?.textContent || i.placeholder, i.value, i.readOnly, i.disabled])));
+const errors = []; ph.on('pageerror', e => errors.push(e.message));
+const b = async () => await ph.getByText(/went wrong|Not an exact amount/i).count();
+await ph.getByRole('checkbox', { name: 'Trailing stop' }).click(); await ph.waitForTimeout(1200);
+await tp.snap('p11-pro-trail');
+print(await ph.locator('input').evaluateAll(x => x.filter(i=>i.offsetParent).map(i => [i.type, i.getAttribute('aria-label') || i.closest('label')?.textContent, i.value])));
