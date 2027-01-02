@@ -1,10 +1,6 @@
 await o.page.getByRole('button',{name:'Close'}).last().click().catch(()=>{});
-const cdp = await o.page.context().newCDPSession(o.page);
-await cdp.send('WebAuthn.enable');
-globalThis.cdp = cdp;
-globalThis.auth = await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,hasPrf:true,isUserVerified:true,automaticPresenceSimulation:true}});
 await o.go('/money'); await o.page.waitForTimeout(3000);
-await o.page.getByRole('button',{name:/^Protected money/}).first().click();
-await o.page.waitForTimeout(6000);
+await o.page.getByRole('button',{name:/^Protected money/}).first().click({timeout:10000});
+await o.page.waitForTimeout(7000);
 await o.snap('protect-start-laptop');
 return [(await o.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1200), (await kit.pressable(o.page)).slice(-600)];
