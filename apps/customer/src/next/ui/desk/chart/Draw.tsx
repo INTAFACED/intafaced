@@ -40,8 +40,8 @@ export function Draw({
 }) {
   const now = toolOf(tool),
     [mine, pin] = useStored<readonly string[]>('chart-tools', DAILY),
-    // In the order of the menu, and without one that only a newer app has.
-    row = w >= 820 ? SHAPES.filter((s) => mine.includes(s.shape)) : [];
+    // In the order of the menu, and without one that only a newer app has. As many as stand clear of the buttons around them.
+    row = SHAPES.filter((s) => mine.includes(s.shape)).slice(0, Math.max(0, Math.floor((w - (w < 640 ? 545 : 595)) / 25)));
   const take = (s: Tool) => hold(tool === s.shape ? null : s.shape),
     said = (s: Tool) => s.name + (s.key ? ` (${keys('alt ' + s.key)})` : '');
   return (
