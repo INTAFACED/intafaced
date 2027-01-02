@@ -99,11 +99,12 @@ async function twoPeople(kit, room) {
           targetPrice: rings,
           frequency: 'every_crossing',
         };
-        return (await post('notify/trpc/notify.createAlert', alert, token)).status;
+        const named = await fetch('/api/identity/trpc/handle.get', { headers: { authorization: `Bearer ${token}` } }).then((r) => r.json());
+        return { alert: (await post('notify/trpc/notify.createAlert', alert, token)).status, handle: named?.result?.data?.handle };
       },
       { sign, rings: own.rings },
     );
-    if (said !== 200) throw new Error(`the alert was not taken: ${said}`);
+    if (said.alert !== 200 || !said.handle) throw new Error(`no alert or no name for this person: ${JSON.stringify(said)}`);
     const id = Object.keys(mine)
       .find((k) => k.includes('kept-trading-key'))
       .split(':')[1];
@@ -112,9 +113,7 @@ async function twoPeople(kit, room) {
         { id: `own${people.length}`, shape: 'level', at: [{ t: Date.now(), p: 60100 + people.length * 100 }], words: own.level },
       ]),
     });
-    const [handle] = /trader_[0-9a-f]{12}/.exec(JSON.stringify(mine)) ?? [];
-    if (!handle) throw new Error('the name that others see of this person stands nowhere');
-    people.push({ id, owner: t.user, sign, marks: marksOf(t, own, handle) });
+    people.push({ id, owner: t.user, sign, marks: marksOf(t, own, said.handle) });
   }
   return { t, kept, people };
 }
