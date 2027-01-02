@@ -18,6 +18,7 @@ import { keepsHere } from './parts/Keep';
 import { TARGETS } from './parts/Targets';
 import { waitsHere } from './waits';
 import { timedHere } from '../columns/spread';
+import { useWentOn } from '../../base/go-on';
 import { bringWayOut } from '../../base/way-out';
 import { toldOf } from './told';
 import { heldOf, TicketLink, useLink } from './Link';
@@ -140,6 +141,10 @@ function modalLater<P extends object>(load: () => Promise<ComponentType<P>>) {
 }
 const ReviewModal = later<ComponentProps<typeof import('./Review').Review>>(
   () => import('./Review').then((m) => m.Review),
+  (p) => p.close,
+);
+const GoOnModal = later<ComponentProps<typeof import('./Review').GoOn>>(
+  () => import('./Review').then((m) => m.GoOn),
   (p) => p.close,
 );
 const PastReceiptModal = later<ComponentProps<typeof import('./Review').PastReceipt>>(
@@ -1326,6 +1331,7 @@ function WorkspaceApp({
     return () => clearTimeout(t);
   }, []);
   useEffect(() => bringWayOut(WAY_OUT), []);
+  useWentOn(p, !!under, (goOn) => show((now) => now ?? { goOn, back: true }));
   const { reader: reads } = reader;
   useEffect(() => {
     let gone = false,
@@ -1434,6 +1440,8 @@ function WorkspaceApp({
                     },
                   }}
                 />
+              ) : 'goOn' in modal ? (
+                <GoOnModal {...modal} close={shutModal} />
               ) : 'receipt' in modal ? (
                 <PastReceiptModal kept={modal.receipt} close={shutModal} />
               ) : (

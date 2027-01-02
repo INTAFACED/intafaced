@@ -5,7 +5,7 @@ import { answersTo } from '../../base/answer-to';
 import { agreedAs, agreedIn, AT_ONCE_MOST } from '../../base/at-once';
 import { cmp } from '../../base/dec';
 import { dollars } from '../../base/dollars';
-import type { AtOnce, Dec, Market, Plug } from '../../plug';
+import type { AtOnce, Dec, Draft, Market, Plug } from '../../plug';
 import { Card } from './card';
 import { useAccountScope, useFeed, usePlug, useShell, val } from './core';
 import { Switch } from './look';
@@ -165,6 +165,7 @@ function TicketLine({ own, m, t, ticket, yes }: { own: Ready | null; m: Market; 
     [{ sounds }] = useTicketOptions(),
     goes = own?.why === null,
     waits = waitsFor(t);
+  const missed = (goOn: Draft): void => popup({ goOn, back: false });
   const now = (): boolean => {
     (shelf as { look?(): unknown }).look?.();
     const is = shelf.read();
@@ -177,7 +178,7 @@ function TicketLine({ own, m, t, ticket, yes }: { own: Ready | null; m: Market; 
     last.current = { goes, byHand };
     let turned = ticket.current?.turned ?? 0;
     if (goes && !was.goes) turned = was.byHand === byHand ? Date.now() : 0;
-    ticket.current = { at: (price) => orderOf(p, m, t, price, yes), waits, turned, hands: { review, scope, sounds, now } };
+    ticket.current = { at: (price) => orderOf(p, m, t, price, yes), waits, turned, hands: { review, missed, scope, sounds, now } };
   });
   useLayoutEffect(() => desk.stands(m.id, ticket), [desk, m.id, ticket]);
   const key = JSON.stringify([own?.draft, own?.why, waits]);
