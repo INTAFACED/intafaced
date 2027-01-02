@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:'Desk',exact:true}).first().click().catch(async e=>{ await page.getByRole('link',{name:'Desk'}).first().click(); });
+await page.getByRole('button',{name:'Close'}).first().click();
+await page.getByText('Desk',{exact:true}).last().click();
 await page.waitForTimeout(3000); await t.snap('desk');
-return page.url() + '\n' + (await kit.pressable(page)).toString().slice(0,3000);
+return page.url();
