@@ -1,10 +1,7 @@
 const { execSync } = await import('node:child_process');
 const sh = (c) => { try { return execSync(c, { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return 'ERR ' + String(e.stderr || e.message).slice(0, 400); } };
-print(sh(`node -e "const p=require('${kit.here.state}/run/processes.json');for(const k in p)console.log(k,p[k].pid,p[k].port||'')"`));
-print(sh(`ps -eo args | grep -i "svc-bank\\|bank" | grep -v grep | cut -c1-200 | head -5`));
-print(sh(`B=$(pgrep -f svc-bank | head -1); tr '\\0' '\\n' < /proc/$B/environ | cut -d= -f1 | sort | tr '\\n' ' '`));
-print(sh(`ls -la ${kit.here.state}/logs; grep -il "bill" ${kit.here.state}/logs/*`));
-const st = sh(`cat ${kit.here.state}/run/postgres-mark.json`); print(Object.keys(JSON.parse(st)));
-print(sh(`PGP=$(pgrep -f svc-bank | head -1); D=$(tr '\\0' '\\n' < /proc/$PGP/environ | grep '^DATABASE_URL' | head -1 | cut -d= -f2-); psql "$D" -Atc "select id,label,amount,told,stage,set_up_at from bank.dated_bills" 2>&1 | head; psql "$D" -Atc "select count(*) from notify.notifications" 2>&1 | head -3`));
-const p = old.page; await p.getByRole('tab', { name: 'Activity' }).click(); await kit.wait(4000);
-print(p.url(), (await p.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ').slice(0, 1500)); await old.snap('06-activity');
+print(sh(`tail -c 1500 ${kit.here.state}/logs/notify.log`));
+print(sh(`grep -v '"level":30' ${kit.here.state}/logs/bank.log | tail -5 | cut -c1-500`));
+const p = old.page;
+for (const u of ['/my/notifications', '/my/inbox']) { await p.goto(`${kit.PUBLIC}${u}`); await kit.wait(4000); print(u, p.url(), (await p.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ').slice(0, 900)); }
+await old.snap('07-notices');
