@@ -1,5 +1,14 @@
 /** The app in Spanish, with "tú" and without the words of one country. English on the left is what the screens say. */
 export default {
+  // A shop that joins while its customer waits.
+  'A shop that isn’t here yet': 'Una tienda que aún no está aquí',
+  'It opens an account while you wait, and you pay it.': 'Abre una cuenta mientras esperas, y le pagas.',
+  'Its owner scans this, opens an account and shows you a code to pay.':
+    'Su dueño escanea esto, abre una cuenta y te muestra un código para pagar.',
+  'Price in dollars': 'Precio en dólares',
+  'A code that opens the shop’s own till': 'Un código que abre la caja de la tienda',
+  'Scan the shop’s code': 'Escanear el código de la tienda',
+  'That isn’t a code from a shop here.': 'Ese código no es de una tienda de aquí.',
   // Lines to try, read as the same payment (`pays.ts`).
   'maya 40 dinner': 'maya 40 cena',
   'split 120 with ana and leo': 'divide 120 con ana y leo',
@@ -1026,7 +1035,15 @@ export default {
   'your Spending': 'tu Spending',
   '{costs} left {from}. Paid another way too? Then you get it back.':
     '{costs} salieron de {from}. ¿Pagaste también de otra forma? Entonces los recuperas.',
-  '{costs} left {from}, {cash} of it for us.': '{costs} salieron de {from}, {cash} de ahí para nosotros.',
+  '{costs} left {from}, {us} of it for us.': '{costs} salieron de {from}, {us} de ahí para nosotros.',
+  '{costs} left {from}.': '{costs} salieron de {from}.',
+  '{costs} left {from}, {fee} of it the partner’s fee.': '{costs} salieron de {from}, {fee} de ahí son la comisión del socio.',
+  '{costs} left {from}, {fee} of it the partner’s fee and {us} for us.':
+    '{costs} salieron de {from}, {fee} de ahí son la comisión del socio y {us} para nosotros.',
+  '{costs} left {from}. The shop gave back {back}, the partner’s fee included, and it is in {into}.':
+    '{costs} salieron de {from}. La tienda devolvió {back}, incluida la comisión del socio, y están en {into}.',
+  '{costs} left {from}, {fee} of it the partner’s fee. The shop gave back {back}, its share of the fee included, and it is in {into}.':
+    '{costs} salieron de {from}, {fee} de ahí son la comisión del socio. La tienda devolvió {back}, incluida su parte de la comisión, y están en {into}.',
   'This reached the shop after you paid another way. {back} is back in {into}.':
     'Esto llegó a la tienda después de que pagaras de otra forma. {back} están de vuelta en {into}.',
   '{costs} left {from}. The shop gave back {back}, and it is in {into}.':

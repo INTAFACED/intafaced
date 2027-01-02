@@ -92,6 +92,14 @@ const ends: readonly (readonly [BankOrder['stage'], Partial<BankOrder>])[] = [
   ['returning', { backByMs: String(Date.now() + HOUR), arrivedMs: '1798776001000' }],
   ['returned', {}],
   ['returned', { arrivedMs: '1798776001000' }],
+  ['arrived', { theirs: '0' }],
+  ['arrived', { theirs: '4' }],
+  ['arrived', { theirs: '4', ours: '2', straight: undefined }],
+  ['arrived', { theirs: '4', ours: '2', straight: undefined, fromWallet: undefined }],
+  ['arrived', { theirs: '4', backCents: '243' }],
+  ['arrived', { theirs: '4', backCents: '81' }],
+  ['returned', { theirs: '4' }],
+  ['returned', { theirs: '4', arrivedMs: '1798776001000' }],
   ['kept', {}],
   ['cancelled', {}],
 ];
@@ -109,6 +117,8 @@ async function everything(said: Said | null): Promise<(readonly string[])[]> {
     for (const [more, has] of [
       [{}, undefined],
       [{}, { most: '1' }],
+      [{ theirs: '4' }, undefined],
+      [{ theirs: '4', ours: '2' }, undefined],
       [{ notNow: true }, undefined],
       [{ notNow: true, why: 'rate' }, undefined],
       [{ notNow: true, why: 'guest' }, undefined],

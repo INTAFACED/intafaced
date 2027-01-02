@@ -15237,6 +15237,9 @@ ui/rooms/pay/received-invoice.ts
   =due → due
   =price → amount
   readInvoice() → add#0:key
+ui/rooms/pay/shop-joins.tsx
+  =amount → amount
+  onChange=<input → target.value | target
 ui/rooms/pay/shop-pay.tsx
   # is on its way from Tradi → arrives
   # leaves Trading and → leaves ×2
@@ -15776,8 +15779,10 @@ ui/rooms/till/again.tsx
   key=<button → amount
   onceEach() → plain#0:amount
 ui/rooms/till/counter.tsx
-  .amount → amount
+  .amount → amount ×2
   =amount → amount
+  Start() typedAs#0 → amount
+  amount=<Joins → amount
   later=<NameFirst → add#0:user
   onChange=<input → target.value ×2 | target ×2
   pick=<SellAgain → amount
@@ -17347,11 +17352,12 @@ ui/rooms/pay/invoice.tsx → 0 | 9
 ui/rooms/pay/laptop.tsx → 0 | 1
 ui/rooms/pay/next.tsx → 10 | 3
 ui/rooms/pay/open.tsx → 1 | 2
-ui/rooms/pay/parts.tsx → 34 | 19
+ui/rooms/pay/parts.tsx → 34 | 20
 ui/rooms/pay/pay-from.tsx → 1 | 4
 ui/rooms/pay/phone.tsx → 2 | 3
 ui/rooms/pay/prepared.ts → 5 | 3
 ui/rooms/pay/received-invoice.ts → 1 | 3
+ui/rooms/pay/shop-joins.tsx → 3 | 1
 ui/rooms/pay/shop-pay.tsx → 0 | 20
 ui/rooms/pay/shops-paid.ts → 1 | 0
 ui/rooms/pay/state.ts → 8 | 13

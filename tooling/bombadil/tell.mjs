@@ -1,5 +1,5 @@
 // After the night: one issue for each fault, by the fault's own name, and a word under it when it came again. `node tooling/bombadil/tell.mjs <folder>`.
-// After the check of a change that it let through, the same for what stopped nobody, with its number in `CHANGE` (ci.yml).
+// After the check of a change that it let through, the same for what stopped nobody, with its number in `CHANGE` (bombadil-play.yml).
 // The label `regression` starts a repair on our own machines. A fault on the screen counts once it was played again or met twice: one single sight of it
 // only stands in the log. An error that nobody caught is never the weather, so that counts at once. One near money always counts, and this repository never
 // hears which rule it broke.
@@ -9,6 +9,16 @@ import path from 'node:path';
 import { came, reached } from './tested.mjs';
 
 const ALWAYS = ['noUncaughtExceptions', 'noUnhandledPromiseRejections'];
+
+/**
+ * What anybody may read of a hunt's faults, for found-*.json: the whole of one on the screen, and of one near money only that it is there.
+ * What the exchange held at that moment (`seen`) stays out of both kinds: it also says what the judge thought of the orders.
+ */
+export const forAnybody = (faults) => [
+  ...faults.filter((one) => !one.private).map(({ seen: _ours, example: _presses, names: _all, ...one }) => one),
+  ...(faults.some((one) => one.private) ? [{ private: true }] : []),
+];
+
 /** What the night says, as issues to open and words for the log. No network, so that tell.test.mjs can read it. */
 export function news(found, url, change = null) {
   const issues = new Map();

@@ -286,7 +286,7 @@ pub(super) fn record(
     plan: &str,
     user: &str,
     (code, once): (&str, bool),
-    (ours, doubt, straight): (i64, i64, bool),
+    (ours, theirs, doubt, straight): (i64, Option<i64>, i64, bool),
 ) -> Result<(), Refusal> {
     if once {
         tx.execute(
@@ -306,10 +306,12 @@ pub(super) fn record(
         }
     }
     tx.execute(
-        "INSERT INTO bank.shop_payments(plan,user_id,code,once,ours,doubt_ms,straight,market,market_ms)
-         SELECT $1::text::uuid,$2,$3,$4,$5,$6,$7,r.middle,r.asked_ms FROM (SELECT 1) one LEFT JOIN
+        "INSERT INTO bank.shop_payments(plan,user_id,code,once,ours,doubt_ms,straight,theirs,market,market_ms)
+         SELECT $1::text::uuid,$2,$3,$4,$5,$6,$7,$8,r.middle,r.asked_ms FROM (SELECT 1) one LEFT JOIN
          (SELECT (bid+ask+1)/2 AS middle,asked_ms FROM bank.shop_rates ORDER BY asked_ms DESC LIMIT 1) r ON true",
-        &[&plan, &user, &code, &once, &ours, &doubt, &straight],
+        &[
+            &plan, &user, &code, &once, &ours, &doubt, &straight, &theirs,
+        ],
     )
     .map(|_| ())
     .map_err(|e| pg(&e))

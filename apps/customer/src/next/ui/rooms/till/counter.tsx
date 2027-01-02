@@ -1,4 +1,5 @@
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
+import { shopJoins } from '../../../base/shop-joins.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import { readDollars, typedAs } from '../../../speech/amount.ts';
 import { Meant } from '../../../speech/meant.tsx';
@@ -32,6 +33,9 @@ export function Counter({ engine, at, to, door, plug, typing, opens = false, bri
   // Behind a sale, the cents that a cashier asked to have given back of it.
   const path = /^(?:(sale|pay)\/([A-Za-z0-9_-]{12,40})|(sale)\/([A-Za-z0-9_-]{12,40})\/([1-9]\d{0,13}))$/.exec(at),
     code = path?.[2] ?? path?.[4],
+    // A customer stands in this shop and showed it the link.
+    guest = shopJoins(at),
+    begins = at === '' || !!guest,
     me = useKnown(plug.person?.me),
     { say } = useSpeech(),
     later = useMemo(() => plug.kept?.<boolean>('till-unnamed', false), [plug]),
@@ -45,14 +49,16 @@ export function Counter({ engine, at, to, door, plug, typing, opens = false, bri
       <SpeechSwitch />
       {user ? <Leaves key={user} sales={sales} /> : null}
       {user && path?.[1] !== 'pay' ? <TakenBack sales={sales} but={code} /> : null}
-      {!user ? (
+      {!user && guest ? (
+        <Joins amount={guest.amount} door={door} />
+      ) : !user ? (
         <>
           <h2>{say(path?.[1] === 'pay' ? 'Pay a shop' : 'Take a payment')}</h2>
           <button className="press" onClick={door}>
             {say('Sign in')}
           </button>
         </>
-      ) : at === '' && me && isGiven(me) && !begun && asks && !unnamed.has(user) ? (
+      ) : begins && me && isGiven(me) && !begun && asks && !unnamed.has(user) ? (
         <NameFirst
           handle={me.handle}
           later={() => {
@@ -61,8 +67,8 @@ export function Counter({ engine, at, to, door, plug, typing, opens = false, bri
             wait(true);
           }}
         />
-      ) : at === '' ? (
-        <Start sales={sales} to={to} typing={typing} plug={plug} opens={opens} begin={() => begin(true)} />
+      ) : begins ? (
+        <Start sales={sales} to={to} typing={typing} plug={plug} opens={opens} guest={guest} begin={() => begin(true)} />
       ) : !code ? (
         <p>{say('This isn’t a shop link.')}</p>
       ) : path?.[1] === 'pay' ? (
@@ -71,6 +77,31 @@ export function Counter({ engine, at, to, door, plug, typing, opens = false, bri
         <Seller sales={sales} code={code} to={to} asked={path?.[5] && fromMinor(path[5])} />
       )}
     </div>
+  );
+}
+
+/** A shop that has nothing here yet, with a customer at its counter. */
+function Joins({ amount, door }: { amount: string | null; door(): void }): JSX.Element {
+  const { say, money } = useSpeech(),
+    { leave } = useContext(HouseIs);
+  return (
+    <>
+      <header>
+        <h2>
+          {amount
+            ? say('A customer here wants to pay you {amount}', { amount: money(cash(amount)) })
+            : say('A customer here wants to pay you')}
+        </h2>
+        <p>{say('You are paid in dollars (USDC), into your own wallet. You need no card machine.')}</p>
+        <p>{say('Open an account, then show the customer your code.')}</p>
+      </header>
+      <button type="button" className="press" onClick={() => (leave ? leave({ room: 'door', part: 'new' }) : door())}>
+        {say('Open an account')}
+      </button>
+      <button type="button" className="till-back" onClick={door}>
+        {say('Sign in')}
+      </button>
+    </>
   );
 }
 
@@ -97,6 +128,7 @@ function NameFirst({ handle, later }: { handle: string; later(): void }): JSX.El
 type StartProps = Pick<TillPart, 'sales'> &
   Pick<CounterProps, 'to' | 'typing' | 'plug'> & {
     /** They could open a shop with cashiers. */ opens: boolean;
+    /** A customer waits, and typed this price. */ guest: ReturnType<typeof shopJoins>;
     /** They touched the form. */ begin(): void;
   };
 /** The one amount that it means. Null: it means none, or two. */
@@ -123,12 +155,12 @@ function ToShop(): JSX.Element | null {
     </button>
   ) : null;
 }
-function Start({ sales, to, typing, plug, opens, begin }: StartProps): JSX.Element {
+function Start({ sales, to, typing, plug, opens, guest, begin }: StartProps): JSX.Element {
   const hasShop = useKnown(plug.more?.rooms)?.some((one) => one.name === 'shop'),
     [opened] = useState(Date.now),
-    [typed, type] = useState(''),
-    [what, describe] = useState(''),
     { say, lang, money, no } = useSpeech(),
+    [typed, type] = useState(() => (guest?.amount ? typedAs(guest.amount, lang) : '')),
+    [what, describe] = useState(''),
     read = readDollars(typed, lang),
     amount = read.is === 'one' ? read.amount : null,
     // Somebody in a hurry types only the amount, and the buyer still reads what it is.
