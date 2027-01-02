@@ -154,7 +154,7 @@ it('a refund that waits stands on Home with the time it ends, and opens its sale
   );
   try {
     expect(rows).toMatchObject([
-      { words: 'Refund of $12.50 not sent yet', says: `Sends while the app is open, until ${ends}`, act: 'Open' },
+      { words: 'Refund of $12.50 not sent yet', says: `Sends while the app is open, until ${ends}`, act: 'Review' },
     ]);
     expect(isStanding(rows[0]!)).toBe(true);
     rows[0]!.press!();

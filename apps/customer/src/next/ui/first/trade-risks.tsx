@@ -95,7 +95,7 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
         : one.final
           ? `Send it from your wallet until ${time}`
           : `Send it once the sale is confirmed, until ${time}`,
-      act: 'Open',
+      act: 'Review',
       page: { k: 'account' },
       press: () => leave?.({ room: 'more', part: `get-paid/paid-${one.code}.${one.payment}` }),
     });
