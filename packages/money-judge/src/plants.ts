@@ -452,8 +452,8 @@ const GET_PAID: readonly Plant[] = [
   {
     name: 'it is sent while everything is frozen',
     file: 'watch.js',
-    from: 'may: async () => stops !== null || free(p)',
-    by: 'may: async () => true',
+    from: 'may: async () => stops !== null || ((await free(p)) && (await this.isOpen(p)))',
+    by: 'may: async () => stops !== null || (await this.isOpen(p))',
   },
   { name: 'whoever froze everything can sign', file: 'buys.js', from: 'await notFrozen(app, owners);', by: '' },
   {
