@@ -1,11 +1,9 @@
 const p = old.page;
-await p.goto(`${kit.PUBLIC}/home`); await kit.wait(6000);
 const body = async () => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g, ' | ');
-print((await body()).slice(0, 900));
-print(await p.evaluate(() => [...document.querySelectorAll('button')].map((e) => e.getAttribute('aria-label') || '').filter((x) => /notic|notif|inbox|bell|account/i.test(x))));
+print(p.url()); print((await body()).slice(0, 1200));
 const { execSync } = await import('node:child_process');
 const sh = (c) => { try { return execSync(c, { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return 'ERR ' + String(e.stderr || e.message).slice(0, 400); } };
-print(sh(`ls ${kit.here.state}/logs`));
-print(sh(`grep -v '"level":30' ${kit.here.state}/logs/notify.log | tail -5 | cut -c1-400`));
-print(JSON.stringify(kit.phone()).slice(0, 800));
-await old.snap('06-home');
+print(sh(`ls ${kit.here.state} ${kit.here.state}/run 2>/dev/null | head -40`));
+print(sh(`grep -rl new_payee ${kit.here.state}/logs /home/runner/work/_temp/*/ 2>/dev/null | head`));
+await p.goto(`${kit.PUBLIC}/activity`); await kit.wait(5000); print(p.url()); print((await body()).slice(0, 1500));
+await old.snap('06-activity');
