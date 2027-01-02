@@ -1,8 +1,17 @@
-await page.goto(new URL('/my/till/sale/zxbU_qmrOJG3wZao', page.url()).href); await page.waitForTimeout(12000);
-await t.snap('95-refund-over');
-const p1 = (await kit.pressable(page)).split('Open the desk"')[1]?.slice(0,600);
-const text1 = (await page.locator('body').innerText()).slice(60,700);
-const h = page.getByRole('button',{name:'Hold to refund $18.50'});
-if (await h.count() && await h.isEnabled()) { await h.click({delay:2500}); await page.waitForTimeout(12000); }
-await t.snap('96-refund-over-pressed');
-return { p1, text1, after: (await page.locator('body').innerText()).slice(60,800) };
+await page.goto(new URL('/my/till', page.url()).href); await page.waitForTimeout(8000);
+await page.getByRole('textbox',{name:'Amount in dollars'}).fill('20');
+await page.getByRole('textbox',{name:'What for?'}).fill('Second refund check');
+await page.getByRole('button',{name:'Show code'}).click(); await page.waitForTimeout(6000);
+globalThis.sale2 = page.url();
+await page.evaluate(()=>{ navigator.clipboard.writeText = async v => { window.__copied = v; }; });
+await page.getByRole('button',{name:'Copy link'}).click(); await page.waitForTimeout(800);
+const link = await page.evaluate(()=>window.__copied);
+const b = globalThis.buyer, q = b.page;
+await q.goto(link); await q.waitForTimeout(10000);
+const acc = q.getByRole('button',{name:'Pay with your INTAFACED account'});
+if (await acc.count()) { await acc.click(); await q.waitForTimeout(10000); }
+await q.getByRole('button',{name:'Hold to pay $20.00'}).click({delay:2500}); await q.waitForTimeout(30000);
+await t.go('/money'); await page.waitForTimeout(6000);
+await page.getByRole('tab',{name:'Move'}).click(); await page.waitForTimeout(1500);
+const s = (await page.locator('body').innerText());
+return { sale: globalThis.sale2, wallet: s.match(/Dollars\n\$[\d,.]+/g), panel: s.split('Add money').pop().slice(0,400) };
