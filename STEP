@@ -1,0 +1,28 @@
+print(await t.long('BTC', 1000));
+print(await t.long('ETH', 800));
+print(await t.close('BTC'));
+print(await t.out(500));
+const region = (p) => p.getByRole('region',{name:'Month by month'});
+for (const mode of ['free','held','hang']) {
+  const h = async (r) => { const u=decodeURIComponent(r.request().url()); if (mode!=='free' && /pastPrices|interval=1d/.test(u)) { if (mode==='held') return r.fulfill({status:503, contentType:'application/json', body: JSON.stringify({code:'trade.venue.venue_down',message:'The exchange is busy.',retryAfterSeconds:20})}); return; } return r.fallback(); };
+  await page.route('**/api/**', h);
+  await page.goto(new URL('/money', page.url()).href);
+  const t0 = Date.now(); let last='';
+  const look = async (ms, tag) => { const a=Date.now(); while (Date.now()-a < ms) {
+    const now = (await region(page).innerText().catch(()=> 'none')).replace(/\s+/g,' ');
+    const k = now.replace(/[\d.,]+/g,'#').slice(0,60);
+    if (k !== last) { print(tag+' '+((Date.now()-t0)/1000).toFixed(1)+'s '+now.slice(0,300)); last = k; }
+    await new Promise(r=>setTimeout(r,400));
+  } };
+  await look(18000, mode);
+  await t.snap('laptop-'+mode);
+  await page.unroute('**/api/**', h, {behavior:'ignoreErrors'});
+  if (mode==='held') { await look(20000, 'let go'); await t.snap('laptop-let-go'); }
+}
+const p = await home('phone');
+const ph = async (r) => /pastPrices|interval=1d/.test(decodeURIComponent(r.request().url())) ? r.fulfill({status:503, contentType:'application/json', body: JSON.stringify({code:'trade.venue.venue_down',message:'The exchange is busy.',retryAfterSeconds:20})}) : r.fallback();
+await p.page.route('**/api/**', ph);
+await p.page.goto(new URL('/money', p.page.url()).href);
+await new Promise(r=>setTimeout(r,18000));
+print('phone: '+(await p.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500));
+await p.snap('phone-held');
