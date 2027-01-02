@@ -1,1 +1,16 @@
-console.log("hi"); return "x"
+const p = t.page ?? page, out=[];
+await p.getByRole('button',{name:/Allow trading/}).click({timeout:8000}).catch(e=>out.push('1 '+e.message.slice(0,200)));
+await p.waitForTimeout(6000);
+await t.snap('r3');
+const b = p.getByRole('button',{name:/Hold to buy/});
+const box = await b.boundingBox({timeout:6000}).catch(e=>{out.push('2 '+e.message.slice(0,150));return null});
+if (box){ await p.mouse.move(box.x+box.width/2,box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up(); }
+await p.waitForTimeout(5000);
+await t.snap('r4');
+out.push((await p.locator('body').innerText()).slice(0,200));
+const q = await home('phone');
+const pp = q.page ?? p;
+await pp.waitForTimeout(3000);
+await q.snap('r5');
+out.push((await pp.locator('body').innerText()).slice(0,900));
+return out.join('\n----\n');
