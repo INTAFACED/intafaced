@@ -44,11 +44,19 @@ const entries = async (owner) =>
     ({ order }) => !order.reduceOnly && !order.trigger && toUnits(order.filled) > 0n,
   ).length;
 const set = async (path, body) => expect((await testVenue(path, { symbol: market, ...body })).status).toBe(200);
-/** The exchange changes its mind while the signed order is on its way: what it answers then is its own. */
+/** The exchange changes its mind while the signed order is on its way: what it answers then is its own. Leverage and the like go through before it. */
 async function meanwhile(page, before, after, doing) {
+  const orders = new Set();
+  const prepared = (request) => {
+    if (!new URL(request.url()).pathname.endsWith('/venue/prepare')) return;
+    const { intent } = request.postDataJSON();
+    if (/^place_orders?$/.test(intent?.kind)) orders.add(intent.clientOrderKey ?? intent.actionKey);
+  };
+  page.on('request', prepared);
   let heard;
   const answered = new Promise((done) => (heard = done));
   await page.route(submitted, async (route) => {
+    if (!orders.has(route.request().postDataJSON().actionKey)) return route.continue();
     await before();
     const response = await route.fetch();
     await after();
@@ -59,6 +67,7 @@ async function meanwhile(page, before, after, doing) {
   // The review leaves after a second, also where the answer takes longer.
   await answered;
   await page.unroute(submitted);
+  page.off('request', prepared);
 }
 const halted = [() => set('/test/market-status', { status: 'halted' }), () => set('/test/market-status', { status: 'trading' })];
 /** ETH, where no stop of another order can cover it. */
