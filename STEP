@@ -1,5 +1,4 @@
-globalThis.href = await page.locator('a[href*="/pay/"]').first().getAttribute('href');
-const b = await kit.another('laptop','buyer'); globalThis.buyer = b;
-await b.page.goto(href); await b.page.waitForTimeout(8000); await b.snap('28-buyer-link');
+const b = buyer;
+await b.page.getByRole('button',{name:'Pay with your INTAFACED account'}).click(); await b.page.waitForTimeout(8000); await b.snap('29-buyer-pay');
 print((await b.page.locator('body').innerText()).slice(0,900));
 print((await kit.pressable(b.page)).slice(0,900));
