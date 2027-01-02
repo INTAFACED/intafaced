@@ -1,4 +1,8 @@
-await me.page.mouse.click(811, 461);
-await me.page.waitForTimeout(500);
-await me.snap('11');
-return await Promise.race([globalThis.paid.then(x => 'settled ' + JSON.stringify(x)), new Promise(r => setTimeout(() => r('pending'), 300))]);
+await me.page.keyboard.type('Jak');
+await me.page.keyboard.press('Enter');
+await me.page.waitForTimeout(300);
+const s = Date.now();
+await me.page.getByRole('button', { name: 'Create account', exact: true }).click({ timeout: 8000 });
+await me.page.waitForTimeout(700);
+await me.snap('12');
+return Date.now() - s;
