@@ -18,6 +18,7 @@ import { AccountSeats } from './account-seats.js';
 import { carriesAnOrder, WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
 import { deployedMarketTerms, spotPairTerms } from './fee-rates.js';
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
+import { GrownLists } from './grown-lists.js';
 import { fastWithdrawalChains, FastWithdrawals } from './fast-withdrawal.js';
 import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket } from './market-stream.js';
 import { HL_TESTNET, type HlNetwork } from './network.js';
@@ -134,6 +135,10 @@ const LISTS_SINCE: Readonly<Record<string, (row: Json) => Json | undefined>> = {
   userFunding: (row) => obj(row, 'funding entry').time,
   userTwapSliceFillsByTime: (row) => obj(obj(row, 'twap slice fill').fill, 'twap slice fill.fill').time,
 };
+/** How many rows of each the exchange answers at once. */
+const pageOf = (type: string): number => (FUNDING_LISTS.has(type) ? FUNDING_PAGE_CAP : FILLS_PAGE_CAP);
+/** What the end of such a list weighs at most, as good as always. One that is longer is counted as it is, like every other. */
+const END_WEIGHT = 30;
 const LONGEST_SHARED = 400;
 /** So long after somebody asked for the longest one it is still read for the others. */
 const LONGEST_WANTED_MS = 10 * 60_000;
@@ -346,6 +351,7 @@ export abstract class HyperliquidCore {
   private readonly keepMs: Readonly<Record<string, number>>;
   private readonly ownRead: () => boolean;
   protected readonly marketStream: HyperliquidMarketStream | null;
+  private readonly grown = new GrownLists();
   private readonly seats: AccountSeats | null;
   /** Which kept answers about an account are still true. Null where no live connection tells of every trade. */
   private readonly standing: StandingAnswers | null;
@@ -601,7 +607,12 @@ export abstract class HyperliquidCore {
       this.streamed(body, pushed.text);
       return pushed.text;
     }
-    const sinceOf = LISTS_SINCE[type];
+    const sinceOf = body.endTime === undefined ? LISTS_SINCE[type] : undefined;
+    const finished = sinceOf && this.grown.finished(key, pageOf(type));
+    if (finished !== undefined) {
+      this.keep(key, { text: finished, user, type }, now);
+      return finished;
+    }
     if (sinceOf && !fresh) {
       const longer = this.longerThan(body, now);
       if (longer !== null) {
@@ -621,7 +632,17 @@ export abstract class HyperliquidCore {
       let waitsForRoom = this.weightBudget !== null;
       const send = () => {
         startedMs = this.clock().getTime();
-        return this.readOnce(body, { retry429: true, onRoom: () => (waitsForRoom = false), wanted });
+        const how = { retry429: true, onRoom: () => (waitsForRoom = false), wanted };
+        if (!sinceOf || typeof body.startTime !== 'number') return this.readOnce(body, how);
+        const list = {
+          key,
+          startTime: body.startTime,
+          page: pageOf(type),
+          timeOf: (row: Json) => int(sinceOf(row), `${type} time`),
+          read: (startTime: number, isEnd: boolean) =>
+            this.readOnce({ ...body, startTime }, { ...how, ...(isEnd ? { most: END_WEIGHT } : {}) }),
+        };
+        return this.grown.read(list, () => startedMs);
       };
       const soon = seat === null ? (stream?.untilLive(body) ?? null) : carriesAnOrder(this.laneOf()) ? null : seat.untilPushed(body);
       const live = confirmFills ? null : soon;
@@ -893,7 +914,8 @@ export abstract class HyperliquidCore {
       held = false,
       onRoom,
       wanted = () => true,
-    }: { retry429?: boolean; held?: boolean; onRoom?: () => void; wanted?: () => boolean } = {},
+      most = mostWeight(String(body.type)),
+    }: { retry429?: boolean; held?: boolean; onRoom?: () => void; wanted?: () => boolean; most?: number | null } = {},
   ): Promise<string> {
     const type = String(body.type);
     const user = typeof body.user === 'string' ? body.user : null;
@@ -902,7 +924,6 @@ export abstract class HyperliquidCore {
     let listDone = () => {};
     if (this.weightBudget !== null) {
       const who = user?.toLowerCase() === NO_ACCOUNT ? null : user;
-      const most = mostWeight(type);
       const ask = { weight: askedWeight(body), wanted };
       if (most === null) counted = await this.weightBudget.admit(lane, who, ask);
       else ({ admitted: counted, done: listDone } = await this.weightBudget.admitList(lane, who, { ...ask, most }));
@@ -965,7 +986,7 @@ export abstract class HyperliquidCore {
         if (retry429) {
           clearTimeout(timer);
           await new Promise((r) => setTimeout(r, holdMs));
-          return await this.readOnce(body, { held: true, wanted });
+          return await this.readOnce(body, { held: true, wanted, most });
         }
         throw new VenueReadsHeldError(
           this.venue.id,
