@@ -1,7 +1,4 @@
-const make = async(text)=>{ await page.goto(new URL('/my/get-paid', page.url()).href); await page.waitForTimeout(4000);
-  await page.getByLabel('Product and price').fill(text); await page.waitForTimeout(800); await page.getByRole('button', { name: 'Create link' }).click(); await page.waitForTimeout(4000);
-  const b = await page.locator('body').innerText(); const m = b.match(/https?:\/\/\S+\/pay\/\S+/); return { b, m: m && m[0] }; };
-const a = await make('Desk lamp 12');
-await t.snap('g03-link');
-print(a.b.slice(a.b.indexOf('Desk'), a.b.indexOf('Desk')+900).replace(/\n+/g,' | '));
-print('LINK', a.m, JSON.stringify(await page.locator('a[href*="/pay/"]').evaluateAll(e=>e.map(x=>x.href))));
+await page.getByRole('button', { name: /^\$12 one-time Desk lamp/ }).click(); await page.waitForTimeout(5000);
+await t.snap('g04-link');
+print((await page.locator('body').innerText()).slice(0,1500).replace(/\n+/g,' | '));
+print(JSON.stringify(await page.locator('a[href*="/pay/"]').evaluateAll(e=>e.map(x=>x.href))));
