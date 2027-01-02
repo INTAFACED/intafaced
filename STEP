@@ -1,1 +1,1 @@
-print(await K.run('close'))
+print(await K.run('market'))
