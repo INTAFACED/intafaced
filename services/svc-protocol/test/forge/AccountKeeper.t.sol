@@ -162,10 +162,17 @@ contract AccountKeeperTest is KeeperKit {
         require(shop.balance == 1 ether, "not paid");
     }
 
-    // Catches: the daily key reaching anything but `pay`.
+    // Catches: the daily key reaching anything but `pay`, `alive`, which moves and sets nothing, and the one stop.
     function test_daily_key_can_do_nothing_else() public {
         bytes[] memory calls = _ownerCalls();
-        for (uint256 i; i < calls.length; ++i) _no(daily, calls[i], NOT_YOURS);
+        bytes32 here = keccak256(abi.encodeCall(AccountKeeper.alive, (safe)));
+        uint256 refused;
+        for (uint256 i; i < calls.length; ++i) {
+            if (keccak256(calls[i]) == here) continue;
+            _no(daily, calls[i], NOT_YOURS);
+            ++refused;
+        }
+        require(refused == calls.length - 1, "more than one is left out");
         _no(daily, _takeCall(), NOT_YOURS);
         _no(daily, _acceptCall(), NOT_YOURS);
         _no(daily, abi.encodeCall(AccountKeeper.inherit, (safe)), NOT_YOURS);
