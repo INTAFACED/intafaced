@@ -1,6 +1,9 @@
 const p = ph2.page; const r=[];
-await p.locator('button:visible',{hasText:/^Permitir trading$/}).first().click({timeout:8000}); await p.waitForTimeout(9000);
-await ph2.snap('35-es-walk-away-hold');
-const d = p.locator('[role=dialog]:visible');
-r.push(((await d.count()) ? (await d.allInnerTexts()).join(' // ') : await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
+await p.keyboard.press('Escape'); await p.waitForTimeout(800);
+const close = p.locator('button:visible[aria-label="Cerrar"], button:visible[aria-label="Close"]').first(); if (await close.count()) await close.click().catch(()=>{});
+await p.waitForTimeout(800);
+await p.locator('button:visible',{hasText:/^Retirar$/}).first().click({timeout:8000}); await p.waitForTimeout(4000);
+await ph2.snap('36-es-withdraw');
+r.push((await p.locator('[role=dialog]:visible').allInnerTexts()).join(' // ').replace(/\n+/g,' | ').slice(0,1500));
+r.push((await p.locator('input:visible').evaluateAll(es=>es.map(e=>e.getAttribute('aria-label')+'='+e.value))).join(','));
 return r.join('\n');
