@@ -512,6 +512,7 @@ export const NEEDED = {
     'The one that stays connected may read and draft, and nothing more',
     'The stop is the very same one, on BTC',
     'The receipt of the paid one is shared once the network can’t take it back, and says what was paid',
+    'Once both payments are final nothing is held for them, and the rest of the wallet is free',
   ],
 };
 /** The one thing that may not be open yet. It is told apart, and never counts as seen. */
