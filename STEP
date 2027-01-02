@@ -1,8 +1,7 @@
-await kit.price('BTC', 14000); await page.waitForTimeout(240000);
-await page.goto(kit.TELEGRAM+'/practice_bot'); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).split('$994.00 to $795.20.')[1]);
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(4000);
-let l = await home(); await l.page.waitForTimeout(3000); await l.snap('home-sold2');
-print((await l.page.locator('body').innerText()).split('Withdraw')[1]?.slice(0,700));
-await l.page.goto('https://app.local-test.invalid/my/borrow'); await l.page.waitForTimeout(6000); await l.snap('borrow-sold2');
-print((await l.page.locator('body').innerText()).slice(80,900));
+const p = await home('phone'); await p.page.waitForTimeout(2000);
+await p.page.getByRole('button',{name:'Activity'}).last().click(); await p.page.waitForTimeout(4000); await p.snap('activity-sales');
+print((await p.page.locator('body').innerText()).slice(0,700));
+await p.page.goto('https://app.local-test.invalid/my/borrow'); await p.page.waitForTimeout(6000); await p.snap('borrow-sold2');
+const l = await home(); await l.page.goto('https://app.local-test.invalid/home'); await l.page.waitForTimeout(3000);
+await l.page.getByRole('button',{name:'Your account'}).first().click(); await l.page.waitForTimeout(3000); await l.snap('what-happened');
+print((await l.page.locator('body').innerText()).split('\n').filter(s=>/sold|loan|Liquidat|collateral/i.test(s)).join(' | '));
