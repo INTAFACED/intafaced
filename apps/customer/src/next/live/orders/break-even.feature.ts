@@ -7,10 +7,10 @@ export default {
   never: [
     'Fees that aren’t known are said, never counted as zero.',
     'The new stop stands before the old one goes.',
-    'For several trades at once no stop moves further away, and one that trails the price stays.',
+    'For several trades at once no stop moves further away, and a trailing one stays.',
     'The offer under a trade opens the review and sends nothing.',
   ],
-  note: 'On the key E, for every open trade on Shift+E and in the head of Positions once two can go, in Search, on our service, and offered under one trade once it is ahead by what it risked.',
+  note: 'Key E for one trade, Shift+E for all. Offered under a trade once it is ahead by what it risked.',
   reads: ['position', 'price', 'result'],
   changes: ['protection'],
   keys: ['Stop to entry with fees', 'All stops to entry'],
