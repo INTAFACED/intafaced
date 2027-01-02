@@ -1,3 +1,5 @@
-await t.go('/home'); await page.waitForTimeout(1500);
-await t.ask('long ETH risk $100 stop 1494.5'); await page.waitForTimeout(2500);
-await t.snap('m-phone-ask'); print((await kit.squash(page.locator('body'))).slice(0,900)); print((await kit.pressable(page)).slice(0,900));
+await t.snap('m-phone-search'); 
+await page.keyboard.press('Escape');
+await t.go('/home'); await page.waitForTimeout(1000);
+print(String(await t.long('ETH', 100, { send:false })).slice(0,500));
+await t.snap('m-phone-sheet'); print((await kit.pressable(page)).slice(0,900));
