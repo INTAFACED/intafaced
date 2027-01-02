@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cover, openVeil } from '../../base/veil.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
+import { NAMES } from '../../live/markets/words.ts';
 import { REFUSED, SENTENCES } from '../sentences.ts';
 import { childrenSaid, propsSaid, saidBy } from './says.ts';
 
@@ -28,7 +29,8 @@ const files = import.meta.glob<{ default: Readonly<Record<string, string>> }>(
   },
 );
 const { ALL } = await import('./spanish/all.ts');
-const said = saidBy(ALL);
+const said = saidBy(ALL),
+  withMarkets = saidBy(ALL, Object.values(NAMES));
 const rows = Object.entries(files).flatMap(([file, { default: list }]) => Object.entries(list).map(([en, es]) => ({ file, en, es })));
 const gaps = (text: string): string =>
   [...text.matchAll(/\{\w+\}/g)]
@@ -96,6 +98,42 @@ it('what the dollar shop says in Spanish is never translated a second time', () 
       .filter((es) => said(es) !== es);
   expect(twice).toEqual([]);
   expect(shop.length).toBeGreaterThan(900);
+});
+
+// Catches: "Tu Petróleo stop loss de US ya no está", and the first order of somebody new with its stop in English.
+it('two names side by side are cut where the second one begins', () => {
+  for (const [en, es] of [
+    ['Your US Oil stop loss is gone', 'Tu stop loss de Petróleo de EE. UU. ya no está'],
+    ['BTC stop loss', 'Stop loss de BTC'],
+    ['Stop loss 46,277. It closes the trade by itself there.', 'Stop loss 46,277. Ahí la operación se cierra sola.'],
+    ['Your wallet can’t be read right now', 'Ahora no se puede leer tu billetera'],
+    ['Strategy', 'Strategy'],
+    ['2 stop losses', '2 stop losses'],
+  ])
+    expect(withMarkets(en!)).toBe(es);
+});
+// Catches: a rule for the number of stops that also met what stops a thief, and a line of Search that stays English once a trade is open.
+it('what stops somebody else, and what Search offers with a trade open, have their Spanish', () => {
+  for (const [en, es] of [
+    ['Your passkey blocks it', 'Tu llave de acceso lo bloquea'],
+    ['Your authenticator blocks the rest', 'Tu autenticador bloquea el resto'],
+    ['how far to liquidation', 'cuánto falta para la liquidación'],
+    ['what did i pay in fees', 'cuánto pagué en comisiones'],
+    ['close half of btc', 'cerrar la mitad de btc'],
+    ['sell half of my bitcoin', 'vender la mitad de mi bitcoin'],
+    ['send 20 to mara', 'enviar 20 a mara'],
+  ])
+    expect(withMarkets(en!)).toBe(es);
+});
+// Catches: "Mantén pulsado para pedir $500" on the button that borrows and on the one that asks a friend, and "invertir" (to invest) on the one that reverses.
+it('no two buttons that move money read the same, and none that reverses says it invests', () => {
+  const bare = (text: string): string => text.replace(/\{\w+\}/g, '{}'),
+    said = new Map<string, Set<string>>();
+  for (const { en, es } of rows) if (/^(?:Hold to|Confirm) /.test(en)) said.set(bare(es), (said.get(bare(es)) ?? new Set()).add(bare(en)));
+  expect([...said].filter(([, en]) => en.size > 1).map(([es, en]) => [es, ...en])).toEqual([
+    ['Mantén pulsado para tomarla', 'Hold to take it over', 'Hold to take over'],
+  ]);
+  expect(rows.filter(({ en, es }) => /\b(?:revers|turn\b.*\baround)/i.test(en) && /\binv(?:ert|iert)/i.test(es))).toEqual([]);
 });
 
 const some = saidBy({

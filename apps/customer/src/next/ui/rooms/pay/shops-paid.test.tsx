@@ -29,6 +29,17 @@ it('says in the row how much came back and when', () => {
   expect(row(undefined, { sharedBy: 'ada' })).toEqual(['Coffee · @ada’s card', '9', false]);
 });
 
+// Catches: "Paying" for days beside a payment that the partner has said no to.
+it('says in the row where dollars are that went straight to the partner', () => {
+  const row = (dollars: 'there' | 'returning' | 'kept') =>
+    shopsPaid([spend('till', { way: 'shop', state: 'held', total: 'Rp 45,000', straight: { dollars, backBy: null } })], [])[0]!;
+  expect((['there', 'returning', 'kept'] as const).map((dollars) => [row(dollars).says, row(dollars).back])).toEqual([
+    ['Paying · Rp 45,000', false],
+    ['On its way back · Rp 45,000', false],
+    ['Not paid · Rp 45,000', false],
+  ]);
+});
+
 // Catches: a shop that is missing from the recent payments, or stands there twice, so that somebody pays it again or looks for a payment that never was.
 it('has every shop once, from the wallet and from Spending, the newest first and each with its own receipt', () => {
   const list = shopsPaid(

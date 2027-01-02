@@ -145,8 +145,8 @@ export class TestVenueDoor {
     });
   }
 
-  async connect(): Promise<UserVenue> {
-    const venue = await HttpUserVenue.connect({ baseUrl: this.url, timeoutMs: 5000 });
+  async connect(onRead?: (path: string) => void): Promise<UserVenue> {
+    const venue = await HttpUserVenue.connect({ baseUrl: this.url, timeoutMs: 5000, ...(onRead ? { onRead } : {}) });
     return new Proxy(venue, {
       get: (target, prop) => {
         if (prop === 'submit')

@@ -12,7 +12,7 @@ import {
 } from './schemas.js';
 
 /**
- * THE DESK AS A ROOM OF THE APP, behind the front door's `/api/payouts`. Every call is one signed-in person's: the account opens the desk, the wallet the
+ * THE DESK AS A ROOM OF THE APP, behind the front door's `/api/firm-payouts`. Every call is one signed-in person's: the account opens the desk, the wallet the
  * app gave it pays, and no key, code or wallet in a request stands for a person. What isn't theirs answers like what isn't there.
  *
  * The second person is named by @name. Whoever names them hears the same answer whether or not anybody is called that, and the link opens for nobody else.
@@ -79,6 +79,8 @@ export const roomPayoutSchema = roomSummarySchema.extend({
     .nullable(),
   /** What the wallet of whoever asks has to sign. Null: nothing now. */
   toSign: typedDataSchema.nullable(),
+  /** What `toSign` is made of beside the list, so that the app works out for itself that it is for exactly this list. There whenever `toSign` is. */
+  terms: z.object({ payout: z.string().regex(/^0x[0-9a-f]{64}$/), firm: addressSchema, second: addressSchema.nullable() }).nullable(),
   /** Who of this list is also in a payout that was asked for after this one. */
   newer: z.array(z.object({ line: z.number().int().positive(), message: z.string() })),
   /** `frozen`: the account of whoever asks was frozen after they had signed. `stopped`: it was taken back, and it needs a new yes. Nobody reads that somebody else's account is frozen. */
@@ -319,7 +321,7 @@ export const ROOM_PAYOUT_GO_ON = defineProcedure({
   ],
 });
 
-/** What desks paid into the wallet of whoever asks, and nothing of the others on the same list. */
+/** What a desk paid into the wallet of whoever asks, and nothing of the others on the same list. */
 export const receivedSchema = z.object({
   /** `<chain>:<transaction>:<number of its log>`, as everywhere in the app: in another list the same one is the same payment. */
   id: z.string().regex(/^\d+:0x[0-9a-f]{64}:\d+$/),
@@ -329,12 +331,20 @@ export const receivedSchema = z.object({
   at: fields.instant,
 });
 export type ReceivedFromDesk = z.infer<typeof receivedSchema>;
-export const ROOM_RECEIVED = defineProcedure({
+/** What the desk of whoever asks paid, by its transaction, so that the list of their money says what it was. */
+export const paidByDeskSchema = z.object({
+  id: fields.id,
+  transaction: z.string().regex(/^0x[0-9a-f]{64}$/),
+  title: fields.label,
+  people: z.number().int().positive(),
+});
+export type PaidByDesk = z.infer<typeof paidByDeskSchema>;
+export const ROOM_MOVED = defineProcedure({
   ...base,
-  name: 'payout_desk.room.received',
+  name: 'payout_desk.room.moved',
   method: 'GET',
-  path: '/v1/room/received',
+  path: '/v1/room/moved',
   refusals: WHO,
-  /** The newest 200. */
-  output: z.object({ received: z.array(receivedSchema) }),
+  /** The newest 200 of each. */
+  output: z.object({ received: z.array(receivedSchema), paid: z.array(paidByDeskSchema) }),
 });

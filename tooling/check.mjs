@@ -16,6 +16,17 @@ const TEST = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
 export const PROVE_ON_MAIN_FLAG = '--prove-on-main';
 export const PROVE_ON_MAIN_HINT = '(pass --prove-on-main to also run changed tests against main)';
+/** What Bombadil (tooling/bombadil) plays on: how orders, trades, stops and money are sent and shown. Tests, words for the record and looks are not. */
+const PLAYED =
+  /^apps\/customer\/src\/(?:next\/(?:live\/(?:orders|money|protected|moves|risk)\/|ui\/(?:desk|phone)\/|base\/(?:dec|cents|held|trail|use-hold))|features\/trade\/)/;
+/** One line for whoever changed that, with the command for the part they changed. It stops nobody. */
+export function bombadilHint(files) {
+  const played = files.filter((f) => PLAYED.test(f) && /\.tsx?$/.test(f) && !/\.(?:test|testkit|feature|fixtures)\./.test(f));
+  if (!played.length) return null;
+  const all = (part) => played.every((f) => f.includes(part));
+  const where = all('/live/money/') ? ' --room /money --mood money' : all('/ui/phone/') ? ' --phone' : '';
+  return `(you changed how orders or money are sent or shown: once it is pushed, let Bombadil try what you wouldn't, about 9 minutes: node tooling/bombadil/bombadil.mjs --branch <branch>${where})`;
+}
 export const TYPECHECK_ARGS = Object.freeze(['--run', 'typecheck']);
 
 const ROOT_BUILD_CONFIG_FILES = new Set([
@@ -575,6 +586,8 @@ async function main(argv = process.argv.slice(2)) {
   if (oldCode.length) console.log(`On the code as it is on main, the changed tests say:\n  ${oldCode.join('\n  ')}\n`);
   if (skippedOldCode) console.log(PROVE_ON_MAIN_HINT);
   if (notRun.length) console.log(`(tests skipped in this run: ${notRun.join(', ')})`);
+  const played = bombadilHint(files);
+  if (played) console.log(played);
   if (left) console.log(`(${left} more test files import what you changed; CI runs them)`);
   if (late.length) console.log(`(not finished in ${LIMIT_MS / 1000} s on this machine, so not checked: ${late.join(' · ')}; CI runs it)`);
   console.log(

@@ -201,9 +201,8 @@ export function worstDayFromCandles(candles: readonly VenueCandle[], nowMs: numb
 const endOf = ({ liquidationPrice: end }: Pick<UserVenuePosition, 'liquidationPrice'>): Amount | 'none' | null =>
   end.known ? end.value : 'none' in end ? 'none' : null;
 
-/** How much of `position` the stops at the exchange protect, by the one definition the screens use too (`coverOfStops`). */
-export function evaluateStopCover(position: UserVenuePosition, openOrders: readonly UserVenueOrder[]): StopCover {
-  if (position.size <= ZERO) return { kind: 'whole' };
+/** The stops of `position` at the exchange and what each of them closes of it, by the one definition the screens use too (`coverOfStops`). */
+export function stopsOf(position: UserVenuePosition, openOrders: readonly UserVenueOrder[]) {
   const { side, size } = position;
   const end = endOf(position);
   const stops = openOrders.flatMap((order) => {
@@ -211,7 +210,14 @@ export function evaluateStopCover(position: UserVenuePosition, openOrders: reado
     if (!lives || !order.trigger || order.trigger.price <= ZERO || !standsAsExit(position, order, 'stop_loss')) return [];
     return [{ trigger: order.trigger.price, size: order.remaining, limit: /limit/i.test(order.type) }];
   });
-  const { kind, covered, bare, weak } = coverOfStops({ side, size, end }, stops);
+  return coverOfStops({ side, size, end }, stops);
+}
+
+/** How much of it they protect. */
+export function evaluateStopCover(position: UserVenuePosition, openOrders: readonly UserVenueOrder[]): StopCover {
+  if (position.size <= ZERO) return { kind: 'whole' };
+  const { size } = position;
+  const { kind, covered, bare, weak } = stopsOf(position, openOrders);
   if (kind === 'whole') return { kind };
   if (kind === 'part') {
     const pctWhole = formatAmount(roundNonNegative(mul(div(covered, size, 'floor'), HUNDRED, 'floor'), 0, 'floor'));

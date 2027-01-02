@@ -2,7 +2,7 @@ import type { Feature } from '../../feature';
 
 export default {
   name: 'That was weird',
-  called: ['weird', 'feedback button', 'report a problem', 'tell us', 'something is wrong', 'rewind'],
+  called: ['weird', 'feedback button', 'feedback shortcut', 'report a problem', 'tell us', 'something is wrong', 'rewind'],
   for: 'Feedback beside the search, or a sentence typed into it, tells us what felt wrong, with the moment and the screen.',
   never: [
     'Nothing said or typed becomes an order.',
@@ -22,14 +22,15 @@ export default {
     'apps/customer/src/next/ui/said.ts',
     'tooling/beta/beta-felt.mjs',
     'tooling/beta/beta-tell.mjs',
-    'tooling/beta/beta-tell-page.js',
+    'tooling/beta/beta-tell-page.js#isKey',
     'tooling/beta/beta-front.mjs',
   ],
+  decides: ['isKey', 'feltRow'],
   marks: ['feltRow'],
   proof: [
+    'tooling/beta/beta-tell-page.test.mjs#KeyT',
     'apps/customer/src/next/base/command/felt.test.ts',
     'tooling/beta/beta-felt.test.mjs',
     'tooling/beta/beta-tell.test.mjs',
-    'tooling/beta/beta-tell-page.test.mjs',
   ],
 } satisfies Feature;

@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { hunt, sealed } from './hunt.mjs';
 import { PLANTS } from './plants.mjs';
-import { PHONE, play } from './play.mjs';
+import { MONEY, PHONE, play } from './play.mjs';
 
 export async function step({ kit, print, job, pub }) {
   const name = job.plants
@@ -20,8 +20,15 @@ export async function step({ kit, print, job, pub }) {
     for (let round = 0; round < 4; round++)
       for (const row of rows) {
         if (row.caught || Date.now() > ends - 110_000) continue;
-        const run = await play({ kit, minutes: 1.3, mood: 'fair', plant: row.plant, ...(PLANTS[row.plant].phone && PHONE) });
-        row.caught = !!run.broken[row.rule];
+        const run = await play({
+          kit,
+          minutes: 1.3,
+          mood: 'fair',
+          plant: row.plant,
+          ...(PLANTS[row.plant].phone && PHONE),
+          ...(PLANTS[row.plant].money && MONEY),
+        });
+        row.caught = !!(run.broken[row.rule] ?? run.broken[PLANTS[row.plant].or]);
         row.games++;
         row.tested += run.tested[row.rule] ?? 0;
         row.also = Object.keys(run.broken).filter((one) => one !== row.rule);

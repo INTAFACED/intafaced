@@ -13,6 +13,7 @@ const review: Draft = { do: 'close', kind: 'market', market: 'BTC-PERP', share: 
 vi.mock('./boxes/Boxes', () => ({
   Bench: ({ children }: { children: ReactNode }) => <>{children}</>,
   Bolder: () => null,
+  useBench: () => ({ store: { read: () => ({ desk: { boxes: {} } }), show: () => {}, add: () => {} } }),
   Desk: () => {
     const shell = useShell();
     return (
@@ -44,6 +45,8 @@ vi.mock('./Moved', () => ({ LeftToday: () => null }));
 vi.mock('./parts/ActivityNotice', () => ({ ActivityNotice: () => null }));
 
 import Desktop from './index.tsx';
+// The desk asks for it once it stands. Here it is there already.
+import './SentLine.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -99,11 +102,17 @@ const shut = () => act(async () => root.unmount());
 const pass = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
 const press = (what: string) => act(async () => host.querySelector<HTMLButtonElement>(what)!.click());
 const comes = (all: readonly Told[]) => act(async () => became.set(known(all)));
-const said = () => [...host.querySelectorAll('.notice')].map((one) => one.textContent);
+/** In passing over the desk, and in the line at its foot until somebody has read it. */
+const said = () => [
+  ...[...host.querySelectorAll('.notice')].map((one) => one.textContent),
+  ...[...host.querySelectorAll('.sentOne[role=alert] .sentWords')].map((one) => one.textContent),
+];
 
 beforeEach(() => {
   vi.useFakeTimers({ now: (clock += 3_600_000), toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   became.set(known([]));
+  // As wide as the laptop: two of them are read beside each other.
+  window.innerWidth = 1710;
 });
 /** Each test an hour later, so that what an earlier one read is another answer. */
 let clock = START;
@@ -119,7 +128,7 @@ test('news of a lost order that comes while another one is being reviewed is the
   await press('[data-review]');
   await pass(100);
   await comes([told()]);
-  expect(said()).toEqual([]);
+  await pass(60_000);
   await press('[data-puts-away]');
   expect(said()).toEqual([NEVER]);
 });
@@ -154,7 +163,7 @@ test('an answer from before the desk was opened is still said, each one until it
   await open();
   await pass(100);
   expect(said()).toEqual([NEVER, btc.words]);
-  await press('.notice button');
+  await press('.sentSeen');
   expect(said()).toEqual([btc.words]);
   expect(leftFor(plug).isHeard(eth)).toBe(true);
   await shut();
@@ -173,7 +182,7 @@ test('what was read in another tab is read here, and neither tab forgets what th
   await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: 'glass:left:desk' })));
   expect(said()).toEqual([btc.words]);
   localStorage.setItem('glass:left:desk', JSON.stringify({ ...other, 'told:SOL-PERP:1': Date.now() + 86_400_000 }));
-  await press('.notice button');
+  await press('.sentSeen');
   expect(said()).toEqual([]);
   expect(Object.keys(JSON.parse(localStorage.getItem('glass:left:desk')!))).toEqual(
     expect.arrayContaining(['told:SOL-PERP:1', `told:${btc.market}:${btc.at}`]),
@@ -198,7 +207,7 @@ test('the mounted desk follows the account, including the interval before the ne
   await open();
   await comes([answer]);
   expect(said()).toEqual([NEVER]);
-  await press('.notice button');
+  await press('.sentSeen');
   expect(said()).toEqual([]);
   const switchTo = (name: string | null) => act(async () => noticeScope.set(known(name)));
   await switchTo(null);

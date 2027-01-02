@@ -416,6 +416,25 @@ export const en = {
   'notify.trade.urgent.unwatched.title_loan': 'We can’t check your loan',
   'notify.trade.urgent.unwatched.body_loan':
     'We couldn’t read your loan or the price of its collateral for {minutes} minutes, so we can’t warn you before a liquidation.',
+  'notify.trade.urgent.walk_away.opened.title': '{coin} opened without a stop loss',
+  'notify.trade.urgent.walk_away.opened.title_part': '{coin} stop loss is partial',
+  'notify.trade.urgent.walk_away.opened.body': 'This changed after you walked away: a {coin} {side} is open, and no stop loss covers it.',
+  'notify.trade.urgent.walk_away.opened.body_part':
+    'Your {coin} {side} has grown since you walked away. Its stop loss covers {coveredShare} of it.',
+  'notify.trade.urgent.walk_away.stop_gone.title': '{coin} has no stop loss anymore',
+  'notify.trade.urgent.walk_away.stop_gone.title_part': '{coin} stop loss is partial',
+  'notify.trade.urgent.walk_away.stop_gone.body': 'Your {coin} {side} had a stop loss when you walked away. No stop loss covers it now.',
+  'notify.trade.urgent.walk_away.stop_gone.body_part':
+    'Your {coin} {side} was fully covered when you walked away. Its stop loss covers {coveredShare} of it now.',
+  'notify.trade.urgent.walk_away.stuck.title': '{coin} is still open after its stop loss',
+  'notify.trade.urgent.walk_away.stuck.title_part': '{coin} is still open after its stop loss',
+  'notify.trade.urgent.walk_away.stuck.body': 'The stop loss fired and couldn’t close your whole {coin} {side}. The rest is still open.',
+  'notify.trade.urgent.walk_away.stuck.body_part':
+    'A stop loss fired and couldn’t close its part of your {coin} {side}. Another still covers {coveredShare} of it.',
+  'notify.trade.urgent.walk_away.larger.title': 'Your worst case is larger',
+  'notify.trade.urgent.walk_away.larger.body': 'Your stops can lose ${cost} more than when you walked away. Most of it is {coin}.',
+  'notify.trade.urgent.walk_away.several.title': 'Several trades aren’t fully covered',
+  'notify.trade.urgent.walk_away.several.body': 'This changed after you walked away: no stop loss covers all of {coins}.',
   'notify.trade.urgent.loan.title': 'Your loan is near liquidation',
   'notify.trade.urgent.loan.title_nearer': 'Your loan is now even nearer to liquidation',
   'notify.trade.urgent.loan.body':

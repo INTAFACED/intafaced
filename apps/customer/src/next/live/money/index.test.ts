@@ -2084,7 +2084,10 @@ describe('whose money it is', () => {
           w.answers.set('next-money-partner-holds:ann', readNow({ held: false }));
           w.answers.set('next-money-own-moves:ann', readNow([first]));
           w.answers.set('next-money-spent:ann', readNow({ rows: [], more: false }));
-          w.answers.set('next-money-pay-yourself:ann', readNow({ payIn: { unset: 'not_set' }, partnerFee: null, credits: [] }));
+          w.answers.set(
+            'next-money-pay-yourself:ann',
+            readNow({ payIn: { unset: 'not_set' }, partnerFee: null, credits: [], dollarsIn: 'wallet' }),
+          );
           w.answers.set('wallet', lies(wallet));
           w.answers.set('passage', list(whole));
           const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
@@ -2121,6 +2124,15 @@ describe('whose money it is', () => {
           isRight();
           expect(ownAccount.read()).toMatchObject({ value: { everything: '1320.5' } });
           expect(isRight()).toMatchObject({ end: '1320.5', out: '0' });
+          // Catches: all of it gone from the total once they take the rest: with nothing left in it, Spending was no place that money had left.
+          vi.setSystemTime(now + 20_000);
+          const late = (value: unknown) => ({ ...ok(value), at: Date.now() });
+          const rest = { ...sent, id: 'm2', amount: '200', deliveryTx: '0xB', sentAt: new Date(now + 18_000).toISOString() };
+          reading('next-money-own-moves:').set(late([rest, sent]));
+          reading('next-money-spaces:').set(late([{ assetId: 'USDC', balance: '0', heldAt }]));
+          expect(ownAccount.read()).toMatchObject({ value: { everything: '1320.5' } });
+          expect(have.read()).toMatchObject({ value: { flying: ['m2'] } });
+          vi.setSystemTime(now);
         }
     } finally {
       vi.useRealTimers();
@@ -2794,6 +2806,9 @@ describe('whose money it is', () => {
     expect(page.value.days[0]).toMatchObject({ missingFees: 1 });
     expect(page.value.days.at(-2)).toMatchObject({ fees: '-1.23', booked: '-1.23' });
     expect(page.value.weeks.filter((day) => day.missingFees)).toHaveLength(1);
+    // Catches: Search refusing every past period over that one charge, while Activity showed them all (#23192).
+    expect(moneyWith().days!('ALL').read()).toMatchObject({ is: 'known', value: page.value.days });
+    expect(moneyWith().days!('ALL', 'week').read()).toMatchObject({ is: 'known', value: page.value.weeks });
     expect(moneyWith().activity({}).read()).toMatchObject({ value: { sums: { missingFees: 1, fees: '-1.23', funding: '0' } } });
     expect(
       moneyWith()

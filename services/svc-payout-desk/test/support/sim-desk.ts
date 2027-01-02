@@ -54,6 +54,7 @@ export function simApp(sql: Sql, chain: SimChain, relayer: Address, approvalSeco
       relayLimits: { maxGas: 16_000_000n, perDay: 10n ** 24n, perFirmPerDay: 10n ** 24n },
       door: null,
       accountsOnly: false,
+      appUrl: null,
       accountOf: () => null,
       callerLimits: { signInRequestsPerHour: 1_000, newDesksPerDay: 1_000 },
     },

@@ -141,5 +141,6 @@
   { "path": "venueConvert.resolveUnanswered", "type": "mutation", "caller": "scope" },
   { "path": "venueFreeze.left", "type": "query", "caller": "scope" },
   { "path": "venueOrderLabels.list", "type": "query", "caller": "scope" },
-  { "path": "venueOwnActions.list", "type": "query", "caller": "scope" }
+  { "path": "venueOwnActions.list", "type": "query", "caller": "scope" },
+  { "path": "walkAway.start", "type": "mutation", "caller": "scope" }
 ]

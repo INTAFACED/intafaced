@@ -45,6 +45,8 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     DATABASE_POOL_MAX: blankable(z.coerce.number().int().min(3).max(50).default(10)),
     /** Where people reach this service. Approval and receipt links carry it. */
     PAYOUT_DESK_PUBLIC_URL: blankable(z.string().url().optional()),
+    /** Where INTAFACED's app stands, for whoever wants a new desk while only accounts open one. */
+    PAYOUT_DESK_APP_URL: blankable(z.string().url().optional()),
     /** The node that we ask. NO DEFAULT payout_desk.node_unset: blank asks nobody. */
     PAYOUT_DESK_RPC_URL: blankable(z.string().url().optional()),
     /**
@@ -300,6 +302,7 @@ export function readSettings() {
       relayLimits,
       door: frontDoor(env.PAYOUT_DESK_FRONT_DOOR),
       accountsOnly,
+      appUrl: env.PAYOUT_DESK_APP_URL?.replace(/\/+$/, '') ?? null,
       accountOf: accountOf ?? (() => null),
       callerLimits: { signInRequestsPerHour, newDesksPerDay },
     },

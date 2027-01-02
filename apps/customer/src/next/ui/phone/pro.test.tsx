@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /** Pro on the phone writes the desk's own order, from the book and from the fields, and sends nothing by itself. TEST figures. */
 import '../desk/no-owner-stacks.testkit.ts';
-import { act } from 'react';
+import { act, type JSX, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mul, toStep } from '../../base/dec.ts';
@@ -13,6 +13,7 @@ import { HouseIs, type House } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
 import { Opens, type Any } from './opens.ts';
 import { Pro } from './pro.tsx';
+import { PhoneSent } from './sent.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T,
@@ -35,6 +36,8 @@ type Trade = Extract<Page, { k: 'trade' }>;
 const LONG: Trade = { k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long' };
 let shelves: Record<string, never>;
 let orders: Readonly<Record<string, Unsent>>, root: Root, box: HTMLElement, opened: Any[];
+/** The phone around it: what was sent stands at its foot, whichever page is open. */
+let after: (page: ReactNode) => JSX.Element;
 let became: ReturnType<typeof keptLive>;
 const send = vi.fn(),
   review = vi.fn();
@@ -142,15 +145,16 @@ async function open(page: Trade = LONG, positions: Partial<Position>[] = [], wai
   });
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
-  await act(async () =>
-    root.render(
-      <HouseIs.Provider value={partial<House>({ plug })}>
-        <Opens.Provider value={(next) => void (next && opened.push(next))}>
-          <Pro page={page} at={0} />
-        </Opens.Provider>
-      </HouseIs.Provider>,
-    ),
+  after = (page) => (
+    <HouseIs.Provider value={partial<House>({ plug })}>
+      <Opens.Provider value={(next) => void (next && opened.push(next))}>
+        {page}
+        <PhoneSent part="judges" plug={plug} />
+        <PhoneSent part="line" plug={plug} at={0} />
+      </Opens.Provider>
+    </HouseIs.Provider>
   );
+  await act(async () => root.render(after(<Pro page={page} at={0} />)));
 }
 const field = (name: string) => box.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
 const write = (name: string, value: string) =>
@@ -318,22 +322,26 @@ it('sends a small limit at a hold once that is switched on, and nothing at a tou
   expect(send.mock.calls[0]![0].draft).toMatchObject({ do: 'open', side: 'long', kind: 'limit', price: '59997' });
   expect(send.mock.calls[0]![1].atOnce).toEqual({ market: false, most: '10000' });
   await act(async () => answer({ result: 'accepted', filled: '0', price: null, orders: ['a'], protected: false }));
-  expect(box.querySelector('.p-said')!.textContent).toContain('Placed: buy 0.05 BTC at 59,997 · SL 5');
+  expect(box.querySelector('.p-sent')!.textContent).toMatch(/^Placed: Buy 0.05 BTC at 59,997SL 5.* on fillTake it back$/);
   // Every other kind still opens its review.
   await press('Market');
   expect(box.querySelector('.f-go .hold')).toBeNull();
 });
 // Catches: an order without an answer that nobody hears of, because its page was closed meanwhile.
-it('tells the answer on a page of its own when Pro was closed', async () => {
+it('tells the answer in the row at the foot when Pro was closed', async () => {
   await ready();
   await turnOn();
   let answer!: (out: unknown) => void;
   send.mockImplementation((_, way) => (way.left(), new Promise((done) => (answer = done))));
   await holdFor(900);
-  await act(async () => root.render(null));
+  await act(async () => root.render(after(null)));
   await act(async () => answer({ result: 'unanswered', words: 'TEST no answer yet' }));
   await later(50);
+  expect(box.querySelector('.p-sent[role=alert]')!.textContent).toContain('no answer from the exchange yet');
+  // In full it is the same order.
+  await act(async () => box.querySelector<HTMLElement>('.p-sent .p-words')!.click());
   expect(opened.at(-1)).toMatchObject({ k: 'done', out: { result: 'unanswered' }, draft: { price: '59998' } });
+  expect(box.querySelector('.p-sent[role=alert]')).not.toBeNull();
   expect(send).toHaveBeenCalledOnce();
 });
 // Catches: "no answer yet" that goes away in silence, so that nobody knows whether to send it again.
@@ -344,9 +352,9 @@ it('says what became of an order that had no answer at first', async () => {
     async (_, way) => (way.left(), { result: 'unanswered', words: 'TEST Sent at 11:00, no answer yet.', presses: ['one'] }),
   );
   await holdFor(900);
-  expect(box.querySelector('.p-said')!.textContent).toContain('Buy 0.05 BTC at 59,998. Sent at 11:00, no answer yet.');
+  expect(box.querySelector('.p-sent')!.textContent).toContain('Buy 0.05 BTC: no answer from the exchange yet');
   await act(async () =>
     became.set([{ market: 'BTC-PERP', at: Date.now(), review: 'one', words: 'It never reached the exchange.', reached: false }]),
   );
-  expect(box.querySelector('.p-said')!.textContent).toContain('It never reached the exchange.');
+  expect(box.querySelector('.p-sent')!.textContent).toContain('It never reached the exchange.');
 });

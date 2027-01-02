@@ -126,6 +126,36 @@ it.each(['now', 'later'])('holds no bill while payments are paused for everybody
   host.remove();
 });
 
+// Catches: an account number in a box of one line, where a phone cuts its end off, and a line break that gets into it.
+it('gives the account as many lines as it needs', async () => {
+  const bank: Partial<BankPart> = { home: async () => ({ directory, payees: [], invoices: [], orders: [], receiving: null }) },
+    host = document.body.appendChild(document.createElement('div')),
+    root = createRoot(host),
+    type = async (box: HTMLTextAreaElement, text: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, text);
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+      }),
+    account = () =>
+      [...host.querySelectorAll('label')]
+        .find((l) => l.textContent?.startsWith('Account or IBAN'))!
+        .querySelector<HTMLTextAreaElement>('textarea');
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={{ plug: bare } as House}>
+        <Invoice id="new" engine={{ bank } as PayPart} back={() => undefined} />
+      </HouseIs.Provider>,
+    ),
+  );
+  await type(host.querySelector('textarea')!, 'IBAN: DE89370400440532013000');
+  expect(account()?.value).toBe('DE89370400440532013000');
+  await type(account()!, 'MT84MALT011000012345\nMTLCAST001S');
+  expect(account()?.value).toBe('MT84MALT011000012345MTLCAST001S');
+  expect(account()?.parentElement?.dataset.text).toBe('MT84MALT011000012345MTLCAST001S');
+  act(() => root.unmount());
+  host.remove();
+});
+
 it.each(['now', 'later'])('keeps the review after a refused invoice for %s without promising a transfer', async (when) => {
   const original = 'From: Test Apartment\nAccount: 0000000001\nTotal: USD 160.00\nDue: 2099-01-15\nReference: WATER-9';
   const words = when === 'now' ? 'You have $151.00 free. Nothing was sent.' : 'This is over the limit. Nothing was sent.';

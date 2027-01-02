@@ -46,7 +46,10 @@ const those = (rooms: Live<readonly NextDoor[]> | undefined) => {
   if (!rooms) return [];
   const now = rooms.read();
   if (now.is !== 'known') return PAGES.map((one) => ({ ...one, open: null, off: now.is === 'loading' ? CHECKING : UNREAD }));
+  // The payout desk is a room of the app by now. Where that runs, its page beside the app is no second way to the same thing: desks opened there stay there.
+  const isHere = now.value.some((room) => room.name === 'firm-payouts');
   return PAGES.flatMap((one) => {
+    if (isHere && one.name === 'payouts') return [];
     const page = now.value.find((room) => room.name === one.name)?.page;
     return page ? [{ ...one, open: () => void window.open(page, '_blank', 'noopener,noreferrer'), off: null }] : [];
   });

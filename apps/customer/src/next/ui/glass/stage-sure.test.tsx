@@ -158,6 +158,24 @@ test('Most stops following when the liquidation line is dragged', () => {
   expect(pick.getAttribute('aria-pressed')).toBe('false');
 });
 
+// Catches: the row a cent under the sentence below it, which rounds what has to stay up (#23162).
+test('the minimum margin is rounded up, as in the sentence that refuses more', () => {
+  const quote = cell(partial<Quote>({ mark: '100000' }));
+  draw(<MarginForm id="BTC" market="BTC-PERP" way="take" />, {
+    positions: cell([partial<Position>({ market: 'BTC-PERP', marginMode: 'isolated', side: 'long', entry: '100000', size: '1' })]),
+    quote: () => quote,
+    marginFor: () => null,
+    preview: () =>
+      partial<Preview>({
+        problems: [],
+        liquidation: { before: '65000', after: null },
+        ownMargin: { asset: 'USDC', most: '250', keeps: '99.2912', before: { margin: '400', free: '600' }, after: null },
+      }),
+  });
+  const row = [...box.querySelectorAll('.tell')].find((x) => x.textContent!.startsWith('Minimum margin'))!;
+  expect(row.textContent).toBe('Minimum margin$99.30');
+});
+
 // Catches: the plate somebody is about to hold dropping by 150 to 240 px when the words and figures of the review come in above it (25 Dec 2026).
 test('what is held stands last, alone in the foot, before the words come, with them and while the order goes out', async () => {
   let answer: (r: Reviewed) => void = () => {};
@@ -466,7 +484,7 @@ test('a cancellation that never arrived names the places that the phone and Home
     'its line on Home': <LostIs market={market} since={at} words="" only />,
   };
   for (const [name, page] of Object.entries(pages)) {
-    draw(<div key={name}>{page}</div>, { became: told });
+    draw(<div key={name}>{page}</div>, { became: told, who: cell({ as: 'person', name: null, blocked: null }) });
     expect(box.textContent, name).toContain(`never reached the exchange. ${LOOK_FROM_HOME}`);
     expect(box.textContent, name).not.toMatch(/Open orders|History/);
   }
@@ -630,6 +648,7 @@ test.each([
     trades = cell<readonly Trade[]>([lost('older', now - 3_600_000)]),
     left: string[] = [],
     plug = partial<Plug>({
+      who: cell({ as: 'person', name: null, blocked: null }),
       told,
       holds,
       trades,
