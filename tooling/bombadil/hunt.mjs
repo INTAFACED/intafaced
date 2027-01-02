@@ -44,7 +44,7 @@ async function shortest({ kit, rule, met, minutes, how }) {
   const left = () => (ends - Date.now()) / 60_000;
   const wrong = wrongIn(rule);
   // An order is judged within a moment. What moves dollars is read off the chain, and an error can be the answer to something that was asked some seconds ago.
-  const quiet = RULES[rule]?.private === false ? 8000 : RULES[rule]?.in?.includes('money') ? 9000 : 3000;
+  const quiet = RULES[rule]?.private === false ? 8000 : rule === 'onItsWayOnce' ? 18_000 : RULES[rule]?.in?.includes('money') ? 9000 : 3000;
   let [best, failed] = [null, null];
   const tries = [];
   const tried = async (list) => {
@@ -177,6 +177,7 @@ export async function hunt({
       money: { trading: look.equity, wallet: look.walletDollars, everything: look.everything, canSpend: look.canSpend },
       waiting: look.waiting,
       wrongFor: look.wrongFor,
+      unseen: look.unseen,
       truth: look.truth,
     };
     faults.push({
@@ -232,7 +233,7 @@ export async function hunt({
     `Behind the truth for so many seconds at most: ${JSON.stringify(facts.longest)}`,
     ...(facts.anew
       ? [
-          `Began with new people, as those before could no longer trade or had taken their dollars out: ${facts.anew} of ${facts.games} games`,
+          `Began with new people, as those before could no longer trade, had taken their dollars out or never got a game to begin: ${facts.anew} of ${facts.games} games`,
         ]
       : []),
     ...(Object.keys(facts.held).length ? [`Told to ask again later: ${JSON.stringify(facts.held)}`] : []),
