@@ -1,12 +1,14 @@
-const pg = page; const out = [];
-const txt = async () => (await pg.evaluate(() => document.body.innerText)).replace(/\n+/g, ' / ');
-await pg.getByRole('button', { name: 'Close', exact: true }).locator('visible=true').last().click(); await pg.waitForTimeout(1500);
-await t.snap('l-desk-close-review');
-await pg.keyboard.press('Enter'); await pg.waitForTimeout(6000);
-await t.snap('l-desk-closed');
-const s = await txt(); out.push(s.match(/Positions[ /]*\d+ [^]{0,80}/)?.[0]);
-const p = await open('phone'); const ph = p.page;
+const p = await open('phone'); const ph = p.page; const out = [];
+const txt = async () => (await ph.evaluate(() => document.body.innerText)).replace(/\n+/g, ' / ');
+const sheet = async () => { const s = await txt(); const i = s.lastIndexOf('You earn when'); return s.slice(i - 30, i + 420); };
+await ph.getByRole('button', { name: 'Long', exact: true }).locator('visible=true').first().click(); await ph.waitForTimeout(2000);
+await p.snap('p-second'); out.push('SECOND: ' + await sheet());
+const d = ph.getByRole('button', { name: /^Details/ }).locator('visible=true').first();
+if (await d.count()) { await d.click(); await ph.waitForTimeout(1000); }
+await ph.getByText('Loss', { exact: true }).locator('visible=true').first().click(); await ph.waitForTimeout(1200);
+const f = ph.locator('input:visible[inputmode=decimal]').first(); await f.fill(''); await f.pressSequentially('20'); await ph.waitForTimeout(1500);
+await p.snap('p-loss'); out.push('LOSS: ' + await sheet());
 await ph.reload(); await ph.waitForTimeout(6000);
-await p.snap('p-after');
-out.push('phone ' + ph.url() + ' ' + (await ph.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.innerText.trim().replace(/\n/g, ' ')).filter(Boolean).slice(-8).join(' | '))));
+await ph.getByRole('button', { name: 'Long', exact: true }).locator('visible=true').first().click(); await ph.waitForTimeout(2000);
+await p.snap('p-loss-kept'); out.push('KEPT: ' + await sheet());
 return out.join('\n');
