@@ -12,7 +12,7 @@ import { listed, makes } from './cents.ts';
 import { SoonRow, useSoon } from './home.tsx';
 import { Away, Fact, Face, Part, Row, Sign, cash, day, marketsBy, priced, tone, useKnown, usePlug, Left } from './kit.tsx';
 import { outcomeOf, whenEnded } from './outcome.ts';
-import { useNoMoves } from './state.tsx';
+import { MOVES_BEHIND, useNoMoves } from './state.tsx';
 import { baseOf, idOf, otherNeeds } from './trail.ts';
 import { useKept } from './kept.ts';
 
@@ -170,7 +170,7 @@ export function Moves({ name = 'Transfers' }: { name?: string }): JSX.Element {
           c={m.endedAt ? whenEnded(m) : m.expected ? <Left to={m.expected} /> : ''}
         />
       ))}
-      {!all.length ? <p className="empty">{none}</p> : null}
+      {!all.length || none === MOVES_BEHIND ? <p className="empty">{none}</p> : null}
     </>
   );
 }

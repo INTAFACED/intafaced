@@ -82,6 +82,8 @@ export function Why({
   const w = useWhyOr(none ?? null, what, of, long);
   return w ? <p className={className}>{w}</p> : null;
 }
+/** What `useNoMoves` says while newer moves are missing. It stands beside the moves that are there too. */
+export const MOVES_BEHIND = `${CATCHING_UP}.`;
 /** What stands where no move is listed. That none happened is only said once every list was read: `coming` names the ones that weren't. What went to an idea or a sub-account is no move with a page of its own, and Activity has it. */
 export function useNoMoves(none = 'No transfers yet.'): string | null {
   const of = usePlug().money?.activity({ what: 'money' }),
@@ -91,7 +93,7 @@ export function useNoMoves(none = 'No transfers yet.'): string | null {
     coming.some((x) => x.includes('couldn’t be read'))
       ? 'Transfers can’t be read right now.'
       : coming.includes(CATCHING_UP)
-        ? `${CATCHING_UP}.`
+        ? MOVES_BEHIND
         : coming.length
           ? 'Loading transfers…'
           : now?.lines.length

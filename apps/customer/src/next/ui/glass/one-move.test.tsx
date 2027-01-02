@@ -303,6 +303,14 @@ test.each<[readonly string[] | undefined, string]>([
   for (const page of [<Lately key="mac" />, <Moves key="below" />]) expect(draw(plug, page)).toContain(words);
 });
 
+// Catches: a list with older moves in it that looks whole while the newest are missing (the phone, on a walk, 2 Jan 2027).
+test('says beside the moves that are there that newer ones are missing', () => {
+  const words = (coming?: readonly string[]) =>
+    draw(plugOf({ is: 'known', value: [move('one', 'Sent')], at: 1 }, [], [], undefined, coming), <Moves />);
+  expect(words(['Still catching up, so newer transfers are missing'])).toContain('Still catching up, so newer transfers are missing.');
+  expect(words()).not.toContain('No transfers yet.');
+});
+
 // Catches: "No money has moved yet" under $500.00 that had just gone to an idea of theirs and stood in Activity (#20491).
 test('money that went to an account beside theirs is never told as none that moved', () => {
   const line = partial<Line>({ id: 'apart', what: 'transfer', words: 'TEST moved to a sub-account', amount: '-500', at: NOW });

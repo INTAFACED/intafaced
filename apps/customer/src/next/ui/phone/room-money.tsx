@@ -35,7 +35,7 @@ import {
   useAllLeaves,
   useByName,
 } from '../columns/leaves.ts';
-import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
+import { MOVES_BEHIND, Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
 import { ShutWallet, useShut } from '../columns/shut.tsx';
 import { SIMULATED, useSimulated } from '../columns/simulated.tsx';
@@ -910,7 +910,7 @@ export function MoneyRoom(): JSX.Element {
                 b={<span className="dim">{when(e.at)}</span>}
               />
             ))}
-        {done.length || came(plug).length ? null : <p className="words">{none}</p>}
+        {(done.length || came(plug).length) && none !== MOVES_BEHIND ? null : <p className="words">{none}</p>}
       </Pane>
       <PhoneMonth />
       <PhoneTaxes />

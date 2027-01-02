@@ -4,7 +4,7 @@ import { gets } from '../columns/cents.ts';
 import { Fact, Go, Head, Left, Part, Row, Sign, Words, useKnown, usePlug, when, useSomeRead } from '../columns/kit.tsx';
 import type { Event, Plug } from '../../plug.ts';
 import { NO_WAY_IN } from '../columns/money.tsx';
-import { Why, useNoMoves } from '../columns/state.tsx';
+import { MOVES_BEHIND, Why, useNoMoves } from '../columns/state.tsx';
 import { outcomeOf, whenEnded } from '../columns/outcome.ts';
 import { known } from '../columns/trail.ts';
 import { BEGIN, useBegin } from '../you/begin-way.ts';
@@ -102,7 +102,7 @@ export function AddMoney(): JSX.Element {
                 c={when(e.at)}
               />
             ))}
-        {moves.length || came(plug).length ? null : <p className="empty">{none}</p>}
+        {(moves.length || came(plug).length) && none !== MOVES_BEHIND ? null : <p className="empty">{none}</p>}
       </div>
     </>
   );
