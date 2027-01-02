@@ -1,1 +1,10 @@
-const b = await kit.squash(q.locator('body')); const i = b.search(/[Ff]reeze/); print(q.url(), b.slice(Math.max(0, i - 200), i + 900)); print((await q.getByRole('button').allInnerTexts()).filter((x) => /reeze|old|es/.test(x)));
+const p = mm.t.page;
+globalThis.signs = []; cdp.removeAllListeners('Fetch.requestPaused');
+p.on('response', (r) => { if (/people-pay.*(sign|payments)/.test(r.url()) && r.request().method() === 'POST') r.text().then((x) => signs.push([new URL(r.url()).pathname, r.status(), x.slice(0, 260)])).catch(() => {}); });
+await q.bringToFront(); await hold(q, /Hold to freeze/); await kit.wait(4000);
+print('FROZEN', q.url(), (await kit.squash(q.locator('body'))).slice(0, 500));
+await p.bringToFront(); print('asks', (await mm.asks())?.slice(200, 300));
+print('yes', (await mm.yes())?.slice(150, 300)); await kit.wait(6000);
+await mm.t.snap('g36-freeze'); print('PAGE', p.url(), (await p.getByRole('dialog').allInnerTexts()), await body(0, 500)); print(signs);
+await t.page.goto(kit.PUBLIC + '/home'); await kit.wait(5000);
+print('FRIEND', (await kit.squash(t.page.locator('body'))).match(/Dollars in your wallet \$[\d,.]+/)?.[0]);
