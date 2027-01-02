@@ -1,17 +1,11 @@
-const ph = await open('phone'); const p = ph.page; p.setDefaultTimeout(8000);
-const asked=[]; p.on('request', r => { const u=new URL(r.url()); if (/people-pay|money\/v1/.test(r.url()) && (r.method()==='POST'||/outcomes/.test(r.url()))) asked.push(r.method()+' '+u.pathname.replace(/[0-9a-f-]{36}/,'ID')); });
+const ph = await open('phone'); const p = ph.page;
+await p.getByRole('button',{name:/To @trader_\w+ Received/}).first().tap(); await kit.wait(1500);
+print((await p.getByRole('dialog').last().innerText()).replace(/\s+/g,' ')); 
 await p.goto(kit.PUBLIC+'/my/ai'); await kit.settlePage(p);
-await p.getByRole('button',{name:'Continue in Pay',exact:true}).tap(); await p.getByRole('button',{name:/^Hold to /}).last().waitFor();
-await kit.wait(1500);
-print(p.url().replace(/[0-9a-f-]{36}/,'ID')); print((await p.getByRole('dialog').last().innerText()).replace(/\s+/g,' '));
-print(await ph.snap('pay-review'));
-const cdp = await ph.ctx.newCDPSession(p); let lost=0, st=null;
-cdp.on('Fetch.requestPaused', async (e) => { const drop = !lost && e.responseStatusCode===200; if(drop){lost++;st=e.responseStatusCode;} await cdp.send(drop?'Fetch.failRequest':'Fetch.continueRequest',{requestId:e.requestId,...(drop&&{errorReason:'ConnectionReset'})}).catch(()=>{}); });
-await cdp.send('Fetch.enable',{patterns:[{urlPattern:'*/people-pay/v1/payments/*/sign*',requestStage:'Response'}]});
-const hold=p.getByRole('button',{name:/^Hold to /}).last(); print(await hold.innerText());
-await hold.click({delay:1200}); 
-for (const ms of [300,700,1500,3000]) { await kit.wait(ms); print(ms, (await p.getByRole('dialog').last().innerText().catch(()=> 'none')).replace(/\s+/g,' ').slice(0,300)); }
-print('lost', lost, st); print(asked.join('\n')); await cdp.detach();
-print(await ph.snap('pay-after')); globalThis.t0=Date.now();
-await p.goto(kit.PUBLIC+'/money'); await kit.settlePage(p); print((await p.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(0,900));
-print(await kit.pressable(p));
+const share = p.getByRole('button',{name:'Share receipt',exact:true});
+await share.waitFor({timeout:45000}).catch(()=>{}); print('after', Math.round((Date.now()-globalThis.t0)/1000), 's', await kit.vis(share));
+if (await kit.vis(share)) { await share.tap(); await kit.wait(2500); const s=await globalThis.ask('status'); print(JSON.stringify({...s.job?.receipt,id:s.job?.receipt?.id===s.job?.id})); }
+print((await p.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(0,1200)); print(await ph.snap('ai-paid'));
+const b = (m,pa) => 0;
+const final = await fetch('http://127.0.0.1:8545',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify([{jsonrpc:'2.0',id:1,method:'eth_getBlockByNumber',params:['finalized',false]},{jsonrpc:'2.0',id:2,method:'eth_getBlockByNumber',params:['latest',false]}])}).then(r=>r.json()).catch(kit.why);
+print(JSON.stringify(Array.isArray(final)?final.map(x=>[x.result?.number,x.result?.timestamp]):final));
