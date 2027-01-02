@@ -1,0 +1,8 @@
+const buttons = () => page.evaluate(()=>[...document.querySelectorAll('button,input')].filter(e=>e.checkVisibility()).map(e=>e.tagName[0]+':'+(e.ariaLabel||e.innerText||e.name||'').replace(/\s+/g,' ').slice(0,40)).join(' | '));
+await t.long('SOL', 300, { limit: 100, stop: 90 });
+await page.goto(kit.PUBLIC + '/trade/futures'); await t.settle();
+print('keys', await page.evaluate(()=>JSON.stringify(Object.entries(localStorage).filter(([k])=>!/candles|list\./.test(k)).map(([k,v])=>[k,v.slice(0,160)]))));
+print('session', await page.evaluate(()=>JSON.stringify(Object.entries(sessionStorage).map(([k,v])=>[k,v.slice(0,100)]))));
+print(await t.snap('a-desk'));
+await page.evaluate(()=>{window.__samePage=1});
+const acc = page.getByRole('button',{name:/account/i}); print('account buttons', (await acc.allInnerTexts()).join('|'));
