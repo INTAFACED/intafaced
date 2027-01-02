@@ -1,6 +1,7 @@
 const f = globalThis.friend, fp = f.page;
-await fp.getByRole('button', { name: /^Show code for/ }).click(); await fp.waitForTimeout(8000); await f.snap('code');
-const links = await fp.locator('a[href], [data-link], input[readonly]').evaluateAll(a=>a.map(x=>x.href||x.value||x.dataset.link).filter(v=>/pay|\/p\/|invoice|\/s\//i.test(v||'')));
-const txt = (await fp.locator('body').innerText());
-globalThis.link = links[0];
-return (links[0] ? 'link ' + new URL(links[0]).pathname.slice(0,20) : 'no link') + '\n' + txt.slice(-500) + '\nBTN ' + (await fp.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).slice(-6).join(' | ');
+await fp.getByRole('textbox', { name: 'What for?' }).fill('TEST coffee'); await fp.waitForTimeout(3000);
+const b = fp.getByRole('button', { name: /^Show code for/ }); if (await b.isDisabled()) { await f.snap('code-off'); return 'still off: ' + (await fp.locator('body').innerText()).slice(-400); }
+await b.click(); await fp.waitForTimeout(8000); await f.snap('code');
+const txt = await fp.locator('body').innerText();
+const hrefs = await fp.locator('a[href]').evaluateAll(a=>a.map(x=>x.getAttribute('href')).filter(h=>/pay|till|link|\/p\//i.test(h)));
+return txt.slice(-600) + '\nhrefs ' + hrefs.length + '\nBTN ' + (await fp.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).slice(-6).join(' | ');
