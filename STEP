@@ -1,1 +1,7 @@
-await cmpr('0x5fc0, no stop').catch(e=>print(e.message.slice(0,300))); await t.snap('follow-5fc0'); print((await t.page.evaluate(()=>document.body.innerText)).slice(200,1400));
+const w=ms=>new Promise(r=>setTimeout(r,ms)); const p=t.page; 
+await cmpr('no stop');  
+await p.getByRole('button',{name:'Stop loss 10% away'}).first().click(); await w(1500); 
+await p.getByRole('button',{name:/View results|Ask again|Work it out/}).first().click({timeout:3000}).catch(()=>print('no extra press needed')); 
+for(let i=0;i<100;i++){await w(2000); const s=await p.evaluate(()=>document.body.innerText); if(/Their result|Effect of INTAFACED’s fee\n−\$/.test(s)&&/stop/i.test(s)&&await p.getByRole('button',{name:/Copy the answer/}).first().isVisible().catch(()=>false))break;} 
+await w(2500); print((await p.evaluate(()=>document.body.innerText)).match(/0x5fc0…4137\n.*\n?.*stop.*/i)?.[0]??'no stop line'); await cmpr('stop 10%'); await t.snap('follow-5fc0-stop'); 
+const s=await p.evaluate(()=>document.body.innerText); const i=s.indexOf('Your own limits\n'); print(s.slice(Math.max(0,i-250),i+330)); 
