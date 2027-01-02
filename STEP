@@ -1,0 +1,4 @@
+await t.go('/home'); await page.waitForTimeout(1500);
+const open = page.getByRole('button',{name:/Open the desk/}).first(); if (await open.isVisible().catch(()=>false)) await open.click(); 
+await page.waitForTimeout(6000); await t.snap('tr-desk');
+print((await kit.pressable(page)).split('\n').filter(l=>/Long|Short|Stop|Trail|SOL|BTC|checkbox|combobox|textbox/i.test(l)).slice(0,40).join('\n'));
