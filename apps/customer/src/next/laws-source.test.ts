@@ -1969,7 +1969,6 @@ live/money/index.ts
   .copied → value
   .dollars → total
   .each → mark
-  .everything → everything
   .free → free ×2
   .in → value ×2
   .of → add#1:value
@@ -1980,7 +1979,7 @@ live/money/index.ts
   .separateDollars → amount
   .stays → up | value
   .takes → add#0:asked | add#1:fee.value | add#1:fee | amount ×5
-  .value → value ×3
+  .value → value ×2
   .wallet → add#0:wallet | add#1:held
   .words → symbol ×2 | remaining
   =amount → amount | add#0:amount | add#1:amount
@@ -1989,7 +1988,7 @@ live/money/index.ts
   =coinsBehind → value.moved | value | one ×2
   =counted → value
   =debit → add#0:id
-  =everything → value.everything | value
+  =everything → value.everything ×2 | value ×2 | everything
   =extra → value | equity
   =freeOf → free
   =heardAt → min#0:at
@@ -2018,7 +2017,7 @@ live/money/index.ts
   =till → value
   =total → add#0:sum | add#1:amount
   =unsaid → value
-  =value → value
+  =value → value ×2
   =waits → value
   =ways → amount | add#0:credit
   =whole → value.moved | value
@@ -2169,6 +2168,7 @@ live/money/moved.ts
   .beside → fee | sub#0:paid | sub#1:inside
   .cost → add#0:amount | add#1:fee | add#0:lands | add#1:inside
   .crosses → amount
+  .gets → gets
   .gross → amount | add#0:lands | add#1:inside
   .lands → sub#0:amount ×2 | amount | sub#1:networkFee.value
   =aloneIn → fee
@@ -2232,6 +2232,7 @@ live/money/moves.ts
   .address → other ×4
   .amount → amount
   .arrives → sub#0:gross | sub#1:inside
+  .bankDelivery → gets
   .id → other
   .lastSent → max#1:at
   .left → add#0:gross | add#1:amount
@@ -2750,6 +2751,7 @@ live/money/together-sums.ts
   =gaps → value
   =is → began
   =isApart → value.apart ×2 | value ×2
+  =isPart → stands.part | value.stands | value ×2
   =lists → value.moved | value
   =loose → value
   =missing → sub#0:ZERO
@@ -2781,6 +2783,7 @@ live/money/together.ts
   =own → have
   =theirs → value
   =total → total
+  =value → value
   =withAll → value
   =withTotal → value
   changeUntil() → value
@@ -7073,8 +7076,10 @@ ui/columns/state-move.tsx
   =n → add#0:n | add#1:effect
   useSellUnread() → money.sale
 ui/columns/state.tsx
+  =now → part
   =usePastComes → made
   =whole → everything
+  useHad() hadTotal#1 → value
 ui/columns/stretch.tsx
   =ahead → min·420 | min#1:max·210
   =lanes → max·0
@@ -12048,6 +12053,7 @@ ui/glass/stage-told.ts
   funding() usd#0 → v
   holds # → size
   howIs() priced#1 → top.price
+  iHave() hadTotal#1 → value.part | value
   iHave() many#0 → amount ×3
   iHave() price#0 → plug
   iHave() price#1 → a
@@ -16584,7 +16590,7 @@ live/money/statements.ts → 22 | 10
 live/money/tax-file.ts → 1 | 7
 live/money/tax-report.feature.ts → 0 | 1
 live/money/then.ts → 135 | 44
-live/money/together-sums.ts → 43 | 12
+live/money/together-sums.ts → 45 | 12
 live/money/together.ts → 21 | 7
 live/money/told.ts → 4 | 0
 live/money/unlisted.ts → 13 | 1

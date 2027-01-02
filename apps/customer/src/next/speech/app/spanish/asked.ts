@@ -20,6 +20,8 @@ export default {
   '{base} has no price now and isn’t counted': '{base} no tiene precio ahora y no se cuenta',
   'What you had at {clock}: {v}': 'Lo que tenías a las {clock}: {v}',
   'What you had on {day}: {v}': 'Lo que tenías el {day}: {v}',
+  'What could be read at {clock}: {v}': 'Lo que se pudo leer a las {clock}: {v}',
+  'What could be read on {day}: {v}': 'Lo que se pudo leer el {day}: {v}',
   // ---------------------------------------------------------------- results, fees and funding
   today: 'hoy',
   yesterday: 'ayer',
@@ -382,6 +384,7 @@ export default {
   '≈{cash} loss at the stop loss.': 'Pérdida de ≈{cash} en el stop loss.',
   '≈{cash} gain at the stop loss.': 'Ganancia de ≈{cash} en el stop loss.',
   'Loss at stop unknown': 'No se sabe la pérdida en el stop',
+  'Loss at stop': 'Pérdida en el stop',
   'At the price now: {words}': 'Al precio de ahora: {words}',
   'Your stop at {price} comes first and closes it.': 'Antes llega tu stop en {price}, que la cierra.',
   'Your target at {price} comes first and closes it.': 'Antes llega tu objetivo en {price}, que la cierra.',

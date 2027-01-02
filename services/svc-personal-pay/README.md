@@ -67,6 +67,7 @@ signature is dropped and no new yes sends it (`kept_back_why`), because they may
 While nobody can say, it waits, and nothing else waits with it. The token takes a number once from each wallet, so a request that was ever signed stays with
 that wallet (`signed_once`). What comes back goes to the wallet that paid. The limit for a day is the person's, over all their wallets. Repeats, links, cards
 and a part out of savings are only for the wallet we made, and a wallet that is a contract pays nothing here: we can't tell what it signs.
+An ordinary MetaMask that said yes to its "smart account activation" still signs with its own key, so it pays as before (`isContract`).
 
 **A frozen account.** Whoever froze their account pays nobody, whenever they signed it. svc-identity is asked when they sign, again before a payment is made
 ready, and a last time right before it goes to the network; no answer counts as frozen (`src/freeze.ts`). What falls due while it is frozen, or fell

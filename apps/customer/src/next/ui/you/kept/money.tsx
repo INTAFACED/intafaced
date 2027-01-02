@@ -8,6 +8,7 @@ import {
   FROZEN_WORKS,
   frozenReach,
   limited,
+  limitOf,
   protectedWords,
   paysDaily,
   restsWords,
@@ -634,7 +635,7 @@ function Change({
     sooner = shut || (!pays && !higher) ? '' : soonerWords(account, offer.waits),
     order: ProtectedOrder = pays
       ? { do: 'pay', ...of, asset, amount, to: to ?? '', ...(asked ? { slowly: true as const } : {}) }
-      : { do: 'limit', ...of, asset, aDay: amount, perPayee: amount };
+      : { do: 'limit', ...of, asset, ...limitOf(typed ? coin : undefined, amount) };
   return (
     <>
       {choose.length > 1 ? (
