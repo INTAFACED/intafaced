@@ -483,10 +483,13 @@ function actedOn({ features }, asked) {
   );
 }
 
+/** What the sentences of a record may count where its names say less than that. */
+const ALONE = 0.25;
+
 /** A whole name can describe a condition on another feature. Weigh it alongside the subject of the question.
  * What the question does to a thing goes before the words around it. */
 export function nearest({ features }, asked) {
-  const words = subject(asked),
+  const words = subject(asked).filter((w) => !BEING.has(w)), // "Did my friend get paid" isn't about getting, though "Get back in" is a title.
     sentence = ` ${stems(asked).join(' ')} `,
     acted = actedOn({ features }, asked),
     // A record that is a question itself, like "What an order does to the rest", is asked for when all its words are there.
@@ -494,32 +497,38 @@ export function nearest({ features }, asked) {
     named = (f) =>
       [f.name, ...(f.called ?? [])].some((name) => subject(name).length > 1 && sentence.includes(` ${stems(name).join(' ')} `)),
     held = features.map((f) => {
-      const has = new Set([f.name, ...(f.called ?? []), f.for, ...(f.never ?? []), f.note ?? ''].flatMap(stems));
-      return words.filter((w) => has.has(w));
+      const names = new Set([f.name, ...(f.called ?? [])].flatMap(stems)),
+        prose = new Set([f.for, ...(f.never ?? []), f.note ?? ''].flatMap(stems));
+      return words.filter((w) => names.has(w) || prose.has(w)).map((w) => ({ w, inName: names.has(w) }));
     }),
     times = new Map();
-  for (const w of held.flat()) times.set(w, (times.get(w) ?? 0) + 1);
+  for (const { w } of held.flat()) times.set(w, (times.get(w) ?? 0) + 1);
   return features
     .map((f, i) => {
-      // An isolated word from an alias still counts, but only the title or a whole phrase earns extra weight.
       const title = new Set(stems(f.name));
       const whole = named(f);
-      const sum = held[i].reduce((score, w) => score + (title.has(w) ? 2 : 1) / times.get(w), 0);
-      const subjectMatch = whole || held[i].some((w) => title.has(w));
+      const sumOf = (part) => part.reduce((sum, { w }) => sum + (title.has(w) ? 2 : 1) / times.get(w), 0);
+      const byName = sumOf(held[i].filter((x) => x.inName)),
+        byProse = sumOf(held[i].filter((x) => !x.inName));
+      // What a record is called says what it is about. Its sentences can hold any word by chance, and one that stands in no other record would count the
+      // most there. So they only back up a name, and a record that no word of the question names comes after those that one does.
+      const sum = byName + Math.min(byProse, Math.max(byName, ALONE));
       return {
         f,
         named: whole,
         acted: acted.has(f),
         first: acted.has(f) || (acted.size > 0 && asks(f)),
-        words: held[i],
-        sum: subjectMatch ? 2 * sum : sum,
+        called: byName > 0,
+        words: held[i].map(({ w }) => w),
+        sum: whole || held[i].some(({ w }) => title.has(w)) ? 2 * sum : sum,
       };
     })
     .filter(({ named, first, sum }) => named || first || sum >= 0.1)
     .sort(
       (x, y) =>
         Number(y.first) - Number(x.first) ||
-        Number(y.words.length > 1) - Number(x.words.length > 1) ||
+        Number(y.named || y.words.length > 1) - Number(x.named || x.words.length > 1) ||
+        Number(y.called) - Number(x.called) ||
         y.sum - x.sum ||
         Number(y.named) - Number(x.named),
     )
@@ -736,7 +745,7 @@ function guess(world, { f, words, acted }, about, first) {
   const named = decisions(world, f);
   const refs = named.map(({ ref }) => ref);
   const start = placeFor(world, refs.length ? refs : f.code, about);
-  const tests = Object.values(Object.groupBy(f.proof ?? [], (ref) => ref.split('/')[0]))
+  const tests = Object.values(Object.groupBy(f.proof ?? [], (ref) => ref.split('/').slice(0, 2).join('/')))
     .map((refs) => placeFor(world, refs, about))
     .filter(Boolean);
   // Where the question acts on this thing, the test beside a decision says more than one whose titles share a word.

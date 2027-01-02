@@ -14,6 +14,8 @@ export default {
     'standing order',
     'pay while frozen',
     'stuck payment',
+    'payment status',
+    'friend paid',
   ],
   for: 'Pays by name, asks for money, splits bills, repeats payments or makes a link.',
   never: [
@@ -29,13 +31,15 @@ export default {
   rooms: ['my/pay'],
   does: ['pay:pay', 'pay:repeat', 'pay:link', 'pay:answer'],
   on: { desktop: 'apps/customer/src/next/ui/rooms/pay/laptop.tsx', phone: 'apps/customer/src/next/ui/rooms/pay/phone.tsx' },
-  decides: ['deliver', 'resend', 'itemOfWaiting', 'ask'],
+  decides: ['deliver', 'resend', 'itemOfWaiting', 'ask', 'keepsOf', 'leftIn'],
   code: [
     'apps/customer/src/next/live/pay/index.ts',
     'apps/customer/src/next/live/pay/index.ts#deliver',
     'apps/customer/src/next/live/pay/index.ts#resend',
     'apps/customer/src/next/live/pay/index.ts#itemOfWaiting',
     'apps/customer/src/next/live/pay/index.ts#ask',
+    'apps/customer/src/next/live/pay/index.ts#keepsOf',
+    'packages/money-contract/src/rules.ts#leftIn',
     'apps/customer/src/next/live/pay/may-sign.ts',
     'apps/customer/src/next/live/rooms/pay/index.ts',
     'apps/customer/src/next/ui/rooms/pay/open.tsx',
@@ -52,5 +56,6 @@ export default {
     'services/svc-personal-pay/test/beside.test.ts',
     'services/svc-personal-pay/test/two-nodes.test.ts',
     'services/svc-personal-pay/test/freeze.test.ts',
+    'services/svc-money/test/day.test.ts',
   ],
 } satisfies Feature;
