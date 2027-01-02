@@ -1,3 +1,9 @@
-await page.getByRole('button',{name:/Enviar una factura/}).click(); await page.waitForTimeout(3000);
-await t.snap('d-invoice-form'); const all = await page.locator('body').innerText(); print(all.slice(0,1200)); print(JSON.stringify(await kit.pressable(page)).slice(0,1500));
-print(await page.locator('input:visible').evaluateAll(e=>e.map(i=>(i.getAttribute('aria-label')||i.labels?.[0]?.innerText||'')+' ['+i.type+'|'+i.placeholder+'|'+i.value+']')));
+const f = (n) => page.getByRole('textbox',{name:n});
+await f('Para quién es').fill('Example Customer'); await f('Concepto de la línea 1').fill('Website design'); await f('Precio de la línea 1').fill('1.500'); await page.waitForTimeout(1500);
+let all = await page.locator('body').innerText(); print(all.slice(all.indexOf('Concepto'), all.indexOf('Lo que ve'))); await t.snap('d-inv-1500');
+await f('Precio de la línea 1').fill('1.50');
+await page.getByRole('button',{name:'Añadir una línea'}).click(); await page.waitForTimeout(500);
+await f('Concepto de la línea 2').fill('Support hours'); await page.waitForTimeout(800);
+print('unfinished line, create enabled:', await page.getByRole('button',{name:'Crear factura'}).isEnabled());
+await f('Cantidad de la línea 2').fill('3'); await f('Precio de la línea 2').fill('10.05'); await page.waitForTimeout(1500);
+await t.snap('d-inv-full'); all = await page.locator('body').innerText(); print(all.slice(all.indexOf('Concepto'), all.indexOf('Un solo pago')+80));
