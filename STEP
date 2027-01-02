@@ -1,3 +1,2 @@
-await page.keyboard.press('Escape'); await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^Everything you can do/}).click(); await page.waitForTimeout(1200); await page.getByRole('button',{name:/^Pay Pay people/}).first().click(); await page.waitForTimeout(3500); await t.snap('payroom');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(80,900)+'\n'+await page.locator('input:visible,textarea:visible').evaluateAll(a=>a.map(i=>i.placeholder+'/'+(i.labels?.[0]?.innerText||i.getAttribute('aria-label'))));
+await page.getByPlaceholder('Name, shop, address or link').fill(globalThis.qr); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(6000); await t.snap('qr-pay');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(80,900)+'\n'+(await page.locator('button:visible,[role=radio]:visible').allInnerTexts()).join(' | ').slice(-400);
