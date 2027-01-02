@@ -1,4 +1,0 @@
-await pp.getByLabel('Amount in dollars').fill('15'); await pp.getByPlaceholder('Coffee and a pastry').fill('Two mugs'); await pp.getByRole('button', { name: 'Show code' }).click(); print('WAIT', await until(pp, /Waiting for payment/, 30)); 
-const t1 = Date.now(); print('SENT', await byHand(b, to, 15)); print('SEEN', await until(pp, /Sent without the link/, 60), (Date.now() - t1) / 1000, (await words(pp)).slice(0, 900)); await ph.snap?.('hand-5-till') ?? await t.snap('hand-5-till');
-await pp.getByRole('button', { name: 'It paid for this' }).click(); print('PAID', await until(pp, /Received|Paid/, 30), (await words(pp)).slice(0, 500)); await ph.snap?.('hand-6-till');
-print('WIDTH', await pp.evaluate(() => [document.documentElement.scrollWidth, innerWidth].join('/')));
