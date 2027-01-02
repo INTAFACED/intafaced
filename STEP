@@ -1,4 +1,3 @@
-t = await home('phone');
-print(await t.long('ETH', 1000, { leverage: 10, send: false }));
-print(await kit.pressable(page));
-print((await page.locator('body').innerText()).slice(-1200));
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500); await t.snap('m-a');
+print(page.url()); print((await page.locator('body').innerText()).slice(0,1500));
+print((await kit.pressable(page)));
