@@ -1,0 +1,11 @@
+const ph = await home('phone'); const p = ph.page;
+const m = () => p.getByRole('textbox', { name: /^(Pay to|Pagar a)$/ }).or(p.locator('.py-line input')).first().evaluate((e) => { const c = getComputedStyle(e), h = getComputedStyle(e, '::placeholder'), x = document.createElement('canvas').getContext('2d'); x.font = `${h.fontWeight} ${h.fontSize} ${h.fontFamily}`; const b = e.parentElement.querySelector('.py-scan'), s = b.querySelector('span'); return { screen: innerWidth, hint: e.placeholder, size: h.fontSize, hintWidth: Math.round(x.measureText(e.placeholder).width), room: Math.round(e.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight)), button: getComputedStyle(s).display === 'none' ? '(sign)' : s.textContent, buttonWidth: b.offsetWidth }; });
+for (const lang of ['es', 'en']) {
+  await p.evaluate((l) => localStorage.setItem('if.speech', l), lang);
+  await p.reload(); 
+  await p.getByRole('button', { name: /^(Pay|Pagar)$/ }).or(p.getByRole('link', { name: /^(Pay|Pagar)$/ })).first().click();
+  await p.locator('.py-line input').first().waitFor({ timeout: 20000 }); await p.waitForTimeout(1500);
+  const old = p.viewportSize();
+  for (const width of [430, 390, 375, 360, 345, 331, 320, 276]) { await p.setViewportSize({ width, height: 844 }); await p.waitForTimeout(350); print(lang, await m()); if (width === 390 || width === 331) print(await ph.snap(`pay-${lang}-${width}`)); }
+  await p.setViewportSize(old);
+}
