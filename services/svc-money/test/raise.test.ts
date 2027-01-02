@@ -234,6 +234,7 @@ it('waits its second day also where one went right after it was asked for, and n
   expect(await unknown.ward()).toMatchObject({ day: '1000', next: { day: '5000' } });
   s.ways.answers(true);
   expect(await unknown.pays('1500')).toBe(true);
+  // The second day runs from when it was set, which is a moment after the first one was over.
   await askedAgo(soon.me, 2 * DAY + 5_000);
   expect(await soon.pays('1500')).toBe(true);
 });
