@@ -1,13 +1,5 @@
 const pp = ph.page;
-const box = pp.locator('input[type=checkbox]:visible');
-await box.check({ force: true }).catch(()=>{});
-if (!(await box.isChecked())) await pp.getByText('Post only', { exact: true }).last().click();
-const checked = await box.isChecked();
-const price = pp.getByRole('textbox', { name: 'Limit price, a price' });
-await price.fill('46000'); await pp.waitForTimeout(1200);
-await ph.snap('p-08-would-trade');
-const t1 = (await pp.locator('[role=dialog]').last().innerText()).slice(-300);
-await price.fill('48000'); await pp.waitForTimeout(1500);
-await pp.getByRole('button', { name: 'Review', exact: true }).click(); await pp.waitForTimeout(2500);
-await ph.snap('p-09-review');
-return { checked, t1, t2: (await pp.locator('[role=dialog]').last().innerText()).slice(0,700), press: (await kit.pressable(pp)).slice(-200) };
+const b = pp.getByRole('button', { name: /^Hold to close/ }); await b.hover(); await pp.mouse.down(); await pp.waitForTimeout(3000); await pp.mouse.up();
+await pp.waitForTimeout(5000);
+await ph.snap('p-10-sent');
+return { t: (await pp.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,500), book: await kit.venueBook?.(t.user ?? undefined).catch(e=>e.message) };
