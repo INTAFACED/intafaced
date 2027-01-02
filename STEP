@@ -1,22 +1,12 @@
-const boxes = () => page.evaluate(()=>[...document.querySelectorAll('[data-box], .box, section')].flatMap(e=>{const r=e.getBoundingClientRect(); const id=e.getAttribute('data-box')||e.getAttribute('data-id')||e.getAttribute('aria-label'); return id&&r.width>50?[id+' '+[r.x,r.y,r.width,r.height].map(Math.round).join(' ')]:[]}));
-const before = await boxes();
-await page.getByRole('button',{name:'Add a box'}).click(); await page.waitForTimeout(900);
-const b = page.locator('.addGrid button').filter({has: page.locator('b',{hasText:/^Trade flow$/})});
-const a = await b.boundingBox();
-await page.mouse.move(a.x+a.width/2, a.y+a.height/2); await page.mouse.down();
-await page.mouse.move(700, 500, {steps:8}); await page.mouse.move(600, 870, {steps:12}); await page.waitForTimeout(600);
-await t.snap('10-dragging');
-const marks = await page.evaluate(()=>[...document.querySelectorAll('[class*=drop], [class*=landing], [class*=ghost], [class*=drag]')].map(e=>{const r=e.getBoundingClientRect(); return e.className+' '+[r.x,r.y,r.width,r.height].map(Math.round).join(' ')}));
-print('while dragging', marks.join(' | '));
-await page.mouse.up(); await page.waitForTimeout(1200);
-const after = await boxes(); print('dropped', JSON.stringify({new: after.filter(x=>!before.includes(x))}));
-await t.snap('11-dropped');
-await page.reload(); await page.waitForTimeout(4000);
-const re = await boxes(); print('after reload same', JSON.stringify({new: re.filter(x=>!after.includes(x)), gone: after.filter(x=>!re.includes(x))}));
-// Review with no amount
-const size = page.getByRole('textbox',{name:/Size/}).first();
-await size.fill('');
-await page.getByRole('button',{name:/Review/}).first().click(); await page.waitForTimeout(800);
-print('review empty: focused', await page.evaluate(()=>{const e=document.activeElement; return e.tagName+' '+(e.getAttribute('aria-label')||e.closest('label')?.innerText||'')+' value='+e.value}), 'dialogs', await page.locator('[role=dialog]:visible').count(), page.url());
-const bar = await page.evaluate(()=>[...document.querySelector('[aria-label="Add a box"]').closest('header, nav, div[class*=bar]').querySelectorAll('button, a')].map(e=>e.innerText.trim()||e.getAttribute('aria-label')));
-print('bar', bar.join(' / '));
+// stays on the desk: what each bar and account control does
+const here = async (label) => print(label, page.url().replace(/^https:\/\/[^/]+/,''), await page.getByRole('button',{name:'Add a box'}).count() ? 'desk' : 'NOT desk');
+print(await page.evaluate(()=>{const s=[...document.querySelectorAll('input')].find(i=>i===document.activeElement); return s? (s.closest('div')?.parentElement?.innerText||'').slice(0,80):'none'}));
+for (const n of ['Search','Trading account','Account','Desks']) {
+  await page.getByRole('button',{name:n, exact:true}).first().click(); await page.waitForTimeout(1200); await here(n);
+  if (n==='Account') { await t.snap('12-account-menu'); print((await page.locator('[popover]:visible, [role=menu]:visible, [role=dialog]:visible').allInnerTexts()).join(' / ').slice(0,700)); }
+  if (n==='Search') { await t.snap('13-search'); }
+  await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+}
+await page.getByRole('button',{name:'Find a market'}).first().click().catch(e=>print('find',e.message.slice(0,200))); await page.waitForTimeout(800); await here('Find a market'); await page.keyboard.press('Escape');
+await page.getByRole('button',{name:/^SOL 5/}).first().click().catch(e=>print('sol',e.message.slice(0,200))); await page.waitForTimeout(800); await here('watchlist SOL');
+for (const n of ['Chart focus','Trading','Open charts']) { await page.getByRole('button',{name:n, exact:true}).first().click(); await page.waitForTimeout(1500); await here(n); }
