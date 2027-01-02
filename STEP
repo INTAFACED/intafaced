@@ -1,7 +1,7 @@
-await page.waitForTimeout(140000);
-print('SELLER', (await page.locator('body').innerText()).split('\n').filter(l=>/refund|kept/i.test(l)).slice(0,6));
-const b = buyer; await b.page.keyboard.press('Escape'); await b.go('/money'); await b.page.waitForTimeout(2000);
-await b.page.getByRole('button',{name:/^Pay somebody/}).first().click(); await b.page.waitForTimeout(8000); await b.snap('12-buyer-pay-refunded');
-print('ROW', (await b.page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/Late Opening|refunded/i.test(x)));
-await b.page.getByRole('button',{name:/Late Opening/}).first().click(); await b.page.waitForTimeout(6000); await b.snap('13-buyer-receipt');
-print('RECEIPT', (await b.page.locator('body').innerText()).slice(-500));
+const b = buyer; print('URL', new URL(b.page.url()).pathname);
+await b.page.goto('https://app.local-test.invalid/'); await b.page.waitForTimeout(5000);
+await b.go('/money'); await b.page.waitForTimeout(2500);
+await b.page.getByRole('button',{name:/^Pay somebody/}).first().click(); await b.page.waitForTimeout(8000); await b.snap('14-buyer-pay-refunded');
+const s = await b.page.locator('body').innerText(); print(s.split('\n').filter(l=>/Late Opening|refunded|Recent|Payments|\$40|\$12/i.test(l)).slice(0,20));
+print((await b.page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/Late Opening|refunded/i.test(x)));
+const pg = (await b.page.locator('body').innerHTML()).length; print(pg);
