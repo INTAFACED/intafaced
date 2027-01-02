@@ -1,0 +1,18 @@
+const w = (n) => new Promise((r) => setTimeout(r, n));
+const closes = () => page.evaluate(() => { const l = [...document.querySelectorAll('.ledger')].find((x) => x.offsetWidth && x.querySelector('.openPositions')); if (!l) return 'no positions in sight'; const s = l.querySelector('.scroll'), r = s.getBoundingClientRect(); return JSON.stringify({ width: l.clientWidth, table: s.scrollWidth, room: s.clientWidth, whole: [...l.querySelectorAll('.rowActions .dangerAction')].map((b) => { const c = b.getBoundingClientRect(), on = document.elementFromPoint(c.x + c.width / 2, c.y + c.height / 2); return c.left >= r.left - 1 && c.right <= r.right + 1 && (on === b || b.contains(on)); }) }); });
+await t.long('BTC', 30000, { stop: 42000, target: 61234, leverage: 20 });
+await t.short('ETH', 12000, { stop: false, leverage: 10 });
+await t.long('SOL', 3000, { stop: false, leverage: 5 });
+await page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await page.setViewportSize({ width: 1710, height: 980 });
+await page.goto('/trade/futures?symbol=BTC-PERP');
+await page.locator('[data-charts]').waitFor();
+await w(4000);
+print('as it opens', await closes());
+await page.locator('[data-charts]').click(); await page.locator('.deskCharts .countGrid button').filter({ hasText: /^8$/ }).click(); await w(1500);
+print('8 charts', await closes());
+await page.locator('[data-add]').click(); await page.locator('.addGrid button').filter({ hasText: /Tus mercados/ }).first().click(); await w(1500);
+print('8 and a watchlist', await closes()); await t.snap('watchlist');
+await page.locator('[data-add]').click(); await page.locator('.addGrid button').filter({ hasText: /Escáner/ }).first().click(); await w(1500);
+print('and the scanner', await closes()); await t.snap('scanner');
+for (const width of [1660, 1600, 1540, 1480, 1420, 1360, 1300, 1240, 1180, 1120]) { await page.setViewportSize({ width, height: 980 }); await w(900); print(String(width), await closes()); if ([1540, 1420, 1300, 1180].includes(width)) await t.snap('at-' + width); }
