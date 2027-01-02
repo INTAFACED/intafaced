@@ -1,1 +1,2 @@
-console.log(page.url()); return (await page.locator('body').innerText()).slice(0,2000);
+await t.go('/markets'); await page.waitForTimeout(2000); await t.snap('markets2');
+return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,2500);
