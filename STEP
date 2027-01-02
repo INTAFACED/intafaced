@@ -1,2 +1,5 @@
 const l = await open('laptop');
-print(!!t.who, !!l.who, !!t.who?.password, !!l.who?.password);
+await l.page.getByPlaceholder('Your password').or(l.page.getByLabel('Your password')).first().fill(l.who.password); await l.page.waitForTimeout(1000);
+const b = l.page.getByRole('button', {name:'Hold to freeze'}); await b.hover(); await l.page.mouse.down(); await l.page.waitForTimeout(3000); await l.page.mouse.up(); await l.page.waitForTimeout(10000);
+await l.snap('frozen');
+print(l.page.url()); print((await l.page.locator('body').innerText()).replace(/[^\s@]+@local-test\.invalid/g,'tester').replace(/\n+/g,' · ').slice(0,700));
