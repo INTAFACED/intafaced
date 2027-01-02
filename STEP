@@ -1,12 +1,10 @@
-await page.keyboard.press('Escape')
-await t.go('/') .catch(()=>{})
 const out={}
-out.half = await t.close('SOL', {half:true})
-out.eth = await t.close('ETH')
-const seen = new Set(); page.on('request', r=>{ const u=r.url(); if(/\/(api|info|trade|venue|wallet|money|bank)\b/.test(u)) seen.add(r.method()+' '+u.replace(/^https?:\/\/[^/]+/,'').replace(/0x[0-9a-fA-F]+/g,'0x…').split('?')[0] + (r.postData()&&/"type"/.test(r.postData())? ' '+(r.postData().match(/"type":"([^"]+)"/)||[])[1]:'')) })
-await page.goto(page.url().replace(/\/[^/]*$/,'/'), {waitUntil:'load'}); await page.waitForTimeout(6000)
-await t.ask('how did I do in the last 30 days'); await page.waitForTimeout(3000)
-let y = await page.locator('body').innerText(); out.q30 = y.slice(y.indexOf('Esc\n'), y.indexOf('Esc\n')+450)
-await page.keyboard.press('Escape')
-out.req=[...seen]
+const grab = async (pg=page)=>{ const y=await pg.locator('body').innerText(); const i=y.indexOf('Esc\n'); return y.slice(i+4, i+320).split('\nLive\n')[0] }
+const h = await t.holdBack('account-history')
+await page.goto(page.url(), {waitUntil:'load'}); await page.waitForTimeout(5000)
+const qs=['how did I do in the last 30 days','what changed since yesterday','which trades ended','how did my last trade go']
+let n=0
+for (const q of qs) { await t.ask(q); await page.waitForTimeout(2500); out['held '+q]=await grab(); await t.snap('held'+(++n)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape') }
+await h.letGo(); await page.waitForTimeout(8000)
+for (const q of qs) { await t.ask(q); await page.waitForTimeout(2500); out['read '+q]=await grab(); await t.snap('read'+(n++)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape') }
 return out
