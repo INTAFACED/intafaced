@@ -1,3 +1,0 @@
-const ph = await open('phone'), pg = ph.page; const body = async () => (await pg.locator('body').innerText()).replace(/\s+/g,' ');
-let s = await body(); print(s.slice(s.indexOf('Kedai Satu'), s.indexOf('Kedai Satu')+260)); await ph.snap('loan-paid');
-await pg.goto(new URL('/money', page.url()).href); await pg.waitForTimeout(6000); s = await body(); print(s.slice(s.indexOf('You can spend'), s.indexOf('You can spend')+120)); print(s.slice(s.indexOf('Transfers'), s.indexOf('Transfers')+300));
