@@ -1,8 +1,5 @@
-const m = globalThis.mm;
-await m.page.evaluate(()=>{ window.__c=''; navigator.clipboard.writeText = async (t)=>{ window.__c = t; }; });
-await m.page.getByRole('button', {name:'Copy link'}).click(); await m.page.waitForTimeout(1500);
-const link = await m.page.evaluate(()=>window.__c); print('got link', link.replace(/#.*$/,'#…')); globalThis.till = link;
 const l = await open('laptop');
-await l.page.goto(link); await l.page.waitForTimeout(10000);
-await l.snap('till-buyer');
-const x = await l.page.locator('body').innerText(); print(x.replace(/\n+/g,' · ').slice(0,1200));
+await l.page.getByRole('button', {name:'Pay with your INTAFACED account'}).or(l.page.getByRole('link', {name:'Pay with your INTAFACED account'})).first().click(); await l.page.waitForTimeout(12000);
+await l.snap('till-buyer2');
+const x = await l.page.locator('body').innerText(); print(x.replace(/\n+/g,' · ').slice(0,1500));
+print((await l.page.locator('button:visible').allInnerTexts()).filter(Boolean).join(' | ').replace(/\n/g,' ').slice(0,600));
