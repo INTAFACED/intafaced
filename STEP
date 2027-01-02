@@ -1,13 +1,21 @@
-print(await kit.clock('2027-02-02T03:00:00Z'));
-const bad = {}; 
-page.on('response', r => { if (r.status() >= 400) { const k = r.status()+' '+new URL(r.url()).pathname; bad[k]=(bad[k]??0)+1; } });
+const seen = {};
+const held = {status:503, contentType:'application/json', body: JSON.stringify({code:'trade.venue.venue_down',message:'The exchange is busy.',retryAfterSeconds:20})};
+const h = async (r) => { const u=r.request().url(); if (/pastPrices|\/candles/.test(u) && /1d|pastPrices/.test(u+(r.request().postData()??''))) { const k=u.replace(/^https:..[^/]+/,'').slice(0,160); seen[k]=(seen[k]??0)+1; return r.fulfill(held);} return r.fallback(); };
+await page.route('**/api/**', h);
 await page.goto(new URL('/money', page.url()).href);
-const t0 = Date.now(); let last='', n=0;
-while (performance.now() && Date.now()-t0 < 50000) {
+const t0 = Date.now(); let last='';
+while (Date.now()-t0 < 45000) {
   const now = (await page.getByRole('region',{name:'Month by month'}).innerText().catch(()=> 'none')).replace(/\s+/g,' ');
-  const k = now.replace(/[\d.,]+/g,'#');
-  if (k !== last) { print(((Date.now()-t0)/1000).toFixed(1)+'s '+page.url()+' '+now.slice(0,500)); last = k; }
+  const k = now.replace(/[\d.,]+/g,'#').slice(0,60);
+  if (k !== last) { print(((Date.now()-t0)/1000).toFixed(1)+'s '+now.slice(0,300)); last = k; }
   await new Promise(r=>setTimeout(r,500));
 }
-print(JSON.stringify(bad));
-await t.snap('money-feb');
+print(JSON.stringify(seen,null,1));
+await page.unroute('**/api/**', h);
+const t1 = Date.now(); 
+while (Date.now()-t1 < 20000) {
+  const now = (await page.getByRole('region',{name:'Month by month'}).innerText().catch(()=> 'none')).replace(/\s+/g,' ');
+  const k = now.replace(/[\d.,]+/g,'#').slice(0,60);
+  if (k !== last) { print('after '+((Date.now()-t1)/1000).toFixed(1)+'s '+now.slice(0,300)); last = k; }
+  await new Promise(r=>setTimeout(r,500));
+}
