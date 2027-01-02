@@ -1,22 +1,10 @@
-const B = b.page;
-const name = /trader_[0-9a-f]{12}/.exec(await B.locator('body').innerText())[0];
-if (!/approves with you[\s\S]*trader_/i.test(await page.locator('.po').first().innerText())) {
-  await page.getByRole('button', { name: 'Somebody else' }).click();
-  await page.getByLabel('Who approves with you').fill('@' + name);
-  await page.getByRole('button', { name: 'Name them' }).click(); await page.waitForTimeout(2000);
-}
-const code = /join\/(\S+)/.exec(await page.locator('.po code').innerText())[1];
-await B.goto(new URL('/my/payouts/join/' + code, page.url()).href); await B.waitForTimeout(3000);
-await b.snap('join'); print('B:', (await B.locator('.po').first().innerText()).slice(0, 400));
-await B.getByRole('button', { name: 'Approve for this firm' }).click(); await B.waitForTimeout(1500);
-print('B:', (await B.locator('.po').first().innerText()).slice(0, 300));
-const hex = (n) => '0x' + (n + 0x1000).toString(16).padStart(40, 'a');
-const names = ['Ada', 'Sam', 'Kim', 'Lee', 'Noa', 'Max', 'Ira', 'Uma', 'Joe'];
-const list = [...names.map((n, i) => `${hex(i)}, ${(90 + i) + '.05'}, ${n}`), `${b.user}, 100.10, Second`].join('\n');
-await page.getByRole('button', { name: 'New payout' }).click();
-await page.getByLabel('For', { exact: true }).fill('January');
-await page.getByLabel(/One person a line/).fill(list);
-await t.snap('new');
-await page.getByRole('button', { name: 'Check the list' }).click(); await page.waitForTimeout(3000);
-await t.snap('draft');
-print(page.url()); print((await page.locator('.po').first().innerText()).slice(0, 2200));
+const B = b.page, main = (p) => p.locator('.po-main').first().innerText();
+const hold = async (p) => { const h = p.getByRole('button', { name: /^Hold to approve/ }).last(); await h.scrollIntoViewIfNeeded(); await h.click({ delay: 2600 }); };
+await hold(page); await page.waitForTimeout(5000);
+print('A:', (await main(page)).replace(/\s+/g, ' ').slice(0, 400)); await t.snap('asked');
+await B.goto(page.url()); await B.waitForTimeout(3500);
+await b.snap('second-reads'); print('B:', (await main(B)).replace(/\s+/g, ' ').slice(0, 700));
+await hold(B);
+for (let i = 0; i < 40; i++) { const s = await main(page); if (/Paid\b(?! by)/.test(s)) break; await page.waitForTimeout(1500); }
+print('A:', (await main(page)).replace(/\s+/g, ' ').slice(0, 300), '\nB:', (await main(B)).replace(/\s+/g, ' ').slice(0, 300));
+await t.snap('paid'); await b.snap('second-paid');
