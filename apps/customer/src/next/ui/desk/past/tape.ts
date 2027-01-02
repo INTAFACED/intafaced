@@ -1,0 +1,301 @@
+/**
+ * The one place that says which candles may be seen while somebody practises on the past.
+ *
+ * `at` is the moment the desk stands at. Every candle of every market goes through `candles`, and nothing that closed after `at` leaves this file:
+ * not as a candle, not in the height of a candle that is still open then. What is read ahead stays in `rows`. So whoever works something out from
+ * `plug.candles` (an indicator, a profile, a price from a picked candle) needs to do nothing at all to be right here.
+ */
+import { add, cmp, toPixel } from '../../../base/dec.ts';
+import type { Candle, Dec, Known, Live, MarketId, Step, Time } from '../../../plug.ts';
+import type { PastCandle, PastPart } from '../../../plug/past.ts';
+import { closes, opens } from '../chart/steps.ts';
+
+/** So many candles ahead of the moment are read before they are needed. */
+const AHEAD = 240;
+/** What the exchange hands over at once, `live/market.ts#OLDER_PAGE`. */
+const PAGE = 720;
+/** So many pages are read at most so that a wide candle has its beginning: three days of hours in a week, a day of minutes in a day. */
+const DEEP = 3;
+const AGAIN_MS = 2_500;
+const NONE: readonly Candle[] = [];
+
+interface Row extends PastCandle {
+  readonly end: Time;
+}
+class Strip {
+  rows: readonly Row[] = [];
+  /** Everything that opened before it has been read. */
+  until: Time;
+  /** Nothing older is there. */
+  begins = false;
+  /** The newest closed candle has been read: what comes next hasn't happened yet. */
+  ended = false;
+  why = '';
+  busy: Promise<void> | null = null;
+  constructor(from: Time) {
+    this.until = from;
+  }
+}
+const drawn = (c: PastCandle): Candle => ({
+  t: c.t,
+  o: toPixel(c.o),
+  h: toPixel(c.h),
+  l: toPixel(c.l),
+  c: toPixel(c.c),
+  v: toPixel(c.v),
+});
+/** The first place whose candle closed after a moment. */
+function firstAfter(rows: readonly Row[], at: Time): number {
+  let lo = 0,
+    hi = rows.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((rows[mid] as Row).end <= at) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+export interface Seen extends Live<readonly Candle[]> {
+  older(): Promise<boolean>;
+}
+
+export class Tape {
+  private readonly strips = new Map<string, Strip>();
+  private readonly lives = new Map<string, Seen>();
+  private readonly drawnOnce = new WeakMap<PastCandle, Candle>();
+  private readonly ears = new Set<() => void>();
+  private readonly source: PastPart;
+  private readonly clock: () => Time;
+  private moment: Time;
+  private finest: Step;
+  constructor(source: PastPart, step: Step, at: Time, clock: () => Time = Date.now) {
+    this.source = source;
+    this.finest = step;
+    this.moment = at;
+    this.clock = clock;
+  }
+  get at(): Time {
+    return this.moment;
+  }
+  /** Prices move by these candles. Coarser ones grow out of them, and no finer moment is known. */
+  get step(): Step {
+    return this.finest;
+  }
+  watch = (hear: () => void): (() => void) => {
+    this.ears.add(hear);
+    return () => void this.ears.delete(hear);
+  };
+  private tell(): void {
+    for (const hear of [...this.ears]) hear();
+  }
+
+  private strip(market: MarketId, step: Step): Strip {
+    const key = `${market} ${step}`;
+    let one = this.strips.get(key);
+    if (!one) {
+      one = new Strip(this.moment);
+      this.strips.set(key, one);
+      void this.fill(market, step, one);
+    }
+    return one;
+  }
+  /** Reads back to what a chart shows at first, and ahead of the moment so that playing never waits. */
+  private async fill(market: MarketId, step: Step, one: Strip): Promise<void> {
+    one.busy ??= this.read(market, step, one).finally(() => (one.busy = null));
+    return one.busy;
+  }
+  private async read(market: MarketId, step: Step, one: Strip): Promise<void> {
+    if (!one.rows.length && !one.begins) await this.take(market, step, one, one.until, false);
+    while (!one.why && !one.ended && this.behind(step, one)) {
+      const from = one.until,
+        to = Math.min(from + PAGE * closes(0, step), this.clock());
+      if (to <= from) {
+        one.ended = true;
+        break;
+      }
+      if (!(await this.take(market, step, one, to, true))) break;
+    }
+  }
+  private behind(step: Step, one: Strip): boolean {
+    return one.until < this.moment + AHEAD * closes(0, step);
+  }
+  /** One page that ends at `before`. */
+  private async take(market: MarketId, step: Step, one: Strip, before: Time, on: boolean): Promise<boolean> {
+    const page = await this.source.page(market, step, before).catch(() => null);
+    if (!page) {
+      one.why = 'The candles are late. We keep asking.';
+      setTimeout(() => {
+        one.why = '';
+        void this.fill(market, step, one);
+      }, AGAIN_MS);
+      this.tell();
+      return false;
+    }
+    one.why = '';
+    const now = this.clock(),
+      all = page.map((c): Row => ({ ...c, end: closes(c.t, step) })).filter((c) => c.end <= now),
+      first = one.rows[0]?.t ?? Number.POSITIVE_INFINITY,
+      last = one.rows.at(-1)?.t ?? Number.NEGATIVE_INFINITY;
+    if (on) {
+      one.rows = [...one.rows, ...all.filter((c) => c.t > last)];
+      one.until = before;
+      if (before >= now || page.some((c) => closes(c.t, step) > now)) one.ended = true;
+    } else {
+      const older = all.filter((c) => c.t < first);
+      if (!older.length) one.begins = true;
+      one.rows = [...older, ...one.rows];
+    }
+    this.tell();
+    return true;
+  }
+
+  /** The candles of a market as they stood at the moment: every closed one, and the open one as far as it had come. */
+  candles(market: MarketId, step: Step): Seen {
+    const key = `${market} ${step}`,
+      had = this.lives.get(key);
+    if (had) return had;
+    const one = this.strip(market, step),
+      fine = (): Strip | null => (closes(0, step) > closes(0, this.finest) ? this.strip(market, this.finest) : null);
+    fine();
+    let was: { rows: readonly Row[]; n: number; open: PastCandle | null; why: string; begins: boolean } | null = null,
+      said: Known<readonly Candle[]> = { is: 'loading' },
+      list: readonly Candle[] = NONE;
+    const read = (): Known<readonly Candle[]> => {
+      const n = firstAfter(one.rows, this.moment),
+        finer = fine(),
+        open = finer && this.open(step, one, finer);
+      if (was && was.rows === one.rows && was.n === n && was.open?.t === open?.t && was.open?.v === open?.v && was.open?.c === open?.c && was.why === one.why && was.begins === one.begins)
+        return said;
+      const closed = was?.rows === one.rows && !was.open && n >= was.n ? list : null,
+        rows = closed ? [...closed, ...one.rows.slice(was!.n, n).map(this.draw)] : one.rows.slice(0, n).map(this.draw);
+      was = { rows: one.rows, n, open, why: one.why, begins: one.begins };
+      list = open ? [...rows, drawn(open)] : rows;
+      said = list.length
+        ? { is: 'known', value: list, at: Date.now() }
+        : one.begins
+          ? { is: 'unknown', why: 'The exchange keeps no candles this fine that far back.' }
+          : one.why
+            ? { is: 'unknown', why: one.why }
+            : { is: 'loading' };
+      return said;
+    };
+    const live: Seen = {
+      read,
+      watch: this.watch,
+      older: async () => {
+        await one.busy;
+        const first = one.rows[0];
+        if (!first || one.begins) return false;
+        const n = one.rows.length;
+        await this.take(market, step, one, first.t, false);
+        return one.rows.length > n;
+      },
+    };
+    this.lives.set(key, live);
+    return live;
+  }
+  private readonly draw = (c: PastCandle): Candle => {
+    let it = this.drawnOnce.get(c);
+    if (!it) this.drawnOnce.set(c, (it = drawn(c)));
+    return it;
+  };
+  /** The wide candle that is open at the moment, out of the finer ones that closed in it. Null: none is, or its beginning isn't known. */
+  private open(step: Step, one: Strip, finer: Strip): PastCandle | null {
+    const t = opens(this.moment, step);
+    if (t === this.moment) return null;
+    const rows = finer.rows,
+      to = firstAfter(rows, this.moment),
+      first = rows[0];
+    if (!first) return null;
+    if (first.t > t && !finer.begins && !finer.busy && (this.moment - t) / closes(0, this.finest) <= PAGE * DEEP)
+      finer.busy = this.back(finer, t).finally(() => (finer.busy = null));
+    if (first.t > t) return null;
+    let from = to;
+    while (from > 0 && (rows[from - 1] as Row).t >= t) from--;
+    const begin = rows[from];
+    if (from === to || !begin) return null;
+    let { h, l, v } = begin;
+    for (let i = from + 1; i < to; i++) {
+      const c = rows[i] as Row;
+      if (cmp(c.h, h) > 0) h = c.h;
+      if (cmp(c.l, l) < 0) l = c.l;
+      v = add(v, c.v);
+    }
+    return { t, o: begin.o, h, l, c: (rows[to - 1] as Row).c, v };
+  }
+  private async back(finer: Strip, t: Time): Promise<void> {
+    const market = [...this.strips].find(([, one]) => one === finer)?.[0].split(' ')[0];
+    if (!market) return;
+    for (let i = 0; i < DEEP && !finer.begins && !finer.why && (finer.rows[0]?.t ?? 0) > t; i++)
+      await this.take(market, this.finest, finer, (finer.rows[0] as Row).t, false);
+  }
+
+  /** The last price at the moment. Null: not read yet. */
+  price(market: MarketId): Dec | null {
+    const rows = this.strip(market, this.finest).rows;
+    return rows[firstAfter(rows, this.moment) - 1]?.c ?? null;
+  }
+  /** What the last day did until the moment, in the market's own prices. A part that isn't read is null. */
+  day(market: MarketId): { readonly from: Dec | null; readonly high: Dec | null; readonly low: Dec | null } {
+    const rows = this.strip(market, this.finest).rows,
+      to = firstAfter(rows, this.moment),
+      since = this.moment - 86_400_000;
+    let from = to;
+    while (from > 0 && (rows[from - 1] as Row).end > since) from--;
+    const before = rows[from - 1];
+    if (!before || from === to) return { from: null, high: null, low: null };
+    let high = rows[from] as Row,
+      low = high;
+    for (let i = from + 1; i < to; i++) {
+      const c = rows[i] as Row;
+      if (this.draw(c).h > this.draw(high).h) high = c;
+      if (this.draw(c).l < this.draw(low).l) low = c;
+    }
+    return { from: before.c, high: high.h, low: low.l };
+  }
+  /** Every price of it is here at the moment. */
+  ready(market: MarketId): boolean {
+    return this.price(market) !== null;
+  }
+  /** No candle has closed since: the moment has come up to now. */
+  get over(): boolean {
+    return closes(this.moment, this.finest) > this.clock();
+  }
+  /**
+   * Goes on to a later moment, candle by candle. Each one is handed to `meets` after it can be seen: that is when a practice order may fill. False: the
+   * next one isn't here yet, and nothing moved.
+   */
+  on(to: Time, lead: MarketId, meets: (market: MarketId, candle: PastCandle) => void): boolean {
+    const until = Math.min(to, opens(this.clock(), this.finest));
+    if (until <= this.moment) return false;
+    const mine = [...this.strips].filter(([key]) => key.endsWith(' ' + this.finest)),
+      ahead = this.strip(lead, this.finest);
+    if (!ahead.ended && ahead.until < until) {
+      void this.fill(lead, this.finest, ahead);
+      return false;
+    }
+    const from = this.moment;
+    this.moment = until;
+    for (const [key, one] of mine) {
+      const market = key.slice(0, key.lastIndexOf(' '));
+      for (let i = firstAfter(one.rows, from); i < one.rows.length && (one.rows[i] as Row).end <= until; i++) meets(market, one.rows[i] as Row);
+    }
+    for (const [key, one] of this.strips) {
+      const step = key.slice(key.lastIndexOf(' ') + 1) as Step;
+      if (!one.ended && this.behind(step, one)) void this.fill(key.slice(0, key.lastIndexOf(' ')), step, one);
+    }
+    this.tell();
+    return true;
+  }
+  /** Prices may move by finer candles from here on; a coarser wish needs no change. False: the exchange keeps none that fine from that time. */
+  async by(step: Step, lead: MarketId): Promise<boolean> {
+    if (closes(0, step) >= closes(0, this.finest)) return true;
+    const one = this.strip(lead, step);
+    await one.busy;
+    if (one.rows[firstAfter(one.rows, this.moment) - 1]?.end !== this.moment) return false;
+    this.finest = step;
+    this.tell();
+    return true;
+  }
+}
