@@ -1,0 +1,8 @@
+globalThis.txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
+globalThis.mm = await kit.metamask(); globalThis.who = kit.freshTester(); await kit.signUp(mm.t, who); const q = (globalThis.q = mm.t.page);
+globalThis.yesAll = async (n = 4) => { for (let i = 0; i < n; i++) { const a = await mm.yes(); if (!a && i) break; await q.waitForTimeout(1200); } await q.bringToFront(); };
+globalThis.figs = async (n, p = '/money') => { await q.goto(kit.PUBLIC + p); await q.waitForTimeout(7000); const b = await txt(q); const i = b.indexOf('Everything you have'), m = b.indexOf('Month by month'); print(n + ' TOP ' + b.slice(Math.max(0, i), Math.max(0, i) + 560)); print(n + ' MONTH ' + b.slice(m, m + 400)); await mm.t.snap(n); };
+globalThis.OURS = (await q.evaluate(() => Object.keys(localStorage).filter((k) => /made-wallet$/.test(k)).map((k) => localStorage.getItem(k))[0])).replace(/"/g, ''); mm.ready(OURS); print('OURS ' + OURS);
+print('LONG ' + String(await mm.t.long('ETH', 1000).catch((e) => 'ERR ' + String(e.message).slice(0, 300))).slice(-160));
+globalThis.head = async () => { const b = await txt(q); const i = b.indexOf('Activity | Desk'); return b.slice(i + 16, i + 300); };
+await q.goto(kit.PUBLIC + '/home'); await q.waitForTimeout(6000); print('OURS HOME ' + await head());
