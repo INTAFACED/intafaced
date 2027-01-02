@@ -415,6 +415,7 @@ describe('the orders that wait, asked for one by one', () => {
   it.each([
     ['one waits with exits of its own', [waits(1)], ['0x2'], [waits(2, { children: [waits(3)] }), waits(1)]],
     ['one of them is in no answer', [waits(1)], [], []],
+    ['a stop is there and its entry is not yet', [], ['0x2', '0x3'], [waits(3)]],
     ['there are many', [1, 2, 3, 4, 5, 6, 7].map((oid) => waits(oid)), [], [1, 2, 3, 4, 5, 6, 7].map((oid) => waits(oid))],
   ])('are read as a list where %s', async (_, orders, sent, now) => {
     const s = await began(orders);
