@@ -93,6 +93,16 @@ function person(user, lt, ph) {
       return paid;
     },
     equity: async () => signed((await read('/account-summary')).equity),
+    /** The same without what the open trades stand at: a trade beside it can move by a cent while money leaves. */
+    settled: async () => {
+      const open = async () => (await read('/positions')).reduce((n, p) => n + signed(p.unrealisedPnl), 0n);
+      for (let before = await open(); ;) {
+        const equity = signed((await read('/account-summary')).equity);
+        const after = await open();
+        if (after === before) return equity - after;
+        before = after;
+      }
+    },
     /** What left the exchange, as it wrote it down: what arrived, what it kept, where to, and in which transaction once it is paid. */
     departures: async () =>
       Promise.all(
