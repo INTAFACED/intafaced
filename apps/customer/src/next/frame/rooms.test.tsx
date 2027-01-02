@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FRAME } from '../base/first-picture';
 import { recordedOffered } from '../base/recorded';
 import { visitAt } from '../places';
-import { MOVE } from '../ui/first/words';
+import { ONE_ACCOUNT } from '../ui/first/words';
 import { DoorFace } from '../ui/glass/door-face';
 import first from './first';
 import { ROOMS } from '../ui/phone/dock-rooms';
@@ -109,8 +109,8 @@ it("has a visitor's cards, and of somebody's own only the one that is always the
 it('asks a visitor on the phone what the app will ask them, and nobody else', () => {
   let page = open('phone');
   const asks = () => shade()!.querySelector('strong')?.textContent;
-  expect(asks()).toBe(MOVE);
-  expect(read('ui/first/welcome.tsx')).toContain(`<h2>{beside === undefined ? 'Import from Hyperliquid' : MOVE}</h2>`);
+  expect(asks()).toBe(ONE_ACCOUNT);
+  expect(read('ui/first/doors.tsx')).toContain('<h2>{ONE_ACCOUNT}</h2>');
   expect(recordedOffered()).toBe(false);
   page.says(ANN);
   expect(asks()).toBeUndefined();
@@ -223,7 +223,7 @@ it('waits on the phone until the app asks a visitor its question, and for nothin
   await vi.advanceTimersByTimeAsync(300);
   // In front of a page that is about to change.
   expect([shade() !== null, behind()]).toEqual([true, false]);
-  await app(phone('<div class="ft-visitor"></div>'));
+  await app(phone('<div class="ft-stranger"></div>'));
   expect([behind(), glass()]).toEqual([true, 'hidden']);
   await vi.advanceTimersByTimeAsync(50);
   expect(shade()).toBeNull();

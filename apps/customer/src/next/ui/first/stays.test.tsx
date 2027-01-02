@@ -12,6 +12,7 @@ import { HouseIs, type House } from '../columns/kit.tsx';
 import { FIRST_TRADE, TwoDoors, useDoorsOn } from './doors.tsx';
 import { useFirst, useFirstLine, type First } from './entry.ts';
 import { Risk } from './risk.tsx';
+import { Welcome } from './welcome.tsx';
 import { WithStop } from './with-stop.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -126,6 +127,47 @@ it('both doors stay while a read is late, each leads on, and they go with the fi
   expect(went.at(-1)).toEqual({ k: 'add' });
   act(() => positions.set(known([{ market: 'BTC-PERP' }])));
   expect(box.textContent).toBe('no doors');
+});
+
+// Catches: a stranger whose first screen asks for a Hyperliquid address, and one who pressed Import and finds no way back to the other door.
+it('a stranger has both doors, and the import behind the second one leads back to them', () => {
+  const now = cell<CopyNow>(known({ at: 'none' })),
+    plug = partial<Plug>({
+      mode: 'practice',
+      who: cell(known({ as: 'visitor' } as never)),
+      copy: partial<CopyPart>({ now, clear: async () => undefined as never }),
+      markets: still(known([])),
+      holdings: still({ is: 'loading' }),
+      orders: still({ is: 'loading' }),
+      fills: still({ is: 'loading' }),
+      positions: still({ is: 'loading' }),
+      account: still({ is: 'loading' }),
+      quote: () => still({ is: 'loading' }),
+    }),
+    went: unknown[] = [],
+    box = document.createElement('div'),
+    root = rootFor(box);
+  const Home = () => {
+    const first = useFirst();
+    return first.imports ? <Welcome first={first} beside={null} /> : <TwoDoors first={first} go={(to) => went.push(to)} />;
+  };
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, desk: () => went.push('desk') })}>
+        <Home />
+      </HouseIs.Provider>,
+    ),
+  );
+  const press = (word: string) => act(() => [...box.querySelectorAll('button')].find((b) => b.textContent === word)!.click());
+  expect(box.textContent).not.toContain('Skip');
+  press('Buy Bitcoin');
+  press('Open the desk');
+  expect(went).toEqual([FIRST_TRADE, 'desk']);
+  press('Import from Hyperliquid');
+  expect(box.querySelector('input')).not.toBeNull();
+  press('Back');
+  press('Buy Bitcoin');
+  expect(went).toHaveLength(3);
 });
 
 // Catches: a newcomer pressed "Buy" in Markets, owned a coin without a stop loss, and no screen had said so.

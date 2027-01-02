@@ -145,7 +145,10 @@ export function useFirst() {
   }, [copy, looksAt]);
   const leave = useCallback(() => {
     // Nobody keeps what a visitor read. Closing it ends it, and the way to the next one stands there again.
-    if (visitor) return void copy?.clear();
+    if (visitor) {
+      set('begin');
+      return void copy?.clear();
+    }
     if (looks) {
       void copy?.clear();
       const to = visitAt(new URL(looks.back, location.origin)),
@@ -186,6 +189,8 @@ export function useFirst() {
     copied,
     ready,
     visitor,
+    /** A visitor asked for the import, or something of it is still said. Until then the two doors stand there. */ imports:
+      page === 'edit' || (!!now && now.at !== 'none'),
     leave,
     back,
     /** They put the two doors of a first visit away. */ skipped: saved !== undefined && dismissed !== false,

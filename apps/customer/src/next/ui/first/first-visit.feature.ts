@@ -3,7 +3,7 @@ import type { Feature } from '../../feature';
 export default {
   name: 'First visit',
   called: ['onboarding', 'welcome', 'start', 'new user', 'visitor'],
-  for: 'Lets somebody new see a real market before they sign up, and then begin through one of two doors: a small first buy, or the desk.',
+  for: 'A stranger begins at two doors, before they sign up: a small first buy with its stop, or the desk and the markets.',
   never: [
     'It never looks as if the visitor had money or trades.',
     'What they set up before signing in is still there after.',

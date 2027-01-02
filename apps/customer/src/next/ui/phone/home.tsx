@@ -516,11 +516,15 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {visits && !scenario ? (
         <>
           {recorded.first ? <Offer ten={recorded.ten} /> : null}
-          {first.copy ? (
+          {first.copy && first.imports ? (
             <Pane label="Your own account" className="ft-entry">
               <Welcome first={first} phone named={!recorded.first} beside={null} />
             </Pane>
-          ) : null}
+          ) : (
+            <Pane label="Where to begin" className="ft-begin">
+              <TwoDoors phone first={first} go={open} />
+            </Pane>
+          )}
           <Today />
         </>
       ) : reading ? (

@@ -91,11 +91,9 @@ export function Welcome({
         {named ? <What /> : null}
         <div className="ft-row">
           <h2>{beside === undefined ? 'Import from Hyperliquid' : MOVE}</h2>
-          {beside === undefined ? (
-            <button type="button" className="ft-link" onClick={first.leave}>
-              Skip
-            </button>
-          ) : null}
+          <button type="button" className="ft-link" onClick={first.leave}>
+            {beside === undefined ? 'Skip' : 'Back'}
+          </button>
         </div>
 
         {/* What it says about an address stands where the explanation stood: right above the field, whole on the smallest screen, and nothing moves for it. */}

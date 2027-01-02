@@ -23,6 +23,7 @@ import { leastOf } from '../../base/smaller-next.ts';
 import { useSmallerNext } from '../../base/use-smaller-next.ts';
 import { LOSS_EMPTY, LOSS_LEVERAGE, LOSS_QUESTION, LOSS_SHARES, lossStop, NO_RANGE } from '../../base/loss.ts';
 import { firstAmounts, firstQuestion, useBegins } from '../../base/first-order.ts';
+import { useStranger } from '../../base/never-ordered.ts';
 import { useLossUnit } from '../../base/use-loss-unit.ts';
 import { heldByUs, openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
@@ -647,7 +648,8 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       was ? was.by : page.risk !== undefined ? 'risk' : page.amount !== undefined || page.stop !== undefined ? 'worth' : null,
     ),
     by = chosen === 'risk' && preference.enabled ? 'loss' : (chosen ?? (preference.preferred === 'loss' ? 'loss' : 'worth'));
-  const begins = useBegins(preference.first, chosen !== null);
+  const stranger = useStranger(plug, preference.first),
+    begins = useBegins(preference.first, chosen !== null);
   /** A sentence says dollars, and so does an amount that was kept without a word of what it counts. Null: nobody chose. */
   const [chosenCoins, countCoins] = useState<boolean | null>(
       was && (was.text || was.coins) ? !!was.coins : page.amount === undefined ? null : false,
@@ -861,7 +863,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       const sum = riskOf(account, of);
       return sum && cash(sum);
     };
-  const firsts = asksWorth ? firstAmounts(free) : [];
+  const firsts = asksWorth ? firstAmounts(free, stranger) : [];
   const size: Size | null = byRisk
     ? risk
       ? { in: 'risk', amount: risk }

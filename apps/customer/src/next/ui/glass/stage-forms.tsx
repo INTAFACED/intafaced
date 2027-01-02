@@ -20,7 +20,7 @@ import { stopCap, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, asItStands, exitChange, endAhead, endAt, endMakes, splitSays } from '../../base/held.ts';
 import { firstAmounts, firstQuestion, useBegins } from '../../base/first-order.ts';
 import { LOSS_LEVERAGE } from '../../base/loss.ts';
-import { useNeverOrdered } from '../../base/never-ordered.ts';
+import { useNeverOrdered, useStranger } from '../../base/never-ordered.ts';
 import { startsAt, stopFor } from '../../base/their-stop.ts';
 import { ALERT_SAVING, ALERT_SET, PRICE_ALERT, SAVE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
 import { STOP_DISTANCE, marginStore, readMargin, ticketOptions, ticketTerms } from '../../base/ticket-terms.ts';
@@ -280,7 +280,9 @@ export function TradeForm({
       : LOSS_LEVERAGE,
     lever = pulled ?? Number(onTicket),
     /** The very first order: one question, and one sentence with its stop. What came along with it, or stands on the ticket, is never hidden. */
-    begins = useBegins(useNeverOrdered(plug, m?.kind === 'perp'), !!text) && !less && !same,
+    never = useNeverOrdered(plug, m?.kind === 'perp'),
+    stranger = useStranger(plug, m?.kind === 'perp'),
+    begins = useBegins(never || stranger, !!text) && !less && !same,
     [opened, expand] = useState<boolean | null>(null),
     firstSaid = useRef<HTMLParagraphElement>(null),
     changeStop = (): void => {
@@ -467,7 +469,7 @@ export function TradeForm({
     },
     there = !!limit && !!mark && (up ? cmp(limit, mark) >= 0 : cmp(limit, mark) <= 0),
     liq = v?.liquidation.after ?? null,
-    firsts = begins ? firstAmounts(free) : [],
+    firsts = begins ? firstAmounts(free, stranger) : [],
     loss = begins ? reviewStop(draft ?? undefined, v).makes : null,
     firstLine =
       !begins || !m || !stopAt || stopAt === 'none' || trouble ? null : v?.size && loss ? (
