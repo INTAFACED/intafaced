@@ -181,7 +181,7 @@ export function SentLine(): JSX.Element {
               data-reads={good.line.is === 'reads' || undefined}
             >
               {said(good)}
-              {good.line.is === 'good' && isSent(good.of) && good.of.back ? act(good) : null}
+              {isSent(good.of) && good.of.back ? act(good) : null}
             </span>
           ) : offer.stands && !bad.length ? (
             <span className="sentOne sentOffer">

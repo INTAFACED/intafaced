@@ -21,6 +21,12 @@ const said = (words: string, tone?: Fact['tone']): Fact => ({ words, ...(tone ? 
 const toneOf = (amount: string): Fact['tone'] => (cmp(amount, '0') < 0 ? 'neg' : cmp(amount, '0') > 0 ? 'pos' : undefined);
 const sentence = (words: string): string => (/[.!?…]$/.test(words) ? words : `${words}.`);
 
+/** To be reviewed again. The worst price of a market order belonged to the press that sent it. */
+function anew(d: Draft): Draft {
+  if (d.do !== 'open' || d.kind !== 'market') return d;
+  const { price: _price, ...rest } = d;
+  return rest;
+}
 /** "Buy 3.31 SOL": which order it is, for a line that can't say what it did. */
 export function orderName({ draft: d, preview: v }: Pick<Reviewed, 'draft' | 'preview'>, markets: readonly Market[] | undefined): string {
   if (d.do === 'open' || d.do === 'close')
@@ -146,9 +152,9 @@ function tradeLine(j: Done, { sealed }: Sent, markets: readonly Market[] | undef
       read = orders.is === 'known' && !early;
     // A market order never waits: what didn't fill is gone.
     const rests = rest
-      ? `${units(open)} still waits`
+      ? `${units(open)} still waits${d.price ? ` at ${price(d.price)}` : ''}`
       : d.kind !== 'limit' || read
-        ? `${units(open)} not filled`
+        ? `${units(open)} not filled${d.kind === 'market' && d.price ? `: the price went past ${price(d.price)}` : ''}`
         : 'The rest is being checked…';
     const again = !rest && d.do === 'open' && d.kind !== 'limit' && !d.spread;
     return {
@@ -157,7 +163,7 @@ function tradeLine(j: Done, { sealed }: Sent, markets: readonly Market[] | undef
       head: did,
       facts: [said(rests, 'warn'), ...brought, ...left, ...exits],
       ...(again
-        ? { next: { words: `Review ${units(open)} more`, draft: { ...d, size: { in: 'base' as const, amount: open } } } }
+        ? { next: { words: `Review ${units(open)} more`, draft: anew({ ...d, size: { in: 'base' as const, amount: open } }) } }
         : rest
           ? { next: { words: 'Open orders', open: 'orders' as const } }
           : {}),
@@ -246,7 +252,7 @@ function notDone(out: Outcome, sealed: Reviewed, markets: readonly Market[] | un
       rank: REFUSED,
       head: `${name}: ${LATE.has(out.code) ? 'not sent' : 'declined'}`,
       facts: [said(dollars(out.words))],
-      next: { words: 'Review again', draft: sealed.draft },
+      next: { words: 'Review again', draft: anew(sealed.draft) },
     };
   const late = out.result === 'unanswered' ? answersTo(out.presses, all) : undefined,
     rest = out.result === 'unanswered' && out.atOnce ? [said(dollars(out.atOnce), 'warn')] : [];
@@ -257,7 +263,7 @@ function notDone(out: Outcome, sealed: Reviewed, markets: readonly Market[] | un
       head: dollars(late.map((one) => one.words).join(' ')),
       facts: rest,
       told: late,
-      ...(late.some((one) => one.reached) ? {} : { next: { words: 'Review again', draft: sealed.draft } }),
+      ...(late.some((one) => one.reached) ? {} : { next: { words: 'Review again', draft: anew(sealed.draft) } }),
     };
   return {
     is: 'bad',

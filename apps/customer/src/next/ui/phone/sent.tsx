@@ -57,7 +57,7 @@ function Line({ at }: { at: number }): JSX.Element | null {
             },
           ]
         : null;
-    if (of.back && line.rank >= PART && line.is !== 'reads') return ['Take it back', of.back];
+    if (of.back && line.rank >= PART) return ['Take it back', of.back];
     const { next } = line;
     if (!next) return null;
     if ('open' in next) return ['Details', () => whole(one)];
