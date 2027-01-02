@@ -1,4 +1,7 @@
-const q=r.page; await q.waitForTimeout(90000);
-await q.reload(); await q.waitForTimeout(12000); await r.snap('activity3');
-const x=await q.locator('body').innerText();
-return x.slice(x.indexOf('All activity'), x.indexOf('All activity')+700);
+const q=r.page, p=o.page;
+await page.goto(new URL('/my/till',page.url()).href); await page.waitForTimeout(6000);
+const link=await mk('25','Rice'); globalThis.sale4=link;
+await q.goto(link); await q.waitForTimeout(7000);
+await q.getByRole('button',{name:'Pay with your INTAFACED account'}).click(); await q.waitForTimeout(8000);
+await q.getByRole('radio',{name:/Kitchen/}).click(); await q.waitForTimeout(2000); await r.snap('ask-review');
+return (await q.locator('body').innerText()).slice(100,700)+'\nPRESS '+JSON.stringify(await kit.pressable(q)).slice(-400);
