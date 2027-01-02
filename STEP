@@ -1,10 +1,8 @@
 const ph = globalThis.cl;
 const p = ph.page;
-const ctl = async () => p.locator('button:visible, input:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean));
-await p.getByRole('button', { name: 'Review', exact: true }).click(); await p.waitForTimeout(4000);
-const rev = (await p.locator('body').innerText()).split('\n').filter(l=>/allow|browser|withdraw|Loss|Hold/i.test(l)).slice(-8);
+await ph.snap('first-allow');
+const said = (await p.locator('body').innerText()).split('\n').filter(l=>/allow|browser|withdraw/i.test(l)).slice(-6);
+await p.getByRole('button', { name: 'Allow trading' }).click(); await p.waitForTimeout(5000);
 await ph.snap('first-confirm');
-await p.getByRole('button', { name: /^Hold to/ }).first().click({ delay: 2500 });
-const states = [];
-for (let i=0;i<14;i++){ await p.waitForTimeout(900); const s = (await p.locator('body').innerText()).split('\n').filter(l=>/No action|covers|Stop loss at|allow|Order filled|Receipt|Done|Loss at|Loss if/i.test(l)).slice(-10).join(' / '); if (states[states.length-1]!==s) { states.push(s); await ph.snap('first-done-'+states.length); } }
-return { rev, states };
+const ctl = await p.locator('button:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean));
+return { said, ctl: ctl.slice(-5) };
