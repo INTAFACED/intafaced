@@ -1,9 +1,6 @@
 const out={};
-await new Promise(r=>setTimeout(r,4000)); await t.draws(8);
-let a=await page.locator('body').innerText(); out.leave=a.slice(a.indexOf('In one day'),a.indexOf('In one day')+80);
 const p=globalThis.p;
-await p.page.reload(); await p.draws(8); await p.go('/money'); await p.draws(8);
-await p.page.getByRole('button',{name:/^Savings/}).first().click(); await p.draws(6);
-out.b1=(await p.page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).slice(0,30);
-await p.snap('p-savings-panel');
+await p.draws(20); await p.snap('p-savings-panel2');
+let s=await p.page.locator('body').innerText(); out.tail=s.slice(-600);
+out.b=(await p.page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<60).slice(0,30);
 return out;
