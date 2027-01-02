@@ -1,11 +1,58 @@
-const { front, sleep } = K;
-await t.long('BTC', 1000, { stop: 55000 });
-const n0 = (await K.orders()).length;
-const act = front.closeAll(page, 'BTC-PERP');
-const r = await front.review(act); print('review', r.sends);
-await K.arm(); await front.send(act);
-const row = await K.killAt('before'); print('killed', row.kind, row.business_key.slice(0, 20));
-await sleep(1000); const ready = await K.back(); print('back after', ((ready - K.killedAt) / 1000).toFixed(1));
-const h = K.hears(page);
-for (const end = Date.now() + 14000; Date.now() < end; await sleep(1000)) print(K.s(ready), h.at && ((h.at - ready) / 1000).toFixed(1), h.words, '|', (await K.words(page))?.slice(0, 220));
-h.stop = true; print(await t.snap('c1')); print('orders', (await K.orders()).length - n0, 'lost at exchange', await K.atExchange(row.cloid), 'row', JSON.stringify((await K.row(row.business_key)).last_outcome));
+const fs = await import('node:fs'), path = await import('node:path'), cp = await import('node:child_process');
+const { createRequire } = await import('node:module');
+const pgm = await import(createRequire(path.resolve('services/svc-trade/package.json')).resolve('postgres')); const pg = [pgm, pgm.default, pgm.default?.default].find((x) => typeof x === 'function');
+const { stackRecords } = await import(path.resolve('tooling/scripts/local-test-facts.mjs'));
+const front = await import(path.resolve('apps/customer/tests/real-app/next-front.mjs'));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const rec = stackRecords(kit.here.state).trade;
+const K = (globalThis.K = { front, sleep, pid: rec.pid });
+const proc = (f) => fs.readFileSync(`/proc/${rec.pid}/${f}`, 'utf8').split('\0').filter(Boolean);
+const env = Object.fromEntries(proc('environ').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+const argv = proc('cmdline'), cwd = fs.readlinkSync(`/proc/${rec.pid}/cwd`);
+K.port = Number(env.PORT ?? env.HTTP_PORT ?? env.TRADE_PORT);
+print('port', K.port, 'argv', argv.length);
+const sql = (K.sql = pg(env.DATABASE_URL, { max: 4, onnotice() {} }));
+const gate = pg(env.DATABASE_URL, { max: 1, idle_timeout: 0, max_lifetime: null, onnotice() {} });
+await sql`CREATE TABLE IF NOT EXISTS trade.walk_gate (armed boolean)`; await sql`INSERT INTO trade.walk_gate VALUES (false)`;
+await sql.unsafe(`CREATE OR REPLACE FUNCTION trade.walk_gate_fn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+  IF (SELECT bool_or(armed) FROM trade.walk_gate) THEN PERFORM pg_advisory_xact_lock(777001); END IF; RETURN NEW; END $$;
+  CREATE OR REPLACE TRIGGER walk_gate BEFORE UPDATE OF goes_out_at ON trade.user_venue_actions FOR EACH ROW EXECUTE FUNCTION trade.walk_gate_fn()`);
+const hold = () => gate`SELECT pg_advisory_lock(777001)`, free = () => gate`SELECT pg_advisory_unlock(777001)`;
+await hold();
+K.arm = () => sql`UPDATE trade.walk_gate SET armed = true`;
+K.disarm = () => sql`UPDATE trade.walk_gate SET armed = false`;
+const waiter = async () => (await sql`SELECT pid FROM pg_locks WHERE locktype='advisory' AND NOT granted AND objid = 777001`)[0]?.pid;
+const alive = (pid) => { try { return !/^State:\s*Z/m.test(fs.readFileSync(`/proc/${pid}/status`, 'utf8')); } catch { return false; } };
+/** Waits until trading stands right before its mark, kills it, and lets the mark be written (`after`) or not (`before`). */
+K.killAt = async (where = 'before') => {
+  let w; for (const end = Date.now() + 30000; !(w = await waiter()); await sleep(20)) if (Date.now() > end) throw new Error('nothing came to the gate');
+  process.kill(K.pid, 'SIGKILL'); while (alive(K.pid)) await sleep(10);
+  await K.disarm();
+  if (where === 'before') await sql`SELECT pg_terminate_backend(${w})`;
+  else { await free(); while (await waiter()) await sleep(10); await sleep(100); await hold(); }
+  const [row] = await sql`SELECT user_id, business_key, kind, goes_out_at, prepared->>'venueClientOrderId' AS cloid FROM trade.user_venue_actions WHERE signed_at IS NOT NULL ORDER BY signed_at DESC LIMIT 1`;
+  K.killedAt = Date.now();
+  if ((row.goes_out_at === null) !== (where === 'before')) throw new Error('the kill missed its place');
+  return row;
+};
+K.back = async () => {
+  const fd = fs.openSync('/tmp/trade-again.log', 'a');
+  const began = Date.now();
+  const child = cp.spawn(argv[0], argv.slice(1), { cwd, env, detached: true, stdio: ['ignore', fd, fd] }); child.unref(); K.pid = child.pid;
+  for (;;) { const ok = await fetch(`http://127.0.0.1:${K.port}/health`).then((r) => r.status < 500, () => false); if (ok) break; if (Date.now() - began > 60000) throw new Error('trading did not come back'); await sleep(50); }
+  return (K.readyAt = Date.now());
+};
+const ask = (r, b) => fetch(`${kit.here.exchange}${r}`, b && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then((x) => x.json());
+const venueId = (await ask('/venue')).venue.id;
+K.orders = async () => (await ask('/order-history', { account: { venueId, owner: user.toLowerCase(), subAccount: null } })).value.map((o) => o.order);
+K.atExchange = async (cloid) => (await K.orders()).filter((o) => o.venueClientOrderId === cloid).length;
+K.row = async (key) => (await sql`SELECT last_outcome, goes_out_at FROM trade.user_venue_actions WHERE business_key = ${key}`)[0];
+const size = async (s) => { const p = (await kit.venueBook(user)).positions.find((x) => x.symbol === s); return p ? String(p.size) + ' ' + p.side : null; };
+K.size = size;
+K.s = (from) => ((Date.now() - from) / 1000).toFixed(1);
+K.words = (pg) => pg.evaluate(() => document.querySelector('dialog.review[open]')?.innerText?.replace(/\s+/g, ' ').slice(0, 400) ?? null);
+/** From now on: when this page first says that it never arrived. */
+K.hears = (pg) => { const o = { at: null, words: null, stop: false };
+  (async () => { while (!o.stop && !o.at) { const m = await pg.evaluate(() => document.body.innerText.match(/[^\n]*(?:never reached the exchange|never arrived|was not sent|wasn.t sent|Nothing was sent|hasn.t been sent|no trace)[^\n]*/i)?.[0] ?? null).catch(() => null); if (m) { o.at = Date.now(); o.words = m.slice(0, 200); } else await sleep(100); } })();
+  return o; };
+print(await size('BTC-PERP'), (await K.orders()).length);
