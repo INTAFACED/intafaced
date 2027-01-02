@@ -1,5 +1,6 @@
 t = await open('phone'); const ph = t.page || page;
-await ph.getByRole('button', { name: 'More', exact: true }).last().click(); await ph.getByRole('button', { name: 'Margin', exact: true }).click(); await t.draws(20);
-await ph.getByRole('button', { name: 'Take out', exact: true }).click(); await t.draws(20);
-await t.snap('p-after');
-return (await ph.locator('body').innerText()).replace(/\s+/g,' ').match(/Liquidation [\d,]+ In this trade.{0,160}/)?.[0];
+await ph.keyboard.press('Escape'); await ph.reload(); await t.draws(20); await new Promise(r=>setTimeout(r,5000));
+await t.go('/money'); await t.draws(30);
+await ph.getByRole('button', { name: 'Ask', exact: true }).first().click(); await t.draws(40); await t.snap('p-ask');
+const c = async () => ph.$$eval('button, input, textarea, [role=tab]', els => els.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.placeholder||e.innerText||'').trim().replace(/\s+/g,' ').slice(0,40)).slice(-20));
+return JSON.stringify(await c());
