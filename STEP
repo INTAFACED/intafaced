@@ -1,2 +1,4 @@
-print('FINAL', await until(page, /only to the wallet that paid/, 90), (await words(page)).slice(60, 700)); await page.getByRole('button', { name: /^Refund$/ }).click(); await kit.wait(500); print('BACK', (await words(page)).slice(300, 1100)); await t.snap('hand-4-refund');
-await holdIt(page, /Hold to refund/); print('GONE', await until(page, /Fully refunded/, 50), (await words(page)).slice(60, 500));
+globalThis.ph = await home('phone'); globalThis.pp = ph.page ?? page;
+await pp.goto(site + '/my/till').catch(() => {}); await kit.wait(4000);
+print('TILL', pp.url(), (await words(pp)).slice(0, 700)); print('BTN', (await pp.getByRole('button').allInnerTexts()).join(' | ').slice(0, 800));
+print('IN', JSON.stringify(await pp.locator('input').evaluateAll((l) => l.map((i) => [i.getAttribute('aria-label'), i.placeholder]))));
