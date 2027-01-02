@@ -1,2 +1,10 @@
-globalThis.h = await kit.another('laptop', 'heir');
-return [typeof h.wallet, h.wallet && typeof h.wallet === 'object' ? Object.keys(h.wallet) : null, String(h.wallet).slice(0,40).replace(/0x[0-9a-fA-F]{6,}/,'0x…'), typeof h.madeWallet];
+let w = await h.wallet();
+globalThis.HEIR = typeof w === 'string' ? w : w?.address ?? (await w)?.account?.address;
+if (!HEIR) return [typeof w, w && Object.keys(w)];
+const friend = m.getByRole('textbox',{name:/^A friend/});
+for (const a of ['0x1111111111111111111111111111111111111111','0x2222222222222222222222222222222222222222','0x3333333333333333333333333333333333333333','0x4444444444444444444444444444444444444444']) { await friend.fill(a); await m.getByRole('button',{name:'Add'}).first().click({force:true}); await m.waitForTimeout(2500); }
+await m.getByRole('textbox',{name:/^Your heir/}).fill(HEIR);
+await m.getByRole('button',{name:'Add'}).last().click({force:true}).catch(()=>{});
+await m.waitForTimeout(4000);
+await m.screenshot({ path: '/tmp/w5988v/gh/m-setup.png', fullPage: true }).catch(()=>{});
+return [(await m.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1100).replaceAll(HEIR,'[heir]'), (await kit.pressable(m)).slice(-300)];
