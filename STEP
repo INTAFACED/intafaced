@@ -1,10 +1,6 @@
 const { mm } = S; const p = mm.t.page;
-const text = async (x, n = 600) => (await x.locator('body').innerText()).replace(/\n+/g, ' · ').slice(60, 60 + n);
-await p.getByRole('button', { name: 'Use my INTAFACED wallet' }).click(); await kit.wait(500);
-await p.getByRole('button', { name: 'Use my INTAFACED wallet' }).click(); await kit.wait(2500);
-if (await mm.asks()) { print('unexpected ask', JSON.stringify(await mm.asks()).slice(0, 400)); }
-await mm.t.snap('27-back'); print('WAITS', await text(p));
-await p.getByRole('button', { name: /use it now/i }).click(); await kit.wait(2000);
-print('asks', JSON.stringify(await mm.asks())?.slice(0, 700)); await mm.yes(); await kit.wait(3000);
-await mm.t.snap('28-agreed'); print('AGREED', await text(p));
-await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1500); await mm.t.snap('29-account'); print('ACCOUNT', await text(p, 1500));
+const text = async (x, n = 1100) => (await x.locator('body').innerText()).replace(/\n+/g, ' · ').slice(60, 60 + n);
+for (const at of ['/activity', '/you/alerts']) { await mm.t.go(at); await kit.wait(1800); await mm.t.snap('30' + at.replaceAll('/', '-')); print(at, p.url(), await text(p)); print('-----'); }
+await p.setViewportSize({ width: 393, height: 852 }); await mm.t.go('/my/get-paid/into'); await kit.wait(1500); await mm.t.snap('31-phone-into'); print('PHONE', await text(p, 500));
+await p.setViewportSize({ width: 1440, height: 900 });
+print(Object.keys(S.b.t ?? S.b), Object.keys(kit).join(' '));
