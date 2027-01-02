@@ -1,2 +1,1 @@
-globalThis.list=async(p=page)=>print(await p.evaluate(()=>[...document.querySelectorAll('button,a,input,[role=slider],.hold')].filter(e=>e.offsetParent).map(e=>e.innerText||e.getAttribute('aria-label')||e.placeholder).join(' | ').replace(/\n/g,' ').slice(-1300)));
-await page.getByText('Buy Bitcoin',{exact:true}).first().click(); await page.waitForTimeout(2500); await t.snap('buy'); await list();
+const i=page.locator('input').last(); await i.fill('3000'); await page.waitForTimeout(2500); await t.snap('buy2'); await list();
