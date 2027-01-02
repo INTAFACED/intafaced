@@ -1,7 +1,4 @@
-const tag = await me.page.evaluate(() => [document.activeElement.tagName, document.activeElement.options?.length]);
-let how = 'typed';
-if (tag[0] === 'SELECT') { how = 'select'; await me.page.keyboard.press('Escape'); await me.page.getByLabel('Nationality').selectOption({ label: 'Netherlands' }); await me.page.getByLabel('Country of residence').selectOption({ label: 'Netherlands' }); }
-else { await me.page.keyboard.type('Nether', { delay: 80 }); }
-await me.page.waitForTimeout(700);
+await me.page.getByRole('button', { name: 'Create an account' }).click({ timeout: 8000 });
+await me.page.waitForTimeout(900);
 await me.snap('08');
-return [tag, how];
+return 1;
