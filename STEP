@@ -1,8 +1,4 @@
-P.ears = () => t.js(() => { window.__ev = []; for (const k of ['touchstart','touchend','touchcancel','pointerdown','pointerup','pointercancel','mouseover','mousemove','mousedown','mouseup','click','scroll']) addEventListener(k, (e) => window.__ev.push(Math.round(performance.now()) + ' ' + k + (e.defaultPrevented ? '!' : '') + ' ' + (e.target.innerText ?? '').slice(0, 14).replace(/\s+/g, ' ')), true); new MutationObserver((l) => { const n = l.reduce((a, r) => a + r.addedNodes.length, 0); if (n) window.__ev.push(Math.round(performance.now()) + ' +' + n + ' nodes'); }).observe(document.body, { childList: true, subtree: true }); return true; });
-for (const settle of [500, 4000, 12000]) {
-  await t.go('/home'); await t.there(/^Buy Bitcoin/, { most: 60000 }); await P.ears(); await kit.wait(settle);
-  await t.js(() => { window.__ev.length = 0; return 1; });
-  await t.tap(/^Buy Bitcoin/); await kit.wait(1500);
-  const ev = await t.js(() => window.__ev.slice(0, 40)); const open = (await t.see('Worth', { box: true })).there;
-  print('settle', settle, 'opened', open, 'touchmove-free events:', ev.filter((x) => !/nodes/.test(x)).join(' / ').slice(0, 600), '| node adds', ev.filter((x) => /nodes/.test(x)).slice(0, 8).join(','));
-}
+await t.type('Worth', '100'); print(await P.s('03-keys'), (await t.names()).slice(0, 900)); print(await t.state());
+await t.hideKeys().catch((e) => print('no done:', e.message)); await kit.wait(700); print(await P.s('04-keys-gone')); print(await t.state());
+await t.tap(/^Create an account/); await t.there(/^Review/, { most: 45000 }); print(await P.s('05-account'));
+await t.tap(/^Review/); await kit.wait(1500); print(await P.s('06-review'), await t.names());
