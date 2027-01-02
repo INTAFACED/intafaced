@@ -1,6 +1,11 @@
-const before = (await page.locator('body').innerText()).match(/Your wallet\n\$[\d,.]+/)?.[0];
-await page.getByRole('button',{name:'Pay yourself $50.00 for this week now'}).dblclick(); await page.waitForTimeout(8000);
-await t.snap('07-prepared');
-const press = (await kit.pressable(page)).slice(-500);
-const text = await page.getByRole('dialog').first().innerText().catch(()=>'' );
-return {before, press, text: text.slice(0,700)};
+await page.getByRole('button',{name:'Move $50.00 to wallet'}).click(); await page.waitForTimeout(6000);
+await t.snap('08-move-review');
+const hold = page.getByRole('button',{name:/^(Hold to|Confirm)/}).last();
+const name = (await hold.count()) ? await hold.innerText() : null;
+if (name) { await hold.click({delay:2500}); await page.waitForTimeout(25000); }
+await t.snap('09-moved');
+await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
+await t.go('/money'); await page.waitForTimeout(8000);
+await t.snap('10-money-after');
+const s = await page.locator('body').innerText();
+return { name, press:(await kit.pressable(page)).slice(-500), wallet: s.match(/Your wallet\n\$[\d,.]+/)?.[0], trading: s.match(/Trading\nOnly you can take it out[^\n]*\n(?:\D*\n)?\$[\d,.]+/)?.[0] };
