@@ -1,5 +1,1 @@
-const h = q.getByRole('button', { name: /^Hold to send/ }); await h.hover(); await q.mouse.down(); await q.waitForTimeout(2200); await q.mouse.up();
-const seen = []; const t0 = Date.now(); const note = async () => { const s = ((Date.now() - t0) / 1000).toFixed(1) + 's ' + (await sum()); if (!seen.length || seen.at(-1).replace(/^\S+ /, '') !== s.replace(/^\S+ /, '')) seen.push(s); };
-for (let i = 0; i < 4; i++) { await q.waitForTimeout(1500); const s = await mm.asks(); if (s) { print('ASKS ' + s.slice(0, 120)); await mm.yes(); break; } } await q.bringToFront(); const t1 = Date.now();
-while (Date.now() - t1 < 28000) { await note(); await q.waitForTimeout(400); }
-print('SEEN\n' + seen.join('\n')); print(await figs('3-sent'));
+await q.goto(kit.PUBLIC + '/activity'); await q.waitForTimeout(6000); print('ACT ' + (await txt(q)).slice(60, 1300)); await mm.t.snap('3-activity');
