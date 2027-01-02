@@ -1,1 +1,3 @@
-print((await send(M,HF,'25','lunch')).slice(0,200)); const r=M.getByRole('button',{name:/^Review/}).last(); if(await r.count()) await r.click(); await UN(M,/Hold to/,10); await M.waitForTimeout(800); print((await S(M,9000)).match(/.{0,300}Hold to.{0,40}/)?.[0]);
+globalThis.V=async(n=420)=>{const s=await S(M,9000); return (s.match(/You can (send|spend) now.*/)?.[0]??s.slice(40)).slice(0,n);};
+const q=await mm.yes(); print('MM sign-in',q?.slice(0,300)); await M.waitForTimeout(2500); print('review',await V()); 
+await M.evaluate(()=>window.ethereum.request({method:'wallet_revokePermissions',params:[{eth_accounts:{}}]})); await M.waitForTimeout(3500); print('CUT',await V(600)); print(await BT(M)); await mm.t.snap('c1-cut'); await M.reload(); await UN(M,/MetaMask/,15); await M.waitForTimeout(4000); print('RELOADED',await V(600));
