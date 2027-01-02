@@ -1,1 +1,1 @@
-globalThis.MMA=await M.evaluate(async()=>(await window.ethereum.request({method:'eth_accounts'}))[0]); print('has '+/^0x\w{40}$/.test(MMA)); print('M lang '+await LANG(M,'es')); 
+globalThis.SENDES=async(p,addr,amt)=>{await GO(p,'/my/pay',/Pagar/,8); const f=p.getByRole('combobox').or(p.getByRole('textbox')).filter({visible:true}).first(); await f.fill(addr+' '+amt); await p.waitForTimeout(2300); await f.press('Enter'); await p.waitForTimeout(2500); return (await S(p,900))+' || '+(await BT(p))+' || '+(await IN(p));}; print(await SENDES(H,MMA,'300'));
