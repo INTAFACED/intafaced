@@ -2603,7 +2603,7 @@ body {
 /* Where that button is, it and the cross have a row of their own in every sheet, and the page begins under it: whatever a page starts
    with, nothing of it can lie under them (#23030, #23187). */
 :where([data-feedback]) .ph .sh {
-  --told: 152px;
+  --told: 158px;
   --beside-x: var(--pad);
   & .sh-head {
     height: 54px;
