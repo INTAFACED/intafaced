@@ -1,3 +1,4 @@
 globalThis.say = print;
-say('ASK', ((await mm.asks())||'none').slice(0,330)); await btns(); await mm.t.snap('code-asked'); out.length=0;
-await p.getByRole('button',{name:'Back'}).filter({visible:true}).last().click().catch(e=>say(kit.why(e))); await kit.wait(2000); await mm.t.snap('code-left'); await yesAll('LATE',20); await kit.wait(10000); await bal(); say(sent()); await btns(); say(pre.slice(4).join('\n'));
+say(mm.t.ctx.pages().map(x=>x.url()).join('\n'));
+let i=0; for (const q of mm.t.ctx.pages()) if (/chrome-extension/.test(q.url())) { say('--', (await kit.squash(q.locator('body'))).slice(0,500)); }
+say(JSON.stringify(await Promise.race([p.evaluate(async()=>({c: await ethereum.request({method:'eth_chainId'}), a: await ethereum.request({method:'eth_accounts'})})), kit.wait(4000).then(()=>'no answer from the provider')])));
