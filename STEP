@@ -1,5 +1,10 @@
-await t.snap('a24-home');
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await t.ask('close my account'); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(9000); await t.snap('a25-close');
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(8000);
+await t.ask('your ai'); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(8000); await t.snap('a26-ai');
 const d = await page.locator('body').innerText();
-return [d.slice(-1500)];
+const p = await open('phone');
+await p.page.goto('https://app.local-test.invalid/home'); await p.page.waitForTimeout(8000);
+await p.ask('close my account'); await p.page.waitForTimeout(2500);
+await p.page.getByRole('button', { name: /^(Do it|Open)/ }).last().click({ timeout: 5000 }).catch(async()=>{ await p.page.keyboard.press('Enter'); });
+await p.page.waitForTimeout(8000); await p.snap('p13-close');
+const e = await p.page.locator('body').innerText();
+return [d.slice(0,2500), e.slice(-600)];
