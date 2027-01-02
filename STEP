@@ -1,22 +1,6 @@
-page.setDefaultTimeout(20000);
-await page.context().addInitScript(() => {
-  const keys = { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' };
-  const make = (key) => ({ endpoint: 'https://push.example.invalid/one-device', options: { applicationServerKey: key }, toJSON() { return { endpoint: this.endpoint, keys }; }, async unsubscribe() { localStorage.removeItem('walk-push'); return true; } });
-  try {
-    Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' });
-    Notification.requestPermission = async () => 'granted';
-    PushManager.prototype.getSubscription = async () => (localStorage.getItem('walk-push') ? make(Uint8Array.from(JSON.parse(localStorage.getItem('walk-push'))).buffer) : null);
-    PushManager.prototype.subscribe = async (o) => { const a = o.applicationServerKey; localStorage.setItem('walk-push', JSON.stringify([...new Uint8Array(a.buffer ?? a)])); return make(a.buffer ?? a); };
-  } catch {}
-});
-await page.reload(); await page.waitForTimeout(5000);
-print(JSON.stringify(await t.long('SOL', 3000, { leverage: 3, stop: 148 })));
-await page.waitForTimeout(2500);
-await page.getByRole('button', { name: 'Walk away', exact: true }).first().click(); await page.waitForTimeout(6000);
-print(await page.locator('.leaving').innerText());
-await page.locator('.leaving .tellme-go').first().click();
-const box = page.locator('.leaving input[inputmode=numeric]');
-for (let i = 0; i < 12; i++) { await page.waitForTimeout(3000); const said = await page.locator('.leaving .tellme').innerText().catch(() => ''); print(i, said.replace(/\n/g, ' / ')); if (await box.count() || /Done/.test(said)) break; }
-const code = /\b\d{6}\b/.exec(JSON.stringify(kit.phone().at(-1) ?? ''))?.[0];
-if (await box.count()) { await box.fill(code); await page.locator('.leaving .tellme-go').first().click(); await page.waitForTimeout(5000); }
-print(await page.locator('.leaving').innerText().catch(() => 'gone')); print(await t.snap('on')); print(kit.phone().length);
+await page.keyboard.press('Escape'); 
+await kit.price('SOL', 149); await page.waitForTimeout(20000); print('fine so far', kit.phone().length);
+await kit.depth('SOL', 50); await kit.price('SOL', 147);
+const from = Date.now(); let n = 1;
+for (let i = 0; i < 50; i++) { await page.waitForTimeout(5000); const all = kit.phone(); if (all.length > n) { print(Math.round((Date.now() - from) / 1000) + ' s', JSON.stringify(all.slice(n))); n = all.length; if (i > 20) break; } }
+print(JSON.stringify(kit.phone().slice(1).map((x) => [x.kind, x.title, x.body, x.quiet, x.href]))); print(await t.snap('stuck'));
