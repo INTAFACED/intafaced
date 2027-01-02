@@ -764,7 +764,9 @@ test('after one from an exchange that came to nothing, they choose anew how they
 
 // Catches: a payer with real money who is sent to an account that can't pay there.
 test('with real dollars nobody is sent to their INTAFACED account to pay', async () => {
-  const at = await open(`/pay/${CODE}`, { page: oneTime({ network: { ...page().network, name: 'Base', chainId: 8453 } }) });
+  const at = await open(`/pay/${CODE}#to=${WALLET.toLowerCase()}`, {
+    page: oneTime({ network: { ...page().network, name: 'Base', chainId: 8453 } }),
+  });
   await sees(() => expect(at.textContent).toContain('Bought this on another device?'));
   expect(button(at, 'Pay with your INTAFACED account')).toBeUndefined();
 });
