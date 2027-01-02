@@ -1,0 +1,6 @@
+print(new Date().toISOString());
+const s = async (n=1500) => (await kit.squash(page.locator('body'))).slice(0,n);
+const other = await kit.another('laptop','friend').catch(e => print('friend', String(e).slice(0,200)));
+if (other) print('friend handle', other.who.handle);
+await t.go('/money'); await page.waitForTimeout(2000); print('MONEY', await s(2500)); await t.snap('d0-money');
+await page.goto('https://app.local-test.invalid/pay'); await page.waitForTimeout(3000); print('PAY', await s(2500)); await t.snap('d0-pay'); print(await kit.pressable(page));
