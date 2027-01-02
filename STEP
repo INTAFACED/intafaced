@@ -1,0 +1,7 @@
+const o = await kit.another('laptop','older',{older:true});
+globalThis.o = o;
+await o.go('/card'); await o.snap('o-card-1');
+console.log((await o.page.locator('body').innerText()).slice(0,1500));
+console.log('PRESS', (await kit.pressable(o.page)).slice(0,60));
+await t.go('/money'); await t.snap('new-money');
+console.log((await page.locator('body').innerText()).slice(0,2000));
