@@ -287,6 +287,8 @@ export const cameBackSchema = z
       .array(z.string().regex(/^0x[0-9a-f]{64}$/))
       .min(1)
       .max(50),
+    /** It went straight to a partner and not into a contract, so no contract says what came back. Only a transfer of all of it to that wallet counts then. */
+    straight: z.literal(true).optional(),
   })
   .strict();
 export type CameBack = z.infer<typeof cameBackSchema>;
