@@ -4,10 +4,10 @@ const press = async (l) => { await l.waitFor({ timeout: 4000 }); phone ? await l
 const b = (name, exact = true) => p.getByRole('button', { name, exact }).filter({ visible: true }).last();
 const began = Date.now(); let bad = null;
 try {
-await press(b('Cerrar esta página')).catch(()=>{}); await new Promise((r)=>setTimeout(r,1200)); const k = p.getByRole('button',{name:'Cerrar',exact:true}).filter({visible:true}); if (await k.count()) await k.last().tap().catch(()=>{}); const d = p.getByRole('tab',{name:/^Dinero/}).or(p.getByRole('button',{name:'Dinero',exact:true})).filter({visible:true}).last(); await press(d); await new Promise((r)=>setTimeout(r,1200)); await new Promise((r)=>setTimeout(r,1200));
+for (let i=0;i<4;i++) { const x=p.getByRole('button',{name:/^(Cerrar esta página|Cerrar|Dejarlo así|Volver a ahora)$/}).filter({visible:true}); if (await p.getByRole('tab',{name:/Dinero/}).filter({visible:true}).count() && !(await p.getByRole('dialog').filter({visible:true}).count())) break; if (await x.count()) await x.last().tap({timeout:2500}).catch(()=>{}); await new Promise((r)=>setTimeout(r,700)); } const d=p.getByRole('tab',{name:/Dinero/}).filter({visible:true}).last(); await press(d); await new Promise((r)=>setTimeout(r,1000)); await t.snap('dinero'); print('MONEY', (await p.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,1500)); await press(b('Retirar')); await new Promise((r)=>setTimeout(r,1000));
 } catch (e) { bad = String(e.message).slice(0, 250); }
 await new Promise((r) => setTimeout(r, 1000));
-await t.snap('10-dinero');
+await t.snap('11-retirar');
 const top = p.getByRole('dialog').filter({ visible: true }).last();
 if (bad) print('NOT PRESSED', bad);
 print('URL', new URL(p.url()).pathname + new URL(p.url()).search, 'clock', new Date().toISOString().slice(11, 19));
