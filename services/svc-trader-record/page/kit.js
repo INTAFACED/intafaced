@@ -84,6 +84,17 @@ export const Coin = (c, size = 17) => {
   return el;
 };
 export const LOGO = () => s('svg', { viewBox: '0 0 1000 1000', 'aria-hidden': 'true' }, s('path', { fill: 'currentColor', d: LOGO_PATH }));
+/** The place of the beta's Feedback button, as the app has it (`next/base/feedback.tsx`). Where the page around it doesn't say that somebody takes feedback, there is none. */
+export const Feedback = () =>
+  document.documentElement.dataset.feedback === undefined
+    ? null
+    : h(
+        'button.feedback',
+        { type: 'button', 'data-tell': '' },
+        'Feedback',
+        h('i.reach', { style: 'position:absolute' }),
+        h('i', { 'data-news': '', style: 'position:absolute' }),
+      );
 
 /** One of a few; the plate slides to what is chosen. */
 export function Lens(of, on, set, label) {

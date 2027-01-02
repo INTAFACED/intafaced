@@ -383,7 +383,22 @@
     '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8"/><circle cx="12" cy="10.5" r="2.2" fill="currentColor"/>',
   );
   const UP = icon('<path d="M12 19V5m-6 6 6-6 6 6"/>');
-  shade.innerHTML = `<style>
+  /** A page beside the app allows no style that stands in its markup. One its own code makes is allowed everywhere. */
+  const wear = (where, css) => {
+    try {
+      const own = new CSSStyleSheet();
+      own.replaceSync(css);
+      where.adoptedStyleSheets = [...where.adoptedStyleSheets, own];
+    } catch {
+      const own = document.createElement('style');
+      own.textContent = css;
+      (where.head ?? where).append(own);
+    }
+  };
+  shade.innerHTML = `<div class="all"><section class="sheet" role="dialog" aria-label="Feedback" hidden></section><p class="line" role="status" hidden></p><div class="film" role="status" aria-live="off" hidden><i></i><span>Recording <b class="long">0:00</b></span><em hidden></em><button type="button" data-do="cut">Stop</button></div></div>`;
+  wear(
+    shade,
+    `
 :host{all:initial;position:fixed;inset:0;width:auto;height:auto;margin:0;padding:0;border:0;background:none;overflow:visible;pointer-events:none;z-index:2147483000;color:#eef1f0;font:400 13px/1.45 var(--f);-webkit-font-smoothing:antialiased;color-scheme:dark}
 *{box-sizing:border-box}[hidden]{display:none!important}
 svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
@@ -429,8 +444,8 @@ canvas{flex:1;min-width:0;height:26px}
 .note{margin:0;padding:0 2px;color:#c4cfcb}.note:empty{display:none}
 .to{align-self:flex-start;padding:0 2px;border:0;background:none;color:#7ee8b5;text-decoration:underline;text-underline-offset:3px}
 .line{max-width:min(320px,calc(100vw - 16px));margin:0;padding:8px 12px}
-</style>
-<div class="all"><section class="sheet" role="dialog" aria-label="Feedback" hidden></section><p class="line" role="status" hidden></p><div class="film" role="status" aria-live="off" hidden><i></i><span>Recording <b class="long">0:00</b></span><em hidden></em><button type="button" data-do="cut">Stop</button></div></div>`;
+`,
+  );
   const $ = (q) => shade.querySelector(q);
   const all = $('.all'),
     sheet = $('.sheet'),
@@ -1780,7 +1795,7 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
 
   // ---------------------------------------------------------------- and on it goes
   const start = async () => {
-    document.head.append(marks);
+    wear(document, marks.textContent);
     host.setAttribute('popover', 'manual');
     settle();
     mark();
