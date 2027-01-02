@@ -1,6 +1,7 @@
 const r=[];
-await page.getByRole('button',{name:'Close',exact:true}).first().click({timeout:5000}).catch(e=>r.push('close: '+e.message.slice(0,200))); await page.waitForTimeout(800);
-r.push('after close '+page.url());
-await page.getByRole('tab',{name:'Markets'}).or(page.getByRole('button',{name:'Markets',exact:true})).first().click({timeout:5000}).catch(e=>r.push(e.message.slice(0,300))); await page.waitForTimeout(2500);
-r.push(page.url()); await t.snap('06-markets');
+await page.getByText('Solana',{exact:true}).first().click({timeout:5000}); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Long',exact:true}).first().click({timeout:5000}); await page.waitForTimeout(2000);
+await t.snap('07-sol-long');
+r.push((await page.locator('input:visible').evaluateAll(es=>es.map((e,i)=>i+':'+e.getAttribute('aria-label')+'='+e.value))).join(' | '));
+r.push((await page.locator('button:visible').allInnerTexts()).filter(x=>/stop|take|review|2%|exit/i.test(x)).join(' | '));
 return r.join('\n');
