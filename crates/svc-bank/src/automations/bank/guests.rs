@@ -24,7 +24,7 @@ fn spent() -> String {
 /// The owner, whoever ever worked at the till and whoever has paid there before are no new guests.
 const IS_NEW: &str = "o.user_id<>$1 AND NOT EXISTS(SELECT 1 FROM bank.till_hands h WHERE h.user_id=o.user_id AND h.worker=$1)
   AND NOT EXISTS(SELECT 1 FROM bank.shop_payments s JOIN bank.till_sales e ON e.code=s.code AND e.user_id=o.user_id
-    JOIN bank.bank_orders b ON b.plan=s.plan WHERE s.user_id=$1 AND b.stage NOT IN ('cancelled','returned','stopped'))";
+    JOIN bank.bank_orders b ON b.plan=s.plan WHERE s.user_id=$1 AND NOT bank.never_paid(b.stage))";
 
 fn clock(text: &str) -> Result<i32, Refusal> {
     let (hour, minute) = text.split_once(':').ok_or_else(invalid)?;
