@@ -1,3 +1,5 @@
 const p=page;
-await p.getByRole('button',{name:'Choose a name'}).click(); await p.waitForTimeout(3000); await t.snap('shop-name');
-return (await p.locator('body').innerText()).slice(60,1200)+'\nPRESS '+JSON.stringify(await kit.pressable(p)).slice(-700);
+await p.getByRole('textbox',{name:'Customers see'}).fill('testwarung'); await p.waitForTimeout(800);
+await p.getByRole('button',{name:'Take it'}).click(); await p.waitForTimeout(5000);
+await p.getByRole('button',{name:'Back to the till'}).click().catch(()=>{}); await p.waitForTimeout(3000); await t.snap('shop-2');
+return (await p.locator('body').innerText()).slice(60,1000)+'\nPRESS '+JSON.stringify(await kit.pressable(p)).slice(-700);
