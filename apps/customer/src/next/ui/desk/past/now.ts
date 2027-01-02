@@ -1,7 +1,7 @@
 /** Who practises on the past, and where that stands. The desk of now needs no more of it than this. */
 import { createContext, useContext, type ComponentType } from 'react';
 import type { MarketId, Plug, Time } from '../../../plug.ts';
-import { Slot } from '../chart/loop.ts';
+import { Slot } from '../chart/slot.ts';
 import type { Interval } from '../chart/steps.ts';
 import type { PastDesk } from './past-plug.ts';
 

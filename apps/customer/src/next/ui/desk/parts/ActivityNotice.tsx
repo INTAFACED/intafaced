@@ -15,14 +15,14 @@ const NOSCANS: Live<readonly WatchedScan[]> = still({ is: 'known', value: [], at
 /** What rang longer ago is told without a sound: a laptop that wakes up doesn't ring for the night. */
 const STILL_NOW_MS = 120_000;
 /** The sound of a fill, an alert that rang, and what went wrong. What closed and what happened while nobody looked stands over the positions (`after/`). */
-export function ActivityNotice() {
+export function ActivityNotice({ since }: { /** When the desk opened: these files come a little later. */ since: number }) {
   const p = usePlug(),
     { tell } = useShell(),
     [options] = useTicketOptions(),
     [sound] = useAlertSound();
   const events = useFeed(p.events),
     fills = useFeed(p.fills);
-  const first = useRef(Date.now()),
+  const first = useRef(since),
     seen = useRef(new Set<string>()),
     heard = useRef(new Set<string>());
   useEffect(() => {
@@ -63,7 +63,7 @@ export function ActivityNotice() {
     });
   });
   // Those that rang before this page looked are on the list already. One that rings now is said, and stays until somebody has read it.
-  const [rings] = useState(newRings);
+  const [rings] = useState(() => newRings(since));
   useEffect(() => {
     if (p.mode === 'watching' || alerts.is !== 'known') return;
     const fresh = rings(alerts.value.list);

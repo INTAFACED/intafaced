@@ -350,6 +350,39 @@ describe('being asked for a way to be told with the app closed', () => {
     expect(host.querySelector('.tellme')?.textContent).toBe('Tell me on this phone');
   });
 
+  // Catches: the receipt of Walk away and the bar at the foot of the desk that say the same sentence at once (#23383).
+  it('says on the desk once that the browser blocks us while a receipt says it, whichever came first', async () => {
+    device(UA.windows, { now: 'denied' });
+    const draw = (one: Made, receipt: boolean) =>
+        act(async () =>
+          root.render(
+            <>
+              <TellHost plug={one.plug} desk go={go} />
+              {receipt ? <TellInside plug={one.plug} moment="leave" /> : null}
+            </>,
+          ),
+        ),
+      times = () => host.textContent!.split('This browser blocks our notifications').length - 1;
+    const before = makePlug();
+    await draw(before, false);
+    await act(async () => before.trade(true));
+    expect(bar()).toContain('This browser blocks our notifications on this PC.');
+    await draw(before, true);
+    expect([bar(), times()]).toEqual([null, 1]);
+    await draw(before, false);
+    expect(bar()).toBeNull();
+
+    await act(async () => root.render(null));
+    const during = makePlug();
+    await draw(during, true);
+    await act(async () => during.trade(true));
+    expect([bar(), times()]).toEqual([null, 1]);
+    await draw(during, false);
+    during.keep('tell-asks', 0);
+    await act(async () => during.trade(true, 'BTC-PERP'));
+    expect(bar()).toContain('This browser blocks our notifications on this PC.');
+  });
+
   it('asks where nothing can be sent, or it reaches them already, nothing at all', async () => {
     device(UA.windows);
     for (const way of [{ state: 'off' }, { state: 'on' }, { state: 'on', others: 1 }] as const) {

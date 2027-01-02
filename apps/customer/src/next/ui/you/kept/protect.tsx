@@ -1,6 +1,7 @@
 /** Setting it up. On the Mac somebody tries it out and takes it along to their phone. There the main key is made, and there it stays. */
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
-import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
+import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 import type { Dec, Refused } from '../../../plug.ts';
 import { BY_ITSELF, CANT_SEND, NAMED_FOR_LATER } from '../../../base/protected-said.ts';
 import type { Account, Found, MainKey, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
@@ -8,7 +9,7 @@ import { Mark, Press } from '../bits.tsx';
 import { squareCode } from '../qr.ts';
 import { Ends } from './ends.tsx';
 import { FindKey } from './main-key.tsx';
-import { DAY, friendsWords, GOOD, long, ONE_MORE, proposed, type Choice } from './ends.ts';
+import { DAY, friendsWords, GOOD, long, proposed, twoAlone, type Choice } from './ends.ts';
 import { Heard, Order } from './order.tsx';
 import { Reaches } from './reach.tsx';
 import { short } from './said.ts';
@@ -16,7 +17,7 @@ import { short } from './said.ts';
 export const DAILY: readonly Dec[] = ['200', '500', '2000'],
   MANY: readonly number[] = [3, 4, 5, 7];
 /** Said before anything is made. */
-const FOUR = `At least three, four recommended. ${friendsWords(GOOD)}`;
+const FIVE = `At least three, five recommended. ${friendsWords(GOOD)}`;
 export const first = (friends = GOOD, dollarsADay: Dec = '500'): Choice => ({ dollarsADay, friends, ...proposed(friends) });
 
 export function Square({ of, label }: { of: string; label: string }): JSX.Element | null {
@@ -105,7 +106,7 @@ export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; s
         <h1>A stolen everyday wallet can withdraw {cash(choice.dollarsADay, false, 0)} a day at most</h1>
         <p>
           Your money moves to its own address. Your everyday wallet withdraws from it, up to your daily limit. The main key stays on your
-          phone. If you lose it, your friends recover the account. {friendsWords(choice.friends)} {choice.friends < GOOD ? ONE_MORE : ''}
+          phone. If you lose it, your friends recover the account. {friendsWords(choice.friends)} {twoAlone(choice.need, offer.waits)}
         </p>
       </div>
       <div className="k-choose">
@@ -120,7 +121,7 @@ export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; s
           />
         </label>
         <label>
-          <small>Friends, four or more recommended</small>
+          <small>Friends, five or more recommended</small>
           <Chips
             all={MANY}
             on={choice.friends}
@@ -166,7 +167,7 @@ export function OnPhone({ link, offer }: { link: string; offer: Offer | null }):
         </li>
         <li>
           <b>Name your friends, and hold to protect</b>
-          <small>at least three, four recommended, by @name or wallet address. Your choices here carry over</small>
+          <small>at least three, five recommended, by @name or wallet address. Your choices here carry over</small>
         </li>
       </ol>
       <p className="y-say k-wait">
@@ -279,9 +280,7 @@ export function Setting({
             {people.length < 3 ? `${people.length} named, at least 3` : `${choice.need} of ${people.length} if you lose your key`}
           </small>
         </h3>
-        <p className="y-say">
-          {people.length < 3 ? FOUR : friendsWords(people.length)} {people.length === 3 ? ONE_MORE : ''}
-        </p>
+        <p className="y-say">{people.length < 3 ? FIVE : `${friendsWords(people.length)} ${twoAlone(choice.need, offer.waits)}`}</p>
         <Friends all={people} set={(to) => typing({ people: to })} />
         <p className="y-say">Name different people, never yourself.</p>
       </div>
@@ -407,7 +406,7 @@ function KeyFirst(): JSX.Element {
         the account.
       </p>
       <p className="y-say">
-        <b>Have four friends ready</b>, by @name or wallet address. {FOUR}
+        <b>Have five friends ready</b>, by @name or wallet address. {FIVE}
       </p>
       {said ? <Heard of={said} /> : null}
       <Press off={busy} press={() => void make()}>

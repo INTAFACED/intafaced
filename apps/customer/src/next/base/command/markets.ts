@@ -1,6 +1,7 @@
 /** Markets by the names people say, on top of the name the plug gives. The key is the market's `base`. */
 import type { Market, MarketId } from '../../plug';
-import { type Names, namesOf, plain } from './match';
+import { type Names, namesOf } from './match';
+import { plain } from './plain';
 
 const SAID: Readonly<Record<string, string>> = Object.fromEntries(
   `BTC xbt|ETH ether|XRP ripple|TON telegram|HYPE hl|POL matic|GOOGL google|META facebook|MSTR microstrategy|TSM taiwan semi|HOOD robin hood|SKHX hynix|SKHY hynix|SMSN samsung electronics|BABA ali baba|LLY lilly|KR200 korea,kospi,kospi 200|EWY korea,kospi|JP225 nikkei,japan|EWJ nikkei|SP500 spx,s&p,es,spy|US500 spx,s&p,sp500,es,spy|USA500 spx,s&p,sp500,es,spy|USTECH nasdaq,nasdaq 100,ndx,nq,qqq|XYZ100 nasdaq,nasdaq 100,ndx,nq,qqq|SMALL2000 russell,russell 2000,iwm|NIFTY india,nifty 50|VIX fear,vol|GOLD xau,xauusd|SILVER xag,xagusd|PAXG gold|XAUT gold|COPPER hg|CL wti,crude,oil|USOIL wti,crude,oil|OIL crude|BRENTOIL brent,crude,oil|NATGAS gas,natural gas|EUR eurusd,euro dollar|GBP gbpusd,cable,sterling,pound|JPY usdjpy,yen|KRW won|DXY dollar,dollar index|kPEPE pepe|kBONK bonk|kSHIB shib,shiba|kFLOKI floki|SOXL semis,chips|SPACEX space x|SPCX space x`

@@ -5,7 +5,8 @@
 import { dayIn } from '../../base/day.ts';
 import { NyMark } from '../../base/day-words.tsx';
 import { Fragment, useMemo, useRef, useState, type CSSProperties, type JSX } from 'react';
-import { pct, tone, useKnown, useOpen, usePlug } from './kit.tsx';
+import { useKnown, useOpen, usePlug } from './kit.tsx';
+import { pct, tone } from './figure.ts';
 import { useWhy } from './state.tsx';
 import { reach, scaleOf } from './today-scale.ts';
 import './today.css';

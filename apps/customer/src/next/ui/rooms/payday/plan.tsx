@@ -1,6 +1,7 @@
 import { Fragment, useImperativeHandle, useRef, useState, type JSX, type ReactNode } from 'react';
 import { clockTime } from '../../../../shared/time.ts';
-import { billGoes, billSays, billTime, sameMiss } from '../../../base/bill-goes.ts';
+import { billSays, billTime, sameMiss } from '../../../base/bill-goes.ts';
+import { billGoes } from '../../../base/bill-due.ts';
 import { cmp, isDec, isZero, sub } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { useCovered } from '../../../base/veil.ts';

@@ -1,6 +1,6 @@
 /** What goes out in the next days without another press: payments that repeat, and the bills they gave a date. */
 import type { JSX } from 'react';
-import { billGoes } from '../../../base/bill-goes.ts';
+import { billGoes } from '../../../base/bill-due.ts';
 import { add } from '../../../base/dec.ts';
 import type { Dec, Known } from '../../../plug.ts';
 import type { PayItem } from '../../../plug/pay.ts';

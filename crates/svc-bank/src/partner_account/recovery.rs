@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 
 use self::identity::{IdentityRecovery, Verdict};
 use super::ledger::{self, AccountRef, Ledger};
-use super::wire::{call_signer, db, env_value, iso, ledger_from_env, refusing_tx};
+use super::wire::{call_signer, db, env_value, iso, ledger_from_env, own_key, refusing_tx};
 use super::{Deps, refuse};
 use crate::db::{Store, StoreError};
 use crate::door::Ctx;
@@ -30,8 +30,10 @@ impl Wiring {
             None => Box::new(identity::Unconfigured),
             Some(url) => Box::new(identity::HttpIdentity {
                 base: url.to_owned(),
-                signer: call_signer(env, "svc-identity")?
-                    .unwrap_or_else(|| CallSigner::new("svc-bank", "svc-identity", "", None)),
+                signer: match call_signer(env, "svc-identity")? {
+                    Some(signer) => signer,
+                    None => CallSigner::new("svc-bank", "svc-identity", "", own_key(env)?),
+                },
                 fetch: Box::new(UreqFetch::new()),
             }),
         };

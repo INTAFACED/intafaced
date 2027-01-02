@@ -19,14 +19,13 @@ import { still } from '../../../base/still.ts';
 import { accountWord } from '../../../base/borrowed.ts';
 import { inAndOut } from './cost';
 import { AccountGlance } from './public-accounts';
-import { LastWeek, Snapshot } from './Snapshot';
 import { StopHistory } from './PriceStudy';
 import { asRead, coverage, useNearLiquidation } from '../protection';
 import { useMeant } from '../../columns/meant.ts';
 import { useLink } from '../Link';
 import { useDraftEpoch } from '../drafts';
 import { Exposure } from './Exposure';
-import { AtLevels, Profile } from './Levels';
+import { AtLevels } from './Levels';
 import { useGuest } from './TakeOver';
 import { closeWords } from '../close-words';
 import { DepthCost } from './DepthCost';
@@ -37,7 +36,8 @@ import { urgencyOf } from '../../../base/one-line';
 import type { Bill, Live, Market, Preview } from '../../../plug';
 import type { SafeMoneySetting } from '../../../plug/safe-money.ts';
 import { abs, cmp, div, mul, toPixel } from '../../../base/dec';
-import { orderType, waitingSize } from '../../../base/distance';
+import { orderType } from '../../../base/distance';
+import { waitingSize } from '../../../base/waiting-size';
 import { dollars, shownOpenSums } from '../../../base/dollars';
 import {
   called,
@@ -73,8 +73,17 @@ import { OrderNote } from '../after/OrderNote';
 import { UnitPick, type UnitChoice } from './UnitPick';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { ENTER } from '../../../base/keys.ts';
+import { extra } from '../../columns/later.tsx';
 import { ManualMark } from '../../../base/manual-mark.tsx';
 export { Field };
+/** The week of a market, drawn from hours that are still on their way themselves. */
+/** Without a position and without an order there is no line to draw, and nobody waits for it. */
+const Profile = extra<{ m: Market; t: Plan }>(
+  () => import('./PriceCurve').then((it) => it.Profile),
+  ({ t }) => !!(t.pos || t.draft),
+);
+const LastWeek = extra<{ m: Market }>(() => import('./Snapshot').then((it) => it.LastWeek));
+const Snapshot = extra<{ m: Market }>(() => import('./Snapshot').then((it) => it.Snapshot));
 /** The exchange fires a stop or a target of a perpetual by its mark price, not by the last trade. */
 const NO_BILLS: Live<readonly Bill[]> = still<readonly Bill[]>({ is: 'known', value: [], at: 0 });
 const NO_PLACES: Live<readonly unknown[]> = still<readonly unknown[]>({ is: 'known', value: [], at: 0 });

@@ -4,7 +4,7 @@
  */
 import { inInk } from '../../base/ink.ts';
 import type { Point } from '../../plug.ts';
-import { steps } from '../columns/chart.tsx';
+import { steps } from '../columns/steps.ts';
 import { dollars } from '../sheet/figures.ts';
 import { REACH, dayWord, timeWord } from '../sheet/moment.ts';
 import { movedWords, type Crossing, type Moved } from './came.ts';

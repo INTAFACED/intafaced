@@ -37,7 +37,7 @@ import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { accountStanding, accountTurn as stands, clearsWithAccount, watchAccountTurns } from '../../../shared/account-stands';
 import type { ApiClient } from '../../../shared/api';
 import { inCompany, untilBeat } from '../../../shared/together';
-import { partsInCents } from '../../base/exits';
+import { partsInCents } from '../../base/exits-of';
 import { goodUntil } from '../../base/good-until';
 import type { OwnSlips } from '../../base/slippage';
 import { stopNoun } from '../../base/stop-words';

@@ -92,6 +92,7 @@ const LOCAL_COPY: Readonly<Record<string, string>> = {
   'identity.close_account_not_active': 'This account cannot be closed while it is not active.',
   'identity.close_founder_forbidden': 'This account cannot be closed.',
   'identity.close_restricted': 'This account is restricted. Clear the restriction, then try again.',
+  'identity.close_under_review': 'We are still checking this account. It can be closed once that is done.',
   'identity.close_delegated': 'Sign in on this device. An API key or a sub-account cannot close this account.',
   'identity.account_frozen_self': 'You froze this account. Lift the freeze before doing this.',
   'identity.self_freeze_lift_wait_unset': 'Lifting a freeze is not available yet. The waiting time is not published.',
