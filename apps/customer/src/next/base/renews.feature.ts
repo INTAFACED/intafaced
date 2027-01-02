@@ -10,6 +10,6 @@ export default {
   ],
   note: 'Whoever adds something that lives in the page alone says so with `staysFor`, or brings it along with `takesAlong`.',
   on: { desktop: 'apps/customer/src/next/front.tsx', phone: 'apps/customer/src/next/front.tsx' },
-  code: ['apps/customer/src/next/base/renews.ts', 'apps/customer/src/app/newer.ts'],
+  code: ['apps/customer/src/next/base/renews.ts', 'apps/customer/src/next/base/renewing.ts', 'apps/customer/src/app/newer.ts'],
   proof: ['apps/customer/src/next/base/renews.test.ts'],
 } satisfies Feature;

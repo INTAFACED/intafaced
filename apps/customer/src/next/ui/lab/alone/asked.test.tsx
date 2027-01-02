@@ -46,7 +46,7 @@ const LIST = 'Automated trading',
 /** The two ways to the page where an idea is tested, by the name both carry. */
 const WAYS: Record<string, () => Promise<() => void>> = {
   Search: async () => {
-    const { labPlaces } = await import('../../../base/lab-of.ts');
+    const { labPlaces } = await import('../../../base/lab-places.ts');
     return () =>
       labPlaces(plug, { here: () => null, visit: nothing })
         .find((one) => one.id === 'lab')!

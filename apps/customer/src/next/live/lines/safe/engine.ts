@@ -31,11 +31,11 @@ import {
   formatDec,
   formatUsd,
   minBig,
-  parseExactDec,
   SCALE,
-  resolveSafeTarget,
   verifyWithdrawalPreservesLiquidation,
 } from './math.ts';
+import { parseExactDec, resolveSafeTarget } from './target.ts';
+import { CLEAR_MOVE, intoTrading, unreadMove } from './move.ts';
 import type { SafeAccountFacts, SafeDraftMoveFact } from './types.ts';
 
 const DAY_MS = 86_400_000;
@@ -320,17 +320,6 @@ function isAfterLoss(facts: SafeAccountFacts): boolean {
   return sawToday && netToday < 0n;
 }
 
-const CLEAR_MOVE: SafeMoveCheck = {
-  is: 'clear',
-  dipAmount: null,
-  outsideBefore: null,
-  outsideAfter: null,
-  afterLoss: false,
-  holdMs: SAFE_NORMAL_HOLD_MS,
-  line: null,
-  why: null,
-};
-
 /**
  * Check an in-progress money transfer against the safe-money figure.
  *
@@ -341,64 +330,20 @@ const CLEAR_MOVE: SafeMoveCheck = {
  *   and slow Hold deliberately (`2.5s` calm, `5s` after a loss) while NEVER blocking the person from moving their own money.
  */
 export function checkSafeMove(facts: SafeAccountFacts, draft: SafeDraftMoveFact | null | undefined): SafeMoveCheck {
-  if (!facts.signedIn || facts.mode === 'watching' || !draft) return CLEAR_MOVE;
-  // Never touch withdrawals, outside-to-outside moves, sends to somebody, or non-par assets.
-  if (draft.do !== 'move' || draft.to !== 'trading' || draft.from === 'trading') return CLEAR_MOVE;
-  if (!PAR_ASSETS.has(coinName(draft.asset))) return CLEAR_MOVE;
-
-  const moveAmt = parseExactDec(draft.amount, true);
-  if (moveAmt === null || moveAmt <= 0n) return CLEAR_MOVE;
+  if (!facts.signedIn || facts.mode === 'watching') return CLEAR_MOVE;
+  const moveAmt = intoTrading(draft);
+  if (moveAmt === null) return CLEAR_MOVE;
 
   const afterLoss = isAfterLoss(facts);
   if (facts.settingUnreadReason) {
-    const holdMs = afterLoss ? SAFE_DIP_AFTER_LOSS_HOLD_MS : SAFE_DIP_HOLD_MS;
-    return {
-      is: 'unknown',
-      dipAmount: null,
-      outsideBefore: null,
-      outsideAfter: null,
-      afterLoss,
-      holdMs,
-      line: {
-        id: lineId('loss', 'safe-target-unread'),
-        moment: 'loss',
-        urgency: 'safe-money',
-        words: 'Your safe money can’t be checked right now. Still move this to trading?',
-        button: 'Cancel move',
-        press: { open: 'dismiss' },
-        stake: formatDec(moveAmt),
-        until: null,
-        unread: true,
-      },
-      why: facts.settingUnreadReason,
-    };
+    return unreadMove('target', moveAmt, afterLoss, facts.settingUnreadReason);
   }
 
   const targetRes = resolveSafeTarget(facts.explicitTarget, facts.bills, facts.now);
   if (targetRes.status === 'unset') return CLEAR_MOVE;
 
   if (targetRes.status === 'unknown') {
-    const holdMs = afterLoss ? SAFE_DIP_AFTER_LOSS_HOLD_MS : SAFE_DIP_HOLD_MS;
-    return {
-      is: 'unknown',
-      dipAmount: null,
-      outsideBefore: null,
-      outsideAfter: null,
-      afterLoss,
-      holdMs,
-      line: {
-        id: lineId('loss', 'safe-target-unread'),
-        moment: 'loss',
-        urgency: 'safe-money',
-        words: 'Your safe money can’t be checked right now. Still move this to trading?',
-        button: 'Cancel move',
-        press: { open: 'dismiss' },
-        stake: formatDec(moveAmt),
-        until: null,
-        unread: true,
-      },
-      why: targetRes.reason,
-    };
+    return unreadMove('target', moveAmt, afterLoss, targetRes.reason);
   }
 
   const target = targetRes.effectiveTarget!;
@@ -406,27 +351,7 @@ export function checkSafeMove(facts: SafeAccountFacts, draft: SafeDraftMoveFact 
 
   const outsideRes = computeSafeOutsideCash(facts.haveFresh, facts.copied, facts.places, facts.holdings, facts.gaps);
   if (outsideRes.status === 'unknown' || outsideRes.amount === null) {
-    const holdMs = afterLoss ? SAFE_DIP_AFTER_LOSS_HOLD_MS : SAFE_DIP_HOLD_MS;
-    return {
-      is: 'unknown',
-      dipAmount: null,
-      outsideBefore: null,
-      outsideAfter: null,
-      afterLoss,
-      holdMs,
-      line: {
-        id: lineId('loss', 'safe-outside-unread'),
-        moment: 'loss',
-        urgency: 'safe-money',
-        words: 'Your balance outside trading can’t be read right now. Still move this to trading?',
-        button: 'Cancel move',
-        press: { open: 'dismiss' },
-        stake: formatDec(moveAmt),
-        until: null,
-        unread: true,
-      },
-      why: outsideRes.reason,
-    };
+    return unreadMove('outside', moveAmt, afterLoss, outsideRes.reason);
   }
 
   const outsideBefore = outsideRes.amount;

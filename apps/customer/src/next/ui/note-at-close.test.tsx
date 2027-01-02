@@ -7,7 +7,7 @@ import type { Known, Live, Market, OrderRecord, Outcome, Plug, Trade } from '../
 import type { Noted, Notes, TradeNote } from '../plug/notes.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
 import { Done } from './columns/sure.tsx';
-import { LastTrade } from './desk/after/Line.tsx';
+import { LastTrade } from './desk/after/LastTrade.tsx';
 import { TradeReceipt } from './desk/after/SaidWas.tsx';
 import { Engine, Shell } from './desk/core.tsx';
 import { Receipt } from './glass/stage-sure.tsx';
@@ -145,13 +145,13 @@ test('the desk offers it in its line of the last trade and in the receipt, and s
         ),
       ),
     says = () => box.querySelector('.noteWord')?.textContent;
-  for (const page of [<LastTrade key="line" open={() => {}} />, <TradeReceipt key="receipt" trade={one} />]) {
+  for (const page of [<LastTrade since={Date.now() - 2_000} key="line" open={() => {}} />, <TradeReceipt key="receipt" trade={one} />]) {
     show(page, [one]);
     expect(says()).toBe('Note');
     show(page, [one], noted([note]));
     expect(says()).toBe('Breakout');
   }
-  show(<LastTrade open={() => {}} />, [one, ended('beside', now)]);
+  show(<LastTrade since={Date.now() - 2_000} open={() => {}} />, [one, ended('beside', now)]);
   expect(box.textContent).toContain('1 more');
   expect(says()).toBeUndefined();
 });

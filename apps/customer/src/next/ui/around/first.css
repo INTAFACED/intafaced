@@ -193,6 +193,11 @@
   }
   & h1 {
     margin-top: 20px;
+    font-family:
+      Inter Large,
+      Inter,
+      system-ui,
+      sans-serif;
     font-size: 21px;
     line-height: 27px;
     font-weight: 600;

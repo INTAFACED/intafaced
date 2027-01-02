@@ -5,6 +5,7 @@
  */
 import type { Dec } from '../../plug.ts';
 import { cmp, isDec, mul, plain } from '../dec.ts';
+import { one, plainly } from './number-read.ts';
 
 /** Only a sum limited to cents (a trade cost question) can assume the point groups thousands. */
 export const dottedThousands = (digits: string): string | null => (/^[1-9]\d{0,2}\.\d{3}$/.test(digits) ? digits.replace('.', '') : null);
@@ -81,22 +82,6 @@ export function readsAsDollars(line: string, amounts: (line: string) => readonly
   }
   return null;
 }
-
-function one(typed: string): string {
-  // A point pressed twice is one point, and one at the end has nothing behind it yet.
-  const t = typed.replace(/([.,])\1+/g, '$1').replace(/[.,]$/, ''),
-    signs = t.replace(/\d/g, ''),
-    at = Math.max(t.lastIndexOf('.'), t.lastIndexOf(',')),
-    w = t.slice(0, at),
-    d = t.slice(at + 1),
-    last = t[at];
-  if (!signs) return t;
-  if (signs.length === 1) return last === ',' && /^[1-9]\d{0,2},\d{3}$/.test(t) ? w + d : `${w || '0'}.${d}`;
-  if (/^[1-9]\d{0,2}(?:,\d{3})+$|^[1-9]\d{0,2}(?:\.\d{3})+$/.test(t)) return t.replace(/[.,]/g, '');
-  return (last === '.' ? /^[1-9]\d{0,2}(?:,\d{3})+$/ : /^[1-9]\d{0,2}(?:\.\d{3})+$/).test(w) ? `${w.replace(/[.,]/g, '')}.${d}` : typed;
-}
-/** Every number in it with a point for its decimals and nothing between its thousands. Words beside it ("0,01 btc") stay. */
-export const plainly = (t: string): string => t.replace(/[\d.,]*\d[\d.,]*|[.,]+/g, one);
 /** Dollars out of a field that takes cents and nothing smaller: "$200", "1,200" and "12,50". A comma is never taken away before it is read: that made 1250 of the last. */
 export function dollarsIn(typed: string): Dec | null {
   const n = plainly(typed.trim().replace(/^\$\s*/, ''));

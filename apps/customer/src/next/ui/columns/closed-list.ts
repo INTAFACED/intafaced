@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { closedSummary, marketNames, spanName, type Selection } from '../../base/closed-summary.ts';
+import { closedSummary, marketNames, spanName } from '../../base/closed-summary.ts';
+import type { Selection } from '../../base/period.ts';
 import { counted } from '../../base/results-said.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';

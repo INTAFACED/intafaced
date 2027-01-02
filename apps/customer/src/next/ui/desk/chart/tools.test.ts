@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Candle, Draft, Known, Live, Market, Plug, Position, Preview, Quote } from '../../../plug.ts';
 import type { Hands } from '../parts.ts';
 import { SHAPES, begun, grips, kindOf, moved, openKept, type Drawing, type Drawings, type P, type Paper, type Shape } from './drawings.ts';
+import './counts.ts';
 import { drawShape } from './shapes.ts';
 import { stroked, strokeOn } from './stroke.ts';
 import { Stage, type Ears } from './stage.ts';

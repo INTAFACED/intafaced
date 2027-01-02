@@ -6,9 +6,10 @@
 import type { Dec, Draft, Exit, Preview, Reviewed } from '../plug.ts';
 import { sub } from './dec.ts';
 import { atRate } from './aside.ts';
-import { centsOf, noBetter } from './cents.ts';
+import { noBetter } from './cents.ts';
 import { OVER_TIME } from './spread.ts';
 import { stopCap, stopNoun, type ExitSide } from './stop-words.ts';
+import { exitsOf } from './exits-of.ts';
 
 /** Keep the full terms in text-only reviews. Replace only the exact paragraph already shown in the price rows. */
 export function reviewLine({ words, preview }: Pick<Reviewed, 'words' | 'preview'>): string {
@@ -30,17 +31,6 @@ export function marketReview({ words, preview }: Pick<Reviewed, 'words' | 'previ
   return market && words === market.terms ? market : null;
 }
 export const STOP_WARNING = 'Estimates include fees. A stop can fill at a worse price or fail to fill.';
-
-/**
- * What each part makes, in the cents it is written in, so that together they are the figure for all of them as `noBetter` writes it: every screen shows the
- * parts and the sum from here. Where one of them isn't known there is no sum either, and each keeps its own.
- */
-export function partsInCents<T extends { readonly makes: Dec | null }>(parts: readonly T[]): readonly T[] {
-  const made = parts.flatMap(({ makes }) => (makes === null ? [] : [makes]));
-  if (!parts.length || made.length !== parts.length) return parts;
-  const cents = centsOf(made, noBetter);
-  return parts.map((one, i) => ({ ...one, makes: cents[i]! }));
-}
 export const atExit = (e: Exit | null | undefined): Dec | null => e?.ahead ?? e?.rest ?? e?.result ?? null;
 /** The same exit counted from the entry, as the review of a new trade counts it: it stands still while the price moves. Null: not known, or a part stays open. */
 export const atExitFromEntry = (e: Exit | null | undefined): Dec | null => e?.rest ?? e?.result ?? null;
@@ -75,10 +65,6 @@ export function wholeAhead(v: Preview | null | undefined, held: Exit | null | un
   const [began, now] = [besideReview(v, was), besideReview(v, held?.ahead)];
   return then != null && began !== null && now !== null ? sub(then, sub(began, now)) : null;
 }
-
-/** The stop and the target a review speaks of: what stands once it is through, or what an order brings that still waits for its price. Null: neither. */
-export const exitsOf = (v: Preview | null | undefined): { stop: Dec | null; target: Dec | null } | null =>
-  v?.exits ?? (v?.effect === 'opens' ? v.ownAt : null) ?? null;
 
 /** A trade that begins with this, also the new one of a reversal: its figures count from the price it gets in at. */
 const opensNew = (v: Preview | null | undefined): boolean => v?.effect === 'opens' || v?.effect === 'turns';

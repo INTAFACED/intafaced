@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DueBill } from '../plug/payday.ts';
-import { billGoes, billSays, billTime, missedBill, sameMiss } from './bill-goes.ts';
+import { billSays, billTime, missedBill, sameMiss } from './bill-goes.ts';
+import { billGoes } from './bill-due.ts';
 
 const now = Date.parse('2027-01-05T12:00:00Z'),
   HOUR = 3_600_000,

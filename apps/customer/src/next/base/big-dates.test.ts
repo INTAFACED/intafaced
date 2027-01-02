@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { BigDate, BigDates } from '../plug/big-dates.ts';
 import { ALL as SPANISH } from '../speech/app/spanish/all.ts';
 import { saidBy } from '../speech/app/says.ts';
-import { CALLED, aheadWords, atTime, datesAsked, doubts, fromNow, leftTill, nextOf, touches } from './big-dates.ts';
+import { CALLED, aheadWords, atTime, doubts, fromNow, leftTill, nextOf, touches } from './big-dates.ts';
+import { datesAsked } from './command/dates-asked.ts';
 
 const at = (iso: string): number => Date.parse(iso);
 const date = (kind: BigDate['kind'], iso: string, more: Partial<BigDate> = {}): BigDate => ({

@@ -19,7 +19,6 @@ import {
   aheadAt,
   atStop,
   endsAt,
-  exitsOf,
   notSet,
   onLine,
   sinceAt,
@@ -27,6 +26,7 @@ import {
   stopOf,
   targetOf,
 } from '../../base/exits.ts';
+import { exitsOf } from '../../base/exits-of.ts';
 import { slipSaid } from '../../base/slippage.ts';
 import { draftExitSide, stopCap, type ExitSide } from '../../base/stop-words.ts';
 import type { Dec, Draft, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
@@ -34,7 +34,8 @@ import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { AGAIN, useAgainAfter } from '../columns/again.ts';
 import { EndNote } from '../columns/note.tsx';
 import { becameOf, closed, useMade, useTurned, worthOf, type Made } from '../columns/made.ts';
-import { costs, exact, gets, makes, afterwards } from '../columns/cents.ts';
+import { exact, gets, makes } from '../columns/cents.ts';
+import { costs, afterwards } from '../columns/cents-of.ts';
 import { AllFigures, useFirstReview } from '../columns/first-review.tsx';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { useStands } from '../columns/stands.ts';
@@ -44,25 +45,9 @@ import { GuardSoon, GuardedNow, OrderRows, figureOf, idleTitle, stopSent, underO
 import { useLeftOpen } from '../columns/all-ends.tsx';
 import { useMarks } from '../columns/coin.tsx';
 import { marginDone, marginRows } from '../columns/margin.ts';
-import {
-  Face,
-  Sign,
-  cash,
-  day,
-  many,
-  plain,
-  priced,
-  tone,
-  useAsset,
-  useDoor,
-  useHeld,
-  useKnown,
-  useDraftMarket,
-  useMarket,
-  usePlug,
-  useStep,
-  useSomeRead,
-} from '../columns/kit.tsx';
+import { Face, Sign, day, plain, useKnown, useMarket, usePlug, useSomeRead } from '../columns/kit.tsx';
+import { useAsset, useDoor, useHeld, useDraftMarket, useStep } from '../columns/pieces.tsx';
+import { cash, many, priced, tone } from '../columns/figure.ts';
 import { dealAfter, trades } from '../columns/landed.ts';
 import {
   GOING,

@@ -1,8 +1,9 @@
 /** Drawings: where they stand (a time and a price, so they are the same on every interval), what they look like, how they are grabbed. */
 import { sameValue } from '../../../base/known.ts';
 import type { Known, Time } from '../../../plug.ts';
-import { isAnchor, lineAt, type Run } from './anchors.ts';
-import { type Profile, pricesOf } from './profile.ts';
+import type { Run } from './anchors.ts';
+import { counts } from './counted.ts';
+import type { Profile } from './profile.ts';
 import { strokeIn, strokeOn } from './stroke.ts';
 import { type Added, gripsTool, movedTool, placed } from './tools.ts';
 
@@ -100,6 +101,8 @@ export const SHAPES: readonly Tool[] = [
 export const toolOf = (shape: string | null | undefined): Tool | undefined => SHAPES.find((s) => s.shape === shape);
 /** What a drawing is. One that a newer app drew with a tool this one doesn't know is the older shape it was kept as. */
 export const kindOf = (d: Drawing): Shape => (d.as && toolOf(d.as) ? (d.as as Shape) : d.shape);
+/** A VWAP from a candle somebody picked (`anchors.ts`). */
+export const isAnchor = (d: Drawing): boolean => kindOf(d) === 'vwap';
 export const spotsOf = (shape: Shape): number => toolOf(shape)?.spots ?? 2;
 /** A new one, as it is kept. */
 export const begun = (id: string, shape: Shape, at: readonly Spot[]): Drawing => {
@@ -141,7 +144,7 @@ export function onPaper(d: Drawing, s: Paper): P[] {
   if (d.shape !== 'profile') return d.at.map((a) => [s.x(a.t), s.y(a.p)]);
   // A time and no price: its ends stand on the price at which most was traded.
   const its = s.profile(d);
-  return d.at.map((a) => [s.edge(a.t), s.y(its ? pricesOf(its).poc : a.p)]);
+  return d.at.map((a) => [s.edge(a.t), s.y((its && counts()?.pricesOf(its).poc) ?? a.p)]);
 }
 
 /** How far a point is from a piece of a line; `on` goes past its second end. */
@@ -191,7 +194,7 @@ export function grips(d: Drawing, px: number, py: number, s: Paper, near = 6): G
       return i;
     }
   }
-  if (isAnchor(d)) return lineAt(d, s, px, py, near) === null ? null : 'body';
+  if (isAnchor(d)) return (counts()?.lineAt(d, s, px, py, near) ?? null) === null ? null : 'body';
   const added = gripsTool(d, kind, px, py, c, s, near);
   if (added !== undefined) return added;
   const [a, b] = c as [P, P];
