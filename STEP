@@ -1,5 +1,7 @@
-await page.getByRole('button',{name:'Buy a coin'}).first().click();
+await page.getByRole('button',{name:/^BitcoinBTC/}).first().click();
 await page.waitForTimeout(3000);
-print(page.url());
-await t.snap('coin');
+await t.snap('coinbuy');
+await page.getByRole('textbox',{name:'You pay $'}).fill('5000');
+await page.waitForTimeout(2000);
 print(await kit.pressable(page));
+print((await page.getByRole('dialog').first().innerText().catch(()=>'no dialog')).slice(0,900));
