@@ -1,5 +1,6 @@
 const s = Date.now();
-await me.page.getByRole('button', { name: 'Open Markets' }).click({ timeout: 8000 });
+await me.page.mouse.click(85, 354);
 await me.page.waitForTimeout(700);
-await me.snap('02');
-return Date.now() - s;
+const w = Date.now() - s;
+await me.snap('03');
+return w + ' ' + JSON.stringify(me.page.viewportSize());
