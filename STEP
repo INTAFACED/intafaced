@@ -1,9 +1,1 @@
-me.watch = async (name, ms, act) => {
-  const s = Date.now(); const log = []; let last = null;
-  const txt = () => Promise.race([me.page.evaluate(() => (document.body?.innerText || '').replace(/\s+/g, ' ').trim()).catch(() => '<err>'), new Promise((r) => setTimeout(() => r('<busy>'), 1500))]);
-  await act(); log.push('pressed ' + (Date.now() - s));
-  while (Date.now() - s < ms) { const t = await txt(); if (t !== last) { log.push((Date.now() - s) + ': ' + t.slice(0, 160)); last = t; } await new Promise((r) => setTimeout(r, 200)); }
-  await me.snap(name);
-  return log.slice(0, 14).join('\n') + '\nEND ' + (last || '').slice(0, 1500);
-};
-return me.watch('02', 4000, () => me.page.getByText('Skip', { exact: true }).last().click({ timeout: 8000 }));
+return me.watch('03', 5000, () => me.page.mouse.click(90, 352));
