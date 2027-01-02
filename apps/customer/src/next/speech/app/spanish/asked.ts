@@ -20,6 +20,8 @@ export default {
   '{base} has no price now and isn’t counted': '{base} no tiene precio ahora y no se cuenta',
   'What you had at {clock}: {v}': 'Lo que tenías a las {clock}: {v}',
   'What you had on {day}: {v}': 'Lo que tenías el {day}: {v}',
+  'What could be read at {clock}: {v}': 'Lo que se pudo leer a las {clock}: {v}',
+  'What could be read on {day}: {v}': 'Lo que se pudo leer el {day}: {v}',
   // ---------------------------------------------------------------- results, fees and funding
   today: 'hoy',
   yesterday: 'ayer',
