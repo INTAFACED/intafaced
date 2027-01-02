@@ -11,6 +11,8 @@ import { coinOf, shown } from './words';
 
 /** How large each trade was when it was reviewed, below zero a short. Nothing: none was open. */
 export type Stood = ReadonlyMap<MarketId, bigint>;
+/** What a cancel is told that came too late. */
+export const FILLED = 'That order already filled.';
 type Part = NonNullable<Extract<Outcome, { result: 'accepted' }>['parts']>[number];
 
 const signed = ({ side, size }: Pick<VenuePosition, 'side' | 'size'>): bigint => (side === 'long' ? 1n : -1n) * (dec(size) ?? ZERO);
@@ -28,6 +30,8 @@ export function opened(
     if (!now || signed(now) === was || signed(now) === ZERO) return [];
     const guard = stopNoun(now.side);
     const bare = orders === null ? null : stillOpen(now, orders);
+    // It was open before, and all of it is covered: its own answer and what is read afterwards say how large it is now.
+    if (orders !== null && bare === null && was !== ZERO && signed(now) > ZERO === was > ZERO) return [];
     const cover =
       bare === null
         ? orders === null
@@ -59,6 +63,7 @@ export function withReadBack(answer: Outcome, found: readonly Part[]): Outcome {
   if (answer.result === 'refused') return { ...answer, words: `${answer.words} ${says}` };
   const { earned: _, ...rest } = answer;
   const markets = new Set(found.map((one) => one.market));
-  const kept = (answer.parts ?? []).filter((one) => !(markets.has(one.market) && one.state === 'done'));
+  // That it had filled is the reason of what is open now, and no second thing to check.
+  const kept = (answer.parts ?? []).filter((one) => !(markets.has(one.market) && (one.state === 'done' || one.words.endsWith(FILLED))));
   return { ...rest, parts: [...found, ...kept] };
 }

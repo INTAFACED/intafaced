@@ -113,7 +113,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
           ? `Close ${part}${names(d.only)}`
           : d.except?.length
             ? `Close ${part}everything except ${names(d.except)}`
-            : `Close ${part}everything`,
+            : `Close ${part}everything${d.orders ? ', cancel all orders' : ''}`,
         note: 'at market',
       };
     }

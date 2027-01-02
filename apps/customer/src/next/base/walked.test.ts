@@ -73,7 +73,7 @@ it('takes each line out and puts it back, and never the last one', () => {
   expect(goesLines(asked, asked, { ...v, cancels: v.cancels.slice(1) }, seenLines()).map(({ key }) => key)).toEqual(['BTC-PERP', 'b']);
 });
 it('promises the yes only for all of what the check looked at', () => {
-  const ready = { orders: ['a', 'b'], stops: asked.stops, then: { is: 'go', line: '' } } as const;
+  const ready = { orders: ['a', 'b'], stops: asked.stops, after: { is: 'go', line: '' } } as const;
   expect(afterSays(asked, asked, ready)).toMatchObject({ go: true });
   expect(afterSays(asked, { ...asked, orders: ['b'] }, ready)).toMatchObject({ go: false });
   expect(afterSays(asked, asked, { ...ready, orders: ['a', 'c'] })).toBeNull();
@@ -84,8 +84,8 @@ it('offers to cancel what waits only beside a close of everything', () => {
     { market: 'ETH-PERP', role: 'entry', closesOnly: false },
     { market: 'BTC-PERP', role: 'entry', closesOnly: false },
     { market: 'SOL-PERP', role: 'stop', closesOnly: true },
-  ] as unknown as Order[];
-  const open = [{ market: 'BTC-PERP' }] as unknown as Position[];
+  ] as const;
+  const open = [{ market: 'BTC-PERP' }];
   expect(alsoWaits({ do: 'close all' }, open, orders)).toBe(1);
   expect(alsoWaits({ do: 'close all', share: '0.5' }, open, orders)).toBeNull();
   expect(alsoWaits({ do: 'close all', only: ['BTC-PERP'] }, open, orders)).toBeNull();

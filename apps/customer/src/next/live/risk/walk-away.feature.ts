@@ -3,14 +3,14 @@ import type { Feature } from '../../feature';
 export default {
   name: 'Can I walk away?',
   called: ['leave', 'leaving', 'before you leave', 'going to sleep', 'overnight', 'is it safe to leave', 'walk away'],
-  for: 'Says whether the open trades hold while nobody watches. One press cancels what could open a trade and sets the missing stops, after one review.',
+  for: 'Says whether the open trades hold while nobody watches. One press cancels what could open a trade and sets missing stops, after a review.',
   never: [
     'Yes is said only when every stop and every danger was read.',
     'No yes while an order worked in pieces, by the exchange or by us, can still add to a trade.',
-    'The press closes nothing, and after it the yes comes only from what was read from the exchange since.',
+    'The press closes nothing, and its yes comes only from what was read since.',
   ],
-  note: 'A public page (/walk-away, or "can I sleep" in Search) answers it for any address and adds what one bad night could cost.',
-  does: ['plug:leave'],
+  note: 'The public page /walk-away answers it for any address.',
+  does: ['plug:leave', 'waits:leave'],
   changes: ['order', 'protection'],
   reads: ['position', 'protection', 'order', 'price', 'rule', 'idea'],
   on: { desktop: 'apps/customer/src/next/ui/desk/Leave.tsx#WalkAway', phone: 'apps/customer/src/next/ui/phone/sure.tsx#PhoneLeave' },

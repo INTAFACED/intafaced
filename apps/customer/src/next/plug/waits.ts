@@ -145,7 +145,7 @@ export interface Walk {
   ready?: {
     readonly orders: readonly string[];
     readonly stops: readonly { readonly market: MarketId; readonly stop: Dec }[];
-    readonly then: Pick<Walk, 'is' | 'line'>;
+    readonly after: Pick<Walk, 'is' | 'line'>;
   };
   /** `cant tell`: only because of a read that is asked again within seconds, so whoever keeps this answer asks again soon too. */
   soon?: true;

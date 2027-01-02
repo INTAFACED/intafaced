@@ -89,6 +89,7 @@ it('tells of an order that filled before its cancel arrived, with the stop that 
     const out = await running(tab.send(made));
     expect(x.held(ETH)).toBe('1');
     expect(words(out)).toContain('your ETH long of 1 is open. It has no stop loss.');
+    expect(words(out)).not.toContain('That order already filled.');
   }
 });
 

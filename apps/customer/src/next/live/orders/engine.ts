@@ -92,7 +92,7 @@ import { judgeMargin, marginTo } from './margin';
 import { asTheyStand, wordsNow, type Lists } from './as-it-stands';
 import { isVenueOrderFinal, isVenueOrderWorking } from './order-status';
 import { reviewMemory } from './moved';
-import { opened, stoodIn, unseen, withReadBack, type Stood } from './read-back';
+import { FILLED, opened, stoodIn, unseen, withReadBack, type Stood } from './read-back';
 import { soonFrom } from './soon';
 import {
   batches,
@@ -2160,7 +2160,7 @@ export function createOrders(deps: OrdersDeps) {
     const single = kinds.length > 0 && kinds.every((k) => k === kinds[0]) ? kinds[0]! : 'unknown';
     const gone = refusals.length;
     if (count === 1) {
-      if (single === 'filled') return 'That order already filled.';
+      if (single === 'filled') return FILLED;
       if (single === 'cancelled') return 'That order was already cancelled.';
       if (single === 'expired') return 'That order had already expired.';
       return 'That order was gone already: filled or cancelled.';

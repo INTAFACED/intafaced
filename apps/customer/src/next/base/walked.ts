@@ -143,14 +143,18 @@ export function afterSays(asked: Leave, now: Leave, ready: Walked['ready']): { r
     ready.stops.length === now.stops.length &&
     ready.stops.every(({ market }) => now.stops.some((one) => one.market === market));
   if (!same) return null;
-  const { is, line } = ready.then;
+  const { is, line } = ready.after;
   return is === 'go'
     ? { go: true, words: 'After this: you can go.' }
     : { go: false, words: `After this: ${is === 'not yet' ? 'not yet' : 'I can’t tell'}. ${line}` };
 }
 
 /** How many orders wait where nothing is open. "Close all" leaves them, and each could open a trade. Null: nothing to tick, or not all of it is closed. */
-export function alsoWaits(draft: Draft, positions: readonly Position[] | null, orders: readonly Order[] | null): number | null {
+export function alsoWaits(
+  draft: Draft,
+  positions: readonly Pick<Position, 'market'>[] | null,
+  orders: readonly Pick<Order, 'market' | 'role' | 'closesOnly'>[] | null,
+): number | null {
   if (draft.do !== 'close all' || draft.only || draft.except?.length || (draft.share !== undefined && draft.share !== '1')) return null;
   if (!positions || !orders) return null;
   const waits = orders.filter(

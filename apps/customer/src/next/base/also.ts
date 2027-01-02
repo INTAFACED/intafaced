@@ -113,11 +113,11 @@ export function walkBeside(walk: Walk | undefined, also: Also): Walk | undefined
   if (!walk?.ready) return besides(walk, also);
   const said = besides(walk, also);
   // What one press would make of the account says nothing of what goes on beside it. Still being read there is no yes either.
-  const after = besides({ ...walk.ready.then, words: '', fix: null }, also);
-  const then = after
-    ? { is: after.is, line: after.line }
+  const made = besides({ ...walk.ready.after, words: '', fix: null }, also);
+  const after = made
+    ? { is: made.is, line: made.line }
     : ({ is: 'cant tell', line: 'What else trades for you is still being read.' } as const);
-  return said && { ...said, ready: { ...walk.ready, then } };
+  return said && { ...said, ready: { ...walk.ready, after } };
 }
 function besides(walk: Walk | undefined, also: Also): Walk | undefined {
   if (!walk) return undefined;

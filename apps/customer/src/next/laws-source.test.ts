@@ -3413,6 +3413,7 @@ live/orders/leave.ts
   .before → preview.before
   .keeps → keeps
   .stop → stop
+  =stop → exits.stop
 live/orders/leaves.ts
   .entryPrice → entryPrice
 live/orders/margin.ts
@@ -3575,6 +3576,7 @@ live/orders/plans.ts
   .stop → stop
   .value → preview.value
   .was → stop
+  .words → did
   : only # of → filled
   =afterCancels → keeps
   =at → trigger.price | trigger | price

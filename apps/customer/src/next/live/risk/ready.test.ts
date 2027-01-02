@@ -47,15 +47,15 @@ it('says what the check says once it is done, for a bare trade with an order tha
   const x = account(20, [held('BTC')]);
   x.closes = [waits('BTC'), waits('BTC')];
   const ready = readyOf(ownOf(x))!;
-  expect(ready).toMatchObject({ orders: ['5000', '5001'], stops: [{ market: 'BTC-PERP' }], then: { is: 'go' } });
-  expect(walkOf(ownOf(pressed(x, ready)))).toMatchObject({ is: 'go', line: ready.then.line });
+  expect(ready).toMatchObject({ orders: ['5000', '5001'], stops: [{ market: 'BTC-PERP' }], after: { is: 'go' } });
+  expect(walkOf(ownOf(pressed(x, ready)))).toMatchObject({ is: 'go', line: ready.after.line });
 });
 
 it('never moves a stop further away, and covers all of the trade where the nearest stands', () => {
   const x = account(40, [held('BTC', 2)], [stop('BTC', 97, { size: 1, whole: false })]);
   const ready = readyOf(ownOf(x))!;
   expect(ready.stops).toEqual([{ market: 'BTC-PERP', stop: '97' }]);
-  expect(walkOf(ownOf(pressed(x, ready))).is).toBe(ready.then.is);
+  expect(walkOf(ownOf(pressed(x, ready))).is).toBe(ready.after.is);
 });
 
 it('offers nothing where a last order has no answer yet, and then it promises nothing', () => {
@@ -64,8 +64,8 @@ it('offers nothing where a last order has no answer yet, and then it promises no
   expect(readyOf(ownOf(x, { silent: () => true }))).toBeNull();
   // What is worked off in pieces stays, so it still isn't a yes.
   const sliced = [{ id: '7', market: 'BTC-PERP', side: 'buy', size: '1', filled: '0', closesOnly: false }] as const;
-  expect(readyOf(ownOf(x, { sliced }))).toMatchObject({ then: { is: 'not yet' } });
-  expect(readyOf(ownOf(x, { sliced: null }))!.then.is).toBe('cant tell');
+  expect(readyOf(ownOf(x, { sliced }))).toMatchObject({ after: { is: 'not yet' } });
+  expect(readyOf(ownOf(x, { sliced: null }))!.after.is).toBe('cant tell');
 });
 
 // Catches: "You can go" in the review while an idea of theirs holds a coin that nothing protects.
@@ -73,7 +73,7 @@ it('counts what trades beside the account in what it promises', () => {
   const x = account(20, [held('BTC')]);
   const own = ownOf(x);
   const walk = { ...walkOf(own), ready: readyOf(own)! };
-  expect(walk.ready.then.is).toBe('go');
+  expect(walk.ready.after.is).toBe('go');
   const unread = walkBeside(walk, alsoNow({ is: 'unknown', why: '' }));
-  expect(unread?.ready?.then.is).toBe('cant tell');
+  expect(unread?.ready?.after.is).toBe('cant tell');
 });

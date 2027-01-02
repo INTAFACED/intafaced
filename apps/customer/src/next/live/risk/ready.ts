@@ -30,21 +30,25 @@ function nearest(own: Own, position: VenuePosition, wanted: bigint): bigint {
 function withStop(own: Own, position: VenuePosition, stop: Dec): Own {
   const long = position.side === 'long';
   const at = dec(stop)!;
-  const order = {
+  const order: VenueOrder = {
     symbol: position.symbol,
     venueClientOrderId: `new:${position.symbol}`,
     venueOrderId: null,
     side: long ? 'sell' : 'buy',
     type: 'market',
+    timeInForce: 'IOC',
     // As far past its price as the exchange lets a stop of ours fill.
     price: text(long ? at - at / 10n : at + at / 10n),
     amount: position.size,
     filled: '0',
     remaining: position.size,
+    averagePrice: null,
+    locked: '0',
+    lockedAsset: '',
     reduceOnly: true,
     status: 'open',
-    trigger: { price: stop, source: 'mark', role: 'stop_loss', state: 'waiting' },
-  } as unknown as VenueOrder;
+    trigger: { price: stop, source: 'mark', role: 'stop_loss', state: 'waiting', triggeredAt: null, failure: null },
+  };
   const covers = new Map(own.covers);
   covers.delete(position.symbol);
   return {
@@ -94,5 +98,5 @@ export function readyOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>
   }
   if (going.size === 0 && stops.size === 0) return null;
   const { is, line } = walkOf(then, worstDay);
-  return { orders: [...going], stops: [...stops].map(([market, stop]) => ({ market, stop })), then: { is, line } };
+  return { orders: [...going], stops: [...stops].map(([market, stop]) => ({ market, stop })), after: { is, line } };
 }

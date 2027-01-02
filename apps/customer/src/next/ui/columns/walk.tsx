@@ -116,7 +116,7 @@ export function useWalkedAway(
 ): WalkNow & { readonly good: boolean; readonly parts: readonly { words: string; done: boolean }[] } {
   const plug = usePlug(),
     [heard] = useState(Date.now),
-    told = useKnown(filteredAnswers(plug)) ?? [],
+    told = useKnown(filteredAnswers(plug)),
     parts = (out.parts ?? []).map((one) => ({ ...one, end: one.state === 'unanswered' ? answerTo(one.press, told) : undefined })),
     ends = parts.flatMap((one) => one.end ?? []),
     lost = parts.some((one) => one.state === 'unanswered' && !one.end),
