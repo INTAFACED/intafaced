@@ -1,5 +1,5 @@
 const p=o.page;
-await p.getByRole('button',{name:'Take another payment'}).click(); await p.waitForTimeout(1500);
-await p.getByRole('button',{name:'Cashiers, cash and closing the day'}).click(); await p.waitForTimeout(2500);
-await o.snap('l22-shop-open');
-return {text:(await p.locator('body').innerText()).slice(0,1200), inputs: await p.locator('input:visible').evaluateAll(e=>e.map(i=>[i.getAttribute('aria-label'),i.labels?.[0]?.innerText,i.placeholder])), buttons: await p.getByRole('button').allInnerTexts()};
+await p.getByPlaceholder('Corner Café').fill('Blue Door Stand');
+await p.getByRole('button',{name:'Open the shop'}).click(); await p.waitForTimeout(5000);
+await o.snap('l23-shop');
+return {text:(await p.locator('body').innerText()).slice(0,1800), buttons: await p.getByRole('button').allInnerTexts()};
