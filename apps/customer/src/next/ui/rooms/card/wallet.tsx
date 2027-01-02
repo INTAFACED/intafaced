@@ -1,4 +1,5 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { clockTime } from '../../../../shared/time.ts';
 import { cmp } from '../../../base/dec.ts';
 import type { CardPart, WalletCardView } from '../../../plug/rooms/card.ts';
 import { cash } from '../../columns/kit.tsx';
@@ -88,7 +89,9 @@ export function WalletRoom({
           <div className="cd-under">
             <div className="cd-can">
               <h2>{current.frozen ? 'Frozen' : 'Wallet card'}</h2>
-              <p className="rk-note">{cash(current.spent)} spent today · resets at midnight UTC</p>
+              <p className="rk-note">
+                {cash(current.spent)} spent in the last 24 hours{current.frees ? ` · more left at ${clockTime(current.frees)}` : ''}
+              </p>
             </div>
             <button
               type="button"

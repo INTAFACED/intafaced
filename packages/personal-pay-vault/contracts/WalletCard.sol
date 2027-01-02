@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
+import {AnyDay} from "./AnyDay.sol";
 import {IERC1271} from "./LinkVault.sol";
 
 /// Rules for a virtual card. Only the wallet payment contract can use a signature.
 /// It consumes the till sale once across all methods, and settles or reverts in the same transaction.
 contract WalletCard {
+    using AnyDay for AnyDay.Paid;
+
     error InvalidTerms();
     error WrongVersion();
     error WrongSignature();
@@ -14,6 +17,8 @@ contract WalletCard {
     error OverLimit();
     error ConfirmationNeeded();
     error PaymentContractOnly();
+    /// Nobody from outside has checked this contract, so it can't be made where dollars are worth something.
+    error OnlyTestNetworks(uint256 chainId);
 
     struct Terms {
         address owner;
@@ -33,8 +38,9 @@ contract WalletCard {
         uint64 version;
         uint128 perPayment;
         uint128 perDay;
+        /// Worked out by `read`, and kept in `paid` alone: what it paid in the last 24 hours, and from when on some of that fits again.
         uint128 spent;
-        uint64 day;
+        uint64 frees;
         uint32 withoutPin;
         uint128 sinceConfirmation;
     }
@@ -61,12 +67,14 @@ contract WalletCard {
     uint32 public immutable withoutPinCount;
     mapping(bytes32 => Card) private cards;
     mapping(bytes32 => bool) public used;
+    mapping(bytes32 => AnyDay.Paid) private paid;
     error AlreadyUsed();
 
     event Changed(bytes32 indexed cardId, address indexed owner, uint64 version, bool frozen);
     event Accepted(bytes32 indexed paymentId, bytes32 indexed cardId, address indexed to, uint256 amount);
 
     constructor(address payments_, uint128 amount, uint32 count) {
+        if (block.chainid != 84532 && block.chainid != 31337) revert OnlyTestNetworks(block.chainid);
         if (payments_ == address(0) || amount == 0 || count == 0) revert InvalidTerms();
         payments = payments_;
         withoutPinAmount = amount;
@@ -98,7 +106,7 @@ contract WalletCard {
 
     function read(bytes32 cardId) external view returns (Card memory card) {
         card = cards[cardId];
-        if (card.day != block.timestamp / 1 days) card.spent = 0;
+        (card.spent, card.frees) = paid[cardId].counts();
     }
 
     function termsDigest(Terms calldata terms) public view returns (bytes32) {
@@ -146,9 +154,7 @@ contract WalletCard {
         if (p.version != card.version) revert WrongVersion();
         if (block.timestamp >= p.deadline) revert Expired();
         if (amount > card.perPayment) revert OverLimit();
-        uint64 today = uint64(block.timestamp / 1 days);
-        uint256 spent = (card.day == today ? card.spent : 0) + amount;
-        if (spent > card.perDay) revert OverLimit();
+        if (!paid[p.cardId].add(amount, card.perDay)) revert OverLimit();
         bytes32 digest = paymentDigest(p.cardId, p.version, paymentId, to, amount, p.deadline);
         if (!signedBy(card.signer, digest, p.signature)) revert WrongSignature();
         if (p.confirmation.length != 0) {
@@ -163,8 +169,6 @@ contract WalletCard {
             card.sinceConfirmation += uint128(amount);
         }
         used[paymentId] = true;
-        card.day = today;
-        card.spent = uint128(spent);
         emit Accepted(paymentId, p.cardId, to, amount);
     }
 }

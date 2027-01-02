@@ -33,7 +33,7 @@ import {
   receiptOf,
   takeElsewhere,
   usedAround,
-  usedToday,
+  usedWithCards,
   wardOf,
   withDay,
   type Counted,
@@ -86,7 +86,7 @@ interface Now {
   readonly numbers: ReadonlyMap<string, Numbered>;
   /** What left their Spending or trading, and dollars that nobody here can look up. */
   readonly beside: readonly Elsewhere[];
-  /** What of a shared card's limit counts by itself today already, by the name of its number. */
+  /** What of a shared card's limit counts by itself already, by the name of its number. */
   readonly used: ReadonlyMap<string, bigint>;
   readonly now: number;
 }
@@ -224,8 +224,8 @@ async function read(
     units === null ? null : { to, units: BigInt(units), at: Math.min(now, at) };
   for (const row of recent)
     add((row.by === null ? tokenNumber : heldNumber)(row.wallet, row.nonce), numberOf(keptOf(row, app.network.chainId), now));
-  // A new day begins for a card as the network's clock says it, and its contract counts only what it paid by itself.
-  const today = Math.max(now, Number(clock?.newest ?? 0n) * 1000);
+  // A card's contract counts by the network's clock, and only what it paid by itself.
+  const newest = Math.max(now, Number(clock?.newest ?? 0n) * 1000);
   const shared = cards.map(({ id, wallet, slot, units }): SharedCard => {
     const signed = signatures.filter((row) => row.pay_to === cardsAt && row.wallet === wallet && row.nonce === slot);
     return {
@@ -239,10 +239,10 @@ async function read(
     ...takes.filter(({ asked }) => !asked).map(({ nonce, units }) => [nonce, units] as const),
     ...going.map((row) => [row.nonce, BigInt(row.units)] as const),
   ]);
-  const used = usedToday(
+  const used = usedWithCards(
     shared,
     [...onTheWay].filter(([nonce]) => !isPaid(nonce)).reduce((all, [, units]) => all + units, 0n),
-    today,
+    newest,
   );
   for (const { name, limit } of shared) {
     const left = limit - (used.get(name) ?? 0n);
@@ -643,7 +643,7 @@ async function signedFor(tx: Db, app: App, it: Day, asked: SignedPayment & { use
     ? []
     : await tx`SELECT 1 FROM promises WHERE by = ${wallet} AND nonce = ${nonce} AND pay_to = ${one.to} AND units = ${units.toString()}`;
   if (card) return { no: null, left: null, again: null };
-  // What it paid by itself today counts already, and its new limit has that in it.
+  // What it paid by itself in the last 24 hours counts already, and its new limit has that in it.
   const more = isCard ? units - (it.used.get(name) ?? 0n) : units;
   const own = staysTheirs ? ownOf(one.to, units, toSeconds(one.diesAt)) : null;
   const way: Way = {

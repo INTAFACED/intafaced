@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { createTestClient, custom, isHex, toHex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { devChainReachable, devChainRequired, devRpcUrl, devSuiteClients } from '../../scripts/dev-chain.js';
-import { ensureSignedPayments } from './test-dollars.js';
+import { ensureNewestDollars } from './test-dollars.js';
 import { loadArtifact } from './artifacts.js';
 import before from './test-dollars-before.json' with { type: 'json' };
 
@@ -63,10 +63,10 @@ describe.skipIf(!chainUp && !devChainRequired())('the TEST dollars on a chain th
     expect(was.slice(3, 7)).toEqual([25_000_008n, 25_000_001n, 7n, 3n]);
     await expect(read('authorizationState', payer.address, toHex(1, { size: 32 }))).rejects.toThrow();
 
-    expect(await ensureSignedPayments(clients, { abi, bytecode }, [token])).toEqual(['TESTUSD']);
+    expect(await ensureNewestDollars(clients.publicClient, { abi, bytecode }, [token])).toEqual(['TESTUSD']);
     expect(await everything()).toEqual(was);
     // The next start finds it done.
-    expect(await ensureSignedPayments(clients, { abi, bytecode }, [token])).toEqual([]);
+    expect(await ensureNewestDollars(clients.publicClient, { abi, bytecode }, [token])).toEqual([]);
 
     const nonce = toHex(randomBytes(32));
     const { timestamp } = await clients.publicClient.getBlock();
@@ -95,6 +95,6 @@ describe.skipIf(!chainUp && !devChainRequired())('the TEST dollars on a chain th
   });
 
   it('a place without a token gets none', async () => {
-    expect(await ensureSignedPayments(clients, { abi, bytecode }, [{ ...token, address: toHex(randomBytes(20)) }])).toEqual([]);
+    expect(await ensureNewestDollars(clients.publicClient, { abi, bytecode }, [{ ...token, address: toHex(randomBytes(20)) }])).toEqual([]);
   });
 });

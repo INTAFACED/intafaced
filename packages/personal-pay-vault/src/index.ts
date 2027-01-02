@@ -11,6 +11,8 @@ export {
   WALLET_CARD_BYTECODE,
 } from './artifact.js';
 export { DEPLOYER } from './deployer.js';
+export { FIRST_WALLET_CARD_BYTECODE } from './first.js';
+export { isNewest, putNewest } from './in-place.js';
 export {
   claimCall,
   claimTypedData,

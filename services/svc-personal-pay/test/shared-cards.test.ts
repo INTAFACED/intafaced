@@ -18,20 +18,22 @@ import {
   SHARED_LEAVE,
   approveCardTypedData,
   endCardTypedData,
+  heldCardConfirmationTypedData,
   heldCardPaymentTypedData,
   heldCardProof,
   heldCardTypedData,
   leaveTypedData,
   purposeOf,
+  refundCall,
+  refundTypedData,
   sharedPayCall,
   spendId,
-  spendTypedData,
   walletCardId,
 } from '@intafaced/personal-pay-vault';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { leavesDoor, toInstant } from '@intafaced/money-contract';
-import { maxUint256, type Hex } from 'viem';
+import { maxUint256, parseUnits, type Hex } from 'viem';
 import type { Money } from './support/money.js';
 import { signWith, until, usd, World, type Human } from './support/world.js';
 
@@ -124,14 +126,17 @@ const paysWith = async (one: Offer) => ({
   cardId: hexOf(one.card),
   paymentId: hexOf((await shop.seen({ id: one.id })).payment ?? ''),
   to: partner.address,
-  amount: usd(Number(one.amount)),
+  amount: parseUnits(one.amount, 6),
 });
-async function press(who: Human, one: Offer, ask?: true) {
-  const { toSign } = await w.ok(who, SPEND_WORDS, { at: { id: one.id } });
-  const signature = (await w.sign(who, toSign)).signatures[0]?.signature ?? '';
-  const pays = { ...(await paysWith(one)), deadline: BigInt((await list(who)).time) + 280n };
-  const proof = heldCardProof(pays, await signWith(who.wallet, heldCardPaymentTypedData(at(), pays)));
-  return { at: { id: one.id }, body: { signature, proof, ...(ask && { ask }) } };
+/** `second`: who confirms it once more. Left out: nobody. */
+async function press(who: Human, one: Offer, ask?: true, second?: Human) {
+  const { toSign, spend } = await w.ok(who, SPEND_WORDS, { at: { id: one.id } });
+  const pays = { ...(await paysWith(one)), deadline: BigInt(Date.parse(spend.signBefore ?? '') / 1000) };
+  // For the card alone, and never for dollars.
+  expect(toSign).toEqual([{ id: one.id, typedData: heldCardPaymentTypedData(at(), pays) }]);
+  const signature = hexOf((await w.sign(who, toSign)).signatures[0]?.signature ?? '');
+  const confirmation = second && (await signWith(second.wallet, heldCardConfirmationTypedData(at(), pays)));
+  return { at: { id: one.id }, body: { signature, proof: heldCardProof(pays, signature, { confirmation }), ...(ask && { ask }) } };
 }
 const yes = async (owner: Human, one: Offer, by = owner) => {
   const ask = (await list(owner)).asks.find((a) => a.id === one.id);
@@ -139,10 +144,10 @@ const yes = async (owner: Human, one: Offer, by = owner) => {
   return { at: { id: one.id }, body: { yes: true as const, signature: await signWith(by.wallet, approveCardTypedData(at(), pays)) } };
 };
 const paid = (one: Offer) => until('it to be paid', () => shop.seen({ id: one.id }), { good: (s) => s.spend.state === 'paid' });
-async function pay(who: Human, id: string, amount: string): Promise<Offer> {
+async function pay(who: Human, id: string, amount: string, second = true): Promise<Offer> {
   const one = offer(who, id, amount);
   await shop.offer(one);
-  await w.ok(who, SPEND_SIGN, await press(who, one));
+  await w.ok(who, SPEND_SIGN, await press(who, one, undefined, second ? who : undefined));
   await paid(one);
   return one;
 }
@@ -397,18 +402,14 @@ it('the owner’s own limit of the day counts all that a shared card can take, f
   // Handed straight to the network, past all of us.
   const before = BigInt((await list(ray)).time) + 250n;
   const terms = {
-    ...{ payer: ray.wallet.address, partner: partner.address, guard: moreCards, amount: usd(50), ours: 0n },
+    ...{ payer: moreCards, partner: partner.address, guard: moreCards, amount: usd(50), ours: 0n },
     ...{ purpose: purposeOf(randomUUID(), '{}'), until: 0n },
   };
   const pays = {
     ...{ cardId: id, paymentId: spendId({ chainId: coin.chainId, pay: payOnce }, terms), to: partner.address },
     ...{ amount: usd(50), deadline: before },
   };
-  const call = sharedPayCall(terms, {
-    validBefore: before,
-    signature: await signWith(ray.wallet, spendTypedData(w.app.network.domain, payOnce, { terms, validBefore: before })),
-    proof: heldCardProof(pays, await signWith(ray.wallet, heldCardPaymentTypedData(at(), pays))),
-  });
+  const call = sharedPayCall(terms, heldCardProof(pays, await signWith(ray.wallet, heldCardPaymentTypedData(at(), pays))));
   await w.chain.stranger(moreCards, call);
   await finish();
   await left('100');
@@ -418,4 +419,65 @@ it('the owner’s own limit of the day counts all that a shared card can take, f
   await finish();
   await left('550');
   expect(await w.balance(di)).toBe(usd(2550));
+});
+
+// Catches: a shared card that never asks its holder to confirm, where the everyday card does.
+it('after five small payments, or fifty dollars, the holder confirms once more, and nobody else can', async () => {
+  const [flo, rob] = [await w.person('flo', { dollars: 900 }), await w.person('rob')];
+  const id = await card(flo, rob, '200');
+  const sends = async (amount: string, second?: Human) => {
+    const one = offer(rob, id, amount);
+    await shop.offer(one);
+    const pressed = await press(rob, one, undefined, second);
+    const { status } = await w.ask(rob, SPEND_SIGN, pressed);
+    if (status !== 200) return w.no(rob, SPEND_SIGN, pressed);
+    await paid(one);
+    return 'paid';
+  };
+  expect(lent(await list(rob), id)).toMatchObject({ left: '200', quick: '50' });
+  expect(await sends('50.000001')).toBe('409 personal_pay.card_confirm');
+  expect(await sends('30')).toBe('paid');
+  expect(lent(await list(rob), id)).toMatchObject({ left: '170', quick: '20' });
+  expect(await sends('20.000001')).toBe('409 personal_pay.card_confirm');
+  expect(await sends('21', flo)).toBe('400 personal_pay.signature_wrong');
+  expect(await sends('21', rob)).toBe('paid');
+  expect(lent(await list(rob), id)?.quick).toBe('50');
+  for (let i = 0; i < 5; i++) expect(await sends('1')).toBe('paid');
+  expect(lent(await list(rob), id)).toMatchObject({ left: '144', quick: '0' });
+  expect(await sends('0.01')).toBe('409 personal_pay.card_confirm');
+  // A day later all of the limit is there again, and the question stands. The day is any 24 hours.
+  const frees = Date.parse(lent(await list(rob), id)?.frees ?? '');
+  await w.wait(BigInt(Math.ceil(frees / 1000)) - BigInt((await list(rob)).time) - 2n);
+  expect(lent(await list(rob), id)?.left).toBe('144');
+  await w.wait(3n);
+  expect(Number(lent(await list(rob), id)?.left)).toBeGreaterThanOrEqual(174);
+  expect(await sends('0.01')).toBe('409 personal_pay.card_confirm');
+  expect(await sends('0.01', rob)).toBe('paid');
+  expect(await w.balance(flo)).toBe(usd(900 - 56) - 10_000n);
+});
+
+// Catches: the shop's signed refund, handed to the contract by a stranger, that makes the owner's dollars the holder's.
+it('what a shop gives back gets to the owner of the card, also a part of it, past us, and after the card is over', async () => {
+  const [gia, rex] = [await w.person('gia', { dollars: 100 }), await w.person('rex', { dollars: 2 })];
+  const id = await card(gia, rex, '40');
+  const one = await pay(rex, id, '40');
+  const payment = hexOf((await shop.seen({ id: one.id })).payment ?? '');
+  const { network } = w.app;
+  const gives = async (before: number, back: number) => {
+    const until = BigInt((await list(gia)).time) + 600n;
+    const refund = { id: payment, partner: partner.address, amount: usd(40), ours: 0n, before: usd(before), back: usd(back) };
+    const signature = await signWith(partner, refundTypedData(network.domain, network.pay, refund, until));
+    await w.chain.stranger(network.pay, refundCall(payment, usd(back), until, signature));
+    await w.chain.finish();
+    await until_(usd(60 + before + back));
+  };
+  const until_ = (has: bigint) => until('the owner to have it', () => w.balance(gia), { good: (now) => now === has });
+  await gives(0, 15);
+  await w.ok(gia, HELD_CARD_END, { at: { id }, body: {} });
+  await until('the card to be over', () => list(gia), { good: ({ cards }) => cards.every((c) => c.state === 'ended') });
+  await gives(15, 25);
+  expect(await w.balance(rex)).toBe(usd(2));
+  await w.chain.finish();
+  await until('nothing of it to be due', () => w.app.sql`SELECT 1 FROM spend_refunds WHERE due_back`, { good: (all) => all.length === 0 });
+  expect([await w.balance(gia), await network.balance(network.moreCards)]).toEqual([usd(100), 0n]);
 });

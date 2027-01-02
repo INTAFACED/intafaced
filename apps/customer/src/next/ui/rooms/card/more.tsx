@@ -11,8 +11,6 @@ import { Share } from './share.tsx';
 
 export const newSlot = (): string =>
   `0x${[...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
-/** The contract counts a day from midnight to midnight in UTC, and by the clock of whoever reads this that is another hour. */
-export const newDay = (): string => `resets at ${clockTime((Math.floor(Date.now() / 86_400_000) + 1) * 86_400_000)}, midnight UTC`;
 type Any = HeldCard | LentCard;
 /** Whose it is, or who pays with it, from where they stand. Null: nobody else has to do with it. */
 const otherOf = (card: Any): string | null => ('of' in card ? card.of : card.sharedWith);
@@ -26,9 +24,7 @@ function saysOf(card: Any): string {
     paying = payingOf(card),
     other = otherOf(card);
   if (other !== null && card.state === 'ready')
-    return paying
-      ? `Paying ${paying.payee}`
-      : `@${other} · ${card.left === null ? '–' : cash(card.left)} of ${cash(card.limit)} left today`;
+    return paying ? `Paying ${paying.payee}` : `@${other} · ${card.left === null ? '–' : cash(card.left)} of ${cash(card.limit)} left`;
   if (other !== null && (card.state === 'ended' || card.state === 'missed'))
     return `@${other} · ${card.state === 'ended' ? 'Ended' : 'Not created'}`;
   switch (card.state) {
@@ -220,13 +216,16 @@ function Inside({ card, busy, end }: { card: Any; busy: string | null; end(): vo
         <div>
           <dt>
             {other === null ? 'Limit' : 'Per day'}
-            {other === null ? null : <small>{newDay()}</small>}
+            {other === null ? null : <small>any 24 hours</small>}
           </dt>
           <dd>{cash(card.limit)}</dd>
         </div>
         {card.left !== null && card.state === 'ready' ? (
           <div>
-            <dt>{other === null ? 'Left today' : 'Left today without asking'}</dt>
+            <dt>
+              Left without asking
+              {card.frees ? <small>more at {clockTime(card.frees)}</small> : null}
+            </dt>
             <dd>{cash(card.left)}</dd>
           </div>
         ) : null}

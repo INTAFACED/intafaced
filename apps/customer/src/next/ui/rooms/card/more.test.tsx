@@ -109,20 +109,20 @@ it('the same form pressed again is the same card, and another form another one',
   await end();
 });
 
-const shared = { sharedWith: 'rio', limit: '20', left: '7.5' } as const;
-it('a shared card says who pays with it and what is left today, and one press takes it from them', async () => {
+const shared = { sharedWith: 'rio', limit: '20', left: '7.5', frees: '2027-01-02T10:32:00.000Z' } as const;
+it('a shared card says who pays with it and what is left, and one press takes it from them', async () => {
   // Catches: a payment that its owner said yes to, read as one that the day's limit should have paid for.
   const purchases = [{ ...paid('paid'), id: 'dear', amount: '50', approved: true }, paid('paid')];
   const { host, press, moreCards, end } = await show([card('Groceries', { ...shared, purchases })], undefined, {
     lent: [{ ...card('Team', { limit: '50', left: '50', purchases }), of: 'ada' }],
   });
   expect([...host.querySelectorAll('small')].map((one) => one.textContent)).toEqual([
-    '@rio · $7.50 of $20.00 left today',
-    '@ada · $50.00 of $50.00 left today',
+    '@rio · $7.50 of $20.00 left',
+    '@ada · $50.00 of $50.00 left',
   ]);
   await press('Groceries');
-  expect(host.textContent).toContain('midnight UTC');
-  expect(host.textContent).toContain('Left today without asking$7.50');
+  expect(host.textContent).toContain('any 24 hours');
+  expect(host.textContent).toMatch(/Left without askingmore at .*\d.*\$7\.50/);
   expect(host.textContent?.match(/Approved by you/g)).toHaveLength(1);
   await press('Stop @rio');
   expect(moreCards.end).toHaveBeenCalledTimes(1);
@@ -170,7 +170,7 @@ it('a card is shared only with the person whose name was looked up and read', as
   expect(moreCards.share).not.toHaveBeenCalled();
   expect(host.textContent).toContain('$20.00');
   // A day of the card isn't their own day, so that is read before the yes.
-  expect(host.textContent).toContain('midnight UTC');
+  expect(host.textContent).toContain('any 24 hours');
   await press('Share card');
   expect(moreCards.share).toHaveBeenCalledExactlyOnceWith({
     slot: expect.stringMatching(/^0x[0-9a-f]{64}$/),
