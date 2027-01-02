@@ -14,4 +14,4 @@ const sweep=async(ctxPage,tag,rooms,{w,h,wait:extra=900,before}={})=>{const p=ct
 const half=(k)=>ROOMS.filter((_,i)=>i%2===k);
 const two=async(T,tag,o={})=>{const q=await T.ctx.newPage();await Promise.all([sweep(T.page,tag,half(0),o),sweep(q,tag,half(1),o)]);await q.close()};
 const veil=async(ctx,mode)=>ctx.route('**/api/**',async r=>{const u=r.request().url();if(/identity|auth|session|config/.test(u))return r.fallback();if(mode==='hold')return;return r.fulfill({status:503,json:{code:'unavailable',message:'x'}})});
-await two(t,'e5120',{w:5120,h:1310,wait:1500});
+print(await t.long('BTC',1000));await two(t,'one1440',{w:1440,h:900});const f=await home('phone');await two(f,'onephone');
