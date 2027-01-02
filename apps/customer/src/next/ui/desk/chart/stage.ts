@@ -36,7 +36,7 @@ import { type Drawn, Slot, rest, wake } from './loop.ts';
 import type { Wait, WaitLook } from '../../../plug/waits.ts';
 import { typedWait } from '../waits/typed.ts';
 import { type Mark, asks, exitAt, marksOf, tagName } from './marks.ts';
-import { FITS, type None, type Session, sessionsIn } from './city-sessions.ts';
+import { FITS, LONGEST, type None, type Session, sessionsIn } from './city-sessions.ts';
 import { FineCandles, firstFrom, type Profile, drawProfile, pricesOf, profileOf } from './profile.ts';
 import { type Word, drawShape, drawWord, makeRoom } from './shapes.ts';
 import { aged } from '../protection.ts';
@@ -1300,18 +1300,20 @@ export class Stage implements Drawn {
         }
       } else if (how === 'sessions') {
         const own = { list, step: iv },
-          on = sessionsIn(start, Math.min(end, until)),
-          reach = on[0]?.from ?? start,
-          source = this.fine.within(FITS, reach, this.plug.replayAt ?? Date.now(), own),
+          // Too narrow for anybody to read a price off it. Then no finer candles are asked for either, and years of days aren't gone through.
+          on = ((LONGEST / lasts(iv)) * this.bar < 30 ? [] : sessionsIn(start, Math.min(end, until))).filter(
+            (one) => this.edge(one.to) - this.edge(one.from) >= 30,
+          ),
+          reach = on[0]?.from ?? end,
+          source = on.length ? this.fine.within(FITS, reach, this.plug.replayAt ?? Date.now(), own) : { ...own, more: false },
           reached = source.list[0]?.t ?? Number.POSITIVE_INFINITY;
-        why = on.length ? 'narrow' : null;
+        why = 'narrow';
         for (const one of on) {
           const x = this.edge(one.from),
             wide = this.edge(one.to) - x;
-          if (wide < 30) continue;
           // One whose first candles are missing would say a busiest price that is none.
           if (one.from < reached) {
-            why = this.fine.ends(source.step) ? 'short' : 'coming';
+            why = source.more ? 'coming' : 'short';
             continue;
           }
           const id = 'session ' + one.id,

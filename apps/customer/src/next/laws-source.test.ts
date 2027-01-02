@@ -7631,13 +7631,14 @@ ui/desk/chart/point.ts
 ui/desk/chart/profile.ts
   () clearTimeout#0 → told
   () set#1 → min#0:from
-  () want#1 → max#0:from
   () → used ×4 | open ×6 | value
   .high → low | to | size
   .low → low | from | size
   .poc → low | size
   = → max·0 | min#0:b | max#0:a | max#1:i
+  =asked → open
   =hi → max#0:hi | max#1:h
+  =last → max#0:from
   =late → told
   =least → max#1:finest
   =lo → min#0:lo | min#1:l
@@ -7764,6 +7765,7 @@ ui/desk/chart/stage.ts
   .x → max#0:x | max#1:PAD | left ×2
   .y → low | price
   =a → max·0 ×2 | max#1:from
+  =all → min#0:end | min#1:until
   =as → drag.to | quote.mark | mark
   =at → stands | min#1:x | max·0
   =away → toFixed·1 | abs#0:value

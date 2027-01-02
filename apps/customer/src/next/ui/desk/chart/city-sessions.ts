@@ -25,6 +25,7 @@ export const CITIES: readonly City[] = [
 ];
 /** Every session begins and ends on a half hour, so candles that fit into one never lie on both sides of its edge. */
 export const FITS = 30 * 60_000;
+export const LONGEST = Math.max(...CITIES.map((c) => c.closes - c.opens)) * 60_000;
 
 /** When a clock in that city shows this. `day`: the day there, as midnight in UTC. */
 function momentIn(zone: string, day: Time, minutes: number): Time {

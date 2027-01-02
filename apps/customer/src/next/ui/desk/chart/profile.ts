@@ -185,28 +185,34 @@ export class FineCandles {
   }
   /**
    * The finest whose length fits into `fits`, for hours that begin within a longer candle. Those that reach back to `from`, else those that reach furthest.
-   * Nothing where there are none yet.
+   * Nothing where there are none yet. `more`: older ones may still come.
    */
   within(
     fits: number,
     from: Time,
     now: Time,
     own: { list: readonly Candle[]; step: Interval },
-  ): { list: readonly Candle[]; step: Interval } {
-    const some = STEPS.filter((s) => lasts(s) < lasts(own.step) && fits % lasts(s) === 0),
-      want = some.find((s) => (now - from) / lasts(s) <= MOST) ?? some.at(-1);
-    let best = fits % lasts(own.step) === 0 ? own : { list: [], step: own.step };
-    if (!want) return best;
+  ): { list: readonly Candle[]; step: Interval; more: boolean } {
+    const some = STEPS.filter((s) => fits % lasts(s) === 0),
+      want = some.find((s) => (now - from) / lasts(s) <= MOST) ?? (some.at(-1) as Fine),
+      begins = ({ list }: { list: readonly Candle[] }): Time => list[0]?.t ?? Number.POSITIVE_INFINITY,
+      mine = fits % lasts(own.step) === 0;
+    if (mine && lasts(own.step) <= lasts(want) && begins(own) <= from) return { ...own, more: false };
     // No exchange lists more than this many, and nobody asks for what can't come.
-    this.want(want, Math.max(from, now - LISTED * lasts(want)));
+    const last = Math.max(from, now - LISTED * lasts(want));
+    this.want(want, last);
+    let best: { list: readonly Candle[]; step: Interval } = mine ? own : { list: [], step: want };
     for (const s of some.slice(some.indexOf(want)).toReversed()) {
       const one = this.open.get(s),
         list = one ? this.list(one) : [];
       if (!one || !list.length) continue;
       one.used = performance.now();
-      if (list[0]!.t <= Math.max(from, best.list[0]?.t ?? Number.POSITIVE_INFINITY)) best = { list, step: s };
+      const reaches = begins({ list }) <= from,
+        finer = lasts(s) < lasts(best.step);
+      if (begins(best) <= from ? reaches && finer : reaches || begins({ list }) < begins(best)) best = { list, step: s };
     }
-    return best;
+    const asked = this.open.get(want);
+    return { ...best, more: !asked || (!asked.begins && !(begins({ list: this.list(asked) }) <= last)) };
   }
   /** Those of exactly this length, as far back as they are here by now. They go on coming until they reach `from`. */
   exactly(step: Fine, from: Time): readonly Candle[] {
@@ -217,8 +223,8 @@ export class FineCandles {
     return this.list(one);
   }
   /** Nothing older came. */
-  ends(step: Interval): boolean {
-    return !!this.open.get(step as Fine)?.begins;
+  ends(step: Fine): boolean {
+    return !!this.open.get(step)?.begins;
   }
   end(): void {
     window.clearTimeout(this.late);

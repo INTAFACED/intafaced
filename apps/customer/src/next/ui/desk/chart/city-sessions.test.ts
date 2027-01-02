@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Candle, Known, Live, Market, Plug, Quote } from '../../../plug.ts';
 import type { Hands } from '../parts.ts';
-import { CITIES, hoursOf, sessionsIn } from './city-sessions.ts';
-import { pricesOf, profileOf } from './profile.ts';
+import { CITIES, FITS, hoursOf, sessionsIn } from './city-sessions.ts';
+import { FineCandles, pricesOf, profileOf } from './profile.ts';
 import { Stage, type Ears } from './stage.ts';
 import { DAY, HOUR, type Interval } from './steps.ts';
 
@@ -195,4 +195,49 @@ it('reads candles that fit into the hours, and draws no session whose beginning 
   expect([of.of.id, its.step, its.since]).toEqual(['newyork', '5m', null]);
   expect(pricesOf(its)).toEqual(second(QUARTERS, of.from, of.to));
   expect(one.sessionAt(0)!.of.of.id).toBe('newyork');
+});
+
+// Catches: "Loading candles…" that stands there for good: on a chart of one minute, whose own candles nobody else asks for, and for hours from longer ago
+// than the exchange lists candles that are fine enough.
+it('fetches what the finest chart lacks itself, and says when older ones can’t come', async () => {
+  vi.useFakeTimers({ now: T0 + 3 * DAY });
+  const minute = (from: number): Candle[] =>
+    Array.from({ length: (T0 + 3 * DAY - from) / MIN }, (_, i) => ({ t: from + i * MIN, o: 100, h: 110, l: 100, c: 105, v: 1 }));
+  let list = minute(T0 + 3 * DAY - 4 * HOUR);
+  const older = vi.fn(() => {
+      list = minute(T0 + 2 * DAY + 14 * HOUR);
+      return Promise.resolve(true);
+    }),
+    plug = (read: () => readonly Candle[], more: () => Promise<boolean>): Plug =>
+      partial<Plug>({
+        candles: () => ({ read: () => ({ is: 'known', value: read(), at: 0 }), watch: () => () => {}, older: more }) as never,
+      }),
+    now = T0 + 3 * DAY,
+    from = T0 + 2 * DAY + 14.5 * HOUR,
+    own = { list, step: '1m' as const },
+    fine = new FineCandles(
+      plug(() => list, older),
+      'X-PERP',
+      () => {},
+    );
+  expect(fine.within(FITS, from, now, own)).toMatchObject({ more: true });
+  await vi.advanceTimersByTimeAsync(400);
+  expect(older).toHaveBeenCalledOnce();
+  const has = fine.within(FITS, from, now, own);
+  expect([has.list[0]!.t <= from, has.step]).toEqual([true, '1m']);
+  fine.end();
+
+  const listed = Array.from({ length: 5_000 }, (_, i) => ({ t: now - (5_000 - i) * 15 * MIN, o: 100, h: 110, l: 100, c: 105, v: 1 })),
+    none = vi.fn(() => Promise.resolve(false)),
+    far = new FineCandles(
+      plug(() => listed, none),
+      'X-PERP',
+      () => {},
+    ),
+    hours = { list: [{ t: now - 90 * DAY, o: 1, h: 1, l: 1, c: 1, v: 1 }], step: '1h' as const };
+  expect(far.within(FITS, now - 80 * DAY, now, hours).more).toBe(true);
+  await vi.advanceTimersByTimeAsync(400);
+  expect(far.within(FITS, now - 80 * DAY, now, hours)).toMatchObject({ more: false, step: '15m' });
+  expect(none).not.toHaveBeenCalled();
+  far.end();
 });
