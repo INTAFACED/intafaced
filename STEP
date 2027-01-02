@@ -1,0 +1,9 @@
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(6000);
+const box = page.locator('[data-box="chart1"]');
+await box.getByRole('button', { name: 'Draw', exact: true }).click();
+print('found', await box.getByRole('button', { name: 'Level', exact: true }).count());
+await box.getByRole('button', { name: 'Level', exact: true }).click({ timeout: 8000 });
+const at = await box.locator('canvas[role="application"]').first().boundingBox();
+await page.mouse.click(at.x + at.width / 2, at.y + at.height / 3); await page.waitForTimeout(500);
+const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.endsWith('desk:drawings:BTC-PERP')))).filter((d) => d.shape === 'level').map((d) => d.at[0].p));
+print('drawn', JSON.stringify(await kept())); await page.reload(); await page.waitForTimeout(5000); print('after a reload', JSON.stringify(await kept()));
