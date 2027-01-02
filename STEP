@@ -1,2 +1,0 @@
-await page.setViewportSize({width:1710,height:980});
-for (const [n,r] of [['desk','/trade/futures'],['all','/my'],['pay','/my/pay'],['getpaid','/my/get-paid'],['ai','/my/ai'],['borrow','/my/borrow'],['acct','/uc/account'],['safe','/uc/safe'],['lab','/lab']]){await page.goto(kit.PUBLIC+r);await kit.within(5000,kit.settlePage(page,4500),'x').catch(()=>{});await kit.wait(500);await page.screenshot({type:'webp',quality:80,path:kit.here.out+'/d-'+n+'.webp'})}
