@@ -2830,6 +2830,9 @@ export function SendForm({
       : null,
     v = draft ? money.preview(draft) : null,
     bad = worst(v?.problems),
+    /** What is wrong with whom it goes to, while no amount is typed. Afterwards the preview says it. */
+    refuses = useKnown(money.refusesTo),
+    notTo = draft ? null : refuses?.(to),
     ready = !!draft && bad?.weight !== 'stops' && (!out || !!way),
     shut = out && !way ? shutOut(plug) : undefined;
   return (
@@ -2842,6 +2845,7 @@ export function SendForm({
         />
         {/* All of it, to hold against what somebody sent them. */}
         {name ? null : <p className="f-address">{to}</p>}
+        {notTo ? <Say of={{ words: notTo, weight: 'stops' }} /> : null}
         <Called address={to} className="f-amount note" wrong={(words) => <p className="f-say warn">{words}</p>} />
         {[asset, ...coins].some((c) => c !== 'USDC') ? (
           <Chips

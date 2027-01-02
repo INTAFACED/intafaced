@@ -3996,6 +3996,7 @@ export default {
   'Names can’t be looked up here. Paste the address.': 'Aquí no se pueden buscar nombres. Pega la dirección.',
   'Not a valid address.': 'No es una dirección válida.',
   'This address has a typo. Copy it again.': 'Esta dirección tiene un error. Cópiala otra vez.',
+  'This isn’t the address of a wallet. Nothing was sent.': 'Esa no es la dirección de una billetera. No se envió nada.',
   'Nobody owns this address. Anything sent there is lost.': 'Esta dirección no es de nadie. Lo que se envíe ahí se pierde.',
   'New address. Type its last four characters.': 'Dirección nueva. Escribe sus últimos cuatro caracteres.',
   'We couldn’t check whether you have sent to this address before. Check every character, then type the last four.':
