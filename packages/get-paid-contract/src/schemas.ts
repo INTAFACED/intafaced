@@ -373,6 +373,14 @@ export const findData = (it: {
     at: String(it.at),
   },
 });
+/**
+ * What a wallet signs before it pays real money by a link, once in each browser: that whoever asks has it. It moves nothing, and opens nothing that was
+ * bought before.
+ */
+export const proveData = (it: Parameters<typeof findData>[0]): ToSign['typedData'] => {
+  const { message, ...data } = findData(it);
+  return { ...data, message: { ...message, what: 'I want to pay by this link, and this wallet is mine. This moves no money.' } };
+};
 /** The same time for a trading wallet's word that it is this leader's. It names them, so nobody else can show it as their own. */
 export const tradingData = (it: { wallet: string; leader: string; at: number; network: Page['network'] }): ToSign['typedData'] => ({
   domain: { name: 'INTAFACED Get paid', version: '1', chainId: it.network.chainId, verifyingContract: it.network.token },

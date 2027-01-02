@@ -19,7 +19,9 @@ const MINUTE = 60_000,
   HOUR = 60 * MINUTE,
   DAY = 24 * HOUR,
   /** How far the clock of this device may be off. */
-  OFF = 10 * MINUTE;
+  OFF = 10 * MINUTE,
+  /** So long somebody has to send what they signed from their own wallet (`THEIR_TIME` in svc-get-paid). */
+  SOON = 10 * MINUTE;
 /** From one payment to the next, at least and at most, and how long each can be taken. The first of the shortest ones lasts longer. */
 const APART: Record<Every, { least: number; most: number; open: number }> = {
   month: { least: 28 * DAY, most: 31 * DAY, open: 3 * DAY },
@@ -40,6 +42,8 @@ export interface Read {
   readonly begins?: number;
   /** The money comes from an exchange, and the time it pays for begins with it. So each payment can be taken for that much longer. */
   readonly waits?: boolean;
+  /** Their own wallet sends it right away, so it can be taken for ten minutes and no longer. */
+  readonly sends?: boolean;
 }
 /** A build for real money may ask for the real dollars, by their own contract on their own network. Every other build and every other contract is refused. */
 const mayPayOn = ({ chainId, token }: Read['network']): boolean =>
@@ -52,13 +56,14 @@ export const beginsAt = ({ payments }: Pick<Purchase, 'payments'>): number | und
 };
 function wrongDays(
   all: readonly { readonly n: number; readonly from: number; readonly until: number }[],
-  { every, freeDays, begins: shown, waits = false }: Read,
+  { every, freeDays, begins: shown, waits = false, sends = false }: Read,
 ): string | null {
   const now = Date.now(),
     longer = waits ? ADDRESS_WAITS_SECONDS[every ?? 'once'] * 1000 : 0,
     [first] = all;
   if (!first) return OTHER_DAYS;
-  if (every === null) return all.length === 1 && first.until > now - OFF && first.until <= now + HOUR + longer + OFF ? null : OTHER_DAYS;
+  if (every === null)
+    return all.length === 1 && first.until > now - OFF && first.until <= now + (sends ? SOON : HOUR) + longer + OFF ? null : OTHER_DAYS;
   const { least, most, open } = APART[every];
   const inRow = all.every((p, i) => {
     const before = all[i - 1];
@@ -125,11 +130,23 @@ export async function wrongToBuy(toSign: readonly ToSign[], purchase: Pick<Purch
 const PAYS = /^0xcf092995((?:[0-9a-f]{64}){11})$/;
 /**
  * The same once more before their own wallet sends it, because a wallet shows little of what it hands to the token: it is the payment that they signed,
- * from this wallet to that seller, for this amount, and it goes to the dollars themselves.
+ * from this wallet to that seller, for this amount and no longer than they read, and it goes to the dollars themselves. `signature`: what they signed, where
+ * this browser still has it.
  */
-export async function wrongToSend(send: ToSend, { wallet, to, amount, network }: Omit<Read, 'every' | 'freeDays'>): Promise<string | null> {
+export async function wrongToSend(
+  send: ToSend,
+  {
+    wallet,
+    to,
+    amount,
+    network,
+    lasts,
+    signature,
+  }: Pick<Read, 'wallet' | 'to' | 'amount' | 'network'> & { lasts: 'minutes' | 'day'; signature?: string | undefined },
+): Promise<string | null> {
   const words = PAYS.exec(send.data.toLowerCase())?.[1]?.match(/.{64}/g) ?? [],
-    address = (of: string): string => of.slice(2).toLowerCase().padStart(64, '0');
+    address = (of: string): string => of.slice(2).toLowerCase().padStart(64, '0'),
+    word = (n: number): bigint => BigInt(`0x${words[n]}`);
   if (
     !mayPayOn(network) ||
     send.chainId !== network.chainId ||
@@ -138,7 +155,16 @@ export async function wrongToSend(send: ToSend, { wallet, to, amount, network }:
   )
     return 'What has to be sent isn’t this payment. Nothing was sent.';
   if (words[0] !== address(wallet)) return 'Another wallet signed this payment. Open that one.';
-  return words[1] === address(to) && BigInt(`0x${words[2]}`) === units(amount) && `0x${words[5]}` === (await numberOf(send.payment))
+  const isInTime = word(3) === 0n && word(4) * 1000n <= BigInt(Date.now() + (lasts === 'day' ? DAY : SOON) + OFF),
+    // Where the signature begins, and its 65 bytes.
+    isOne = word(6) === 224n && word(7) === 65n,
+    isTheirs = signature === undefined || words.slice(8).join('').slice(0, 130) === signature.slice(2).toLowerCase();
+  return words[1] === address(to) &&
+    word(2) === units(amount) &&
+    `0x${words[5]}` === (await numberOf(send.payment)) &&
+    isInTime &&
+    isOne &&
+    isTheirs
     ? null
     : 'What has to be sent isn’t this payment. Nothing was sent.';
 }

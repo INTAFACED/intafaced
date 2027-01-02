@@ -596,6 +596,8 @@ export const PAGE_READ = defineProcedure({
 });
 
 const invite = z.string().max(40).optional();
+/** What the wallet signed (`proveData`), less than ten minutes ago. */
+const proof = z.object({ at: z.number().int().positive(), signature: signatureSchema }).strict().optional();
 const buySamples = [
   { verdict: 'accept', input: { id: ID } },
   { verdict: 'refuse', input: { id: 1 } },
@@ -620,13 +622,18 @@ export const OPEN_BUYS_CREATE = defineProcedure({
   path: '/v1/open/pages/:code/buys',
   params: byCode,
   access: open,
-  refusals: { ...BUY, 'get_paid.key_missing': 'UNAUTHORIZED' },
+  /** `prove_wallet`: where the money is real, the wallet shows first that whoever asks has it (`proof`). Nothing was made, and the same call goes on with it. */
+  refusals: { ...BUY, 'get_paid.key_missing': 'UNAUTHORIZED', ...SIGNATURE, ...OVER, 'get_paid.prove_wallet': 'PRECONDITION_FAILED' },
   /** `later`: the money comes to this wallet from an exchange once it is signed, so nobody asks for it now. */
-  input: z.object({ id: idSchema, wallet: addressSchema, name: titleSchema.optional(), invite, later: z.boolean().optional() }).strict(),
+  input: z
+    .object({ id: idSchema, wallet: addressSchema, name: titleSchema.optional(), invite, later: z.boolean().optional(), proof })
+    .strict(),
   output: purchaseToSignSchema,
   samples: [
     { verdict: 'accept', input: { id: ID, wallet: WALLET } },
     { verdict: 'accept', input: { id: ID, wallet: WALLET, later: true } },
+    { verdict: 'accept', input: { id: ID, wallet: WALLET, proof: { at: 1_798_700_000, signature: SIGNED } } },
+    { verdict: 'refuse', input: { id: ID, wallet: WALLET, proof: { at: 1_798_700_000 } } },
     { verdict: 'refuse', input: { id: ID } },
   ],
 });

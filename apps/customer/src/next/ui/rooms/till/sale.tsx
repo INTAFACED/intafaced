@@ -14,7 +14,7 @@ import { Sign, cash, useKnown } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { agreedSays, isAgain, MAY_BE_UNDONE, REFUSED, refundIs, thereSays, undoneSays, waitsSays } from '../../../get-paid/words.ts';
 import { TestMoney } from '../test-money.tsx';
-import { asksSix, isLarge, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
+import { asksSix, hasLost, isLarge, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
 import { BackByHand, CameLoose } from '../loose.tsx';
 import { PaysTo, Six } from '../pays-to.tsx';
 import { ReceiptFile } from '../receipt-file.tsx';
@@ -630,7 +630,7 @@ function Pay({
             if (Date.now() >= until) throw new Error(say('This code has expired.'));
             if (picked === 'card') {
               if (!card || !sales.cards) throw new Error(say('This card can’t pay this right now'));
-              if (await isSwapped(page, scannedWith(page.code)))
+              if (hasLost(page, scannedWith(page.code)) || (await isSwapped(page, scannedWith(page.code))))
                 throw new Error(
                   no(
                     'next.swapped',

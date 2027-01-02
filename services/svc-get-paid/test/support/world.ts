@@ -23,6 +23,7 @@ import postgres from 'postgres';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { z } from 'zod';
 import { readSettings } from '../../src/env.js';
+import { browserOf } from '../../src/ids.js';
 import { TOKEN_ABI } from '../../src/network.js';
 import { build, type Running } from '../../src/server.js';
 import { newKey, signWith } from '../practice-town/people.js';
@@ -344,7 +345,23 @@ export class World {
   }
 
   /** One call as this person, straight to the service: in the front door's name, or with the key of a browser, or as nobody. */
-  async ask(who: Human | Stranger | null, record: ProcedureRecord, { params = {}, body, query = '' }: Asked = {}) {
+  async ask(who: Human | Stranger | null, record: ProcedureRecord, asked: Asked = {}): Promise<{ status: number; json: unknown }> {
+    const said = await this.askOnce(who, record, asked);
+    if (who === null || !('browser' in who) || !JSON.stringify(said.json).includes('"get_paid.prove_wallet"')) return said;
+    // As the page does it: their own wallet says that it is theirs, and the same call goes on.
+    const body = { ...(asked.body as object), proof: await this.proof(who, asked.params?.['code'] ?? '') };
+    return this.askOnce(who, record, { ...asked, body });
+  }
+  /** What a wallet signs for one link and one browser before it pays real money. */
+  async proof({ browser, wallet }: Stranger, code: string, at = Math.floor(Date.now() / 1000)) {
+    const { chainId, token } = this.app.network.at;
+    const network = { chainId, token, name: '', coin: '' };
+    return {
+      at,
+      signature: await signWith(wallet, call.proveData({ wallet: wallet.address, code, browser: browserOf(browser), at, network })),
+    };
+  }
+  async askOnce(who: Human | Stranger | null, record: ProcedureRecord, { params = {}, body, query = '' }: Asked = {}) {
     if (record.transport !== 'http') throw new Error('not an http call');
     const path = record.path.replace(/:(\w+)/g, (_, name: string) => params[name] ?? '');
     const answer = await fetch(`${this.url}${path}${query}`, {

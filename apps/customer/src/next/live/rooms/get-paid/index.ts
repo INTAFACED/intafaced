@@ -63,7 +63,7 @@ import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToSend,
 import { add } from '../../../base/dec';
 import { someRead } from '../../../base/known';
 import { staysFor } from '../../../base/renews';
-import { asksSix, isLarge, isSwapped, isTheirs, linkWith, scannedWith } from '../../../get-paid/whose';
+import { asksSix, hasLost, isLarge, isSwapped, isTheirs, linkWith, scannedWith } from '../../../get-paid/whose';
 import { shortOf } from '../../../get-paid/trading-says';
 import { freeUsed, INVITE_USED, isAhead, isBought } from '../../../get-paid/words';
 import type { Live, Refused } from '../../../plug';
@@ -314,7 +314,7 @@ export function createGetPaid(
   const buy: GetPaidPart['buy'] = (page, { months, opened, six = '', ...kept }) =>
     act('Preparing', (user) =>
       withWallet(async (wallet) => {
-        if (await isSwapped(page, scannedWith(page.code)))
+        if (hasLost(page, scannedWith(page.code)) || (await isSwapped(page, scannedWith(page.code))))
           return no(
             'next.swapped',
             'This page names another address than the seller gave. Nothing was signed. Ask the seller for a new code.',
@@ -432,9 +432,12 @@ export function createGetPaid(
       look();
       return 'done' in done && wantsSigning(done.done) ? { done: await signOffer(user, done.done) } : done;
     });
-  /** At a till the buyer stands in front of the code, so a small sale asks the seller for nothing. Months go by another way, and nobody signs those. */
+  /**
+   * At a till the buyer stands in front of the code, so a small sale asks the seller for nothing where the money isn't real. Months go by another way, and
+   * nobody signs those.
+   */
   const wantsSigning = ({ kind, amount }: Offer): boolean =>
-    kind !== 'member' && (kind !== 'sale' || isLarge({ kind, amount, sends: 'buyer' }));
+    kind !== 'member' && (kind !== 'sale' || import.meta.env['VITE_MONEY'] === 'real' || isLarge({ kind, amount, sends: 'buyer' }));
   /** Their wallet says where the money goes, how much and for what. Without it the link works all the same, so a no changes nothing. */
   const signOffer = async (user: string, offer: Offer): Promise<Offer> => {
     const wallet = deps.address.read();
@@ -580,6 +583,8 @@ export function createGetPaid(
       if (back.state !== 'missed' && back.state !== 'stopped' && until > Date.now()) return made;
     }
   };
+  /** What their wallet signed for a refund, as long as this app is open: what it sends has to carry that very one. */
+  const signedBacks = new Map<string, string>();
   /** Their own wallet sends what they signed. The token takes its number once, so a press after a lost answer never sends it a second time. */
   const handOver = async (
     { user, wallet }: { user: string; wallet: string },
@@ -591,7 +596,7 @@ export function createGetPaid(
     const { send } = last.done;
     // It is there already.
     if (send === null) return { done: last.done.back };
-    const wrong = await wrongToSend(send, { wallet, to, amount, network });
+    const wrong = await wrongToSend(send, { wallet, to, amount, network, lasts: 'day', signature: signedBacks.get(back) });
     if (wrong !== null) return no('next.differs_send', wrong);
     if (userId.read() !== user || deps.address.read() !== wallet) return OTHER;
     say('Sending the refund');
@@ -727,6 +732,7 @@ export function createGetPaid(
         if (kept !== null) return kept;
         const signatures = await signAll(toSign, user, wallet);
         if ('refused' in signatures) return signatures;
+        if (signatures[0]) signedBacks.set(back.id, signatures[0].signature);
         does(waits ? 'Saving' : 'Sending the refund');
         const signed = await sure(BACK_SIGN, { id: back.id }, { signatures }),
           done = 'done' in signed && payment.ownBack && !waits ? await handOver({ user, wallet }, own) : signed;

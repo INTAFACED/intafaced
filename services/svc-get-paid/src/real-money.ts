@@ -36,6 +36,8 @@ export interface Pays {
   readonly chainId: number | null;
 }
 export interface MoneyGate {
+  /** Whether anything here is real money. */
+  readonly isReal: boolean;
   /** The second at which the founders' release ends, or null where no money is real. */
   readonly ends: () => Promise<bigint | null>;
   /** Says no early, and counts nothing. Never the last word: whatever is handed out is taken. */
@@ -67,6 +69,7 @@ export function moneyGate(
 ): MoneyGate {
   if (TEST_NETWORKS[chainId] !== undefined)
     return {
+      isReal: false,
       ends: async () => null,
       check: async () => undefined,
       take: async () => undefined,
@@ -95,6 +98,7 @@ export function moneyGate(
     if (on !== chainId) throw new RealMoneyRefusedError('other_network');
   };
   return {
+    isReal: true,
     ends: () => opened(async (_, ends) => ends),
     check: (pays) =>
       opened(async (open) => {

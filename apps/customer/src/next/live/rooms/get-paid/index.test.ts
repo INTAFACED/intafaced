@@ -9,6 +9,8 @@ import { isHeld } from '../../../base/renews.ts';
 import { rememberLink } from '../../../get-paid/whose.ts';
 import { createGetPaid } from './index.ts';
 
+/** What the wallet of these tests signs: 65 bytes. */
+const SIGNED = `0x${'11'.repeat(65)}`;
 const ME = `0x${'1'.repeat(40)}`,
   LEADER = `0x${'2'.repeat(40)}`,
   OTHER = `0x${'3'.repeat(40)}`,
@@ -118,7 +120,7 @@ const MAY = { offSince: null as string | null, left: null as string | null, free
 function room(
   answers: Answers,
   {
-    signs = { status: 'signed', signature: '0x11' } as SignResult,
+    signs = { status: 'signed', signature: SIGNED } as SignResult,
     morning = null as Morning | null,
     ward = MAY,
     paid = { is: 'sent', hash: '0xabc' } as Paid,
@@ -175,7 +177,7 @@ it('buys as many months as were chosen, and no more are ever signed', async () =
   const { part, asked, signed } = room((path) => ok(path.endsWith('/sign') ? { ...purchase, state: 'going' } : { purchase, toSign }));
   expect(await part.buy(page, { months: 1, opened: 7 })).toMatchObject({ done: { state: 'going' } });
   expect(signed).toHaveLength(1);
-  expect(asked.at(-1)).toMatchObject({ path: '/v1/buys/a/sign', body: { signatures: [{ id: IDS[0], signature: '0x11' }] } });
+  expect(asked.at(-1)).toMatchObject({ path: '/v1/buys/a/sign', body: { signatures: [{ id: IDS[0], signature: SIGNED }] } });
 });
 
 // Catches: a service that was taken over, or is wrong, and gets a wallet to pay somebody else or something else than what was read.
@@ -373,8 +375,13 @@ it('gives back to the wallet that paid and to no other', async () => {
 /** `transferWithAuthorization` as the service hands it out: who, to whom, how much, its days, its number and the signature. */
 async function handed(id: string, { to = OTHER, units = 50_000_000n, token = TOKEN } = {}): Promise<ToSend> {
   const word = (of: bigint | string): string => (typeof of === 'bigint' ? of.toString(16) : of.slice(2)).padStart(64, '0');
-  const words = [ME, to, units, 0n, BigInt(seconds(Date.now()) + 600), await numberOf(id), 224n, 65n, 1n, 2n, 27n];
-  return { payment: id, chainId: network.chainId, to: token, data: `0xcf092995${words.map(word).join('')}` };
+  const words = [ME, to, units, 0n, BigInt(seconds(Date.now()) + 600), await numberOf(id), 224n, 65n];
+  return {
+    payment: id,
+    chainId: network.chainId,
+    to: token,
+    data: `0xcf092995${words.map(word).join('')}${SIGNED.slice(2)}${'0'.repeat(62)}`,
+  };
 }
 const refund = async () => {
   const { toSign } = await sale({ to: OTHER });
@@ -526,7 +533,7 @@ it('their wallet signs what they ask for, except a small sale at the till, and a
     return { done, signed, told: asked.filter((a) => a.path === '/v1/offers/o/signed').map((a) => a.body) };
   };
   const good = await ask({});
-  expect(good.told).toEqual([{ signature: '0x11' }]);
+  expect(good.told).toEqual([{ signature: SIGNED }]);
   expect(good.signed[0]).toMatchObject({
     typedData: { primaryType: 'AskForMoney', message: { wallet: ME, link: CODE, title: 'Logo', amount: '40' } },
   });
@@ -587,7 +594,7 @@ it('a trading wallet signs its own address and its leader’s name, and only the
     primaryType: 'ShowTrading',
     message: { wallet: ME, leader: '@maya', what: expect.stringContaining('This moves no money.') },
   });
-  expect(asked).toEqual([{ path: '/v1/trading', body: { wallet: ME, at: expect.any(Number), signature: '0x11' } }]);
+  expect(asked).toEqual([{ path: '/v1/trading', body: { wallet: ME, at: expect.any(Number), signature: SIGNED } }]);
   const no = room(() => ok(mine), { morning, signs: { status: 'rejected' } as SignResult });
   expect(await no.part.showTrading()).toMatchObject({ refused: 'next.wallet_rejected' });
   expect(no.asked).toEqual([]);
@@ -605,7 +612,7 @@ it('the wallet that is open here signs its own address and the seller’s name, 
     primaryType: 'PayInto',
     message: { wallet: ME, seller: '@maya', what: expect.stringContaining('This moves no money.') },
   });
-  expect(asked).toEqual([{ path: '/v1/paid-into', body: { wallet: ME, at: expect.any(Number), signature: '0x11' } }]);
+  expect(asked).toEqual([{ path: '/v1/paid-into', body: { wallet: ME, at: expect.any(Number), signature: SIGNED } }]);
   const no = room(() => ok(mine), { morning, signs: { status: 'rejected' } as SignResult });
   expect(await no.part.payInto()).toMatchObject({ refused: 'next.wallet_rejected' });
   expect(no.asked).toEqual([]);

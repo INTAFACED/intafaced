@@ -246,6 +246,8 @@ export const SENTENCES = {
     'Don’t pay here': 'No pagues acá',
     'This page names another address than the seller gave. Nothing was charged. Ask the seller, in person or by phone, for a new link.':
       'Esta página muestra otra dirección que la que dio quien vende. No se cobró nada. Pedile un enlace nuevo, en persona o por teléfono.',
+    'This link has lost the seller’s address. Nothing was charged. Ask the seller for the whole link.':
+      'A este enlace le falta la dirección de quien vende. No se cobró nada. Pedile el enlace completo.',
     'Last 6 characters': 'Últimos 6 caracteres',
     'This is a large sum. Ask the seller to read you the last 6 characters of their address, in person or by phone.':
       'Es una suma grande. Pedile a quien vende que te lea los últimos 6 caracteres de su dirección, en persona o por teléfono.',
@@ -439,6 +441,7 @@ export const SENTENCES = {
     'Sending the refund': 'Enviando la devolución',
     'Approve in your wallet': 'Aprobá en tu billetera',
     'Approve in {wallet}': 'Aprobá en {wallet}',
+    'Confirm your wallet in {wallet}': 'Confirmá tu billetera en {wallet}',
     'Approve in {wallet}, {n} of {all}': 'Aprobá en {wallet}, {n} de {all}',
     'Finding your purchase': 'Buscando tu compra',
     'Creating a new link': 'Creando un enlace nuevo',
@@ -1115,6 +1118,10 @@ export const REFUSED = {
   'get_paid.chat_unset': ['This chat can’t be used here yet.', 'Este chat todavía no se puede usar acá.'],
   'get_paid.frozen': ['Your account is frozen, so nothing was sent.', 'Tu cuenta está congelada, así que no se envió nada.'],
   'get_paid.have_it': ['You have this already.', 'Esto ya lo tenés.'],
+  'get_paid.prove_wallet': [
+    'Your wallet confirms first that it’s yours. That moves no money.',
+    'Primero tu billetera confirma que es tuya. Eso no mueve dinero.',
+  ],
   'get_paid.held_back': [
     'Not paid: your account was frozen when this was due. Look at it again to pay it now.',
     'No pagado: tu cuenta estaba congelada cuando vencía. Miralo de nuevo para pagarlo ahora.',

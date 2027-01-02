@@ -73,10 +73,17 @@ it('lets a wallet send real dollars only in a build for real money', async () =>
   const until = `0x${(Math.floor(Date.now() / 1000) + 600).toString(16)}`;
   const nonce = one?.typedData.message['nonce'] ?? '';
   const words = [US ?? '', THEM ?? '', `0x${(10_000_000).toString(16)}`, '0x0', until, nonce, '0xe0', '0x41', '0x1', '0x1', '0x1'];
-  const send = { payment: 'p1', chainId: 8_453, to: USDC, data: `0xcf092995${words.map(word).join('')}` };
-  const read = { wallet: US ?? '', to: THEM ?? '', amount: '10', network: { chainId: 8_453, token: USDC } };
+  const sends = (all: readonly string[]) => ({ payment: 'p1', chainId: 8_453, to: USDC, data: `0xcf092995${all.map(word).join('')}` });
+  const send = sends(words);
+  const read = { wallet: US ?? '', to: THEM ?? '', amount: '10', network: { chainId: 8_453, token: USDC }, lasts: 'minutes' } as const;
   vi.stubEnv('VITE_MONEY', 'real');
   expect(await wrongToSend(send, read)).toBeNull();
+  // Not before a certain time, for an hour instead of minutes, and with a signature that isn't the one they gave.
+  const inAnHour = `0x${(Math.floor(Date.now() / 1000) + 3_600).toString(16)}`;
+  expect(await wrongToSend(sends(words.with(3, '0x1')), read)).not.toBeNull();
+  expect(await wrongToSend(sends(words.with(4, inAnHour)), read)).not.toBeNull();
+  expect(await wrongToSend(sends(words.with(4, inAnHour)), { ...read, lasts: 'day' })).toBeNull();
+  expect(await wrongToSend(send, { ...read, signature: `0x${'22'.repeat(65)}` })).not.toBeNull();
   vi.stubEnv('VITE_MONEY', 'test');
   expect(await wrongToSend(send, read)).not.toBeNull();
 });

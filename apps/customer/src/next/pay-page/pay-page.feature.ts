@@ -17,7 +17,7 @@ export default {
     'Pressed again, it signs nothing more.',
     'No key of a purchase stands in an address or in what is sent.',
     'Their own wallet sends only what they signed.',
-    'Nobody pays where the seller’s link or signature names another address.',
+    'Nobody pays where the seller’s link or signature names another address, nor real money by a link that names none.',
     'Money that could still be taken back is not called paid.',
   ],
   reads: ['transfer'],

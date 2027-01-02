@@ -227,7 +227,8 @@ it('what a seller says was for a sale counts into the day, and nothing of anothe
   await aNewDay();
   const why = onBase(await signedBy(releaseFor(seller), one, other));
   let isFreed = () => undefined as void;
-  const freeing = vi.fn(() => new Promise<void>((done) => (isFreed = done)));
+  const slow = new Promise<void>((done) => (isFreed = done));
+  const freeing = vi.fn(() => slow);
   Object.assign(w.app.gate, { free: freeing });
   await until('what is free to be asked', () => freeing.mock.calls.length, { good: (n) => n > 0 });
   const { code } = await sale(seller, '300');
@@ -283,6 +284,33 @@ it('eight sellers who refund in the same moment are all answered, and the servic
   }
 });
 
+// Catches: a stranger who names somebody else's wallet, signs nothing, and takes the founders' whole day from everybody who wants to pay.
+it('a wallet that nobody has shown to be theirs takes nothing of the day, and its owner shows it once', async () => {
+  const [seller, rich, stranger] = [await w.person('proof'), await w.stranger(1_000), await w.stranger()];
+  await aNewDay();
+  onBase(await signedBy(releaseFor(seller), one, other));
+  const { code } = await sale(seller, '500');
+  const taken = async () => (await w.app.sql`SELECT 1 FROM real_money_taken`).length;
+  const names = async (who: Stranger, proof?: { at: number; signature: string }) => {
+    const body = { id: randomUUID(), wallet: rich.wallet.address, name: '@sam', ...(proof && { proof }) };
+    const { status, json } = await w.askOnce(who, call.OPEN_BUYS_CREATE, { params: { code }, body });
+    return status === 200 ? 'ok' : `${status} ${JSON.stringify(json).match(/"code":"([^"]+)"/)?.[1] ?? ''}`;
+  };
+  expect(await names(stranger)).toBe('412 get_paid.prove_wallet');
+  // Their own yes, the owner's for the owner's browser, for another link, and one from twenty minutes ago.
+  expect(await names(stranger, await w.proof(stranger, code))).toBe('400 get_paid.signature_wrong');
+  expect(await names(stranger, await w.proof(rich, code))).toBe('400 get_paid.signature_wrong');
+  expect(await names(rich, await w.proof(rich, (await sale(seller, '20')).code))).toBe('400 get_paid.signature_wrong');
+  expect(await names(rich, await w.proof(rich, code, Math.floor(Date.now() / 1000) - 1_200))).toBe('409 get_paid.over');
+  expect(await taken()).toBe(0);
+  expect((await w.app.sql`SELECT 1 FROM members WHERE wallet = ${rich.wallet.address.toLowerCase()}`).length).toBe(0);
+
+  expect(await names(rich, await w.proof(rich, code))).toBe('ok');
+  expect(await taken()).toBe(1);
+  // The same browser with the same wallet isn't asked again. A day that is full says so.
+  expect(await names(rich)).toBe('403 get_paid.real_money_shut');
+});
+
 // Catches: one payment that the node never answers about, which holds up every other payment and every refund.
 it('a node that stays silent about one payment holds up nobody else', async () => {
   const [seller, silent, next] = [await w.person('silence'), await w.stranger(20), await w.stranger(10)];
@@ -312,6 +340,9 @@ it('a node that stays silent about one payment holds up nobody else', async () =
   await until('the silent one to arrive too', () => w.read(silent, never.id), arrives);
 });
 
+/** A link of its own: a sale at a till ends by our clock, and from here on the network's runs ahead of it. */
+const link = async (seller: Human, amount: string) => (await w.offer(seller, { kind: 'once', title: 'A table', amount })).code;
+
 // Catches: one link that nobody paid, and a node without an answer about a final block, which together leave the service without sight for everybody.
 it.each(['says no', 'stays silent'])(
   'a node that %s when asked whether something was paid keeps its room taken, and the service goes on',
@@ -320,7 +351,7 @@ it.each(['says no', 'stays silent'])(
     await aNewDay();
     onBase(await signedBy(releaseFor(seller), one, other));
     const counted = () => w.app.sql`SELECT 1 FROM real_money_taken`;
-    await w.ok(buyer, call.OPEN_BUYS_CREATE, opens(buyer, (await sale(seller, '20')).code));
+    await w.ok(buyer, call.OPEN_BUYS_CREATE, opens(buyer, await link(seller, '20')));
     const before = nodes.failed + nodes.kept;
     Object.assign(nodes, how === 'says no' ? { mute: true } : { silentOn: buyer.wallet.address.slice(2).toLowerCase() });
     try {
@@ -343,11 +374,9 @@ it('a day goes by the network’s own time, and ends 24 hours after a payment co
   await aNewDay();
   const file = await signedBy(releaseFor(seller), one, other);
   const why = onBase(file);
-  // A link of its own: a sale at a till ends by our clock, and here the network's runs a day ahead of it.
-  const link = async (amount: string) => (await w.offer(seller, { kind: 'once', title: 'A table', amount })).code;
   const now = () => w.app.head?.time ?? 0n;
   const id = randomUUID();
-  const { toSign } = await w.ok(buyer, call.OPEN_BUYS_CREATE, opens(buyer, await link('500'), id));
+  const { toSign } = await w.ok(buyer, call.OPEN_BUYS_CREATE, opens(buyer, await link(seller, '500'), id));
   const before = BigInt(String(toSign[0]?.typedData.message['validBefore']));
   await w.ok(buyer, call.OPEN_BUY_SIGN, { params: { id }, body: await w.signed(buyer.wallet, toSign) });
   const { send } = await w.ok(buyer, call.OPEN_BUY_SEND, { params: { id } });
@@ -356,7 +385,7 @@ it('a day goes by the network’s own time, and ends 24 hours after a payment co
   await until('it to arrive', () => w.read(buyer, id), { good: (p) => p.payments[0]?.state === 'arrived' });
   await w.finish();
 
-  const asks = async () => w.no(next, call.OPEN_BUYS_CREATE, opens(next, await link('500')));
+  const asks = async () => w.no(next, call.OPEN_BUYS_CREATE, opens(next, await link(seller, '500')));
   const shut = '403 get_paid.real_money_shut';
   await w.wait(before + 86_400n - 120n - now());
   expect(await asks()).toBe(shut);
@@ -368,5 +397,5 @@ it('a day goes by the network’s own time, and ends 24 hours after a payment co
   expect(jumped).toEqual(['clock_unsure']);
   onBase(file);
   await w.wait(before + 86_400n + 1n - now());
-  expect((await w.ok(next, call.OPEN_BUYS_CREATE, opens(next, await link('500')))).toSign).toHaveLength(1);
+  expect((await w.ok(next, call.OPEN_BUYS_CREATE, opens(next, await link(seller, '500')))).toSign).toHaveLength(1);
 });
