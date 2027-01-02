@@ -1,4 +1,6 @@
 globalThis.say = print;
-globalThis.toOrd = async () => { const o = p.getByRole('button',{name:'A quarter'}); if (!await o.count()) { const c = p.getByRole('button',{name:/Change it/}); if (await c.count()) { await c.last().click(); await kit.wait(1500);} } if (!await o.count()) { await p.getByRole('button',{name:/Order from your own wallet|Wallet orders/}).first().click(); await kit.wait(4000); } await ord(); };
-await toOrd(); say((await kit.squash(p.getByRole('dialog').last())).slice(-300)); out.length=0;
-await hold(p, /Hold to buy/); await kit.wait(6000); say('ASK', ((await mm.asks())||'none').slice(0,420)); await mm.t.snap('fw3');
+globalThis.ow = () => out.filter(([u]) => /local-test/.test(u) && /begun|\/v1\/orders|drafts?/.test(u)).map(([u]) => u.replace(/^https?:\/\/[^/]+/,'').slice(0,90)).join(' ; ') || 'nothing sent';
+await p.mouse.click(1330,101); await kit.wait(2000); say('closed'); const late = await mm.yes(); say('LATE', late?.slice(0,30)); await kit.wait(8000);
+say('MetaMask asks now:', ((await mm.asks())||'nothing').slice(0,120)); say(ow()); await mm.t.snap('fw4');
+await toOrd(); out.length=0; await hold(p, /Hold to buy/); await kit.wait(6000); await mm.yes(); await kit.wait(6000);
+say('signed in time, then MetaMask asks:', ((await mm.asks())||'nothing').slice(0,260)); say(ow()); say('no:', (await mm.no())?.slice(0,20)); await kit.wait(3000); say(ow()); await mm.t.snap('fw5');
