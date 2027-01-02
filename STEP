@@ -1,9 +1,8 @@
 const o = await kit.another('laptop', 'older', { older: true });
 await o.go('/money');
-await o.page.waitForTimeout(2000);
-await o.snap('36-older-money');
-const s = await o.page.locator('body').innerText();
 await o.ask('card');
-await o.page.waitForTimeout(1200);
-const opts = (await o.page.getByRole('option').allInnerTexts()).filter(Boolean);
-return s.slice(0, 900) + '\n--- OPTS ' + JSON.stringify(opts);
+await o.page.waitForTimeout(800);
+await o.page.getByRole('option', { name: /Balance, purchases, limits and freeze/ }).click();
+await o.page.waitForTimeout(6000);
+await o.snap('37-older-card');
+return o.page.url() + '\n' + (await o.page.locator('body').innerText()).slice(0, 1500) + '\n' + JSON.stringify((await o.page.getByRole('button').allInnerTexts()).slice(3,25));
