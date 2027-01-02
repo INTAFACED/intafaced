@@ -1,7 +1,7 @@
 /** The running code of a service. */
 const SERVICE = /(^|\/)services\/[^/]+\/src\//u;
 /** Older services that don't use the kit's log yet. A name leaves this list and never comes onto it. */
-const NOT_YET = /(^|\/)services\/svc-(edge|identity|notify|ops|support|ws)\//u;
+const NOT_YET = /(^|\/)services\/svc-(identity|ws)\//u;
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\/(test|tests|__tests__|e2e|testing|__fixtures__)\/)/u;
 const LOG_METHODS = new Set(['info', 'warn', 'error', 'fatal', 'debug', 'trace', 'log']);
 const LOGGER = /^(log|logger)$/u;

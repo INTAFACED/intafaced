@@ -1,3 +1,4 @@
+import { endsPlainly, messageOf } from '@intafaced/feature-kit';
 import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -193,6 +194,7 @@ export function archiveReceiverConfiguration(environment: NodeJS.ProcessEnv) {
   return { url: environment.OPS_ERASURE_ARCHIVE_DATABASE_URL, key, secret };
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  endsPlainly();
   let sql: Sql | undefined;
   let server: Awaited<ReturnType<typeof createArchiveReceiver>> | undefined;
   let closing: Promise<void> | undefined;
@@ -208,7 +210,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     assertProductionPosture(process.env);
   } catch (error) {
-    process.stderr.write(`${error instanceof Error ? error.message : 'ops.crm.production_posture_refused'}\n`);
+    process.stderr.write(`${error instanceof Error ? messageOf(error) : 'ops.crm.production_posture_refused'}\n`);
     process.exit(1);
   }
   try {
