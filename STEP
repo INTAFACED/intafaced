@@ -1,6 +1,8 @@
-await t.snap('13-savings');
-const before = (await page.locator('body').innerText()).slice(0,900);
-await page.getByRole('textbox',{name:/Keep in wallet/}).fill('475');
-await page.getByRole('button',{name:'Turn on savings'}).click(); await page.waitForTimeout(12000);
-await t.snap('14-savings-on');
-return { before, after: (await page.locator('body').innerText()).slice(0,900), press: (await kit.pressable(page)).split(', button "Open the desk"')[1]?.slice(0,900) };
+await page.waitForTimeout(20000);
+await t.go('/money'); await page.waitForTimeout(3000);
+await t.snap('15-money-savings');
+await page.getByRole('tab',{name:'People'}).click(); await page.waitForTimeout(800);
+await page.getByRole('tab',{name:'Pay',exact:true}).click().catch(()=>{});
+await page.getByRole('button',{name:'To an address'}).click(); await page.waitForTimeout(2000);
+await t.snap('16-to-address');
+return { press: (await kit.pressable(page)).split(', tab "Move"')[1]?.slice(0,900) };
