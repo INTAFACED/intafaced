@@ -1,3 +1,0 @@
-const h = await K.history(); const names = h.map((o) => o.venueClientOrderId); print(`orders ${h.length}, different names ${new Set(names).size}`);
-const sent = await K.sql`SELECT count(*)::int AS n, count(*) FILTER (WHERE goes_out_at IS NOT NULL)::int AS went FROM trade.user_venue_actions WHERE kind IN ('place_order','place_orders') AND signed_at IS NOT NULL`; print(JSON.stringify(sent));
-const outs = await K.sql`SELECT left(md5(key),4) AS k, count(*)::int AS n FROM walk.trace WHERE what = 'OUT' GROUP BY 1 HAVING count(*) > 1`; print('sent more than once: ' + JSON.stringify(outs));
