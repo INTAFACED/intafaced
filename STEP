@@ -1,5 +1,4 @@
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(5000);
-const f = page.getByRole('combobox', {name:'Search or say what to do'}); await f.fill('ETH margin'); await page.waitForTimeout(2500);
-print((await page.getByRole('option').allInnerTexts()).join(' | ').slice(0,600));
-const o = page.getByRole('option', {name:/The margin of your|put more in/}); if (await o.count()) await o.first().click(); else await f.press('Enter');
-await page.waitForTimeout(3000); print((await kit.pressable(page)).slice(0,1200)); await t.snap('m-lap');
+await page.getByRole('button', {name:/Its own margin/}).click(); await page.waitForTimeout(2500);
+await page.getByRole('button', {name:/Take out/}).or(page.getByRole('tab',{name:/Take out/})).or(page.getByRole('radio',{name:/Take out/})).first().click(); await page.waitForTimeout(800);
+const box = page.getByRole('textbox', {name:/Take out|Amount/}).last(); await box.fill('50'); await page.waitForTimeout(2000);
+print((await kit.pressable(page)).slice(0,1400)); await t.snap('m-take');
