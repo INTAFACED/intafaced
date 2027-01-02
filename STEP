@@ -1,6 +1,8 @@
-const ph = await home('phone'), q=ph.page; const txt=async(q)=>(await q.locator('body').innerText()).replace(/\n+/g,' | ');
-const posts=[]; q.on('response',(x)=>{ if(x.request().method()==='POST' && /people-pay|till|sale|pay/.test(x.url())) posts.push(x.status()+' '+new URL(x.url()).pathname); });
-const b=await q.locator('.hold-it').first().boundingBox(); const c=await q.context().newCDPSession(q); const pt=[{x:b.x+b.width*0.95,y:b.y+b.height/2}];
+const B='https://app.local-test.invalid'; const ph = await home('phone'), q=ph.page; const txt=async(q)=>(await q.locator('body').innerText()).replace(/\n+/g,' | ');
+await q.goto(B+'/my/till/pay/qvdzwxxFx6xRfm-S#to=0x305032169769fbb236a4140e42c6c756a372f14f'); await q.addStyleTag({content:'.ph main.rm .rm-back{margin-bottom:390px}'}); await q.locator('.hold-it').first().waitFor({timeout:25000}); await q.locator('.p-after').waitFor({timeout:15000}).catch(()=>{}); await q.waitForTimeout(2500);
+const posts=[]; q.on('response',(x)=>{ if(x.request().method()==='POST' && !/info|metrics|refresh|preview/.test(x.url())) posts.push(x.status()+' '+new URL(x.url()).pathname); });
+const b=await q.locator('.hold-it').first().boundingBox(); print('HOLD AT', JSON.stringify(b), 'ROW', JSON.stringify(await q.locator('.p-after').boundingBox()));
+const c=await q.context().newCDPSession(q); const pt=[{x:b.x+b.width*0.95,y:b.y+b.height/2}];
 await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:pt}); await q.waitForTimeout(2300); await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-await q.waitForTimeout(9000); await ph.snap('5-after-hold'); print('AFTER', (await txt(q)).slice(0,500)); print('POSTS', JSON.stringify(posts)); print('ONECLICK', JSON.stringify(await q.evaluate(()=>Object.entries(localStorage).filter(([k])=>/one-click/.test(k)))));
-await q.goto('https://app.local-test.invalid/my/pay'); await q.waitForTimeout(6000); print('PAY', (await txt(q)).slice(0,420));
+await q.waitForTimeout(9000); await ph.snap('5-after-hold'); print('AFTER', (await txt(q)).slice(0,400)); print('POSTS', JSON.stringify(posts.slice(-10))); print('ONECLICK', JSON.stringify(await q.evaluate(()=>Object.entries(localStorage).filter(([k])=>/one-click/.test(k)))));
+await q.goto(B+'/my/pay'); await q.waitForTimeout(6000); print('PAY', (await txt(q)).slice(0,420));
