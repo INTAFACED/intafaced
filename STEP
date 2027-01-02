@@ -2,7 +2,7 @@
 const w = (ms) => new Promise(r=>setTimeout(r,ms));
 await p.getByRole('button', { name: 'Take back' }).first().click(); await w(800);
 const pane = p.getByRole('region', { name: 'Move, send, add', exact: true });
-const box = pane.getByRole('textbox', { name: /^Amount/ }); await box.fill('300'); await box.blur(); await w(1500);
+const box = pane.getByRole('textbox', { name: /^Amount/ }); await box.fill('400'); await box.blur(); await w(1500);
 await pane.getByRole('button', { name: /^Review\b/ }).first().click({timeout:8000}); await w(2500); }
 {
 const o = globalThis.old ?? await kit.another('laptop', 'older', { older: true });
@@ -22,10 +22,10 @@ await p.mouse.move(at.x+at.width/2, at.y+at.height/2); await p.mouse.down();
 for (let i=0;i<80 && !sent;i++) await w(100);
 await p.mouse.up();
 print('sent: ' + !!sent);
-await w(400);
+await w(2500);
 const t0 = Date.now();
 await p.reload({ waitUntil: 'commit' });
 let last = '';
 while (Date.now() - t0 < 30000) { const s = await sample(); if (s !== last) print(((Date.now()-t0)/1000).toFixed(1) + ' s: ' + s); last = s; await w(200); }
-await o.snap('after-'+400);
+await o.snap('after-'+2500);
 }
