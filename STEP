@@ -1,6 +1,6 @@
 globalThis.round = async (d, name) => {
   await page.goto(site + '/my/get-paid'); await until(page, /What are you selling/, 40); await page.getByRole('button', { name: /One hour with me/ }).first().click(); await kit.wait(700);
-  await page.getByLabel('Product and price').fill('One hour ' + d); await kit.wait(500); await page.getByRole('button', { name: /^Create link/ }).click(); await until(page, /Copy link/, 20); const link = await linkOf(page);
+  await page.getByLabel('Product and price').fill('One hour ' + d); await kit.wait(500); await page.getByRole('button', { name: /one-time/ }).first().click().catch(() => {}); await kit.wait(600); await page.getByRole('button', { name: /^Create link/ }).click(); await until(page, /Copy link/, 20); const link = await linkOf(page);
   print('LINK TO OWN', link.toLowerCase().includes(F.slice(2)) );
   const g = await guest(name), p = g.page; await p.goto(link); await until(p, /Foxy/, 30); print('FUND', await fund(g, String(d + 5))); print('SIZE', await p.evaluate(() => innerWidth + 'x' + innerHeight + ' wide ' + document.documentElement.scrollWidth));
   await p.getByRole('button', { name: /^Foxy/ }).click(); await until(p, /Hold to pay|Approve|Pay \$/, 20); await g.snap('before');
