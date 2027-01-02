@@ -1,2 +1,10 @@
-await o.page.getByRole('button',{name:/^Your wallet/}).or(o.page.getByRole('radio',{name:/Your wallet/})).first().click(); await o.page.waitForTimeout(4000);
-let all = await o.page.locator('body').innerText(); print(all.slice(all.indexOf('Due 20'), all.indexOf('Payment options'))); await o.snap('f-bill-wallet');
+globalThis.ohold = async (p, name, ms=2500) => { const b = p.getByRole('button',{name}).first(); await b.scrollIntoViewIfNeeded(); const bb = await b.boundingBox(); await p.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await p.mouse.down(); await p.waitForTimeout(ms); await p.mouse.up(); };
+globalThis.openBill = async (p, total, ref) => { await p.goto('https://app.local-test.invalid/my/pay'); await p.waitForTimeout(3500); await p.getByRole('button',{name:/^Pay an invoice/}).click(); await p.waitForTimeout(1500);
+ await p.getByRole('textbox',{name:'Original invoice'}).fill(BILL(total,ref)); await p.waitForTimeout(1500); await p.getByRole('button',{name:'Check account with bank'}).click(); await p.waitForTimeout(5000);
+ const w = p.getByRole('button',{name:/^Your wallet/}).or(p.getByRole('radio',{name:/Your wallet/})).first(); if (await w.count()) { await w.click(); await p.waitForTimeout(3000); } };
+globalThis.state = async (p) => { const all = await p.locator('body').innerText(); const i = all.indexOf('Back to Pay'); return all.slice(i, all.indexOf('Payment options')); };
+await openBill(o.page, '40.00', 'WATER-10');
+globalThis.seen = []; const cut = (r) => { seen.push(r.request().url().replace(/^https?:\/\/[^/]+/,'').split('?')[0]); r.abort(); };
+await o.page.route(/bankPay\.schedule/, cut);
+const t0 = Date.now(); await ohold(o.page, 'Hold to pay'); await o.page.getByText(/couldn.t be reached|Checking this payment|refused/).first().waitFor({timeout:90000}).catch(()=>{}); print('after', Math.round((Date.now()-t0)/1000),'s', seen.join(' '));
+print(await state(o.page)); await o.snap('f-cut'); await o.page.unroute(/bankPay\.schedule/, cut);
