@@ -178,6 +178,10 @@ const LONGEST_KEPT = 2_000;
 const isLongList = (type: string): boolean => mostWeight(type) !== null || type === 'portfolio' || type === 'candleSnapshot';
 const BACKGROUND_SPENT = "the box's background share of the venue's weight is spent";
 const baseWeight = (type: string): number => (LIGHT_READS.has(type) ? 2 : 20);
+const userOf = (key: string): string | null => {
+  const body = parseJson(key);
+  return isObj(body) && typeof body.user === 'string' ? body.user.toLowerCase() : null;
+};
 function readWeight(type: string, answer: Json | undefined): number {
   const base = baseWeight(type);
   const items = Array.isArray(answer) ? answer.length : 0;
@@ -403,6 +407,7 @@ export abstract class HyperliquidCore {
   private readonly grown = new GrownLists();
   private readonly waiting = new WaitingOrders();
   private readonly lackingSince = new Map<string, { readonly sinceMs: number; readonly askedMs: number }>();
+  private readonly came = new Map<string, { readonly sinceMs: number; readonly askedMs: number }>();
   /** Room that both halves of somebody's money are waiting for, by account. */
   private readonly moneyRoom = new Map<string, { readonly halves: Set<string>; readonly admitted: ReturnType<WeightBudget['admit']> }>();
   private readonly seats: AccountSeats | null;
@@ -669,7 +674,11 @@ export abstract class HyperliquidCore {
     // Whether a stop still waits is never answered from before, except to a page, which says of when it is.
     const wantsRead = ORDER_LISTS.has(type) && (this.laneOf() !== 'person' || kept?.isCarried === true);
     const gotMs = kept && (wantsRead ? kept.askedMs : kept.atMs);
-    if (!fresh && kept && !paidSince && now - (gotMs ?? 0) < (withinMs ?? this.keptFor(type))) return kept.text;
+    const isLight = MONEY_READS.has(type) || type === 'frontendOpenOrders';
+    const settlesMs = user !== null && isLight && this.laneOf() === 'person' && !fresh ? (this.standing?.settlesMs(user) ?? 0) : 0;
+    // One that was asked for in the seconds after something happened says nothing that lasts, and the next one does.
+    const isEarly = kept !== undefined && settlesMs <= now && kept.askedMs < settlesMs && this.fullness() >= 0.6;
+    if (!fresh && !isEarly && kept && !paidSince && now - (gotMs ?? 0) < (withinMs ?? this.keptFor(type))) return kept.text;
     const isAsked = fresh || isJudged || wantsRead;
     const trueMs = isAsked || user === null || !kept ? null : (this.standing?.trueUntil(key, user) ?? null);
     if (kept && trueMs !== null && now - trueMs < (withinMs ?? Number.POSITIVE_INFINITY)) {
@@ -703,6 +712,11 @@ export abstract class HyperliquidCore {
     const readKey = isOneByOne ? `${key} one by one: ${this.laneOf()}` : key;
     let inFlight = fresh ? undefined : this.reading.get(readKey);
     if (carriesAnOrder(this.laneOf()) && inFlight?.waitsForRoom() === true) inFlight = undefined;
+    // In a full minute a page sees its positions at once after a press, and everything else as soon as one reading of it lasts.
+    if (!inFlight && settlesMs > now && type !== STATE && !hasRoom && this.fullness() >= 0.6) {
+      await new Promise((done) => setTimeout(done, settlesMs - now));
+      return await this.infoText(body, how);
+    }
     if (!inFlight) {
       const epoch = this.epochOf(user, type);
       const callers = new Set([caller]);
@@ -1207,20 +1221,31 @@ export abstract class HyperliquidCore {
   private placeOf(key: string, type: string): Place {
     const now = this.clock().getTime();
     for (const [one, { askedMs }] of this.lackingSince) if (now - askedMs >= LACKED_MS) this.lackingSince.delete(one);
-    const sinceMs = this.lackingSince.get(key)?.sinceMs ?? now;
-    this.lackingSince.set(key, { sinceMs, askedMs: now });
+    const lacksMs = this.lackingSince.get(key)?.sinceMs ?? now;
+    this.lackingSince.set(key, { sinceMs: lacksMs, askedMs: now });
     const isState = MONEY_READS.has(type) || type === 'orderStatus' || type === 'frontendOpenOrders';
-    const ahead = MARKET_LISTS.has(type) ? 'markets' : isState ? this.aheadOf(key, type) : MODE_READS.has(type) ? 'first' : 'rest';
+    const user = isState || MODE_READS.has(type) ? userOf(key) : null;
+    const has = user === null ? null : (this.standing?.hasAll(user) ?? null);
+    // A whole list goes before what newcomers wait for only where money can't be told to be true without it.
+    const isShown = isState && (has === 'outdated orders' || (has === 'all' && type !== 'frontendOpenOrders'));
+    const ahead = MARKET_LISTS.has(type) ? 'markets' : isShown ? 'shown' : user !== null ? 'first' : 'rest';
+    const sinceMs = ahead === 'first' && user !== null ? Math.min(lacksMs, this.cameMs(user, has !== null)) : lacksMs;
     const isLater = ahead === 'rest' && (RARE_READS.has(type) || type === 'referral' || isLongList(type));
-    return { key, sinceMs: sinceMs - AHEAD_MS[ahead], isLater, isShown: ahead === 'shown' };
+    return { key, sinceMs: sinceMs - AHEAD_MS[ahead], isLater, isShown };
   }
 
-  /** A whole list goes before what newcomers wait for only where money can't be told to be true without it. */
-  private aheadOf(key: string, type: string): 'shown' | 'first' {
-    const body = parseJson(key);
-    const user = body !== null && typeof body === 'object' && !Array.isArray(body) ? body.user : undefined;
-    const has = typeof user === 'string' ? this.standing?.hasAll(user.toLowerCase()) : undefined;
-    return has === 'outdated orders' || (has === 'all' && type !== 'frontendOpenOrders') ? 'shown' : 'first';
+  /** When a newcomer was first asked about. All that they lack waits since then, and not each part since it was last there. */
+  private cameMs(user: string, isThere: boolean): number {
+    const now = this.clock().getTime();
+    if (isThere) {
+      this.came.delete(user);
+      return now;
+    }
+    const known = this.came.get(user);
+    const sinceMs = known !== undefined && now - known.askedMs < LACKED_MS ? known.sinceMs : now;
+    if (this.came.size >= 2_000) for (const [one, { askedMs }] of this.came) if (now - askedMs >= LACKED_MS) this.came.delete(one);
+    this.came.set(user, { sinceMs, askedMs: now });
+    return sinceMs;
   }
 
   private noRoomFor(type: string, { reason, retryInMs }: BudgetRefusal): VenueRefusalError {
