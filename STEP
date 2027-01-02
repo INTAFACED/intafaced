@@ -1,5 +1,22 @@
 const fs = await import('node:fs');
-const state = process.env.LOCAL_STACK_STATE ?? '';
-print('state ' + state + ' | ' + fs.readdirSync('apps/customer').join(' '));
-print(state && fs.existsSync(state) ? fs.readdirSync(state).join(' ') : 'no state folder in env');
-print(fs.readdirSync('apps/customer').filter((n) => n.startsWith('dist')).map((n) => n + ':' + fs.readdirSync('apps/customer/' + n).join(',')).join(' | '));
+const D = 'apps/customer/dist';
+if (fs.existsSync(D + '/assets-gone')) { fs.rmSync(D + '/assets', { recursive: true }); fs.renameSync(D + '/assets-gone', D + '/assets'); }
+const cdp = await page.context().newCDPSession(page);
+await cdp.send('Network.clearBrowserCache');
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
+print(await t.short('BTC', 1000, { stop: 90000 }).catch((e) => 'short: ' + String(e.message).slice(0, 300)));
+await cdp.send('Network.clearBrowserCache');
+await page.reload();
+await page.waitForTimeout(20000);
+const late = [];
+page.on('response', (r) => { if (r.url().includes('/assets/')) late.push(r.status() + ' ' + r.url().split('/assets/')[1]); });
+fs.renameSync(D + '/assets', D + '/assets-gone'); fs.mkdirSync(D + '/assets');
+try {
+  for (const [name, go] of [['half', () => t.close('BTC', { half: true })], ['close', () => t.close('BTC')], ['close again', () => t.close('BTC')]]) {
+    const at = late.length;
+    const said = await go().catch((e) => 'NO: ' + String(e.message).slice(0, 400));
+    print(name + ' -> ' + said + ' | asked at the press: ' + (late.slice(at).join(', ') || 'nothing'));
+    await t.snap('main-' + name.replace(/ /g, '-'));
+    await page.keyboard.press('Escape');
+  }
+} finally { fs.rmSync(D + '/assets', { recursive: true }); fs.renameSync(D + '/assets-gone', D + '/assets'); }
