@@ -1,15 +1,8 @@
-const p = await open('phone');
-await page.reload(); await p.page.reload(); await page.waitForTimeout(15000);
-await t.go('/money'); await p.go('/money'); await page.waitForTimeout(15000);
-const read = async (pg) => (await pg.locator('body').innerText()).match(/(You can spend|You could spend)[\s\S]{0,90}/)?.[0].replace(/\n+/g,' · ').replace(/ · From Trading.*| · Available transfer.*/,'');
-const t0 = Date.now();
-await page.context().setOffline(true);
-let a='', b='';
-for (let i=0;i<70;i++) {
-  const s = await read(page), q = await read(p.page), at = Math.round((Date.now()-t0)/1000)+'s';
-  if (s!==a) { print('laptop', at, s); a=s; } if (q!==b) { print('phone', at, q); b=q; }
-  await page.waitForTimeout(2000);
-}
-await t.snap('offline3'); await p.snap('offline3');
-await page.context().setOffline(false); await page.waitForTimeout(15000);
-print('back', await read(page), '|', await read(p.page));
+const p = await open('phone'); const pg = p.page; await pg.bringToFront();
+await pg.reload(); await pg.waitForTimeout(12000); await p.go('/money'); await pg.waitForTimeout(12000);
+const read = async () => (await pg.locator('body').innerText()).match(/(You can spend|You could spend)[\s\S]{0,90}/)?.[0].replace(/\n+/g,' · ').replace(/ · From Trading.*| · Available transfer.*/,'');
+const t0 = Date.now(); await pg.context().setOffline(true);
+let a='';
+for (let i=0;i<60;i++) { const s = await read(), at = Math.round((Date.now()-t0)/1000)+'s'; if (s!==a) { print(at, s); a=s; } await pg.waitForTimeout(2000); }
+await p.snap('offline4');
+await pg.context().setOffline(false); await pg.waitForTimeout(15000); print('back', await read());
