@@ -44,7 +44,7 @@ const like = (f: Fingerprint) =>
     f.placeholder,
     f.structuralPath,
     called(f)
-      .replace(/^(Review|Confirm)\b.*/, '$1')
+      .replace(/^(Review|Confirm).*/, '$1')
       .replace(/\d[\d.,]*/g, '#'),
   ]);
 
@@ -71,7 +71,8 @@ export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule
   const decides = (one: ActionTemplate) => {
     const { Click, DoubleClick, MouseDrag } = one as Press;
     return (
-      !!MouseDrag || /^(Review|Confirm|Close|Half|Hold|Reverse)\b/.test(called((Click ?? DoubleClick)?.fingerprint ?? ({} as Fingerprint)))
+      !!MouseDrag ||
+      /^(Review|Confirm|Close|Half|Hold|Reverse|Click to review)/.test(called((Click ?? DoubleClick)?.fingerprint ?? ({} as Fingerprint)))
     );
   };
   let paused = false;

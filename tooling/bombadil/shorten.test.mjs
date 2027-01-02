@@ -46,7 +46,7 @@ test('what never comes again is said, and when time is up the best so far counts
     async (some) => (some.includes('h') ? some : null),
     () => tries++ < 2,
   );
-  assert.deepEqual(got, [...'efgh']);
+  assert.deepEqual(got, [...'fgh']);
 });
 test('a fault that counts after ten seconds began with the press before them', () => {
   const states = [

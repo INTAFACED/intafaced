@@ -19,13 +19,15 @@ const isWait = (action) => action === null || action === 'Wait' || WAITS.test(ac
 /** What somebody did up to a state, without the waits: playing it again waits by itself, for as long as it takes. */
 export const pressed = (states, upTo) => states.filter((s) => s.index <= upTo && !isWait(s.metadata.action)).map((s) => s.metadata.action);
 
-const DOES = /^(review|confirm|close|half|hold|reverse|cancel|buy|sell|long|short|market|limit|change|move|set|withdraw|send|pay)\b/i;
-/** Weather, whole orders and the buttons of a trade. Typing, scrolling and looking around rarely matter. */
+const DOES =
+  /^(review|confirm|close|half|hold|reverse|cancel|cover|buy|sell|long|short|market|limit|stop entry|change|move|set|withdraw|send|pay|max|\d+%|click to review)|\d×(long|short)/i;
+const WRITES = /^(write|fill|answer)\b/;
+/** What sends something: whole orders and transfers, and the buttons of a trade. Typing, weather and looking around rarely matter. */
 export const likely = (list) =>
   list.filter((action) => {
     const [[kind, it]] = typeof action === 'string' ? [[action, null]] : Object.entries(action);
     if (kind === 'Click' || kind === 'DoubleClick') return DOES.test(it.fingerprint.accessible_name ?? it.fingerprint.text_content ?? '');
-    return kind === 'Custom' || kind === 'MouseDrag';
+    return kind === 'MouseDrag' || (kind === 'Custom' && WRITES.test(it.name));
   });
 
 /**
@@ -46,10 +48,28 @@ export function beganAt(states, at, wrong) {
  */
 export async function shorten(list, play, left, guess = (some) => some) {
   let best = null;
-  const sizes = [...new Set([0, 4, 10, 25, 60, list.length].filter((n) => n <= list.length))];
-  for (const n of [...sizes, list.length]) {
+  const probable = guess(list);
+  const end = (all, n) => all.slice(Math.max(0, all.length - n));
+  const ways = [
+    [],
+    end(probable, 3),
+    end(list, 4),
+    end(probable, 6),
+    end(list, 10),
+    end(probable, 12),
+    end(list, 25),
+    end(list, 60),
+    list,
+    list,
+  ];
+  const known = new Set();
+  for (const [i, way] of ways.entries()) {
+    // The whole of it gets a second chance, everything else is tried once.
+    const same = JSON.stringify(way);
+    if (known.has(same) && i < ways.length - 1) continue;
+    known.add(same);
     if (!left()) return best;
-    best = await play(list.slice(list.length - n));
+    best = await play(way);
     if (best) break;
   }
   if (!best) return null;

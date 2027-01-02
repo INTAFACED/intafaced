@@ -42,8 +42,8 @@ async function shortest({ kit, rule, states, at, minutes, how }) {
   const ends = Date.now() + minutes * 60_000;
   const left = () => (ends - Date.now()) / 60_000;
   const wrong = wrongIn(rule);
-  // An order is judged within a moment. An error can be the answer to something that was asked some seconds ago.
-  const quiet = RULES[rule]?.private === false ? 8000 : 3000;
+  // An order is judged within a moment. What moves dollars is read off the chain, and an error can be the answer to something that was asked some seconds ago.
+  const quiet = RULES[rule]?.private === false ? 8000 : RULES[rule]?.in?.includes('money') ? 9000 : 3000;
   let [best, failed] = [null, null];
   const tries = [];
   const tried = async (list) => {
