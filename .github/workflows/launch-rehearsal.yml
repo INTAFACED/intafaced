@@ -36,7 +36,7 @@ jobs:
   rehearse:
     name: ${{ matrix.part }}
     runs-on: ${{ inputs.machine }}
-    timeout-minutes: ${{ matrix.part == 'day' && 200 || matrix.part == 'limits' && 120 || 60 }}
+    timeout-minutes: ${{ matrix.part == 'day' && 200 || matrix.part == 'limits' && 180 || 60 }}
     strategy:
       fail-fast: false
       matrix:

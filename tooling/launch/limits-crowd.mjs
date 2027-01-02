@@ -240,8 +240,10 @@ parentPort.on('message', (ask) => {
   refusals = new Map();
   for (const person of here) Object.assign(person, { worst: {}, old: 0, looks: 0 });
 });
-for (let i = 0; i < people; i += 4)
-  await Promise.all(
-    Array.from({ length: Math.min(4, people - i) }, (_, n) => come(i + n).catch((err) => tell({ stayedOut: err.message.slice(0, 200) }))),
-  );
+const coming = [];
+for (let i = 0; i < people; i += 1) {
+  coming.push(come(i).catch((err) => tell({ stayedOut: err.message.slice(0, 200) })));
+  await pause(workerData.comesEveryMs);
+}
+await Promise.all(coming);
 tell({ here: true });
