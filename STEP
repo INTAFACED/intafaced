@@ -1,6 +1,17 @@
-await page.evaluate(() => localStorage.setItem('if.speech','es')); 
-for (const [n,p] of [['limits','/my/limits'],['savings','/my/savings'],['money','/money'],['payday','/my/payday'],['kept','/kept']]) {
-  await page.goto(new URL(p, page.url()).href).catch(()=>{}); await page.waitForTimeout(4500);
-  print(n + ' ' + page.url() + ' :: ' + (await page.evaluate(() => [...document.querySelectorAll('input')].map(i => (i.getAttribute('aria-label')||i.placeholder||i.closest('label')?.innerText||'?').slice(0,40)+':'+i.inputMode).join(' | '))));
-  print((await page.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(0,400));
-}
+const u = (p) => new URL(p, page.url()).href;
+const which = (pg) => pg.evaluate(() => [...document.querySelectorAll('.which-number')].map((x) => x.innerText.replace(/\s+/g, ' ')).join(' || '));
+await page.goto(u('/my/limits')); await page.waitForTimeout(3500);
+await page.getByRole('button', { name: 'Otro', exact: true }).click();
+const l = page.locator('.lm-set input'); await l.fill('1.500'); await page.waitForTimeout(500);
+print('limit: ' + await which(page)); await t.snap('laptop-limite');
+await page.locator('.which-number button').last().click(); await page.waitForTimeout(500);
+print('limit after: ' + await l.inputValue() + ' :: ' + (await page.locator('.lm-set').innerText()).replace(/\s+/g, ' ').slice(-260));
+await page.goto(u('/my/savings')); await page.waitForTimeout(3500);
+const s = page.locator('.sv-level input'); await s.fill('1.000'); await page.waitForTimeout(500);
+print('savings: ' + await which(page)); await t.snap('laptop-ahorro');
+await page.goto(u('/money')); await page.waitForTimeout(3500);
+const m = page.locator('.ms-form input'); await m.fill('1.000'); await page.waitForTimeout(500);
+print('safe: ' + await which(page)); await m.scrollIntoViewIfNeeded(); await t.snap('laptop-apartado');
+await page.locator('.ms-form .which-number button, .m-safe .which-number button').last().click(); await page.waitForTimeout(300);
+await page.locator('.ms-form button[type=submit]').click(); await page.waitForTimeout(1500);
+print('safe after: ' + (await page.locator('.m-safe').innerText()).replace(/\s+/g, ' ').slice(0, 300));
