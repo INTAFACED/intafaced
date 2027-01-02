@@ -136,11 +136,9 @@ COPY packages/pretend-venue/package.json packages/pretend-venue/
 # what the repo resolved to, or it fails. A lockfile drift discovered here is a
 # broken build; discovered in production it is a different program.
 #
-# pnpm 10 blocks dependency install scripts by default. esbuild needs its to
-# place the platform binary, and `tsx` — which every `db:migrate` script runs
-# under — is esbuild. Without this the migrations fail at container start with
-# a missing-binary error that reads like a bug in the migration.
-RUN pnpm install --frozen-lockfile --config.dangerouslyAllowAllBuilds=true
+# No package of somebody else's runs a program of its own while it is installed.
+# esbuild, which every `db:migrate` runs under (tsx), finds its binary without one.
+RUN pnpm install --frozen-lockfile --ignore-scripts
 
 # ── build ───────────────────────────────────────────────────────────────────
 FROM deps AS build
@@ -156,6 +154,8 @@ COPY . .
 # built by the same compiler that judged it in CI.
 ENV CI=true
 RUN pnpm exec turbo run build --filter='!mobile' --filter='!@intafaced/customer' --filter='!@intafaced/invitation'
+# Next writes keys of its own into the console's build. They are the console's, and no service's image holds them.
+RUN mv apps/admin/.next /console
 
 # ── runtime ─────────────────────────────────────────────────────────────────
 # Deliberately keeps devDependencies. `tsx` is a devDependency and every
@@ -182,3 +182,7 @@ USER node
 # No CMD. Every container built from this image is told which process to be by
 # `command:` in docker-compose.apps.yml — a default here would be a thirteenth
 # opinion about what "the app" is.
+
+# ── console ─────────────────────────────────────────────────────────────────
+FROM runtime AS console
+COPY --from=build --chown=node:node /console /app/apps/admin/.next

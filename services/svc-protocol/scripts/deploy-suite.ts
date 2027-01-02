@@ -98,7 +98,6 @@ export async function deployProtocolSuite(target: DeployTarget): Promise<Deploye
     '0x0000000000000000000000000000000000000000',
   ]);
   await deploy('ScopedPaymaster', 'ScopedPaymaster', [target.entryPoint, account.address]);
-  await deploy('SovereignEscrow', 'SovereignEscrow');
 
   return {
     registry: {
@@ -116,7 +115,6 @@ const ENV_FOR_ROW: readonly (readonly [row: string, key: string])[] = [
   ['AccountFactory', 'PROTOCOL_FACTORY_ADDRESS'],
   ['SmartAccount', 'PROTOCOL_IMPLEMENTATION_ADDRESS'],
   ['PoolFactory', 'PROTOCOL_AMM_FACTORY_ADDRESS'],
-  ['SovereignEscrow', 'PROTOCOL_P2P_ESCROW_ADDRESS'],
   ['SovereignVenue', 'INDEXER_VENUE_ADDRESS'],
 ];
 

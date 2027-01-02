@@ -100,6 +100,71 @@ fn each_service_door_admits_only_the_services_named_here() {
     }
 }
 
+/// Catches: a service, or whoever got hold of its key, that reads books which are none of its business. By hand too, for the same reason.
+#[test]
+fn a_reader_sees_only_the_owners_named_here() {
+    let Some(db) = migrated() else { return };
+    let readers = ["svc-bank", "svc-trade", "svc-tax"];
+    let k = Kit::new(
+        &db,
+        &Setup {
+            mode: Some(Mode::Keypair),
+            services: &readers,
+        },
+    );
+    let all: &[&str] = &readers;
+    for (owner_type, owner_id, may) in [
+        ("user", "0a000000-0000-4000-8000-000000000001", all),
+        ("subaccount", "0a000000-0000-4000-8000-000000000002", all),
+        (
+            "treasury",
+            "partner-fee-receivable:shop-partner",
+            &["svc-bank"],
+        ),
+        ("treasury", "venue-builder-fee:v", &["svc-trade"]),
+        ("treasury", "venue-builder-account:v", &["svc-trade"]),
+        ("treasury", "treasury-wallet:w", &["svc-trade"]),
+        ("treasury", "partner-reserve:p", &[]),
+        ("treasury", "charge-receivable:bank.u-1", &[]),
+        ("treasury", "venue-builder-feeling:v", &[]),
+        ("house", "fees:builder", &[]),
+        ("house", "rewards-engine", &[]),
+    ] {
+        let fields = [
+            ("ownerType", owner_type),
+            ("ownerId", owner_id),
+            ("assetId", "USDC"),
+            ("kind", "available"),
+        ];
+        let of = |n: usize| {
+            let some = fields.into_iter().take(n);
+            Json::Object(some.map(|(k, v)| (k.to_owned(), Json::str(v))).collect())
+        };
+        let account = Json::obj([
+            ("account", of(4)),
+            ("from", Json::str("2026-01-01T00:00:00.000Z")),
+            ("to", Json::str("2026-01-02T00:00:00.000Z")),
+        ]);
+        for (door, body) in [
+            ("balance", of(4)),
+            ("balances", of(2)),
+            ("historyPage", of(4)),
+            ("history", account.clone()),
+        ] {
+            for reader in readers {
+                let (status, said) = k.keyed(reader, &format!("/trpc/{door}"), &body);
+                let expected = if may.contains(&reader) { 200 } else { 403 };
+                assert_eq!(
+                    status,
+                    expected,
+                    "{reader} at {door} of {owner_id}: {}",
+                    said.compact()
+                );
+            }
+        }
+    }
+}
+
 /// The scopes that may look something up: treasury and compliance hold `admin:read` too.
 const READERS: [&str; 3] = ["admin:read", "admin:treasury", "admin:compliance"];
 

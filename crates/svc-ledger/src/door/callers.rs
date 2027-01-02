@@ -20,3 +20,22 @@ pub const DOOR_CALLERS: [(&str, &[&str]); 15] = [
     ("transactionsExist", &["svc-ops"]),
     ("operatorReverse", &["svc-ops"]),
 ];
+
+/// `(reader, whose balances and entries)` (`LEDGER_READ_OWNERS`): an owner type, or one with the first word of the owner's name.
+pub const READ_OWNERS: [(&str, &[&str]); 3] = [
+    (
+        "svc-bank",
+        &["user", "subaccount", "treasury:partner-fee-receivable"],
+    ),
+    (
+        "svc-trade",
+        &[
+            "user",
+            "subaccount",
+            "treasury:venue-builder-fee",
+            "treasury:venue-builder-account",
+            "treasury:treasury-wallet",
+        ],
+    ),
+    ("svc-tax", &["user", "subaccount"]),
+];

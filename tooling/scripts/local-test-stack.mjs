@@ -2338,8 +2338,6 @@ function testChain() {
     factory: record.factory,
     router: record.router,
     usdToken: record.tokens?.USD?.address ?? null,
-    p2pEscrow: record.p2pEscrow ?? null,
-    p2pEscrowJudge: record.p2pEscrowJudge ?? null,
     pqFactory: record.pqFactory ?? null,
     accountKeeper: record.accountKeeper ?? null,
     accountFactory: record.accountFactory ?? null,
