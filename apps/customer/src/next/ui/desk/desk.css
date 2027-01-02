@@ -2854,14 +2854,26 @@
     position: sticky;
     inset-inline-end: 0;
     z-index: 1;
-    background:
-      linear-gradient(var(--row-hover, transparent) 0 0), linear-gradient(var(--row-ground, transparent) 0 0), var(--panel);
   }
   & .openPositions thead tr > :nth-child(10) {
     z-index: 3;
   }
   & .ledger > .scroll:has(> .openPositions) {
+    container: trades / scroll-state;
     scroll-padding-inline-end: 150px;
+  }
+  /* A ground of its own only where something lies under it. */
+  @container trades scroll-state(scrollable: x) {
+    & .openPositions tr:not(.offerRow) > td:nth-child(10) {
+      background:
+        linear-gradient(var(--row-hover, transparent) 0 0), linear-gradient(var(--row-ground, transparent) 0 0), var(--panel);
+    }
+  }
+  @supports not (container-type: scroll-state) {
+    & .openPositions tr:not(.offerRow) > td:nth-child(10) {
+      background:
+        linear-gradient(var(--row-hover, transparent) 0 0), linear-gradient(var(--row-ground, transparent) 0 0), var(--panel);
+    }
   }
   /* What the move does needs the room of three columns: over two of them its first words ran into the margin. */
   & .openPositions tr[data-moving] td:nth-last-child(3) {
