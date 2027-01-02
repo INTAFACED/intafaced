@@ -182,6 +182,7 @@ export function useFirst() {
     copy,
     now,
     /** What `now` says is from the last visit. */ waits,
+    /** Whether `back` opens anything: not while their own wallet waits to be opened. */ copies: available,
     copied,
     ready,
     visitor,

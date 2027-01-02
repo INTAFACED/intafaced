@@ -61,11 +61,12 @@ it('both doors stay while a read is late, each leads on, and they go with the fi
   const rows = <T,>(value: T) => cell<T>(known(value));
   const HAS = partial<Account>({ everything: '10000', hasPlacedOrder: false }),
     account = rows(HAS),
+    who = rows({ as: 'person', name: 'A', blocked: null } as never),
     positions = rows<readonly unknown[]>([]),
     dismissed = { ...rows<boolean | number>(false) };
   const plug = partial<Plug>({
     mode: 'practice',
-    who: rows({ as: 'person', name: 'A', blocked: null } as never),
+    who,
     copy: partial<CopyPart>({ now: rows<CopyNow>({ at: 'none' }) }),
     markets: rows([]),
     holdings: rows([]),
@@ -103,6 +104,13 @@ it('both doors stay while a read is late, each leads on, and they go with the fi
   expect([first.visible, box.textContent]).toEqual([true, 'no doors']);
   act(() => first.leave());
   expect(box.textContent).toContain('I’m new');
+  // Their own wallet waits to be opened: then there is no import, and a door says nothing of it.
+  act(() => who.set(known({ as: 'person', name: 'A', blocked: null, next: { wallet: true, words: 'Open your wallet' } } as never)));
+  expect(box.textContent).toContain('Open the desk');
+  expect(box.textContent).not.toContain('Hyperliquid');
+  act(() => account.set(known({ ...HAS, everything: '0' })));
+  press('Add money');
+  expect(went.at(-1)).toEqual({ k: 'add' });
   act(() => positions.set(known([{ market: 'BTC-PERP' }])));
   expect(box.textContent).toBe('no doors');
 });
