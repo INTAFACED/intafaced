@@ -1,0 +1,5 @@
+globalThis.txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
+globalThis.mm = await kit.metamask(); globalThis.who = kit.freshTester(); await kit.signUp(mm.t, who); const q = (globalThis.q = mm.t.page);
+globalThis.figs = async (n) => { await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(7000); const b = await txt(q); print(n + ' MONEY ' + b.slice(0, 1700)); await mm.t.snap(n + '-money'); };
+print('LONG ' + JSON.stringify(await mm.t.long('ETH', 1000, { leverage: 5 }).catch((e) => 'ERR ' + String(e.message).slice(0, 400))));
+await figs('ours-before');
