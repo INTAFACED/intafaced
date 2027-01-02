@@ -1,8 +1,13 @@
-const pg=t.page; for(let i=0;i<3;i++){await pg.keyboard.press('Escape');await pg.waitForTimeout(200)}
-if(!(await pg.locator('.workArea .chart canvas').first().isVisible().catch(()=>false))) await pg.getByText('Desk',{exact:true}).first().click({timeout:8000});
-await pg.setViewportSize({width:1710,height:1107}); await pg.waitForTimeout(2000);
-await pg.locator('.workArea').getByRole('button',{name:/Indicators/}).first().click({timeout:4000}); await pg.waitForTimeout(400);
-await pg.keyboard.type('ema(close, 20) - ema(close, 50)',{delay:8}); await pg.waitForTimeout(400);
-await pg.getByLabel('Name of the indicator').fill('EMA gap'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(600); await pg.keyboard.press('Escape'); await pg.waitForTimeout(1200);
-print(JSON.stringify(await pg.evaluate(()=>[...document.querySelectorAll('.workArea button')].filter(b=>/EMA gap/.test((b.getAttribute('aria-label')||'')+b.textContent)).map(b=>[b.getAttribute('aria-label'),b.textContent.slice(0,40)]))));
-print(await t.snap('form-1'));
+const pg=t.page;
+await pg.getByRole('button',{name:'EMA gap settings'}).first().click(); await pg.waitForTimeout(500);
+await pg.locator('[popover]:popover-open').getByRole('button',{name:/alert/i}).first().click({timeout:3000}); await pg.waitForTimeout(700);
+print(await t.snap('form-2'));
+const box=pg.locator('.askAlert');
+await box.getByLabel('The number').fill('0'); await pg.waitForTimeout(1200);
+print(await box.innerText()); 
+await box.getByLabel('Alert metric').selectOption('own'); await pg.waitForTimeout(200);
+await box.getByLabel('Formula').fill('rsi(close, 14) < 45 and close >'); await pg.waitForTimeout(300); print('HALF', (await box.innerText()).slice(-160));
+await box.getByLabel('Formula').fill('rsi(close, 14) < 45 and close > lowest(low, 50)'); await pg.waitForTimeout(1500);
+print('WHOLE', (await box.innerText()).slice(-420)); print(await t.snap('form-3'));
+await box.getByRole('button',{name:'Set the alert'}).click(); await pg.waitForTimeout(2500); print(await t.snap('form-4'));
+print(JSON.stringify(await pg.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert],.toast')].map(x=>x.textContent.slice(0,160)).filter(Boolean))));
