@@ -1,7 +1,7 @@
-const o = globalThis.older, q = o.page;
-await q.setViewportSize({width:1440,height:900}); await q.waitForTimeout(4000);
-await q.goto(new URL('/money', q.url()).href); await q.waitForTimeout(12000);
-await q.getByRole('button',{name:'Pay somebody'}).first().click(); await q.waitForTimeout(3000);
-const url = q.url();
-await o.snap('138-older-laptop-pay');
-return { url, press: (await kit.pressable(q)).slice(-900) };
+t = await open('laptop');
+const out=[];
+for (const [side, coin] of [['long','ZEC'],['short','XMR'],['long','FARTCOIN'],['short','ENA'],['short','ZEC'.replace('ZEC','PUMP')],['long','HYPE']]) {
+  try { const r = await t[side](coin, 2500, { stop:false }); out.push([side,coin,'ok']); } catch (e) { out.push([side,coin,String(e.message).slice(0,120)]); }
+}
+await t.snap('140-positions');
+return out;
