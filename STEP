@@ -1,12 +1,11 @@
 print(new Date().toISOString());
-print('contract |', await K.g2.read());
-const shops = async (name) => { const s = await kit.another('laptop', 'x'+Math.random().toString(36).slice(2,6)).catch(()=>null); };
-for (const [n, s] of [['straight', t], ['contract', K.p2], ['spending', K.old]]) {
-  await s.snap('guest-' + n);
+for (const [n, s] of [['contract', K.p2], ['straight', t]]) {
+  await s.page.goto(`${kit.PUBLIC}/money`); await kit.wait(5000);
+  print(n, '|', (await kit.squash(s.page.locator('body'))).slice(60, 330));
 }
-await K.p2.page.goto(`${kit.PUBLIC}/money`); await kit.wait(6000);
-print('contract money |', (await kit.squash(K.p2.page.locator('body'))).slice(0, 700));
-await t.page.goto(`${kit.PUBLIC}/money`); await kit.wait(6000);
-print('straight money |', (await kit.squash(t.page.locator('body'))).slice(0, 700));
-await K.one.s.page.goto(`${kit.PUBLIC}/my/shop`); await kit.wait(4000);
-print('shop page |', (await kit.squash(K.one.s.page.locator('body'))).slice(0, 1500));
+for (const [n, k] of [['kembali', K.one], ['langsung', K.two]]) {
+  await k.s.page.goto(`${kit.PUBLIC}/my/shop`); await kit.wait(4000);
+  print('shop', n, '|', (await kit.squash(k.s.page.locator('body'))).slice(150, 800));
+}
+await K.p2.page.goto(`${kit.PUBLIC}/activity`); await kit.wait(4000);
+print('activity contract |', (await kit.squash(K.p2.page.locator('body'))).slice(0, 900));
