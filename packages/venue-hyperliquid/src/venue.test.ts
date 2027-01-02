@@ -4124,6 +4124,28 @@ describe('a stop that follows the price', () => {
     });
   });
 
+  // Catches: a list read while it was on its way, which lacks it, and that is gone on from once it stands.
+  it('has the list of what waits read again once it is answered, which an order with a name of ours does not', async () => {
+    const told: unknown[] = [];
+    class Told extends HyperliquidTestnetUserVenue {
+      protected override forgetReads(users: readonly string[], type?: string, how: { readonly isTold?: boolean } = {}): void {
+        told.push([type, how.isTold]);
+        super.forgetReads(users, type, how);
+      }
+    }
+    const fake = fakeVenue();
+    const venue = new Told({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), readBackGapMs: 0 });
+    fake.exchange.push(ok({ type: 'trailingStop', data: { oid: 7 } }), orderStatus({ resting: { oid: 77 } }));
+    for (const intent of [trailing(PERCENT), order()]) {
+      const prepared = await venue.prepare(account, ownerSigner, intent);
+      await venue.submit(prepared, await sign(ownerKey, prepared));
+    }
+    expect(told).toEqual([
+      ['trailingStop', false],
+      ['order', true],
+    ]);
+  });
+
   it('is refused before it is signed where it would be something else there', async () => {
     const fake = fakeVenue();
     const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), readBackGapMs: 0 });

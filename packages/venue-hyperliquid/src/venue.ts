@@ -1353,9 +1353,9 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
     const counted = await this.takeFromLock({ action: built.action, owner: prepared.account.owner, nonce: prepared.nonce });
     if (counted === 'maybe_sent') return { definite: false, reason: 'already_submitted' };
     const before = this.standsNow(this.user(prepared.account));
-    this.goesOut(before.user, built.action);
+    const isTold = this.goesOut(before.user, built.action);
     const approval = this.approvalOf(prepared);
-    const outcome = await this.sendAndRead(prepared, { body, accounts, type: String(built.action.type) });
+    const outcome = await this.sendAndRead(prepared, { body, accounts, type: String(built.action.type), isTold });
     if (outcome.definite && outcome.accepted) approval();
     try {
       const press = this.quietPress(prepared, outcome);
@@ -1398,10 +1398,15 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
 
   private async sendAndRead(
     prepared: PreparedVenueAction,
-    { body, accounts, type }: { readonly body: string; readonly accounts: readonly string[]; readonly type: string },
+    {
+      body,
+      accounts,
+      type,
+      isTold,
+    }: { readonly body: string; readonly accounts: readonly string[]; readonly type: string; readonly isTold: boolean },
   ): Promise<VenueSubmitOutcome> {
     const venueId = this.venue.id;
-    const sent = await this.post(body, accounts, type);
+    const sent = await this.post(body, accounts, type, { isTold });
     if (sent.kind === 'unknown') return { definite: false, reason: sent.reason };
     const asOf = this.clock();
     if (prepared.intent.kind === 'cancel_orders') {
@@ -1603,6 +1608,7 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
     body: string,
     accounts: readonly string[],
     actionType: string,
+    { isTold }: { readonly isTold: boolean },
   ): Promise<{ kind: 'json'; json: Json } | { kind: 'unknown'; reason: 'timeout' | 'connection_lost' | 'venue_error_after_send' }> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -1638,7 +1644,7 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
       }
     } finally {
       clearTimeout(timer);
-      this.forgetReads(accounts, actionType, { isTold: true });
+      this.forgetReads(accounts, actionType, { isTold });
     }
   }
 }

@@ -2233,13 +2233,14 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       arr(await this.info({ type: 'userNonFundingLedgerUpdates', user, startTime }, { fresh }), 'ledger updates');
     let all = await from(0);
     let listed = withdrawalIn(all, nonce);
+    const again = listed === null && this.looksAgain(user, nonce);
     // It is listed minutes after the money left, and then nothing of the account's money moves that would tell of it.
-    if (listed === null && this.looksAgain(user, nonce)) {
+    if (again) {
       all = await from(0, true);
       listed = withdrawalIn(all, nonce);
     }
     if (listed === null && all.length >= LEDGER_UPDATES_SURELY_WHOLE) {
-      listed = withdrawalIn(await from(Math.max(0, Number(nonce) - 60_000)), nonce);
+      listed = withdrawalIn(await from(Math.max(0, Number(nonce) - 60_000), again), nonce);
     }
     if (listed === null) return null;
     if (this.listedWithdrawals.size >= LISTED_WITHDRAWALS_KEPT) {

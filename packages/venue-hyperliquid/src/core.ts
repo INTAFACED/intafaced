@@ -859,7 +859,7 @@ export abstract class HyperliquidCore {
     this.longest.set(key, { startTime: body.startTime, wantedMs: forShorter && known ? known.wantedMs : now });
   }
 
-  /** `isTold`: `goesOut` heard of it, so its orders are known by name. */
+  /** `isTold`: `goesOut` heard of it, so its orders are known by name, or it is known that they have none. */
   protected forgetReads(users: readonly string[], actionType?: string, { isTold = false } = {}): void {
     const forget = new Set(users.map((u) => u.toLowerCase()));
     const named = actionType !== undefined && Object.hasOwn(RARE_CHANGED_BY, actionType) ? RARE_CHANGED_BY[actionType] : undefined;
@@ -881,7 +881,7 @@ export abstract class HyperliquidCore {
       });
       if (!approval) this.standing?.sent(u, { isOverTime, isOrder: order });
       this.seats?.sent(u);
-      if (!isTold) this.waiting.forget(u);
+      if (!isTold) this.waiting.forget(u, this.clock().getTime());
     }
     for (const [k, v] of this.kept) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.kept.delete(k);
     for (const [k, v] of this.reading) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.reading.delete(k);
@@ -1012,10 +1012,10 @@ export abstract class HyperliquidCore {
     });
   }
 
-  /** What goes out now can add to the orders that wait. */
-  protected goesOut(user: string, action: unknown): void {
-    this.waiting.sent(user, action, this.clock().getTime());
+  /** What goes out now can add to the orders that wait. Gives back whether those are known by name. */
+  protected goesOut(user: string, action: unknown): boolean {
     this.standing?.goesOut(user);
+    return this.waiting.sent(user, action, this.clock().getTime());
   }
 
   /** The last answer to this read, if one is kept. */

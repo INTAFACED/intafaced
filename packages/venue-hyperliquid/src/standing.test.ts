@@ -23,6 +23,11 @@ class Probe extends HyperliquidTestnetUserVenue {
     beforeTheAnswer();
     this.forgetReads([ME], 'order', { isTold: true });
   }
+  /** An action of ours goes out just as it is. */
+  sendsOut(action: { readonly type: string } & Record<string, Json>, beforeTheAnswer = async () => {}) {
+    const isTold = this.goesOut(ME, action);
+    return beforeTheAnswer().then(() => this.forgetReads([ME], action.type, { isTold }));
+  }
   /** An order of ours is sent and answered: it traded nothing. `meanwhile` happens before the answer. */
   quiet(press: QuietPress, meanwhile = () => {}) {
     const before = this.standsNow(ME);
@@ -269,18 +274,18 @@ describe('an account that nothing happens to', () => {
 
   // Catches: a stop that went off, and a page that still shows it waiting, or a position that is gone.
   it.each([
-    ['a trade that names them', 'frontendOpenOrders', (s: ReturnType<typeof setup>) => s.trade(OTHER, ME)],
-    ['something we sent for them', 'orderStatus', (s: ReturnType<typeof setup>) => s.venue.sends('order')],
+    ['a trade that names them', (s: ReturnType<typeof setup>) => s.trade(OTHER, ME)],
+    ['something we sent for them', (s: ReturnType<typeof setup>) => s.venue.sends('order')],
   ])(
     'is asked for everything again after %s, also once more when the first answer came so soon that it may be from before',
-    async (_, orders, happens) => {
+    async (_, happens) => {
       const s = setup();
       await s.settle();
       happens(s);
       await s.pass(1_000);
       expect(await s.look(STATE, ORDERS, FILLS)).toEqual(['clearinghouseState', 'frontendOpenOrders', 'userFillsByTime']);
       await s.pass(16_000);
-      expect(await s.look(STATE, ORDERS, FILLS)).toEqual(['clearinghouseState', orders, 'userFillsByTime']);
+      expect(await s.look(STATE, ORDERS, FILLS)).toEqual(['clearinghouseState', 'frontendOpenOrders', 'userFillsByTime']);
       await s.pass(16_000);
       expect(await s.look(ORDERS, FILLS)).toEqual([]);
     },
@@ -610,6 +615,57 @@ describe('the orders that wait, asked for one by one', () => {
     expect(await s.venue.read(ORDERS)).toEqual([]);
     Object.assign(s.account, { orders: [waits(2)] });
     expect((await later(s)).rows).toEqual([waits(2)]);
+  });
+
+  const trails = {
+    type: 'trailingStop',
+    asset: 1,
+    isBuy: false,
+    sz: '1',
+    reduceOnly: true,
+    retracement: { pct: '1%' },
+    activationPx: null,
+  };
+  // Catches: a stop that trails, set beside a plain one, that the page doesn't show, and without which taking off the plain one is refused.
+  it.each(['person', 'exit', 'watch'] as const)(
+    'are read as a list after a stop that trails, which has no name of ours: %s',
+    async (lane) => {
+      const s = await began([waits(1)]);
+      const both = [{ ...ORDER, oid: 2 }, waits(1)];
+      s.caller.lane = lane;
+      await s.venue.sendsOut(trails, async () => void (await s.look(ORDERS)));
+      // The exchange answered, and the server we read from doesn't know it yet.
+      expect(await s.look(ORDERS)).toEqual(['frontendOpenOrders']);
+      s.account.orders = both;
+      await s.pass(20_000);
+      expect(await s.look(ORDERS)).toEqual(['frontendOpenOrders']);
+      expect(await s.venue.read(ORDERS)).toEqual(both);
+      expect(await later(s)).toMatchObject({ rows: both, asked: ['orderStatus', 'orderStatus'] });
+    },
+  );
+
+  // Catches: somebody's first order, missing for minutes, because their first list came from a server that didn't know it yet.
+  it('are read as a list once more where the first one came right after an order of ours', async () => {
+    const s = setup();
+    s.account.orders = [];
+    await s.look(STATE);
+    s.venue.orders(['0x2']);
+    await s.look(STATE, ORDERS);
+    s.account.orders = [waits(2)];
+    await s.pass(20_000);
+    expect(await s.look(STATE, ORDERS)).toContain('frontendOpenOrders');
+    expect(await s.venue.read(ORDERS)).toEqual([waits(2)]);
+  });
+
+  // Catches: every cancel costing a whole list, and an action nobody thought of that leaves an old one standing.
+  it.each([
+    ['cancelByCloid', 'orderStatus'],
+    ['scheduleCancel', 'orderStatus'],
+    ['somethingNew', 'frontendOpenOrders'],
+  ])('after %s are asked for with %s', async (type, asked) => {
+    const s = await began([waits(1)]);
+    await s.venue.sendsOut({ type });
+    expect(await s.look(ORDERS)).toEqual([asked]);
   });
 
   // Catches: an entry that waits with a stop of its own, shown as if that stop protected something already.

@@ -17,6 +17,20 @@ const UNKNOWN_MS = 30_000;
 /** How an order ends. Any other word (a stop that just fired) and the list is read whole. */
 const ENDED = /^(filled|rejected|scheduledCancel|.*[cC]anceled|.*Rejected)$/;
 const MOST_LISTS = 2_000;
+/** The server that answers can be so far behind: a list read this soon can lack an order that only the list tells of. */
+const LAGS_MS = 5_000;
+/** What places no order that waits. */
+const PLACES_NONE: ReadonlySet<unknown> = new Set([
+  'cancel',
+  'cancelByCloid',
+  'scheduleCancel',
+  'twapCancel',
+  'updateLeverage',
+  'updateIsolatedMargin',
+  'approveAgent',
+  'approveBuilderFee',
+]);
+const PLACES_BY_NAME: ReadonlySet<unknown> = new Set(['order', 'modify', 'batchModify']);
 /** External: The venue's types of a trigger order at a better price: "Take Profit Market" and "Take Profit Limit", which its order-types page calls "Take Market" and "Take Limit" (read 22 Dec 2026). */
 export const TAKES = /^take\b/i;
 
@@ -30,6 +44,8 @@ type Row = { readonly [key: string]: Json };
 
 export class WaitingOrders {
   private readonly lists = new Map<string, { readonly user: string; readonly list: List }>();
+  /** When something last went out, or was answered, whose orders no list here knows by name: a stop that trails takes none. */
+  private readonly unnamed = new Map<string, number>();
 
   /** The list as the exchange gave it. */
   whole(at: { readonly key: string; readonly user: string; readonly askedMs: number }, text: string): void {
@@ -39,6 +55,7 @@ export class WaitingOrders {
     if (before !== undefined && before.wholeMs > askedMs) return;
     this.lists.delete(key);
     if (!Array.isArray(rows) || rows.length > MOST_ASKED) return;
+    if (askedMs - (this.unnamed.get(user) ?? Number.NEGATIVE_INFINITY) < LAGS_MS) return;
     // The server that answered can be a little behind, so what went out last is still asked for.
     const sent = new Map([...(before?.sent ?? [])].filter(([, sentMs]) => askedMs - sentMs < UNKNOWN_MS));
     const [oldest] = this.lists.keys();
@@ -46,17 +63,23 @@ export class WaitingOrders {
     this.lists.set(key, { user, list: { rows, wholeMs: askedMs, sent } });
   }
 
-  /** An action of ours went out. Where it doesn't name its orders, nothing is known any more. */
-  sent(user: string, action: unknown, atMs: number): void {
+  /** An action of ours went out. Where it doesn't name its orders nothing is known any more, and `forget` is due once more when it is answered. */
+  sent(user: string, action: unknown, atMs: number): boolean {
     const names = namesIn(action);
-    for (const [key, one] of this.lists)
-      if (one.user === user) {
-        if (names === null) this.lists.delete(key);
-        else for (const name of names) one.list.sent.set(name, atMs);
-      }
+    if (names === null) this.forget(user, atMs);
+    else if (names.length > 0) {
+      const lists = [...this.lists.values()].filter((one) => one.user === user);
+      for (const { list } of lists) for (const name of names) list.sent.set(name, atMs);
+      // No list remembers the name, and the next one can be read from a server that doesn't know the order yet.
+      if (lists.length === 0) this.forget(user, atMs);
+    }
+    return names !== null;
   }
 
-  forget(user: string): void {
+  /** What a list lacks that is read now, nobody can say: what we sent may have placed an order that has no name of ours. */
+  forget(user: string, atMs: number): void {
+    for (const [one, lastMs] of this.unnamed) if (atMs - lastMs >= 60_000) this.unnamed.delete(one);
+    this.unnamed.set(user, atMs);
     for (const [key, one] of this.lists) if (one.user === user) this.lists.delete(key);
   }
 
@@ -155,9 +178,11 @@ function stillWaits(row: Row, answer: Json): Row | 'gone' | null {
   return { ...row, ...order, ...(row.children === undefined ? {} : { children: row.children }) };
 }
 
-/** Our names of the orders an action places. Null: one has none. */
+/** Our names of the orders an action places. Null: one has none, or nobody here knows what this action places. */
 function namesIn(action: unknown): readonly string[] | null {
   if (!isObj(action)) return null;
+  if (PLACES_NONE.has(action.type)) return [];
+  if (!PLACES_BY_NAME.has(action.type)) return null;
   const replaced = Array.isArray(action.modifies) ? action.modifies.map((one) => (isObj(one) ? (one.order ?? null) : null)) : [];
   const placed = [
     ...(Array.isArray(action.orders) ? action.orders : []),
