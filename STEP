@@ -1,0 +1,4 @@
+await page.goto(new URL('/my/shop', page.url()).href); await page.waitForTimeout(3000);
+console.log(page.url());
+console.log((await page.locator('main').innerText()).slice(0,2500));
+await t.snap('shop-start');
