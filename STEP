@@ -1,6 +1,6 @@
 const txt = async (n=900) => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop().slice(0,n);
 const out = {};
-await page.getByRole('button', { name: 'Freeze', exact: true }).click(); await page.waitForTimeout(8000); await t.snap('l-card-frozen'); out.frozen = await txt(400);
-const u = page.getByRole('button', { name: /^(Unfreeze|Turn on)/ }).first(); out.hasUn = await u.count(); if (out.hasUn) { await u.click(); await page.waitForTimeout(8000); await t.draws(10); out.after = await txt(300); }
-await page.getByRole('button', { name: 'New single-use card' }).click(); await page.waitForTimeout(6000); await t.draws(20); await t.snap('l-card-single'); out.single = await txt(1200); out.press = (await kit.pressable(page)).toString().slice(900,2200);
+await page.getByLabel('Card name').fill('Flowers'); await page.getByLabel(/Maximum/).fill('45.50');
+await page.getByRole('button', { name: 'Create single-use card' }).click(); await page.waitForTimeout(9000); await t.draws(20); await t.snap('l-single-made'); out.made = await txt(1500);
+await page.getByRole('button', { name: 'Share a card' }).click({ timeout: 5000 }).catch(e => out.err = e.message.slice(0,200)); await page.waitForTimeout(4000); await t.draws(10); await t.snap('l-share'); out.share = await txt(1500);
 return JSON.stringify(out);
