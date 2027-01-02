@@ -1,5 +1,3 @@
-const sleep = (n) => new Promise((r) => setTimeout(r, n)); const s = globalThis.s, o = s.page, who = kit.freshTester(), fill = (n, v) => kit.field(o, n).fill(v); globalThis.who = who;
-await fill('Email', who.email); await kit.btn(o, 'Send code').click(); await fill('6-digit code', await s.mailedCode(who.email, 'signup-code'));
-const t0 = Date.now(); await fill('Full legal name', 'TEST Shop Owner'); await fill('Birth date · DDMMYYYY', '01051990'); for (const l of ['Nationality', 'Country of residence']) await kit.field(o, l).selectOption('DE'); await o.getByRole('radio', { name: 'No', exact: true }).check();
-const pw = o.locator('input[type=password]').first(); if (await pw.count()) await pw.fill(who.password); await kit.btn(o, 'Create account').click();
-await o.waitForURL((u) => !/^\/(login|register)/.test(u.pathname)); await s.settle(); await sleep(2500); print('landed', o.url(), '|', (await kit.squash(o.locator('body'))).slice(0, 500)); await s.snap('j4-landed');
+const sleep = (n) => new Promise((r) => setTimeout(r, n)); const s = globalThis.s, o = s.page;
+await kit.btn(o, 'Choose a name').click(); await sleep(1500); await s.snap('j5-name'); const d = o.getByRole('dialog').last(); print('name form', (await kit.squash(d)).slice(0, 300));
+const box = d.getByRole('textbox').first(); await box.fill('kopi_walk_' + Date.now().toString(36).slice(-4)); await sleep(1800); const b = d.getByRole('button', { name: /^(Take|Choose|Save|Use|Hold|Change)/ }).last(); print('button', await b.innerText()); await b.click(); await sleep(3500); print('then', (await kit.squash(o.locator('body'))).slice(0, 400)); await s.snap('j6-form');
