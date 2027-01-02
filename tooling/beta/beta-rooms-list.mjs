@@ -334,8 +334,6 @@ const EVERY_ROOM = [
     connections: 4,
     heapMb: 384,
     reaches: [],
-    waitsOnBeta:
-      'its page in the app comes with the next change, and two people have to have paid with it on a machine for a walk (project-state#6140)',
     settings: {
       // As people-pay: the only one that may stand on a chain of this machine.
       APP_ENV: 'dev',

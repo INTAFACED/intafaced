@@ -19,6 +19,7 @@ const SCREENS: Screens = {
   savings: screen(() => import('./savings/laptop.tsx').then((m) => m.Savings)),
   card: screen(() => import('./card/laptop.tsx').then((m) => m.Card)),
   'get-paid': screen(() => import('./get-paid/laptop.tsx').then((m) => m.GetPaid)),
+  payouts: screen(() => import('./payouts/laptop.tsx').then((m) => m.Payouts)),
   ai: screen(() => import('./your-ai/laptop.tsx').then((m) => m.YourAI)),
   borrow: screen(() => import('./borrow/laptop.tsx').then((m) => m.Borrow)),
   group: screen(() => import('./group/laptop.tsx').then((m) => m.Group)),
