@@ -1,5 +1,8 @@
 const s = Date.now();
-await me.page.getByText('Watch the tour').click({ timeout: 8000 });
-const t=[Date.now()-s];
-for (let i=0;i<7;i++){ await me.page.waitForTimeout(2500); await me.snap('02'+'abcdefg'[i]); t.push(Date.now()-s);}
-return t;
+await me.page.getByRole('button', { name: 'Continue' }).click({ timeout: 8000 });
+const c = Date.now()-s;
+await me.page.waitForTimeout(700);
+await me.snap('03');
+await me.page.waitForTimeout(8000);
+await me.snap('03b');
+return c;
