@@ -1043,8 +1043,8 @@ export class Stage implements Drawn {
       this.paintLive(now);
       // A pointer that rests: what stands beside it and above the chart goes with the price all the same.
       if (this.pointer || this.writes) this.over = true;
-      // Nobody points at the chart: the figures above it go with the last price too, not only the candle.
-      else if (!this.reading.read().chosen && this.shown.length) this.read(this.shown.length - 1, false);
+      // Nobody points at a chart: the figures above it go with the last price too, not only the candle.
+      else if (!this.reading.read().chosen && this.shown.length) this.read(this.told()?.place ?? this.shown.length - 1, false);
     }
     if (this.over) {
       this.over = false;
@@ -2510,19 +2510,10 @@ export class Stage implements Drawn {
       return;
     }
     if (!p) {
-      const last = this.shown.length - 1;
-      let place = last;
-      if (others && others.from !== this) {
-        // The candle that holds this moment, whatever the other chart's interval. Ahead of the last one there is only the time.
-        const exact = placeOf(this.feed.list, others.t, this.setup.iv),
-          at = exact > last ? exact : Math.floor(exact + 1e-6),
-          x = this.xOf(at);
-        // Off the screen it says nothing: figures without their line would pass for the newest.
-        if (at <= last && x > 0 && x < this.X) place = at;
-        if (others.market === this.market.id) this.cross(c, x, this.yAt(toPixel(others.price)), null, others.price, false);
-        else if (x > 0 && x < this.X) this.dash(c, this.crisp(x), this.top - 12, this.crisp(x), this.foot);
-      }
-      if (!this.reading.read().chosen) this.read(place, false);
+      const told = this.told();
+      if (told && others?.market === this.market.id) this.cross(c, told.x, this.yAt(toPixel(others.price)), null, others.price, false);
+      else if (told) this.dash(c, this.crisp(told.x), this.top - 12, this.crisp(told.x), this.foot);
+      if (!this.reading.read().chosen) this.read(told?.place ?? this.shown.length - 1, false);
       if (!this.drag) this.card.set(null);
       return;
     }
@@ -2644,6 +2635,19 @@ export class Stage implements Drawn {
   }
   private onDrawing(p: { x: number; y: number }): boolean {
     return !this.keys && this.visible.length > 0 && this.drawingAt(p.x, p.y) !== null;
+  }
+  /**
+   * Where the pointer of another chart stands on this one: at the candle that holds its moment, whatever that chart's interval. Ahead of the last candle
+   * there is only the time. Off the screen it is nothing: figures without their line would pass for the newest.
+   */
+  private told(): { x: number; place: number | null } | null {
+    const others = shared.read(),
+      last = this.shown.length - 1;
+    if (!others || others.from === this || last < 0) return null;
+    const exact = placeOf(this.feed.list, others.t, this.setup.iv),
+      at = exact > last ? exact : Math.floor(exact + 1e-6),
+      x = this.xOf(at);
+    return x > 0 && x < this.X ? { x, place: at <= last ? at : null } : null;
   }
   protected read(place: number, chosen: boolean): void {
     const was = this.reading.read(),
