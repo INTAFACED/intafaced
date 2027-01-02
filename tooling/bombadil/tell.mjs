@@ -6,6 +6,15 @@ import { globSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { came, reached } from './tested.mjs';
 
+/**
+ * What anybody may read of a hunt's faults, for found-*.json: the whole of one on the screen, and of one near money only that it is there.
+ * What the exchange held at that moment (`seen`) stays out of both kinds: it also says what the judge thought of the orders.
+ */
+export const forAnybody = (faults) => [
+  ...faults.filter((one) => !one.private).map(({ seen: _ours, example: _presses, names: _all, ...one }) => one),
+  ...(faults.some((one) => one.private) ? [{ private: true }] : []),
+];
+
 /** What the night says, as issues to open and words for the log. No network, so that tell.test.mjs can read it. */
 export function news(found, url) {
   const issues = new Map();
