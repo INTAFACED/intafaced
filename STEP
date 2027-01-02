@@ -1,3 +1,2 @@
-t = await open('phone'); const p = t.page;
-await p.getByRole('button', {name:'Close this page'}).last().click(); await p.waitForTimeout(1500);
-const f = p.getByRole('combobox', {name:'Search or say what to do'}); await f.fill('wallet permissions'); await p.waitForTimeout(2000); print((await p.getByRole('option').allInnerTexts()).join(' | ').replace(/\n/g,' ').slice(0,300)); await f.press('Enter'); await p.waitForTimeout(5000); print((await kit.pressable(p)).slice(0,600)); await t.snap('ph-perm');
+const p = page; await p.goto(new URL('/', p.url()).href); await p.waitForTimeout(6000);
+const row = p.getByRole('button', {name:/Buy ETH for \$100/}).first(); if (!(await row.count())) { print((await kit.pressable(p)).slice(0,1200)); } else { await row.click(); await p.waitForTimeout(5000); await p.getByRole('button', {name:'Cancel it on the network'}).click(); await p.waitForTimeout(10000); await t.snap('frozen-chain3'); print((await p.locator('body').innerText()).split('\n').filter(l=>/frozen|could still|Cancel/.test(l)).join(' / ')); }
