@@ -1220,6 +1220,11 @@ fn a_bill_sent_back_on_its_last_day_comes_back_once_the_partner_answers_again() 
         tick(&k);
         goes_on(&k, &bank, "31000");
         assert_eq!(text(&order(&k, &id), "stage"), "arrived");
+        let came_back = || {
+            let book = wallet.0.lock().unwrap();
+            let back = &book.all.get(&id).unwrap().back;
+            back.iter().filter(|one| one.2 == "arrived").count()
+        };
         let later = |hours: i64| {
             k.db.client()
                 .execute(
@@ -1236,7 +1241,7 @@ fn a_bill_sent_back_on_its_last_day_comes_back_once_the_partner_answers_again() 
             goes_on(&k, &bank, "0");
         }
         assert_eq!(text(&order(&k, &id), "stage"), "arrived", "{deaf}");
-        assert_eq!(wallet.gone(&id), 1252, "{deaf}");
+        assert_eq!(came_back(), 0, "{deaf}");
         bank.rehearse(&["over"]);
         // By itself, when its time comes: nobody here sets it back in line.
         let waits = count(
@@ -1249,12 +1254,7 @@ fn a_bill_sent_back_on_its_last_day_comes_back_once_the_partner_answers_again() 
         }
         assert_eq!(text(&order(&k, &id), "stage"), "returned", "{deaf}");
         assert_eq!(wallet.gone(&id), 0, "{deaf}");
-        let back = wallet.0.lock().unwrap().all.get(&id).unwrap().back.clone();
-        assert_eq!(
-            back.iter().filter(|one| one.2 == "arrived").count(),
-            1,
-            "{deaf}"
-        );
+        assert_eq!(came_back(), 1, "{deaf}");
     }
 }
 
