@@ -1,4 +1,3 @@
 t = await open('laptop'); const p = t.page;
-await p.getByRole('button',{name:'Close',exact:true}).first().click(); await p.waitForTimeout(800);
-await t.ask('stop loss on my SOL coin at 147'); await p.waitForTimeout(1500); await t.snap('askstop');
-return (await p.locator('body').innerText()).slice(0,600) + '\nPRESS ' + String(await kit.pressable(p)).slice(0,300);
+await p.getByRole('option',{name:/SOL-USDC 147/}).click(); await p.waitForTimeout(2000); await t.snap('stopopt');
+return (await p.locator('body').innerText()).slice(0,800) + '\nPRESS ' + String(await kit.pressable(p)).slice(0,500);
