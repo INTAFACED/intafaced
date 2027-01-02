@@ -214,11 +214,13 @@ export async function standIn({
     pays: (one) => purse.pays(one),
     /** The next one doesn't reach its shop. `end`: `returning` or `kept`. */
     ends: (end) => void (next = ends[end]),
-    /** The shop's side sends it back after it was paid, and the guest gets the dollars again. */
+    /** The shop's side sends it back after it was paid, and the guest gets what the shop hadn't given back of it by then. */
     async back(ref) {
       const one = await now(orders.get(ref));
-      if (one.refunds.size > 0) throw new Error('The shop gave some of it back already');
-      one.back = await sendsBack(one, one.main);
+      const units = [...one.refunds.values()].reduce((left, its) => left - its.units, one.main.units);
+      if (units <= 0n) throw new Error('The shop gave all of it back already');
+      one.main.back ??= chain.sends({ from: one.to, to: one.from, units });
+      one.back = await one.main.back;
       one.state = 'RETURNED';
     },
     /** From the next bill on it gives guests back what their shop gives back, or doesn't any more. */

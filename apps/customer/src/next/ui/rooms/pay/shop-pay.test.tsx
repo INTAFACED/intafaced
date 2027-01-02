@@ -893,3 +893,22 @@ it('says every end of dollars that went straight to the partner', async () => {
   );
   expect(await at('cancelled')).toContain('Nothing left your wallet.');
 });
+// Catches: a receipt that goes on saying "Paid", or that the shop kept the money, after the partner took the sale back.
+it('says of every way to pay that a sale was paid and then reversed', async () => {
+  const at = async (stage: BankOrder['stage'], more: Partial<BankOrder>) => {
+    const sale = { ...order(stage), arrivedMs: '1798776001000', reversed: true as const, ...more },
+      page = await draw({ orders: async () => [sale] }, 'sent'),
+      text = page.text();
+    page.end();
+    expect(text).not.toMatch(/Rp 45,000Paid|all the same|couldn’t be paid|another way/);
+    return text;
+  };
+  expect(await at('arrived', { fromWallet: true })).toMatch(
+    /On its way back.*It was paid, and then reversed\. \$2\.43 is on its way back to your wallet\./,
+  );
+  for (const [more, where] of [
+    [{ fromWallet: true }, 'your wallet'],
+    [{}, 'your Spending'],
+  ] as const)
+    expect(await at('returned', more)).toContain(`It was paid, and then reversed. $2.43 is back in ${where}. Check with the shop.`);
+});

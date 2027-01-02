@@ -291,7 +291,7 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
         // A guest's dollars that the partner sent back: whoever paid, and the shop, hear it in the next round and not when it is asked about again by itself.
         tx.execute(
             "UPDATE bank.bank_orders o SET retry_ms=LEAST(o.retry_ms,$2) FROM bank.shop_payments s, bank.shop_lines l
-             WHERE s.plan=o.plan AND s.straight AND o.stage IN ('arrived','returning') AND l.day=$1::text::date AND l.kind='returned' AND l.ref=o.id::text",
+             WHERE s.plan=o.plan AND o.wallet AND o.stage IN ('arrived','returning') AND l.day=$1::text::date AND l.kind='returned' AND l.ref=o.id::text",
             &[&read.day, &now],
         )
         .map_err(broken)?;

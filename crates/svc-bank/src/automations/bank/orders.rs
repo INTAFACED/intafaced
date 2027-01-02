@@ -42,7 +42,7 @@ fn select() -> String {
         bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN},
         CASE WHEN t.shop THEN t.name END,s.code,s.elsewhere_ms IS NOT NULL,s.late_ms,
         CASE WHEN s.back_ms IS NULL THEN (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND NOT f.new_guest AND f.back_ms IS NOT NULL) ELSE p.debit END,COALESCE(s.ours,0),o.expired_ms IS NOT NULL,
-        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer),s.doubt_ms,COALESCE(s.straight,false),s.back_by_ms,w.cents,w.since,o.heard_ms
+        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer),s.doubt_ms,COALESCE(s.straight,false),s.back_by_ms,w.cents,w.since,o.heard_ms,s.came_ms IS NOT NULL
      FROM bank.bank_orders o LEFT JOIN bank.dated_bills b ON b.id=o.bill JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id LEFT JOIN bank.shop_payments s ON s.plan=p.id LEFT JOIN bank.new_guests g ON g.plan=p.id
      LEFT JOIN LATERAL (SELECT sum(f.cents)::int8 AS cents,min(f.gave_ms) AS since FROM bank.shop_refunds f
        WHERE f.paid=o.id AND NOT f.new_guest AND f.cents>0 AND f.gave_ms IS NOT NULL AND f.back_ms IS NULL) w ON true")
@@ -125,6 +125,8 @@ struct Order {
     straight: bool,
     /// Until when the partner says that they are back.
     back_by: Option<i64>,
+    /// The partner says that it sent them back.
+    came: bool,
 }
 /// What a shop gives them for their first bill there.
 #[derive(PartialEq, Eq)]
@@ -213,6 +215,7 @@ impl Order {
             doubt: r.get::<_, Option<i64>>(43).unwrap_or(DOUBT_MS),
             straight: r.get(44),
             back_by: r.get(45),
+            came: r.get(49),
             on_way: r.get::<_, Option<i64>>(46).zip(r.get::<_, Option<i64>>(47)),
         }
     }
@@ -225,12 +228,22 @@ impl Order {
             "arrived" | "cancelled" | "returned" | "stopped" | "returning" | "kept"
         )
     }
+    /// A shop was paid, and the partner took that back. Of dollars that went straight to it the stage says so.
+    fn reversed(&self) -> bool {
+        let is_back = if self.wallet {
+            self.came
+        } else {
+            self.stage == "returned"
+        };
+        self.code.is_some() && !self.straight && self.arrived.is_some() && is_back
+    }
     fn in_doubt(&self, now: i64) -> bool {
         let told = match self.late {
             Some(late) => self.back == 0 && now < late.saturating_add(TELLS_MS),
             None => self.open() && now >= self.due.saturating_add(self.doubt),
         };
-        self.code.is_some() && told
+        // What came back needs no second word from them.
+        self.code.is_some() && told && !self.came
     }
     fn amount(&self) -> Amount {
         Amount::from_scaled(i128::from(self.debit) * CENT)
@@ -308,6 +321,9 @@ impl Order {
             }
             if self.straight {
                 fields.push(("straight".to_owned(), Json::Bool(true)));
+            }
+            if self.reversed() {
+                fields.push(("reversed".to_owned(), Json::Bool(true)));
             }
             if self.stage == "returning"
                 && let Some(by) = self.back_by
@@ -883,7 +899,7 @@ impl Order {
     /// What the shop gave back of it already went to the guest by itself. A refund that is still open at the partner moves nothing any more: all of the
     /// payment is back, so its dollars go to the guest now, with the rest. Whichever is written first, this or that the partner gave it (`settle` in
     /// `refund.rs`), the other one sees it. Asked again, this says the same.
-    fn left_to_return(&self, d: &Deps<'_>) -> Result<Amount, Refusal> {
+    fn left_to_return(&self, d: &Deps<'_>) -> Result<i64, Refusal> {
         let gone: i64 = super::in_tx(d.store(), |tx| {
             tx.execute(
                 "UPDATE bank.shop_refunds SET cents=0,ours=CASE WHEN new_guest THEN ours ELSE 0 END
@@ -898,9 +914,7 @@ impl Order {
             .map(|r| r.get(0))
             .map_err(|e| pg(&e))
         })?;
-        Ok(Amount::from_scaled(
-            i128::from((self.debit - gone).max(0)) * CENT,
-        ))
+        Ok((self.debit - gone).max(0))
     }
     fn finish(&mut self, d: &Deps<'_>, held: &Held<'_>, answer: Json) -> Result<(), Refusal> {
         let next = field(&answer, "state")?;
@@ -920,7 +934,7 @@ impl Order {
         }
         self.note_times(&answer);
         if cancelled || matches!(next, "returned" | "stopped") {
-            let left = self.left_to_return(d)?;
+            let left = Amount::from_scaled(i128::from(self.left_to_return(d)?) * CENT);
             let back = MoveRequest {
                 amount: left,
                 ..self.leg(
@@ -944,6 +958,8 @@ impl Order {
             } else if has_back.is_none() && left > Amount::ZERO {
                 held.move_(&back, d.now())?;
             }
+            // Paid twice or not, the shop has no rupiah of it any more that somebody here could ask for.
+            super::rail::alarm(d, "paid_twice", &self.plan, None)?;
         }
         if next == "arrived" && self.open() && self.in_doubt(d.now().0) {
             super::rail::settled_late(d, &self.plan)?;
@@ -1240,6 +1256,8 @@ pub(super) fn elsewhere(bank: &Bank, d: &Deps<'_>, user: &str, id: &str) -> Resu
                  WHERE s.plan=$1::text::uuid AND s.user_id=$2 AND o.plan=s.plan AND s.elsewhere_ms IS NULL
                  -- Their dollars are with the partner then, and nobody here can promise them back.
                  AND NOT s.straight
+                 -- All of it is on its way back to them already.
+                 AND s.came_ms IS NULL
                  AND (o.stage NOT IN ('arrived','cancelled','returned','stopped') AND o.due_ms+s.doubt_ms<=$3
                    OR o.stage='arrived' AND s.late_ms+$4::int8>$3)
                  AND NOT EXISTS(SELECT 1 FROM bank.shop_refunds f WHERE f.paid=o.id AND f.refused_ms IS NULL)",

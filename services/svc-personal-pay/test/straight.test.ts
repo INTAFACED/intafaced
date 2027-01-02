@@ -228,6 +228,45 @@ it('what the shop gives back comes from the partner, in parts, each once, and co
   await until('the receipt to say it', receipts, { good: (all) => all.some((r) => r.refunded === '6') });
 });
 
+// Catches: a sale that was taken back after the shop had given a part of it back. The partner brings only the rest, and it reads "on its way" for good.
+it('paid, given back in part and then sent back: what is left is all of it, also where that part is heard of last', async () => {
+  const lea = await w.person('lea', { dollars: 30 });
+  await w.ok(lea, MONEY_DAY, { by: money.url, body: { day: '20' } });
+  const receipts = async () => (await w.ok(lea, MONEY_RECEIPTS, { by: money.url })).receipts;
+  for (const isLate of [false, true]) {
+    const one = await there(lea, { amount: '6' });
+    await bank.told({ id: one.id, told: 'paid' });
+    await is(one.id, 'paid');
+    const refund = randomUUID();
+    const [part, rest] = [await sends(lea.wallet.address, usd(3)), await sends(lea.wallet.address, usd(3))];
+    const gives = (transaction: string) => bank.refund({ id: one.id, refund, reason: refund, amount: '3', transaction });
+    const back = () => bank.told({ id: one.id, told: 'returned', transaction: rest });
+    if (!isLate) {
+      await gives(part);
+      await is(one.id, 'paid', (s) => s.refunded === '3');
+    }
+    await back();
+    if (isLate) {
+      // Until the part is known, three dollars aren't the six that were paid.
+      await w.rounds(2);
+      expect((await bank.seen({ id: one.id })).spend).toMatchObject({ state: 'held', straight: { dollars: 'returning' } });
+      // One transaction is never both.
+      await expect(gives(rest)).rejects.toThrow('id_used');
+      await gives(part);
+    }
+    const end = await is(one.id, 'returned', (s) => s.refunded === '3');
+    expect(end.spend.moved).toHaveLength(3);
+    await back();
+    await w.chain.finish();
+    await until('that to be for good', () => bank.seen({ id: one.id }), { good: ({ spend }) => spend.final });
+    await expect(
+      bank.refund({ id: one.id, refund: randomUUID(), amount: '3', transaction: await sends(lea.wallet.address, usd(3)) }),
+    ).rejects.toThrow('not_refundable');
+  }
+  await until('the day to have room again', () => purse(lea), { good: (p) => p.day.left === '20' });
+  await until('the receipts to say it', receipts, { good: (all) => all.filter((r) => r.refunded === '6').length === 2 });
+});
+
 it('kept there in the payer’s name is no payment and nothing that came back, and it is the last word', async () => {
   const hal = await w.person('hal', { dollars: 20 });
   const one = await there(hal, { amount: '5' });

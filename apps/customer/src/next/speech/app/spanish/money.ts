@@ -1990,6 +1990,8 @@ export default {
     'Se pagó y después se revirtió. {cash} debían estar de vuelta el {billTime}. Estamos preguntando al socio.',
   'It was paid, and then reversed. {cash} is back in your wallet. Check with the shop.':
     'Se pagó y después se revirtió. {cash} están de vuelta en tu billetera. Consulta con la tienda.',
+  'It was paid, and then reversed. {cash} is back in your Spending. Check with the shop.':
+    'Se pagó y después se revirtió. {cash} están de vuelta en tu Spending. Consulta con la tienda.',
   'Not paid. The shop’s money is with the partner in your name.': 'No se pagó. El dinero de la tienda está con el socio a tu nombre.',
   'Sent straight to the partner that pays the shop. It hasn’t said yet whether the shop was paid.':
     'Enviado directo al socio que paga a la tienda. Aún no ha dicho si la tienda cobró.',

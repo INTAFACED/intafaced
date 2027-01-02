@@ -468,6 +468,11 @@ export async function told(app: App, input: z.output<(typeof SPEND_TOLD)['input'
   return seenBy(app, input.id);
 }
 
+/** What the partner still has of one that went straight to it. Parts that the shop gave back came by themselves, so a return of it brings only this. */
+export async function restOf(sql: Db, { id, units }: Pick<SpendRow, 'id' | 'units'>): Promise<bigint> {
+  const all = await refundsOf(sql, id);
+  return all.filter((r) => refundState(r) === 'arrived').reduce((rest, r) => rest - BigInt(r.units), BigInt(units));
+}
 const broughtOther = () => new Refusal('personal_pay.id_used', 'That transaction brought another payment back.');
 /** One transaction brings a wallet the dollars of one payment back, or of one refund. `refund`: the one that it is said of now. */
 async function bringsOnly(tx: Db, came: Hex, s: Pick<SpendRow, 'id' | 'from_wallet'>, refund: string | null = null): Promise<void> {
@@ -542,7 +547,10 @@ export async function refund(app: App, input: z.output<(typeof SPEND_REFUND)['in
           ? 'Its dollars went straight to the partner, and only the partner gives them back.'
           : 'Its dollars went into our contract, and come back out of it.',
       );
-    if (!isFixed(row) || (row.seen !== 'paid' && row.outcome !== 'paid')) throw cannot('It isn’t paid, so nothing of it can come back.');
+    // The partner can have taken the sale back before anybody heard of a part that the shop had given back. That part came all the same.
+    const isLate = came !== null && row.told === 'returned' && row.seen === 'held';
+    if (!isFixed(row) || (row.seen !== 'paid' && row.outcome !== 'paid' && !isLate))
+      throw cannot('It isn’t paid, so nothing of it can come back.');
     // With a shared card its contract is the payer, and sends on all that comes back, our part too, to the card's owner (`dueBack`). Before 2 January 2027 its
     // holder was, and the contract would give it to them.
     if (row.card_owner !== null && spendId(place(app), spendTermsOf(row)) !== row.spend_id)
@@ -557,7 +565,7 @@ export async function refund(app: App, input: z.output<(typeof SPEND_REFUND)['in
     const before = all.filter((r) => r.outcome !== 'missed').reduce((sum, r) => sum + BigInt(r.units), 0n);
     if (came === null && before !== there) throw cannot('Something else of it came back a moment ago, and that isn’t settled yet.');
     if (units <= 0n || before + units > BigInt(row.units)) throw wrongAmount('Nothing, or more than is left of it.');
-    if (came !== null) await bringsOnly(tx, came, row);
+    if (came !== null) await bringsOnly(tx, came, row, input.refund);
     const number = refundId({ id: row.spend_id, before, back: units });
     const [its] = await tx<RefundRow[]>`
       INSERT INTO spend_refunds (id, spend, reason, before, units, refund_id, valid_before, came_tx)
