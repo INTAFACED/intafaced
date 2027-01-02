@@ -129,15 +129,14 @@ const there = (of: Dec): string => sum(noBetter(of));
 export const holds = ({ most, saved, brought, cant, connects }: PayNow, { say, money, heard }: Speech = ENGLISH): string | null =>
   cant
     ? heard(cant)
-    : brought && connects
-      ? say('{wallet} asks twice the first time: to connect it, and to pay.', { wallet: brought })
-      : most === null
-        ? null
-        : brought
-          ? say('{amount} in {wallet}', { amount: money(there(most)), wallet: brought })
-          : saved
-            ? say('{amount} to pay with, {saved} of it earning in savings', { amount: money(there(most)), saved: money(there(saved)) })
-            : say('{amount} in your wallet', { amount: money(there(most)) });
+    : most === null
+      ? null
+      : brought
+        ? say('{amount} in {wallet}', { amount: money(there(most)), wallet: brought }) +
+          (connects ? `. ${say('{wallet} asks twice the first time: to connect it, and to pay.', { wallet: brought })}` : '')
+        : saved
+          ? say('{amount} to pay with, {saved} of it earning in savings', { amount: money(there(most)), saved: money(there(saved)) })
+          : say('{amount} in your wallet', { amount: money(there(most)) });
 /** The rows of a review: the same on the phone and on the Mac. `most`: what the wallet has now. */
 export function factsOf(r: PayReviewed, most: Dec | null = null, speech: Speech = ENGLISH): readonly (readonly [string, string])[] {
   const [first, last] = [r.times?.[0], r.times?.at(-1)],

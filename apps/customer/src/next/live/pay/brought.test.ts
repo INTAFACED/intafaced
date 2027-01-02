@@ -50,7 +50,7 @@ function stand({
     const from = path.split('?from=')[1];
     if (from === undefined || !live.knows) return { ...emptyOverview, sent, free: '3' };
     const why = cant ?? (live.connected ? undefined : ('not_connected' as const));
-    return { ...emptyOverview, sent, free: why ? null : '50', wallet: { address: from, ...(why ? { cant: why } : {}) } };
+    return { ...emptyOverview, sent, free: why === 'contract' ? null : '50', wallet: { address: from, ...(why ? { cant: why } : {}) } };
   };
   const usual = ({ path, body }: Call): ApiResult<unknown> => {
     if (path.startsWith('/v1/overview') || path.endsWith('/pressed'))
@@ -109,7 +109,7 @@ const now = (s: ReturnType<typeof stand>) => (s.pay.now.read() as { value: unkno
 it('connects the first time, and then pays from the wallet that is named, with what lies in that one', async () => {
   const s = stand();
   s.live.connected = false;
-  expect(now(s)).toMatchObject({ brought: 'MetaMask', connects: true, most: null });
+  expect(now(s)).toMatchObject({ brought: 'MetaMask', connects: true, most: '50', ours: '3' });
   const r = await reviewed(s);
   expect(s.connect.mock.calls).toEqual([[THEIRS]]);
   expect(r).toMatchObject({ from: 'MetaMask', have: { before: '50', after: '30' } });
@@ -159,6 +159,25 @@ it('shows the payment that another wallet signed in this form, and makes no seco
   expect(await s.pay.review(draft)).toMatchObject({ refused: 'next.signed_before' });
   expect(to(s, '/v1/sends')).toHaveLength(1);
   expect(s.sign).not.toHaveBeenCalled();
+});
+// Catches: "You confirmed this payment before" about a form that was only looked at with the other wallet.
+it('makes the form anew for the wallet that is open when nobody signed it with the first one', async () => {
+  const left = (s: ReturnType<typeof stand>) => to(s, '/leave').length,
+    s = stand({
+      answers: (c, nth) =>
+        c.path === '/v1/sends' && nth === 1
+          ? no('id_used')
+          : c.path.endsWith('/leave')
+            ? { ok: true, data: {} }
+            : /^\/v1\/payments\/[^/]+$/.test(c.path)
+              ? { ok: true, data: payment(1, 'to_sign') }
+              : null,
+    });
+  expect(await reviewed(s)).toMatchObject({ from: 'MetaMask', amount: '20' });
+  expect(left(s)).toBe(1);
+  const ids = to(s, '/v1/sends').map((c) => c.body['id']);
+  expect(ids).toHaveLength(2);
+  expect(new Set(ids).size).toBe(1);
 });
 // Catches: "the signature request doesn't match" to somebody who only has the other wallet open.
 it('says which wallet has to be open to stop what it pays', async () => {

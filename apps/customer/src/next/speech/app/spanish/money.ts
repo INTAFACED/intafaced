@@ -52,9 +52,23 @@ export default {
   '{name} has {cash}, and this needs {needs}.': '{name} tiene {cash}, y esto necesita {needs}.',
   'There are no dollars in {name}.': 'No hay dólares en {name}.',
   'In {name}': 'En {name}',
+  'From {name}': 'Desde {name}',
+  'From {name}.': 'Desde {name}.',
+  '{name} is {cash} short.': 'A {name} le faltan {cash}.',
+  '{name} can’t be read right now.': 'No se puede leer {name} ahora.',
+  '{name} has {cash} now, {cash2} after': '{name} tiene {cash} ahora, {cash2} después',
+  '{cash} in {name}. {name2} asks twice the first time: to connect it, and to pay.':
+    '{cash} en {name}. {name2} pregunta dos veces la primera vez: para conectarla y para pagar.',
+  '{cash} in your INTAFACED wallet. Open it to pay with that': '{cash} en tu billetera de INTAFACED. Ábrela para pagar con eso',
+  'In {name}, {cash} in your INTAFACED wallet. Open it to pay with that':
+    'En {name}; {cash} en tu billetera de INTAFACED. Ábrela para pagar con eso',
+  'All in {name}. {cash} in your INTAFACED wallet. Open it to pay with that.':
+    'Todo en {name}. {cash} en tu billetera de INTAFACED. Ábrela para pagar con eso.',
+  '{cash} in {name}. {cash2} in your INTAFACED wallet. Open it to pay with that.':
+    '{cash} en {name}. {cash2} en tu billetera de INTAFACED. Ábrela para pagar con eso.',
   'Not paid: the wallet was disconnected': 'Sin pagar: la billetera se desconectó',
-  'Nothing was sent, and this one never goes out. Make a new payment if you still want it.':
-    'No se envió nada, y este pago ya no sale. Haz uno nuevo si todavía lo quieres.',
+  'Nothing was sent, and this one never goes out. Until you leave it, its amount still counts in your limit. Leave it, then make a new payment.':
+    'No se envió nada, y este pago ya no sale. Hasta que lo dejes, su importe cuenta en tu límite. Déjalo y haz un pago nuevo.',
   'Not paid: the wallet was disconnected. Leave it, or make a new payment. Nothing happens automatically.':
     'Sin pagar: la billetera se desconectó. Déjalo o haz un pago nuevo. No pasa nada automáticamente.',
   'You confirmed this payment before. Look at it in your list. Nothing more was sent.':

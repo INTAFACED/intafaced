@@ -1,5 +1,5 @@
 /** "You can spend" in words, the same on the laptop and the phone. It adds nothing up: `plug/spend.ts` says each amount. */
-import { broughtSays } from '../../base/brought.ts';
+import { broughtSays, walletOr } from '../../base/brought.ts';
 import { cmp } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { everywhere } from '../../base/locale.ts';
@@ -43,7 +43,9 @@ export interface FromSaid {
 }
 /** `isKept`: a sentence of the limit stands before it, and then the one place is told in a sentence too, as Pay does. */
 function partsOf({ parts, stillComing, bills, noFee, promised, elsewhere, brought }: SpendNow, isKept: boolean): readonly string[] {
-  const there = parts.filter(({ amount }) => amount !== null && cmp(amount, '0') > 0),
+  const wallet = walletOr(brought, 'your wallet'),
+    inIt = (pocket: Pocket): string => (pocket === 'wallet' ? `in ${wallet}` : IN[pocket][0]),
+    there = parts.filter(({ amount }) => amount !== null && cmp(amount, '0') > 0),
     unread = parts.flatMap(({ pocket, amount }) =>
       amount === null ? [`${(pocket === 'wallet' && brought?.name) || IN[pocket][1]} can’t be read right now`] : [],
     );
@@ -53,11 +55,11 @@ function partsOf({ parts, stillComing, bills, noFee, promised, elsewhere, brough
     : [];
   aside.push(...broughtSays(brought, cash));
   if (promised) aside.push(`${cash(promised)} is promised already`);
-  if (elsewhere) aside.push(`${cash(elsewhere)} in your wallet is another coin or on another network, so it can’t pay by name`);
-  if (noFee) aside.push(`${cash(noFee)} in your wallet waits for the network’s fee`);
+  if (elsewhere) aside.push(`${cash(elsewhere)} in ${wallet} is another coin or on another network, so it can’t pay by name`);
+  if (noFee) aside.push(`${cash(noFee)} in ${wallet} waits for the network’s fee`);
   const soon = cmp(stillComing, '0') > 0 ? [`${cash(stillComing)} is on its way`] : [];
-  if (only) return [isKept ? `All of it is ${IN[only.pocket][0]}` : IN[only.pocket][0].replace(/^i/, 'I'), ...aside, ...soon];
-  return [...there.map(({ pocket, amount }) => `${cash(amount)} ${IN[pocket][0]}`), ...unread, ...aside, ...soon];
+  if (only) return [isKept ? `All of it is ${inIt(only.pocket)}` : inIt(only.pocket).replace(/^i/, 'I'), ...aside, ...soon];
+  return [...there.map(({ pocket, amount }) => `${cash(amount)} ${inIt(pocket)}`), ...unread, ...aside, ...soon];
 }
 const LABEL = 'You can spend';
 /** The move of it, with its one signature. */
@@ -99,8 +101,8 @@ export function useSpend(): Said | null {
   if (!now) return null;
   // Whoever has nothing in trading hears nothing about it. While the limit or a stop keeps some here, more from there lets nobody spend more.
   if (now.limit !== null || !lies || cmp(lies.value, '0') <= 0) return { ...now, trading: null };
-  // What leaves trading lands in the wallet they brought, and Pay takes nothing from there.
-  if (can && 'of' in can && can.of.brought && from?.to !== 'spending')
+  // What leaves trading lands in the wallet they brought, which is of no use where that one can't pay.
+  if (can && 'of' in can && can.of.brought && !can.of.brought.pays && from?.to !== 'spending')
     return { ...now, parts: now.parts.length ? now.parts : ['No spendable balance outside Trading'], trading: null };
   const parts = now.parts.length
     ? now.parts

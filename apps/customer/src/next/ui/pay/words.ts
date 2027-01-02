@@ -222,7 +222,9 @@ export function meansOf(x: PayItem, speech: Speech = ENGLISH): string | null {
     return x.kind === 'link'
       ? say('Nothing was sent, and nobody can collect it. Make a new link if you still want one.')
       : x.heldFor
-        ? say('Nothing was sent, and this one never goes out. Make a new payment if you still want it.')
+        ? say(
+            'Nothing was sent, and this one never goes out. Until you leave it, its amount still counts in your limit. Leave it, then make a new payment.',
+          )
         : x.may.includes('finish') || x.may.includes('yes')
           ? (until
               ? say(

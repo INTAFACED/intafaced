@@ -103,10 +103,12 @@ it('nobody pays from a wallet that isn’t theirs, and one that is a contract is
   await bank.offer(input);
   expect(await w.no(dan, call.SPEND_WORDS, { at: { id: input.id }, body: { from } })).toBe(no);
   const look = (who: Human, address: string) => w.ok(who, call.OVERVIEW_READ, { query: `?from=${address}` });
-  expect(await look(dan, from)).toMatchObject({ free: null, wallet: { cant: 'not_connected' } });
+  expect(await look(dan, from)).toMatchObject({ wallet: { cant: 'not_connected' } });
 
   // A smart account: what it signs can't be told from here, so it never gets that far.
   const contract = w.app.network.at.token;
+  // Said before it is connected too: nobody signs for a wallet that can't pay after that.
+  expect(await look(dan, contract)).toMatchObject({ free: null, wallet: { cant: 'contract' } });
   w.brought.set(dan.id, [{ address: contract, status: 'live' }]);
   expect(await look(dan, contract)).toMatchObject({ free: null, wallet: { address: contract, cant: 'contract' } });
   expect(await w.no(dan, call.SENDS_CREATE, { body: { id: randomUUID(), from: contract, to: 'cat', amount: '1', note: '' } })).toBe(

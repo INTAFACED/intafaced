@@ -450,6 +450,7 @@ export const SENTENCES = {
     'You can send now': 'Podés enviar ahora',
     '{amount} more is in Spending.': 'Hay {amount} más en Spending.',
     'From your wallet.': 'Desde tu billetera.',
+    'From {wallet}.': 'Desde {wallet}.',
     'Loading wallet balance': 'Cargando el saldo de tu billetera',
     'Wallet balance unavailable. We’ll keep checking.': 'Saldo de la billetera no disponible. Seguimos revisando.',
     'Daily limit': 'Límite diario',
@@ -632,8 +633,8 @@ export const SENTENCES = {
     'Hasn’t started yet': 'Todavía no empezó',
     'Not paid: your account was frozen': 'No pagado: tu cuenta estaba congelada',
     'Not paid: the wallet was disconnected': 'No pagado: la billetera se desconectó',
-    'Nothing was sent, and this one never goes out. Make a new payment if you still want it.':
-      'No se envió nada, y este pago ya no sale. Hacé uno nuevo si todavía lo querés.',
+    'Nothing was sent, and this one never goes out. Until you leave it, its amount still counts in your limit. Leave it, then make a new payment.':
+      'No se envió nada, y este pago ya no sale. Hasta que lo dejes, su importe cuenta en tu límite. Dejalo y hacé un pago nuevo.',
     'Taken back': 'Recuperado',
     'Not collected yet': 'Todavía sin cobrar',
     'Being collected': 'Cobrándose',

@@ -587,6 +587,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                   }}
                   off={busy || !!again}
                   has={[own.has, spending]}
+                  brought={own.brought}
                 />
               ) : null}
               {both ? (
@@ -600,7 +601,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
               ) : (
                 <p className="rk-note">
                   {isOwn
-                    ? `Your wallet has ${own.has && costs && cmp(costs, own.has) > 0 ? canUse(own.has) : afterSays(own.has, fromMinor(checked.terms.debit)).words}`
+                    ? `${own.brought ?? 'Your wallet'} has ${own.has && costs && cmp(costs, own.has) > 0 ? canUse(own.has) : afterSays(own.has, fromMinor(checked.terms.debit)).words}`
                     : spending === undefined
                       ? 'From Spending'
                       : `Spending has ${afterSays(spending, fromMinor(checked.terms.debit)).words}`}

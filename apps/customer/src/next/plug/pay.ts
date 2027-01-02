@@ -207,8 +207,10 @@ export interface PayNow {
   brought?: string;
   /** Why that one pays nobody, said before they start. Left out: it can. */
   cant?: string;
-  /** That one isn't connected to their account yet, so what it has isn't read, and the review asks it for that first: one signature more. */
+  /** That one isn't connected to their account yet, so the first payment asks it for that first: one signature more. */
   connects?: true;
+  /** With `brought`: what the wallet we made could pay, once it is the open one. Left out: nobody can say. */
+  ours?: Dec;
   /** Payments are paused for everybody: not one of a shop, a bill or a pass goes before that is over, whatever pays it. Left out: nobody has said so. */
   halted?: true;
   /**

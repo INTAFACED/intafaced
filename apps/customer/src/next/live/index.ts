@@ -1349,6 +1349,8 @@ const rooms = later(async () => {
     api: () => api.read(),
     userId,
     address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+    brought: derive(broughtName),
+    connect: (address) => access.acting().connect(address),
     running: nextDoor,
     sign,
     sends: walletSends,

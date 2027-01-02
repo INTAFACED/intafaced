@@ -1038,9 +1038,8 @@ test.each([
   await show(plug({}), form({}));
   expect(box.textContent).toContain('$50.00 in MetaMask');
   expect(box.textContent).not.toContain('Every week');
-  await show(plug({ most: null, connects: true }), <Fragment key="first">{form({})}</Fragment>);
-  expect(box.textContent).toContain('MetaMask asks twice the first time: to connect it, and to pay.');
-  expect(box.textContent).not.toContain('read right now');
+  await show(plug({ connects: true }), <Fragment key="first">{form({})}</Fragment>);
+  expect(box.textContent).toContain('$50.00 in MetaMask. MetaMask asks twice the first time: to connect it, and to pay.');
 });
 
 // Catches: a fee for bringing money over, for a payment to somebody who can't be found by that name.

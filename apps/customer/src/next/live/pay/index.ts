@@ -174,7 +174,7 @@ const UNCOLLECTED = no('next.not_loaded', 'A part of the app didn’t load, so t
 const OTHER = no('next.other_account', 'Another account is open now. Nothing was sent.');
 const OTHER_WALLET = no('next.other_wallet', 'Another wallet is open now. Nothing was sent. Review it again.');
 /** The wallet isn't connected to their account any more, or is again under another connection. What it signed before counts for nothing. */
-const UNSTANDS = new Set(['personal_pay.not_your_wallet', 'personal_pay.held_back', 'personal_pay.wallet_is_contract']);
+const UNSTANDS = new Set(['not_your_wallet', 'held_back', 'wallet_is_contract', 'over'].map((one) => `personal_pay.${one}`));
 const valueOf = <T>(k: Known<T>): T | null => ('value' in k ? k.value : null);
 
 export function idOf(user: string, ...terms: readonly unknown[]): string {
@@ -534,6 +534,12 @@ export function createPay(deps: PayDeps): Pay {
     if (why === 'not_connected' && deps.connect) return { brought, connects: true };
     return { brought, ...(why ? { cant: cantOf(brought, why) } : {}) };
   };
+  /** What the wallet we made has, while another one is open that pays instead. */
+  const oursNow = (get: Get): Pick<PayNow, 'ours'> => {
+    const user = get(userId),
+      said = user === null || nameNow(get) === null ? null : dec(get(reading(user, null)).data?.free ?? null);
+    return said === null ? {} : { ours: str(said) };
+  };
   const now = live(whoseWallet, (get): Answer<PayNow> =>
     map(overview(get), ({ standing: s, held, day, ...o }) => ({
       ...keepsOf(day),
@@ -544,6 +550,7 @@ export function createPay(deps: PayDeps): Pay {
       ...((dec(held) ?? ZERO) > ZERO ? { promised: held } : {}),
       chainId: s.chainId,
       ...named({ standing: s, held, day, ...o }, get),
+      ...oursNow(get),
       // A wallet that somebody brought pays an address by itself (`moves/sending`).
       ...(s.addresses && !deps.asksThem() ? { addresses: true as const } : {}),
       ...(!get(deps.runs) || (s.service !== 'off' && !s.seesNetwork) ? { away: true as const } : {}),
@@ -913,15 +920,18 @@ export function createPay(deps: PayDeps): Pay {
       reads = readNow();
       one = await make(user, d, to?.saw);
     }
-    // The same form, confirmed before with another wallet. It is that payment, and never a second one.
+    // The same form was made for another wallet before. Confirmed there, it is that payment and never a second one.
     if (!one.ok && one.code === 'personal_pay.id_used' && d.do === 'pay') {
-      const was = await readOne('payments', idFor(user, d));
+      const id = idFor(user, d),
+        was = await readOne('payments', id);
       if (userId.read() !== user) return OTHER;
-      if (was.ok && was.data) {
-        note(user, was.data);
+      if ((was.ok && was.data) || waitingFor(id)) {
+        if (was.ok) note(user, was.data);
         again();
         return no('next.signed_before', onceFrom);
       }
+      // Nobody signed it: the service drops it, unless a signature has come in since, and then it is made for the wallet that is open.
+      if (was.ok && (await post(outcomeSchema, `/v1/reviews/${id}/leave`)).ok && !moved()) one = await make(user, d, to?.saw);
     }
     // The name is another one than when they last paid it. Who has it now is said here, and agreed to by name before anything is signed.
     if (!one.ok && one.code === NAME_CHANGED) {
