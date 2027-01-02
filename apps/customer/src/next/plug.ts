@@ -184,9 +184,11 @@ export interface Account {
   /**
    * Everything the person owns: this account, plus coins and dollars that lie elsewhere, and every other wallet of theirs (`money.elsewhere`). It is the
    * same whichever of them is open. While a copied account stands, it is that account alone. Not there
-   * while a place hasn't answered or doesn't any more: `seen.account` then has the last whole one, with its time.
+   * while a place hasn't answered or doesn't any more: `seen.account` then has the last one from before, with its time.
    */
   everything?: Dec;
+  /** Only in `seen.account`: a place is missing in `everything`, so it is less than they have, or had then where it is from before. */
+  part?: true;
   /**
    * The same without their other wallets: the sum of `holdings`, without those that are `aside`. What somebody trades with is measured against this one
    * (`hereOf`). Left out: they have no other wallet, and `everything` is it.
@@ -921,6 +923,8 @@ export interface Preview {
   rate?: Dec | null;
   /** What it does to the position that is there now. */
   effect?: 'opens' | 'adds' | 'shrinks' | 'closes' | 'turns';
+  /** Of a coin that is sold: a loan or a waiting order holds some of it, so a share of this sale is a share of the free part only. */
+  partHeld?: true;
   /** Protection the person loses with it. Say it before they confirm. */
   removes?: readonly ('stop' | 'target')[];
   /** An exit waiting for entry when cancellation was reviewed needs a new decision once it covers a trade. */
@@ -1683,6 +1687,8 @@ export interface Plug {
   shopAsks?: Live<readonly import('./plug/rooms/shop.ts').RefundAsked[]>;
   /** Refunds of dollars that they signed and that haven't left their wallet. */
   backsWait?: Live<readonly import('./plug/rooms/get-paid.ts').BackWaiting[]>;
+  /** The other wallet that what they sell is paid into once its day is over, while it can still be stopped. One at most. */
+  intoWaits?: Live<readonly import('./plug/rooms/get-paid.ts').IntoWaiting[]>;
   /** What trades without them, such as a tested idea, and the press that stops all of it: `plug/alone.ts`. Absent where nothing can. */
   alone?: import('./plug/alone.ts').AlonePart;
   /** What of theirs is open beside the trades of the account: `plug/also.ts`. */

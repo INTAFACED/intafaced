@@ -63,8 +63,15 @@ const OVER = { 'get_paid.over': 'CONFLICT' } as const;
 const FEE = { 'get_paid.no_fee': 'CONFLICT' } as const;
 /** Two founders open real money, and nobody else. */
 const REAL = { 'get_paid.real_money_shut': 'FORBIDDEN' } as const;
+/** Where the money is real a wallet that the app made is paid by no link, because nothing could go back out of it. */
+const OWN_FIRST = { 'get_paid.own_wallet_first': 'PRECONDITION_FAILED' } as const;
+/** What came into it all the same goes back only by its seller's own hand. */
+const BY_HAND = { 'get_paid.refund_by_hand': 'CONFLICT' } as const;
+/** And it pays by none. */
+const MADE = { 'get_paid.made_wallet': 'CONFLICT' } as const;
 const BUY = {
   ...REAL,
+  ...MADE,
   ...INPUT,
   ...NOT_FOUND,
   ...NETWORK,
@@ -80,6 +87,7 @@ const BUY = {
 } as const;
 const SIGN = {
   ...REAL,
+  ...MADE,
   ...INPUT,
   ...NOT_FOUND,
   ...NETWORK,
@@ -160,6 +168,16 @@ export const TRADING_SHOW = defineProcedure({
     { verdict: 'refuse', input: { wallet: WALLET, at: 1_798_700_000 } },
   ],
 });
+/** Where they are paid and what waits to change it, and nothing else of their sales: Home asks this of everybody again and again. */
+export const PAID_INTO_READ = defineProcedure({
+  ...base,
+  name: 'get_paid.paid_into.read',
+  method: 'GET',
+  path: '/v1/paid-into',
+  access: signedIn,
+  refusals: WHO,
+  output: paidIntoSchema,
+});
 /**
  * They want to be paid into this wallet of theirs, which has signed `paidIntoData` less than ten minutes ago. It counts a day later (`next`), and then older
  * links say that they are old. Whoever has sold nothing yet is paid into it at once.
@@ -177,6 +195,7 @@ export const PAID_INTO_SET = defineProcedure({
     ...FREEZE,
     'get_paid.names_unavailable': 'SERVICE_UNAVAILABLE',
     'get_paid.signature_wrong': 'BAD_REQUEST',
+    ...OWN_FIRST,
     /** It is the wallet of another account here, which pays and freezes by itself. */
     'get_paid.wallet_theirs': 'CONFLICT',
   },
@@ -194,7 +213,7 @@ export const PAID_INTO_OURS = defineProcedure({
   method: 'POST',
   path: '/v1/paid-into/ours',
   access: signedIn,
-  refusals: { ...WHO, ...INPUT, ...NAMES, ...FREEZE },
+  refusals: { ...WHO, ...INPUT, ...NAMES, ...FREEZE, ...OWN_FIRST },
   input: z.object({ id: idSchema.optional() }).strict(),
   output: paidIntoSchema,
   samples: [
@@ -293,6 +312,7 @@ export const OFFERS_CREATE = defineProcedure({
     ...MAKE,
     ...NOT_FOUND,
     ...OVER,
+    ...OWN_FIRST,
     'get_paid.lines_do_not_add_up': 'BAD_REQUEST',
     'get_paid.whole_cents': 'BAD_REQUEST',
     'get_paid.practice_only': 'BAD_REQUEST',
@@ -470,6 +490,7 @@ export const BACKS_CREATE = defineProcedure({
     ...NETWORK,
     ...OVER,
     ...REAL,
+    ...BY_HAND,
     ...FEE,
     'get_paid.more_than_came': 'CONFLICT',
     'get_paid.back_cents': 'BAD_REQUEST',
@@ -490,7 +511,7 @@ export const BACK_SIGN = defineProcedure({
   path: '/v1/backs/:id/sign',
   params: byId,
   access: signedIn,
-  refusals: { ...WHO, ...SIGN, ...FREEZE, ...WARD, 'get_paid.more_than_came': 'CONFLICT' },
+  refusals: { ...WHO, ...SIGN, ...BY_HAND, ...FREEZE, ...WARD, 'get_paid.more_than_came': 'CONFLICT' },
   input: signatures,
   output: backSchema,
   samples: signaturesSamples,
@@ -911,6 +932,7 @@ export const COUNTER_SELL = defineProcedure({
     'get_paid.id_used': 'CONFLICT',
     'get_paid.no_wallet': 'PRECONDITION_FAILED',
     'get_paid.account_unseen': 'SERVICE_UNAVAILABLE',
+    'get_paid.name_ours': 'BAD_REQUEST',
   },
   input: z
     .object({ owner: idSchema, id: idSchema, title: titleSchema, amount: centsSchema, shop: z.string().trim().min(1).max(64) })

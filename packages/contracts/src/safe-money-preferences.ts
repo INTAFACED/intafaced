@@ -5,6 +5,8 @@ export const SAFE_MONEY_NAMESPACE = 'money.safe' as const;
 export const SAFE_MONEY_MAX_BILLS = 50;
 export const SAFE_MONEY_BILL_ID_MAX = 80;
 export const SAFE_MONEY_BILL_NAME_MAX = 60;
+export const SAFE_MONEY_MAX_POTS = 20;
+export const SAFE_MONEY_POT_NAME_MAX = 40;
 export const SAFE_MONEY_MAX_SILENCE_KEYS = 200;
 export const SAFE_MONEY_SILENCE_KEY_MAX = 120;
 export const SAFE_MONEY_MAX_REMOVED_BILLS = 100;
@@ -41,6 +43,16 @@ export const safeMoneyBillSchema = z
   .strict();
 export type SafeMoneyBill = z.infer<typeof safeMoneyBillSchema>;
 
+/** A name for a part of the figure. It moves nothing and holds nothing: what is safe is the figure, and the pots never add up to more than it. */
+export const safeMoneyPotSchema = z
+  .object({
+    id: z.string().min(1).max(SAFE_MONEY_BILL_ID_MAX),
+    name: z.string().min(1).max(SAFE_MONEY_POT_NAME_MAX),
+    amount: safeMoneyPosDecSchema,
+  })
+  .strict();
+export type SafeMoneyPot = z.infer<typeof safeMoneyPotSchema>;
+
 export const safeMoneySilenceSchema = z
   .object({
     ignored: z
@@ -58,6 +70,12 @@ export const safeMoneyPreferenceValueSchema = z
   .object({
     target: safeMoneyNonNegDecSchema.nullable(),
     targetUpdatedAt: epochMs.nullable(),
+    /** They belong to the figure and carry its time: whoever's figure is the newer one, theirs are the pots. */
+    pots: z
+      .array(safeMoneyPotSchema)
+      .max(SAFE_MONEY_MAX_POTS)
+      .refine((list) => new Set(list.map((p) => p.id)).size === list.length, 'each pot id once')
+      .optional(),
     winHandledAt: epochMs.nullable(),
     bills: z
       .array(safeMoneyBillSchema)
@@ -132,11 +150,11 @@ function addExactDec(a: string, b: string): string {
 
 /**
  * Exact unified safe-money target for a person at `now` (UTC ms):
- * `max(explicitTarget, sum(active unlocked bills due within 45 days))`, or `null` when unset.
+ * `max(explicitTarget, sum(active unlocked bills due within 45 days) + pots)`, or `null` when unset.
  * Never invents zero or uses floating-point arithmetic.
  */
 export function effectiveSafeMoneyTarget(
-  value: Pick<SafeMoneyPreferenceValue, 'target' | 'bills'> | null | undefined,
+  value: Pick<SafeMoneyPreferenceValue, 'target' | 'bills' | 'pots'> | null | undefined,
   now: number = Date.now(),
 ): string | null {
   if (!value) return null;
@@ -157,7 +175,8 @@ export function effectiveSafeMoneyTarget(
 
   if (explicit === null && !hasActiveBill) return null;
   if (explicit === null) return billsSum;
-  return compareExactDec(explicit, billsSum) >= 0 ? explicit : billsSum;
+  const needed = addExactDec(billsSum, potsTotal(value.pots));
+  return compareExactDec(explicit, needed) >= 0 ? explicit : needed;
 }
 
 function capRecord<T>(record: Readonly<Record<string, T>>, max: number, rank: (v: T) => number): Record<string, T> {
@@ -188,12 +207,36 @@ function mergeSilence(a: SafeMoneySilence, b: SafeMoneySilence, now: number): Sa
   return Object.keys(until).length > 0 ? { ignored, until } : { ignored };
 }
 
-interface TargetStamp {
-  readonly target: string | null;
-  readonly targetUpdatedAt: number | null;
+type Figure = Pick<SafeMoneyPreferenceValue, 'target' | 'targetUpdatedAt' | 'pots'>;
+
+/** What the pots add up to. */
+export const potsTotal = (pots: readonly SafeMoneyPot[] | undefined): string =>
+  (pots ?? []).reduce((sum, { amount }) => addExactDec(sum, amount), '0');
+
+/** The figure with these pots in it. It grows where they need more, and never gets smaller by them. */
+export function withPots(target: string | null, pots: readonly SafeMoneyPot[]): Pick<SafeMoneyPreferenceValue, 'target' | 'pots'> {
+  const total = potsTotal(pots);
+  if (!pots.length) return { target };
+  return { target: target === null || compareExactDec(total, target) > 0 ? total : target, pots: [...pots] };
 }
 
-function pickNewerTarget(a: TargetStamp, b: TargetStamp): TargetStamp {
+/** The same figure set again keeps its pots. One that is too small for them has none: a name for money that isn't kept apart would be untrue. */
+export function withTarget(
+  target: string | null,
+  pots: readonly SafeMoneyPot[] | undefined,
+): Pick<SafeMoneyPreferenceValue, 'target' | 'pots'> {
+  return pots?.length && target !== null && compareExactDec(potsTotal(pots), target) <= 0 ? { target, pots: [...pots] } : { target };
+}
+
+function pickNewerTarget(a: Figure, b: Figure): Figure {
+  const newer = newerTarget(a, b);
+  // The same figure at the same moment: the one with more names, and then whichever reads first, so that both orders give one answer.
+  const [pots] = [a, b]
+    .flatMap((one) => (one.pots?.length && one.target === newer.target && one.targetUpdatedAt === newer.targetUpdatedAt ? [one.pots] : []))
+    .sort((x, y) => y.length - x.length || canonicalJson(x).localeCompare(canonicalJson(y)));
+  return pots ? { ...newer, pots } : newer;
+}
+function newerTarget(a: Figure, b: Figure): Figure {
   const { target: aTarget, targetUpdatedAt: aAt } = a;
   const { target: bTarget, targetUpdatedAt: bAt } = b;
   if (aAt === null && bAt === null) {
@@ -235,10 +278,7 @@ export function mergeSafeMoneyPreferences(
   now: number = Date.now(),
 ): SafeMoneyPreferenceValue {
   const base = server ?? EMPTY_SAFE_MONEY_PREFERENCE;
-  const { target, targetUpdatedAt } = pickNewerTarget(
-    { target: base.target, targetUpdatedAt: base.targetUpdatedAt },
-    { target: local.target, targetUpdatedAt: local.targetUpdatedAt },
-  );
+  const figure = pickNewerTarget(base, local);
 
   const winHandledAt =
     base.winHandledAt === null
@@ -280,8 +320,7 @@ export function mergeSafeMoneyPreferences(
   const dayOffered = base.dayOffered || local.dayOffered;
 
   return {
-    target,
-    targetUpdatedAt,
+    ...figure,
     winHandledAt,
     bills,
     ...(Object.keys(removedBills).length > 0 ? { removedBills } : {}),

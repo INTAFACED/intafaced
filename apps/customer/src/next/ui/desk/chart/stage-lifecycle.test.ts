@@ -481,6 +481,55 @@ describe('Stage pause/resume lifecycle', () => {
     expect([hour.listeners(), quarter.listeners()]).toEqual([0, 0]);
   });
 
+  // Catches: sixteen charts with indicators that draw all their candles again with every price, and a strip whose newest figure leaves its scale unseen.
+  it('draws only the newest piece of an indicator with a new price, and all of it once its strip has to reach further', () => {
+    const at = Date.UTC(2026, 11, 20),
+      said = <T>(value: T): Known<T> => ({ is: 'known', value, at });
+    const past: Candle[] = Array.from({ length: 30 }, (_, i) => {
+      const c = 100 + (i % 2);
+      return { t: at + i * 3_600_000, o: c, h: 130, l: 70, c, v: 5 };
+    });
+    const now = (c: number): readonly Candle[] => [...past.slice(0, -1), { ...past.at(-1)!, c }];
+    const candles = makeLive<readonly Candle[]>(said(past));
+    const plug = partial<Plug>({
+      candles: () => Object.assign(candles, { older: async () => false }),
+      quote: () => makeLive(said(partial<Quote>({ mark: '101', last: '101' }))),
+      book: () => makeLive(said({ bids: [], asks: [], spread: '0', mid: '101' })),
+      positions: makeLive(said([])),
+      orders: makeLive(said([])),
+      fills: makeLive(said([])),
+    });
+    const market = partial<Market>({ id: 'ETH-PERP', base: 'ETH', priceStep: () => '0.01', sizeStep: '0.001' }),
+      average = { key: 'ma', id: 'sma', p: [4] },
+      change = { key: 'roc', id: 'roc', p: [1] };
+    const setup: Setup = { iv: '1h', style: 'candles', scale: 'linear', volume: true, mine: true, studies: [average, change], vs: [] };
+    const sheets = [makeCanvas(), makeCanvas(), makeCanvas()],
+      stage = new Stage(
+        makeHost(),
+        sheets,
+        plug,
+        market,
+        setup,
+        partial<Ears>({ hands: partial<Hands>({ held: makeLive(said(null)) }), still: true }),
+      );
+    try {
+      let t = 0;
+      while (stage.frame((t += 16)) && t < 5_000);
+      const [below, above] = sheets.map((s) => vi.mocked(s.getContext('2d')!.clearRect).mockClear());
+      candles.set(said(now(100.5)));
+      stage.frame((t += 16));
+      expect(above).toHaveBeenCalled();
+      expect(below).not.toHaveBeenCalled();
+      expect(stage.values(average, 29)[0]?.value).toBe((100 + 101 + 100 + 100.5) / 4);
+      candles.set(said(now(120)));
+      stage.frame((t += 16));
+      expect(below).toHaveBeenCalled();
+      expect(stage.values(change, 29)[0]?.value).toBe(100 * (120 / 100 - 1));
+    } finally {
+      stage.end();
+    }
+  });
+
   it('replaces pre-pause candles on resume even without a change() call when the new Feed has whole === 1', () => {
     const host = makeHost();
     const hour = 3_600_000;
@@ -665,10 +714,11 @@ describe('Stage pause/resume lifecycle', () => {
     };
     const stage = new Stage(host, [makeCanvas(), makeCanvas(), makeCanvas()] as const, plug, market, setup, ears);
     try {
-      Reflect.set(stage, 'asked', { mark: { key: 'stop', kind: 'stop', value: '95' }, to: '94', as: 'stop' });
+      const hand = Reflect.get(stage, 'money') as object;
+      Reflect.set(hand, 'asked', { mark: { key: 'stop', kind: 'stop', value: '95' }, to: '94', as: 'stop' });
       stage.answered(true);
       stage.pause();
-      expect(Reflect.get(stage, 'asked')).toBeNull();
+      expect(Reflect.get(hand, 'asked')).toBeNull();
     } finally {
       stage.end();
     }

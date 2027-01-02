@@ -115,3 +115,15 @@ it('links are paused and resumed with one press, also while another wallet waits
   await off.press('Resume my links');
   expect(off.pauseLinks).toHaveBeenCalledWith(false);
 });
+
+// Catches: a seller with real money who is offered the wallet that no refund can leave, or who isn't told why there is no link yet.
+it('with real money the wallet that the app made is no choice, and the page says what to do first', async () => {
+  const before = draw({ wallet: OURS, own: false, seller: 'maya', ownOnly: true }, null);
+  expect(before.host.textContent).toContain('Open a wallet of your own, such as MetaMask.');
+  expect(before.host.textContent).not.toContain(OURS);
+  await before.press('Use another wallet');
+  expect(before.otherWallet).toHaveBeenCalledTimes(1);
+  const set = draw({ wallet: OWN, own: true, seller: 'maya', ownOnly: true }, OWN);
+  expect(set.host.textContent).toContain(OWN);
+  expect(set.host.textContent).not.toContain('Use my INTAFACED wallet');
+});

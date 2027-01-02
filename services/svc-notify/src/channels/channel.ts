@@ -95,6 +95,8 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
   'trade.risk.margin_call': 'always',
   'trade.risk.liquidation': 'always',
   'bank.bill.missed': 'always',
+  // Only to its owner. It waits a day so that they can stop it.
+  'bank.bill.new_payee': 'always',
   'bank.shop.other_number': 'always',
   // Only to the shop's owner, because nobody else can give it back while the guest stands there.
   'bank.shop.refund_asked': 'always',
@@ -130,7 +132,10 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
 
 export const isPushAllowedKind = (kind: string): boolean => Object.hasOwn(PHONE_KINDS, kind);
 /** What whoever has the phone must not be able to silence: no mute holds it back on a way that stands. */
-export const isNeverMuted = (kind: string): boolean => kind === 'money.guard.higher_limit';
+const NEVER_MUTED: ReadonlySet<string> = new Set(['money.guard.higher_limit', 'bank.bill.new_payee']);
+export const isNeverMuted = (kind: string): boolean => NEVER_MUTED.has(kind);
+/** A trade or a loan in danger at the exchange, which goes on there while we hold the account frozen. */
+export const isDanger = (kind: string): boolean => kind.startsWith('trade.urgent.') || kind === 'trade.margin_use';
 export const isPushAlwaysKind = (kind: string): boolean => isPushAllowedKind(kind) && PHONE_KINDS[kind] === 'always';
 
 export interface NotificationChannel {

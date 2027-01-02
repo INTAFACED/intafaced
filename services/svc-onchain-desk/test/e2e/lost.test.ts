@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { OrderView, OutcomeView, Step } from '@intafaced/onchain-desk-contract';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
-import { DAY, eth, World, type Customer } from '../support/world.js';
+import { DAY, eth, usdc, World, type Customer } from '../support/world.js';
 import { USDC, WETH } from '../support/local-chain.js';
 
 /** A node that is healthy in everything, but for a while leaves out what was reported in its blocks and says nothing about it. */
@@ -173,6 +173,50 @@ describe('an answer that got lost', () => {
     await c.do(steps.slice(1));
     // The network says so at once, long before we have counted that far.
     expect((await outcome(c, planId)).body.outcome).toBe('placed');
+  });
+});
+
+// Catches: a wallet that gives the same order another number after a lost answer, and both transactions go in. CoW's own contract has to refuse the second
+// one whole, also once the order has traded or was stopped: the stories of the app (order-stories.testkit.ts) rest on it.
+describe('an order that is placed a second time, under another number of the wallet', () => {
+  const again = async (c: Customer, { steps }: { steps: readonly Step[] }) => {
+    const place = steps.at(-1)!;
+    const before = await c.judged();
+    const { status, hash } = await c.send(place.to, place.data);
+    const { logs } = await w.chain.client.getTransactionReceipt({ hash });
+    const after = await c.judged();
+    expect([status, logs]).toEqual(['reverted', []]);
+    expect(after.plans.map((p) => p.id)).toEqual(before.plans.map((p) => p.id));
+    expect(after.balances).toEqual(before.balances);
+  };
+
+  it('fails whole: a repeated order buys each part once, however often it is placed', async () => {
+    await started();
+    const c = await w.customer({ usdc: 1_000 });
+    const plan = await c.repeat({ parts: 2 });
+    await c.untilPlan(plan.planId, 'the order', () => true);
+    await again(c, plan);
+    for (const part of [0, 1]) {
+      await w.chain.goTo(plan.firstAt + part * DAY - 120);
+      await w.chain.setPrice(2_000);
+      await w.chain.goTo(plan.firstAt + part * DAY);
+      await c.untilPlan(plan.planId, `part ${part + 1}`, (p) => !!p.parts[part]!.fill);
+      await again(c, plan);
+      await w.rounds();
+      expect(await w.moved(USDC, { from: c.address })).toEqual(Array(part + 1).fill(usdc(100)));
+    }
+  });
+
+  it('fails whole: a stop that is there, and one that was ended, which doesn’t come back', async () => {
+    await started();
+    const c = await w.customer({ weth: 2 });
+    const plan = await c.stop();
+    await c.untilPlan(plan.planId, 'the stop', () => true);
+    await again(c, plan);
+    await c.do((await w.ok('POST', `/v1/plans/${plan.planId}/stop`, { wallet: c.address })).steps);
+    await c.untilPlan(plan.planId, 'its end', (p) => p.state === 'stopped');
+    await again(c, plan);
+    expect((await c.view()).plans).toMatchObject([{ id: plan.planId, state: 'stopped' }]);
   });
 });
 

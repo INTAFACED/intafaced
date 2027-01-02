@@ -3,7 +3,7 @@ import { cmp } from '../../../base/dec.ts';
 import { moment } from '../../../base/moment.ts';
 import type { CardPart, WalletCardView } from '../../../plug/rooms/card.ts';
 import { cash } from '../../columns/figure.ts';
-import { useNumber } from '../../columns/number.ts';
+import { useAmount } from '../../columns/which-number.tsx';
 import { Plate } from './metal.tsx';
 import { More } from './more.tsx';
 import { goodMost } from './parts.tsx';
@@ -145,12 +145,15 @@ export function WalletRoom({
 }
 
 function Limit({ label, value, set }: { label: string; value: string; set(next: string): void }) {
-  const typed = useNumber(value, set, { group: true });
+  const { field, which } = useAmount(value, set, { group: true });
   return (
-    <label className="rk-field">
-      <span>{label} · $</span>
-      <input aria-label={label} inputMode="decimal" autoComplete="off" value={typed.value} onChange={typed.onChange} onBlur={typed.left} />
-    </label>
+    <>
+      <label className="rk-field">
+        <span>{label} · $</span>
+        <input aria-label={label} {...field} />
+      </label>
+      {which}
+    </>
   );
 }
 

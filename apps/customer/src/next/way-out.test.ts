@@ -130,7 +130,7 @@ const NOT_NEEDED: Readonly<Record<string, readonly string[]>> = {
     'next/ui/desk/parts/ActivityNotice.tsx',
     'next/ui/desk/parts/PeekCard.tsx',
     'next/ui/desk/parts/PriceCard.tsx',
-    'next/ui/desk/boxes/Glimpse.tsx',
+    'next/ui/desk/boxes/AddPanel.tsx',
     'next/ui/you/bits.tsx',
     'next/ui/desk/parts/IfItMoves.tsx',
     'next/base/trade-risk.ts',
@@ -154,6 +154,9 @@ const NOT_NEEDED: Readonly<Record<string, readonly string[]>> = {
     'next/base/renewing.ts',
     'next/ui/desk/Settings.tsx',
     'next/ui/desk/slippage.tsx',
+    // Written before a trade. The review of a close never asks for it.
+    'next/ui/desk/checklist.tsx',
+    'next/ui/columns/checklist-edit.tsx',
     'next/ui/desk/parts/Lists.tsx',
     'next/ui/desk/chart/Sets.tsx',
     'next/ui/desk/chart/OwnLine.tsx',

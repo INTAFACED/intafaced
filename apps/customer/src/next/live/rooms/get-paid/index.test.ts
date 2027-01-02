@@ -7,6 +7,7 @@ import type { Reading } from '../../services';
 import type { Store } from '../../store';
 import { isHeld } from '../../../base/renews.ts';
 import { rememberLink } from '../../../get-paid/whose.ts';
+import { leaveAsked } from '../../pay/asked.ts';
 import { createGetPaid } from './index.ts';
 
 /** What the wallet of these tests signs: 65 bytes. */
@@ -126,6 +127,9 @@ function room(
     paid = { is: 'sent', hash: '0xabc' } as Paid,
     count = 7 as number | null,
     /** The wallet that the app made: it sends without a window. */ quiet = false,
+    finds = true as boolean | null,
+    /** What happens here while MetaMask shows its question, and they say yes to it after that. */ meanwhile = null as
+      ((kind: 'sign' | 'send') => void | Promise<void>) | null,
   } = {},
 ) {
   const sent: { call: unknown; owner: string; count: number }[] = [];
@@ -143,11 +147,21 @@ function room(
       api: () => api,
       userId: store('user-1'),
       address: store(ME),
-      sign: async (request) => (signed.push(request), signs),
+      ...(meanwhile && { brought: store<string | null>('MetaMask') }),
+      sign: async (request) => {
+        signed.push(request);
+        await meanwhile?.('sign');
+        return signs;
+      },
       reach: async () => null,
+      finds: async () => finds,
       next: async () => count,
       quiet: () => quiet,
-      pay: async (call, owner, number) => (sent.push({ call, owner, count: number }), paid),
+      pay: async (call, owner, number) => {
+        sent.push({ call, owner, count: number });
+        await meanwhile?.('send');
+        return paid;
+      },
       alone: async (_, work) => ({ done: await work() }),
       read: (() => store<Reading<unknown>>({ data: morning, failure: null, at: 1 })) as never,
       again: () => undefined,
@@ -422,6 +436,19 @@ it('what the seller gives back leaves their own wallet after one yes, and only e
     expect(await wrong.part.giveBack(payment, '50')).toMatchObject({ refused: 'next.differs_send' });
     expect(wrong.sent).toEqual([]);
   }
+  // Another network under the same name says yes to anything, and nothing of it gets here.
+  const elsewhere = room(answers(good), { morning, finds: false });
+  expect(await elsewhere.part.giveBack(payment, '50')).toMatchObject({ refused: 'next.elsewhere' });
+  expect(elsewhere.sent).toEqual([]);
+  // Our service sends it: one yes, and the wallet is asked for nothing more.
+  const ours = room(answers(good), { morning });
+  for (const final of [false, true])
+    expect(await ours.part.giveBack({ ...payment, ownBack: undefined, final }, '50')).toEqual({ done: { id: 'b' } });
+  expect([ours.signed.length, ours.sent.length, ours.asked.map((a) => a.path.split('/').at(-1))]).toEqual([
+    2,
+    0,
+    ['back', 'sign', 'back', 'sign'],
+  ]);
   // It is there already, so there is nothing to send.
   const there = room(answers(null), { morning });
   expect(await there.part.giveBack(payment, '50')).toEqual({ done: { id: 'b' } });
@@ -463,8 +490,8 @@ it('given back before the sale is final it is only signed, and leaves by itself 
     const is = own.part.leaving?.read();
     return is && 'value' in is ? is.value : null;
   };
-  // Turned away once, asked whether it may go, and handed out: three questions, and one payment.
-  await vi.waitFor(() => expect([tries, own.sent.length, now()]).toEqual([3, 1, []]));
+  // Turned away once, asked whether it may go, and handed out: three questions, and one payment. It is being sent until our network has seen it.
+  await vi.waitFor(() => expect([tries, own.sent.length, now()]).toEqual([3, 1, ['b']]));
   await vi.waitFor(() => expect(isHeld()).toBe(false));
   expect(own.sent.map(({ call }) => call)).toEqual([{ chainId: network.chainId, to: TOKEN, data: send.data, value: '0x0' }]);
   // A wallet that they brought is never opened by itself.
@@ -496,6 +523,72 @@ it('one that their wallet didn’t send says so, and is sent later without signi
   const left = { ...waiting, toSend: { ...waiting.toSend, from: `0x${'9'.repeat(40)}` } };
   expect(await later.part.sendBack(left)).toMatchObject({ refused: 'next.other_wallet' });
   expect(later.sent.length).toBe(1);
+});
+
+// Catches: money that leaves for the guest although the shop pressed Cancel or left the sale, because MetaMask still showed its question and got a yes there.
+it('a yes in MetaMask after they went back gives nothing back, and only the newest question counts', async () => {
+  const { words, payment, morning } = await refund(),
+    ours: Came = { ...payment, ownBack: undefined, final: true },
+    paths = (at: ReturnType<typeof room>) => at.asked.map((a) => a.path.split('/').at(-1)),
+    answers: Answers = (path) => ok(path.endsWith('/back') ? { back: { id: 'b' }, toSign: words } : { id: 'b' });
+  const late = room(answers, { morning, meanwhile: leaveAsked });
+  expect(await late.part.giveBack(ours, '50')).toMatchObject({ refused: 'next.left' });
+  expect([late.signed.length, paths(late)]).toEqual([1, ['back']]);
+  // They went back before the question could come, so none comes.
+  const early = room((path, body) => (leaveAsked(), answers(path, body)), { morning, meanwhile: () => undefined });
+  expect(await early.part.giveBack(ours, '50')).toMatchObject({ refused: 'next.left' });
+  expect([early.signed.length, paths(early)]).toEqual([0, ['back']]);
+  // The old question gets its yes together with the new one.
+  let asks = 0;
+  const two = room(answers, { morning, meanwhile: () => (++asks === 1 ? leaveAsked() : undefined) });
+  expect(await two.part.giveBack(ours, '50')).toMatchObject({ refused: 'next.left' });
+  expect(await two.part.giveBack(ours, '50')).toEqual({ done: { id: 'b' } });
+  expect([two.signed.length, paths(two)]).toEqual([2, ['back', 'back', 'sign']]);
+});
+
+// Catches: a link that vouches for a wallet by a late yes, or that is lost because its maker went on before MetaMask answered.
+it('a link that they left before signing it is made all the same, and a late yes signs nothing', async () => {
+  const { morning } = await refund(),
+    offer = { id: 'o', code: 'abc', kind: 'once', title: 'Design', amount: '50', wallet: ME, signed: false },
+    { page } = await sale(),
+    { part, signed, asked } = room((path) => ok(path.includes('/pages/') ? page : offer), { morning, meanwhile: leaveAsked });
+  expect(await part.make({ opened: 7, kind: 'once', title: 'Design', amount: '50' })).toMatchObject({ done: { id: 'o' } });
+  expect([signed.length, asked.some(({ path }) => path.endsWith('/sign'))]).toEqual([1, false]);
+});
+
+// Catches: "Cancelled" believed while MetaMask can still send the refund by itself, which nothing here can take back.
+it('where MetaMask itself sends the refund, leaving before it is asked stops it, and after that the page says who still asks', async () => {
+  const { words, payment, morning } = await refund(),
+    send = await handed(IDS[0]),
+    asks = (at: ReturnType<typeof room>) => {
+      const now = at.part.inWallet?.read();
+      return now && 'value' in now ? now.value : undefined;
+    },
+    gets =
+      (path: string, then: () => void): Answers =>
+      (at) => {
+        if (at.endsWith(path)) then();
+        return ok(
+          at.endsWith('/send') ? { back: { id: 'b' }, send } : at.endsWith('/back') ? { back: { id: 'b' }, toSign: words } : { id: 'b' },
+        );
+      };
+  const between = room(gets('/sign', leaveAsked), { morning, meanwhile: () => undefined });
+  expect(await between.part.giveBack(payment, '50')).toMatchObject({ refused: 'next.left' });
+  expect([between.signed.length, between.sent.length, asks(between)]).toEqual([1, 0, null]);
+  let during: unknown;
+  const open = (paid: Paid): ReturnType<typeof room> => {
+    const one = room(
+      gets('', () => undefined),
+      { morning, paid, meanwhile: (kind) => void (kind === 'send' && (leaveAsked(), (during = asks(one)))) },
+    );
+    return one;
+  };
+  const gone = open({ is: 'sent', hash: '0xabc' });
+  expect(await gone.part.giveBack(payment, '50')).toEqual({ done: { id: 'b' } });
+  expect([during, asks(gone), gone.sent.length]).toEqual([{ back: 'b', name: 'MetaMask' }, null, 1]);
+  const silent = open({ is: 'lost' });
+  expect(await silent.part.giveBack(payment, '50')).toMatchObject({ refused: 'next.refund_lost' });
+  expect(asks(silent)).toEqual({ back: 'b', name: 'MetaMask' });
 });
 
 it('one link for each form, and the link says whom a leader brought', async () => {

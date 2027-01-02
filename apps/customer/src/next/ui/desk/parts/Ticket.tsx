@@ -2,6 +2,7 @@ import { nearest, noBetter, noLess } from '../../../base/cents.ts';
 import { SpreadField, spreadBudget, useSlips } from '../../columns/spread';
 import { visibleTickets } from '../ticket-target';
 import { madeInCents } from '../../../base/total.ts';
+import { unsureIn } from '../../../base/command/field-number';
 import { whileItRests } from '../../../base/press';
 import { firstAmounts, firstQuestion } from '../../../base/first-order.ts';
 import { LossLine } from '../../columns/LossLine.tsx';
@@ -468,7 +469,14 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           countIn={t.trailUnit}
         />
       ) : (
-        <Field label={`${guardCap} price`} step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} {...watches(m)} />
+        <Field
+          label={`${guardCap} price`}
+          step={step(t.stopValue)}
+          value={t.stopValue}
+          change={t.stopTo}
+          counts={{ near: q?.mark }}
+          {...watches(m)}
+        />
       ),
     });
   t.targets.fields.forEach((_, i) => {
@@ -479,7 +487,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         name,
         up: side === 'long',
         set: (at) => t.targets.set(i, { at }),
-        field: <TargetRow i={i} targets={t.targets} step={step} />,
+        field: <TargetRow i={i} targets={t.targets} step={step} near={q?.mark} />,
       });
   });
   if (!t.spread && !selected && t.targetEnabled && t.targets.fields.length === 0)
@@ -488,7 +496,16 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
       name: 'Take profit',
       up: side === 'long',
       set: t.targetTo,
-      field: <Field label="Take profit price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} {...watches(m)} />,
+      field: (
+        <Field
+          label="Take profit price"
+          step={step(t.targetValue)}
+          value={t.targetValue}
+          change={t.targetTo}
+          counts={{ near: q?.mark }}
+          {...watches(m)}
+        />
+      ),
     });
   // Without a stop their own usual one is offered, where there is none on the position either: that one goes along in the review.
   const { limit, instruction } = useDeskEvents(seat ?? ''),
@@ -674,7 +691,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
       if (!limit.stay) focusSize(form.current);
     }
   }, [limit, m.id, t]);
-  const emptySize = t.sizeText === '' && t.issue === 'Enter a size above zero';
+  const emptySize = (t.sizeText === '' || unsureIn(t.sizeText) !== null) && t.issue === 'Enter a size above zero';
   /** The one figure that is still missing. The key stays pressable and puts the cursor there, and never fills in an amount by itself. */
   const missing = m.open && t.issue && (t.issue !== NO_PRICE || (t.kind === 'limit' && !t.ladder)) ? MISSING[t.issue] : undefined;
   const resolvedOrderLine = orderLine ?? (deskLine ? <TicketOneLine line={deskLine} /> : null);
@@ -828,7 +845,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         </div>
         {!selected && t.when != null && (
           <>
-            <Field label="Trigger price" step={step(t.when)} value={t.when} change={t.waitFor} unit={m.quote} />
+            <Field label="Trigger price" step={step(t.when)} value={t.when} change={t.waitFor} unit={m.quote} counts={{ near: q?.mark }} />
             <small className="whenNote">
               {side === 'long' ? 'Buys' : 'Sells'} once the mark price {side === 'long' ? 'rises' : 'falls'} to the trigger. The exchange
               holds the order, also with this page closed.
@@ -837,7 +854,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         )}
         {t.ladder && <Band m={m} t={t} />}
         {t.kind === 'limit' && !t.ladder && (
-          <Field label="Limit price" step={step(t.ref)} value={t.ref ?? ''} change={t.limitTo} unit={m.quote}>
+          <Field label="Limit price" step={step(t.ref)} value={t.ref ?? ''} change={t.limitTo} unit={m.quote} counts={{ near: q?.mark }}>
             <button
               type="button"
               onClick={() => {
@@ -881,6 +898,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           value={t.sizeText}
           change={t.typeSize}
           step={t.sizeStep}
+          counts={t.sizeCounts}
           hint={byLoss ? 'Loss in dollars, including fees' : 'Try 2k, 0.5% or =1000/3 · Drag to adjust'}
           finish={() => {
             if (t.sizeValue && t.sizeValue !== t.sizeText) t.sizeTo(t.sizeValue);

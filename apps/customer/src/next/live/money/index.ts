@@ -36,7 +36,7 @@ import { createBehind, SOON_MS, WAIT_MS } from './behind';
 import { behindOf, written } from './cents';
 import { AS_NOW, boughtOf, cameUnseen, dayOf, soldInADay, unexplained } from './coins';
 import { COPY_UNREAD, copyStands } from './copied';
-import { haveOf, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
+import { haveOf, lacksPlace, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
 import { askPassages, askSpending, coinsReadAt, departsOn, landedIn, leftWallet, listed, outOfSpending, passages } from './lists';
 import type { Moved } from './moved';
 import { type InIdeas, inIdeas, waysOfIdeas } from './ideas';
@@ -572,6 +572,9 @@ export function asksAgain(get: Get, from?: Time) {
   get(reached(asksNext(last.at, from)));
 }
 const wholes = perLens((): { one: { readonly whose: string; readonly seen: Answer<Seen> } | null } => ({ one: null }));
+/** So long the whole picture of before stands while two answers don't agree about a transfer. Then every place says what it holds now, and only the sum waits. */
+export const HOLD_MS = 10_000;
+const holds = perLens((): { one: { readonly whose: string; readonly since: Time } | null } => ({ one: null }));
 /** While only one of trading's two reads has a move, the sum of the moment before stands: it was right, and in a second or two it is again. */
 function seenNow(get: Get): Answer<Seen> {
   const whose = account.whose(get) ?? '';
@@ -591,7 +594,12 @@ function seenNow(get: Get): Answer<Seen> {
   const moving = onces()(whose, lyingNow(get, coins, left, { behind, ideas, savings }), between(get));
   if (moving.asks) asksAgain(get, moving.asksFrom);
   const seen = seenOf(get, coins, bank, { behind, ideas, savings, orders }, moving);
+  const held = holds();
+  if (!moving.apart) held.one = null;
+  else if (held.one?.whose !== whose) held.one = { whose, since: Date.now() };
   if (moving.apart && has(seen)) {
+    // No other figure may be older than its own answer because of it. Together they aren't of one moment, so whoever adds them up is told that they are late.
+    if (held.one && get(reached(held.one.since + HOLD_MS))) return { ...seen, late: true, value: { ...seen.value, undecided: true } };
     if (last.one?.whose === whose && has(last.one.seen)) return last.one.seen;
     // A page that has just been opened has no sum from before, and none that is wrong for a moment.
     return LOADING;
@@ -636,7 +644,10 @@ function seenOf(
   const coins = wallets.map((one) => ({ ...one, coins: or(one.coins) }));
   const [behind, ideas, savings, orders] = [or(apart.behind), or(apart.ideas), or(apart.savings), or(apart.orders)];
   // while nobody knows whose account it is, it isn't counted, and is named. What lies in their other places is theirs all the same
-  const whose = !has(copied) && copied.missing === 'unread' ? ({ missing: 'unread', why: `${COPY_UNREAD}.` } as const) : null;
+  const whose: Answer<never> | null =
+    !has(copied) && copied.missing === 'unread'
+      ? { missing: 'unread', why: `${COPY_UNREAD}.`, ...('unconnected' in copied && copied.unconnected ? { unconnected: true } : {}) }
+      : null;
   const [own, prices] = [whose ?? or(now[1]), or(now[2])];
   const till = bank ? intoSpending(get) : null;
   const parts: readonly Answer<unknown>[] = [
@@ -790,7 +801,8 @@ export const mayLeave: Live<Dec> = live(account.whose, (get) => {
   const unsaid = now.value.gaps.some(
     (one) => !one.aside && (one.id.startsWith('leaves-') || one.id === 'trading' || one.id === 'spending'),
   );
-  if (unsaid) return { missing: 'unread', why: UNSAID };
+  // the same dollars could be in two of them, or in none
+  if (unsaid || now.value.undecided) return { missing: 'unread', why: UNSAID };
   const counted = written(now.value).places.filter((one) => !one.aside);
   const sum = sumOf(counted.map((one) => dec(one.mayLeave) ?? ZERO));
   // A separate account with no price makes trading's total unknown, but the main account still says what may leave.
@@ -863,10 +875,16 @@ export const ownAccount: Live<Account> = derive((get): Known<Account> => {
   const everything = (whole.is === 'known' || whole.is === 'old') && !whole.value.stands ? whole.value.everything : null;
   return { ...now, value: { ...own, ...inTrading(get), ...(everything === null ? {} : { everything }), ...(moving ? { moving } : {}) } };
 });
-/** The same, only to be drawn (`plug.seen`): while a place doesn't answer it has the last whole total, and says from when that is. */
+/**
+ * The same, only to be drawn (`plug.seen`): while a place doesn't answer it has the last total from before, and says from when that is. Where a place is
+ * missing in the total it shows, of now or from before, it says that too (`part`).
+ */
 export const drawnAccount: Live<Account> = derive((get): Known<Account> => {
   const [now, whole] = [get(ownAccount), get(have)];
-  const last = 'value' in whole ? whole.value.stands : undefined;
-  if (!('value' in now) || !last || last.everything === null) return now;
-  return { is: 'old', value: { ...now.value, everything: last.everything }, at: last.since };
+  if (!('value' in now) || !('value' in whole)) return now;
+  const last = whole.value.stands;
+  const everything = last ? last.everything : (now.value.everything ?? null);
+  if (everything === null) return now;
+  const value = { ...now.value, everything, ...((last ? last.part : lacksPlace(whole.value)) ? { part: true as const } : {}) };
+  return last ? { is: 'old', value, at: last.since } : { ...now, value };
 });

@@ -17,7 +17,7 @@ import { spending } from './reads';
 import { settled, whichOne } from './settled';
 import { answer, overBy, pastFor, usesSpending } from './then';
 import { notesIn } from './spans-sum';
-import { called, seenBy, theirs, total, wallets } from './together';
+import { called, seenBy, theirs, total, unreadOf, wallets } from './together';
 import { createSteady, flying, isNothing, summed } from './together-sums';
 
 /** A correction that is gone again a moment later was a list that came late. So a new one waits this long, and until then what was told last stays. */
@@ -190,19 +190,33 @@ export function monthsTogether(
   });
   return months.reverse();
 }
+/** What isn't in them, in every month and in the one that runs: without it a smaller sum would stand there as all they have. */
+interface Lacks {
+  readonly every: readonly string[];
+  readonly running: readonly string[];
+}
+const noted = (months: readonly Statement[], { every, running }: Lacks): readonly Statement[] =>
+  every.length + running.length === 0
+    ? months
+    : months.map((one) => {
+        const note = notesIn([...[...every, ...(one.running ? running : [])].map((words) => `${words}.`), one.note]);
+        return note === null ? one : { ...one, note };
+      });
 const sameMonths = kept(
   ({
     names,
+    lacks,
     everything,
     flying: goes,
     ...months
-  }: { names: string; everything: Scaled | null; flying: Scaled } & { [at: number]: readonly Statement[] }) => {
+  }: { names: string; lacks: string; everything: Scaled | null; flying: Scaled } & { [at: number]: readonly Statement[] }) => {
     const called = JSON.parse(names) as readonly string[];
-    return monthsTogether(
+    const all = monthsTogether(
       Object.values<readonly Statement[]>(months).map((one, i) => ({ name: called[i]!, months: one })),
       everything,
       goes,
     );
+    return noted(all, JSON.parse(lacks) as Lacks);
   },
 );
 /** Over all their wallets. Each keeps its own months, so a month that is over stays what it was in each of them. */
@@ -224,7 +238,10 @@ function overAll(get: Get): Answer<readonly Statement[]> {
   }
   const everything = has(now) && now.value && now.value.since === undefined ? dec(now.value.everything) : null;
   const names = JSON.stringify(read.map(({ name }) => name));
-  const value = sameMonths({ names, everything, flying: ways.value.worth, ...read.map(({ months }) => months) });
+  const every = unreadOf(get).map(({ words }) => words);
+  const gaps = has(now) && now.value?.part ? now.value.gaps.map(({ words }) => words) : [];
+  const lacks = JSON.stringify({ every, running: gaps.filter((words) => !every.includes(words)) } satisfies Lacks);
+  const value = sameMonths({ names, lacks, everything, flying: ways.value.worth, ...read.map(({ months }) => months) });
   return { value, at: Math.min(at, Date.now()), ...(late ? { late } : {}) };
 }
 /** One wallet alone goes on exactly as before. */

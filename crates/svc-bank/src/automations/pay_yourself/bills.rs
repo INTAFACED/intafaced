@@ -14,7 +14,14 @@ use service_kit::money::{Amount, format_amount};
 use service_kit::time::{Instant, zod_datetime};
 
 const ASSET: &str = "USDC";
-const FIELDS: &str = "id::text,user_id,label,amount::text,floor(extract(epoch from due_at)*1000)::int8,stage,receipt,bank_routed,floor(extract(epoch from set_up_at)*1000)::int8,sent_at IS NOT NULL,reviewed_ms";
+/// Of `bank.dated_bills b`.
+fn fields() -> String {
+    format!(
+        "b.id::text,b.user_id,b.label,b.amount::text,floor(extract(epoch from b.due_at)*1000)::int8,b.stage,b.receipt,b.bank_routed,{},b.sent_at IS NOT NULL,b.reviewed_ms,{}",
+        dated::START,
+        dated::UNSURE
+    )
+}
 const DAY: i64 = 86_400_000;
 
 fn enabled(d: &Deps<'_>) -> bool {
@@ -33,7 +40,7 @@ struct Bill {
     stage: String,
     receipt: Option<String>,
     routed: bool,
-    set_up: Instant,
+    stops: dated::StopDay,
     sent: bool,
     reviewed: Option<i64>,
 }
@@ -48,7 +55,10 @@ impl Bill {
             stage: r.try_get(5).map_err(|e| pg(&e))?,
             receipt: r.try_get(6).map_err(|e| pg(&e))?,
             routed: r.try_get(7).map_err(|e| pg(&e))?,
-            set_up: Instant(r.try_get(8).map_err(|e| pg(&e))?),
+            stops: dated::StopDay {
+                from: r.try_get(8).map_err(|e| pg(&e))?,
+                unsure: r.try_get(11).map_err(|e| pg(&e))?,
+            },
             sent: r.try_get(9).map_err(|e| pg(&e))?,
             reviewed: r.try_get(10).map_err(|e| pg(&e))?,
         })
@@ -120,7 +130,7 @@ impl Bill {
             user: &self.user,
             stage: status,
             amount: self.amount,
-            setup: self.set_up.0,
+            setup: self.stops.start(d.now().0),
             due: self.due.0,
             reviewed: self.reviewed,
             sent: self.sent,
@@ -190,10 +200,13 @@ impl Bill {
         )?
         else {
             let history = checks.history.as_ref().map_err(Clone::clone)?;
-            let ready = Instant(dated::first_day(self.set_up.0, history));
+            let ready = Instant(dated::first_day(self.stops.start(now.0), history));
             return Err(crate::partner::refuse(
                 crate::partner::door::OVER_THE_DAY,
-                format!("The recipient is still new. Try again at {}.", ready.iso()),
+                format!(
+                    "The recipient is new or the amount is larger. Try again at {}.",
+                    ready.iso()
+                ),
             ));
         };
         self.reviewed = Some(now.0);
@@ -272,7 +285,7 @@ impl Bill {
         let decision = if cancel || self.stage == "cancelling" {
             Decision::Ready
         } else {
-            checks.status(self.set_up.0, self.due.0, self.reviewed, now.0)
+            checks.status(self.stops.start(now.0), self.due.0, self.reviewed, now.0)
         };
         if cancel || self.stage == "cancelling" || decision == Decision::Expired {
             // A stop survives a freeze or a missing partner answer. It says
@@ -319,10 +332,11 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
     let rows = with(d.store(), |c| {
         let goes_now = crate::automations::bank::orders::goes_now();
         let turn = crate::automations::bank::orders::TURN;
-        c.query(&format!("SELECT b.id::text,b.user_id,b.label,b.amount::text,floor(extract(epoch from b.due_at)*1000)::int8,b.stage,b.receipt,b.bank_routed,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,b.reviewed_ms,o.stage,{goes_now},{turn},p.monthly_zone IS NOT NULL
+        let fields = fields();
+        c.query(&format!("SELECT {fields},o.stage,{goes_now},{turn},p.monthly_zone IS NOT NULL
           FROM bank.dated_bills b LEFT JOIN bank.bank_orders o ON b.bank_routed AND o.id=b.id
           LEFT JOIN bank.bank_plans p ON p.id=o.plan AND p.user_id=b.user_id
-          WHERE b.user_id=$1 ORDER BY (b.stage IN ('waiting','reserved','cancelling')) DESC,b.due_at,b.id LIMIT 100"),&[&user]).map_err(|e|pg(&e))
+          WHERE b.user_id=$1 AND NOT EXISTS (SELECT 1 FROM bank.wallet_bills w WHERE w.id=b.id) ORDER BY (b.stage IN ('waiting','reserved','cancelling')) DESC,b.due_at,b.id LIMIT 100"),&[&user]).map_err(|e|pg(&e))
     })?;
     let history = if rows.is_empty() {
         None
@@ -337,8 +351,8 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
                     d,
                     history.as_ref(),
                     &room,
-                    r.get::<_, Option<&str>>(11)
-                        .map(|stage| (stage, r.get(12), r.get(13), r.get(14))),
+                    r.get::<_, Option<&str>>(12)
+                        .map(|stage| (stage, r.get(13), r.get(14), r.get(15))),
                 )
             })
             .collect::<Result<Vec<_>, _>>()?,
@@ -365,7 +379,8 @@ pub(crate) fn may_send(d: &Deps<'_>, user: &str, amount: Amount) -> Result<(), R
 
 fn step(d: &Deps<'_>, id: &str, user: &str, cancel: bool) -> Result<Bill, Refusal> {
     let sql = format!(
-        "SELECT {FIELDS} FROM bank.dated_bills WHERE id=$1::text::uuid AND user_id=$2 AND NOT bank_routed"
+        "SELECT {} FROM bank.dated_bills b WHERE id=$1::text::uuid AND user_id=$2 AND NOT bank_routed",
+        fields()
     );
     let before = with(d.store(), |c| {
         let row = c
@@ -430,9 +445,10 @@ fn step(d: &Deps<'_>, id: &str, user: &str, cancel: bool) -> Result<Bill, Refusa
                 bill.due.0
             } else {
                 let retry = now.0.saturating_add(30_000);
+                // When its day is over, also while nobody has said that it was heard of: then they have said it.
                 let eligible = bill
-                    .set_up
-                    .0
+                    .stops
+                    .from
                     .saturating_add(crate::partner::NEW_PAYEE_WAIT_MS);
                 if eligible > now.0 {
                     retry.min(eligible)
@@ -477,7 +493,7 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
         let checks = dated::Checks::read(d, user, amount, action == "resume");
         let review = || {
             in_tx(d.store(), |tx| {
-                let row=tx.query_opt(&format!("SELECT {FIELDS} FROM bank.dated_bills WHERE id::text=$1 AND user_id=$2 FOR UPDATE"), &[&id,&user]).map_err(|e|pg(&e))?.ok_or_else(super::unset)?;
+                let row=tx.query_opt(&format!("SELECT {} FROM bank.dated_bills b WHERE id::text=$1 AND user_id=$2 FOR UPDATE", fields()), &[&id,&user]).map_err(|e|pg(&e))?.ok_or_else(super::unset)?;
                 let mut b = Bill::row(&row)?;
                 let changed = || validation("This payment changed. Check it again.");
                 if b.label != name
@@ -491,7 +507,8 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
                 }
                 assert_security_lock_open(&checks.observed, user, "reviewing a payment")?;
                 let now = d.now();
-                let Decision::Missed(end) = checks.status(b.set_up.0, due.0, b.reviewed, now.0)
+                let Decision::Missed(end) =
+                    checks.status(b.stops.start(now.0), due.0, b.reviewed, now.0)
                 else {
                     return Err(changed());
                 };
@@ -602,7 +619,8 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
         }
         c.query_opt(
             &format!(
-                "SELECT {FIELDS} FROM bank.dated_bills WHERE id=$1::text::uuid AND user_id=$2"
+                "SELECT {} FROM bank.dated_bills b WHERE id=$1::text::uuid AND user_id=$2",
+                fields()
             ),
             &[&id, &user],
         )
@@ -631,7 +649,7 @@ pub fn run(d: &Deps<'_>) -> Result<(), Refusal> {
     let rows = with(d.store(), |c| {
         c.query(&format!("SELECT id::text,user_id FROM bank.dated_bills WHERE NOT bank_routed AND stage IN ('waiting','reserved','cancelling') AND retry_at <= {} ORDER BY retry_at,id LIMIT 50",at("$1")),&[&now]).map_err(|e|pg(&e))
     })?;
-    let mut ok = new_payee::tell(d, None).is_ok();
+    let mut ok = new_payee::hear(d).and(new_payee::tell(d, None)).is_ok();
     for r in rows {
         let id: &str = r.try_get(0).map_err(|e| pg(&e))?;
         let user: &str = r.try_get(1).map_err(|e| pg(&e))?;

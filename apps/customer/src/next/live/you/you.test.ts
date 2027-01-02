@@ -12,6 +12,12 @@ import { createReads, type Reads } from './reads';
 import { alertWaysOf, type Told } from './telling';
 import { tellingOf } from './telling-words';
 
+/** The passkey itself is the browser's: here it always signs. */
+vi.mock('../../../features/session/plain', async (real) => ({
+  ...(await real<typeof import('../../../features/session/plain')>()),
+  signAssertion: async () => ({ ok: true, data: { id: 'signed' } }),
+}));
+
 type Some<T> = T extends readonly (infer U)[] ? readonly Some<U>[] : T extends object ? { [K in keyof T]?: Some<T[K]> } : T;
 /** As much of an answer as the code under test reads, and each field of it checked. */
 function partial<T>(one: Some<T>): T;
@@ -443,6 +449,43 @@ describe('a change to the account', () => {
     expect(sent.at(-1)!.input).toEqual({ email: 'somebody@example.com', code: '123456', newPassword: 'another long password' });
   });
 
+  // Catches: a key made here that can trade or never ends, a second one out of a passkey that was asked twice, and one whose answer got lost told as "nothing happened".
+  it('makes a key that only reads, once, and says so when it can’t be shown', async () => {
+    const service = (...answers: unknown[]) =>
+      orders(facts(1), (path) => (path === 'developerKeys.create' ? answers.shift() : { ok: true, data: {} }));
+    const well = service(
+      { ok: false, reason: 'error', code: 'auth.webauthn_invalid', message: 'x' },
+      { ok: true, data: { key: 'ifc_TEST' } },
+    );
+    const from = Date.now();
+    const ask = asked(await well.do({ do: 'make key', name: '  My spreadsheet ' }));
+    expect(ask.good).toEqual(['passkey']);
+    expect(well.sent).toEqual([]);
+    expect(await well.prove(ask, { with: 'passkey' })).toMatchObject({ result: 'refused', code: 'auth.webauthn_invalid' });
+    const made = await well.prove(ask, { with: 'passkey' });
+    if (made.result !== 'done') throw new Error(JSON.stringify(made));
+    expect(made.once?.[0]?.show()).toEqual(['ifc_TEST']);
+    expect(JSON.stringify(made)).not.toContain('ifc_TEST');
+    const [first, second] = well.sent.filter(({ path }) => path === 'developerKeys.create').map(({ input }) => input);
+    expect(second).toEqual(first);
+    expect(first).toMatchObject({ name: 'My spreadsheet', scopes: ['trade:read'], factorProof: { webauthn: { id: 'signed' } } });
+    const days = (Date.parse(String(first!['expiresAt'])) - from) / 86_400_000;
+    expect(days).toBeGreaterThanOrEqual(90);
+    expect(days).toBeLessThan(90.01);
+
+    for (const lost of [
+      { ok: false, reason: 'unreachable', message: '' },
+      { ok: true, data: { key: null, replayed: true } },
+    ]) {
+      const silent = service(lost);
+      const answer = await silent.prove(asked(await silent.do({ do: 'make key', name: 'Journal' })), { with: 'passkey' });
+      expect(answer).toMatchObject({ result: 'unanswered', words: expect.stringContaining('end it and make another') });
+      expect(silent.reread).toContain('keys');
+    }
+    expect(await orders(facts(0)).do({ do: 'make key', name: 'Journal' })).toMatchObject({ result: 'refused', code: 'next.no_factor' });
+    expect(await orders({}).do({ do: 'make key', name: 'Journal' })).toMatchObject({ result: 'refused', code: 'next.unread' });
+  });
+
   // Catches: "No key works any more" told to somebody whose thief still holds one: nobody had read the list, one wasn't ended, or its answer got lost.
   it('says that no key works only when the service says so', async () => {
     const key = (id: string, revoked = false) => ({ id, name: id, prefix: 'ik', revoked, revokedAt: null, expiresAt: null });
@@ -535,15 +578,21 @@ describe('a change to the account', () => {
     expect(standing(free, whole, null, asked)).toMatchObject({ is: 'closing', closing: { on: Date.parse('2027-01-01T00:00:00Z') } });
   });
 
-  it('says before a freeze that nobody without a second factor can end it', () => {
-    expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain('only Support can unfreeze your account');
-    expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain(
-      'set or moved more than a day ago stays active',
-    );
-    expect(orders(facts(1)).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).not.toContain(
-      'only Support can unfreeze your account',
-    );
-  });
+  // Catches: the one thing they can't take back told last of six, told to somebody who has a passkey, or told before anybody read whether they have one.
+  it.each([{ do: 'freeze', why: 'a break' }, { do: 'freeze', why: 'my own reasons' }, { do: 'someone got in' }] as const)(
+    'says apart from the rest that nobody without a passkey or an authenticator can end a freeze: %o',
+    (order) => {
+      const words = expect.stringContaining('only Support can unfreeze your account'),
+        none = orders(facts()).before(order);
+      expect(none).toMatchObject({ refused: null, warns: { words, first: 'add passkey' } });
+      expect(none.takes).not.toContainEqual(words);
+      expect(none.takes.join(' ')).toContain('set or moved more than a day ago stays active');
+      for (const now of [facts(1), facts(0, false, true), {}]) expect(orders(now).before(order).warns).toBeUndefined();
+      // Adding one would be refused, so it isn't offered. The warning stays.
+      for (const shut of [{ lock: partial<Facts['lock']>({ locked: true }) }, { freeze: partial<Facts['freeze']>({ frozen: true }) }])
+        expect(orders({ ...facts(), ...shut }).before(order).warns).toEqual({ words });
+    },
+  );
 });
 
 // Catches: somebody who freezes and learns only afterwards that a copied trade is still open.
@@ -820,7 +869,7 @@ describe('a notice about money', () => {
         ...partial<Notification>({
           id: 'n',
           kind: 'bank.shop.refund_asked',
-          title: 'A cashier asks for a refund',
+          title: 'A refund waits for an answer',
           body: '',
           createdAt: '2027-01-02T10:00:00Z',
         }),
@@ -836,6 +885,25 @@ describe('a notice about money', () => {
       ['money', undefined],
       ['security', 'limits'],
     ]);
+  });
+  // Catches: the owner of a bill they never set up, who hears of it and has to look for where to stop it, or reads a time that isn't theirs.
+  it('about a bill to somebody new leads to that bill, in the time of this device', () => {
+    const at = new Date(2027, 0, 3, 10, 5),
+      from = `${at.toISOString().slice(0, 16).replace('T', ' ')} (UTC)`;
+    const message = messageOf(
+      partial<Notification>({
+        id: 'n',
+        kind: 'bank.bill.new_payee',
+        title: 'New bill of 5,000.00 USDC',
+        body: `The money leaves on ${from} at the earliest.`,
+        severity: 'action',
+        readAt: null,
+        createdAt: '2027-01-02T10:00:00Z',
+        params: { billId: 'a-bill', from, fromAt: at.toISOString() },
+      }),
+    );
+    expect([message.about, message.weight, message.place]).toEqual(['money', 'act', 'pay/stop/a-bill']);
+    expect(message.words).toBe('The money leaves on 3 Jan, 10:05 at the earliest.');
   });
   // Catches: a seller who hears that their sales go elsewhere and has to look for where to stop it, or reads a time that isn't theirs.
   it('about another wallet for what they sell leads to where one press stops it, in the time of this device', () => {

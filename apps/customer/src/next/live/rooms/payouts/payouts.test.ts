@@ -3,11 +3,12 @@ import { partial } from '../../../ui/desk/hundred-person.testkit.ts';
 import { expect, it, vi } from 'vitest';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import type { RoomPayout } from '../../../plug/rooms/payouts';
+import { leaveAsked } from '../../pay/asked';
 import { paidOutIn } from '../../pay/payouts-moved';
 import { betweenIn, type Moved } from '../../money/moved';
 import type { RoomDeps } from '../index';
-import { createPayouts, waitsSays } from './index';
-import { wrongPayout } from './may-sign';
+import { createPayouts, payoutOf, waitsSays } from './index';
+import { wrongPayout, wrongStop } from './may-sign';
 
 /** Worked out by the service's own code (`src/chain/desk.ts`), for these two people and until this moment. */
 const OWNER = '0x2222222222222222222222222222222222222222',
@@ -59,6 +60,7 @@ const asked = (more: Partial<Both> = {}): Both => ({
   firm: 'North Studio',
   role: 'owner',
   waitsForMe: true,
+  counted: false,
   problems: [],
   paysAgainFor: null,
   approval: null,
@@ -67,6 +69,7 @@ const asked = (more: Partial<Both> = {}): Both => ({
   terms: { payout: PAYOUT, firm: OWNER, second: SECOND },
   newer: [],
   stoppedBy: null,
+  held: [],
   transaction: null,
   ...more,
 });
@@ -115,7 +118,10 @@ it('signs exactly the list that was read, and nothing that differs by a cent, a 
 });
 
 type Answers = Record<string, (body: unknown) => ApiResult<unknown>>;
-function desk(answers: Answers, { user = 'me', wallet = OWNER }: { user?: string; wallet?: string } = {}) {
+function desk(
+  answers: Answers,
+  { user = 'me', wallet = OWNER, brought = null }: { user?: string; wallet?: string; brought?: string | null } = {},
+) {
   let [who, open]: [string | null, string | null] = [user, wallet];
   const calls: [string, unknown][] = [];
   const sign = vi.fn<(request: unknown, chainId: number) => Promise<unknown>>(async () => ({ status: 'signed', signature: '0x11' }));
@@ -126,9 +132,11 @@ function desk(answers: Answers, { user = 'me', wallet = OWNER }: { user?: string
     return answers[path]!(body);
   };
   const deps = {
+    brought: store(() => brought),
     api: () => partial<ApiClient>({ scopedRest: scopedRest as ApiClient['scopedRest'] }),
     userId: store(() => who),
     address: store(() => open),
+    made: store(() => OWNER),
     sign: sign as RoomDeps['sign'],
     alone: async <T>(_: string, work: () => Promise<T>) => ({ done: await work() }),
     read: (() => store(() => null)) as never,
@@ -176,12 +184,41 @@ it('approves only what was read, and only for whoever read it', async () => {
   vi.useRealTimers();
 });
 
+// Catches: a list that is paid, or dollars that are released, by whichever wallet happens to be open instead of the one the desk pays from.
+it('asks no other wallet than the one the desk pays from, and tells which both are', async () => {
+  during();
+  const draft = asked({ state: 'draft', toSign: null, terms: null, waitsForMe: false }),
+    answers = { [`${AT}/ask`]: () => ok(asked()), [`${AT}/withdraw`]: () => ok(cancelled()) },
+    one = desk(answers, { wallet: EVE, brought: 'MetaMask' });
+  expect(await one.engine.approve(draft)).toMatchObject({ words: expect.stringContaining('another wallet') });
+  expect(await one.engine.approve(forSecond())).toMatchObject({ words: expect.stringContaining('another wallet') });
+  expect(await one.engine.release(cancelled())).toMatchObject({ refused: 'next.payout_differs' });
+  // The cancel itself stands, and its dollars wait for the right wallet.
+  expect(await one.engine.takeBack(ID)).toMatchObject({ is: { state: 'withdrawn', held: [{ version: 1 }] } });
+  expect(one.sign).not.toHaveBeenCalled();
+  expect(one.engine.wallets?.open.read()).toBe(EVE);
+  expect(one.engine.wallets?.made?.read()).toBe(OWNER);
+  vi.useRealTimers();
+});
+
+// Catches: a whole list paid by a late yes in MetaMask, after they had gone back from it.
+it('a yes in MetaMask after they went back approves nothing', async () => {
+  during();
+  const one = desk({ [`${AT}/sign`]: () => ok(asked({ waitsForMe: false })) }, { brought: 'MetaMask' });
+  one.sign.mockImplementationOnce(async () => (leaveAsked(), { status: 'signed', signature: '0x11' }));
+  expect(await one.engine.approve(asked())).toMatchObject({ refused: 'next.left' });
+  expect(one.calls).toEqual([]);
+  expect(await one.engine.approve(asked())).toMatchObject({ is: { id: ID } });
+  expect(one.calls).toHaveLength(1);
+  vi.useRealTimers();
+});
+
 // Catches: "nothing was sent" after a yes whose answer got lost, and a list that is made twice because the first answer was.
 it('after a lost answer the same call goes out again, and a yes nobody confirmed is never called unsent', async () => {
   during();
   let tries = 0;
   const made = desk({ '/v1/room/payouts': () => (++tries < 3 ? lost : ok(asked({ state: 'draft' }))) });
-  expect(await made.engine.make(ID, 'January', 'address,amount\n')).toMatchObject({ is: { id: ID } });
+  expect(await made.engine.make(ID, 'January', { csv: 'address,amount\n' })).toMatchObject({ is: { id: ID } });
   expect(new Set(made.calls.map(([, body]) => JSON.stringify(body))).size).toBe(1);
   const silent = desk({ [`${AT}/sign`]: () => lost });
   const answer = await silent.engine.approve(asked());
@@ -191,8 +228,84 @@ it('after a lost answer the same call goes out again, and a yes nobody confirmed
   vi.useRealTimers();
 });
 
+const LIST = '0xc27201ce5480bd874e83624e32e8a6f929b5b57ef4fdfb147cb09e6f2183fc1a',
+  stop = {
+    domain: owners.domain,
+    types: { EIP712Domain: DOMAIN, CancelAuthorization: field('authorizer:address nonce:bytes32') },
+    primaryType: 'CancelAuthorization',
+    message: { authorizer: OWNER, nonce: NUMBER },
+  };
+const held = (more: Partial<Both['held'][0]> = {}): Both['held'][0] => ({
+  version: 1,
+  amount: '12.500001',
+  until: '2030-03-17T17:46:40.000Z',
+  stopping: false,
+  toStop: stop,
+  terms: { payout: PAYOUT, second: SECOND, ends: String(ENDS), list: LIST },
+  ...more,
+});
+const cancelled = (more: Partial<Both> = {}): Both =>
+  asked({ state: 'withdrawn', waitsForMe: false, toSign: null, terms: null, held: [held()], ...more });
+
+// Catches: a wallet that ends another payment of theirs, or pays something, where it should only end the payout they cancelled.
+it('a cancelled payout is ended by its own number, and the wallet signs nothing else for it', () => {
+  expect(wrongStop(held(), cancelled(), OWNER)).toBeNull();
+  const but = (change: object) => held({ toStop: { ...stop, ...change } as never });
+  const wrong = [
+    but({ message: { authorizer: OWNER, nonce: `0x${'1'.repeat(64)}` } }),
+    but({ message: { authorizer: EVE, nonce: NUMBER } }),
+    but({ domain: { ...stop.domain, verifyingContract: EVE } }),
+    but({ domain: { ...stop.domain, chainId: 8453 } }),
+    held({ toStop: owners }),
+    held({ toStop: null }),
+    held({ terms: { ...held().terms, ends: String(ENDS + 1) } }),
+    held({ terms: { ...held().terms, list: `0x${'1'.repeat(64)}` } }),
+  ];
+  wrong.forEach((one, i) => expect(wrongStop(one, cancelled(), OWNER), String(i)).toMatch(/Nothing was signed/));
+  expect(wrongStop(held(), cancelled(), EVE)).toMatch(/Nothing was signed/);
+  // The list it is said to be is the one on the screen.
+  expect(wrongStop(held(), cancelled({ lines: [asked().lines[0]!] }), OWNER)).toMatch(/Nothing was signed/);
+});
+
+// Catches: a cancel that the page calls failed because the wallet declined, or dollars of it that nobody can have back before tomorrow.
+it('a cancel stands whatever the wallet says, and its dollars can be released again after it', async () => {
+  const back = cancelled({ held: [] }),
+    answers = { [`${AT}/withdraw`]: () => ok(cancelled()), [`${AT}/stop`]: () => ok(back) };
+  const fine = desk(answers);
+  expect(await fine.engine.takeBack(ID)).toMatchObject({ is: { state: 'withdrawn', held: [] } });
+  expect(fine.calls).toEqual([
+    [`${AT}/withdraw`, {}],
+    [`${AT}/stop`, { version: 1, signature: '0x11' }],
+  ]);
+  const declined = desk(answers);
+  declined.sign.mockImplementation(async () => ({ status: 'rejected' }));
+  const kept = await declined.engine.takeBack(ID);
+  expect(kept).toMatchObject({ is: { state: 'withdrawn', held: [{ amount: '12.500001' }] } });
+  expect(declined.calls).toHaveLength(1);
+  const { is: page } = kept as { is: RoomPayout };
+  expect(await declined.engine.release(page)).toMatchObject({ refused: 'next.wallet_rejected' });
+  declined.sign.mockImplementation(async () => ({ status: 'signed', signature: '0x11' }));
+  expect(await declined.engine.release(page)).toMatchObject({ is: { held: [] } });
+  // One that nobody had signed asks the wallet for nothing.
+  const unsigned = desk({ [`${AT}/withdraw`]: () => ok(back) });
+  await unsigned.engine.takeBack(ID);
+  expect(unsigned.sign).not.toHaveBeenCalled();
+});
+
 // Catches: an answer for the person before, shown to whoever is signed in by now.
 it('what comes back after somebody else signed in is shown to nobody', async () => {
+  // While the wallet gives the dollars of a cancelled one free.
+  for (const act of ['takeBack', 'release'] as const) {
+    const back = desk({
+      [`${AT}/withdraw`]: () => ok(cancelled()),
+      [`${AT}/stop`]: () => (back.becomes('somebody else'), ok(cancelled({ held: [] }))),
+    });
+    const answer = act === 'takeBack' ? back.engine.takeBack(ID) : back.engine.release(cancelled());
+    expect(await answer, act).toMatchObject({ refused: 'next.other_account' });
+  }
+  const signing = desk({ [`${AT}/withdraw`]: () => ok(cancelled()) });
+  signing.sign.mockImplementation(async () => (signing.becomes('somebody else'), { status: 'signed', signature: '0x11' }));
+  expect(await signing.engine.takeBack(ID)).toMatchObject({ refused: 'next.other_account' });
   const one = desk({
     [AT]: () => (one.becomes('somebody else'), ok(asked())),
     '/v1/room/join/abc': () => (one.becomes('a third'), ok({})),
@@ -238,4 +351,17 @@ it('names a payout in the list of what moved, for whoever paid it and for whoeve
     ['back', 'Came back from a payout', 'January', undefined],
     ['in', 'Got paid by North Studio', 'January', undefined],
   ]);
+});
+
+// Catches: "58.068" that the service has read, asked again as if it could be a thousand times as much.
+it('says of an amount with parts of a cent that it was read', () => {
+  const says = { level: 'error' as const, message: 'Write it so.' },
+    { problems } = payoutOf({
+      ...asked(),
+      problems: [
+        { ...says, line: 1, code: 'amount_too_fine' },
+        { ...says, line: 2, code: 'amount_two_ways' },
+      ],
+    });
+  expect(problems.map((one) => one.isTooFine === true)).toEqual([true, false]);
 });

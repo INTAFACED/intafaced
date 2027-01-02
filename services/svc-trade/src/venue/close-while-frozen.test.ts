@@ -21,6 +21,7 @@ import { InMemoryPositionOpenings } from './position-openings.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { heldInFreeze, MemoryTradingRestrictionRead } from './trading-restriction.js';
 import { UserVenueDoor } from './user-venue-door.js';
+import { requestLane } from './venue-lane.js';
 import { MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { MemoryWalletConnectionGate } from './wallet-connection.testkit.js';
@@ -374,6 +375,25 @@ describe('taking an order back in a frozen account', () => {
     restriction.selfFrozenUsers.clear();
     await (await back(ids, { removesStop: true })).send();
     expect(await rests()).toEqual([]);
+  });
+
+  // Catches: a stop placed on the exchange's own page that goes without a word, because the list this cancel is held against doesn't have it yet.
+  it('a stop that the quick list lacks stays too: in a frozen account, and for a key of a program', async () => {
+    await press(stops());
+    const ids = await named('stop_loss');
+    const whole = practice.openOrders.bind(practice);
+    vi.spyOn(practice, 'openOrders').mockImplementation(async (...of) => {
+      const read = await whole(...of);
+      return requestLane() === 'exit' ? { ...read, value: read.value.filter((one) => !one.trigger) } : read;
+    });
+    vi.spyOn(actions, 'placedOrder').mockResolvedValue(null);
+    await expect(back(ids)).rejects.toMatchObject(STAYS);
+    const program = { ...principal, kid: '33333333-3333-4333-8333-3333333c105f' };
+    const orders = ids.map((venueClientOrderId) => ({ symbol: ETH, venueClientOrderId }));
+    const byProgram = { owner, signer: byKey, intent: { kind: 'cancel_orders', orders }, actionKey: `cancel:${owner}:program` } as const;
+    await expect(door.prepare(program, byProgram)).rejects.toMatchObject({ cause: { code: 'scope.interactive_only' } });
+    restriction.selfFrozenUsers.add(USER);
+    await expect(back(ids, { removesStop: true })).rejects.toMatchObject(STAYS);
   });
 
   const targets = () =>

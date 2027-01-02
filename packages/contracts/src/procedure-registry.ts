@@ -111,6 +111,7 @@ import * as m_notify_reconciliation_alert_feed_procedures from './notify-reconci
 import * as m_notify_scan_procedures from './notify-scan-procedures.js';
 import * as m_notify_status_page_procedures from './notify-status-page-procedures.js';
 import * as m_notify_telegram_procedures from './notify-telegram-procedures.js';
+import * as m_notify_ways_procedures from './notify-ways-procedures.js';
 import * as m_ops_alerts_procedures from './ops-alerts-procedures.js';
 import * as m_ops_console_mode_procedures from './ops-console-mode-procedures.js';
 import * as m_ops_ledger_reversals_procedures from './ops-ledger-reversals-procedures.js';
@@ -296,6 +297,8 @@ const part_bank_pay_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_procedures.BANK_PAY_TILL_VOID,
   m_bank_pay_procedures.BANK_PAY_TILL_SHOP,
   m_bank_pay_procedures.BANK_PAY_TILL_HIRE,
+  m_bank_pay_procedures.BANK_PAY_TILL_ROLE,
+  m_bank_pay_procedures.BANK_PAY_TILL_LIMITS,
   m_bank_pay_procedures.BANK_PAY_TILL_FIRE,
   m_bank_pay_procedures.BANK_PAY_TILL_ENTER,
   m_bank_pay_procedures.BANK_PAY_TILL_LEAVE,
@@ -461,6 +464,8 @@ const part_identity_action_approval_records: readonly ProcedureRecord[] = [
 ];
 
 const part_identity_affiliates_procedures: readonly ProcedureRecord[] = [
+  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_SHARE,
+  m_identity_affiliates_procedures.IDENTITY_AFFILIATES_MAKE_SHARE,
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_REVOKE_SHARE,
   m_identity_affiliates_procedures.IDENTITY_AFFILIATES_SHARE_TAG_HIT,
 ];
@@ -933,6 +938,11 @@ const part_notify_telegram_procedures: readonly ProcedureRecord[] = [
   m_notify_telegram_procedures.NOTIFY_TELEGRAM_LINK_CODE,
   m_notify_telegram_procedures.NOTIFY_TELEGRAM_UNLINK,
   m_notify_telegram_procedures.NOTIFY_TELEGRAM_SET_PROFIT_TARGET,
+];
+
+const part_notify_ways_procedures: readonly ProcedureRecord[] = [
+  m_notify_ways_procedures.NOTIFY_WAY_GONE,
+  m_notify_ways_procedures.NOTIFY_HEARD,
 ];
 
 const part_ops_alerts_procedures: readonly ProcedureRecord[] = [
@@ -1427,6 +1437,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_notify_scan_procedures,
   ...part_notify_status_page_procedures,
   ...part_notify_telegram_procedures,
+  ...part_notify_ways_procedures,
   ...part_ops_alerts_procedures,
   ...part_ops_console_mode_procedures,
   ...part_ops_ledger_reversals_procedures,

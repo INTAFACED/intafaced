@@ -192,8 +192,9 @@ function person(s: Seen, o: PersonOrder, title: string, grave = false): Do {
     to: 'late',
     make: () => {
       const b = p.before(o),
+        takes = [...(b.warns ? [b.warns.words] : []), ...b.takes],
         go = work(async () => after(s, await p.do(o)));
-      return b.refused ? told(b.refused, false) : b.takes.length || grave ? sure(title, b.takes.join(' '), go) : go;
+      return b.refused ? told(b.refused, false) : takes.length || grave ? sure(title, takes.join(' '), go) : go;
     },
   };
 }
@@ -224,8 +225,32 @@ export function sendMoney(s: Seen, d: MoneyDraft): Do {
   }
   return work(async () => {
     const r = await m.review(d);
-    return 'refused' in r ? told(r.words, false) : confirmMoney(s, r);
+    return 'refused' in r ? (firstMoney(s, d, r.words) ?? told(r.words, false)) : confirmMoney(s, r);
   });
+}
+/** Too little in the wallet for it, and more of theirs elsewhere: the sheet says what it is for and offers that step. It never sends the payment itself. */
+function firstMoney(s: Seen, d: MoneyDraft, refused: string): Do | null {
+  const first = s.host.first?.(d),
+    press = first?.press;
+  if (!first || d.do !== 'send') return null;
+  const words = [refused, ...(first.words ? [first.words] : [])];
+  if (!press) return told(words.join(' '), false);
+  return {
+    to: 'ask',
+    ask: {
+      title: `Send ${d.amount === 'all' ? `all ${d.asset}` : `${cash(d.amount, false, 8)} ${d.asset}`}`,
+      note: [...words, `To ${d.to}`].join('\n'),
+      go: press.title,
+      fields: [],
+      done: () =>
+        'move' in press
+          ? sendMoney(s, press.move)
+          : work(async () => {
+              const no = await press.bring();
+              return no === null ? sendMoney(s, d) : told(no, false);
+            }, 'Taking it out of savings…'),
+    },
+  };
 }
 function confirmMoney(s: Seen, r: MoneyReviewed): Do {
   const m = s.plug.money!,
@@ -822,6 +847,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         step: 'stop',
       });
     if (who?.invitedBy?.until) o('invite', 'Say who invited me', 'invite referral friend', { do: 'accept the invite' });
+    if (p.inviting && can('make my link'))
+      one('bring a friend', 'Bring a friend', 'invite referral refer link share sign up join', room(s, 'account', 'invite'));
     // Who I am
     if (who) {
       type('change name', 'name', 'Change my name', 'profile', [field('name', 'Name', who.name ?? '')], (v) => ({
@@ -1015,6 +1042,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           act('open', 'Open it', room(s, 'account', 'keys')),
           act('end', 'End it now', person(s, { do: 'end key', id: k.id }, `End ${k.name}`, true), { danger: true }),
         ]);
+    by('make key', 'make key', 'Make an API key', 'new create program bot spreadsheet script journal read my trades', 'keys');
     if (keys?.list.some((k) => !k.over))
       o('end keys', 'End all API keys', 'program bot bots stop emergency', { do: 'end all keys' }, '', true, {
         about: ['api', 'key', 'program', 'bot', 'emergency'],

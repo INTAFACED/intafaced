@@ -11,6 +11,7 @@ import type { Dec } from '../../../plug.ts';
 import type { BorrowPart } from '../../../plug/rooms/borrow.ts';
 import { usePlug } from '../../columns/kit.tsx';
 import { cash } from '../../columns/figure.ts';
+import { useAmount } from '../../columns/which-number.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { Bad, useBorrow, type Borrow } from './parts.tsx';
 import { rateSays, stops, takes, takesSays, theirs, wouldSell } from './words.ts';
@@ -22,6 +23,7 @@ export function ToPay({ engine }: { engine: BorrowPart }): JSX.Element | null {
     most = known(read) ?? null,
     [typed, type] = useState(''),
     [bad, tell] = useState<string | null>(null),
+    { field, which, asks } = useAmount(typed, type),
     wish = dollarsIn(typed),
     next = wish !== null && sign(wish) > 0 ? wish : null,
     set = (to: Dec | null): void => {
@@ -46,10 +48,11 @@ export function ToPay({ engine }: { engine: BorrowPart }): JSX.Element | null {
         <span>Most you want to owe</span>
         <span className="rk-field">
           <span>$</span>
-          <input inputMode="decimal" autoComplete="off" value={typed} onChange={(e) => type(e.currentTarget.value)} />
+          <input {...field} />
         </span>
       </label>
-      {typed !== '' && !next ? <p className="rk-warn">Enter an amount in dollars, for example 200.</p> : null}
+      {which}
+      {typed !== '' && !asks && !next ? <p className="rk-warn">Enter an amount in dollars, for example 200.</p> : null}
       {bad ? <p className="rk-warn">{bad}</p> : null}
       <div className="sv-do">
         <button type="submit" className="press" disabled={!next}>

@@ -215,6 +215,8 @@ function exchange() {
     if (path === 'accountCopy.clear') [stands, copied] = ['1', null];
     if (path === 'accountCopy.read') [stands, copied, late] = ['2', iso(), true];
     if (path.startsWith('accountCopy.')) return path === 'accountCopy.books' ? { books: [] } : view();
+    // they have this one wallet and no other: without that answer no sum is said, because another one could be missing in it
+    if (path === 'venueWallet.status') return { connections: [], made: { address: ME, status: 'live' } };
     if (path.includes('mbeddedWallet') && path.endsWith('status'))
       return {
         wallet: {

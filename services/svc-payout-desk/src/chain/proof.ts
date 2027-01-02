@@ -1,3 +1,4 @@
+import { messageOf } from '@intafaced/feature-kit';
 import type { Address, Hex } from 'viem';
 import type { App } from '../app.js';
 
@@ -23,7 +24,7 @@ async function atBlock<T extends { number: bigint; parent: Hex }>(
       'a node answered for another block; not used',
     );
   } catch (err) {
-    app.log.warn({ what, err: String(err).slice(0, 300) }, 'a question about a block had no answer; it is asked again');
+    app.log.warn({ what, err: messageOf(err).slice(0, 300) }, 'a question about a block had no answer; it is asked again');
   }
   return null;
 }

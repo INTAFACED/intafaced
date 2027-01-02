@@ -11,6 +11,7 @@ const ALL = {
   DATABASE_URL: 'postgres://a:b@127.0.0.1:1/c',
   GET_PAID_RPC_URL: 'http://127.0.0.1:1',
   GET_PAID_TOKEN: `0x${'d0'.repeat(20)}`,
+  GET_PAID_TRADING_PAYS_FROM: 'none',
   GET_PAID_PRACTICE: 'on',
   IDENTITY_URL: 'http://127.0.0.1:2',
   PROTOCOL_URL: 'http://127.0.0.1:3',
@@ -47,7 +48,8 @@ it('starts on Base only in production, for USDC itself, with every payment sent 
     GET_PAID_SENDS: 'buyer',
     GET_PAID_PRACTICE: '',
     S2S_AUTH_MODE: 'keypair',
-    INTERNAL_SERVICE_BODY_BIND: 'require',
+    // Each service has a key of its own there, and no word that all of them know.
+    INTERNAL_SERVICE_SECRET: '',
     // Of this machine's own tests, and none of production.
     PROTOCOL_RPC_URL: '',
     INDEXER_RPC_URL: '',
@@ -79,4 +81,13 @@ it('doesn’t start anywhere without the one that knows what the wallets have pr
   expect(reads().moneyUrl).toBe(ALL.GET_PAID_MONEY_URL);
   const places: Record<string, string>[] = [{}, { APP_ENV: 'test' }, { NODE_ENV: 'production' }];
   for (const where of places) expect(() => reads({ ...where, GET_PAID_MONEY_URL: '' })).toThrow('get_paid.money_unset');
+});
+
+// Catches: a service that runs without knowing what comes out of trading, and lists it as a buyer's.
+it('doesn’t start anywhere until somebody has said where trading pays out from', () => {
+  const [one, two] = [`0x${'Ab'.repeat(20)}`, `0x${'12'.repeat(20)}`];
+  expect(reads().network.trading).toEqual([]);
+  expect(reads({ GET_PAID_TRADING_PAYS_FROM: `${one},${two}` }).network.trading).toEqual([one.toLowerCase(), two]);
+  expect(() => reads({ GET_PAID_TRADING_PAYS_FROM: '' })).toThrow('get_paid.trading_pays_from_unset');
+  expect(() => reads({ GET_PAID_TRADING_PAYS_FROM: `${one},somewhere` })).toThrow();
 });

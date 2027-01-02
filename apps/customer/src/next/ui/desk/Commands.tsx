@@ -1,10 +1,12 @@
 import type { SearchSelection } from '../../base/desk-entry.ts';
+import { CHECKLIST, CHECKLIST_ALSO, CHECKLIST_CALLED } from '../../base/checklist.ts';
 import { dayOf } from '../../base/day';
 import { DaySpan } from '../../base/day-words';
 import { runDeskLinePress } from './one-line.tsx';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { asOffered, heard } from '../../base/command/heard.ts';
 import { suggestionFor } from '../../base/command/suggestion.ts';
+import { STOP_ENTRY } from '../../base/command/typed.ts';
 import { dollars, shownOpenSums } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, reviewStop } from '../../base/exits.ts';
 import { draftExitSide, stopNoun } from '../../base/stop-words.ts';
@@ -118,6 +120,8 @@ function PriceCard({ m, open }: { m: Market; open: () => void }) {
 }
 
 import { Affords } from '../columns/afford.tsx';
+import { firstSays, payFrom } from '../columns/can-pay.ts';
+import { firstStep } from '../columns/money-asked.ts';
 import { AGAIN, useDeskReader, useLook } from './look-up';
 import { useOneClick } from './one-click-on';
 import './commands.css';
@@ -405,7 +409,7 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
         </button>
       </div>
       <div className="scroll inkbody" {...box.list}>
-        {waits && <WaitCard look={waits} />}
+        {waits && <WaitCard look={waits} held={first?.id === STOP_ENTRY} />}
         {match?.thing.is === 'market' && (!preview || preview.id === match.thing.market.id) && (
           <PriceCard
             key={match.thing.market.id}
@@ -611,6 +615,7 @@ export function Commands({
   const says = useDeskWords(),
     [sets, keepSets] = useStored<readonly unknown[]>('chart-sets', NO_SETS),
     { offered: clickOffered, on: clickOn } = useOneClick(),
+    lists = !!p.kept && p.mode !== 'watching',
     beside = useBeside(),
     pays = usePays(p),
     [win] = (val(useFeed(p.money?.trades ?? p.trades ?? NOT_YET)) ?? [])
@@ -680,6 +685,18 @@ export function Commands({
               called: ['slippage', 'my slippage', 'slippage limit', 'worst price'],
               also: 'market order close largest limit percent',
               go: () => popup('slippage'),
+            },
+          ]
+        : []),
+      ...(lists
+        ? [
+            {
+              id: 'checklist',
+              title: CHECKLIST,
+              kind: 'setting' as const,
+              called: CHECKLIST_CALLED,
+              also: CHECKLIST_ALSO,
+              go: () => popup('checklist'),
             },
           ]
         : []),
@@ -906,6 +923,7 @@ export function Commands({
     clickOn,
     clickOffered,
     p.slippage,
+    lists,
     payOut,
     paySays,
   ]);
@@ -984,6 +1002,10 @@ export function Commands({
     },
     beside,
     review,
+    // The same rule as Home's Search and the forms: where a payment leaves from, and what comes first where that place has too little.
+    before: (draft) => firstSays(p, draft),
+    first: (draft) => firstStep(p, draft),
+    pays: (asset) => payFrom(p, asset),
     prepareStop: (line) => runDeskLinePress(line, p, shell, val(p.positions.read()) ?? undefined),
     told: shell.tell,
     ...(p.mode !== 'watching' && !p.borrowed && { morning: (said, seen) => popup({ morning: { said, seen } }) }),

@@ -1,9 +1,9 @@
 /** What the till took today: what stays of it, and each sale as a press that opens its receipt. */
-import { useMemo, type JSX } from 'react';
+import type { JSX } from 'react';
 import { clockTime, dayIn } from '../../../../shared/time.ts';
 import { add, isZero, sub } from '../../../base/dec.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
-import { refundIs, THERE_IN_LIST } from '../../../get-paid/words.ts';
+import { BACK_THERE_IN_LIST, refundIs, THERE_IN_LIST } from '../../../get-paid/words.ts';
 import type { Plug } from '../../../plug.ts';
 import type { Came, Morning, Undone } from '../../../plug/rooms/get-paid.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
@@ -11,6 +11,7 @@ import { ENGLISH, useSpeech, type Speech } from '../../../speech/speech.ts';
 import { useKnown } from '../../columns/kit.tsx';
 import { cash } from '../../columns/figure.ts';
 import { Sum } from '../family.tsx';
+import { useBefore } from '../shop/before.ts';
 
 export interface Day {
   readonly sales: readonly Came[];
@@ -48,7 +49,7 @@ export function dayOf({ came, more, since, undone = [] }: Pick<Morning, 'came' |
     undone: undone.filter((one) => one.kind === 'sale' && dayIn(one.at) === today),
     took,
     returned,
-    going: sure.some((one) => refundIs(one) === 'going'),
+    going: sure.some((one) => ['going', 'arrived'].includes(refundIs(one))),
     kept: sub(took, returned),
     unsure: sales.length - sure.length,
     partly: more > 0 || dayIn(since) === today,
@@ -61,13 +62,15 @@ const stateOf = (one: Came, { say, money }: Speech = ENGLISH): string =>
       : say(THERE_IN_LIST)
     : refundIs(one) === 'going'
       ? say('going back')
-      : isZero(one.back)
-        ? one.stray
-          ? say('didn’t pay for a sale, give it back')
-          : say(one.wallet === null ? 'by card' : 'from a wallet')
-        : isZero(one.left)
-          ? say('given back')
-          : say('{amount} given back', { amount: money(cash(one.back)) });
+      : refundIs(one) === 'arrived'
+        ? say(BACK_THERE_IN_LIST, { amount: money(cash(one.back)) })
+        : isZero(one.back)
+          ? one.stray
+            ? say('didn’t pay for a sale, give it back')
+            : say(one.wallet === null ? 'by card' : 'from a wallet')
+          : isZero(one.left)
+            ? say('given back')
+            : say('{amount} given back', { amount: money(cash(one.back)) });
 
 /** `null` as long as nobody can say what today brought. */
 export function useToday({ sales, owner }: TillPart): Day | null {
@@ -92,7 +95,7 @@ export function useEarlier({ sales, owner }: TillPart): Day | null {
 export function useBeside(plug: Plug, engine: TillPart, at: string): Day | null {
   const today = useToday(engine),
     earlier = useEarlier(engine),
-    own = useKnown(useMemo(() => plug.kept?.<string>('till-shop', ''), [plug])) === 'own';
+    own = useKnown(useBefore(plug)) === 'own';
   return own && at !== '' ? earlier : today;
 }
 export function Today({ day, to }: { day: Day; to(where: string): void }): JSX.Element {

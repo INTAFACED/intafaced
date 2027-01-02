@@ -6,6 +6,7 @@ use crate::card_ops_kit::{
     Answer, CUSTOMER, HOLDER, Kit, OTHER, Opts, call, count, text, uuid, with_settings,
 };
 use crate::new_guests_db::{ALL_DAY, ask, days_later, offer};
+use crate::our_part_db::unexplained;
 use crate::shop_alarms_db::{books, kinds, rings, settles};
 use crate::shop_days_db::{differences, looked};
 use crate::shop_payments_db::{code_of, identity, scan, tick};
@@ -25,6 +26,9 @@ use svc_bank::automations::{Wiring, bank::Spends, pay_yourself};
 use svc_bank::errors::Refusal;
 use svc_bank::partner::{AccountRef, refuse};
 use svc_bank::transfers::ports::{LockState, MemoryIdentity, Pauses, SecurityLock};
+
+#[path = "shop_wallet_db/waits.rs"]
+mod waits;
 
 struct Waits {
     offer: Json,
@@ -932,6 +936,112 @@ fn a_refund_of_dollars_that_all_came_back_moves_nothing_more() {
     assert_eq!(count(&k, left), 0);
 }
 
+/// What the shop reads of it at its till.
+fn unpaid(k: &Kit, sale: &str) -> Option<String> {
+    let all = sales(k, OTHER).1;
+    let one = all.iter().find(|one| text(one, "id") == sale).unwrap();
+    match one.get("unpaid") {
+        Some(Json::String(why)) => Some(why.clone()),
+        _ => None,
+    }
+}
+// Catches: a sale that is taken back after it arrived, whose guest never gets their dollars, gets a part of them twice, or reads that the shop was paid.
+#[test]
+fn a_sale_taken_back_after_it_arrived_brings_the_wallet_what_is_left_once() {
+    // Nothing went back before, or a part did; or the partner gave that part back and nobody heard it, or it never heard of it.
+    for before in ["nothing", "part", "lose", "deaf"] {
+        let bank = PretendBank::start();
+        let Some((k, wallet)) = start(&bank) else {
+            return;
+        };
+        let (id, one) = paid_45000(&k, &wallet);
+        let whole = wallet.gone(&id);
+        let part = uuid();
+        if before != "nothing" {
+            if before != "part" {
+                bank.rehearse(&[before, "refund", "1"]);
+            }
+            let state = if before == "part" { "done" } else { "checking" };
+            assert_eq!(text(&gives_back(&k, &one, &part, "15000"), "state"), state);
+        }
+        // Somebody here hears it from the partner's statement within the minute, also of one that nobody would have asked about any more.
+        k.db.client()
+            .execute(
+                "UPDATE bank.bank_orders SET retry_ms=9223372036854775807",
+                &[],
+            )
+            .unwrap();
+        bank.rehearse(&["back", &id]);
+        // Nobody hears the answer to the first try, and the dollars go under the same number again.
+        wallet.lose("/refund-signed", 1);
+        bank.rehearse(&["clock", "61000"]);
+        looked(&k);
+        tick(&k);
+        for _ in 0..3 {
+            all_again(&k);
+        }
+        let said = order(&k, &id);
+        assert_eq!(
+            (&*text(&said, "stage"), said.get("reversed")),
+            ("returned", Some(&Json::Bool(true))),
+            "{before}"
+        );
+        assert_eq!(wallet.gone(&id), 0, "{before}");
+        let back: Vec<i64> = {
+            let book = wallet.0.lock().unwrap();
+            book.all
+                .get(&id)
+                .unwrap()
+                .back
+                .iter()
+                .map(|b| b.1)
+                .collect()
+        };
+        let parts = if before == "part" {
+            vec![whole / 3, whole - whole / 3]
+        } else {
+            vec![whole]
+        };
+        assert_eq!(back, parts, "{before}: each once");
+        assert_eq!(unpaid(&k, &one.sale).as_deref(), Some("reversed"));
+        let more = [("id", &*uuid()), ("sale", &*one.sale), ("minor", "1000")];
+        assert_eq!(
+            ask(&k, OTHER, "bankPay.tillRefund", &more).code(),
+            "bank.shop_refund_refused"
+        );
+        looked(&k);
+        assert_eq!(differences(&k), Vec::<String>::new(), "{before}");
+        assert_eq!(unexplained(&k), [], "{before}");
+        assert_eq!(kinds(&k), Vec::<String>::new(), "{before}");
+    }
+}
+// Catches: dollars that come back a second time, because a sale that was paid twice is taken back as well.
+#[test]
+fn a_sale_paid_twice_and_then_taken_back_comes_back_once() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    let (id, _) = paid_45000(&k, &wallet);
+    k.db.client()
+        .execute(
+            "UPDATE bank.shop_payments SET late_ms=$1",
+            &[&k.door.now().0],
+        )
+        .unwrap();
+    ask(&k, HOLDER, "bankPay.shopElsewhere", &[("id", &id)]).ok();
+    assert_eq!(wallet.gone(&id), 0);
+    assert_eq!(kinds(&k), ["paid_twice"]);
+    bank.rehearse(&["back", &id]);
+    for _ in 0..3 {
+        all_again(&k);
+    }
+    assert_eq!(text(&order(&k, &id), "stage"), "returned");
+    let sent = wallet.0.lock().unwrap().all.get(&id).unwrap().back.len();
+    assert_eq!(sent, 1);
+    assert_eq!(kinds(&k), Vec::<String>::new(), "nobody asks the shop");
+}
+
 /// Each number runs out after an hour. So many hours go by, and every time it is asked for again.
 fn hours_pass(k: &Kit, wallet: &Wallet, id: &str, hours: u32) {
     for _ in 0..hours {
@@ -1191,6 +1301,67 @@ fn a_bill_is_paid_once_from_the_wallet_and_only_its_arrival_is_called_paid() {
         "one invoice is paid once"
     );
     assert_eq!(count(&k, "SELECT count(*) FROM bank.dated_bills"), 0);
+}
+
+// Catches: a bill that is gone from its page or looks freshly read while the bank is silent, one that somebody else reads, and dollars that stay away for good.
+#[test]
+fn a_bill_stays_listed_with_its_last_answer_while_the_bank_is_silent() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    let bill = invoice(&k, "Test Cottage", "00000001", "10000");
+    let id = uuid();
+    holds_to(&k, HOLDER, &id, &bill).ok();
+    let home = |user: &str| call(&k, user, CUSTOMER, "bankPay.home", &Json::Null).ok();
+    let orders = |home: &Json| match home.get("orders") {
+        Some(Json::Array(all)) => all.clone(),
+        _ => panic!("no list"),
+    };
+    // Nobody has asked the bank about it before the dollars wait.
+    assert_eq!(orders(&home(HOLDER))[0].get("heardMs"), None);
+    wallet.is(&id, "held");
+    goes_on(&k, &bank, "0");
+    let heard = text(&orders(&home(HOLDER))[0], "heardMs");
+    assert!(heard.parse::<i64>().unwrap() > 0);
+
+    bank.rehearse(&["silent", "600"]);
+    for _ in 0..2 {
+        goes_on(&k, &bank, "0");
+    }
+    let now = home(HOLDER);
+    assert_eq!(now.get("unavailable"), Some(&Json::Bool(true)));
+    let all = orders(&now);
+    assert_eq!(all.len(), 1);
+    assert_eq!(
+        ["plan", "debit", "reference", "heardMs"].map(|name| text(&all[0], name)),
+        [id.clone(), "12500".into(), "INV-7".into(), heard]
+    );
+    assert!(["submitting", "on_way"].contains(&text(&all[0], "stage").as_str()));
+    assert!(orders(&home(OTHER)).is_empty());
+}
+
+// Catches: "it comes back to your wallet" said of dollars that stay away, where the bank is silent until the time in the contract is over.
+#[test]
+fn a_bill_the_bank_never_took_is_back_once_its_time_is_over() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    let bill = invoice(&k, "Test Cottage", "00000001", "10000");
+    let id = uuid();
+    holds_to(&k, HOLDER, &id, &bill).ok();
+    bank.rehearse(&["silent", "600"]);
+    wallet.is(&id, "held");
+    goes_on(&k, &bank, "0");
+    assert_eq!(text(&order(&k, &id), "stage"), "submitting");
+    // The contract gives them back by itself. The bank hears of it when it answers again, and never pays it then.
+    wallet.is(&id, "returned");
+    goes_on(&k, &bank, "0");
+    bank.rehearse(&["over"]);
+    goes_on(&k, &bank, "0");
+    assert_eq!(text(&order(&k, &id), "stage"), "returned");
+    assert_eq!(wallet.gone(&id), 0);
 }
 
 // Catches: a bill that the other bank refused or sent back, with the dollars gone all the same or back twice.

@@ -133,6 +133,7 @@ test.each([
   ['already paid', page({ shut: 'paid' }), 'Ya está pagado'],
   ['somebody else pays', page({ shut: 'busy' }), 'Pago en curso'],
   ['somebody signed it', page({ shut: 'busy', busyUntil: AT }), '¿Fuiste vos?'],
+  ['somebody signed it, and when it opens', page({ shut: 'busy', busyUntil: AT, opensAt: AT }), 'más o menos a partir de las'],
   ['too late', page({ shut: 'overdue' }), 'El enlace de pago venció'],
   ['ended', page({ shut: 'ended' }), 'Este enlace ya terminó'],
   ['their own wallet sends it', page({ sends: 'buyer' }), 'menos de un centavo'],
@@ -182,6 +183,105 @@ test.each(['es', 'en'] as const)('says in plain words that it can’t be reached
   await says(speaks === 'es' ? 'Cómo querés pagar' : 'Payment method');
   expect(calls.filter((call) => !call.startsWith('GET '))).toEqual([]);
 });
+// Catches: two people who both read that somebody is paying, when the only approval has run out, and who have to load the page again to learn more.
+test.each([
+  [
+    'es',
+    'sale',
+    ['No se envió a tiempo', 'Estamos comprobando que no haya salido nada de tu billetera.', 'No pagado. No salió nada de tu billetera.'],
+    [
+      'Si no llega nada, podés pagar acá más o menos a partir de las',
+      'Podés pagar acá más o menos a partir de las',
+      'Este enlace se vuelve a abrir en un momento.',
+    ],
+    ['Pago en curso', 'Cómo querés pagar'],
+  ],
+  [
+    'en',
+    'invoice',
+    ['Not sent in time', 'We’re checking that nothing left your wallet.', 'Not paid. Nothing left your wallet.'],
+    ['If nothing comes, you can pay here from about', 'You can pay here from about', 'This link opens again in a moment.'],
+    ['Payment in progress', 'Payment method'],
+  ],
+] as const)(
+  'an approval that ran out is called that to both buyers, and the page opens by itself: %s, %s',
+  async (speaks, kind, mine, theirs, [inProgress, pays]) => {
+    choose(speaks);
+    const soon = (ms: number): string => new Date(Date.now() + ms).toISOString(),
+      sold = (more: Partial<Page>): Page => page({ kind, sends: 'buyer', ...more }),
+      late = (pay: Partial<Payment>): Purchase => purchase({ paidAt: null, payBefore: AT, ...pay }, { kind, state: 'over' }),
+      answers: { page: Page; bought?: Purchase } = {
+        page: sold({ shut: 'busy', opensAt: soon(900_000) }),
+        bought: late({ state: 'stopping', final: false }),
+      },
+      serve = (): void =>
+        void vi.stubGlobal(
+          'fetch',
+          vi.fn(async (path: string) => new Response(JSON.stringify(path.includes('/buys/') ? answers.bought : answers.page))),
+        ),
+      reads = (words: string): Promise<void> =>
+        vi.waitFor(
+          async () => {
+            await act(async () => undefined);
+            expect(at.textContent).toContain(words);
+          },
+          { timeout: 5_000 },
+        ),
+      // What the page does by itself every few seconds.
+      looks = (): Promise<void> => act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+
+    // Whoever approved it.
+    await open(answers.page, answers.bought);
+    serve();
+    for (const words of mine.slice(0, 2)) await reads(words);
+    expect(at.textContent).not.toContain(inProgress);
+    expect(at.textContent).not.toContain(mine[2]);
+    answers.bought = late({ state: 'missed' });
+    await looks();
+    await reads(mine[2]);
+    answers.page = sold({});
+    await looks();
+    await vi.waitFor(() => expect(at.querySelector('.gp-wallets button')).not.toBeNull());
+    expect(at.textContent).toContain(mine[2]);
+    if (speaks === 'es') isSpanish('whoever approved it');
+    // Somebody else was faster: "Already paid" must not read as if it had been them.
+    answers.page = sold({ shut: 'paid' });
+    await looks();
+    await reads(
+      speaks === 'es' ? 'Lo pagó otra persona. No salió nada de tu billetera.' : 'Somebody else paid this. Nothing left your wallet.',
+    );
+    expect(at.textContent).not.toContain(mine[2]);
+    await act(async () => root.unmount());
+    at.remove();
+    rememberBought(CODE, null);
+
+    // Whoever comes after them.
+    answers.page = sold({ shut: 'busy', busyUntil: soon(600_000), opensAt: soon(1_500_000) });
+    await open(answers.page);
+    serve();
+    await reads(theirs[0]);
+    answers.page = sold({ shut: 'busy', opensAt: soon(900_000) });
+    await looks();
+    await reads(theirs[1]);
+    expect(at.textContent).not.toContain(inProgress);
+    answers.page = sold({ shut: 'busy', opensAt: soon(20_000) });
+    await looks();
+    await reads(theirs[2]);
+    if (speaks === 'es') isSpanish('whoever comes after');
+    expect(at.querySelector('.gp-wallets button')).toBeNull();
+    // Nobody touches the page now.
+    answers.page = sold({});
+    await vi.waitFor(
+      async () => {
+        await act(async () => undefined);
+        expect(at.querySelector('.gp-wallets button')).not.toBeNull();
+      },
+      { timeout: 8_000 },
+    );
+    expect(at.textContent).toContain(pays);
+  },
+  30_000,
+);
 // Catches: a customer who comes back by the public link, and a stranger who reads there what became of somebody else's purchase.
 test('leads whoever paid to their receipt, and tells nobody who only has the link what was given back', async () => {
   await open(page({ shut: 'paid' }));

@@ -13,7 +13,7 @@ import { addressWaits, DAY, HOUR, isForLater, monthsFrom, READY } from './months
 import { signedBy } from './network.js';
 import { madeBefore } from './offers.js';
 import { isPaused } from './paid-into.js';
-import { inTheirAccount, notFrozen, ownersOf, walletOf, type Buyer, type Who } from './people.js';
+import { inTheirAccount, madeWallet, notFrozen, ownersOf, paysItself, walletOf, type Buyer, type Who } from './people.js';
 import { heldBack, saidNo, unseen } from './promises.js';
 import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
 import { atMost, paysOf } from './real-money.js';
@@ -190,6 +190,8 @@ interface Asked {
   readonly proof?: Proof | undefined;
 }
 export async function buySignedIn(app: App, { who, buyer }: { who: Who; buyer: Buyer }, asked: Pick<Asked, 'id' | 'code' | 'invite'>) {
+  // Whoever is signed in pays from the wallet that the app made.
+  if (app.gate.isReal) throw madeWallet();
   const me = await walletOf(app, who);
   return buy(app, buyer, { ...asked, wallet: me.wallet, name: me.handle === null ? NOBODY : `@${me.handle}` });
 }
@@ -230,6 +232,8 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
     const { time } = seenNow(app);
     const ends = await app.gate.ends();
     const hasProven = await proves(app, buyer, { ...asked, wallet });
+    // Before any words are handed out: those would take up the founders' day for a payment that is refused once it is signed.
+    if (app.gate.isReal) await paysItself(app, wallet);
     await withMoney(app, wallet, async (tx, enough) => {
       if (await known(tx)) return;
       const [offer] = await tx<OfferRow[]>`SELECT * FROM offers WHERE code = ${asked.code}`;
@@ -308,12 +312,14 @@ async function notTwice(app: App, tx: Db, { offer, wallet, but }: { offer: Offer
 }
 /**
  * Signing keeps what is sold once from everybody else until its time is over, also where they say stop right after it. Whoever does that again and again
- * without paying gets no further turn today.
+ * without paying gets no further turn today. One that we were to send counts only where they stopped it: that it never went is no fault of theirs.
+ * Nobody else can have stopped one that is counted here. A seller stops only a place in a membership (`inviteAgain`: `brought`, never on an invoice or a sale),
+ * and everything else returns in the first line. The stop itself counts, signed or not: unsigned it keeps the sale just as long.
  */
 async function notKeptAgain(app: App, tx: Db, { offer, member: m }: Whole): Promise<void> {
   if (!isOnlyOnce(offer)) return;
   const [{ n } = { n: 0 }] = await tx<{ n: number }[]>`
-    SELECT count(*)::int AS n FROM payments WHERE offer_id = ${offer.id} AND from_wallet = ${m.wallet} AND own_send AND signature IS NOT NULL
+    SELECT count(*)::int AS n FROM payments WHERE offer_id = ${offer.id} AND from_wallet = ${m.wallet} AND (own_send OR (${offer.kind !== 'member'} AND stop_asked_at IS NOT NULL)) AND signature IS NOT NULL
       AND seen IS DISTINCT FROM 'paid' AND (outcome IN ('missed', 'stopped') OR (outcome IS NULL AND (stop_asked_at IS NOT NULL OR valid_before <= ${seenNow(app).time}))) AND signed_at > now() - interval '1 day'`;
   if (n >= MOST_KEPT)
     throw over('This wallet approved it three times and never paid it. Pay from another wallet, or ask for a new link. Nothing was sent.');
@@ -461,10 +467,11 @@ async function signOnce(app: App, buyer: Buyer, { id, signatures, payNow = false
   if (buyer.userId === null)
     await app.sql`UPDATE members SET proven_at = now() WHERE id = ${before.member.id} AND buyer = ${buyer.of} AND wallet = ${wallet}`;
   // Asked only once the signature has shown whose wallet it is: whether an account is frozen is nobody else's to learn.
-  const owners = buyer.userId === null ? await ownersOf(app, wallet) : [buyer.userId];
+  const isReal = app.gate.isReal;
+  const owners = isReal ? await paysItself(app, wallet) : buyer.userId === null ? await ownersOf(app, wallet) : [buyer.userId];
   await notFrozen(app, owners);
   // What leaves the wallet of an account stands in that account, where its owner sees it and can stop it. So it is paid from there and nowhere else.
-  if (buyer.userId === null && owners.length > 0) {
+  if (!isReal && buyer.userId === null && owners.length > 0) {
     await inTheirAccount(app, wallet, owners);
     if (before.member.by_address) throw new Refusal('get_paid.no_exchange', 'This is the wallet of your account. Pay from it there.');
     throw new Refusal(

@@ -13,6 +13,7 @@ import { asksOver, blockLike } from '../../../../features/protocol/embedded-wall
 import { doorIn, type SignRequest, type SignResult } from '../../../../features/protocol/plain';
 import { withdraw } from '../../../../features/trade/venue/approvals.testkit';
 import type { MoneyDraft, MoneyReviewed } from '../../../plug/money';
+import { press } from '../../pay/asked';
 import { handsIn, type ByUs } from './by-us';
 import { CONFIRM_IN_BROWSER } from '../../../../shared/passkeys-here';
 import { bookOf, type Box } from './book';
@@ -21,6 +22,9 @@ import { rowOf } from './rows';
 import { createSending, gone, outFacts, type Call, type Paid, type Passed, type SendingDeps } from './send';
 
 export const OWNER = '0x00000000000000000000000000000000000000a1';
+const reads = (value: string) => ({ read: () => value });
+export const pressBrought: NonNullable<SendingDeps['press']> = (work) =>
+  press({ userId: reads('sam'), address: reads(OWNER), brought: reads('MetaMask') }, ({ left }) => work(left));
 /** Where Spending takes this person's dollars in. */
 export const TILL = `0x${'5e'.repeat(20)}`;
 export const FRIEND = '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed';
@@ -142,6 +146,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     approvalGood: true,
     wallet_: 'signs' as 'signs' | 'turns down' | 'no passkeys' | 'had it' | 'lost after' | 'lost before',
     onWallet: null as null | (() => void),
+    onPermit: null as null | (() => void),
     onSubmit: null as null | (() => void),
     keeps: true,
     node: true,
@@ -157,6 +162,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     shows: true,
     known: { to: [] as string[], whole: true },
     contract: false as boolean | null,
+    /** The addresses nobody has a key for. Null: that list couldn't be loaded. */
+    nobodys: [] as string[] | null,
     verified: true as boolean | null,
     frozen: false as boolean | null,
     /** Why svc-money lets nothing leave the wallet now. */
@@ -591,6 +598,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     ];
   };
   let pages = 0;
+  const nobodys = () => state.nobodys && ((address: string) => state.nobodys!.includes(address));
   const deps = (): SendingDeps => {
     const kept = bookOf(OWNER, box);
     const hides = (chainId: number) => state.hides.includes(chainId);
@@ -641,6 +649,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       sign: async (request: SignRequest): Promise<SignResult> => {
         if (request.kind !== 'typedData') throw new Error(request.kind);
         state.prompts += 1;
+        state.onPermit?.();
         if (state.wallet_ === 'turns down') return { status: 'rejected' };
         permits.push(request.typedData);
         return { status: 'signed', signature: `0x${'11'.repeat(64)}1b` };
@@ -655,6 +664,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       known: async () => state.known,
       contract: async () => state.contract,
       verified: async () => state.verified,
+      nobodys: async () => nobodys(),
       frozen: async () => state.frozen,
       limit: async (of: unknown) => (of === 'to spending' ? state.stopped : state.holds),
       staysTheirs: async (_chainId: number, address: string) => state.protectedAt === address,
@@ -672,6 +682,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
             : (_owner: string, _chainId: number, to: string) => ((state.ownFeeTo = to), state.ownFee);
         },
         verified: () => state.verified,
+        nobodys,
         frozen: () => state.frozen,
         out: () => {
           const waits = gone('trading', kept.list(), listNow() as never, Date.now());
@@ -721,6 +732,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     kept,
     /** Another tab, or the same one after a reload: nothing is shared but what the browser keeps. */
     tab: () => createSending(deps()),
+    /** One with a wallet that they brought, such as MetaMask: whoever goes back takes the press back (`leaveAsked`). */
+    broughtTab: () => createSending({ ...deps(), press: pressBrought }),
     paydayTab: (payday: NonNullable<SendingDeps['payday']>) => createSending({ ...deps(), payday }),
     /** One where our service hands in dollars out of the wallet. */
     byUsTab: (by: ByUs, more: Partial<SendingDeps> = {}) => {

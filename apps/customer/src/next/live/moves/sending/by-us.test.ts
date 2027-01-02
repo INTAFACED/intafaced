@@ -1,8 +1,9 @@
 import { paymentSchema, type Payment } from '@intafaced/personal-pay-contract';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ofPayment } from '../../pay/items';
+import { leaveAsked } from '../../pay/asked';
 import { byUs } from './by-us';
-import { DOLLAR, FRIEND, into, KNOWS, OWNER, reviewed, T0, TILL, toFriend, world } from './sending.testkit';
+import { DOLLAR, FRIEND, into, KNOWS, OWNER, pressBrought, reviewed, T0, TILL, toFriend, world } from './sending.testkit';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: T0 });
@@ -32,6 +33,7 @@ function service() {
     prompts: 0,
     wallet: 'signs' as 'signs' | 'turns down',
     no: null as null | ReturnType<typeof says>,
+    onWallet: null as null | (() => void),
   };
   const payment = (id: string, row: Row): Payment =>
     paymentSchema.parse({
@@ -128,6 +130,7 @@ function service() {
   };
   const sign = async () => {
     state.prompts += 1;
+    state.onWallet?.();
     return state.wallet === 'signs' ? { status: 'signed', signature: `0x${'ab'.repeat(65)}` } : { status: 'rejected' };
   };
   const by = byUs({ api: () => api as never, sign: sign as never, wait: async () => undefined });
@@ -195,6 +198,18 @@ it('has arrived only once our service says that it is final', async () => {
   expect(w.row().move).toMatchObject({ state: 'arrived', now: { where: 'somebody' } });
 });
 
+// Catches: dollars handed in with a yes in MetaMask to a question that somebody had gone back from.
+it('hands nothing in once they went back before the wallet they brought signed, and pressed again it goes once', async () => {
+  const { w, s } = here(),
+    tab = w.byUsTab(s.by, { press: pressBrought });
+  s.state.onWallet = leaveAsked;
+  expect(await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS)).toMatchObject({ result: 'refused', code: 'next.left' });
+  expect([s.state.prompts, s.only().signatures, w.kept()[0]!.is]).toEqual([1, 0, 'over']);
+  s.state.onWallet = null;
+  expect(await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS)).toMatchObject({ result: 'accepted' });
+  expect([...s.rows.values()].map(({ signatures }) => signatures)).toEqual([0, 1]);
+});
+
 // Catches: “nothing left” about a payment that can still go, and a second one beside it.
 it.each(['sends', 'sign', 'sign before'] as const)('an answer lost at “%s” is asked for again, and it goes once', async (at) => {
   const { w, s, tab } = here();
@@ -252,6 +267,24 @@ it('says what our service says when it takes nothing, and that nothing left when
   s.state.wallet = 'turns down';
   expect(await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS)).toMatchObject({ result: 'refused', code: 'next.wallet_rejected' });
   expect(s.only().signatures).toBe(0);
+});
+
+// Catches: one of our own contracts refused only after the last four, the tick and the hold, and the payment then standing as one that waits for a signature.
+it('refuses one of our own contracts as soon as it is read, and nothing waits for a signature when only our service knew it', async () => {
+  const WORDS = 'This isn’t the address of a wallet. Nothing was sent.';
+  const { w, s, tab } = here();
+  w.state.nobodys = [FRIEND];
+  for (const from of ['wallet', 'trading'] as const) {
+    expect(tab.preview(toFriend(from)).problems[0]).toEqual({ field: 'to', words: WORDS, weight: 'stops' });
+    expect(await tab.review(toFriend(from))).toMatchObject({ refused: 'next.stopped', words: WORDS });
+  }
+  expect([w.kept(), s.rows.size]).toEqual([[], 0]);
+
+  w.state.nobodys = null;
+  s.state.no = says(400, 'personal_pay.address_wrong', WORDS);
+  expect(await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS)).toMatchObject({ result: 'refused', words: WORDS });
+  expect(w.row().move).toMatchObject({ state: 'stopped', needs: null, problem: WORDS });
+  expect([w.kept()[0]!.is, s.state.prompts]).toEqual(['over', 0]);
 });
 
 it('leaves the network’s own coin to the wallet itself', async () => {

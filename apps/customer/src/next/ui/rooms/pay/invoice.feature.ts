@@ -22,6 +22,7 @@ export default {
   proof: [
     'apps/customer/src/next/ui/rooms/pay/received-invoice.test.ts',
     'apps/customer/src/next/ui/rooms/pay/invoice-wallet.test.tsx',
+    'apps/customer/src/next/ui/rooms/pay/invoice-silent.test.tsx',
     'crates/svc-bank/tests/bank_orders_db.rs',
     'crates/svc-bank/tests/shop_wallet_db.rs',
   ],

@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import { createHash } from 'node:crypto';
 import { add, compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
@@ -328,7 +329,12 @@ export class OwnAgentPlans {
         const code = refusalCode(error);
         if (code === null)
           process.stderr.write(
-            `${JSON.stringify({ level: 'warn', msg: 'trade.own_agent_plan.step_failed', plan: plan.planId, message: error instanceof Error ? error.message : String(error) })}\n`,
+            logLine({
+              level: 'warn',
+              msg: 'trade.own_agent_plan.step_failed',
+              plan: plan.planId,
+              message: error instanceof Error ? error.message : String(error),
+            }),
           );
         // Only retry the revision we worked on. Another worker may already have set the next date.
         await this.wait(

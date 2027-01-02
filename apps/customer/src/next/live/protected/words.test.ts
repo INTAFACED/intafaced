@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Account, Someone } from '../../plug/protected';
-import { long } from '../../base/protected-said';
+import { limitOf, long } from '../../base/protected-said';
 import { endsOf } from '../../ui/you/kept/ends';
 import { problemOf } from './check';
 import { meaning, refusalOf, resting, toldTo } from './words';
@@ -89,6 +89,10 @@ describe('what a choice of guardians means', () => {
     // One that was asked for and waits counts already.
     expect(says(account('0', '0', 'USDC'), 'ETH', '1')).toBe(one);
     expect(says(account('0', '0', 'USDC'), 'USDC', '6')).toBeNull();
+    // What somebody types to lower it never raises what one address can get, and so is never refused for the other coin.
+    const now = { aDay: '1000', perPayee: '400' };
+    expect(['500', '300', '0', '1000', '1200'].map((to) => limitOf(now, to).perPayee)).toEqual(['400', '300', '0', '1000', '1200']);
+    expect(limitOf(undefined, '5')).toEqual({ aDay: '5', perPayee: '5' });
     // An older account with two: each of them only goes down.
     expect(says(account('200', '2'), 'ETH', '3')).toBe(one);
     expect(says(account('200', '2'), 'USDC', '201')).toBe(one);

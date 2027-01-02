@@ -135,7 +135,7 @@ it('holds a bill out to another phone only while it can be paid', () => {
   close();
   vi.unstubAllGlobals();
 });
-// Catches: a guest who waits minutes for "Paid" while the dollars are there, a refund of money that can still go away, and a shop that hands out
+// Catches: a guest who waits minutes for "Paid" while the dollars are there, a refund that says it left before the sale is final, and a shop that hands out
 // goods for a payment that the network took back.
 it('says Received to both as soon as it is there and Paid once it is final, and to both when the network takes it back', () => {
   const { host, open, close } = draw(),
@@ -148,7 +148,9 @@ it('says Received to both as soon as it is there and Paid once it is final, and 
   expect(shop).toContain('wait until this says Paid');
   expect(person).not.toContain('wait until this says Paid');
   expect(shop).toContain('Take another payment');
-  expect(shop).not.toContain('refund');
+  // It can be agreed to now, and leaves only once the sale is final.
+  expect(shop).toContain('Hold to refund');
+  expect(shop).not.toMatch(/Refund on the way|Refunded/);
   for (const again of [true, false]) {
     const gone = open('sale', { sale: { offer, came: [], undone: [{ id, for: title, kind: 'sale', code, amount, at, again }] } });
     expect(gone).toContain('Not paid');
@@ -332,6 +334,10 @@ it('shows the seller everything that came for a sale, and the buyer why nothing 
   expect(open('pay', { page: { ...page, shut: 'busy', freeAt: '2027-01-02T10:05:00Z' } })).toMatch(
     /Nobody paid this\. You can pay it here from .*05/,
   );
+  // Somebody approved it and was too late: nobody is paying, and it opens again once that is there for good.
+  const late = open('pay', { page: { ...page, shut: 'busy', opensAt: new Date(Date.now() + 1_000).toISOString() } });
+  expect(late).toContain('An approved payment didn’t arrive in time. This link opens again in a moment.');
+  expect(late).not.toContain('Somebody is paying');
   close();
 });
 it('shows a receipt and a return to the seller and the buyer alone, even after the code expires', () => {
@@ -610,6 +616,33 @@ it('waits for the owner of a shared card by their name, and says a no', async ()
   expect(host.textContent).toContain('@ada didn’t say yes. Nothing was paid.');
   act(() => root.unmount());
   vi.useRealTimers();
+});
+// Catches: a shared card whose owner froze, and its holder reads "Don't pay again" until the code runs out. And a no that is said before it is one.
+it('says that a card was refused once the service has said so, and never before', async () => {
+  const sent = partial<Payment>({ id: 'p1', amount, state: 'sending', final: false, payBefore: '2027-01-02T10:05:00Z' }),
+    shown = async (payment: Payment, dueAt: string): Promise<string> => {
+      const host = document.createElement('div'),
+        root = createRoot(host),
+        sales = partial<TillPart['sales']>({
+          morning: live(partial<Morning>({ buys: [partial<Morning['buys'][number]>({ code, payments: [payment] })] })),
+          page: () => live({ ...page, dueAt }),
+          urlOf: ({ code: c }) => c,
+        });
+      await act(async () => root.render(<Buyer code={code} plug={partial<Plug>({})} sales={sales} />));
+      const text = host.textContent ?? '';
+      act(() => root.unmount());
+      return text;
+    },
+    later = '2027-01-02T10:10:00Z';
+  expect(await shown(sent, later)).toContain('Don’t pay again');
+  const refused = await shown({ ...sent, refused: true }, later);
+  expect(refused).toContain('This card can’t be used right now. Nothing was paid.');
+  expect(refused).toContain('You can pay another way from');
+  expect(refused).not.toContain('Don’t pay again');
+  // The code runs out with the payment, so no time is promised.
+  const last = await shown({ ...sent, refused: true }, sent.payBefore);
+  expect(last).toContain('ask the shop for a new code');
+  expect(last).not.toContain('You can pay another way from');
 });
 it('adds up only what is there for good today, less what goes back, and never calls a part of the day all of it', () => {
   const now = Date.now(),

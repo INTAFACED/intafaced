@@ -1,5 +1,6 @@
 import { overviews } from '@intafaced/savings-contract/examples';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { billTime } from '../../base/bill-goes.ts';
 import type { Position } from '../../plug.ts';
 import type { AloneNow } from '../../plug/alone.ts';
 import type { WalletOrder } from '../../plug/from-wallet.ts';
@@ -136,6 +137,10 @@ describe('what a freeze leaves', () => {
         }),
         moves: known([
           { id: 'spent:bill:o1', kind: 'send', words: 'To the shop', state: 'moving', canStop: false, now: { words: 'It waits.' } } as Move,
+          {
+            ...{ id: 'wallet:0xa:0', kind: 'send', words: 'Payment to Rent', state: 'moving', partner: true, canStop: false },
+            now: { words: 'It waits.' },
+          } as Move,
         ]),
       };
     const { runs, waits, decide } = leftOf(from, true);
@@ -156,6 +161,7 @@ describe('what a freeze leaves', () => {
     expect(straight('there')).toBe('Sent straight to the partner that pays the shop. It hasn’t said yet whether the shop was paid.');
     expect(straight('returning')).toBe('Not paid. The partner is sending it back to your wallet.');
     expect(straight('returning', 1_800_000_000_000)).toMatch(/back to your wallet, by .* at the latest\.$/);
+    expect(straight('returning', 1_800_000_001_000)).toContain(`by ${billTime(1_800_000_060_000)} at the latest.`);
     expect(straight('kept')).toBe('Not paid. The shop’s money is with the partner in your name.');
     expect(leftOf({ underWay: { is: 'unknown', why: '' } }, true).unread).toEqual(['your payments from your wallet']);
   });

@@ -98,6 +98,43 @@ export function runsSay(x: PayItem, id: string, speech: Speech = ENGLISH): strin
   const what = { name: withOf(x, speech), amount: money(sum(x.amount)), often: say(x.every ? EVERY[x.every] : 'again and again') };
   return `${next ? say('You pay {name} {amount} {often} already, next on {day}.', { ...what, day: day(next.at) }) : say('You pay {name} {amount} {often} already.', what)} ${say('This one goes on top of that.')}`;
 }
+/** Before somebody is paid: that the wallet isn't the one of last time, and that they have the money they ask for already. Nothing has to be agreed to. */
+export function tellsOf(r: PayReviewed, speech: Speech = ENGLISH): readonly string[] {
+  const { say, money, date } = speech,
+    { otherWallet: other, sentAlready: sent } = r,
+    // The dots stay with the end they stand for, where a line breaks.
+    end = (of: string): string => `\u2060${of}`,
+    name = withOf({ who: r.to, ...(r.once ? { once: r.once } : {}) }, speech);
+  return [
+    ...(other
+      ? [
+          other.here
+            ? say(
+                'Different wallet: …{is}. From this device you last paid {name} at …{was}. Check with them by phone or in person first.',
+                {
+                  name,
+                  is: end(other.is),
+                  was: end(other.was),
+                },
+              )
+            : say('Different wallet: …{is}. You last paid {name} at …{was}. Check with them by phone or in person first.', {
+                name,
+                is: end(other.is),
+                was: end(other.was),
+              }),
+        ]
+      : []),
+    ...(sent
+      ? [
+          say('You already sent them {amount} on {day}, {time}.', {
+            amount: money(sum(sent.amount)),
+            day: date(dateWords(sent.at, { day: 'numeric', month: 'short' }), sent.at),
+            time: timeWords(sent.at, { hour: '2-digit', minute: '2-digit' }),
+          }),
+        ]
+      : []),
+  ];
+}
 const settlesIn = (x: PayItem, { say }: Speech = ENGLISH): string =>
   x.settles
     ? `${x.settles === 1 ? say('Usually settled within a minute.') : say('Usually settled within {n} minutes.', { n: x.settles })} `
@@ -173,7 +210,9 @@ export function meansOf(x: PayItem, speech: Speech = ENGLISH): string | null {
     case 'not there':
       // One that went out from here has its signature, and may be tried again. Of any other nobody here knows whether it was confirmed.
       return x.may.includes('again')
-        ? `${say('The connection broke.')} ${mayStill ?? say('It never got through.')} ${say('Retrying sends the same payment, so it can’t go out twice.')}`
+        ? `${say('The connection broke.')} ${mayStill ?? say('It never got through.')} ${say('Retrying sends the same payment, so it can’t go out twice.')}${
+            x.may.includes('drop') ? ` ${say('Or leave it, and it never goes out.')}` : ''
+          }`
         : `${say('It was opened in another tab, on another device, or here before you signed out.')} ${ifConfirmed} ${
             x.may.includes('finish')
               ? `${say('Finish this one instead of starting a new one: it can’t go out twice.')} ${say('Or leave it, and it never goes out.')}`

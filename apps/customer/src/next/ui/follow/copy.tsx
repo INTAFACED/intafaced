@@ -1,6 +1,7 @@
 /** Following somebody with practice money: the step after an answer, the yes, and the copy beside what the page would have said. */
 import { useState, type JSX } from 'react';
 import { ManualMark } from '../../base/manual-mark.tsx';
+import { liesIn } from '../../base/also-said.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
 import type { FollowCopy } from '../../plug/follow-copy.ts';
 import { signWords, SIGNS } from '../lab/alone/words.ts';
@@ -42,7 +43,7 @@ export function Offer({ copying: c, phone = false }: { copying: Copying; phone?:
       aria-expanded={c.view === 'copy'}
       onClick={() => c.open(c.view === 'copy' ? null : 'copy')}
     >
-      Your last copy{copy?.left ? (copy.left === 'unread' ? '' : `, ${dollars(copy.left)} left in it`) : ''}
+      Your last copy{copy?.left ? (copy.left === 'unread' ? '' : `, ${leftWords(copy)} left in it`) : ''}
     </button>
   ) : null;
   if (!c.may && !c.begun) return <div className="fo-offer">{last}</div>;
@@ -244,6 +245,9 @@ const Said = ({ of }: { of: string | null }): JSX.Element | null =>
       {of}
     </p>
   ) : null;
+/** What lies in its account, as an idea's button says it: what comes back, to the cent. */
+const leftWords = (copy: FollowCopy): string =>
+  copy.left === null || copy.left === 'unread' ? 'balance' : dollars(liesIn({ ...copy, worth: copy.left })!);
 /** What is left to do with one that is over: close what it still holds, and bring its money home. */
 function Over({ copying: c, copy }: { copying: Copying; copy: FollowCopy }): JSX.Element | null {
   const { left } = copy,
@@ -267,7 +271,7 @@ function Over({ copying: c, copy }: { copying: Copying; copy: FollowCopy }): JSX
       ) : null}
       {left !== null && !copy.holds?.length ? (
         <button type="button" className={holds ? 'press quiet' : 'press'} disabled={c.waits} onClick={() => void c.bringBack()}>
-          {c.busy?.is === 'back' ? 'Waiting for your wallet' : `Withdraw ${left === 'unread' ? 'balance' : dollars(left)}`}
+          {c.busy?.is === 'back' ? 'Waiting for your wallet' : `Withdraw ${leftWords(copy)}`}
         </button>
       ) : null}
       <Said of={c.said} />

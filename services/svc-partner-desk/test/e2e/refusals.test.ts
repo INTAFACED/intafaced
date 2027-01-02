@@ -288,17 +288,22 @@ describe('orders that must not go out', () => {
       expect(await answer.json()).toEqual({ ok: answer.ok });
       return answer.status;
     };
-    await setBuilder({ value: '99.99' });
-    await world.restart();
-    expect(await ready()).toBe(503);
-    expect(world.service.output).toContain('not ready: fee account balance');
-    await expect(member.prepare('poor')).rejects.toEqual(refused('builder.below_minimum'));
-    await setBuilder({ value: '100', mode: 'unifiedAccount' });
-    await world.restart();
-    expect(await ready()).toBe(503);
-    await expect(member.prepare('poor')).rejects.toEqual(refused('builder.wrong_account_mode'));
-    await setBuilder({ mode: 'default' });
-    await world.restart();
+    try {
+      await setBuilder({ value: '99.99' });
+      await world.restart();
+      expect(await ready()).toBe(503);
+      // The service is a process of its own: its line can arrive here after its answer.
+      await world.service.says(/not ready: fee account balance/);
+      await expect(member.prepare('poor')).rejects.toEqual(refused('builder.below_minimum'));
+      await setBuilder({ value: '100', mode: 'unifiedAccount' });
+      await world.restart();
+      expect(await ready()).toBe(503);
+      await expect(member.prepare('poor')).rejects.toEqual(refused('builder.wrong_account_mode'));
+    } finally {
+      // Also when something above fails: the tests after this one trade with the same fee account.
+      await setBuilder({ value: '100', mode: 'default' });
+      await world.restart();
+    }
     expect(await ready()).toBe(200);
     await member.prepare('poor');
     expect(await messages()).toBe(before);

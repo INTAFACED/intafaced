@@ -16,10 +16,12 @@ import {
   moved,
   movesBy,
   spotsOf,
+  toolOf,
   type Drawing,
   type Grip,
   type Shape,
   type Spot,
+  type Tool,
 } from '../desk/chart/drawings.ts';
 import { Slot } from '../desk/chart/slot.ts';
 import type { Mark } from '../desk/chart/marks.ts';
@@ -189,7 +191,8 @@ export class PhoneStage extends Stage {
   }
   /** A tap puts a point, a pull draws from where it began to where it ends, and a finger that rests aims first. */
   private draws(shape: Shape, x0: number, y0: number): Hand {
-    const first = !this.making;
+    const first = !this.making,
+      { hand, spots } = toolOf(shape) as Tool;
     let pulls = false,
       goes = false;
     const show = (x: number, y: number): void => {
@@ -197,13 +200,13 @@ export class PhoneStage extends Stage {
         at = this.hit(p.x, p.y);
       if (this.making) this.making = this.grown(this.making, at);
       // The line under a brush is seen as it comes: no point to aim at.
-      if (shape === 'brush') return this.lay('over');
+      if (hand) return this.lay('over');
       this.aimAt(at, this.making?.at.at(-2) ?? null);
     };
     return {
       rests: () => show(x0, y0),
       go: (x, y, rested) => {
-        if (!goes && first && (!rested || shape === 'brush') && spotsOf(shape) > 1) {
+        if (!goes && first && (!rested || hand) && spots > 1) {
           pulls = true;
           this.dot({ x: x0, y: y0 });
         }
@@ -214,7 +217,7 @@ export class PhoneStage extends Stage {
         const p = this.inside(x, y);
         this.aimAt(null);
         if (pulls) this.finish(this.hit(p.x, p.y));
-        else if (shape !== 'brush') this.dot(p);
+        else if (!hand) this.dot(p);
         this.lay('over');
         return false;
       },
@@ -275,7 +278,7 @@ export class PhoneStage extends Stage {
   }
   /** It only asks: letting go opens the review of it, and an alert moves. */
   private pulled(mark: Mark, y0: number): Hand {
-    this.drag = { mark, from: mark.value, to: mark.value, y: y0, moved: false, move: undefined };
+    this.money.take(mark, y0, 0, true);
     this.lay('live');
     const over = (): void => {
       this.pointer = null;
@@ -285,22 +288,19 @@ export class PhoneStage extends Stage {
     };
     return {
       go: (_x, y) => {
-        const d = this.drag;
-        if (!d) return;
-        d.moved = true;
-        d.to = this.tug(y);
+        if (!this.money.to(y)) return;
         this.pointer = { x: this.X - 1, y };
         this.keys = false;
         this.redraw();
       },
       end: (x, y, far) => {
         if (far) this.dropped({ x, y });
-        else this.letGo();
+        else this.money.letGo();
         over();
         return !far;
       },
       drop: () => {
-        this.letGo();
+        this.money.letGo();
         this.manual = null;
         over();
       },
@@ -635,10 +635,10 @@ export class PhoneStage extends Stage {
     y = 26;
     const lanes = this.lanes.read(),
       used = this.setup.studies.filter((u) => !u.hidden && !lanes.some((l) => l.used === u)),
-      session = this.setup.profile ? this.sessionAt(now.place) : null,
+      session = this.setup.profile ? this.traded.sessionAt(now.place) : null,
       prices = session && pricesOf(session.its),
       inked = session ? ink[session.of.of.ink] : ink.soft,
-      why = this.noSession.read(),
+      why = this.traded.noSession.read(),
       over = [
         ...(session && prices
           ? [

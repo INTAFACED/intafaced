@@ -81,6 +81,10 @@ export interface Moved {
   readonly between?: true;
   /** What it paid, out of the wallet: `Move.paid`. */
   readonly paid?: NonNullable<Move['paid']>;
+  /** What whoever was paid got in their own money. Null: that isn't known. Left out: they got the very dollars that left. */
+  readonly gets?: Move['bankDelivery'] | null;
+  /** It left the wallet for good, and whoever was paid doesn't have it: `AtPartner`. The sums go by what left, so `state` is `done` all the same. */
+  readonly partner?: AtPartner;
   /** It went to their own main key, which pays the network's fees with it. Still theirs, and counted in no total, as what is `apart`. */
   readonly toOwnKey?: true;
   /**
@@ -359,6 +363,14 @@ export const namedIn = (moved: readonly Moved[], names: ReadonlyMap<string, stri
       });
 /** Payments between people, by the transaction in small letters: "@bee", or `YOUR_LINK`. That one also by the address that holds the money of all links. */
 export type Between = Readonly<Record<string, string | Sold>>;
+/**
+ * How far a payment is that a partner of ours makes with the dollars that left the wallet: it `waits` to be made, nobody can see whether it was (`unseen`),
+ * the dollars are `back` in the wallet, or it is `not paid` and they aren't back. `words`: where the money is.
+ */
+export interface AtPartner {
+  readonly is: 'waits' | 'unseen' | 'back' | 'not paid';
+  readonly words: string;
+}
 /** What was sold or bought by a link of Get paid, and with whom. Null: they said no name. */
 export interface Sold {
   readonly did: 'sold' | 'bought' | 'gave_back' | 'got_back' | 'paid' | 'came_back' | 'got_from';
@@ -370,6 +382,10 @@ export interface Sold {
   readonly opens?: string;
   /** The partner paid it as a bill, or a card did. Left out: somebody else was paid. */
   readonly as?: 'bill' | 'card';
+  /** `Moved.gets` */
+  readonly gets?: Moved['gets'];
+  /** `Moved.partner` */
+  readonly partner?: AtPartner;
   /** Whose shared card paid it. Its dollars came through this person's wallet in the same step, so they stand in the list twice: in, and out again. */
   readonly card?: string;
   /** What it is called when it comes in: a part of what this transaction paid out that came back in the same step. */
@@ -386,6 +402,9 @@ const DID: Readonly<Record<Sold['did'], string>> = {
   /** A firm paid its people: `for` is the firm. */
   got_from: 'Got paid by',
 };
+/** Nothing is called paid before whoever is paid has it. */
+const notThere = (to: string, { is }: AtPartner): string =>
+  `Payment to ${to}${is === 'back' ? ' came back' : is === 'not paid' ? ' wasn’t made' : ''}`;
 /**
  * The same moves, those between people saying who it was: whoever pays by name never saw an address. `between`: by the transaction. A link's money goes
  * over one address for all of them, so another move there was a link of theirs, too.
@@ -410,7 +429,9 @@ export function betweenIn(moved: readonly Moved[], between: Between): readonly M
         between: true,
         ...(one.kind === 'out' && (did === 'paid' || did === 'bought') ? { paid: as } : {}),
         ...(name.opens === undefined ? {} : { opens: name.opens }),
-        words: `${DID[did]} ${name.for}`,
+        ...(one.kind === 'out' && name.gets !== undefined ? { gets: name.gets } : {}),
+        ...(one.kind === 'out' && name.partner ? { partner: name.partner } : {}),
+        words: one.kind === 'out' && name.partner ? notThere(name.for, name.partner) : `${DID[did]} ${name.for}`,
       };
     }
     const said = name === YOUR_LINK || name === A_LINK ? name.toLowerCase() : name;

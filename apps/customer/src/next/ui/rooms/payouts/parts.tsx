@@ -4,21 +4,22 @@ import { dayDate } from '../../../../shared/time.ts';
 import { noBetter } from '../../../base/cents.ts';
 import { add, cmp } from '../../../base/dec.ts';
 import { useFreeze } from '../../../base/frozen.ts';
+import { fromWhen } from '../../../base/from-when.ts';
 import { raiseSays } from '../../../base/raise.ts';
 import { useLive } from '../../../base/use-live.ts';
-import type { DeskRoom, Invitation, Payouts, PayoutsPart, RoomDesk, RoomPayout } from '../../../plug/rooms/payouts.ts';
+import type { DeskRoom, Invitation, Payouts, PayoutsPart, RoomDesk, RoomPayout, RoomSummary } from '../../../plug/rooms/payouts.ts';
 import { Sign, useKnown, usePlug } from '../../columns/kit.tsx';
-import { cash } from '../../columns/figure.ts';
 import { FROZEN } from '../../pay/words.ts';
+import { WhichNumber } from '../../columns/which-number.tsx';
 import { brief, Letter, ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
 import { Copy } from '../get-paid/kit.tsx';
-import { sendsNow } from '../pay/parts.tsx';
 import { limitNo, RaiseLimit } from '../pay/pay-from.tsx';
 import { Top } from '../pay/shop-top.tsx';
 import type { HoldOf } from '../pay/shop-pay.tsx';
-import { listOf, withHeading } from './list.ts';
-import { isMoving, nowSays, peopleSays, short, stateSays, TELLS, twoSays } from './words.ts';
+import { canBeTwo, changedList, listOf, oneForm, withHeading } from './list.ts';
+import { exact, heldSays, isMoving, nowSays, peopleSays, short, stateSays, TELLS, twoSays } from './words.ts';
 import '../pay/pay.css';
+import { OpenSigner, useSigner } from './which-wallet.tsx';
 import './payouts.css';
 
 export const useSignedIn = ({ owner }: PayoutsPart): string | null => useSyncExternalStore(owner.watch, owner.read, owner.read);
@@ -32,6 +33,15 @@ async function sure<T>(work: Promise<Payouts<T>>): Promise<T> {
   const one = await work;
   if ('refused' in one) throw new Error(one.words);
   return one.is;
+}
+/** Its people, each with whether the service has read the amount. */
+const linesOf = (of: RoomPayout) =>
+  of.lines.map((one) => ({ ...one, isRead: of.problems.some((p) => p.line === one.line && p.isTooFine === true) }));
+/** Reads the amounts of a list that was just taken in, where the list itself shows how it writes them. What it leaves open is asked on the payout's page. */
+async function inOneForm(engine: PayoutsPart, of: RoomPayout): Promise<RoomPayout> {
+  const { lines } = oneForm(linesOf(of));
+  if (of.state !== 'draft' || lines.every((one, i) => one.isRead || one.amount === of.lines[i]!.amount)) return of;
+  return sure(engine.change(of, changedList(listOf(lines))));
 }
 const NAME = /^\s*@?[a-z0-9_]{3,32}\s*$/i;
 const Bad = ({ one }: { one: One }): JSX.Element | null =>
@@ -148,13 +158,16 @@ export function Desk({ engine, room, to }: { engine: PayoutsPart; room: DeskRoom
   const { desk, limits } = room,
     plug = usePlug(),
     now = useKnown(plug.pay?.now),
-    frozen = useFreeze(plug);
+    frozen = useFreeze(plug),
+    signer = useSigner(engine, desk?.wallet ?? null);
   if (!desk) return <OpenDesk engine={engine} limits={limits} />;
   // A payout leaves their own wallet, so their limit for 24 hours counts it like every other payment.
   const today = now?.today,
     day = today?.limit ?? null,
     most = day !== null && cmp(day, limits.perPayout) < 0 ? day : limits.perPayout,
-    can = frozen || now?.stopped ? '0' : today ? noBetter(sendsNow(now) ?? today.left) : null,
+    can = frozen || now?.stopped ? '0' : today ? signer.most : null,
+    /** When their limit lets more go than that. */
+    next = today && !frozen && !now?.stopped && can !== null && can === noBetter(today.left) && cmp(can, most) < 0 ? today.more : null,
     /** A cent more than one day lets go: whether a higher limit would help at all. */
     more = day !== null && most === day && !frozen ? add(day, '0.01') : null,
     raises = more === null ? '' : raiseSays(today?.raise, more).trim();
@@ -162,16 +175,19 @@ export function Desk({ engine, room, to }: { engine: PayoutsPart; room: DeskRoom
     <div className="po-form">
       <h2>{desk.name}</h2>
       <dl className="po-sums">
-        <Row name="Paid from">Your wallet, {short(desk.wallet)}</Row>
+        <Row name="Paid from">{`${signer.name}, ${short(desk.wallet)}`}</Row>
         <Row name="Approves with you">
           {desk.approver ? `@${desk.approver.handle}${desk.approver.joined ? '' : ', not yet'}` : 'Nobody'}
         </Row>
         <Row name="Most in one payout">
           {brief(most)}, {peopleSays(limits.people)}
         </Row>
+        {today && can === null ? <Row name="You can pay now">–</Row> : null}
         {can !== null && cmp(can, most) < 0 ? <Row name="You can pay now">{brief(can)}</Row> : null}
+        {next ? <Row name="More">{`${brief(noBetter(next.amount))} ${fromWhen(next.from, Date.now())}`}</Row> : null}
         <Row name="Fee">None</Row>
       </dl>
+      {signer.other ? <p className="rk-note">{`${signer.other} This desk pays from ${signer.called}.`}</p> : null}
       {raises ? <p className="rk-note">{raises}</p> : null}
       <RaiseLimit costs={more} />
       <Approver engine={engine} desk={desk} limits={limits} />
@@ -185,23 +201,35 @@ export const ApprovesFor = ({ room }: { room: DeskRoom }): JSX.Element | null =>
   room.approvesFor.length ? (
     <p className="rk-note po-pad">{`You approve for ${room.approvesFor.map(({ firm, by }) => `${firm} (@${by})`).join(', ')}.`}</p>
   ) : null;
+/** Whether a yes of its owner is still to be given and would be new to their limit for 24 hours. One that came and whose answer got lost is counted in it. */
+const isNew = (one: RoomSummary): boolean =>
+  one.role === 'owner' && (one.state === 'draft' || (one.state === 'awaiting_approval' && one.waitsForMe && !one.counted));
+/** Their own limit refuses this one now: how much goes and when more can stands on its page. */
+function useOverDay(): (one: RoomSummary) => boolean {
+  const now = useKnown(usePlug().pay?.now);
+  return (one) => one.state === 'awaiting_approval' && isNew(one) && one.total !== null && limitNo(now, one.total) !== null;
+}
 /** What waits for them stands first. */
 export function List({ room, to, on }: { room: DeskRoom; to(at: string): void; on?: string | undefined }): JSX.Element {
-  const all = [...room.payouts].sort((a, b) => Number(b.waitsForMe) - Number(a.waitsForMe));
+  const over = useOverDay(),
+    waits = (one: RoomSummary): boolean => one.waitsForMe && !over(one),
+    all = [...room.payouts].sort((a, b) => Number(waits(b)) - Number(waits(a)));
   return all.length ? (
     <div className="po-list">
       {all.map((one) => (
         <button key={one.id} type="button" className="py-hit" aria-current={one.id === on || undefined} onClick={() => to(one.id)}>
-          <Letter of={one.title} dim={!one.waitsForMe && !isMoving(one)} />
+          <Letter of={one.title} dim={!waits(one) && !isMoving(one)} />
           <span>
             <b>{one.title}</b>
             <small>
-              {[stateSays(one), one.role === 'approver' ? one.firm : peopleSays(one.people), dayDate(Date.parse(one.createdAt))].join(
-                ' · ',
-              )}
+              {[
+                stateSays(one, over(one)),
+                one.role === 'approver' ? one.firm : peopleSays(one.people),
+                dayDate(Date.parse(one.createdAt)),
+              ].join(' · ')}
             </small>
           </span>
-          <b className="po-sum">{one.total === null ? '–' : cash(one.total)}</b>
+          <b className="po-sum">{one.total === null ? '–' : exact(one.total)}</b>
           <Sign of="go" />
         </button>
       ))}
@@ -259,9 +287,7 @@ export function New({ engine, to }: { engine: PayoutsPart; to(at: string): void 
   const go = (e: FormEvent): void => {
     e.preventDefault();
     if (off) return;
-    const csv = withHeading(list);
-    if (csv !== list) write(csv);
-    void one.run('make', async () => to((await sure(engine.make(id, title.trim(), csv))).id));
+    void one.run('make', async () => to((await inOneForm(engine, await sure(engine.make(id, title.trim(), withHeading(list))))).id));
   };
   return (
     <form className="py-bill po-form" onSubmit={go}>
@@ -276,7 +302,8 @@ export function New({ engine, to }: { engine: PayoutsPart; to(at: string): void 
     </form>
   );
 }
-function People({ of }: { of: RoomPayout }): JSX.Element {
+/** `asks`: the amounts that can be read two ways are asked over the list, all at once. */
+function People({ of, asks }: { of: RoomPayout; asks: boolean }): JSX.Element {
   const whole = of.problems.filter((one) => one.line === null);
   return (
     <>
@@ -286,27 +313,32 @@ function People({ of }: { of: RoomPayout }): JSX.Element {
         </p>
       ))}
       <ol className="po-people" aria-label="People on this list">
-        {of.lines.map((one) => (
-          <li key={one.line}>
-            <span>
-              <b>{one.name ?? short(one.address)}</b>
-              <small title={one.address}>
-                {one.name ? short(one.address) : one.newAddress && of.role === 'owner' ? 'New address' : ''}
-              </small>
-            </span>
-            <b>{/^\d+(\.\d+)?$/.test(one.amount) ? cash(one.amount) : one.amount || '–'}</b>
-            {one.state === 'refused' || one.state === 'returned' ? (
-              <p className="rk-warn">Couldn’t be paid. The amount came back.</p>
-            ) : null}
-            {of.problems
-              .filter((p) => p.line === one.line)
-              .map((p) => (
-                <p key={p.says} className={p.level === 'error' ? 'rk-warn' : 'rk-note'}>
-                  {p.says}
-                </p>
-              ))}
-          </li>
-        ))}
+        {of.lines.map((one) => {
+          const found = of.problems.filter((p) => p.line === one.line),
+            // Until that is said it is no sum, and stands as it was written.
+            isOpen = canBeTwo(one.amount) && !found.some((p) => p.isTooFine) && (asks || found.some((p) => p.level === 'error'));
+          return (
+            <li key={one.line}>
+              <span>
+                <b>{one.name ?? short(one.address)}</b>
+                <small title={one.address}>
+                  {one.name ? short(one.address) : one.newAddress && of.role === 'owner' ? 'New address' : ''}
+                </small>
+              </span>
+              <b>{!isOpen && /^\d+(\.\d+)?$/.test(one.amount) ? exact(one.amount) : one.amount || '–'}</b>
+              {one.state === 'refused' || one.state === 'returned' ? (
+                <p className="rk-warn">Couldn’t be paid. The amount came back.</p>
+              ) : null}
+              {found
+                .filter(() => !(asks && isOpen))
+                .map((p) => (
+                  <p key={p.says} className={p.level === 'error' ? 'rk-warn' : 'rk-note'}>
+                    {p.says}
+                  </p>
+                ))}
+            </li>
+          );
+        })}
       </ol>
     </>
   );
@@ -324,7 +356,7 @@ export function Payout(props: OneProps): JSX.Element {
     asked = useAsked(
       useCallback(async () => {
         const now = await engine.look(id);
-        set(now && isMoving(now) ? 2_000 : 10_000);
+        set(now && (isMoving(now) || now.held.some((one) => one.stopping)) ? 2_000 : 10_000);
         return now;
       }, [engine, id]),
       every,
@@ -363,13 +395,14 @@ function Stands({
     now = useKnown(plug.pay?.now),
     frozen = useFreeze(plug),
     isOwner = of.role === 'owner',
+    signer = useSigner(engine, (isOwner ? desk?.wallet : of.terms?.second) ?? null),
     isDraft = of.state === 'draft',
     approver = isOwner ? (desk?.approver ?? null) : null,
     waitsToJoin = isDraft && approver !== null && !approver.joined,
     /** Somebody on it was paid for the same thing before, so it has to be said what this is for. */
     asksWhy = isDraft && of.problems.some((p) => p.paidBefore),
-    /** The service refuses it at their yes, so it is said before anybody gives one. Later it is counted already. */
-    limit = isOwner && isDraft && of.total !== null && !frozen ? limitNo(now, of.total) : null,
+    /** It is refused at their yes, so it is said before anybody gives one. */
+    limit = isNew(of) && of.total !== null && !frozen ? limitNo(now, of.total) : null,
     mine = isOwner && isDraft ? of.errors === 0 && !waitsToJoin : of.waitsForMe,
     off =
       !!one.busy ||
@@ -378,7 +411,11 @@ function Stands({
       limit !== null ||
       of.total === null ||
       (isDraft && ((of.warnings > 0 && !read) || (asksWhy && !why.trim()))),
+    /** An amount that can be one or a thousand. Nothing of this list is a sum before that is said. */
+    asks = isOwner && isDraft ? oneForm(linesOf(of)).asks : null,
     says = nowSays(of, approver?.handle ?? null),
+    canRelease = isOwner && of.held.some((one) => one.toStop),
+    needsOther = signer.other !== null && (mine || canRelease),
     does = (name: string, work: () => Promise<Payouts<RoomPayout>>): void =>
       void one.run(name, async () => {
         try {
@@ -393,9 +430,7 @@ function Stands({
         className="py-bill po-form"
         onSubmit={(e) => {
           e.preventDefault();
-          const csv = withHeading(edits);
-          if (csv !== edits) edit(csv);
-          does('list', () => engine.change(of, csv));
+          does('list', async () => ({ is: await inOneForm(engine, await sure(engine.change(of, changedList(edits)))) }));
         }}
       >
         <Top title={of.title} press={() => edit(null)} words="Cancel" />
@@ -409,17 +444,34 @@ function Stands({
   return (
     <div className={`py-bill po-one${of.state === 'paid' ? ' paid' : ''}`}>
       <Top title={of.title} press={() => to('')} words="Done" />
-      <Sum>{of.total === null ? '–' : cash(of.total)}</Sum>
+      <Sum>{of.total === null ? '–' : exact(of.total)}</Sum>
       <p className="py-state" role="status">
-        {stateSays(of)}
+        {stateSays(of, !isDraft && limit !== null)}
       </p>
       {says ? <p className="rk-note">{says}</p> : null}
       {lost ? <p className="rk-warn">No answer right now. This is the last we heard.</p> : null}
       <dl className="po-sums">
-        <Row name={isOwner ? 'From' : 'Paid by'}>{isOwner ? `Your wallet · ${of.firm}` : of.firm}</Row>
+        <Row name={isOwner ? 'From' : 'Paid by'}>{isOwner ? `${signer.name} · ${of.firm}` : of.firm}</Row>
         <Row name="People">{of.people}</Row>
+        {heldSays(of, Date.now()).map((words) => (
+          <Row key={words} name="On hold">
+            {words}
+          </Row>
+        ))}
       </dl>
-      <People of={of} />
+      {asks ? (
+        <div className="po-form">
+          <p className="rk-note">{`Your answer counts for every amount on this list that is written like ${asks}.`}</p>
+          <WhichNumber
+            value={`${asks.replace(',', '.')}?`}
+            unit="$"
+            pick={(amount) =>
+              one.busy || does('list', () => engine.change(of, changedList(listOf(oneForm(linesOf(of), cmp(amount, '1000') >= 0).lines))))
+            }
+          />
+        </div>
+      ) : null}
+      <People of={of} asks={asks !== null} />
       {asksWhy ? (
         <Line
           label="What is this payment for?"
@@ -429,7 +481,11 @@ function Stands({
           onChange={(e) => say(e.target.value)}
         />
       ) : null}
-      {of.paysAgainFor ? <p className="rk-note">{`Somebody on this list was paid before. This is for: ${of.paysAgainFor}`}</p> : null}
+      {of.paysAgainFor ? (
+        <p className="rk-note">
+          Somebody on this list was paid before. This is for: <span translate="no">{of.paysAgainFor}</span>
+        </p>
+      ) : null}
       {isDraft && of.warnings > 0 && of.errors === 0 ? (
         <label className="po-check">
           <input type="checkbox" checked={read} onChange={(e) => accept(e.target.checked)} />
@@ -438,14 +494,21 @@ function Stands({
       ) : null}
       {waitsToJoin ? <p className="rk-warn">{`@${approver.handle} has to open your link before this can be approved.`}</p> : null}
       {mine && frozen ? <p className="rk-warn">{FROZEN}</p> : null}
+      <Bad one={one} />
       {limit ? (
         <>
           <p className="rk-warn">{limit}</p>
           <RaiseLimit costs={of.total} />
         </>
       ) : null}
-      <Bad one={one} />
-      {mine
+      {needsOther ? (
+        <OpenSigner
+          one={one}
+          of={signer}
+          does={!mine ? 'The dollars on hold are in' : isOwner ? 'This is paid from' : 'You approve this with'}
+        />
+      ) : null}
+      {mine && !signer.other
         ? hold({
             off,
             go: () => does('approve', () => engine.approve(of, asksWhy ? why.trim() : undefined)),
@@ -454,7 +517,7 @@ function Stands({
                 ? 'Approving…'
                 : of.total === null
                   ? 'Hold to approve'
-                  : `Hold to approve ${cash(of.total)} to ${peopleSays(of.people)}`,
+                  : `Hold to approve ${exact(of.total)} to ${peopleSays(of.people)}`,
           })
         : null}
       {isOwner ? (
@@ -468,6 +531,11 @@ function Stands({
           {of.state === 'awaiting_approval' || of.state === 'approved' ? (
             <button type="button" className="m-copy" disabled={!!one.busy} onClick={() => does('back', () => engine.takeBack(of.id))}>
               {one.busy === 'back' ? 'Cancelling…' : 'Cancel payout'}
+            </button>
+          ) : null}
+          {canRelease && !signer.other ? (
+            <button type="button" className="m-copy" disabled={!!one.busy} onClick={() => does('free', () => engine.release(of))}>
+              {one.busy === 'free' ? 'Releasing…' : 'Release now'}
             </button>
           ) : null}
           {of.state === 'withdrawn' || of.state === 'expired' ? (

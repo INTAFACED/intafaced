@@ -1,7 +1,9 @@
 /** What the one line of the Pay room understands, and what the room knows of a bill. */
 import { useCallback, useRef, useState } from 'react';
 import { broughtSays, walletOr } from '../../../base/brought.ts';
+import { heard } from '../../../base/command/heard.ts';
 import { cmp, isZero, plain } from '../../../base/dec.ts';
+import { plainly } from '../../../base/command/number-read.ts';
 import { readPay, type PayWay } from '../../../base/pay-said.ts';
 import type { CardReport, PocketCard } from '../../../plug/rooms/card.ts';
 import type { PayPart, ShopCode, TillBill } from '../../../plug/rooms/pay.ts';
@@ -66,9 +68,19 @@ const UNITS = new Set(
     return !!first && (UNITS.has(first) || CODES.has(first) || /^[%€£¥]/.test(first));
   };
 
+/**
+ * "Paga 40 a maya" and "pay 40" name nobody called Paga or Pay: a word that says what to do is a name only with its @. In every language of the app, because
+ * somebody types their own whichever one it is shown in.
+ */
+const DOES =
+  /^(?:pay|send|give|transfer|ask|request|charge|split|share|(?:p[aá]g|env[ií]|m[aá]nd|c[oó]br|solic[ií]t)[aáo]r?(?:les?|me)?|transfi[eé]re(?:les?)?|transferir(?:les?)?|(?:p[ií]de|ped[ií]r?)(?:les?|me)?|divid[eií]r?|repart[eií]r?|bayar|kirim|minta|bagi)$/i;
 const NOT_READ = 'Not recognized. Enter a name, wallet address or payment link.';
 export function meantBy(text: string, engine: Pick<PayPart, 'identify'>, shops: readonly PassShop[] = []): Meant {
-  const line = text.trim();
+  // "paga 40 a maya": only what the reader of payments knows then, because any other word may be somebody's name.
+  const typed = text.trim(),
+    // "12,50" has one meaning only, and "1.000" stays as it is: then it isn't read.
+    theirs = heard(typed).replace(/\d[\d.,]*\d/g, plainly),
+    line = readPay(theirs) ? theirs : typed;
   if (!line) return { is: 'nothing' };
   const origin = typeof location === 'undefined' ? '' : location.origin,
     invoice = invoiceIn(line, origin);
@@ -93,7 +105,8 @@ export function meantBy(text: string, engine: Pick<PayPart, 'identify'>, shops: 
     const { account, bank } = it.account ?? { account: line, bank: '' };
     return { is: 'bank', text: `Account: ${account}${bank ? `\nBank code: ${bank}` : ''}` };
   }
-  const g = (QUICK.exec(line) ?? TURNED.exec(line))?.groups;
+  const quick = (QUICK.exec(line) ?? TURNED.exec(line))?.groups,
+    g = quick && DOES.test(quick['who']!) ? undefined : quick;
   if (HALF.test(line) || /^\$?0\d/.test(g?.['sum'] ?? '')) return { is: 'unknown', why: NOT_READ };
   if (g && isMoney(g['note'])) return { is: 'other money' };
   const said =

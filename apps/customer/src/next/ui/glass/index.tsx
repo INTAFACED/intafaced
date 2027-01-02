@@ -27,6 +27,7 @@ import { manual } from '../../base/manual.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { isOwn } from '../../places.ts';
+import { useAppSpeaks } from '../../speech/app/follow.ts';
 import type { Plug } from '../../plug.ts';
 import { EndedIdeas } from '../columns/ended-way.ts';
 import { ToEntry } from '../columns/to-entry-way.ts';
@@ -160,6 +161,8 @@ const NAMES: readonly (readonly [Exclude<Room, 'account' | 'replay' | 'lab' | 'f
 ];
 
 function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, scope = 0 }: ProductProps): JSX.Element {
+  // A room that changes the language by itself leaves the bars around it to be said again here.
+  useAppSpeaks();
   const { room, part, trail, go, set, back, again } = useGlassStand(at, under, href);
   // Keep visited desktop rooms alive in React 19 <Activity> so room switches stay instant with zero background effects while hidden.
   // Drop hidden rooms synchronously on sign-out or account switch (`scope` bump).

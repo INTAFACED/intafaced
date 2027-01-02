@@ -20,7 +20,7 @@ const LONG = 9000;
 export const forPeople = (why: string): boolean =>
   /^[A-Z].*[.!]$/.test(why) &&
   // A wallet's own name, such as MetaMask, is no name of a call (`live/wallet-shut.ts`).
-  !/fail|fetch|[a-z][A-Z]|(?<![\d.,$])[45]\d\d(?![\d.,])/.test(why.replace(/^(?:.{1,24} is closed, |Open .{1,24} to see it)/, ''));
+  !/fail|fetch|[a-z][A-Z]|(?<![\d.,$])[45]\d\d(?![\d.,])/.test(why.replace(/^(?:.{1,24} isn’t connected, |Open .{1,24} to see it)/, ''));
 export function stateOf(of: readonly Source[]): string {
   const all = of.map((l) => l?.read()),
     no = all.find((k) => k?.is === 'unknown');
@@ -115,12 +115,18 @@ export function usePartOnly(): boolean {
 const VISIT_MS = 60_000;
 /** The sum's name while it is the one from the last visit: "What you had at 14:30". Null once it is of now. Beside it stands `useWhy`: that the newest is being read, or why it can't be. */
 export function useHad(): string | null {
-  const now = usePart(seenOf(usePlug()).account, () => true),
-    out = useLeftOut();
+  const now = usePart(seenOf(usePlug()).account, (a) => a.part === true),
+    out = useLeftOut(),
+    missing = missingOf(usePlug()),
+    gaps = useWhy('It', missing),
+    // nobody has said what is missing, and it takes too long to be a page that has just been opened
+    isSilent = !!missing && gaps !== null && !/^(Read|Check)ing /.test(gaps);
   // with a place that doesn't answer the sum is of an earlier moment, however short ago
-  if (now.is !== 'old' || (out === null && Date.now() - now.at < VISIT_MS)) return null;
-  return hadWords(now.at);
+  if (now.is !== 'old' || (out === null && !isSilent && Date.now() - now.at < VISIT_MS)) return null;
+  return hadTotal(now.at, now.value);
 }
+/** The name of a total from before. One that lacked a place is never what they had. */
+export const hadTotal = (at: number, part: boolean | undefined): string => hadWords(at, part ? SOME : undefined);
 /**
  * From when the amounts are that stand in the list of what somebody owns while a place couldn't be read: "as it was at 14:30". Null: all of them are of
  * now. Where the list itself is of now, only what lies in the place that fell silent is from before.
@@ -174,7 +180,7 @@ export function leftOut(out: readonly { words: string }[]): string {
       .filter((g) => silent.test(g.words))
       .map((g, i) => {
         const what = g.words.replace(silent, '');
-        return i ? what.replace(/^(Your|What)\b/, (w) => w.toLowerCase()) : what;
+        return i ? what.replace(/^(Your|What|Whether)\b/, (w) => w.toLowerCase()) : what;
       }),
     // "This wallet isn’t connected for trading. …" says it all itself
     own = out.filter((g) => !silent.test(g.words)).map((g) => `${g.words}.`);

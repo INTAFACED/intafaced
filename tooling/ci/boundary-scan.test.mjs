@@ -11,9 +11,6 @@ import {
   checkReaderPackage,
   checkAsker,
   checkReaderUse,
-  checkLoadsDollars,
-  checkRealDollars,
-  REAL_DOLLARS,
   checkRecorder,
   checkSchemaTs,
   checkSource,
@@ -22,6 +19,9 @@ import {
   namesRealExchange,
   scan,
   vueDeps,
+  checkLoadsDollars,
+  checkRealDollars,
+  REAL_DOLLARS,
 } from './boundary-scan.mjs';
 
 const eq = (a, b, m) => assert.deepEqual(a, b, m);
@@ -499,66 +499,11 @@ test('the Raycast extension: one file opens the reader of public accounts, and o
   eq(checkAsker(page, LOOK).length, 1, 'that page in the look');
 });
 
-test('the real dollars of the payment link lie in one file, and only the two that stand behind a lock load it', () => {
-  const file = readFileSync(REAL_DOLLARS, 'utf8');
-  eq(checkRealDollars(file), [], 'the file');
-  for (const [from, to] of [
-    ["'0x833589fcd6edb6e08f4c7c32d4f71b54bda02913'", `'0x${'d'.repeat(40)}'`],
-    ['chainId: 8_453', 'chainId: 1'],
-    ['chainId: 8_453', 'chainId: Number(process.env.CHAIN)'],
-    ['} as const;', '} as const;\nexport const again = REAL_DOLLARS;'],
-    ['export const', "import './index.js';\nexport const"],
-  ])
-    eq(checkRealDollars(file.replace(from, () => to)).length, 1, to);
-  const loads = "import { REAL_DOLLARS } from '@intafaced/get-paid-contract/real-dollars';";
-  for (const rel of ['services/svc-get-paid/src/env.ts', 'apps/customer/src/next/get-paid/may-sign.ts'])
-    eq(checkLoadsDollars(loads, rel), [], rel);
-  for (const [text, rel] of [
-    [loads, 'apps/customer/src/next/live/pay/may-sign.ts'],
-    [loads, 'services/svc-personal-pay/src/env.ts'],
-    [loads, 'services/svc-get-paid/src/server.ts'],
-    ["export * from './real-dollars.js';", 'packages/get-paid-contract/src/index.ts'],
-    ["const at = await import('@intafaced/get-paid-contract/real-' + 'dollars');", 'services/svc-money/src/env.ts'],
-    ["const at = ['get-paid-contract', 'dist', 'real-dollars.js'];", 'tooling/scripts/a.mjs'],
-  ])
-    eq(checkLoadsDollars(text, rel).length, 1, `${rel}: ${text}`);
-  const at = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
-  eq(checkLoadsDollars(`const USDC = '${at}';`, 'services/svc-protocol/src/embedded-wallet/real-sends.ts'), [], 'behind the same lock');
-  eq(checkLoadsDollars(`// On Base: ${at}`, 'services/svc-personal-pay/src/env.ts'), [], 'a comment pays nobody');
-  const list = 'packages/venue-hyperliquid/src/public-addresses.test.ts';
-  const line = `  'token on Base': '${at}', // usdc\n`;
-  eq(checkLoadsDollars(readFileSync(list, 'utf8'), list), [], 'the list of public addresses');
-  for (const [text, rel] of [
-    [`${line}${line}`, list],
-    [`${line}const USDC = '${at}';`, list],
-    [`  'token': '${at}',\n`, list],
-    [`${line}${loads}`, list],
-    [line, 'packages/venue-hyperliquid/src/public-addresses.ts'],
-  ])
-    eq(checkLoadsDollars(text, rel).length, 1, `${rel}: ${text}`);
-  for (const [text, rel] of [
-    ["await import('@intafaced/get-paid-contract/' + ['real', 'dollars'].join('-'));", 'services/svc-money/src/env.ts'],
-    ["const what = 'dollars'; await import(`@intafaced/get-paid-contract/real-${what}`);", 'services/svc-money/src/env.ts'],
-    ["const all = '@intafaced/get-paid-contract'; await import(`${all}/real-${what}`);", 'services/svc-money/src/env.ts'],
-    ["const all = '@intafaced/get-paid-contract'; await import(all + end);", 'services/svc-money/src/env.ts'],
-    ["import.meta.glob('../../../../../packages/get-paid-contract/src/real-*.ts')", 'apps/customer/src/next/live/a.ts'],
-    [`const USDC = '${at}';`, 'services/svc-personal-pay/src/env.ts'],
-    [`const USDC = '${at.toLowerCase()}';`, 'apps/customer/src/next/live/pay/index.ts'],
-    [`const USDC = '${at.slice(0, 20)}' + '${at.slice(20)}';`, 'services/svc-get-paid/src/server.ts'],
-    [`USDC: ${at}`, 'docker-compose.apps.yml'],
-    [`${loads}\nexport const DOLLARS = REAL_DOLLARS;`, 'services/svc-get-paid/src/env.ts'],
-    [`${loads}\nexport { REAL_DOLLARS };`, 'apps/customer/src/next/get-paid/may-sign.ts'],
-    [`${loads}\nexport const at = { ...REAL_DOLLARS };`, 'services/svc-get-paid/src/env.ts'],
-  ])
-    eq(checkLoadsDollars(text, rel).length, 1, `${rel}: ${text}`);
-});
-
 test('the real exchange: the scan finds a planted address wherever it stands', () => {
   const root = mkdtempSync(join(tmpdir(), 'boundary-'));
   const plant = {
     [DOOR]: doorText,
     'packages/market-reader/src/reader.ts': "import 'viem';",
-    'packages/get-paid-contract/src/index.ts': "export * from './real-dollars.js';",
     'packages/venue-practice/src/index.ts': "export const URL = 'https://api.' + 'hyperliquid.xyz';",
     'packages/venue-practice/src/inside.ts': "import { askInfo } from '../../market-reader/src/door.js';",
     'packages/venue-practice/src/good.ts': "import { MarketReader } from '@intafaced/market-reader';",
@@ -572,6 +517,7 @@ test('the real exchange: the scan finds a planted address wherever it stands', (
     'crates/a/src/lib.rs': 'const URL: &str = concat!("hyperliquid", ".xyz");',
     '.github/workflows/a.yml': 'env:\n  URL: https://api.hyperliquid.xyz',
     'docker-compose.yml': 'URL: https://api.hyperliquid.xyz',
+    'packages/get-paid-contract/src/index.ts': "export * from './real-dollars.js';",
   };
   try {
     for (const [rel, text] of Object.entries(plant)) {
@@ -601,4 +547,65 @@ test('the real exchange: the scan finds a planted address wherever it stands', (
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('the real dollars of the payment link lie in one file, and only the two that stand behind a lock load it', () => {
+  const file = readFileSync(REAL_DOLLARS, 'utf8');
+  eq(checkRealDollars(file), [], 'the file');
+  for (const [from, to] of [
+    ["'0x833589fcd6edb6e08f4c7c32d4f71b54bda02913'", `'0x${'d'.repeat(40)}'`],
+    ['chainId: 8_453', 'chainId: 1'],
+    ['chainId: 8_453', 'chainId: Number(process.env.CHAIN)'],
+    ['} as const;', '} as const;\nexport const again = REAL_DOLLARS;'],
+    ['export const', "import './index.js';\nexport const"],
+  ])
+    eq(checkRealDollars(file.replace(from, () => to)).length, 1, to);
+  const loads = "import { REAL_DOLLARS } from '@intafaced/get-paid-contract/real-dollars';";
+  for (const rel of ['services/svc-get-paid/src/env.ts', 'apps/customer/src/next/get-paid/may-sign.ts'])
+    eq(checkLoadsDollars(loads, rel), [], rel);
+  for (const [text, rel] of [
+    [loads, 'apps/customer/src/next/live/pay/may-sign.ts'],
+    [loads, 'services/svc-personal-pay/src/env.ts'],
+    [loads, 'services/svc-get-paid/src/server.ts'],
+    ["export * from './real-dollars.js';", 'packages/get-paid-contract/src/index.ts'],
+    ["const at = await import('@intafaced/get-paid-contract/real-' + 'dollars');", 'services/svc-money/src/env.ts'],
+    ["const at = ['get-paid-contract', 'dist', 'real-dollars.js'];", 'tooling/scripts/a.mjs'],
+  ])
+    eq(checkLoadsDollars(text, rel).length, 1, `${rel}: ${text}`);
+  const at = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
+  eq(checkLoadsDollars(`const USDC = '${at}';`, 'services/svc-protocol/src/embedded-wallet/real-sends.ts'), [], 'behind the same lock');
+  eq(checkLoadsDollars(`// On Base: ${at}`, 'services/svc-personal-pay/src/env.ts'), [], 'a comment pays nobody');
+  const list = 'packages/venue-hyperliquid/src/public-addresses.test.ts';
+  const line = `  'token on Base': '${at}', // usdc\n`;
+  eq(checkLoadsDollars(readFileSync(list, 'utf8'), list), [], 'the list of public addresses');
+  const facts = 'packages/venue-hyperliquid/src/real-network.ts';
+  const fact = `        token: '${at.toLowerCase()}',\n`;
+  eq(checkLoadsDollars(`chainId: 8_453,\n${fact}`, facts), [], 'the one line of the venue’s facts');
+  for (const [text, rel] of [
+    [`${line}${line}`, list],
+    [`${line}const USDC = '${at}';`, list],
+    [`  'token': '${at}',\n`, list],
+    [`${line}${loads}`, list],
+    [line, 'packages/venue-hyperliquid/src/public-addresses.ts'],
+    [`${fact}${fact}`, facts],
+    [`${fact}const USDC = '${at}';`, facts],
+    [`${fact}${loads}`, facts],
+    [fact, 'packages/venue-hyperliquid/src/network.ts'],
+  ])
+    eq(checkLoadsDollars(text, rel).length, 1, `${rel}: ${text}`);
+  for (const [text, rel] of [
+    ["await import('@intafaced/get-paid-contract/' + ['real', 'dollars'].join('-'));", 'services/svc-money/src/env.ts'],
+    ["const what = 'dollars'; await import(`@intafaced/get-paid-contract/real-${what}`);", 'services/svc-money/src/env.ts'],
+    ["const all = '@intafaced/get-paid-contract'; await import(`${all}/real-${what}`);", 'services/svc-money/src/env.ts'],
+    ["const all = '@intafaced/get-paid-contract'; await import(all + end);", 'services/svc-money/src/env.ts'],
+    ["import.meta.glob('../../../../../packages/get-paid-contract/src/real-*.ts')", 'apps/customer/src/next/live/a.ts'],
+    [`const USDC = '${at}';`, 'services/svc-personal-pay/src/env.ts'],
+    [`const USDC = '${at.toLowerCase()}';`, 'apps/customer/src/next/live/pay/index.ts'],
+    [`const USDC = '${at.slice(0, 20)}' + '${at.slice(20)}';`, 'services/svc-get-paid/src/server.ts'],
+    [`USDC: ${at}`, 'docker-compose.apps.yml'],
+    [`${loads}\nexport const DOLLARS = REAL_DOLLARS;`, 'services/svc-get-paid/src/env.ts'],
+    [`${loads}\nexport { REAL_DOLLARS };`, 'apps/customer/src/next/get-paid/may-sign.ts'],
+    [`${loads}\nexport const at = { ...REAL_DOLLARS };`, 'services/svc-get-paid/src/env.ts'],
+  ])
+    eq(checkLoadsDollars(text, rel).length, 1, `${rel}: ${text}`);
 });

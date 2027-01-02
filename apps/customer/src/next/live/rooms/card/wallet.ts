@@ -45,11 +45,18 @@ type Words = {
   message: Record<string, unknown>;
 };
 
-export async function cardSignature(deps: CardDeps, check: ReturnType<typeof byOwner>, words: Words): Promise<Hex> {
+/** `why`: what stands in the way of this one, asked only after the wallet didn’t sign. Null: nothing that is known. */
+export async function cardSignature(
+  deps: CardDeps,
+  check: ReturnType<typeof byOwner>,
+  words: Words,
+  why?: () => Promise<string | null>,
+): Promise<Hex> {
   const types = Object.fromEntries(Object.entries(words.types).map(([name, fields]) => [name, [...fields]]));
   const answer = await deps.sign({ kind: 'typedData', typedData: { ...words, types } }, words.domain.chainId, check());
   check();
-  if (answer.status !== 'signed') throw new Error(answer.status === 'rejected' ? 'Declined in your wallet.' : 'Your wallet couldn’t sign.');
+  if (answer.status === 'rejected') throw new Error('Declined in your wallet.');
+  if (answer.status !== 'signed') throw new Error((await why?.()) ?? 'Your wallet couldn’t sign.');
   if (!/^0x[0-9a-f]{130}$/i.test(answer.signature)) throw new Error('Your wallet couldn’t sign.');
   return answer.signature as Hex;
 }

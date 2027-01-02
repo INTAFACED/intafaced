@@ -13,8 +13,10 @@ import {
   BANK_PAY_TILL_GUESTS,
   BANK_PAY_TILL_HIRE,
   BANK_PAY_TILL_LEAVE,
+  BANK_PAY_TILL_LIMITS,
   BANK_PAY_TILL_OFFER,
   BANK_PAY_TILL_REFUND,
+  BANK_PAY_TILL_ROLE,
   BANK_PAY_TILL_SALES,
   BANK_PAY_TILL_SHOP,
   BANK_PAY_TILL_VOID,
@@ -57,6 +59,13 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
     if (!user || userId.read() !== user) throw new Error('Open the shop again for this account.');
     return said;
   }
+  /** Who stood here when the page was last read. It goes along with whatever only some may do, so that nothing is done under another name or in another shop. */
+  let here: { user: string | null; staff?: string } = { user: null };
+  const hand = (): { staff?: string; till?: 'usd' } => ({
+      ...(here.user === userId.read() && here.staff ? { staff: here.staff } : {}),
+      ...which,
+    }),
+    isOver = (code?: string): boolean => code === 'bank.till_shift_over';
   const isFrozen = (code?: string): boolean => code === 'bank.account_frozen_self' || code === 'bank.security_locked';
   const keep = keeper(userId, { visitor: false }),
     kept = till ? keep<readonly CashKept[]>('shop-cash-usd', []) : keep<readonly CashKept[]>('shop-cash', []),
@@ -99,6 +108,7 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       if (made.ok) return;
       if (made.code === 'bank.till_split_over') throw new Error('That is more than what is left of this bill.');
       if (made.code === 'bank.till_wallet') throw new Error(NO_WALLET);
+      if (made.code === 'bank.till_name_ours') throw new Error('Give the shop its own name first. This one reads as ours.');
       throw new Error(
         isFrozen(made.code) ? 'Your account is frozen, so no new code opens.' : 'No code yet. Press again: it stays one sale.',
       );
@@ -138,8 +148,9 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       throw new Error(said.code === 'bank.till_drawer' ? 'The drawer is closed already.' : 'Not counted yet. Press again: it counts once.');
     },
     async giveBack(refund) {
-      const back = await asMe(() => api().call(BANK_PAY_TILL_REFUND, { ...refund, ...which }));
+      const back = await asMe(() => api().call(BANK_PAY_TILL_REFUND, { ...refund, ...hand() }));
       if (back.ok) return back.data.state;
+      if (isOver(back.code)) throw new Error(SHIFT_OVER);
       if (back.code === 'bank.shop_refund_refused') throw new Error(back.message || 'This can’t be given back. Nothing has moved.');
       throw new Error(
         isFrozen(back.code) ? 'Your account is frozen, so nothing goes back.' : 'No response yet. Press again: it goes back only once.',
@@ -148,12 +159,12 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
     async askBack(ask) {
       const said = await asMe(() => api().call(BANK_PAY_TILL_ASK, { ...ask, ...which }));
       if (said.ok) return;
-      if (said.code === 'bank.shop_refund_refused') throw new Error(said.message || 'The owner wasn’t asked. Nothing has moved.');
-      throw new Error('Not asked yet. Press again: the owner is asked once.');
+      if (said.code === 'bank.shop_refund_refused') throw new Error(said.message || 'The refund wasn’t asked for. Nothing has moved.');
+      throw new Error('Not asked yet. Press again: it is asked only once.');
     },
     async sayNo(id) {
-      const said = await asMe(() => api().call(BANK_PAY_TILL_ASK_NO, { id, ...which }));
-      if (!said.ok) throw new Error('Your no isn’t saved yet. Press again.');
+      const said = await asMe(() => api().call(BANK_PAY_TILL_ASK_NO, { id, ...hand() }));
+      if (!said.ok) throw new Error(isOver(said.code) ? SHIFT_OVER : 'Your no isn’t saved yet. Press again.');
     },
     async guests() {
       // Only a shop in rupiah gives something for new guests.
@@ -174,8 +185,9 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       return read.data;
     },
     async closeDay(id, drawer) {
-      const done = await asMe(() => api().call(BANK_PAY_TILL_CLOSE, { id, ...drawer, ...which }));
+      const done = await asMe(() => api().call(BANK_PAY_TILL_CLOSE, { id, ...drawer, ...hand() }));
       if (done.ok) return done.data;
+      if (isOver(done.code)) throw new Error(SHIFT_OVER);
       if (done.code === 'bank.till_cash_moved') throw new Error('Cash went in or out while you counted. Count again.');
       if (done.code === 'bank.till_drawer') throw new Error('Count the cash in the drawer first.');
       if (done.code === 'bank.till_refund_open') throw new Error('A refund isn’t finished yet, so this day stays open.');
@@ -189,9 +201,10 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
         lines = await asMe(() =>
           api().call(BANK_PAY_TILL_BOOK, {
             ...('day' in of ? { day: of.day } : { fromMs: String(month!.from), toMs: String(month!.to) }),
-            ...which,
+            ...hand(),
           }),
         );
+      if (!lines.ok && isOver(lines.code)) throw new Error(SHIFT_OVER);
       if (!lines.ok)
         throw new Error(lines.code === 'bank.till_book_long' && lines.message ? lines.message : 'The file can’t be made right now.');
       return {
@@ -207,9 +220,19 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
         isFrozen(made.code) ? 'Your account is frozen, so nobody new starts.' : 'Not added yet. Press again: it stays one cashier.',
       );
     },
+    async role(id, role) {
+      const set = await asMe(() => api().call(BANK_PAY_TILL_ROLE, { id, role, ...which }));
+      if (set.ok) return;
+      throw new Error(isFrozen(set.code) ? 'Your account is frozen, so the shop stays as it is.' : 'Not saved yet. Press again.');
+    },
+    async limits(most) {
+      const set = await asMe(() => api().call(BANK_PAY_TILL_LIMITS, { one: most?.one ?? '0', day: most?.day ?? '0', ...which }));
+      if (set.ok) return;
+      throw new Error(isFrozen(set.code) ? 'Your account is frozen, so the shop stays as it is.' : 'Not saved yet. Press again.');
+    },
     async dismiss(id) {
-      const gone = await asMe(() => api().call(BANK_PAY_TILL_FIRE, { id, ...which }));
-      if (!gone.ok) throw new Error('Not removed yet, so they can still sell. Press again.');
+      const gone = await asMe(() => api().call(BANK_PAY_TILL_FIRE, { id, ...hand() }));
+      if (!gone.ok) throw new Error(isOver(gone.code) ? SHIFT_OVER : 'Not removed yet, so they can still sell. Press again.');
     },
     async enter(staff, pin) {
       const on = await asMe(() => api().call(BANK_PAY_TILL_ENTER, { staff, pin }));
@@ -227,10 +250,13 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       void goOut().catch(() => undefined);
       const read = await asMe(() => api().call(BANK_PAY_TILL_SALES, which));
       if (read.ok) {
-        const { cash, ...day } = read.data;
+        const { cash, gives, ...day } = read.data,
+          most = new Map(gives?.map((one) => [one.sale, one.upTo])),
+          all = [...day.sales, ...(cash ?? []).map(inCash)].map((one) => ({ ...one, upTo: most.get(one.id) }));
+        here = { user: userId.read(), ...(day.me && day.link ? { staff: day.link } : {}) };
         // What the shop had written down before this was asked stands in its own list from now on.
         if (now().some((one) => one.doneMs && one.doneMs < from)) kept.set(now().filter((one) => !one.doneMs || one.doneMs >= from));
-        return { ...day, sales: [...day.sales, ...(cash ?? []).map(inCash)].sort((a, b) => Number(b.madeMs) - Number(a.madeMs)) };
+        return { ...day, sales: all.sort((a, b) => Number(b.madeMs) - Number(a.madeMs)) };
       }
       if (read.code === 'NOT_IMPLEMENTED') return null;
       throw new Error('The shop can’t be read right now.');

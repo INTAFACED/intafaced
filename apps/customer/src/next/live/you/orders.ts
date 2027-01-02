@@ -12,10 +12,16 @@ import {
   IDENTITY_ACCOUNT_CLOSURE_CANCEL,
   IDENTITY_ACCOUNT_CLOSURE_REQUEST,
 } from '@intafaced/contracts/identity-account-closure-procedures';
-import { IDENTITY_AUTH_CHANGE_PASSWORD, IDENTITY_AUTH_SELF_FREEZE } from '@intafaced/contracts/identity-auth-procedures';
+import {
+  IDENTITY_AUTH_CHANGE_PASSWORD,
+  IDENTITY_AUTH_SELF_FREEZE,
+  IDENTITY_AUTH_STEP_UP_OPTIONS,
+} from '@intafaced/contracts/identity-auth-procedures';
+import { IDENTITY_AFFILIATES_MAKE_SHARE } from '@intafaced/contracts/identity-affiliates-procedures';
 import { COMPROMISE_NOTE_MAX } from '@intafaced/contracts/identity-compromise';
 import { IDENTITY_HANDLE_CHANGE, IDENTITY_HANDLE_SET_DISCOVERABLE } from '@intafaced/contracts/identity-handle-procedures';
 import { IDENTITY_MFA_RESET_CANCEL } from '@intafaced/contracts/identity-mfa-reset-procedures';
+import { IDENTITY_DEVELOPER_KEYS_CREATE } from '@intafaced/contracts/identity-developer-keys-records';
 import { IDENTITY_RENAME_PASSKEY } from '@intafaced/contracts/identity-rename-passkey-procedures';
 import {
   IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
@@ -56,7 +62,7 @@ import {
   stepUpBeginInput,
   type StepUpBegin,
 } from '../../../features/account/plain';
-import { requestOwnerPasskey } from '../../../features/session/plain';
+import { requestOwnerPasskey, signAssertion } from '../../../features/session/plain';
 import { callAs, type ApiClient, type ApiResult } from '../../../shared/api';
 import { passwordIssue } from '../../../shared/password';
 import { dayIn, monthLong, weekdayLong } from '../../base/shared';
@@ -91,6 +97,11 @@ interface Open {
   /** Sends the code once more, where one was sent. */
   send?(): Promise<Answer | null>;
 }
+/** How long a key made here works, and the one thing it may do. A forgotten one ends by itself. */
+const KEY_DAYS = 90;
+const KEY_READS = ['trade:read'] as const;
+/** Its answer got lost, and a key is shown only in that answer. */
+const KEY_UNSEEN = 'No response. If a key with this name is on your list, end it and make another: it can’t be shown any more.';
 /** A proof that wasn't given for this long is asked for again. */
 const ASK_MS = 5 * 60_000;
 /** A mail can take its time, and the service itself says when its code is too old. */
@@ -262,6 +273,8 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       totp = now('totp');
     if (keys && totp) settle(owner(), new Set(keys.passkeys.map((one) => one.credentialId)), totp.enabled, Date.now());
   }
+  /** What was read before a passkey was added. Until it is read anew, "you have none" would be untrue. */
+  let outdated: Facts['factors'] | null = null;
   const newPasskey = (label: string): Promise<Answer> => {
     clean();
     return maybeProved(
@@ -274,7 +287,10 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       }),
       async (proof) => {
         const answer = (await alone(owner(), () => addPasskey(api(), owner(), label, proof))) as OrProof;
-        if (answer !== 'proof') again('passkeys', 'factors', 'methods', 'broken');
+        if (answer !== 'proof') {
+          if (answer.result === 'done') outdated = now('factors');
+          again('passkeys', 'factors', 'methods', 'broken');
+        }
         return answer;
       },
     );
@@ -321,6 +337,34 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
           ),
         end,
       )(proof);
+    });
+  }
+  /**
+   * A key for a program of theirs. It gets the one permission that reads trades, orders and balances: with it nothing can be traded, moved or changed.
+   * A press that is repeated makes no second one, and a key whose answer got lost can never be shown, so then they are told to end it.
+   */
+  function newKey(name: string | null | undefined): Answer {
+    if (!name) return refused('name', 'Use 1 to 64 characters.', { field: 'name' });
+    const held = now('factors');
+    if (!held) return refused('unread', 'Your passkeys can’t be read right now. Nothing changed. Try again in a minute.');
+    if (!held.passkeys.count) return refused('no_factor', 'This needs a passkey, and your account has none.');
+    const requestId = id(),
+      expiresAt = new Date(Date.now() + KEY_DAYS * 86_400_000).toISOString();
+    return asks(`Make a key for ${name}`, ['passkey'], async () => {
+      const options = await api().call(IDENTITY_AUTH_STEP_UP_OPTIONS, undefined);
+      if (!options.ok) return notYet(options);
+      const signed = await signAssertion(options.data);
+      if (!signed.ok) return notYet(signed);
+      const answer = await api().call(
+        IDENTITY_DEVELOPER_KEYS_CREATE,
+        { requestId, name, scopes: [...KEY_READS], expiresAt, factorProof: { webauthn: signed.data } },
+        { keepSessionFor: ['auth.webauthn_invalid'] },
+      );
+      again('keys');
+      if (answer.ok && answer.data.key)
+        return done(`“${name}” can read your trades, orders and balances for ${KEY_DAYS} days.`, [secret('API key', [answer.data.key])]);
+      if (answer.ok || mayHaveHappened(answer)) return { result: 'unanswered', words: KEY_UNSEEN };
+      return failed(answer, answer.code === 'identity.key_name_taken' ? 'name' : undefined);
     });
   }
   function otherAuthenticator(): Answer {
@@ -812,6 +856,12 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     },
     'close account': close,
     'keep account': keep,
+    'make key': ({ name }) => newKey(cleanName(name)),
+    'make my link': async () => {
+      const answer = await api().call(IDENTITY_AFFILIATES_MAKE_SHARE, undefined);
+      again('inviting');
+      return told(answer, 'Your link is ready.');
+    },
     'end key': async ({ id: keyId, why }) => {
       const answer = await revokeDeveloperKey(api(), keyId, why ?? '');
       again('keys', 'broken');
@@ -860,7 +910,8 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     waits: (days) => void (waitDays = days),
     before(order): Before {
       const takes: string[] = [];
-      let no: string | null = null;
+      let no: string | null = null,
+        warns: Before['warns'];
       const f = now('factors'),
         others = (now('sessions')?.sessions ?? []).filter((x) => !x.isCurrent).length;
       switch (order.do) {
@@ -876,7 +927,9 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
           takes.push('Copies and ideas that trade for you stop for good. What they hold stays open, with the stop loss it has.');
           takes.push('Your money stays in your own wallet and in your trading account.');
           if (order.do !== 'freeze' || order.why !== 'a break') takes.push(...(stopsToo?.says() ?? []));
-          if (f && !canUnfreeze(f)) takes.push(ONLY_SUPPORT);
+          // Where sign-in changes are locked or the account is frozen already, a passkey would be refused, so it isn't offered.
+          if (f && f !== outdated && !canUnfreeze(f))
+            warns = { words: ONLY_SUPPORT, ...(now('lock')?.locked || now('freeze')?.frozen ? {} : { first: 'add passkey' as const }) };
           break;
         case 'sign out the others':
           if (others === 0) no = 'Nobody else is signed in.';
@@ -932,7 +985,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
             takes.push('If you lose this passkey, recovery takes a while. Add a second one on another device.');
           break;
       }
-      return { refused: no, takes };
+      return { refused: no, ...(warns ? { warns } : {}), takes };
     },
     do: one,
     async prove(ask, proof) {

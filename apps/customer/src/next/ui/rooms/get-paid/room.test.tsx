@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { act } from 'react';
+import { act, type ComponentProps } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
@@ -21,10 +21,12 @@ import type {
   Purchase,
   Sale,
 } from '../../../plug/rooms/get-paid.ts';
+import { HouseIs } from '../../columns/kit.tsx';
+import type { Plug } from '../../../plug.ts';
 import { monthOf } from './month.tsx';
 import { Room } from './room.tsx';
-import { standing } from '../../../get-paid/words.ts';
-import { byDay, EXAMPLE, keepSays, leavesSays, memberSays, stateOf } from './says.ts';
+import { standing, waitsSays } from '../../../get-paid/words.ts';
+import { byDay, EXAMPLE, leavesSays, memberSays, stateOf } from './says.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(fields: Partial<T>): T => fields as T;
@@ -55,6 +57,8 @@ function draw(
   opens: Page = page,
   spends: boolean | null = true,
   sale: Partial<Sale> = {},
+  also: Partial<GetPaidPart> = {},
+  pay: Partial<Plug['pay']> = {},
 ) {
   const host = document.createElement('div'),
     root = createRoot(host),
@@ -111,31 +115,36 @@ function draw(
       change,
       arrive,
       practice: partial<GetPaidPart['practice']>({ chat }),
+      ...also,
     });
   act(() =>
     root.render(
-      <Room
-        engine={engine}
-        spends={spends}
-        at={at}
-        to={to}
-        door={vi.fn()}
-        Box={({ title, more: beside, children }) => (
-          <section>
-            {title} {beside}
-            {children}
-          </section>
-        )}
-        Hold={({ go, children }) => (
-          <button type="button" className="hold" onClick={go}>
-            {children}
-          </button>
-        )}
-        trade={vi.fn()}
-        money={vi.fn()}
-        has={() => false}
-        go={vi.fn()}
-      />,
+      <HouseIs.Provider
+        value={partial<ComponentProps<typeof HouseIs.Provider>['value']>({ plug: partial<Plug>({ pay: partial<Plug['pay']>(pay) }) })}
+      >
+        <Room
+          engine={engine}
+          spends={spends}
+          at={at}
+          to={to}
+          door={vi.fn()}
+          Box={({ title, more: beside, children }) => (
+            <section>
+              {title} {beside}
+              {children}
+            </section>
+          )}
+          Hold={({ go, children }) => (
+            <button type="button" className="hold" onClick={go}>
+              {children}
+            </button>
+          )}
+          trade={vi.fn()}
+          money={vi.fn()}
+          has={() => false}
+          go={vi.fn()}
+        />
+      </HouseIs.Provider>,
     ),
   );
   return {
@@ -429,13 +438,19 @@ it('says that a refund stays in the wallet until the payment is confirmed, and t
     'You keep $30. The refund leaves your wallet once this payment is confirmed. Keep the money there until then.',
   );
   expect(leavesSays({ ...came, final: true }, '20')).toBe('You keep $30. The refund leaves your wallet right away.');
-  const signed = { wallet: '0x42', backComing: '20', final: false };
-  expect(keepSays(signed)).toBe('The refund leaves once this payment is confirmed, in a few minutes. Keep $20 in your wallet until then.');
-  expect(keepSays({ ...signed, final: true })).toBe('The refund is about to leave. Keep $20 in your wallet until then.');
-  expect([keepSays({ ...signed, backComing: '0' }), keepSays({ ...signed, wallet: null })]).toEqual([null, null]);
+  const waits = (of: Pick<Came, 'final' | 'ownBack'>, short?: true) =>
+    waitsSays({ amount: '20', ...(short && { short }) }, { came: of, byItself: false });
+  expect(waits({ final: false })).toBe(
+    'Your refund of $20.00 leaves by itself in a few minutes, once the payment is confirmed. Keep the money there until then.',
+  );
+  expect(waits({ final: true })).toBe('Your refund of $20.00 is approved and leaves by itself in a moment.');
+  expect(waits({ final: true }, true)).toBe(
+    'Your wallet has less than your refund of $20.00. It leaves by itself once the money is there.',
+  );
+  expect(waits({ final: false, ownBack: true })).toContain('You can send it in a few minutes');
 });
-// Catches: “about to leave, keep it there” and a second refund offered, for one that the seller's own wallet has sent already (#22927).
-it('says that a refund their own wallet has sent is on its way, and asks for nothing more', () => {
+// Catches: “about to leave, keep it there” and a second refund offered, for one that is on the network already (#22927).
+it('says that a refund our network has is on its way, and asks for nothing more', () => {
   const came = partial<Came>({ id: 'c1', code: CODE, from: 'Sam', for: 'One hour', amount: '20', left: '17.5', back: '0', wallet: '0x42' });
   const sold = {
     ...came,
@@ -451,6 +466,33 @@ it('says that a refund their own wallet has sent is on its way, and asks for not
   expect(host.textContent).not.toMatch(/Keep \$|sent yet|all or part/);
   expect(host.querySelector('.hold')).toBeNull();
   close();
+});
+// Catches: a refund believed to be cancelled while MetaMask still asks for it.
+it('Cancel takes the press back, and what MetaMask can still send by itself is said until it was rejected there', async () => {
+  const came = partial<Came>({ id: 'c1', code: CODE, from: 'Sam', for: 'One hour', amount: '20', left: '20', back: '0', wallet: '0x42' });
+  const sold = { ...came, backComing: '0', final: true, stray: false, at: '2026-12-31T05:00:00.000Z', toSend: null };
+  const shows = (one: Came, also: Partial<GetPaidPart>, pay: Partial<Plug['pay']>) =>
+    draw(`paid-${CODE}.c1`, 'sam', {}, [], page, true, { came: [one], offer: partial<Offer>({ invoice: null }) }, also, pay);
+  const leaveAsked = vi.fn(),
+    open = shows(sold, {}, { leaveAsked, asking: live({ name: 'MetaMask', older: false, left: true }) }),
+    press = (words: string) => act(() => [...open.host.querySelectorAll('button')].find((one) => one.textContent === words)?.click());
+  press('Refund');
+  expect(leaveAsked).not.toHaveBeenCalled();
+  press('Cancel');
+  expect(leaveAsked).toHaveBeenCalledOnce();
+  expect(open.host.textContent).toContain('MetaMask still shows a question you went back from. A yes to it now does nothing.');
+  open.close();
+  const until = new Date(Date.now() + 600_000).toISOString(),
+    waiting = { ...sold, left: '0', ownBack: true as const, toSend: { back: 'b', amount: '20', until, over: false } },
+    words = 'MetaMask may still ask to send this refund. To stop it, reject it there.';
+  for (const [back, says] of [
+    ['b', true],
+    ['another', false],
+  ] as const) {
+    const { host, close } = shows(waiting, { inWallet: live({ back, name: 'MetaMask' }) }, {});
+    expect(host.textContent?.includes(words)).toBe(says);
+    close();
+  }
 });
 // Catches: the one sentence that says when money can go back, written past the edge of its box.
 it.each([
@@ -574,6 +616,25 @@ it('a leader whose bot was put out of the server adds it again from the same pla
   expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toContain('Add bot');
   close();
 });
+// Catches: a seller with real money who fills in a link or an invoice that is refused at its last press.
+it('with real money nothing asks for a product or an invoice before the seller has set their own wallet', async () => {
+  const into = { wallet: '0x42', own: false, seller: 'maya', ownOnly: true as const };
+  for (const [at, field] of [
+    ['', '.gr-sell input'],
+    ['invoice', '.gr-bill'],
+  ] as const) {
+    const { host, to, close } = draw(at, 'maya', { paidInto: into });
+    expect(host.textContent).toContain('Set your own wallet first');
+    expect(host.querySelector(field)).toBeNull();
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Choose your wallet')?.click());
+    expect(to).toHaveBeenCalledWith('into');
+    close();
+    const set = draw(at, 'maya', { paidInto: { ...into, own: true } });
+    expect(set.host.querySelector(field)).not.toBeNull();
+    set.close();
+  }
+});
+
 // Catches: a code that gives a server to whoever has the address.
 it('a leader comes back from Discord, and what it gave them is used once and leaves the address', async () => {
   history.replaceState(null, '', '/my/get-paid/discord-on%2Fce.wo-rd');
@@ -664,4 +725,42 @@ it('two buttons side by side go under each other where their words need more tha
     does = css.split('\n.gr-does {')[1]!.split('\n}')[0]!.replace(/\s+/g, '');
   expect(does).toContain('display:flex;flex-wrap:wrap;');
   expect(does).not.toContain('min-width:0');
+});
+// Catches: a customer's dollars that came by transfer for a membership, or to a seller who has only tills, and that no page shows.
+it('a transfer stands on the page of its membership, and is led to from the first page where there is no link', () => {
+  const offer = partial<Offer>({
+      id: 'o1',
+      code: CODE,
+      kind: 'member',
+      title: 'Calls',
+      amount: '50',
+      every: 'month',
+      state: 'open',
+      group: null,
+      got: '0',
+      createdAt: begins,
+    }),
+    loose = [
+      {
+        tx: `0x${'a'.repeat(64)}`,
+        log: 0,
+        from: `0x${'b'.repeat(40)}`,
+        amount: '50',
+        at: '2027-01-02T07:00:00.000Z',
+        same: true,
+        transaction: null,
+      },
+    ],
+    member = draw('link-o1', 'sam', { offers: [offer] }, [], page, true, { offer, loose });
+  expect(member.host.textContent).toContain('It paid for this');
+  member.close();
+  const hands = [{ code: CODE, title: 'Two mugs', count: 2 }],
+    home = draw('', 'sam', { hands });
+  const row = [...home.host.querySelectorAll('button')].find((b) => b.textContent?.includes('2 transfers to match or refund.'));
+  act(() => row?.click());
+  expect(home.to).toHaveBeenCalledWith('transfers');
+  home.close();
+  const all = draw('transfers', 'sam', { hands }, [], page, true, { offer: { ...offer, kind: 'sale' }, loose });
+  expect(all.host.textContent).toMatch(/Two mugs.*Refund it/s);
+  all.close();
 });

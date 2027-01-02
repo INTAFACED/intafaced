@@ -35,10 +35,10 @@ export default {
   'In the trading account of your INTAFACED wallet: {many}': 'En la cuenta de trading de tu billetera de INTAFACED: {many}',
   'In the trading account of your wallet {address}': 'En la cuenta de trading de tu billetera {address}',
   // what of the total lies in a wallet that isn't open
-  '{cash} of it is in {whose} and {cash2} in its trading account': '{cash} están en {whose} y {cash2} en su cuenta de trading',
-  '{cash} of it is in {whose}': '{cash} están en {whose}',
-  '{cash} of it is in the trading account of {whose}': '{cash} están en la cuenta de trading de {whose}',
-  '{cash} of it is on its way between {whose} and another place of yours': '{cash} están en camino entre {whose} y otro lugar tuyo',
+  '{cash} of the total is in {whose} and {cash2} in its trading account': '{cash} están en {whose} y {cash2} en su cuenta de trading',
+  '{cash} of the total is in {whose}': '{cash} están en {whose}',
+  '{cash} of the total is in the trading account of {whose}': '{cash} están en la cuenta de trading de {whose}',
+  '{cash} of the total is on its way between {whose} and another place of yours': '{cash} están en camino entre {whose} y otro lugar tuyo',
   'Your INTAFACED wallet couldn’t be read and isn’t counted here': 'No se pudo leer tu billetera INTAFACED y no se cuenta aquí',
   'Your wallet {short} couldn’t be read and isn’t counted here': 'No se pudo leer tu billetera {short} y no se cuenta aquí',
   'Your INTAFACED wallet couldn’t be read, so only its trading account is counted here':
@@ -68,7 +68,13 @@ export default {
   'Your wallet {short} couldn’t be read': 'No se pudo leer tu billetera {short}',
   'Your wallet {short} on {network} couldn’t be read': 'No se pudo leer tu billetera {short} en {network}',
   'The trading account of {whose} couldn’t be read': 'No se pudo leer la cuenta de trading de {whose}',
+  'The trading account of {whose} isn’t connected, so it isn’t counted':
+    'La cuenta de trading de {whose} no está conectada, así que no se cuenta',
   'Your other wallets couldn’t be read': 'No se pudieron leer tus otras billeteras',
+  'Whether you have other wallets couldn’t be read': 'No se pudo leer si tienes otras billeteras',
+  'Your other wallets couldn’t be read.': 'No se pudieron leer tus otras billeteras.',
+  'Whether you have other wallets couldn’t be read.': 'No se pudo leer si tienes otras billeteras.',
+  'Your wallet {short} is blocked, so it isn’t counted': 'Tu billetera {short} está bloqueada, así que no se cuenta',
   'Whether {amount} {asset} has arrived in your other wallet is unknown': 'No se sabe si {amount} {asset} llegaron a tu otra billetera',
   '“Came in” has the {cash} that lay in {whose} when its first month began.':
     '«Entró» incluye los {cash} que había en {whose} cuando empezó su primer mes.',
@@ -268,6 +274,7 @@ export default {
     '{day} a {day2}, desde el primer depósito. Solo perpetuos en la billetera {name}. Puede que también opere con otras billeteras.',
   '{n} trades · Max drawdown {n2}. Net loss in this period.': '{n} operaciones · Caída máxima {n2}. Pérdida neta en este periodo.',
   '{name}, seller since {day}': '{name}, vende desde el {day}',
+  '{name}, seller since {clock}': '{name}, vende desde las {clock}',
   '{name} invited you. Loading your first payment date.': '{name} te invitó. Cargando la fecha de tu primer pago.',
   '{name} invited you. Open your wallet to see your first payment date before you authorize anything.':
     '{name} te invitó. Abre tu billetera para ver la fecha de tu primer pago antes de autorizar nada.',
@@ -298,7 +305,7 @@ export default {
   'A payment has no part of a cent.': 'Un pago no tiene fracciones de centavo.',
   'A price gap can push losses past the strategy’s limit. The full {cash} allocation is at risk. Your daily loss limit also applies.':
     'Un salto de precio puede llevar las pérdidas más allá del límite de la estrategia. Los {cash} asignados están en riesgo por completo. Tu límite de pérdida diaria también se aplica.',
-  'A quarter': 'Un trimestre',
+  'A quarter': 'Un cuarto',
   'A separate group where made-up people join and pay. See it from both sides.':
     'Un grupo aparte donde personas inventadas se unen y pagan. Míralo desde los dos lados.',
   'A stolen everyday wallet could take {cash} today.': 'Una billetera diaria robada podría sacar {cash} hoy.',
@@ -1282,8 +1289,8 @@ export default {
   'Set aside until due day': 'Apartado hasta el día de vencimiento',
   'Set aside, so it’s already out of what you can spend. You can cancel until it leaves.':
     'Apartado, así que ya está fuera de lo que puedes gastar. Puedes cancelar hasta que salga.',
-  'Set aside. New recipient, so it can leave from about {day}. Not you? Cancel it.':
-    'Apartado. Destinatario nuevo, así que puede salir desde alrededor del {day}. ¿No fuiste tú? Cancélalo.',
+  'Set aside. New recipient or larger amount, so it can leave from about {day}. Not you? Cancel it.':
+    'Apartado. Destinatario nuevo o importe mayor, así que puede salir desde alrededor del {day}. ¿No fuiste tú? Cancélalo.',
   'Set my Friday': 'Fijar mi viernes',
   'Set up this bill and Friday': 'Preparar esta factura y el viernes',
   'Share (%){a}': 'Parte (%){a}',
@@ -1505,8 +1512,8 @@ export default {
   'This link has ended': 'Este enlace terminó',
   'This link was already used, or the seller made you a new one. Ask them for it. Nothing was charged.':
     'Este enlace ya se usó, o quien vende te creó uno nuevo. Pídeselo. No se cobró nada.',
-  'This may miss its due time because the recipient is new. It could leave from about {day}.':
-    'Puede no salir a tiempo porque el destinatario es nuevo. Podría salir desde alrededor del {day}.',
+  'This may miss its due time because the recipient is new or the amount is larger. It could leave from about {day}.':
+    'Puede no salir a tiempo porque el destinatario es nuevo o el importe es mayor. Podría salir desde alrededor del {day}.',
   'This month isn’t paid: your account was frozen when it was due. It won’t be charged automatically. You have access until {day}.':
     'Este mes no está pagado: tu cuenta estaba congelada cuando vencía. No se cobrará automáticamente. Tienes acceso hasta el {day}.',
   'This much can’t safely leave trading right now. Check your open trades.':
@@ -1767,6 +1774,8 @@ export default {
     'Te roban la clave principal. Firman los {n} amigos en {n2} días. Después de {n3} días sin ellos puede salir todo. No sale nada durante {n4} días, y luego vuelve a ser tuya.',
   'Your membership is paid until {day}. The first {cash} is charged that day, and nothing before it.':
     'Tu membresía está pagada hasta el {day}. Los primeros {cash} se cobran ese día, y nada antes.',
+  'Your membership is paid until {clock}. The first {cash} is charged that day, and nothing before it.':
+    'Tu membresía está pagada hasta las {clock}. Los primeros {cash} se cobran ese día, y nada antes.',
   'Your money moves to an address of its own. Your everyday wallet pays out of it, up to your limit. The main key stays on your phone, and your friends bring you back. Key lost: {n} of {n2} bring you back. Key stolen: it takes {n3} of {n4}, so one can be away. ':
     'Tu dinero pasa a una dirección propia. Tu billetera diaria paga desde ahí, hasta tu límite. La clave principal se queda en tu teléfono, y tus amigos te traen de vuelta. Clave perdida: {n} de {n2} te traen de vuelta. Clave robada: hacen falta {n3} de {n4}, así que uno puede faltar. ',
   'Your open trades can spare up to {n} {name}.': 'Tus operaciones abiertas pueden ceder hasta {n} {name}.',
@@ -1774,6 +1783,9 @@ export default {
   'Your phone asks you…': 'Tu teléfono te pregunta…',
   'Your shift has ended': 'Tu turno terminó',
   'Your shop': 'Tu tienda',
+  'Your shop’s till': 'La caja de tu tienda',
+  'Your rupiah till': 'Tu caja en rupias',
+  'Take a payment at your shop.': 'Acepta un pago en tu tienda.',
   'Your transfer from Trading waits for you.': 'Tu transferencia desde Trading te espera.',
   'Your wallet asks a second time, because it pays the network fee.':
     'Tu billetera pregunta una segunda vez, porque paga la comisión de red.',
@@ -1908,6 +1920,7 @@ export default {
   '{cash} missing.': 'Faltan {cash}.',
   'Since {clock}: {name} took {cash}, you gave back {cash2}.': 'Desde las {clock}: {name} cobró {cash}, tú devolviste {cash2}.',
   'Since {clock}: {name} took {cash}.': 'Desde las {clock}: {name} cobró {cash}.',
+  'Since {clock}: {hands}': 'Desde las {clock}: {hands}',
   'Since {clock}: you gave back {cash}.': 'Desde las {clock}: devolviste {cash}.',
   'Amount with currency{a}': 'Importe con moneda{a}',
   'Amount, in dollars': 'Importe, en dólares',
@@ -1916,7 +1929,7 @@ export default {
   'Keep this page open.': 'Deja esta página abierta.',
   'Cashiers, cash and closing the day': 'Cajeros, efectivo y cierre del día',
   'Counted in the drawer, in dollars': 'Contado en el cajón, en dólares',
-  'Every cent matches what came to your wallet.': 'Cada centavo coincide con lo que llegó a tu billetera.',
+  'Every cent matches what came to the shop’s wallet.': 'Cada centavo coincide con lo que llegó a la billetera de la tienda.',
   'Net since yesterday': 'Neto desde ayer',
   'Pay invoice': 'Pagar factura',
   'Phone and card': 'Teléfono y tarjeta',
@@ -1928,6 +1941,7 @@ export default {
   'closed, not paid': 'cerrado, sin pagar',
   'once you confirm, after the fee': 'cuando confirmes, después de la comisión',
   'Seller since {day}': 'Vende desde el {day}',
+  'Seller since {clock}': 'Vende desde las {clock}',
   'Withdraw {n} {name} to your everyday wallet {name2}': 'Retirar {n} {name} a tu billetera diaria {name2}',
   'No name{a}': 'Sin nombre{a}',
   'Transfer {n}': 'Transferencia {n}',
@@ -1957,7 +1971,9 @@ export default {
   'The last payment didn’t arrive. This code can be paid again.': 'El último pago no llegó. Este código se puede pagar de nuevo.',
   'This payment was reversed after it arrived. Check your account before you hand anything over.':
     'Este pago se revirtió después de llegar. Revisa tu cuenta antes de entregar algo.',
-  'Refunds for this sale: cash only.': 'Devoluciones de esta venta: solo en efectivo.',
+  'Refunds for this sale: cash only.': 'Reembolsos de esta venta: solo en efectivo.',
+  'This payment was reversed. There is nothing to give back.': 'Este pago se revirtió. No hay nada que devolver.',
+  'This is less than a cent. Give it back in cash.': 'Esto es menos de un centavo. Devuélvelo en efectivo.',
   'This sale can’t be given back here. Give the money back in cash.':
     'Esta venta no se puede devolver aquí. Devuelve el dinero en efectivo.',
   // Dollars that go straight from the wallet to the partner that pays the shop.
@@ -1965,6 +1981,14 @@ export default {
     'El socio que paga a la tienda todavía no te conoce. No se envió nada. Paga de otra forma.',
   'Your dollars go straight to the partner that pays the shop. If the shop can’t be paid, the partner sends them back.':
     'Tus dólares van directo al socio que paga a la tienda. Si no se puede pagar a la tienda, el socio los devuelve.',
+  'Your dollars go straight to the partner that pays the shop. If the shop can’t be paid, the partner sends all of them back, its fee included.':
+    'Tus dólares van directo al socio que paga a la tienda. Si no se puede pagar a la tienda, el socio los devuelve todos, incluida su comisión.',
+  'At this rate': 'A esta tasa',
+  'Partner’s fee': 'Comisión del socio',
+  'The shop couldn’t be paid. {cash} is back in your wallet, the partner’s fee included.':
+    'No se pudo pagar a la tienda. {cash} están de vuelta en tu billetera, incluida la comisión del socio.',
+  'It was paid, and then reversed. {cash} is back in your wallet, the partner’s fee included. Check with the shop.':
+    'Se pagó y después se revirtió. {cash} están de vuelta en tu billetera, incluida la comisión del socio. Consulta con la tienda.',
   '{cash} is with the partner that pays the shop. Don’t pay this again.':
     '{cash} están con el socio que paga a la tienda. No pagues esto de nuevo.',
   'It isn’t clear yet whether {cash} left your wallet. Don’t pay this again.':
@@ -1987,6 +2011,8 @@ export default {
     'Se pagó y después se revirtió. {cash} debían estar de vuelta el {billTime}. Estamos preguntando al socio.',
   'It was paid, and then reversed. {cash} is back in your wallet. Check with the shop.':
     'Se pagó y después se revirtió. {cash} están de vuelta en tu billetera. Consulta con la tienda.',
+  'It was paid, and then reversed. {cash} is back in your Spending. Check with the shop.':
+    'Se pagó y después se revirtió. {cash} están de vuelta en tu Spending. Consulta con la tienda.',
   'Not paid. The shop’s money is with the partner in your name.': 'No se pagó. El dinero de la tienda está con el socio a tu nombre.',
   'Sent straight to the partner that pays the shop. It hasn’t said yet whether the shop was paid.':
     'Enviado directo al socio que paga a la tienda. Aún no ha dicho si la tienda cobró.',
@@ -1996,4 +2022,39 @@ export default {
   'This address isn’t confirmed by the partner that pays the shop. Nothing was signed.':
     'El socio que paga a la tienda no confirmó esta dirección. No se firmó nada.',
   'The signature request isn’t what you reviewed. Nothing was signed.': 'La solicitud de firma no es lo que revisaste. No se firmó nada.',
+  // The shop: who manages it, and what is asked to go back.
+  Manager: 'Encargado',
+  'A manager also reads every sale, closes the day, removes cashiers and gives back what you allow.':
+    'Un encargado además ve todas las ventas, cierra el día, quita cajeros y devuelve lo que tú permites.',
+  'A manager also reads every sale, closes the day and removes cashiers.':
+    'Un encargado además ve todas las ventas, cierra el día y quita cajeros.',
+  'You can give back up to {amount} of this sale now. Ask the owner for more.':
+    'De esta venta puedes devolver hasta {amount} por ahora. Pide el resto al dueño.',
+  'Only the owner can give this back.': 'Solo el dueño puede devolver esto.',
+  'This was declined already. Nothing has moved.': 'Esto ya se rechazó. No se movió nada.',
+  'Refunds by managers': 'Reembolsos de encargados',
+  'They give nothing back until you set both amounts.': 'No devuelven nada hasta que fijes los dos importes.',
+  '{used} of {most} given back in the last 24 hours.': '{used} de {most} devueltos en las últimas 24 horas.',
+  'At most for one sale': 'Máximo por venta',
+  'At most in 24 hours': 'Máximo en 24 horas',
+  'One sale can’t be more than the amount for 24 hours.': 'Una venta no puede superar el importe de 24 horas.',
+  'No refunds by managers': 'Sin reembolsos de encargados',
+  'Make {name} a manager': 'Hacer encargado a {name}',
+  'Make {name} a cashier': 'Hacer cajero a {name}',
+  'Removed, they are out at once. Only the owner can add them again.':
+    'Si quitas a alguien, queda fuera al instante. Solo el dueño puede volver a añadirlo.',
+  'Press a name to remove somebody.': 'Pulsa un nombre para quitar a alguien.',
+  'No cashiers.': 'No hay cajeros.',
+  'Ask for a refund': 'Pedir un reembolso',
+  'Ask for {amount} back': 'Pedir que se devuelvan {amount}',
+  'Refund of {amount} asked for. Nothing has gone back yet.': 'Reembolso de {amount} pedido. Aún no se devolvió nada.',
+  'Refund of {amount} declined.': 'Reembolso de {amount} rechazado.',
+  'The refund wasn’t asked for. Nothing has moved.': 'El reembolso no se pidió. No se movió nada.',
+  'Not asked yet. Press again: it is asked only once.': 'Aún no se pidió. Pulsa otra vez: se pide una sola vez.',
+  'Only the owner can give it back.': 'Solo el dueño puede devolverlo.',
+  'Don’t give it back': 'No devolverlo',
+  'refund asked for': 'reembolso pedido',
+  'asked by {who}': 'lo pidió {who}',
+  'closed by {who}': 'lo cerró {who}',
+  'Given back, last 7 days': 'Devuelto en los últimos 7 días',
 };

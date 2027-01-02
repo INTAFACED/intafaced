@@ -31,7 +31,7 @@ export default {
         {
           steps: [
             'Open Pay and press **Scan a shop’s code**. Point it at the code, or paste it.',
-            'Read the price in the shop’s money and in dollars, with the rate and our part.',
+            'Read the price in the shop’s money and in dollars, with the rate and every fee.',
             'Hold the button. It says **Paid** when the shop has its money.',
           ],
         },
@@ -43,6 +43,7 @@ export default {
       has: [
         'Paste its text into the line at the top of Pay. Check what we read from it, and press **Check account with bank**. Then pay now. Dollars in Spending can also wait for the day it is due.',
         'The text stays on your device. If a supplier you know suddenly has another account, call them on a number you already had.',
+        'More than $1,000 to somebody new, or over a tenth more than before, waits 24 hours: press **Hold to set up**, and every device of yours is told. After that you have seven days to pay it, with one signature. One press stops it.',
       ],
     },
     {

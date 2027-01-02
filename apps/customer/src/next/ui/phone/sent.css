@@ -27,8 +27,27 @@
   bottom: calc(var(--foot) + 58px);
 }
 /* Whoever scrolls to the end of a room still sees its last line. */
-.ph:has(.scene > .p-after) .page {
+.ph:has(.scene:not([data-bare]) > .p-after) .page {
   padding-bottom: 60px;
+}
+/* A room without a dock has its buttons anywhere on the page, also the one that pays. So the page ends above the row, and nothing of it lies under it. */
+.ph .scene[data-bare]:has(> .p-after) {
+  display: flex;
+  flex-direction: column;
+  & > .room {
+    position: relative;
+    inset: auto;
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  & > .p-after {
+    position: relative;
+    inset: auto;
+    padding: 6px var(--side) var(--foot);
+  }
+  &::after {
+    display: none;
+  }
 }
 .ph .p-sent {
   display: flex;

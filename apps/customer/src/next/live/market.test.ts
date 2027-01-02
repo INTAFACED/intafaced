@@ -430,6 +430,8 @@ describe('the prices of all markets', () => {
       if (offline) throw new TypeError('Failed to fetch');
       // Use the separate reads so either answer can come back first.
       if (url.includes('/together?')) return reply(404, {});
+      // A service from before the two halves of the list, so that one answer holds all of it.
+      if (url.includes('/venue/market-')) return reply(404, { message: 'Route not found' });
       if (url.includes('/venue/markets')) return ++reads.listing === 1 ? listed('101') : new Promise<Response>((done) => (listing = done));
       if (url.includes('/venue/tickers')) return ++reads.prices === 1 ? priced('100') : new Promise<Response>((done) => (prices = done));
       return new Promise<Response>(() => undefined);

@@ -32,7 +32,7 @@ import { besideTheirs, lookedAtAnswer } from './looked-at.ts';
 import { FALLS, stopsPicture } from './account-picture.ts';
 import type { Act, Row, Seen } from './rows.ts';
 import { wholeComes, wholeOf } from './whole.ts';
-import { asksWord } from '../manual.ts';
+import { asksWord, manualSays } from '../manual.ts';
 import { asksSafe, asksUp } from '../open-pages.ts';
 import { current, questionsOn } from './suggestion.ts';
 
@@ -67,10 +67,12 @@ const ordinaryWords = new Set(
 );
 
 /** A named coin must never receive a figure for the whole account. */
-function scoped(names: Shelf, text: string): boolean {
-  return plain(text)
-    .split(' ')
-    .some((w) => w.length >= 2 && !ordinaryWords.has(w) && (names.calls.has(w) || names.said.has(w)));
+function scoped(s: Seen, names: Shelf, text: string): boolean {
+  const said = plain(text),
+    words = said.split(' ');
+  if (words.some((w) => w.length >= 2 && !ordinaryWords.has(w) && (names.calls.has(w) || names.said.has(w)))) return true;
+  // "Safe Superintelligence" is a company, and not "am I safe". Only the list of assets knows every full name.
+  return words.length > 1 && (s.plug.daily?.find(text, 3) ?? []).some((f) => plain(f.asset.name ?? '') === said);
 }
 
 // The optional Money feed owns both exact figures. A higher personal savings goal is not an unpaid bill.
@@ -531,11 +533,16 @@ function read(s: Seen, names: Shelf, q: Question): Row {
 export const PICTURED: ReadonlySet<Question['intent']> = new Set(['safety', 'sleep', 'trouble', 'stops', 'liquidation']);
 
 /** A question among competing transcripts also vetoes a trade, even when the primary transcript sounds imperative. */
+/** A trade or an order is to be ended or turned. "Close the app" and "close everything" aren't about one of them. */
+export const ENDS_ONE =
+  /(?<!\p{L})(?:close|exit|cancel|flip|reverse|schlie(?:ß|ss)\p{L}*|stornier\p{L}*|streich\p{L}*|dreh\p{L}*|mach\p{L}*(?=.*(?<!\p{L})(?:zu|dicht)(?!\p{L})))\s+(?:\S+\s+){0,4}(?:trade|position|long|short|order|auftrag)(?!\p{L})/iu;
 export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null {
   // "What is a trailing stop" is about the word, and how their own trades stand answers something else.
   if (!questionsOn(s.plug) || !text.trim() || lostThing(text) || asksWord(text) || asksUp(text) || asksSafe(text)) return null;
   // The year's own figures answer it, and say that what is owed isn't worked out here.
   if (s.plug.money?.years && soundsLikeQuestion(text) && asksTaxes(text)) return null;
+  // "Close my eth long, then I'm off to bed" asks for the closing, and how their night looks is no answer to it.
+  if (!soundsLikeQuestion(text) && ENDS_ONE.test(text)) return null;
   // The whole market is no account, and what was really made elsewhere is read from an address: both have an answer of their own.
   if (asksMarkets(text) || (s.plug.real && asksRealTrades(text))) return null;
   const primary = questionOf(text);
@@ -560,7 +567,7 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
   // "Can I afford this?": the line asks which trade, and its card says what that one leaves.
   if (asksAfford(text) && ordinary(text, (w) => names.calls.has(w) || names.said.has(w))) return null;
   if (primary?.intent === 'unknown') return read(s, names, primary);
-  if (primary && !scoped(names, text)) {
+  if (primary && !scoped(s, names, text)) {
     const theirs = lookedAtAnswer(s.plug, names, primary, s.now());
     if (theirs) return theirs;
     // Keep exact legacy reads. Of everything they have there is one answer, and it says where it lies too.
@@ -570,8 +577,10 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
     const own = read(s, names, primary);
     return besideTheirs(s.plug) ? { ...own, title: `${primary.de ? 'Dein eigenes Konto' : 'Your own account'}: ${own.title}` } : own;
   }
+  // "How much to buy" is what the first order's form asks, and the page that explains it stands in the list.
   if (
     soundsLikeQuestion(text) &&
+    !manualSays(text) &&
     /\b(buy|sell|long|short|close|reduce|flip|flatten|halve|reverse|dump|swap|convert|pay|exit|bid|move|withdraw|transfer|send|cancel|set|add|kauf\w*|verkauf\w*|schlie\w*|sende\w*|stornier\w*)\b/i.test(
       text,
     ) &&

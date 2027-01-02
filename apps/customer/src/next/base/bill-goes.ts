@@ -11,7 +11,7 @@ const DAY_MS = 86_400_000;
 /** What the bank says of one bill, the same for one of the list and for one that goes by bank transfer. */
 export type BillLike =
   | (Pick<DueBill, 'dueAt' | 'leavesAt' | 'pause' | 'releaseFrozen' | 'why' | 'wait'> & { stage: DueBill['stage'] | 'draft' })
-  | Pick<BankOrder, 'stage' | 'dueMs' | 'leavesMs' | 'pause' | 'why' | 'wait'>;
+  | Pick<BankOrder, 'stage' | 'dueMs' | 'leavesMs' | 'pause' | 'why' | 'wait' | 'toSign'>;
 /** Why one that is still to leave hasn't yet. Null: nothing is in its way. */
 export type Wait = 'day' | 'new' | 'turn' | 'money' | 'bank' | null;
 export type BillGoes =
@@ -35,6 +35,8 @@ const LIMIT = {
   some: 'Your daily limit',
 };
 export const billTime = (at: number): string => `${dayDate(at)}, ${clockTime(at)}`;
+/** A time that somebody promised, in whole minutes as it is read, and never earlier than what was promised. */
+export const wholeMinute = (at: number): number => Math.ceil(at / 60_000) * 60_000;
 /** What becomes of it, in one or two sentences. Null for one that has left or is over: its receipt says more than this could. */
 export function billSays(b: BillLike, now = Date.now(), frozen = false): string | null {
   const goes = billGoes(b, now, frozen);
@@ -58,6 +60,11 @@ export function billSays(b: BillLike, now = Date.now(), frozen = false): string 
     case 'leaves':
   }
   const { from, due, set, wait } = goes;
+  // Out of their own wallet: nothing is set aside, and nothing leaves without their signature.
+  if ('toSign' in b && b.toSign)
+    return b.toSign.now
+      ? `You can pay it until ${billTime(Number(b.toSign.untilMs))}.`
+      : `New recipient or larger amount, so you can pay it from about ${billTime(from)}. Not you? Cancel it.`;
   if (wait === 'turn') {
     const at = Number(b.wait?.fromMs);
     return at > now
@@ -68,7 +75,7 @@ export function billSays(b: BillLike, now = Date.now(), frozen = false): string 
     if (wait === 'money') return 'There isn’t enough free in Spending. If you confirm, the bank will wait for the full amount.';
     if (wait === 'bank') return 'The bank couldn’t confirm when this bill can leave.';
     const after = from > dueOf(b) ? ` It could leave from about ${billTime(from)}.` : '';
-    if (wait === 'new') return 'This may miss its due time because the recipient is new.' + after;
+    if (wait === 'new') return 'This may miss its due time because the recipient is new or the amount is larger.' + after;
     if (wait === 'day') return `${LIMIT[b.wait?.limit ?? 'some']} has no room for it yet.${after}`;
     return null;
   }
@@ -80,7 +87,7 @@ export function billSays(b: BillLike, now = Date.now(), frozen = false): string 
     return `${start}${LIMIT[b.wait?.limit ?? 'some']} has no room for it yet. ${
       from > now && b.wait?.fromMs ? `We try again from about ${billTime(from)}.` : 'It goes as soon as there is.'
     }${set ? '' : ' Keep the money free until then.'}`;
-  if (wait === 'new') return `${start}New recipient, so it can leave from about ${billTime(from)}. Not you? Cancel it.`;
+  if (wait === 'new') return `${start}New recipient or larger amount, so it can leave from about ${billTime(from)}. Not you? Cancel it.`;
   if (!set)
     return due
       ? 'Past due and not set aside. Check free Spending. The bank will retry automatically.'

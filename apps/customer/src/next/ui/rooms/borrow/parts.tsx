@@ -9,7 +9,10 @@ import type { Dec, Refused } from '../../../plug.ts';
 import type { BorrowNow, BorrowPart } from '../../../plug/rooms/borrow.ts';
 import { when } from '../../columns/kit.tsx';
 import { cash } from '../../columns/figure.ts';
+import { unsureIn } from '../../../base/command/field-number.ts';
+import { useAmount } from '../../columns/which-number.tsx';
 import { Hold } from '../../glass/hold.tsx';
+import { WalletAsking } from '../../pay/wallet-asks.tsx';
 import { brief, Chips, Sum, useOne } from '../family.tsx';
 import { backStops, costSays, many, rateSays, sellsSays, share, soldSays, stops, takes, takesSays, theirs, wouldSell } from './words.ts';
 import '../savings/savings.css';
@@ -90,7 +93,13 @@ export function Sold({ engine }: { engine: BorrowPart }): JSX.Element | null {
   return 'value' in sold && sold.value ? <p className="rk-note">{soldSays(sold.value, when(sold.value.at))}</p> : null;
 }
 /** What the last press came to. */
-export const Bad = ({ is }: { is: Borrow }): JSX.Element | null =>
+export const Bad = ({ is }: { is: Borrow }): JSX.Element => (
+  <>
+    <WalletAsking />
+    <Came is={is} />
+  </>
+);
+const Came = ({ is }: { is: Borrow }): JSX.Element | null =>
   is.bad ? (
     <p className="rk-warn" role="alert">
       {is.bad}
@@ -106,14 +115,18 @@ export const Bad = ({ is }: { is: Borrow }): JSX.Element | null =>
   ) : null;
 
 function Dollars({ label, value, type }: { label: string; value: string; type(next: string): void }): JSX.Element {
+  const { field, which } = useAmount(value, type);
   return (
-    <label>
-      <span>{label}</span>
-      <span className="rk-field">
-        <span>$</span>
-        <input inputMode="decimal" autoComplete="off" value={value} onChange={(e) => type(e.currentTarget.value)} />
-      </span>
-    </label>
+    <>
+      <label>
+        <span>{label}</span>
+        <span className="rk-field">
+          <span>$</span>
+          <input {...field} />
+        </span>
+      </label>
+      {which}
+    </>
   );
 }
 /** One sum, one coin, one hold: it makes a debt, so it asks for what a payment asks for. */
@@ -163,7 +176,7 @@ export function Lend({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
       ) : null}
       <Dollars label={`Borrow against ${coin.coin}`} value={typed} type={type} />
       <p className={no ? 'rk-warn' : 'rk-note'}>
-        {typed !== '' && amount === null
+        {typed !== '' && amount === null && !unsureIn(typed)
           ? 'Enter an amount in dollars, for example 200.'
           : (no ??
             (amount === null
@@ -202,7 +215,7 @@ export function Back({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
     <form className="sv-level bo-back" onSubmit={go}>
       <Dollars label="Repay" value={typed} type={type} />
       <p className={no ? 'rk-warn' : 'rk-note'}>
-        {typed !== '' && amount === null
+        {typed !== '' && amount === null && !unsureIn(typed)
           ? 'Enter an amount in dollars, for example 200.'
           : (no ?? allNo ?? 'Paid from Trading. Your collateral is released as you repay.')}
       </p>

@@ -30,14 +30,21 @@ const schema = baseEnvSchema
           .regex(/^0x[0-9a-fA-F]{40}$/)
           .optional(),
       ),
+      /** Where trading pays out from on this network: the exchange's own addresses, with commas between them, or `none` where it pays nothing out here. NO DEFAULT get_paid.trading_pays_from_unset */
+      GET_PAID_TRADING_PAYS_FROM: blankable(
+        z
+          .string()
+          .regex(/^(none|0x[0-9a-fA-F]{40}(,0x[0-9a-fA-F]{40})*)$/)
+          .optional(),
+      ),
       GET_PAID_COIN: blankable(z.string().default('USDC')),
       /** Where a transaction can be looked at: `<this>/tx/<hash>`. Blank: nowhere. */
       GET_PAID_EXPLORER: url,
-      /** A JSON file outside the repository: `relayer` pays the network's fees, `telegram` and `discord` are the doorman's keys there, `discord_secret` shows Discord that a code came back to us. Blank: nothing goes out. */
+      /** A JSON file outside the repository: `relayer` pays the network's fees, `telegram` and `discord` are the doorman's keys there, `discord_secret` shows Discord that a code came back to us. Blank: nothing goes out, except in practice, where each start makes a `relayer`. */
       GET_PAID_KEY_FILE: blankable(z.string().optional()),
       /** `on`: the network is Anvil on this machine, so fees, practice dollars and one-minute months come from it. NO DEFAULT: blank is off. */
       GET_PAID_PRACTICE: blankable(z.enum(['on']).optional()),
-      /** `buyer`: whoever pays once without an account sends it from their own wallet, and a seller what they give back: no key of ours is in either. Blank: we send it. Months always need us. */
+      /** `buyer`: whoever pays once without an account sends it from their own wallet, with no key of ours in it. What a seller gives back is sent by `relayer`, and only where there is none by their own wallet. Blank: we send both. Months always need us. */
       GET_PAID_SENDS: blankable(z.enum(['us', 'buyer']).default('us')),
       GET_PAID_POLL_MS: blankable(z.coerce.number().int().min(20).max(60_000).default(1_000)),
       /** After this long without a trace, what we sent goes out again. The token takes it once. */
@@ -148,6 +155,11 @@ export function readSettings() {
   // Otherwise the same dollar could be promised here and in another part of the app. Only a test of this service alone counts for itself.
   if (env.GET_PAID_MONEY_URL === undefined && env.NODE_ENV !== 'test')
     throw new Error('get_paid.money_unset: GET_PAID_MONEY_URL says where payments from the wallets are promised');
+  // Otherwise what people take out of trading would stand on their invoices as a buyer's. Only a test of this service alone can leave it out.
+  const paysFrom = env.GET_PAID_TRADING_PAYS_FROM ?? (env.NODE_ENV === 'test' ? 'none' : undefined);
+  if (paysFrom === undefined)
+    throw new Error('get_paid.trading_pays_from_unset: GET_PAID_TRADING_PAYS_FROM says which addresses trading pays out from');
+  const trading = paysFrom === 'none' ? [] : paysFrom.split(',').map((at) => hexOf(at.toLowerCase()));
   const chats = [env.GET_PAID_TELEGRAM_API, env.GET_PAID_DISCORD_API, env.GET_PAID_TOWN_URL].flatMap((at) => at ?? []);
   // Made-up people never write to a real chat, and practice dollars never open a real door.
   if (practice && !chats.every(isHere)) throw new Error('get_paid.practice_refused: in practice the chats are ours too');
@@ -156,7 +168,7 @@ export function readSettings() {
     env,
     practice,
     trust: edgeTrustFromEnv(env),
-    network: { node, token: hexOf(token.toLowerCase()), chainId, name: network, explorer: env.GET_PAID_EXPLORER ?? null },
+    network: { node, token: hexOf(token.toLowerCase()), chainId, name: network, explorer: env.GET_PAID_EXPLORER ?? null, trading },
     keys,
     secret: env.INTERNAL_SERVICE_SECRET,
     recordUrl: env.GET_PAID_RECORD_URL ?? null,

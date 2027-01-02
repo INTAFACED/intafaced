@@ -2,7 +2,7 @@
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
 import { bankAmount } from '../../../base/bank-amount.ts';
-import { billTime } from '../../../base/bill-goes.ts';
+import { billTime, wholeMinute } from '../../../base/bill-goes.ts';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFreeze } from '../../../base/frozen.ts';
 import { hoursSay } from '../../../base/offer-hours.ts';
@@ -42,7 +42,9 @@ const NO_RATE = 'There’s no fair rate for rupiah right now. Nothing was sent. 
 const NO_GUEST = 'The partner that pays the shop doesn’t know you yet. Nothing was sent. Pay another way.';
 const WHY_NOT = { rate: NO_RATE, guest: NO_GUEST } as const;
 /** Nobody here can call them back, so it stands before the hold. */
-const STRAIGHT = 'Your dollars go straight to the partner that pays the shop. If the shop can’t be paid, the partner sends them back.';
+const STRAIGHT = 'Your dollars go straight to the partner that pays the shop. If the shop can’t be paid, the partner sends them back.',
+  STRAIGHT_FEE =
+    'Your dollars go straight to the partner that pays the shop. If the shop can’t be paid, the partner sends all of them back, its fee included.';
 type Bank = PayPart['bank'];
 /** A part of nothing is none. */
 const taken = (ours: string | undefined): boolean => !!ours && ours !== '0';
@@ -208,6 +210,24 @@ function Scan({
   );
 }
 
+/** What the total holds beyond the rupiah at their rate, so that whoever adds it up gets to the cent what leaves. Nothing where the rate is all of it. */
+function AtRate({ debit, ours, theirs }: { debit: string; ours?: string | undefined; theirs?: string | undefined }): JSX.Element | null {
+  if (theirs === undefined || (!taken(theirs) && !taken(ours))) return null;
+  return (
+    <>
+      <div>
+        <dt>At this rate</dt>
+        <dd>{cash(fromMinor(String(BigInt(debit) - BigInt(ours ?? '0') - BigInt(theirs))))}</dd>
+      </div>
+      {taken(theirs) ? (
+        <div>
+          <dt>Partner’s fee</dt>
+          <dd>{cash(fromMinor(theirs))}</dd>
+        </div>
+      ) : null}
+    </>
+  );
+}
 /** Why our part is what it is. Nothing where nobody could say whether they trade here. */
 function Terms({ ours, free }: { ours?: string | undefined; free?: string | undefined }): JSX.Element | null {
   const why =
@@ -472,6 +492,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
             <dt>Rate</dt>
             <dd>{preview ? `$1 = ${rupiah(preview.perDollar)}` : '…'}</dd>
           </div>
+          {price && preview ? <AtRate debit={price.debit} ours={preview.ours} theirs={preview.theirs} /> : null}
           <div>
             <dt>Rounding</dt>
             <dd>Up to the next cent</dd>
@@ -524,7 +545,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
       {preview ? <Terms {...preview} /> : null}
       {both && own.after(both) ? <p className="rk-note">{own.after(both)}</p> : null}
       {both ? <p className="rk-note">{BACK_TO_WALLET}</p> : null}
-      {straight && !notNow ? <p className="rk-note">{STRAIGHT}</p> : null}
+      {straight && !notNow ? <p className="rk-note">{taken(preview?.theirs) ? STRAIGHT_FEE : STRAIGHT}</p> : null}
       {/* One thing went wrong, so one sentence says it: what came of the hold, or else that nothing can be read. */}
       {asked.lost !== null && !bad ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {frozen || own.halted ? <p className="rk-warn">{frozen ? FROZEN : HALTED}</p> : null}
@@ -628,7 +649,7 @@ const onWayBack = (cents: string, sinceMs: string, into: string): string =>
  */
 function straightSays(order: BankOrder): { readonly state: string; readonly means: string } | null {
   const costs = cash(fromMinor(order.debit)),
-    by = order.backByMs ? Number(order.backByMs) : null,
+    by = order.backByMs ? wholeMinute(Number(order.backByMs)) : null,
     why = order.arrivedMs ? 'It was paid, and then reversed.' : 'The shop couldn’t be paid.';
   switch (order.stage) {
     case 'waiting':
@@ -659,19 +680,39 @@ function straightSays(order: BankOrder): { readonly state: string; readonly mean
         means: `${why} ${rupiah(order.minor)} is with the partner in your name. Write to us with the receipt number to get it. Pay the shop another way.`,
       };
     case 'returned':
+      if (taken(order.theirs))
+        return order.arrivedMs
+          ? { state: 'Money back', means: `${why} ${costs} is back in your wallet, the partner’s fee included. Check with the shop.` }
+          : { state: 'Not paid', means: `${why} ${costs} is back in your wallet, the partner’s fee included.` };
       return order.arrivedMs ? { state: 'Money back', means: `${why} ${costs} is back in your wallet. Check with the shop.` } : null;
     default:
       return null;
   }
 }
+/** What of it went to whom. "No fee" only where that is known. */
+function feesSay({ ours, theirs }: BankOrder, costs: string, from: string): string {
+  const us = taken(ours) ? cash(fromMinor(ours!)) : null,
+    fee = taken(theirs) ? cash(fromMinor(theirs!)) : null;
+  if (fee !== null)
+    return us === null
+      ? `${costs} left ${from}, ${fee} of it the partner’s fee.`
+      : `${costs} left ${from}, ${fee} of it the partner’s fee and ${us} for us.`;
+  if (us !== null) return `${costs} left ${from}, ${us} of it for us.`;
+  return theirs === undefined ? `${costs} left ${from}.` : `${costs} left ${from}. No fee.`;
+}
 /** What became of it, for whoever paid. While nobody knows, it says so and offers no second payment. */
 function says(order: BankOrder): { readonly state: string; readonly means: string } {
   const costs = cash(fromMinor(order.debit)),
     back = order.backCents ? cash(fromMinor(order.backCents)) : null,
+    fee = taken(order.theirs) ? cash(fromMinor(order.theirs!)) : null,
     from = order.fromWallet ? 'your wallet' : 'Spending',
     into = order.fromWallet ? 'your wallet' : 'your Spending',
     other = order.straight ? straightSays(order) : null;
   if (other) return other;
+  if (order.reversed)
+    return order.stage === 'returned'
+      ? { state: 'Money back', means: `It was paid, and then reversed. ${costs} is back in ${into}. Check with the shop.` }
+      : { state: 'On its way back', means: `It was paid, and then reversed. ${costs} is on its way back to your wallet.` };
   if (hasIt(order)) {
     if (order.elsewhere && back === null)
       return { state: 'Money back', means: `This reached the shop after you paid another way. ${costs} is on its way to ${into}.` };
@@ -684,11 +725,16 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
     if (back === null)
       return {
         state: 'Paid',
-        means: order.inDoubt
-          ? `${costs} left ${from}. Paid another way too? Then you get it back.`
-          : taken(order.ours)
-            ? `${costs} left ${from}, ${cash(fromMinor(order.ours!))} of it for us.`
-            : `${costs} left ${from}. No fee.`,
+        means: order.inDoubt ? `${costs} left ${from}. Paid another way too? Then you get it back.` : feesSay(order, costs, from),
+      };
+    // What the shop gives back is a share of everything that left, whoever had it.
+    if (fee !== null && !order.elsewhere)
+      return {
+        state: 'Paid',
+        means:
+          order.backCents === order.debit
+            ? `${costs} left ${from}. The shop gave back ${back}, the partner’s fee included, and it is in ${into}.`
+            : `${costs} left ${from}, ${fee} of it the partner’s fee. The shop gave back ${back}, its share of the fee included, and it is in ${into}.`,
       };
     return order.elsewhere
       ? { state: 'Money back', means: `This reached the shop after you paid another way. ${back} is back in ${into}.` }
@@ -739,7 +785,7 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
       every,
     ),
     order = asked.is?.order,
-    isPaid = !!order && hasIt(order) && !order.elsewhere,
+    isPaid = !!order && hasIt(order) && !order.elsewhere && !order.reversed,
     isOwn = isPaid && !!order.fromWallet,
     savings = useAsked(
       useCallback(async () => (isOwn ? bank.savedPart(id) : null), [bank, id, isOwn]),

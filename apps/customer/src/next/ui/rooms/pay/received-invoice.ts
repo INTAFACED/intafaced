@@ -16,7 +16,7 @@ const labels = {
 export type InvoiceFields = Record<keyof typeof labels, string>;
 export const keys = Object.keys(labels) as (keyof InvoiceFields)[];
 export const clean = (s: string) => s.replace(/[ -]/g, '').toUpperCase();
-const nameOf = (s: string) => s.trim().replace(/ +/g, ' ').toUpperCase();
+export const nameOf = (s: string) => s.trim().replace(/ +/g, ' ').toUpperCase();
 
 /** Keep unknown, ambiguous and missing fields blank. Never infer an amount from a subtotal or a date from a locale. */
 export function readInvoice(text: string): InvoiceFields {
@@ -169,7 +169,13 @@ export async function checkInvoice<D extends number | null>(
 
 export function recentPayment(orders: readonly BankOrder[], plan: Pick<BankPlan, 'payee' | 'minor'>, due: number) {
   const active = orders.filter(
-    (o) => o.payee === plan.payee && o.minor === plan.minor && o.stage !== 'cancelled' && o.stage !== 'returned' && o.stage !== 'stopped',
+    (o) =>
+      !o.toSign &&
+      o.payee === plan.payee &&
+      o.minor === plan.minor &&
+      o.stage !== 'cancelled' &&
+      o.stage !== 'returned' &&
+      o.stage !== 'stopped',
   );
   active.sort((a, b) => Number(b.dueMs) - Number(a.dueMs) || a.id.localeCompare(b.id));
   const next = new Map(active.map((o) => [o.repeatedFrom, o]));
@@ -223,6 +229,26 @@ export const receiptLine = (o: BankOrder, frozen = false): string =>
   (o.fromWallet && (FROM_WALLET[o.stage] ?? 'Set aside for them. Waiting for confirmation that it arrived. Don’t pay again.')) ||
   (billSays(o, Date.now(), frozen) ??
     (o.expired ? 'It didn’t go out in time. What was set aside is free again.' : (LEFT[o.stage] ?? 'Checking with the bank.')));
+
+const LONG_MS = 3 * 3_600_000;
+/**
+ * What is said of a bill under way while its bank doesn't answer: when they paid it, how old the last answer is, and after some hours what becomes of the
+ * money. From their own wallet it waits in the payment contract, which gives it back by itself once its time is over. What left Spending comes back only when
+ * the bank says that it wasn't paid, so no more than that is said.
+ */
+export function silenceSays(o: BankOrder, now: number): { paid: string; heard: string; long: string | null } {
+  return {
+    paid: o.fromWallet ? `You paid on ${moment(o.dueMs)}` : `Due to leave Spending on ${moment(o.dueMs)}`,
+    heard: o.heardMs ? `Last answer from the bank: ${moment(o.heardMs)}` : 'The bank hasn’t said anything about this payment yet.',
+    long:
+      // One that they haven't signed has moved nothing and ends by itself. One that isn't paid says already that it comes back.
+      now - Number(o.dueMs) < LONG_MS || o.stage === 'waiting' || o.stage === 'cancelling'
+        ? null
+        : o.fromWallet
+          ? 'This is taking longer than usual. Your money isn’t lost: it arrives in their account, or it comes back to your wallet.'
+          : 'This is taking longer than usual. If the bank says it wasn’t paid, the money comes back to Spending.',
+  };
+}
 
 /** Whether a monthly bill goes on after this one. Null: it was for one time. */
 export function monthsAfter(order: BankOrder, orders: readonly BankOrder[]): string | null {

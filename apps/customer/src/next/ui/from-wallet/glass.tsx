@@ -17,6 +17,7 @@ import { Pane } from '../glass/pool.tsx';
 import { Form, Head, SwapForm, useAsk } from '../glass/stage-forms.tsx';
 import { others, useShown } from '../glass/stage-lines.ts';
 import { Big, Group, Line, Picks, Press, Say, Small, Tell, useAfter, useGoing } from '../glass/stage-parts.tsx';
+import { useAsking, WalletAsking } from '../pay/wallet-asks.tsx';
 import { useFuelPrice, useNothingThere, useSureWallet, useWalletAct, useWalletOrder, useWalletPlace } from './acts.ts';
 import { haveWords, useTradesFromWallet, useWalletForm, useWalletOrders } from './form.ts';
 import { Asks, Before, SaveWayHome } from './parts.tsx';
@@ -181,6 +182,7 @@ function WalletForm({
         label={buys ? (f.way === 'repeat' ? 'Each order' : 'You pay') : 'You sell'}
         dollars={buys}
         {...(buys ? {} : { unit: a.symbol })}
+        counts={buys ? 'dollars' : { most: f.have }}
         value={f.text}
         set={f.type}
         go={go}
@@ -228,7 +230,7 @@ function WalletForm({
       <Lens label="When" of={f.ways} on={f.way} set={f.turn} />
       {waits ? (
         <>
-          <Small label={f.way === 'stop' ? 'Stop price' : 'Limit price'} dollars value={f.price} set={f.setPrice} go={go} />
+          <Small label={f.way === 'stop' ? 'Stop price' : 'Limit price'} dollars value={f.price} near={f.mark} set={f.setPrice} go={go} />
           <Picks label="Distance from market" of={f.prices} on={f.price} set={f.setPrice} near />
           <div className="fw-row">
             <span>Until</span>
@@ -310,6 +312,7 @@ function Sure({ ask, back }: { ask: WalletAsk; back(): void }): JSX.Element {
     first = s.before[0],
     fuelPrice = useFuelPrice(),
     called = calledThere(ask.coin, useKnown(usePlug().fromWallet?.now));
+  useAsking();
   useGoing(s.state === 'sending');
   return (
     <div className="form review fw-sure">
@@ -334,6 +337,7 @@ function Sure({ ask, back }: { ask: WalletAsk; back(): void }): JSX.Element {
       {r && !first ? <Say>{endsHow(r)}</Say> : null}
       {r && !first && called ? <Say>{called}</Say> : null}
       <div className="r-foot">
+        <WalletAsking />
         {first ? (
           <>
             <Press autoFocus press={() => open('before', { k: 'fromwallet', id: first.id })}>
@@ -420,6 +424,7 @@ export function GlassWalletOrder({ id }: { id: string }): JSX.Element {
           </div>
         </>
       ) : null}
+      <WalletAsking />
       {x.may.includes('go on') ? (
         <Hold off={!!a.busy} go={() => a.act(x, 'go on')}>
           {a.busy ? 'Check your wallet' : x.state === 'half way' ? 'Hold to continue' : 'Hold to retry'}

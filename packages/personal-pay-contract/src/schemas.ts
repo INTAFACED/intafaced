@@ -150,8 +150,10 @@ export const paymentSchema = z.object({
   setAside: z.literal(true).optional(),
   /** For whoever pays, of one time of a repeat: it was held back and they paid it with a new yes. So it stands by itself too, and its repeat goes on. */
   paidLate: z.literal(true).optional(),
-  /** For whoever pays, of one time of a repeat: it can be taken from then on. */
+  /** Of one time of a repeat: it can be taken from then on. For whoever pays, and once it arrived for whoever was paid. */
   startsAt: instantSchema.optional(),
+  /** Once it arrived: when its block was made, as the network and every list of transfers say it. Left out: nobody wrote it down. */
+  arrivedAt: instantSchema.optional(),
   /** For an ask or a share, seen by the one who asked: how often they were reminded, and when they can be again. Null: not again. */
   reminders: z.object({ count: z.number().int(), nextAt: instantSchema.nullable() }).nullable(),
   bill: z.object({ id: idSchema, title: z.string() }).nullable(),
@@ -322,7 +324,7 @@ export const overviewSchema = z.object({
   freeAt: instantSchema.nullish(),
   /**
    * What of the last 24 hours is left before they sign, whatever is in the wallet, for words on a page: signing itself decides. `left`: so much goes
-   * through, or null without a limit. `limit`: the whole of it, whatever is left. `frees`: when more fits again, the first one first, and how much more than before. `off`: they stopped payments, so
+   * through, or null without a limit. `limit`: the whole of it, whatever is left. `everybodys`: it is the one everybody begins with, and they set none. `frees`: when more fits again, the first one first, and how much more than before. `off`: they stopped payments, so
    * nothing goes whatever is left. `raise`: how far they can raise it, a day after they ask, and the one that waits already. Null: nobody can say right now.
    */
   day: z
@@ -330,6 +332,7 @@ export const overviewSchema = z.object({
       limited: z.boolean(),
       left: sumSchema.nullable(),
       limit: sumSchema.optional(),
+      everybodys: z.boolean().optional(),
       frees: z.array(z.object({ from: instantSchema, amount: sumSchema })),
       off: z.boolean().optional(),
       raise: z.object({ to: sumSchema, next: z.object({ day: sumSchema.nullable(), from: instantSchema }).nullable() }).optional(),

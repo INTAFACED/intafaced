@@ -109,6 +109,24 @@ const CASES = [
     fault: { [TRADE]: 'export const leak = (logger) => logger.error(process.env.API_SECRET);\n' },
     right: { [TRADE]: 'export const ok = (logger) => logger.error(process.env.SERVICE_NAME);\n' },
   },
+  ...[
+    "export const app = Fastify({ logger: { level: 'info' } });\n",
+    'export const app = Fastify({ logger: true });\n',
+    'export const app = Fastify({ logger: on ? { serializers: { req } } : false });\n',
+    "export const t = (log, err) => log.warn({ err: String(err).slice(0, 300) }, 'down');\n",
+    "export const t = (app, err) => app.log.warn({ err: (err instanceof Error ? err.message : '').slice(0, 9) }, 'down');\n",
+    'export const t = (log, err) => log.warn(`down: ${err}`);\n',
+    "export const t = (err) => process.stderr.write(`${JSON.stringify({ level: 'warn', message: String(err) })}\\n`);\n",
+    'export const t = (err) => {\n  const message = err instanceof Error ? err.message : String(err);\n  process.stderr.write(`${JSON.stringify({ message })}\\n`);\n};\n',
+    'export const t = (err) => console.error(`down: ${err}`);\n',
+  ].map((planted) => ({
+    rule: 'log-names-hosts-only',
+    fault: { 'services/svc-new/src/planted.ts': planted },
+    right: {
+      'services/svc-new/src/planted.ts':
+        "export const a = Fastify({ logger: { serializers: logged } });\nexport const b = Fastify({ logger: { serializers: { req, err: logged.err } } });\nexport const c = Fastify({ logger: false });\nexport const t = (log, err) => {\n  log.warn({ err }, 'down');\n  log.warn({ err: messageOf(err).slice(0, 300) }, 'down');\n  const message = String(err);\n  process.stderr.write(logLine({ message }));\n  return message;\n};\n",
+    },
+  })),
   {
     rule: 'no-unsealed-claim',
     fault: { 'packages/i18n/src/planted.ts': "export const en = { vault: 'Every vault is insured.' };\n" },

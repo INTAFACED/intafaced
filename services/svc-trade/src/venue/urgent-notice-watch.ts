@@ -13,6 +13,7 @@
  * - `accountSummary` ONLY when a trade that shares its money, in any list of markets, actually raises an urgent danger: its loss needs what is behind it.
  * - Daily candles (`1d`, 372 bars, weight 26) cached per unique coin for 6 hours and shared across all accounts.
  */
+import { logLine } from '@intafaced/feature-kit';
 import { compare, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   isTestVenue,
@@ -399,7 +400,7 @@ export class UrgentNoticeWatch {
       } catch (err) {
         pass.failed++;
         process.stderr.write(
-          `${JSON.stringify({ level: 'warn', msg: 'trade.urgent_notice_watch.read_failed', account: w.tag, message: String(err) })}\n`,
+          logLine({ level: 'warn', msg: 'trade.urgent_notice_watch.read_failed', account: w.tag, message: String(err) }),
         );
         if (refusedForNow(err)) return 'refused';
         this.failedMs.set(w.tag, this.deps.now().getTime());
@@ -445,9 +446,7 @@ export class UrgentNoticeWatch {
       this.worstDayCache.set(cacheKey, { move, transientError: false, expiresAtMs: nowMs + ttl });
       return { move, transientError: false };
     } catch (err) {
-      process.stderr.write(
-        `${JSON.stringify({ level: 'warn', msg: 'trade.urgent_notice_watch.worst_day_failed', symbol, message: String(err) })}\n`,
-      );
+      process.stderr.write(logLine({ level: 'warn', msg: 'trade.urgent_notice_watch.worst_day_failed', symbol, message: String(err) }));
       this.worstDayCache.set(cacheKey, { move: UNKNOWN_WORST_DAY, transientError: true, expiresAtMs: nowMs + WORST_DAY_ERROR_RETRY_MS });
       return { move: UNKNOWN_WORST_DAY, transientError: true };
     }

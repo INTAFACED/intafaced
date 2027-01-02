@@ -36,7 +36,7 @@ export type Standing =
 export type HandedIn = Standing | { readonly is: 'lost' } | ({ readonly is: 'no' } & Pick<Refusal, 'refused' | 'words'>);
 export interface ByUsDeps {
   readonly api: () => ApiClient;
-  readonly sign: (request: SignRequest, chainId: number) => Promise<SignResult>;
+  readonly sign: (request: SignRequest, chainId: number, by?: string, left?: AbortSignal) => Promise<SignResult>;
   readonly wait?: (ms: number) => Promise<void>;
 }
 
@@ -79,7 +79,8 @@ export function byUs({ api, sign, wait = pause }: ByUsDeps) {
     return wrongWith(toSign, { from, chainId, token, amount, times: 1, to, when: [{ from: null, until }] });
   }
 
-  async function pay(one: Handed): Promise<HandedIn> {
+  /** `left`: aborted once they went back. A yes that comes after that is thrown away. */
+  async function pay(one: Handed, left?: AbortSignal): Promise<HandedIn> {
     const { id, to, amount, owner, brought } = one;
     const asked = { id, to, amount, note: '', ...(brought ? { from: owner } : {}) };
     const { answer: made } = await sure(() => ask(paymentToSignSchema, '/v1/sends', asked));
@@ -97,7 +98,10 @@ export function byUs({ api, sign, wait = pause }: ByUsDeps) {
     const signed = await sign(
       { kind: 'typedData', typedData: walletTypedData(typedData as Parameters<typeof walletTypedData>[0]) },
       one.chainId,
+      undefined,
+      left,
     );
+    if (left?.aborted) return no('next.left', 'You went back before your wallet answered. Nothing was sent.');
     if (signed.status === 'rejected') return no('next.wallet_rejected', 'Rejected in your wallet. Nothing was sent.');
     if (signed.status !== 'signed')
       return no('next.wallet_failed', signed.status === 'failed' ? signed.message : 'Your wallet didn’t sign it. Nothing was sent.');
@@ -162,14 +166,14 @@ export const handsIn =
     }
     return {
       /** Signed once. Whatever is pressed again is the same payment, because its id was written down first. */
-      async pays(kept: Book, one: Entry): Promise<Refusal | null> {
+      async pays(kept: Book, one: Entry, left?: AbortSignal): Promise<Refusal | null> {
         const { by: id, door, signed: amount } = one;
         if (id === null || !door || door.token === null) throw new Error('only dollars that are written down go this way');
         kept.change(one.id, { is: 'going', sentAt: now(), why: null });
         handed.add(one.id);
         const { chainId, token, address: to } = door;
         const said = await by
-          .pay({ id, owner: one.owner.toLowerCase(), to, amount, chainId, token, ...(ours(one.owner) ? {} : { brought: true }) })
+          .pay({ id, owner: one.owner.toLowerCase(), to, amount, chainId, token, ...(ours(one.owner) ? {} : { brought: true }) }, left)
           .catch((): HandedIn => ({ is: 'lost' }));
         if (said.is !== 'no') {
           stands(kept, kept.of(one.id)!, said.is === 'lost' ? null : said);
@@ -179,8 +183,9 @@ export const handsIn =
         const { refused, words } = said;
         // Its time is over, or it was taken back: under that id nothing goes any more. One that is halfway to trading still waits for their signature.
         const isHalfway = one.onward && one.passed !== null;
-        if ((refused === 'next.wallet_rejected' && !isHalfway) || refused === 'personal_pay.over')
-          end(kept, one.id, words, { sentAt: null });
+        // No signature makes an address a wallet, so that one waits for nothing.
+        const isNo = refused === 'next.wallet_rejected' || refused === 'next.left' || refused === 'personal_pay.address_wrong';
+        if ((isNo && !isHalfway) || refused === 'personal_pay.over') end(kept, one.id, words, { sentAt: null });
         else kept.change(one.id, { is: 'sign', sentAt: null, why: words });
         return { refused, words };
       },

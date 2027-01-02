@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { EventBus, PayloadOf } from '@intafaced/events';
@@ -55,7 +56,7 @@ export async function tellPermissionEnds(sql: Sql, tell: (notice: Notice) => Pro
     } catch (error) {
       // One that can't be told holds up none of the others. It stays untold and is tried again.
       const message = error instanceof Error ? error.message : String(error);
-      process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.run_permission_notice.failed', runId: one.run_id, message })}\n`);
+      process.stderr.write(logLine({ level: 'warn', msg: 'trade.run_permission_notice.failed', runId: one.run_id, message }));
     }
   }
 }

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Held } from '@intafaced/feature-kit';
+import { messageOf, type Held } from '@intafaced/feature-kit';
 import { MoneyUnanswered, toAmount, toInstant, type Terms } from '@intafaced/money-contract';
 import { keccak256, toHex, type Address, type Hex } from 'viem';
 import type { App } from './app.js';
@@ -91,7 +91,7 @@ export async function promise(app: App, move: MoveRow): Promise<boolean> {
     if (!isOff && said.code !== 'money.not_enough') app.log.warn({ code: said.code, move: move.id }, 'a promise was refused');
   } catch (err) {
     if (!(err instanceof MoneyUnanswered)) throw err;
-    app.log.warn({ err: err.message }, 'a promise could not be asked for');
+    app.log.warn({ err: messageOf(err) }, 'a promise could not be asked for');
     // It may have been taken all the same, and nobody will ask for it again.
     if ((await sql`SELECT 1 FROM moves WHERE id = ${move.id} AND over IS NOT NULL`).length > 0) await letGo(app, move);
   }
@@ -320,7 +320,11 @@ export async function level(app: App, person: PersonRow): Promise<void> {
     // A move that landed since our look is in no list of open ones, and what we saw is from before it.
     if (await landedAfter(tx, person, picture)) return;
     // They asked for money to pay with since our look: the wait began anew, and this would take it from under them.
-    const [now] = await tx<{ over_since: Date | null }[]>`SELECT over_since FROM people WHERE user_id = ${person.user_id}`;
+    const [now] = await tx<
+      Pick<PersonRow, 'over_since' | 'held_at'>[]
+    >`SELECT over_since, held_at FROM people WHERE user_id = ${person.user_id}`;
+    // Another service of ours noticed since our look that their account was frozen. This was decided without the wait that begins with the end of it.
+    if (what.move.because === 'level' && now?.held_at?.getTime() !== picture.person.held_at?.getTime()) return;
     if (what.move.way === 'in' && now?.over_since?.getTime() !== person.over_since?.getTime()) return;
     await write(app, tx, { picture, move: what.move });
   });

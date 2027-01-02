@@ -2,6 +2,7 @@
 import { useElsewhere } from '../account-scope.ts';
 import { scopeOf } from '../sent/sent.ts';
 import { Affords } from '../columns/afford.tsx';
+import { Checklist, TICK_FIRST } from '../columns/checklist.tsx';
 import { timeWords } from '../columns/locale.ts';
 import { Fragment, useRef, useState, type JSX, type ReactNode } from 'react';
 import { missingSays, worthName } from '../../base/aside.ts';
@@ -10,6 +11,7 @@ import { isNotLoaded, useGoingOn } from '../../base/go-on.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import { did } from '../../base/command/did.ts';
 import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
+import { useChecklist } from '../../base/use-checklist.ts';
 import { useResized } from '../../base/use-resized.ts';
 import { openReview } from '../../base/warm-review.ts';
 import {
@@ -310,10 +312,11 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
   if (state === 'read') had.current = !!market && !!known(plug.positions.read())?.some((p) => p.market === market);
   const guards = m?.kind === 'spot' && draft.do === 'protect',
     danger = useDanger(plug, draft, m, state !== 'read');
-  const size = useResized(r, b);
+  const size = useResized(r, b),
+    check = useChecklist(plug, draft, r?.preview ?? null, m?.kind === 'spot');
   useWatchBook(market);
   const go = (): void => {
-    if (!r || !awake || state !== 'read' || sent.current === r.id) return;
+    if (!r || !awake || check?.waits || state !== 'read' || sent.current === r.id) return;
     sent.current = r.id;
     turn('checking');
     const scope = scopeOf(plug);
@@ -339,7 +342,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
     own = v ? marginRows(m, v) : null,
     cuts = useCuts(draft, v, m?.kind === 'spot'),
     entry = entryReview(draft, m, b, cuts),
-    title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one), shifts(r)),
+    title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one), shifts(r), v),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none'),
     sized = draft.do !== 'protect' && draft.do !== 'cancel',
     openPos = useKnown(plug.positions)?.find((p) => p.market === market),
@@ -497,6 +500,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
       ) : (
         figures
       )}
+      {check && !(no && step) ? <Checklist of={check} still={state !== 'read'} /> : null}
       <Foot back={back} went={state !== 'read'}>
         {allow ? <p className="first-allow">{plain(allow)}</p> : null}
         {no && step ? (
@@ -505,9 +509,9 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
           </Press>
         ) : (
           <Hold
-            off={!r || !awake || state !== 'read'}
-            why={state === 'read' ? NOT_READY : undefined}
-            unsent={state === 'read' ? unsent : undefined}
+            off={!r || !awake || !!check?.waits || state !== 'read'}
+            why={state === 'read' ? (check?.waits ? `${TICK_FIRST}.` : NOT_READY) : undefined}
+            unsent={state === 'read' && !check?.waits ? unsent : undefined}
             red={red}
             go={go}
           >

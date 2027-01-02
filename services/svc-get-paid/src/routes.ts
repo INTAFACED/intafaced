@@ -16,7 +16,7 @@ import * as counter from './counter.js';
 import { walletCardSale } from './wallet-card.js';
 import { takeByHand } from './by-hand.js';
 import * as offers from './offers.js';
-import { agree, pauseLinks, payInto, payIntoOurs, stopNext } from './paid-into.js';
+import { agree, pauseLinks, paidIntoOf, payInto, payIntoOurs, stopNext } from './paid-into.js';
 import { buyerOf, strangerOf, type Buyer } from './people.js';
 import { toSend } from './own-send.js';
 import { myReceipt, theirReceipt } from './receipt.js';
@@ -83,6 +83,7 @@ export function registerRoutes(
   serve(call.TRADING_SHOW, ({ req, input }) => trading().show(app, who(req.headers), { ...input, wallet: lowerHex(input.wallet) }));
   serve(call.TRADING_HIDE, ({ req }) => trading().hide(who(req.headers).id));
   serve(call.BY_HAND_TAKE, ({ req, params, input }) => takeByHand(app, who(req.headers), { code: codeOf(params), ...input }));
+  serve(call.PAID_INTO_READ, ({ req }) => paidIntoOf(app, who(req.headers).id));
   serve(call.PAID_INTO_SET, ({ req, input }) => payInto(app, who(req.headers), { ...input, wallet: lowerHex(input.wallet) }));
   serve(call.PAID_INTO_OURS, ({ req, input }) => payIntoOurs(app, who(req.headers), input));
   serve(call.PAID_INTO_AGREE, ({ req, input }) => agree(app, who(req.headers), input));

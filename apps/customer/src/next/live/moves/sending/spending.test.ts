@@ -1,6 +1,7 @@
 /** Money into Spending and out of it: every dollar is in exactly one place, also when an answer is lost and somebody presses again. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { dec, str } from '../../../../data/decimal';
+import { leaveAsked } from '../../pay/asked';
 import type { MoneyDraft, Where } from '../../../plug/money';
 import { rowOf } from './rows';
 import { FRIEND, OWNER, reviewed, T0, TILL, world, type World } from './sending.testkit';
@@ -384,6 +385,19 @@ describe('out of Spending', () => {
 });
 
 describe('from Spending to trading, by way of the wallet', () => {
+  // Catches: money paid out of Spending by a yes in MetaMask to a question that somebody had gone back from.
+  it('pays nothing out when they went back before the wallet they brought signed, and goes the whole way once it had', async () => {
+    const w = start();
+    const tab = w.broughtTab();
+    w.state.onWallet = leaveAsked;
+    expect(await tab.send(await reviewed(tab, go('spending', 'trading')))).toMatchObject({ result: 'refused', code: 'next.left' });
+    expect([w.bank.asked, w.bank.paid.size, w.chain.sent.length, lies(w)]).toEqual([0, 0, 0, ['1000', '300', '2400']]);
+    // Gone back after the first half had left: the second one is part of the same move, and only its own cancel ends it.
+    w.state.onWallet = () => void (w.bank.paid.size > 0 && leaveAsked());
+    expect(await tab.send(await reviewed(tab, go('spending', 'trading')))).toMatchObject({ result: 'accepted' });
+    w.credit();
+    expect([w.bank.paid.size, w.chain.sent.length, lies(w)]).toEqual([1, 1, ['1200', '300', '2200']]);
+  });
   it('goes the whole way under one press', async () => {
     const w = start();
     const tab = w.tab();

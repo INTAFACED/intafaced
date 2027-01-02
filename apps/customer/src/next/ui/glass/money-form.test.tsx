@@ -1,22 +1,28 @@
 // @vitest-environment happy-dom
 /** The Mac's money room: the review of a withdrawal, the card that follows it, what the form begins with, and a month. TEST figures. */
 import { readFileSync } from 'node:fs';
-import { act, type JSX } from 'react';
+import { act, useContext, type ContextType, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 import { add, cmp, isDec } from '../../base/dec.ts';
 import { activityOf, rowsOf } from '../../live/money/activity.ts';
 import { hash, none, passed, price } from '../../live/money/month.testkit.ts';
 import { movedOf, namedIn } from '../../live/money/moved.ts';
-import type { Holding, Known, Live, Plug, Who } from '../../plug.ts';
+import type { Dec, Holding, Known, Live, Plug, Who } from '../../plug.ts';
 import type { Activity, Gap, Line, Money, MoneyDraft, MoneyPreview, MoneyReviewed, Move, Place, Statement, Way } from '../../plug/money.ts';
+import type { SavingsPart } from '../../plug/rooms/savings.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { SEEN } from '../columns/meant.ts';
 import { MoveIs } from '../columns/money.tsx';
 import { Form, MoveCard, Review, part, planOf, sliderAmount, type Till } from './money-form.tsx';
+import { Dock } from '../phone/dock.tsx';
 import { Opens } from '../phone/opens.ts';
+import { Commands, useDeskReader } from '../desk/Commands.tsx';
+import { Engine, Shell } from '../desk/core.tsx';
 import { SendForm } from '../phone/forms.tsx';
 import { PhoneSureMoney } from '../phone/sure.tsx';
+import { Line as Moment } from '../sheet/moment.ts';
+import { Palette, useCommand } from './palette.tsx';
 import { sign } from './signs.ts';
 import { Lately, Months } from './money-lately.tsx';
 import { MoneyRoom } from './money.tsx';
@@ -26,6 +32,14 @@ import type { Page } from '../columns/trail.ts';
 
 // The picture is drawn on a canvas, and nothing here is about it.
 vi.mock('./money-picture.tsx', () => ({ CENT: 0.01, Picture: ({ children }: { children?: unknown }) => children }));
+
+// The desk's Search stands over its charts, and nothing here is about them.
+vi.mock('../desk/ChartPreview', () => ({ ChartPreview: () => null, usePreviewMarket: () => null }));
+vi.mock('../desk/boxes/Boxes', () => {
+  const desk = { desks: { all: [] }, desk: { boxes: {}, tree: null }, undo: null, redo: null };
+  return { parts: [], useBench: () => ({ store: {}, hand: {} }), useDesk: () => desk };
+});
+vi.mock('../desk/boxes/desks', () => ({ charts: () => [], COUNTS: [] }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T,
@@ -611,43 +625,88 @@ test('a send from an empty wallet offers the move that is missing, and only wher
   vi.useRealTimers();
 });
 
-// Catches: "Dollars in your wallet $100.00 → −$30.00" before savings put in the rest (the beta, 1 Jan 2027, #22741), and "→ $0.00" there on the phone.
-test('a payment of more than the wallet holds never says that less than nothing, or nothing, is left', async () => {
-  const to = '0x52908400098527886E0F7030069857D2E4169EE7',
+const SOMEBODY = '0x52908400098527886E0F7030069857D2E4169EE7';
+/** Somebody who pays an address: what their wallet and their savings hold, and how trading lets dollars go. */
+const payer = ({
+  wallet: lies,
+  savings = '0',
+  out = '0',
+  straight = null,
+}: {
+  wallet: Dec;
+  savings?: Dec;
+  /** What trading can send to the wallet. */ out?: Dec;
+  /** What trading can send to an address. Null: no way leads there. */ straight?: Dec | null;
+}) => {
+  const bring = vi.fn(async (_need: string) => ({ refused: 'savings.dry', words: 'All of it is lent out right now.' })),
     way = partial<Way>({ asset: 'USDC', network: 'Base', chainId: 8453, off: null, needs: [], dangers: [], feeWords: 'TEST', takes: 10 }),
-    pays: Way = { ...way, id: 'pays', from: 'wallet', to: 'somebody', most: '100', fee: '0' },
-    out: Way = { ...way, id: 'out', from: 'trading', to: 'wallet', most: '0', fee: '1', dry: null },
+    ways: Way[] = [
+      { ...way, id: 'pays', from: 'wallet', to: 'somebody', most: lies, fee: '0' },
+      { ...way, id: 'out', from: 'trading', to: 'wallet', most: out, fee: '1', dry: null },
+      ...(straight === null ? [] : [{ ...way, id: 'straight', from: 'trading', to: 'somebody', most: straight, fee: '1' } as Way]),
+    ],
+    preview = (d: MoneyDraft): MoneyPreview => {
+      const by = ways.find((w) => w.from === d.from && w.to === (d.do === 'send' ? 'somebody' : d.to)),
+        most = by?.most ?? '0';
+      return partial<MoneyPreview>({
+        amount: d.amount,
+        arrives: d.amount,
+        fee: by?.fee ?? '0',
+        way: by ?? null,
+        problems: cmp(d.amount, most) > 0 ? [{ field: 'amount', words: `Only $${most} can go.`, weight: 'stops' }] : [],
+      });
+    },
+    nothing = live([]),
     plug = partial<Plug>({
+      mode: 'test',
       money: partial<Money>({
-        ways: live([pays, out]),
-        people: live([]),
-        gaps: live([]),
-        moves: live([]),
+        ways: live(ways),
+        people: nothing,
+        gaps: nothing,
+        moves: nothing,
+        statements: nothing,
+        places: nothing,
+        mayLeave: live(lies),
+        review: async (d) =>
+          preview(d).problems.length
+            ? { refused: 'TEST', words: `Available in your wallet now: $${lies}.` }
+            : partial<MoneyReviewed>({ id: 'r', until: Date.now() + 60_000, preview: preview(d), words: 'TEST', steps: [], must: [] }),
         activity: () =>
           Object.assign(live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out: '0', fees: '0' }) })), {
             older: async () => false,
           }),
-        preview: (d) =>
-          partial<MoneyPreview>({
-            amount: d.amount,
-            arrives: d.amount,
-            fee: '0',
-            way: pays,
-            problems: cmp(d.amount, '100') > 0 ? [{ field: 'amount', words: 'Only $100.00 can go.', weight: 'stops' }] : [],
-          }),
+        preview,
       }),
       spend: partial<NonNullable<Plug['spend']>>({
-        now: live({ now: '500', bills: null, atShop: null, stillComing: '0', parts: [{ pocket: 'savings', amount: '400' }] }),
+        now: live({ now: '500', bills: null, atShop: null, stillComing: '0', parts: [{ pocket: 'savings', amount: savings }] }),
         savesOn: () => 8453,
       }),
-      more: partial<NonNullable<Plug['more']>>({}),
-      who: live(partial<Who>({ as: 'person' })),
-      markets: live([]),
-      holdings: live([partial<Holding>({ asset: 'USDC', where: 'wallet', amount: '100' })]),
-      positions: live([]),
+      more: partial<NonNullable<Plug['more']>>({
+        part: async () => partial<SavingsPart>({ bring }) as never,
+        rooms: nothing,
+        holds: nothing,
+      }),
+      who: live(partial<Who>({ as: 'person', name: null, blocked: null })),
+      markets: nothing,
+      holdings: live([partial<Holding>({ asset: 'USDC', where: 'wallet', amount: lies })]),
+      holds: nothing,
+      dangers: nothing,
+      orders: nothing,
+      watchlist: { ...nothing, set: () => undefined },
+      quotes: live({}),
+      quote: () => live({}) as never,
+      say: () => ({ draft: null, parts: [], problems: [], next: [] }),
+      positions: nothing,
       account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
     });
-  const shows = async (page: JSX.Element): Promise<string> => {
+  return { plug, bring };
+};
+
+// Catches: "Dollars in your wallet $100.00 → −$30.00" before savings put in the rest (the beta, 1 Jan 2027, #22741), and "→ $0.00" there on the phone.
+test('a payment of more than the wallet holds never says that less than nothing, or nothing, is left', async () => {
+  const { plug, bring } = payer({ wallet: '100', savings: '400' }),
+    to = SOMEBODY;
+  const shows = async (page: JSX.Element, press?: string): Promise<string> => {
     const box = document.body.appendChild(document.createElement('div')),
       root = createRoot(box);
     await act(async () =>
@@ -658,24 +717,215 @@ test('a payment of more than the wallet holds never says that less than nothing,
       ),
     );
     const words = box.textContent;
+    const button = [...box.querySelectorAll('button')].find((one) => one.textContent.startsWith(press ?? '–'));
+    if (press) await act(async () => button!.click());
     act(() => root.unmount());
     box.remove();
     return words;
   };
   const mac = (amount: string) => shows(<MoneyIn trail={[{ k: 'send', to, name: null, amount }]} />),
-    phone = (amount: string) => shows(<SendForm to={to} name={null} amount={amount} at={2} />);
+    phone = (amount: string, press?: string) => shows(<SendForm to={to} name={null} amount={amount} at={2} />, press);
   for (const amount of ['130', '150', '100.000001']) {
     const there = await mac(amount);
     expect(there).toMatch(/Dollars in your wallet\$100\.00(?! ?[-−$→])/);
     expect(there).toContain('Your savings have the rest.');
     expect(there).not.toMatch(/[-−]\$/);
-    expect(await phone(amount)).toMatch(/Dollars in your wallet\$100\.00(?! ?[-−$→])/);
+    // Catches: on the phone only "Available in your wallet now: $100." and a Review that stays off (2 Jan 2027, #23632).
+    const held = await phone(amount, 'Take it out of savings first');
+    expect(held).toMatch(/Dollars in your wallet\$100\.00(?! ?[-−$→])/);
+    expect(held).toContain('Your savings have the rest.');
+    expect(bring).toHaveBeenLastCalledWith(amount);
   }
+  // Catches: Search leading to a review on the laptop that offers nothing but a dead "Hold to send" (2 Jan 2027, #23632).
+  const draft: MoneyDraft = { do: 'send', asset: 'USDC', amount: '150', from: 'wallet', to };
+  for (const review of [<Review key="mac" draft={draft} />, <PhoneSureMoney key="phone" draft={draft} at={1} />]) {
+    bring.mockClear();
+    expect(await shows(review, 'Take it out of savings first')).toContain('Your savings have the rest.');
+    expect(bring).toHaveBeenCalledExactlyOnceWith('150');
+  }
+  bring.mockClear();
   // what the wallet can pay alone keeps both figures, down to the last cent
   expect(await mac('60')).toContain('Dollars in your wallet$100.00 $40.00');
   expect(await mac('100')).toContain('Dollars in your wallet$100.00 $0.00');
-  expect(await phone('60')).toContain('Dollars in your wallet$100.00 → $40.00');
+  const enough = await phone('60', 'Review');
+  expect(enough).toContain('Dollars in your wallet$100.00 → $40.00');
+  expect(enough).not.toContain('savings');
+  expect(bring).not.toHaveBeenCalled();
 });
+
+const payFromTo = (where: 'wallet' | 'trading') => ({
+  k: 'suremoney',
+  draft: { do: 'send', asset: 'USDC', amount: '200', from: where, to: SOMEBODY },
+});
+// Catches: one way into a payment that stops, or takes the money from another place than the others do. It was repaired four times, each time for the
+// screens that still lacked it (2 Jan 2027, #23632: #23640, #23647, #23666, #23686).
+test.each<[string, Parameters<typeof payer>[0], { page: unknown; press: string; brings?: unknown; says?: string }]>([
+  [
+    'the wallet has enough',
+    { wallet: '500', savings: '400', out: '900', straight: '900' },
+    { page: payFromTo('wallet'), press: 'Hold to send' },
+  ],
+  [
+    'savings have the rest',
+    { wallet: '100', savings: '400' },
+    {
+      page: payFromTo('wallet'),
+      says: 'Your savings have the rest.',
+      press: 'Take it out of savings first',
+      brings: 'out of savings: 200',
+    },
+  ],
+  [
+    'an empty wallet, and trading pays an address itself',
+    { wallet: '0', out: '900', straight: '900' },
+    { page: payFromTo('trading'), press: 'Hold to send' },
+  ],
+  [
+    'an empty wallet, and trading pays only into it',
+    { wallet: '0', out: '900' },
+    {
+      page: payFromTo('wallet'),
+      says: 'Move $201.00 from trading first',
+      press: 'Move $201.00 from trading first',
+      brings: { k: 'shift', from: 'trading', to: 'wallet', amount: '201' },
+    },
+  ],
+])(
+  'a payment goes the same way from the form, Search and the review, on laptop, phone and desk: %s',
+  async (_, has, { page, press, brings, says }) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { plug, bring } = payer(has),
+      passes = () =>
+        act(async () => {
+          await vi.advanceTimersByTimeAsync(1000);
+          await vi.dynamicImportSettled();
+          await vi.advanceTimersByTimeAsync(1000);
+        });
+    /** Draws one screen, does something there, and answers with the page that opened or with what was asked of savings. */
+    const on = async (screen: JSX.Element, does: (box: HTMLElement) => unknown): Promise<unknown> => {
+      const opened = vi.fn(),
+        box = document.body.appendChild(document.createElement('div')),
+        root = createRoot(box);
+      bring.mockClear();
+      try {
+        await act(async () =>
+          root.render(
+            <HouseIs.Provider
+              value={partial<House>({ plug, open: opened, times: partial<NonNullable<House['times']>>({ line: new Moment() }) })}
+            >
+              <Opens.Provider value={opened}>{screen}</Opens.Provider>
+            </HouseIs.Provider>,
+          ),
+        );
+        await passes();
+        await does(box);
+        await passes();
+        return bring.mock.calls.length
+          ? `out of savings: ${bring.mock.calls.flat().join()}`
+          : opened.mock.calls.flat().find((x) => !!x && typeof x === 'object' && 'k' in x);
+      } finally {
+        act(() => root.unmount());
+        box.remove();
+      }
+    };
+    const presses = (words: string) => (box: HTMLElement) =>
+      act(async () => {
+        const button = [...box.querySelectorAll('button')].find((one) => one.textContent.startsWith(words));
+        (button ?? expect.fail(`no "${words}" in: ${box.textContent}`)).click();
+      });
+    /** The payment typed into the line, its answer read, and taken with Enter. */
+    const types = async (box: HTMLElement): Promise<void> => {
+      const field = box.querySelector<HTMLInputElement>('input')!;
+      act(() => {
+        field.focus();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, `send 200 to ${SOMEBODY}`);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await passes();
+      if (says) expect(box.textContent).toContain(says);
+      await act(async () => void field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+    };
+    const LaptopSearch = (): JSX.Element => {
+      const { open } = useContext(HouseIs),
+        go = (p: Page): void => open('home', 0, '', p),
+        cmd = useCommand({ plug, go, room: () => undefined, here: () => null });
+      return <Palette plug={plug} go={go} cmd={cmd} home reviewing={false} />;
+    };
+    const PhoneSearch = (): JSX.Element => (
+      <Dock
+        plug={plug}
+        open={useContext(Opens)}
+        under={false}
+        covered={false}
+        here={null}
+        room="home"
+        visit={() => undefined}
+        box={{ current: null }}
+      />
+    );
+    const DeskSearch = (): JSX.Element => <Commands initial="" {...useDeskReader()} />,
+      shell = partial<NonNullable<ContextType<typeof Shell>>>({
+        market: 'BTC-PERP',
+        connected: true,
+        popup: vi.fn(),
+        go: vi.fn(),
+        review: vi.fn(),
+        tell: vi.fn(),
+      });
+    const form = { to: SOMEBODY, name: null, amount: '200' },
+      { draft } = page as { draft: MoneyDraft };
+    try {
+      for (const [device, search, write, sure] of [
+        ['laptop', <LaptopSearch key="s" />, <MoneyIn key="f" trail={[{ k: 'send', ...form }]} />, <Review key="r" draft={draft} />],
+        ['phone', <PhoneSearch key="s" />, <SendForm key="f" {...form} at={2} />, <PhoneSureMoney key="r" draft={draft} at={1} />],
+      ] as const) {
+        // Search leads to the review, also where something has to come first: there the review offers it.
+        expect(await on(search, types), `${device}, Search`).toEqual(page);
+        expect(await on(write, presses(brings ? press : 'Review')), `${device}, form`).toEqual(brings ?? page);
+        if (brings) expect(await on(sure, presses(press)), `${device}, review`).toEqual(brings);
+        else
+          await on(sure, (box) => {
+            expect(box.textContent, `${device}, review`).toContain(press);
+            expect(box.textContent, `${device}, review`).not.toContain('Available in your wallet now');
+          });
+      }
+      // The desk has no page for it: its Search shows the review itself, and there the same step comes first.
+      const review = vi.spyOn(plug.money!, 'review'),
+        now = Date.now;
+      let late = 0;
+      vi.spyOn(Date, 'now').mockImplementation(() => now() + late);
+      const asked = await on(
+        <Engine.Provider value={plug}>
+          <Shell.Provider value={shell}>
+            <DeskSearch />
+          </Shell.Provider>
+        </Engine.Provider>,
+        async (box) => {
+          await types(box);
+          await passes();
+          const sheet = box.querySelector('.commandAsk') ?? expect.fail(`no review on the desk: ${box.textContent}`);
+          expect(review.mock.calls, 'desk, Search').toEqual([[draft]]);
+          if (!brings) return expect(sheet.textContent, 'desk, review').toMatch(/^ReviewTEST.*Confirm/);
+          expect(sheet.textContent, 'desk, review').toContain(`To ${SOMEBODY}`);
+          expect(sheet.textContent, 'desk, review').not.toContain('Confirm');
+          // A press right after it opened doesn't count: the sheet has to have been there to be read.
+          await presses(press)(box);
+          expect(box.textContent).toContain('Read it first.');
+          late = 5000;
+          await presses(press)(box);
+        },
+      );
+      if (typeof brings === 'string') expect(asked, 'desk, review').toBe(brings);
+      else if (brings) {
+        const { from, to, amount } = brings as Extract<Page, { k: 'shift' }>;
+        expect(review.mock.lastCall, 'desk, the move has a review of its own').toEqual([{ do: 'move', asset: 'USDC', amount, from, to }]);
+      }
+    } finally {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  },
+);
 
 // Catches: preparing a hidden room downloading statements for everyone who only looks at a chart.
 test('a month waits for the room to show', () => {
@@ -841,6 +1091,22 @@ test('the coins to buy give way before their heading lies on another, and the na
   expect(readFileSync('src/next/ui/glass/money-picture.tsx', 'utf8')).toMatch(/<div className="f-rest">\s*<Pane className="offers"/);
   const wide = /@media \(max-width: 1900px\) \{ \.money \.flow\.few:has\(\.v-two:not\(\.one\)\) \{([^}]*)/.exec(rules)?.[1];
   expect(wide).toContain('minmax(0, 1.7fr)');
+});
+
+// Catches: "Savi $283.65" under Pay somebody, and the three tiles there behind "Month by month", at 1440 × 900 (#23698).
+test('savings keep their whole name beside Get paid and a shop, and the three never lie over the months', () => {
+  const rules = readFileSync('src/next/ui/glass/money.css', 'utf8').replace(/\s+/g, ' ');
+  // 57 for the name, 104 for a sum of seven digits and 18 around them make 179.
+  const narrow = rules.slice(
+    rules.indexOf('@container vessel (max-width: 179px) { .money .m-pair:has(.aparts + .aparts) .savings .v-head {'),
+  );
+  expect(narrow.slice(0, 200)).toContain('flex-direction: column;');
+  // From outside 44, a wallet of one line 56, people 32, two roads of 22 and 11 over tiles of 46 make 233, and the gap under the people 11 or 22 more.
+  const low = (high: number, side: string) =>
+    rules.includes(
+      `@container places (max-height: ${high}px) { .money .f-right${side} .m-pair:has(.aparts) .aparts .v-head { height: 34px; } }`,
+    );
+  expect([low(254, '.pays'), low(243, '')]).toEqual([true, true]);
 });
 
 // Catches: rejecting a wallet signature or leaving a move at `needs.what === 'signature'` immediately re-prompting the wallet via `sign()`.

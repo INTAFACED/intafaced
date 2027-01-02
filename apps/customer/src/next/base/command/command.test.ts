@@ -193,16 +193,40 @@ it('takes a nearest row on Enter, and not in the moment it came', () => {
   let now = 1_000_000;
   const box = new Command(plug, { here: () => 'ETH-PERP', open: () => undefined }, { now: () => now });
   box.open();
-  box.type('zebra chain');
+  box.type('sizing calculator');
   expect(box.read().rows).toEqual([]);
-  box.near('zebra chain');
+  box.near('sizing calculator');
   const [row] = box.read().rows;
-  expect(row!.title).toBe('long eth');
+  expect(row!.title).toBe('long eth risk $100 stop 2%');
   box.run(row);
-  expect(box.read().text).toBe('zebra chain');
+  expect(box.read().text).toBe('sizing calculator');
   now += UNSEEN + 1;
   box.run(box.read().rows[0]);
-  expect(box.read().text).toBe('long eth ');
+  expect(box.read().text).toBe('long eth risk $100 stop 2%');
+});
+// Catches: "sell the copper" with "long btc" ready under Enter, and a story that ended at one-click trading.
+it('holds no order, no switch and no other market ready for words nobody understood', () => {
+  const box = new Command(plug, { here: () => 'ETH-PERP', open: () => undefined });
+  box.open();
+  for (const typed of [
+    'zebra chain',
+    'kupfer long',
+    'dreh das kupfer um',
+    'streich den auftrag vom kupfer bitte wieder',
+    'the man at the bakery got rich with copper, one click and he was done for today',
+  ]) {
+    box.type(typed);
+    box.near(typed);
+    const { rows, at } = box.read();
+    expect(
+      rows.filter((r) => /^(?:more:(?:long|short|stop|alert|scale)|do:|set:|rule:|place:one-click)/.test(r.id)).map((r) => r.id),
+      typed,
+    ).toEqual([]);
+    expect(at < 0 || rows[at]!.thing.is === 'place', typed).toBe(true);
+    const before = box.read().text;
+    if (at < 0) box.key({ key: 'Enter' });
+    expect(box.read().text).toBe(before);
+  }
 });
 
 it('shows the typed line first, and no older trade under a line that can’t be read', () => {

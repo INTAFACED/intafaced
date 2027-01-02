@@ -140,6 +140,24 @@ it('offers the page to whoever asks how to do a thing, under the thing itself', 
   }
 });
 
+// Catches: somebody with dollars in MetaMask who asks how to pay from there, or asks for the volume of a session, and is offered no page at all.
+it.each([false, true])('offers the page for paying from a wallet of their own, and for volume by session (phone: %s)', async (phone) => {
+  const { c } = box(phone);
+  await bringManual();
+  for (const [asked, id] of [
+    ['pay from metamask', 'pay-from-your-own'],
+    ['pay from my own wallet', 'pay-from-your-own'],
+    ['volume by session', 'volume'],
+  ] as const) {
+    c.open();
+    c.type(asked);
+    expect(
+      c.read().rows.map((one) => one.id),
+      asked,
+    ).toContain(`place:manual-${id}`);
+  }
+});
+
 // Catches: "borrow" that opens the page while the pages are there, and a public account while they still load: two answers to one word.
 it('never puts a page above something that the same words can do', async () => {
   await bringManual();

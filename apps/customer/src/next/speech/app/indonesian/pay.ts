@@ -48,6 +48,8 @@ export default {
   'You pay': 'Anda bayar',
   Rate: 'Kurs',
   '$1 = {rupiah}': '$1 = {rupiah}',
+  'At this rate': 'Dengan kurs ini',
+  'Partner’s fee': 'Biaya mitra',
   Rounding: 'Pembulatan',
   'Up to the next cent': 'Ke atas, ke sen berikutnya',
   'Our part': 'Bagian kami',
@@ -66,6 +68,12 @@ export default {
   // What it is paid with.
   'Pay from': 'Bayar dari',
   'Your wallet': 'Dompet Anda',
+  // Paying a friend: what is said before the yes.
+  'Different wallet: …{is}. You last paid {name} at …{was}. Check with them by phone or in person first.':
+    'Dompetnya berbeda: …{is}. Terakhir kali Anda membayar {name} ke …{was}. Pastikan dulu lewat telepon atau langsung.',
+  'Different wallet: …{is}. From this device you last paid {name} at …{was}. Check with them by phone or in person first.':
+    'Dompetnya berbeda: …{is}. Terakhir kali dari perangkat ini Anda membayar {name} ke …{was}. Pastikan dulu lewat telepon atau langsung.',
+  'You already sent them {amount} on {day}, {time}.': 'Anda sudah mengirim {amount} kepadanya pada {day}, {time}.',
   Spending: 'Spending',
   'From your wallet': 'Dari dompet Anda',
   'From {name}': 'Dari {name}',
@@ -81,6 +89,8 @@ export default {
     'Setelah itu tabungan memindahkan {cash} ke dompet Anda, karena Anda menyimpan {cash2} di sana.',
   'Your dollars go straight to the partner that pays the shop. If the shop can’t be paid, the partner sends them back.':
     'Dolar Anda langsung ke mitra yang membayar toko. Kalau toko tidak bisa dibayar, mitra mengembalikannya.',
+  'Your dollars go straight to the partner that pays the shop. If the shop can’t be paid, the partner sends all of them back, its fee included.':
+    'Dolar Anda langsung ke mitra yang membayar toko. Kalau toko tidak bisa dibayar, mitra mengembalikan semuanya, termasuk biayanya.',
   // Why it can't be paid.
   'Shops can’t be paid right now. Nothing was sent. Pay another way.':
     'Toko belum bisa dibayar saat ini. Tidak ada uang yang dikirim. Bayar dengan cara lain.',
@@ -133,6 +143,9 @@ export default {
   // The wallet they brought.
   'Waiting for {name}. Confirm there.': 'Menunggu {name}. Setujui di sana.',
   'Not sent yet': 'Belum dikirim',
+  'Nothing was sent.': 'Belum ada yang dikirim.',
+  '{name} still shows a question you went back from. A yes to it now does nothing.':
+    '{name} masih menampilkan permintaan yang sudah Anda tinggalkan. Menyetujuinya sekarang tidak berpengaruh.',
   '{name} still shows an older question. Reject that one, then confirm this.':
     '{name} masih menampilkan permintaan lama. Tolak yang itu, lalu setujui yang ini.',
   '{name} didn’t answer in time. Nothing was sent. The question may still be open there, and a yes to it now does nothing. Reject it, then try again.':
@@ -178,6 +191,22 @@ export default {
   'On its way back': 'Sedang dikembalikan',
   '{cash} left your wallet. No fee.': '{cash} keluar dari dompet Anda. Tanpa biaya.',
   '{cash} left Spending. No fee.': '{cash} keluar dari Spending. Tanpa biaya.',
+  '{cash} left your wallet.': '{cash} keluar dari dompet Anda.',
+  '{cash} left Spending.': '{cash} keluar dari Spending.',
+  '{cash} left your wallet, {cash2} of it the partner’s fee.': '{cash} keluar dari dompet Anda, {cash2} untuk biaya mitra.',
+  '{cash} left Spending, {cash2} of it the partner’s fee.': '{cash} keluar dari Spending, {cash2} untuk biaya mitra.',
+  '{cash} left your wallet, {cash2} of it the partner’s fee and {cash3} for us.':
+    '{cash} keluar dari dompet Anda, {cash2} untuk biaya mitra dan {cash3} untuk kami.',
+  '{cash} left Spending, {cash2} of it the partner’s fee and {cash3} for us.':
+    '{cash} keluar dari Spending, {cash2} untuk biaya mitra dan {cash3} untuk kami.',
+  '{cash} left your wallet. The shop gave back {cash2}, the partner’s fee included, and it is in your wallet.':
+    '{cash} keluar dari dompet Anda. Toko mengembalikan {cash2}, termasuk biaya mitra, dan uangnya sudah di dompet Anda.',
+  '{cash} left Spending. The shop gave back {cash2}, the partner’s fee included, and it is in your Spending.':
+    '{cash} keluar dari Spending. Toko mengembalikan {cash2}, termasuk biaya mitra, dan uangnya sudah di Spending Anda.',
+  '{cash} left your wallet, {cash2} of it the partner’s fee. The shop gave back {cash3}, its share of the fee included, and it is in your wallet.':
+    '{cash} keluar dari dompet Anda, {cash2} untuk biaya mitra. Toko mengembalikan {cash3}, termasuk bagian biayanya, dan uangnya sudah di dompet Anda.',
+  '{cash} left Spending, {cash2} of it the partner’s fee. The shop gave back {cash3}, its share of the fee included, and it is in your Spending.':
+    '{cash} keluar dari Spending, {cash2} untuk biaya mitra. Toko mengembalikan {cash3}, termasuk bagian biayanya, dan uangnya sudah di Spending Anda.',
   '{cash} left your wallet, {cash2} of it for us.': '{cash} keluar dari dompet Anda, {cash2} untuk kami.',
   '{cash} left Spending, {cash2} of it for us.': '{cash} keluar dari Spending, {cash2} untuk kami.',
   '{cash} left your wallet. Paid another way too? Then you get it back.':
@@ -196,6 +225,10 @@ export default {
   'This payment was stopped. {cash} is in your Spending.': 'Pembayaran ini dihentikan. {cash} ada di Spending Anda.',
   'The shop was paid. {cash} is back in your wallet all the same.': 'Toko sudah dibayar. {cash} tetap kembali ke dompet Anda.',
   'The shop couldn’t be paid. {cash} is back in your wallet.': 'Toko tidak bisa dibayar. {cash} sudah kembali ke dompet Anda.',
+  'The shop couldn’t be paid. {cash} is back in your wallet, the partner’s fee included.':
+    'Toko tidak bisa dibayar. {cash} sudah kembali ke dompet Anda, termasuk biaya mitra.',
+  'It was paid, and then reversed. {cash} is back in your wallet, the partner’s fee included. Check with the shop.':
+    'Sudah dibayar, lalu dibatalkan. {cash} sudah kembali ke dompet Anda, termasuk biaya mitra. Tanyakan ke toko.',
   'The shop couldn’t be paid. {cash} is back in your Spending.': 'Toko tidak bisa dibayar. {cash} sudah kembali ke Spending Anda.',
   'If this went through too, you get {cash} back. You don’t have to stay here.':
     'Kalau ini ternyata berhasil juga, {cash} kembali ke Anda. Anda tidak perlu menunggu di sini.',
@@ -232,6 +265,8 @@ export default {
     'Sudah dibayar, lalu dibatalkan. {cash} seharusnya sudah kembali pada {day}. Kami sedang bertanya ke mitra.',
   'It was paid, and then reversed. {cash} is back in your wallet. Check with the shop.':
     'Sudah dibayar, lalu dibatalkan. {cash} sudah kembali ke dompet Anda. Tanyakan ke toko.',
+  'It was paid, and then reversed. {cash} is back in your Spending. Check with the shop.':
+    'Sudah dibayar, lalu dibatalkan. {cash} sudah kembali ke Spending Anda. Tanyakan ke toko.',
   'Not paid. The shop’s money is with the partner in your name.': 'Tidak dibayar. Uang untuk toko ada di mitra atas nama Anda.',
   'Sent straight to the partner that pays the shop. It hasn’t said yet whether the shop was paid.':
     'Dikirim langsung ke mitra yang membayar toko. Mitra belum memberi kabar apakah toko sudah dibayar.',

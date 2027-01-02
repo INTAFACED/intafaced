@@ -26,7 +26,7 @@ it('an amount of a program that can be read in two ways is not made certain by t
       ],
     });
     const { problems } = checkList(lines, known);
-    expect(problems.map((p) => p.code)).toContain('amount_two_ways');
+    expect(problems.map((p) => p.code)).toContain(amount === '1.125' ? 'amount_too_fine' : 'amount_two_ways');
     const box = page.csvOf(view(lines, problems));
     expect(box.split('\n')[2]).toMatch(new RegExp(`,${amount.replace('.', '\\.')}$`));
     expect(checkList(readList({ csv: box }), known).problems.filter((p) => p.level === 'error')).toMatchObject([

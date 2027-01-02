@@ -135,6 +135,25 @@ export async function ownMoney(sql) {
   ];
 }
 
+/** People who may trade and whose record doesn't open, so that nobody can hold them against today's sanctions list. Identity looks every hour. */
+export async function unscreened(sql) {
+  const [{ many }] = await sql`
+    SELECT count(*)::int AS many FROM identity.trading_checks WHERE unreadable_since < now() - interval '5 minutes'`;
+  if (many === 0) return [];
+  return [
+    {
+      id: 'unscreened',
+      title: `${many} ${many > 1 ? 'people' : 'person'} not checked against the sanctions list`,
+      cause: `Their name or birth date doesn't open, so the new list couldn't be held against them. They can still trade.`,
+      step: 'identity.trading_checks names them where unreadable_since is set. First see whether the key for documents in the settings is the one of before.',
+      after: 0,
+      parts: ['unscreened'],
+      once: true,
+      waits: true,
+    },
+  ];
+}
+
 /** The founders live in Bali. `hours` is "22-7", by their clock, or "none". */
 export function isNight(hours, now) {
   const [, from, to] = /^(\d{1,2})-(\d{1,2})$/.exec(hours ?? '') ?? (hours === 'none' ? [null, 0, 0] : [null, 22, 7]);
@@ -181,6 +200,12 @@ const SHOPS = {
     title: (many) => `The partner lacks the dollars for ${many} shop ${many > 1 ? 'payments' : 'payment'}`,
     cause: () => 'It paid the shop after the dollars had gone back to the customer.',
     step: 'Sort it out with the partner, then press Settled in the console: Bank operations, Paying shops, Alarms. It names the payment.',
+  },
+  refund_open: {
+    ...MORNING,
+    title: (many) => `${many} shop ${many > 1 ? 'refunds have' : 'refund has'} no answer from the partner`,
+    cause: () => 'For more than an hour nobody knows whether the partner gave the rupiah back.',
+    step: 'Look in the partner’s own statement, then say in the console whether it did: Bank operations, Paying shops, Alarms.',
   },
   dollars_late: {
     ...MORNING,

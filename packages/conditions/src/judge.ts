@@ -4,6 +4,7 @@
  */
 import { WATCH_FRAME_MS, type Watch, type WatchSide } from '@intafaced/contracts/alert-watch';
 import { ANCHORED_VWAP } from './anchored.js';
+import { looksBack, needs, ownFormula, startsAt, workedOut } from './own-line.js';
 import { columns, DEPENDS_ON_START, studyOf, type Candle, type Columns, type Line } from './studies.js';
 
 export type Where = 'below' | 'at_or_above';
@@ -28,6 +29,12 @@ export const MOST_CANDLES = 2160;
 const MOST_ANCHORED = 4900;
 const isAnchored = (side: WatchSide): boolean => side.is === 'study' && side.id === ANCHORED_VWAP.id;
 export const mostFor = ({ what, than }: Watch): number => (isAnchored(what) || isAnchored(than) ? MOST_ANCHORED : MOST_CANDLES);
+/** An alert is worked out again with every price, for everybody: a formula with fifty long averages would hold up the others. */
+const MOST_LOOKS = 2000;
+const needsOf = (side: Extract<WatchSide, { is: 'own' }>): number => {
+  const one = ownFormula(side.text);
+  return 'wrong' in one ? 0 : needs(one.is) / 3;
+};
 /** Until when it can be followed. Null: for good. */
 export function followedUntil({ what, than, frame }: Watch): number | null {
   const ends = [what, than].flatMap((side) =>
@@ -38,6 +45,10 @@ export function followedUntil({ what, than, frame }: Watch): number | null {
 
 /** Why this side can't be watched, or null. `set` has to be what the chart itself would accept. */
 export function wrongWith(side: WatchSide): string | null {
+  if (side.is === 'own') {
+    const one = ownFormula(side.text);
+    return 'wrong' in one ? one.wrong : looksBack(one.is) > MOST_LOOKS ? 'its averages look back over too many candles for an alert' : null;
+  }
   if (side.is !== 'study') return null;
   const study = studyOf(side.id);
   if (!study) return 'no such study';
@@ -68,6 +79,7 @@ const periodOf = (days = 1, frameMs: number): number => Math.ceil(((days === 30 
 const sinceStart = ([from = 0]: readonly number[], frameMs: number, now: number): number => Math.max(1, Math.ceil((now - from) / frameMs));
 /** Without so many candles a study has no number at all, or a wrong one. */
 function leastFor(side: WatchSide, frameMs: number, now: number): number {
+  if (side.is === 'own') return 4 * Math.ceil(needsOf(side));
   if (side.is !== 'study') return 1;
   if (isAnchored(side)) return sinceStart(side.set, frameMs, now);
   // An average that remembers everything still holds a hundredth of where it began after four lengths and a bit.
@@ -77,6 +89,7 @@ function leastFor(side: WatchSide, frameMs: number, now: number): number {
 /** How many candles this condition has to see so that it says the chart's number. */
 export function candlesFor({ what, than }: Watch, frameMs: number, now = Date.now()): number {
   const of = (side: WatchSide): number => {
+    if (side.is === 'own') return Math.max(LEAST, MEMORY * Math.ceil(needsOf(side)));
     if (side.is !== 'study') return 2;
     if (side.id === 'vwap') return periodOf(side.set[0], frameMs) + 2;
     if (isAnchored(side)) return sinceStart(side.set, frameMs, now) + 2;
@@ -104,6 +117,12 @@ export function valuesOf(side: WatchSide, c: Columns): Line {
       return lineOf(side, c);
     case 'study':
       return (wrongWith(side) === null ? studyOf(side.id)?.run(c, side.set)[side.line] : undefined) ?? flat(c.n, Number.NaN);
+    case 'own': {
+      const one = ownFormula(side.text);
+      if (wrongWith(side) !== null || 'wrong' in one) return flat(c.n, Number.NaN);
+      const from = startsAt(one.is);
+      return workedOut(one.is, c).map((v, i) => (i < from ? Number.NaN : v));
+    }
     case 'fact':
       return flat(c.n, Number.NaN);
   }

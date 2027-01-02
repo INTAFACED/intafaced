@@ -1,5 +1,18 @@
 /** The app in Spanish, with "tú" and without the words of one country. English on the left is what the screens say. */
 export default {
+  // A shop that joins while its customer waits.
+  'A shop that isn’t here yet': 'Una tienda que aún no está aquí',
+  'It opens an account while you wait, and you pay it.': 'Abre una cuenta mientras esperas, y le pagas.',
+  'Its owner scans this, opens an account and shows you a code to pay.':
+    'Su dueño escanea esto, abre una cuenta y te muestra un código para pagar.',
+  'Price in dollars': 'Precio en dólares',
+  'A code that opens the shop’s own till': 'Un código que abre la caja de la tienda',
+  'Scan the shop’s code': 'Escanear el código de la tienda',
+  'That isn’t a code from a shop here.': 'Ese código no es de una tienda de aquí.',
+  // Lines to try, read as the same payment (`pays.ts`).
+  'maya 40 dinner': 'maya 40 cena',
+  'split 120 with ana and leo': 'divide 120 con ana y leo',
+  'ask tomas for 24': 'pide 24 a tomas',
   'Change due': 'Cambio',
   'At most in seven days in rupiah': 'Máximo en siete días, en rupias',
   'Receipt copied. Paste it into a message.': 'Recibo copiado. Pégalo en un mensaje.',
@@ -334,20 +347,25 @@ export default {
     'Sale de tu billetera. Por encima del límite se te pregunta cada vez, y sin respuesta es un no.',
   'A single-use card pays one purchase. A shared card lets somebody else pay from your wallet, up to your limit.':
     'Una tarjeta de un solo uso paga una compra. Con una compartida otra persona paga desde tu billetera, hasta tu límite.',
+  'Your wallet still allows shared cards to take dollars. None is open, so nothing can be taken.':
+    'Tu billetera aún permite a las tarjetas compartidas tomar dólares. No hay ninguna abierta, así que no se puede tomar nada.',
+  'Remove permission': 'Quitar permiso',
+  'Removing permission': 'Quitando el permiso',
+  'No response yet. Press again to remove it.': 'Aún no hay respuesta. Pulsa otra vez para quitarlo.',
   '{who} has this name now.': '{who} tiene ahora este nombre.',
   'Waiting for your answer': 'Esperan tu respuesta',
   '{who} asks for {amount}': '{who} pide {amount}',
-  '{who} asks to give {amount} back': '{who} pide devolver {amount}',
-  '{who} asks for a refund': '{who} pide una devolución',
+  '{name} asks to give {refund} back': '{name} pide devolver {refund}',
+  '{name} asks for a refund': '{name} pide un reembolso',
   'A refund isn’t sent yet': 'Un reembolso aún no se ha enviado',
-  'Refund of {amount} not sent yet': 'Reembolso de {amount} sin enviar',
+  'Refund of {refund} not sent yet': 'Reembolso de {refund} sin enviar',
   'Sends while the app is open, until {time}': 'Se envía con la app abierta, hasta las {time}',
   'Send it from your wallet until {time}': 'Envíalo desde tu billetera hasta las {time}',
   'Send it once the sale is confirmed, until {time}': 'Envíalo cuando la venta esté confirmada, hasta las {time}',
-  'Only you can give it back': 'Solo tú puedes devolverlo',
-  'A cashier asks for a refund': 'Un cajero pide una devolución',
-  '{who} asks to give {amount} of a sale back. Only you can do it. Nothing has gone back yet.':
-    '{who} pide devolver {amount} de una venta. Solo tú puedes hacerlo. Todavía no se devolvió nada.',
+  'Give it back or decline': 'Devuélvelo o recházalo',
+  'A refund waits for an answer': 'Un reembolso espera respuesta',
+  '{name} asks to give {amount} of a sale back. Nothing has gone back yet.':
+    '{name} pide devolver {amount} de una venta. Todavía no se devolvió nada.',
   '{who} asks to use your card': '{who} pide usar tu tarjeta',
   '{shop} · answer by {time}': '{shop} · responde antes de las {time}',
   'answer by': 'responde antes de las',
@@ -435,6 +453,13 @@ export default {
   'No valid date in this line: “{slice}”': 'No hay una fecha válida en esta línea: “{slice}”',
   'Manage link': 'Gestionar enlace',
   'Created {when}': 'Creado el {when}',
+  'Created {clock}': 'Creado a las {clock}',
+  'expires {day}': 'vence el {day}',
+  'due {day}': 'vence el {day}',
+  'sent {day}, {clock}': 'enviado el {day}, {clock}',
+  'Sent {day}, {clock}': 'Enviado el {day}, {clock}',
+  'arrived {day}, {clock}': 'llegó el {day}, {clock}',
+  'Arrived {day}, {clock}': 'Llegó el {day}, {clock}',
   'Accept new members': 'Aceptar nuevos miembros',
   'New price': 'Precio nuevo',
   'A lower price applies to everyone, and members are asked to authorize it. A higher price applies only to new members.':
@@ -513,7 +538,9 @@ export default {
   'If one was a mistake, refund it.': 'Si una fue un error, reembólsala.',
   'No purchase attached. Refund it if you don’t know what it’s for.': 'Sin ninguna compra. Reembólsalo si no sabes para qué es.',
   '{name}: past due': '{name}: pago atrasado',
-  'Access ends {timeOf} unless they pay. Nothing for you to do.': 'El acceso termina {timeOf} a menos que pague. No tienes que hacer nada.',
+  'Access ends {when} unless they pay. Nothing for you to do.': 'El acceso termina el {when} a menos que pague. No tienes que hacer nada.',
+  'Access ends {clock} unless they pay. Nothing for you to do.':
+    'El acceso termina a las {clock} a menos que pague. No tienes que hacer nada.',
   '{members} member': '{members} miembro',
   '{members} members': '{members} miembros',
   'No payments yet': 'Aún sin pagos',
@@ -527,6 +554,7 @@ export default {
   'Estimated confirmation in {about}.': 'Confirmación estimada en {about}.',
   'Paid, {sum} refunded': 'Pagado, {sum} reembolsados',
   'Not paid. Can be paid until {when}': 'No pagado. Se puede pagar hasta el {when}',
+  'Not paid. Can be paid until {clock}': 'No pagado. Se puede pagar hasta las {clock}',
   'Payment on its way': 'Pago en camino',
   'Received, confirming': 'Recibido, confirmando',
   'Expired, not paid': 'Vencido, sin pagar',
@@ -534,24 +562,25 @@ export default {
   '{keeps}The refund leaves your wallet right away.': '{keeps}El reembolso sale de tu billetera al momento.',
   '{keeps}The refund leaves your wallet once this payment is confirmed. Keep the money there until then.':
     '{keeps}El reembolso sale de tu billetera cuando se confirme este pago. Deja el dinero ahí hasta entonces.',
-  'The refund is about to leave. Keep {sum} in your wallet until then.':
-    'El reembolso está a punto de salir. Deja {sum} en tu billetera hasta entonces.',
-  'The refund leaves once this payment is confirmed, in a few minutes. Keep {sum} in your wallet until then.':
-    'El reembolso sale cuando se confirme este pago, en unos minutos. Deja {sum} en tu billetera hasta entonces.',
   '{sum} in your wallet, {sum2} in Spending.': '{sum} en tu billetera, {sum2} en Spending.',
   'Not authorized yet': 'Aún sin autorizar',
   'Awaiting funds': 'Esperando fondos',
   'Authorized. Open the chat to join': 'Autorizado. Abre el chat para unirte',
   'Payment pending': 'Pago pendiente',
   'First payment on {until}': 'Primer pago el {until}',
+  'First payment on {clock}': 'Primer pago a las {clock}',
   'Past due': 'Atrasado',
   'Paused. Nothing is charged': 'En pausa. No se cobra nada',
   'Canceled. Access until {until}': 'Cancelada. Acceso hasta el {until}',
+  'Canceled. Access until {clock}': 'Cancelada. Acceso hasta las {clock}',
+  'Canceled, access until {clock}': 'Cancelada, acceso hasta las {clock}',
   'Canceled. Access until now': 'Cancelada. Acceso hasta ahora',
   'Invited. Paid period ended, but the link still works': 'Con invitación. El periodo pagado terminó, pero el enlace aún funciona',
   'Invited, not joined yet': 'Con invitación, aún sin unirse',
   'Invited, not joined yet. Paid you until {until}': 'Con invitación, aún sin unirse. Te pagó hasta el {until}',
-  'Past due, access ends {when}': 'Atrasado, el acceso termina {when}',
+  'Invited, not joined yet. Paid you until {clock}': 'Con invitación, aún sin unirse. Te pagó hasta las {clock}',
+  'Past due, access ends {when}': 'Atrasado, el acceso termina el {when}',
+  'Past due, access ends {clock}': 'Atrasado, el acceso termina a las {clock}',
   'Hasn’t joined the group yet': 'Aún no se ha unido al grupo',
   'Removed by you': 'Lo quitaste tú',
   'Left the group': 'Salió del grupo',
@@ -597,6 +626,12 @@ export default {
   'Pays your old wallet. Create a new link': 'Paga a tu billetera anterior. Crea un enlace nuevo',
   'Paid into': 'Dónde cobras',
   'Choose a wallet': 'Elige una billetera',
+  'Choose your wallet': 'Elige tu billetera',
+  'Set your own wallet first': 'Primero elige una billetera tuya',
+  'Your links pay into a wallet of yours, such as MetaMask. The wallet that the app made for you can’t send a refund with real money yet.':
+    'Tus enlaces cobran en una billetera tuya, como MetaMask. La que te hizo la app todavía no puede enviar un reembolso con dinero real.',
+  'Open a wallet of your own, such as MetaMask. The one that the app made for you can’t send a refund with real money yet, so no link pays into it.':
+    'Abre una billetera tuya, como MetaMask. La que te hizo la app todavía no puede enviar un reembolso con dinero real, así que ningún enlace cobra en ella.',
   'Your own wallet': 'Tu propia billetera',
   'Your own wallet, {wallet}': 'Tu propia billetera, {wallet}',
   'Your INTAFACED wallet': 'Tu billetera de INTAFACED',
@@ -612,9 +647,21 @@ export default {
     'Después, tus {n} enlaces abiertos dejan de funcionar y lo dicen. Los enlaces nuevos pagan a la billetera nueva.',
   'Until then your links pay the wallet you have now. Not you? Stop it and freeze your account.':
     'Hasta entonces tus enlaces pagan a la billetera actual. ¿No fuiste tú? Detenlo y congela tu cuenta.',
+  'Your sales go to another wallet': 'Tus ventas irán a otra billetera',
+  '{wallet} from {when}': '{wallet} desde el {when}',
   'Your sales go to another wallet from {when}': 'Tus ventas irán a otra billetera desde el {when}',
   'Until then your links pay the wallet you have now. If this wasn’t you, stop it and freeze your account.':
     'Hasta entonces tus enlaces pagan a la billetera actual. Si no fuiste tú, detenlo y congela tu cuenta.',
+  'New bill of {amount} USDC': 'Nueva factura de {amount} USDC',
+  '“{name}” is set up, to a new recipient or for a larger amount. The money leaves on {when} at the earliest. If this wasn’t you, cancel the bill and freeze your account.':
+    '“{name}” está preparada, para un destinatario nuevo o por un importe mayor. El dinero sale el {when} como pronto. Si no fuiste tú, cancela la factura y congela tu cuenta.',
+  'This bill can’t be read right now.': 'Ahora no se puede leer esta factura.',
+  'This bill isn’t on your list any more.': 'Esta factura ya no está en tu lista.',
+  'Cancelled. Nothing leaves.': 'Cancelada. No sale nada.',
+  'It has left already, so it can’t be cancelled any more.': 'Ya salió, así que ya no se puede cancelar.',
+  'It comes every month. This ends all of them.': 'Se repite cada mes. Esto las termina todas.',
+  'The bank didn’t confirm. Press again in a moment.': 'El banco no lo confirmó. Pulsa otra vez en un momento.',
+  'The bank can’t be reached. Press again in a moment.': 'No se puede contactar con el banco. Pulsa otra vez en un momento.',
   'Your sales go to another wallet now': 'Tus ventas van ahora a otra billetera',
   'Links from before have stopped and say so. If this wasn’t you, pause your links and freeze your account.':
     'Los enlaces de antes dejaron de funcionar y lo dicen. Si no fuiste tú, pausa tus enlaces y congela tu cuenta.',
@@ -713,6 +760,7 @@ export default {
     'Hasta {brief} en cualquier periodo de 24 horas. Todavía no salió nada. Pueden salir {cash} más {said}.',
   'Up to {brief} in any 24 hours. Nothing has gone yet.': 'Hasta {brief} en cualquier periodo de 24 horas. Todavía no salió nada.',
   '{words}, from tomorrow': '{words}, desde mañana',
+  '{words}, from {day}': '{words}, desde el {day}',
   'Keep none': 'No conservar ninguno',
   'Another limit in dollars': 'Otro límite en dólares',
   '{brief} a day is the most for everybody.': '{brief} al día es lo máximo para todos.',
@@ -723,10 +771,15 @@ export default {
   'Your {brief} a day counts from tomorrow {clock}.': 'Tu límite de {brief} al día vale desde mañana a las {clock}.',
   'Your {brief} a day counts from {day}, {clock}.': 'Tu límite de {brief} al día vale desde el {day}, {clock}.',
   'Raise your daily limit': 'Subir tu límite diario',
+  '{brief} a day from {clock}.': '{brief} al día desde las {clock}.',
+  '{brief} a day from tomorrow at {clock}.': '{brief} al día desde mañana a las {clock}.',
+  '{brief} a day from {day} at {clock}.': '{brief} al día desde el {day} a las {clock}.',
   'Raise to {brief} a day': 'Subir a {brief} al día',
   'If you ask now, it counts from tomorrow at {clock}.': 'Si lo pides ahora, vale desde mañana a las {clock}.',
   'We tell you at once on every device and address you switched on, and one press stops it.':
     'Te avisamos al instante en cada dispositivo y dirección que activaste, y lo detienes con un toque.',
+  'If a device or an address of yours was removed shortly before or after, it counts a day later.':
+    'Si poco antes o después se quitó un dispositivo o una dirección tuya, vale un día más tarde.',
   'Your account is frozen, so your limit can’t go up.': 'Tu cuenta está congelada, así que tu límite no puede subir.',
   'Less holds at once.': 'Uno más bajo vale al instante.',
   'Not seen on the network yet': 'Aún no se ve en la red',
@@ -988,7 +1041,15 @@ export default {
   'your Spending': 'tu Spending',
   '{costs} left {from}. Paid another way too? Then you get it back.':
     '{costs} salieron de {from}. ¿Pagaste también de otra forma? Entonces los recuperas.',
-  '{costs} left {from}, {cash} of it for us.': '{costs} salieron de {from}, {cash} de ahí para nosotros.',
+  '{costs} left {from}, {us} of it for us.': '{costs} salieron de {from}, {us} de ahí para nosotros.',
+  '{costs} left {from}.': '{costs} salieron de {from}.',
+  '{costs} left {from}, {fee} of it the partner’s fee.': '{costs} salieron de {from}, {fee} de ahí son la comisión del socio.',
+  '{costs} left {from}, {fee} of it the partner’s fee and {us} for us.':
+    '{costs} salieron de {from}, {fee} de ahí son la comisión del socio y {us} para nosotros.',
+  '{costs} left {from}. The shop gave back {back}, the partner’s fee included, and it is in {into}.':
+    '{costs} salieron de {from}. La tienda devolvió {back}, incluida la comisión del socio, y están en {into}.',
+  '{costs} left {from}, {fee} of it the partner’s fee. The shop gave back {back}, its share of the fee included, and it is in {into}.':
+    '{costs} salieron de {from}, {fee} de ahí son la comisión del socio. La tienda devolvió {back}, incluida su parte de la comisión, y están en {into}.',
   'This reached the shop after you paid another way. {back} is back in {into}.':
     'Esto llegó a la tienda después de que pagaras de otra forma. {back} están de vuelta en {into}.',
   '{costs} left {from}. The shop gave back {back}, and it is in {into}.':
@@ -1081,10 +1142,10 @@ export default {
     '{onThe}, hasta que la detengas. Puedes saltarte un mes. La primera factura se aparta ahora. Cada factura siguiente se puede apartar cuando haya vencido la anterior.',
   'The bank account changed. Check directly with the supplier.{a} I confirmed the new account.':
     'La cuenta bancaria cambió. Compruébalo directamente con el proveedor.{a} Confirmé la cuenta nueva.',
-  'New recipient. The first one can leave from about {billTime}. You can cancel until it leaves.':
-    'Destinatario nuevo. La primera puede salir desde alrededor del {billTime}. Puedes cancelar hasta que salga.',
-  'New recipient. It can leave from about {billTime}. You can cancel until it leaves.':
-    'Destinatario nuevo. Puede salir desde alrededor del {billTime}. Puedes cancelar hasta que salga.',
+  'New recipient or larger amount. The first one can leave from about {billTime}. You can cancel until it leaves.':
+    'Destinatario nuevo o importe mayor. La primera puede salir desde alrededor del {billTime}. Puedes cancelar hasta que salga.',
+  'New recipient or larger amount. It can leave from about {billTime}. You can cancel until it leaves.':
+    'Destinatario nuevo o importe mayor. Puede salir desde alrededor del {billTime}. Puedes cancelar hasta que salga.',
   'Limit for a day: $1,000, shared with cards and transfers. {cash} left before this one.':
     'Límite por día: $1,000, compartido con tarjetas y transferencias. Quedaban {cash} antes de esta.',
   'Only {cash} can be set aside now. This bill will wait for room.': 'Ahora solo se pueden apartar {cash}. Esta factura esperará espacio.',

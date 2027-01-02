@@ -5,6 +5,7 @@ import { CHAT, firstFree, PER, sum, when } from '../../../get-paid/words.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Chat, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
 import { known } from '../../columns/trail.ts';
+import { useAmount } from '../../columns/which-number.tsx';
 import { squareCode } from '../../you/qr.ts';
 import { Letter, Sum } from '../family.tsx';
 import { CameLoose } from '../loose.tsx';
@@ -86,7 +87,7 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
             ))}
           </Box>
         ) : null}
-        {member ? null : <ByHand offer={o} />}
+        <ByHand code={o.code} />
         {member ? null : change}
       </div>
       {member ? (
@@ -103,13 +104,14 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
     </div>
   );
 }
-function ByHand({ offer }: { offer: Offer }): JSX.Element | null {
+/** `title`: of a sale, where the page isn't its own. */
+export function ByHand({ code, title }: { code: string; title?: string }): JSX.Element | null {
   const { engine, Box, to } = useHere(),
-    sale = known(useLive(engine.sale(offer.code)));
+    sale = known(useLive(engine.sale(code)));
   return sale?.loose?.length ? (
-    <Box>
-      <div className="gr-in">
-        <CameLoose of={sale} take={engine.byHand} stray={(id) => to(`paid-${offer.code}.${id}`)} />
+    <Box {...(title === undefined ? {} : { title, more: sum(sale.offer.amount), className: 'gr-hand' })}>
+      <div className={title === undefined ? 'gr-in alone' : 'gr-in'}>
+        <CameLoose of={sale} take={engine.byHand} stray={(id) => to(`paid-${code}.${id}`)} />
       </div>
     </Box>
   ) : null;
@@ -384,6 +386,7 @@ function Change({ offer: o }: { offer: Offer }): JSX.Element {
     { busy, no, run } = useGo(),
     [does, begin] = useState<'price' | 'end' | null>(null),
     [price, type] = useState(o.amount),
+    { field, which } = useAmount(price, type),
     amount = /^\d{1,9}(\.\d{1,6})?$/.test(price) && !/^0+(\.0+)?$/.test(price) ? price : null,
     member = o.kind === 'member',
     leave = (words: string): JSX.Element => (
@@ -424,8 +427,9 @@ function Change({ offer: o }: { offer: Offer }): JSX.Element {
           >
             <label className="rk-field">
               <span>$</span>
-              <input value={price} inputMode="decimal" aria-label="New price" onChange={(e) => type(e.target.value.trim())} />
+              <input {...field} aria-label="New price" />
             </label>
+            {which}
             <p className="rk-note">
               {member
                 ? 'A lower price applies to everyone, and members are asked to authorize it. A higher price applies only to new members.'

@@ -1,3 +1,4 @@
+import { hostOnly, messageOf } from '@intafaced/feature-kit';
 import type { TRPCError } from '@trpc/server';
 import { getHTTPStatusCodeFromError } from '@trpc/server/http';
 
@@ -16,12 +17,12 @@ export function safeErrorFields(err: unknown): { name: string; message: string; 
     const code = (err as { code?: unknown }).code;
     return {
       name: err.name,
-      message: err.message,
+      message: messageOf(err),
       ...(typeof code === 'string' || typeof code === 'number' ? { code: String(code) } : {}),
-      ...(err.stack ? { stack: err.stack } : {}),
+      ...(err.stack ? { stack: hostOnly(err.stack) } : {}),
     };
   }
-  return { name: 'NonError', message: typeof err === 'string' ? err : 'non-error value thrown' };
+  return { name: 'NonError', message: typeof err === 'string' ? hostOnly(err) : 'non-error value thrown' };
 }
 
 export function logTrpcServerFault(log: TrpcFaultLogger, info: TrpcFaultInfo): void {

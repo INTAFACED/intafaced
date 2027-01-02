@@ -10,6 +10,7 @@ import type { LimitsPart, Paid, Ward } from '../../../plug/rooms/limits.ts';
 import { day, hour, useKnown, usePlug } from '../../columns/kit.tsx';
 import { useKeepsSpending } from '../../columns/pieces.tsx';
 import { cash } from '../../columns/figure.ts';
+import { useAmount } from '../../columns/which-number.tsx';
 import { brief, canUse, Chips, Letter, Sum, useOne } from '../family.tsx';
 
 const DAY = 86_400_000;
@@ -124,6 +125,7 @@ function Another({ ward, engine, frozen }: { ward: Ward; engine: LimitsPart; fro
     own = same(holds, start) ? null : holds,
     [pick, set] = useState<string>(own === null ? 'none' : ([...few, ...above].find((x) => same(x, own)) ?? 'other')),
     [typed, type] = useState(pick === 'other' ? own! : ''),
+    { field, which } = useAmount(typed, type),
     one = useOne(),
     now = Date.now(),
     asked = pick === 'none' ? null : pick === 'other' ? typed.trim() : pick,
@@ -135,8 +137,10 @@ function Another({ ward, engine, frozen }: { ward: Ward; engine: LimitsPart; fro
     stays = good && same(will, holds),
     waits = !!next && good && same(will, next.day),
     /** The one that was asked for says so on itself, so that nobody presses it twice. */
-    soon = (day: Dec | null, words: string): string =>
-      next && same(next.day, day) ? `${words}, from ${sameDay(next.from, now) ? hour(next.from) : 'tomorrow'}` : words,
+    soon = (of: Dec | null, words: string): string =>
+      next && same(next.day, of)
+        ? `${words}, from ${sameDay(next.from, now) ? hour(next.from) : sameDay(next.from, now + DAY) ? 'tomorrow' : day(next.from)}`
+        : words,
     name = (x: Dec): string => (most !== null && same(x, most) ? `${brief(x)}, the most` : brief(x));
   return (
     <div className="lm-set">
@@ -172,15 +176,10 @@ function Another({ ward, engine, frozen }: { ward: Ward; engine: LimitsPart; fro
       {pick === 'other' ? (
         <label className="rk-field">
           <span>$</span>
-          <input
-            inputMode="decimal"
-            autoComplete="off"
-            aria-label="Another limit in dollars"
-            value={typed}
-            onChange={(e) => type(e.target.value)}
-          />
+          <input {...field} aria-label="Another limit in dollars" />
         </label>
       ) : null}
+      {pick === 'other' ? which : null}
       {tooMuch ? <p className="rk-note">{`${brief(most!)} a day is the most for everybody.`}</p> : null}
       {stays || waits || !good || tooMuch ? null : higher && frozen ? (
         <p className="rk-note">{NO_RAISE}</p>
@@ -205,7 +204,7 @@ function Another({ ward, engine, frozen }: { ward: Ward; engine: LimitsPart; fro
           </button>
           <p className="rk-note">
             {higher
-              ? `If you ask now, it counts from ${said(now + DAY, now)}. We tell you at once on every device and address you switched on, and one press stops it.`
+              ? `If you ask now, it counts from ${said(now + DAY, now)}. We tell you at once on every device and address you switched on, and one press stops it. If a device or an address of yours was removed shortly before or after, it counts a day later.`
               : 'Less holds at once.'}
           </p>
         </>

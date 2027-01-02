@@ -19,11 +19,14 @@ export default {
     'cool down',
     'safe money',
     'keep money separate',
+    'pots',
+    'checklist',
+    'pre-trade checklist',
     'my morning',
     'morning',
     'morning routine',
   ],
-  about: ['Own rules', 'Held back by your limit', 'Safe money', 'Your morning'],
+  about: ['Own rules', 'Checklist before a trade', 'Held back by your limit', 'Safe money', 'Your morning'],
   opens:
     'Decide on a calm day how much a bad day may cost. Once you have lost that much, no new trade opens until the next day, and you can always close.',
   parts: [
@@ -45,9 +48,22 @@ export default {
       ],
     },
     {
+      title: 'A checklist before each trade',
+      has: [
+        {
+          steps: [
+            'Type `checklist` in Search and write what you want to have looked at, up to 8 lines.',
+            'Each order that adds risk then shows them in its review, to tick.',
+          ],
+        },
+        'Switch on **Hold the order until all are ticked**, and the order waits for you. A close, a stop loss or a cancel never does.',
+      ],
+    },
+    {
       title: 'Money that trading shouldn’t touch',
       has: [
         'In Money, find **Safe money**, type an amount and press **Keep separate**. From then on, each order tells you when it would leave too little.',
+        'Under it, **+ Add pot** names a part of it: tax, rent, a holiday. It moves no money.',
         'Only money outside Trading is safe, because what is in Trading can be lost. **Move** takes it to your wallet.',
       ],
     },

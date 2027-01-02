@@ -6,7 +6,7 @@ import type { AloneRun } from '../../../plug/alone.ts';
 import type { Dec } from '../../../plug.ts';
 import type { LabResult } from '../../../plug/lab.ts';
 import { answerOf, exact } from '../../lab/words.ts';
-import { liesIn } from '../../../base/also-said.ts';
+import { cameBack, hasCents, liesIn } from '../../../base/also-said.ts';
 import { abs, sign } from '../../../base/dec.ts';
 import { short, sum } from '../../pay/words.ts';
 
@@ -94,13 +94,14 @@ export const STOPPED: Record<Stop['reason'], string> = {
   end_time: 'the end time passed',
 };
 
-/** Whether a whole cent or more lies there. Less than that can't come back, and nothing offers to bring it. */
-export const hasCents = (worth: Dec): boolean => sign(liesIn({ worth })!) > 0;
-/** What lies in its account, in the whole cents that come back: the figure of the button that brings it, "$499.62" for 499.628866. */
-export const liesWords = (worth: Dec): string => exact(liesIn({ worth })!, false);
+/** What lies in its account: the figure of the button that brings it, "$499.63" for 499.628866 once it is over. Null: nobody can say it right now. */
+export const liesWords = (run: Parameters<typeof liesIn>[0]): string | null => {
+  const lies = liesIn(run);
+  return lies && exact(lies, false);
+};
 /** A start that ended before it could trade, and what lies in its account. An amount that can't be read is left out. */
 function neverOf(worth: Dec | null, permission: boolean | null): string {
-  const lies = worth !== null && hasCents(worth) ? `Balance ${liesWords(worth)}` : '',
+  const lies = worth !== null && hasCents(worth) ? `Balance ${exact(cameBack(worth)!, false)}` : '',
     lists = permission ? 'Exchange permission still active' : '';
   if (lies || lists) return ['Ended without trades', lies, lists].filter(Boolean).join(' · ');
   if (worth === null || permission === null) return 'Ended without trades';

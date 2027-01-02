@@ -245,6 +245,39 @@ describe('cross-device safe money, bills, and dismissals sync (remote.ts)', () =
     expect(server.getRow(ALICE).value).toMatchObject({ dayOffered: false, silence: { ignored: { [id]: 1 }, until: { [id]: reset } } });
   });
 
+  // Catches: a pot somebody made that is gone on their other device, or one person's pots under another's account.
+  it('keeps pots with the figure on both devices, and only for their owner', async () => {
+    const server = makeFakeIdentityServer(),
+      clock = { now: NOW },
+      desk = makeDevice(server, ALICE, makeMemoryStorage(), clock),
+      phone = makeDevice(server, ALICE, makeMemoryStorage(), clock),
+      said = (d: typeof desk) => {
+        const now = d.remote.store.read();
+        return now.is === 'known' ? [now.value.target, ...(now.value.pots ?? []).map((p) => `${p.name} ${p.amount}`)] : now.is;
+      };
+    expect(desk.remote.store.addPot!('Tax', '500', clock.now)).toBe(false); // not read yet
+    await desk.refresh();
+    await phone.refresh();
+    expect(desk.remote.store.addPot!('  Tax ', '500', clock.now)).toBe(true);
+    await desk.remote.flush();
+    // The phone hasn't heard of it, and adds its own.
+    expect(phone.remote.store.addPot!('Holiday', '300.50', clock.now)).toBe(true);
+    await phone.remote.flush();
+    await desk.refresh();
+    expect(said(desk)).toEqual(['800.5', 'Tax 500', 'Holiday 300.5']);
+    expect(said(phone)).toEqual(said(desk));
+
+    const now = desk.remote.store.read();
+    expect(desk.remote.store.removePot!(now.is === 'known' ? now.value.pots![0]!.id : '', clock.now)).toBe(true);
+    await desk.remote.flush();
+    await phone.refresh();
+    expect(said(phone)).toEqual(['800.5', 'Holiday 300.5']);
+
+    desk.userId.set(BOB);
+    await desk.refresh();
+    expect(said(desk)).toEqual([null]);
+  });
+
   it('syncs Desk -> Phone -> Desk for safe money, bills, and dismissals', async () => {
     const server = makeFakeIdentityServer();
     const clock = { now: NOW };

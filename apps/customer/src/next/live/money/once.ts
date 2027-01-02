@@ -164,6 +164,18 @@ const isBy = (where: Where, step: Scaled, amount: Scaled): boolean => {
   return compare(times(off, FIFTY), amount) <= 0;
 };
 
+/**
+ * Whether a wallet that has more now can have got it from this move, though it isn't just as much: somebody else can have paid them meanwhile, or both came
+ * between two reads. The wallet's own list says it, once it is whole up to the block of that read. Null: it isn't yet. Nobody can read it: then yes.
+ */
+function canBe({ arrival }: Way, step: Step, amount: Scaled): boolean | null {
+  if (!arrival || !step.up || step.rest === amount || step.block === undefined) return true;
+  const { came, whole } = arrival;
+  if (came?.id === step.id) return came.block <= step.block;
+  if (!(step.id in whole) || whole[step.id] === null) return true;
+  return (whole[step.id] ?? -1) >= step.block ? false : null;
+}
+
 /** Its list was read at this block, and says whether it has moved. */
 function heardAt(one: Known, block: number): void {
   if (one.way.there) {
@@ -211,6 +223,20 @@ function earlyUntil(
   const first = next && firstAt(next.id);
   return !arrival && !far && first !== undefined ? ifBefore(heardAt, first + lags(to)) : null;
 }
+
+/**
+ * Its wallet and that wallet's own list were read up to the same block, and the list has nothing that left: so all of it lies there still. A quiet network
+ * makes no new block, so no answer of it is ever later than the move (`earlyUntil`), and this alone tells.
+ */
+const isStillThere = ({ from, departs, debit, there }: Way, places: readonly Lying[]): boolean =>
+  from === 'wallet' &&
+  !debit &&
+  !there &&
+  !!departs &&
+  places.some(({ id, block, coins }) => {
+    const whole = departs.whole[id];
+    return coins !== null && block !== undefined && typeof whole === 'number' && whole >= block;
+  });
 
 /** Whether its place that isn't the wallet was read before the very block it is in, so that place doesn't have it yet, whatever a list says. */
 const isBehind = ({ read, block }: Way): boolean => read !== undefined && block !== undefined && read.block < block;
@@ -306,17 +332,23 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
     }
     steps = steps.filter((one) => now - one.at < KEEP_MS);
   }
+  /** The changes of a place that can be this move, the one by just its amount first. */
+  const changes = (one: Known, where: Where, up: boolean, amount: Scaled): Step[] =>
+    steps
+      .filter(
+        (each) =>
+          each.where === where &&
+          each.asset === one.way.asset &&
+          each.up === up &&
+          each.at >= one.first - LIST_MS &&
+          each.rest > ZERO &&
+          isBy(where, each.rest, amount) &&
+          canBe(one.way, each, amount) !== false,
+      )
+      .sort((a, b) => Number(b.rest === amount) - Number(a.rest === amount));
   /** Whether a place changed by this move. What explains one move explains no other. */
   function moved(one: Known, where: Where, up: boolean, amount: Scaled): boolean {
-    const step = steps.find(
-      (each) =>
-        each.where === where &&
-        each.asset === one.way.asset &&
-        each.up === up &&
-        each.at >= one.first - LIST_MS &&
-        each.rest > ZERO &&
-        isBy(where, each.rest, amount),
-    );
+    const step = changes(one, where, up, amount)[0];
     if (!step) return false;
     step.rest = compare(step.rest, amount) > 0 ? sub(step.rest, amount) : ZERO;
     one.sought.add(`${where} ${up}`);
@@ -453,6 +485,16 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
     /** From when on the answers can tell each move that is asked for. Null: nobody knows, so perhaps the next one does. */
     const froms: (Time | null)[] = [];
     const [flying, landed, unknown]: [string[], string[], Way[]] = [[], [], []];
+    /** The wallet still counts it, so it isn't on its way as well. Where its new place has it already, the wallet has to be read again first. */
+    const staysThere = (one: Known): false => {
+      one.landed ||= moved(one, one.way.to, true, dec(one.way.amount) ?? ZERO);
+      if (isApart(one, worth, now) || one.landed || one.way.there) {
+        apart = asks = true;
+        froms.push(null);
+      }
+      if (!one.landed && !one.way.there) flying.push(one.way.id);
+      return false;
+    };
     const counted = [...known.values()].filter((one) => {
       const { from, to, takes, amount } = one.way;
       const told = byBlock(one, places, now);
@@ -480,26 +522,37 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       if (debit && source?.coins && !source.unread?.includes(one.way.asset) && source.block !== undefined) {
         // The wallet still includes it, even if trading has already credited it. A timeout cannot settle that disagreement.
         if (source.block < debit.block) {
-          one.landed ||= moved(one, to, true, dec(amount) ?? ZERO);
-          if (isApart(one, worth, now) || one.landed || one.way.there) apart = true;
-          if (!one.landed && !one.way.there) flying.push(one.way.id);
-          return false;
+          return staysThere(one);
         }
         if (!over && !one.left) {
           moved(one, from, false, dec(takes) ?? ZERO);
           one.left = true;
         }
       }
+      if (!one.left && isStillThere(one.way, places)) return staysThere(one);
       one.left ||= !over && moved(one, from, false, dec(takes) ?? ZERO);
       const late = !one.left && answers && one.toldAt !== null && now - one.toldAt >= againMs(from);
       one.left ||= late;
+      // The wallet has more, and its own list can't say yet whether that is this one or somebody else's.
+      const other = one.left && !one.landed ? changes(one, to, true, dec(amount) ?? ZERO)[0] : undefined;
+      if (other && canBe(one.way, other, dec(amount) ?? ZERO) === null) {
+        one.unsureAt ??= now;
+        if (now - one.unsureAt < ASKS_MS) {
+          apart = asks = true;
+          froms.push(null);
+          flying.push(one.way.id);
+          return false;
+        }
+      }
       // the exchange can also put it back, before its list says that it didn't go
       const back = () => from === 'trading' && moved(one, from, true, dec(takes) ?? ZERO);
       one.landed ||= one.left && (moved(one, to, true, dec(amount) ?? ZERO) || back());
       // No list tells the block of a move to or from one of these, and Spending is read as seldom as the wallet. So its new place can show it before its
-      // old one was read again.
+      // old one was read again. So can trading, where nothing says yet with which block a deposit left the wallet: it is read five times as often.
       if (
-        (from === 'spending' || [to, from].some((one) => one === 'protected' || one === 'ideas' || one === 'savings')) &&
+        (from === 'spending' ||
+          (from === 'wallet' && to === 'trading') ||
+          [to, from].some((one) => one === 'protected' || one === 'ideas' || one === 'savings')) &&
         !one.left &&
         !one.landed &&
         moved(one, to, true, dec(amount) ?? ZERO)
@@ -508,7 +561,10 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
         one.twiceAt = now;
       }
       if (one.left) one.twiceAt = null;
-      if (one.twiceAt !== null && now - one.twiceAt < againMs(from)) apart = true;
+      if (one.twiceAt !== null && now - one.twiceAt < againMs(from)) {
+        apart = asks = true;
+        froms.push(null);
+      }
       // it had moved before anybody could compare the two
       if (from === 'trading' && one.left && (late || one.worth === null)) one.whole = true;
       if (isApart(one, worth, now)) apart = true;

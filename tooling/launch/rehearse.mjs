@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-// Plays launch day on an empty machine that is thrown away afterwards: node tooling/launch/rehearse.mjs <prod|stranger|bad-day|alarms|load|day>
+// Plays launch day on an empty machine that is thrown away afterwards: node tooling/launch/rehearse.mjs <prod|stranger|bad-day|alarms|load|limits|day>
 // It launches nothing, reaches no exchange and no customer, and reads no secret of ours.
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { setDefaultCACertificates, getCACertificates } from 'node:tls';
+import { logsKeepQuiet } from './logs.mjs';
+import { roomsSettings } from './rooms-settings.mjs';
 import { OUTSIDE, outsideCa, ownerFile, worldOutside } from './settings.mjs';
 import { ROOT, compose, containers, onHost, pause, run, said, services, weight } from './stack.mjs';
 
@@ -47,13 +49,13 @@ async function make(posture, change, also = []) {
 }
 
 /** The whole platform with its public address open. It can't be `prod`: there nobody gets in without the owner's sanctions list. */
-async function open(change, also) {
+async function open(change, also, symbols = ['BTC-PERP', 'ETH-PERP', 'BTC-USDC']) {
   const { foundersOpen } = await import('./founders.mjs');
   const undecided = await make('test', change, also);
   if (!onHost('open').ok) throw new Error('the public door did not open');
   countriesAreKnown();
   note(`${containers().length} containers; ${undecided} settings are made up, because the owner has not decided them`);
-  return foundersOpen({ symbols: ['BTC-PERP', 'ETH-PERP', 'BTC-USDC'], note });
+  return foundersOpen({ symbols, note });
 }
 
 /** As the front asks for somebody from there; who calls from outside can't say where they are, because the front says it anew. */
@@ -117,10 +119,21 @@ async function load() {
   await play({ note, fail, ca: outsideCa() });
 }
 
+/** How many people one address at the exchange carries, when the exchange counts what it is asked as the real one does. */
+async function limits() {
+  process.env.EXCHANGE_TEST_DOOR = '7562';
+  const { limits: play } = await import('./limits.mjs');
+  await open(oneAddress, ['tooling/launch/limits.yml'], ['BTC-PERP', 'ETH-PERP']);
+  await play({ note, fail, ca: outsideCa(), report });
+}
+
 async function walk() {
   const { stranger } = await import('./stranger.mjs');
-  await open();
+  const { rooms } = await import('./rooms.mjs');
+  await open(roomsSettings, ['tooling/launch/rooms.yml']);
   await stranger({ note, fail });
+  await rooms({ note, fail });
+  logsKeepQuiet({ note, fail });
 }
 
 /** Production's own rules, with what the owner hasn't decided left blank. */
@@ -202,7 +215,7 @@ async function refuses(service, code, words, more = []) {
   console.log(said(service));
 }
 
-const PARTS = { prod, stranger: walk, 'bad-day': badDay, alarms: ring, load, day: whole };
+const PARTS = { prod, stranger: walk, 'bad-day': badDay, alarms: ring, load, limits, day: whole };
 if (!PARTS[part]) {
   console.error(`usage: rehearse.mjs <${Object.keys(PARTS).join('|')}>`);
   process.exit(2);

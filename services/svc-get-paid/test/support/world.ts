@@ -82,6 +82,9 @@ class Frozen extends Set<string> {
   }
 }
 /** A real Postgres, a real chain, the real service, the practice town beside it, and a stand-in for who people are, which believes the front door alone. */
+/** As on the beta: the exchange takes dollars in at this address, and sends from it what somebody takes out. */
+export const TRADING = '0x00000000000000000000000000000000de905170';
+
 export class World {
   readonly door = pretendFrontDoor();
   readonly people = new Map<string, Human>();
@@ -90,6 +93,8 @@ export class World {
   readonly cleared = new Map<string, number>();
   /** Nobody says whether anybody has. */
   silent = false;
+  /** Other wallets of theirs, by address in small letters, and whose each is. The app made none of them. */
+  readonly second = new Map<string, string>();
   /** Nobody says whose a wallet is. */
   unowned = false;
   running: Running | null = null;
@@ -149,6 +154,7 @@ export class World {
       DATABASE_URL: database,
       GET_PAID_RPC_URL: chain.url,
       GET_PAID_TOKEN: USD,
+      GET_PAID_TRADING_PAYS_FROM: TRADING,
       GET_PAID_KEY_FILE: keyFile,
       GET_PAID_PRACTICE: 'on',
       GET_PAID_POLL_MS: '60',
@@ -184,6 +190,10 @@ export class World {
     return this.money;
   }
 
+  /** Whose key sends from the next start on. Null: nobody here can send. */
+  sender(key: `0x${string}` | null): void {
+    writeFileSync(this.env.GET_PAID_KEY_FILE ?? '', JSON.stringify(key === null ? {} : { relayer: key }));
+  }
   async startTown(): Promise<void> {
     const at = this.env.GET_PAID_TOWN_URL ?? '';
     this.town = spawn(process.execPath, ['--import', 'tsx', 'test/practice-town/server.ts'], {
@@ -232,10 +242,12 @@ export class World {
       const say = (status: number, body: unknown) =>
         res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
       if (req.url === '/health') return void (this.halted === null ? res.destroy() : say(200, { ok: true, postingEnabled: !this.halted }));
-      const owned = /^\/internal\/wallet-owners\/(0x[0-9a-f]{40})$/.exec(req.url ?? '')?.[1];
+      const owned = /^\/internal\/wallet-owners\/(0x[0-9a-f]{40})(?:\?made=1)?$/.exec(req.url ?? '')?.[1];
       if (owned !== undefined) {
         const owners = [...this.people.values()].filter((p) => p.wallet.address.toLowerCase() === owned).map((p) => p.id);
-        return void (this.unowned ? say(503, { code: 'protocol.unavailable' }) : say(200, { wallet: owned, owners }));
+        const made = req.url?.endsWith('?made=1') ? { made: owners.length > 0 } : {};
+        owners.push(...[this.second.get(owned) ?? []].flat());
+        return void (this.unowned ? say(503, { code: 'protocol.unavailable' }) : say(200, { wallet: owned, owners, ...made }));
       }
       const [, asked, freeze] = /^\/internal\/(self-freeze|account-pause)\/([^/]+)$/.exec(req.url ?? '') ?? [];
       if (freeze !== undefined) {
@@ -337,6 +349,16 @@ export class World {
     if (dollars > 0) await this.chain.mint(human.wallet.address, usd(dollars));
     await this.ok(human, call.MORNING_READ);
     return human;
+  }
+  /** The same, and their links pay a wallet of their own that the app didn't make, as they have to where the money is real. */
+  async seller(handle: string): Promise<Human> {
+    const human = await this.person(handle);
+    const wallet = privateKeyToAccount(generatePrivateKey());
+    const { network } = await this.ok(human, call.MORNING_READ);
+    const at = Math.floor(Date.now() / 1000);
+    const signature = await signWith(wallet, call.paidIntoData({ wallet: wallet.address, seller: handle, at, network }));
+    await this.ok(human, call.PAID_INTO_SET, { body: { wallet: wallet.address, at, signature } });
+    return { ...human, wallet };
   }
   async stranger(dollars = 0): Promise<Stranger> {
     const stranger = { browser: newKey(), wallet: privateKeyToAccount(generatePrivateKey()) };

@@ -9,6 +9,7 @@ import chart from './pages/chart.ts';
 import volume from './pages/volume.ts';
 import close from './pages/close.ts';
 import desk from './pages/desk.ts';
+import drawing from './pages/drawing.ts';
 import fees from './pages/fees.ts';
 import find from './pages/find.ts';
 import firstTrade from './pages/first-trade.ts';
@@ -23,6 +24,7 @@ import orderTypes from './pages/order-types.ts';
 import ownLimits from './pages/own-limits.ts';
 import pay from './pages/pay.ts';
 import payAShop from './pages/pay-a-shop.ts';
+import payFromYourOwn from './pages/pay-from-your-own.ts';
 import payYourself from './pages/pay-yourself.ts';
 import phone from './pages/phone.ts';
 import protectedMoney from './pages/protected.ts';
@@ -61,6 +63,7 @@ export const PAGES: readonly Page[] = [
   readAMarket,
   ask,
   chart,
+  drawing,
   volume,
   testAnIdea,
   follow,
@@ -78,6 +81,7 @@ export const PAGES: readonly Page[] = [
   savings,
   borrow,
   pay,
+  payFromYourOwn,
   payAShop,
   shopPass,
   card,

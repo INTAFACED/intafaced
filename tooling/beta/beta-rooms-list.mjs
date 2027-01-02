@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { slotPorts } from '../scripts/local-test-facts.mjs';
+import { slotPorts, TEST_VENUE_DEPOSIT_ADDRESS } from '../scripts/local-test-facts.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 
 /** A part of the beta's own stack, on this machine. */
@@ -287,8 +287,12 @@ const EVERY_ROOM = [
       MONEY_ROOMS: 'people-pay,get-paid,save,payouts',
       // Whether somebody has frozen everything of theirs.
       IDENTITY_URL: here(stack.identity),
+      // Whether a device or an address of theirs went just before they asked for a higher limit.
+      NOTIFY_URL: here(stack.notify),
       // TEST values: the most that may leave one person in 24 hours, over everything, and for bills by themselves.
       MONEY_DAY_MOST: '1000',
+      // And how far somebody may raise their own, a day after they ask.
+      MONEY_DAY_RAISED_MOST: '5000',
       MONEY_BILLS_MOST: '5000',
       // Where svc-notify hears that money came, or that somebody loosened a limit.
       NATS_URL: `nats://127.0.0.1:${stack.nats}`,
@@ -414,6 +418,8 @@ const EVERY_ROOM = [
         // The same dollars as between people, on the beta's own chain, which also gives the coins for the fees. So no key is kept.
         GET_PAID_RPC_URL: here(chain.gate),
         GET_PAID_TOKEN: '0x000000000000000000000000000000000000d011',
+        // What somebody takes out of trading comes from there, and is no buyer's.
+        GET_PAID_TRADING_PAYS_FROM: TEST_VENUE_DEPOSIT_ADDRESS,
         GET_PAID_TOWN_URL: here(6264),
         GET_PAID_TELEGRAM_API: `${here(6264)}/telegram`,
         GET_PAID_TELEGRAM_LINK: `${here(6264)}/telegram`,
@@ -501,6 +507,9 @@ const REPO = fileURLToPath(new URL('../..', import.meta.url));
 export const roomsIn = (repo = REPO) => EVERY_ROOM.filter(({ service }) => fs.existsSync(`${repo}/services/${service}/package.json`));
 
 export const ROOMS = Object.freeze(roomsIn());
+
+/** It reads the TEST chain of the beta's own stack. A practice network of its own goes on by itself, whatever becomes of that chain. */
+export const readsOurChain = ({ settings, practice }) => Object.values({ ...settings, ...practice?.settings }).includes(here(chain.gate));
 
 /** Those the beta itself runs. What one of them would ask of a room that waits is blank. */
 export const onBeta = (rooms = ROOMS) => {

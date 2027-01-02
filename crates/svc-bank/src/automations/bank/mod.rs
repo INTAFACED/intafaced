@@ -5,8 +5,10 @@ mod book;
 mod cash;
 mod days;
 mod dollars;
+mod gives;
 mod guests;
 mod incoming;
+mod may;
 mod monthly;
 pub(crate) mod orders;
 mod ours;
@@ -34,7 +36,7 @@ use crate::{
         step_up,
     },
 };
-use service_kit::{json::Json, time::Instant};
+use service_kit::{edge::Principal, json::Json, time::Instant};
 pub use wire::Bank;
 use wire::field;
 const DAY: i64 = 86400000;
@@ -300,7 +302,7 @@ impl Bank {
         let at_shop: bool = row.get(2);
         // Their own dollars go straight to this partner, and only from somebody whom it knows.
         let is_guests = rail::of_guests(&charge);
-        let unknown = is_guests && (d.w.spends.is_none() || rail::known_as(d, user)?.is_none());
+        let unknown = is_guests && (d.w.spends.is_none() || !self.knows(d, user)?);
         let mut unfair = false;
         let ours = if at_shop {
             let rate = positive(per_dollar)?;
@@ -355,6 +357,8 @@ impl Bank {
             && let Json::Object(fields) = &mut preview
         {
             fields.push(("ours".to_owned(), Json::str(ours.cents.to_string())));
+            let theirs = ours::theirs((cost, local), positive(per_dollar)?);
+            fields.push(("theirs".to_owned(), Json::str(theirs.to_string())));
             if !code.is_empty()
                 && !is_guests
                 && let Some(back) = guests::quote(d, user, (code, local, cost))?
@@ -445,65 +449,10 @@ impl Bank {
             "bankPay.shopOffers" => guests::shops(d, user),
             "bankPay.shopElsewhere" => orders::elsewhere(bank()?, d, user, v("id")),
             "bankPay.shopCodes" => bank()?.samples(),
-            "bankPay.till" => {
-                let at = staff::at(d, p, false)?;
-                // Whoever freezes everything opens no code, and neither does a cashier of a frozen owner.
-                may_pay(d, user)?;
-                if at.staff.is_some() {
-                    may_pay(d, &at.shop)?;
-                }
-                bank()?.till(d, &at, ctx)
-            }
-            // Cash is no payment of ours, only a note of what somebody did with their own drawer. So a freeze doesn't stop it.
-            "bankPay.tillDrawer" => Self::till_drawer(d, &staff::at(d, p, false)?, ctx),
-            "bankPay.tillCash" => Self::till_cash(d, &staff::at(d, p, false)?, ctx),
-            "bankPay.tillCount" => Self::till_count(d, &staff::at(d, p, false)?, ctx),
-            "bankPay.tillVoid" => bank()?.till_void(d, &staff::at(d, p, false)?, ctx),
-            "bankPay.tillHire" => {
-                may_pay(d, user)?;
-                Self::till_hire(d, user, ctx)
-            }
-            "bankPay.tillFire" => Self::till_fire(d, user, ctx),
             "bankPay.tillEnter" => Self::till_enter(d, p, ctx),
             "bankPay.tillLeave" => Self::till_leave(d, p),
-            "bankPay.tillShop" => {
-                may_pay(d, user)?;
-                bank()?.till_shop(d, user, ctx)
-            }
-            "bankPay.tillAsk" => Self::till_ask(d, &staff::at(d, p, false)?, ctx),
-            "bankPay.tillAsks" => asks::waiting(d, user),
-            "bankPay.tillAskNo" => {
-                if staff::at(d, p, false)?.staff.is_some() {
-                    return Err(invalid());
-                }
-                Self::till_ask_no(d, user, ctx)
-            }
-            "bankPay.tillRefund" => {
-                // Only the owner gives back.
-                if staff::at(d, p, false)?.staff.is_some() {
-                    return Err(invalid());
-                }
-                if let Some(back) = Self::cash_back(d, user, ctx)? {
-                    return Ok(back);
-                }
-                may_pay(d, user)?;
-                bank()?.refund(d, user, ctx)
-            }
-            // The book, its days and the new guests are the owner's alone.
-            book @ ("bankPay.tillDays" | "bankPay.tillClose" | "bankPay.tillBook"
-            | "bankPay.tillGuests" | "bankPay.tillOffer") => {
-                if staff::at(d, p, false)?.staff.is_some() {
-                    return Err(invalid());
-                }
-                match book {
-                    "bankPay.tillClose" => bank()?.till_close(d, user, ctx),
-                    "bankPay.tillDays" => bank()?.till_days(d, user),
-                    "bankPay.tillGuests" => bank()?.till_guests(d, user),
-                    "bankPay.tillOffer" => bank()?.till_offer(d, user, ctx),
-                    _ => Self::till_book(d, user, ctx),
-                }
-            }
-            "bankPay.tillSales" => bank()?.till_sales(d, &staff::at(d, p, false)?),
+            "bankPay.tillAsks" => asks::waiting(d, p),
+            _ if is_till => Self::at_till(d, p, ctx),
             "bankPay.schedule" if v("from") == "wallet" => {
                 may_pay(d, user)?;
                 orders::from_wallet(bank()?, d, user, ctx)
@@ -517,6 +466,57 @@ impl Bank {
                 monthly::cancel(d.transfer_bank, d, user, ctx)
                     .unwrap_or_else(|| orders::cancel(d.transfer_bank, d, user, v("id")))
             }
+            _ => Err(invalid()),
+        }
+    }
+    /// Everything at a till in rupiah. Who may do it is asked before anything else (`may.rs`).
+    fn at_till(d: &Deps<'_>, p: &Principal, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+        let at = staff::at(d, p, ctx.call.path, false)?;
+        let bank = || d.transfer_bank.ok_or_else(unavailable);
+        // Whoever freezes everything opens no code and gives nothing back, and neither does anybody at the till of a frozen owner.
+        let may_move = || {
+            may_pay(d, &p.user_id)?;
+            if at.staff.is_some() {
+                may_pay(d, &at.shop)?;
+            }
+            Ok(())
+        };
+        match ctx.call.path {
+            "bankPay.till" => {
+                may_move()?;
+                bank()?.till(d, &at, ctx)
+            }
+            // Cash is no payment of ours, only a note of what somebody did with their own drawer. So a freeze doesn't stop it.
+            "bankPay.tillDrawer" => Self::till_drawer(d, &at, ctx),
+            "bankPay.tillCash" => Self::till_cash(d, &at, ctx),
+            "bankPay.tillCount" => Self::till_count(d, &at, ctx),
+            "bankPay.tillVoid" => bank()?.till_void(d, &at, ctx),
+            "bankPay.tillSales" => bank()?.till_sales(d, &at),
+            "bankPay.tillAsk" => Self::till_ask(d, &at, ctx),
+            "bankPay.tillAskNo" => Self::till_ask_no(d, &at, ctx),
+            "bankPay.tillRefund" => {
+                if let Some(back) = Self::cash_back(d, &at, ctx)? {
+                    return Ok(back);
+                }
+                may_move()?;
+                bank()?.refund(d, &at, ctx)
+            }
+            "bankPay.tillClose" => bank()?.till_close(d, &at, ctx),
+            "bankPay.tillDays" => bank()?.till_days(d, &at),
+            "bankPay.tillBook" => Self::till_book(d, &at, ctx),
+            "bankPay.tillFire" => Self::till_fire(d, &at, ctx),
+            "bankPay.tillHire" => {
+                may_move()?;
+                Self::till_hire(d, &at.shop, ctx)
+            }
+            "bankPay.tillRole" => Self::till_role(d, &at.shop, ctx),
+            "bankPay.tillLimits" => Self::till_limits(d, &at, ctx),
+            "bankPay.tillShop" => {
+                may_move()?;
+                bank()?.till_shop(d, &at.shop, ctx)
+            }
+            "bankPay.tillGuests" => bank()?.till_guests(d, &at.shop),
+            "bankPay.tillOffer" => bank()?.till_offer(d, &at.shop, ctx),
             _ => Err(invalid()),
         }
     }
@@ -602,11 +602,11 @@ impl Bank {
         {
             return Err(invalid());
         }
-        let ours = price
-            .get("preview")
-            .and_then(|p| field(p, "ours").ok())
-            .and_then(|cents| cents.parse::<i64>().ok())
-            .unwrap_or(0);
+        let part = |whose| {
+            let preview = price.get("preview")?;
+            field(preview, whose).ok()?.parse::<i64>().ok()
+        };
+        let (ours, theirs) = (part("ours").unwrap_or(0), part("theirs"));
         let at_shop = self.at_shop(d, user, ctx, &price)?;
         let now = d.now().0;
         // Only the order gets the actual time, set once by this bank.
@@ -658,7 +658,13 @@ impl Bank {
                 let created=tx.execute("INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source,bill_label) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,$6,$7::bigint::smallint,$8,$9,NULLIF($10,'')) ON CONFLICT DO NOTHING",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&requested,&source,&label]).map_err(|e|pg(&e))?;
                 if created == 1 {
                     if let Some(once) = at_shop {
-                        shop::record(tx, id, user, (v("shopCode"), once), (ours, doubt, false))?;
+                        shop::record(
+                            tx,
+                            id,
+                            user,
+                            (v("shopCode"), once),
+                            (ours, theirs, doubt, false),
+                        )?;
                         if !v("back").is_empty() {
                             let bill = (v("shopCode"), minor, debit - ours);
                             guests::claim(tx, (id, user), bill, v("back"), now)?;
@@ -707,7 +713,7 @@ impl Bank {
                         // Claim the existing row before changing the driver. An in-progress
                         // bill finishes its row lock first. A paid bill cannot be redirected.
                         let changed=if source=="bill" && !named{
-                          tx.execute("UPDATE bank.dated_bills SET bank_routed=true,told=false,sent_at=NULL,early=false,set_up_at=timestamptz 'epoch'+$5::bigint * interval '1 millisecond',
+                          tx.execute("UPDATE bank.dated_bills SET bank_routed=true,told=false,rang=false,notice=NULL,wait_from=NULL,heard_at=NULL,second=false,sure=false,sure_at=NULL,sent_at=NULL,early=false,set_up_at=timestamptz 'epoch'+$5::bigint * interval '1 millisecond',
                               payee=(SELECT token FROM bank.test_payees WHERE user_id=$2 AND id=$6::text::uuid) WHERE id=$1::text::uuid AND user_id=$2 AND NOT bank_routed AND reviewed_ms IS NULL AND sent_at IS NULL
                               AND amount=($3::bigint::numeric/100) AND due_at=timestamptz 'epoch'+$4::bigint * interval '1 millisecond' AND stage IN ('waiting','reserved')",
                               &[&order_id,&user,&debit,&due,&now,&payee])
@@ -741,11 +747,15 @@ impl Bank {
         order
     }
     pub fn run(&self, d: &Deps<'_>) -> Result<(), Refusal> {
-        let outgoing = orders::run(Some(self), d).and(new_payee::tell(d, None));
+        let heard = new_payee::hear(d);
+        let outgoing = orders::run(Some(self), d)
+            .and(heard)
+            .and(new_payee::tell(d, None));
         let both = outgoing
             .and(incoming::run(self, d))
             .and(self.firsts(d))
             .and(self.refunds(d))
+            .and(asks::tell(d))
             .and(share::book(d));
         // A partner that doesn't say what it has holds up no payment. The next round asks again.
         match self.watch(d).and_then(|()| self.days(d)) {
