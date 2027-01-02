@@ -1,2 +1,5 @@
-await page.goto('/home'); await page.waitForTimeout(3000);
-for (const u of ['/you', '/you/telling', '/account', '/account/notifications']) { await page.goto(u); await page.waitForTimeout(2500); print(u + ' → ' + page.url() + ' ' + (await page.locator('h1,h2,h3').allInnerTexts()).join(' | ').slice(0, 300)); }
+await page.goto('/uc/account'); await page.waitForTimeout(2500);
+const names = await page.locator('.y-you button, .y-you a').allInnerTexts(); print('you: ' + names.join(' | ').slice(0, 600));
+await page.locator('.y-you').getByText(/Notifications|What we tell you|tell/i).first().click(); await page.waitForTimeout(1500);
+const hand = page.locator('.y-hand'); print('hand: ' + (await hand.innerText()).slice(0, 1500));
+await t.snap('ways');
