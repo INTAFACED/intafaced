@@ -1,6 +1,12 @@
 const p = await open('phone'); const pg = p.page;
-const names = () => pg.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.offsetParent && /traded/.test(b.innerText)).map(b => { const i = b.querySelector('img'); return b.innerText.split('\n').filter(x => x.trim()).slice(0,2).join('/').replace(/, \$[\d.]+[BMK]? traded/,'') + (i ? (i.complete && !i.naturalWidth ? ' BROKEN' : '') : ' LETTERS'); }).join('; '));
-for (const tab of ['Shares','Currencies','Coins','Indexes']) {
-  await pg.getByRole('button', { name: tab, exact: true }).click(); await pg.waitForTimeout(1500);
-  print('== ' + tab + ': ' + await names()); await p.snap('tab-' + tab.toLowerCase() + '-phone');
+const names = () => pg.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.offsetParent && /traded|, \$/.test(b.innerText)).map(b => { const i = b.querySelector('img'); const t = b.innerText.split('\n').filter(x => x.trim().length > 1); return t[0] + (i ? (i.complete && !i.naturalWidth ? ' BROKEN' : '') : ' NOIMG'); }).join('; '));
+await pg.getByRole('button', { name: 'Coins', exact: true }).click(); await pg.waitForTimeout(1500); print('== Coins: ' + await names());
+await pg.getByRole('button', { name: 'Indexes', exact: true }).click(); await pg.waitForTimeout(1500); print('== Indexes: ' + await names());
+await pg.getByRole('button', { name: 'All', exact: true }).click(); await pg.waitForTimeout(800);
+for (const w of ['Perplexity','Japanese Yen','Safe Superintelligence','MiniMax','UMC']) {
+  const box = pg.getByRole('combobox', { name: /Search/ }).first(); await box.click(); await pg.keyboard.press('ControlOrMeta+a'); await pg.keyboard.type(w, { delay: 20 }); await pg.waitForTimeout(1500);
+  await p.snap('search-' + w.replace(/\W+/g,'-').toLowerCase() + '-phone');
+  print('## ' + w + ': ' + await pg.evaluate(() => [...document.querySelectorAll('[role=option]')].filter(e => e.offsetParent).slice(0,3).map(r => { const i = r.querySelector('img'); return r.innerText.replace(/\n+/g,' | ').slice(0,60) + (i ? ' {' + i.getAttribute('src').replace('/coins/','') + '}' : ''); }).join(' / ')));
+  await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(600);
 }
+print((await kit.pressable(pg)).slice(-300));
