@@ -1,0 +1,5 @@
+const sleep = (n) => new Promise((r) => setTimeout(r, n)); const a = page; globalThis.a = a;
+const b = await kit.another('laptop', 'second'); globalThis.b = b; print('second', Object.keys(b).join(',').slice(0, 300));
+await b.page.goto(`${kit.PUBLIC}/my/payouts`); await sleep(2500); print('b', (await kit.squash(b.page.locator('.po'))).slice(0, 400));
+await a.goto(`${kit.PUBLIC}/my/payouts`); await sleep(2500); print('a', (await kit.squash(a.locator('.po'))).slice(0, 600)); await t.snap('p1-desk');
+await b.page.goto(`${kit.PUBLIC}/my/you`); await sleep(2000); print('b you', (await kit.squash(b.page.locator('body'))).slice(0, 600));
