@@ -1,15 +1,1 @@
-globalThis.watch = async (act, ms, shot) => {
-  const s = Date.now(); const log = []; let last = null;
-  const read = () => me.page.evaluate(() => (document.body?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 1500)).catch(() => null);
-  last = await read();
-  await act(); log.push('pressed ' + (Date.now() - s));
-  while (Date.now() - s < ms) {
-    const t = await read();
-    const norm = (x) => (x || '').replace(/[\d.,]+/g, '#');
-    if (t !== null && norm(t) !== norm(last)) { log.push((Date.now() - s) + ': ' + t); last = t; }
-    await new Promise((r) => setTimeout(r, 150));
-  }
-  await me.snap(shot);
-  return log.join('\n');
-};
-return await watch(() => me.page.getByRole('button', { name: 'Buy Bitcoin' }).first().click({ timeout: 8000 }), 9000, '02');
+return await watch(() => me.page.getByRole('button', { name: '$100', exact: true }).first().click({ timeout: 8000 }), 3000, '03');
