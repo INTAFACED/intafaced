@@ -547,18 +547,17 @@ const cancelsRest = ownStep('cancel the rest of an order', async (document, wind
 const movesStop = ownStep('move a stop', async (document, window, coin) => {
   const { orders = [], prices = {} } = window.__truth ?? {};
   const stop = orders.find((o) => o.market === `${coin}-PERP` && o.role === 'stop_loss' && o.reduceOnly && !o.waits && !o.trails);
-  const wait = (ms) => new Promise((ok) => window.setTimeout(ok, ms));
   const row = document.querySelector(`table.openPositions button[aria-label^="Edit ${coin} exits"]`);
   if (!stop || !prices[coin] || !row) return;
   row.click();
-  await wait(300);
+  await new Promise((ok) => window.setTimeout(ok, 300));
   const box = document.querySelector('dialog[open] .stopField .field input');
   if (!box) return;
   box.focus();
   const to = String(Number(((Number(stop.price) + prices[coin]) / 2).toPrecision(4)));
   Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(box, to);
   box.dispatchEvent(new window.Event('input', { bubbles: true }));
-  await wait(150);
+  await new Promise((ok) => window.setTimeout(ok, 150));
   [...document.querySelectorAll('dialog[open] button.primary')].find((e) => !e.disabled && /^Review exits/.test(e.innerText))?.click();
 });
 
