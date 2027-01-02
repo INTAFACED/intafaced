@@ -1,3 +1,2 @@
-const t2 = await open('phone');
-await t2.close('BTC', { hold: true });
-return kit.bookLine(await kit.venueBook(user));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"start":"day","mood":"two people","phone":true}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAs2v4F/JcRGls4QAO+y8N\ngwP6YqUrdnfHyIn1K6QwkwmB19nwwgArqErqyuGnXu3OLoSGN0UwZcnl9YFR8/fC\ntv1333A6ebFnAQg5eQ4Goe8lTaB0kEX5dDDkJ9eQT7p487Bus7E1RLkxYsdFZ/h2\nVuulS+n7k8rAPXeU5SkuXlWhzyuVzVivwvKOHpwNxwRuN/vgujlTf6S+tl/sg2tZ\nwjsUi5c54Z0EsvklrcX4t3QndE0/MG3L8UPNLGyRlFuq5zZjdGZhl/HtGXZ7Z9Lh\nZIKIGTx55PWk5abZX7hqA37n9bfhGGleydtsFXZNyjp3WOweGmhOKC2l+PaJA74x\n3ltj0rrM56NizxmWxa3Y+r/ZXyGwp3LxlM9syDRszYQQpCPWHpk+YWpUQPAnk4qU\n5BWF6lbL5IOMY8WJEYweQQ6USWbAyITzEccVb3eN1PXnDruZZCzEv0eJDqMDljm7\nGJ0EIfwiRTi1AgDYzlpO4ljJAOY3KLHk1gGskHPIUKRLqIYKXFM0/rzmDD1Zoc6p\nrnoTh6Hs4CvsTPT+NTCW7jhkkA4NcE8eeKB58zF9c3dhp+RcZBH0mREv3oOVc3vE\nhEo+yqv57DgiZhQQuN/MT3NBnzxr5+uRab4sigUG3fs17qAF0160AdEcv9fbIDXG\nS/ySyZuxPCgk+MKg/FPIJAkCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
