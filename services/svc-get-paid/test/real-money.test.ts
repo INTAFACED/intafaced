@@ -5,8 +5,9 @@ import { releaseText, type RealMoneyLockOptions } from '@intafaced/real-money-lo
 import { createTestClient, createWalletClient, http, keccak256, parseAbi, parseEther, toHex, type Hex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { baseSepolia } from 'viem/chains';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { moneyGate } from '../src/real-money.js';
+import { nodesBefore, type Nodes } from './support/nodes.js';
 import { until, usd, World, type Human, type Stranger } from './support/world.js';
 
 /**
@@ -14,14 +15,20 @@ import { until, usd, World, type Human, type Stranger } from './support/world.js
  * dollars are real. The two founders are made up here.
  */
 let w: World;
+let nodes: Nodes;
 beforeAll(async () => {
   w = await World.create({ town: false });
   w.env.GET_PAID_SENDS = 'buyer';
+  nodes = await nodesBefore(w.chain.url);
+  w.env.GET_PAID_RPC_URL = nodes.url;
   await w.start();
   // As on a database that began on Base: every row from here on says so by itself.
   await w.app.sql`UPDATE network SET chain_id = 8453`;
 });
-afterAll(() => w.stop());
+afterAll(async () => {
+  await w.stop();
+  nodes.stop();
+});
 
 const founder = (name: string) => privateKeyToAccount(keccak256(toHex(`intafaced TEST founder ${name}`)));
 const [one, other, stranger] = [founder('one'), founder('other'), founder('stranger')];
@@ -214,11 +221,15 @@ it('the day counts what is handed out to sign, nothing can be paid after the end
   await until('the room to be free', counted, { good: (all) => all.join() === '10' });
 });
 
-// Catches: a transfer that came without the link and leaves the founders' day looking empty; a payment of another network that goes back as real money.
+// Catches: a transfer that came without the link and leaves the founders' day looking empty, also while a slow node is asked what else is free; a payment of another network that goes back as real money.
 it('what a seller says was for a sale counts into the day, and nothing of another network goes back', async () => {
   const [seller, buyer, next] = [await w.person('byhand'), await w.stranger(500), await w.stranger(500)];
   await aNewDay();
   const why = onBase(await signedBy(releaseFor(seller), one, other));
+  let isFreed = () => undefined as void;
+  const freeing = vi.fn(() => new Promise<void>((done) => (isFreed = done)));
+  Object.assign(w.app.gate, { free: freeing });
+  await until('what is free to be asked', () => freeing.mock.calls.length, { good: (n) => n > 0 });
   const { code } = await sale(seller, '300');
   const transfer = parseAbi(['function transfer(address to, uint256 amount) returns (bool)']);
   const args = [seller.wallet.address, usd(300)] as const;
@@ -229,11 +240,9 @@ it('what a seller says was for a sale counts into the day, and nothing of anothe
     params: { code },
     body: { tx: came?.tx ?? '', log: came?.log ?? 0, as: 'paid' },
   });
-  const counted = async () =>
-    (await w.app.sql<{ usd: string }[]>`SELECT trim_scale(usd)::text AS usd FROM real_money_taken`).map((r) => r.usd);
-  await until('it to be counted', counted, { good: (all) => all.join() === '300' });
   expect(await w.no(next, call.OPEN_BUYS_CREATE, opens(next, (await sale(seller, '211')).code))).toBe('403 get_paid.real_money_shut');
   expect(why).toEqual(['day_total_reached']);
+  isFreed();
 
   await w.finish();
   const back = () => ({ params: { id: payment }, body: { id: randomUUID(), amount: '1', left: '300' } });
@@ -274,34 +283,59 @@ it('eight sellers who refund in the same moment are all answered, and the servic
   }
 });
 
-// Catches: one link that nobody paid, and a node that says nothing about a final block, which together leave the service without sight for everybody.
-it('a node that can’t say whether something was paid keeps its room taken, and the service goes on', async () => {
-  const [seller, buyer] = [await w.person('blind'), await w.stranger(20)];
+// Catches: one payment that the node never answers about, which holds up every other payment and every refund.
+it('a node that stays silent about one payment holds up nobody else', async () => {
+  const [seller, silent, next] = [await w.person('silence'), await w.stranger(20), await w.stranger(10)];
   await aNewDay();
   onBase(await signedBy(releaseFor(seller), one, other));
-  const { network } = w.app;
-  const { isUnused } = network;
-  const counted = () => w.app.sql`SELECT 1 FROM real_money_taken`;
-  let asked = 0;
-  await w.ok(buyer, call.OPEN_BUYS_CREATE, opens(buyer, (await sale(seller, '20')).code));
-  Object.assign(network, {
-    isUnused: async () => {
-      asked++;
-      throw new Error('missing trie node');
-    },
-  });
+  const came = await paid(seller, '20');
+  const hands = async (buyer: Stranger, amount: string) => {
+    const id = await w.buy(buyer, (await sale(seller, amount)).code);
+    return { id, send: (await w.ok(buyer, call.OPEN_BUY_SEND, { params: { id } })).send };
+  };
+  const [never, theirs] = [await hands(silent, '20'), await hands(next, '10')];
+  nodes.silentOn = silent.wallet.address.slice(2).toLowerCase();
   try {
-    await w.wait(700n);
-    await w.finish();
-    await until('the node to be asked', () => asked, { good: (n) => n > 0 });
-    await w.rounds(3);
+    await sends(silent.wallet, never.send);
+    await until('the node to keep silent', () => nodes.kept, { good: (n) => n > 0 });
+    await sends(next.wallet, theirs.send);
+    await until('the other to arrive', () => w.read(next, theirs.id), { good: (p) => p.payments[0]?.state === 'arrived', seconds: 15 });
+    await w.rounds(20);
     expect((await fetch(`${w.url}/ready`)).status).toBe(200);
-    expect(await counted()).toHaveLength(1);
+    expect((await w.read(silent, never.id)).payments[0]?.state).not.toBe('arrived');
+    const back = { params: { id: came.id }, body: { id: randomUUID(), amount: '1', left: '20' } };
+    expect((await w.ok(seller, call.BACKS_CREATE, back)).toSign).toHaveLength(1);
   } finally {
-    Object.assign(network, { isUnused });
+    nodes.silentOn = null;
   }
-  await until('the room to be free', counted, { good: (rows) => rows.length === 0 });
+  const arrives = { good: (p: Awaited<ReturnType<typeof w.read>>) => p.payments[0]?.state === 'arrived', seconds: 40 };
+  await until('the silent one to arrive too', () => w.read(silent, never.id), arrives);
 });
+
+// Catches: one link that nobody paid, and a node without an answer about a final block, which together leave the service without sight for everybody.
+it.each(['says no', 'stays silent'])(
+  'a node that %s when asked whether something was paid keeps its room taken, and the service goes on',
+  async (how) => {
+    const [seller, buyer] = [await w.person(how.replace(' ', '')), await w.stranger(20)];
+    await aNewDay();
+    onBase(await signedBy(releaseFor(seller), one, other));
+    const counted = () => w.app.sql`SELECT 1 FROM real_money_taken`;
+    await w.ok(buyer, call.OPEN_BUYS_CREATE, opens(buyer, (await sale(seller, '20')).code));
+    const before = nodes.failed + nodes.kept;
+    Object.assign(nodes, how === 'says no' ? { mute: true } : { silentOn: buyer.wallet.address.slice(2).toLowerCase() });
+    try {
+      await w.wait(700n);
+      await w.finish();
+      await until('the node to be asked', () => nodes.failed + nodes.kept, { good: (n) => n > before });
+      await w.rounds(20);
+      expect((await fetch(`${w.url}/ready`)).status).toBe(200);
+      expect(await counted()).toHaveLength(1);
+    } finally {
+      Object.assign(nodes, { mute: false, silentOn: null });
+    }
+    await until('the room to be free', counted, { good: (rows) => rows.length === 0 });
+  },
+);
 
 // Catches: two days' money within one, by a payment that arrives in its last second or by a clock of ours that jumps ahead.
 it('a day goes by the network’s own time, and ends 24 hours after a payment could last arrive', async () => {

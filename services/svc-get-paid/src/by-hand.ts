@@ -10,7 +10,7 @@ import type { App } from './app.js';
 import { transact, type Db } from './db.js';
 import { idFrom, newCode, nonceOf } from './ids.js';
 import { toAmount } from './money.js';
-import type { Head } from './network.js';
+import type { Head, Network } from './network.js';
 import { notFound } from './offers.js';
 import type { Who } from './people.js';
 import { oneAtATime } from './purse.js';
@@ -42,13 +42,17 @@ interface LooseRow {
 
 export class ByHand {
   private lookedAt = 0;
-  constructor(private readonly app: App) {}
+  constructor(
+    private readonly app: App,
+    private readonly network: Network,
+  ) {}
 
   /** Reads on from the last block that is final, so what the network takes back is read again. Two services that do this at once write the same. */
   async look(head: Head): Promise<void> {
     if (Date.now() - this.lookedAt < EVERY_MS) return;
     this.lookedAt = Date.now();
-    const { sql, network } = this.app;
+    const { network } = this;
+    const { sql } = this.app;
     const [until] = await sql<{ block: bigint }[]>`SELECT block FROM loose_until`;
     const from = until === undefined ? head.final.number : until.block + 1n;
     if (from > head.block) return;

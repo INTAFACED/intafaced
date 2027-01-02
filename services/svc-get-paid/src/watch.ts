@@ -6,7 +6,7 @@ import { staleSeconds, type App } from './app.js';
 import { ByHand } from './by-hand.js';
 import type { Db } from './db.js';
 import { Line } from './line.js';
-import type { Head, Trace } from './network.js';
+import { saidNothing, type Head, type Network, type Trace } from './network.js';
 import { inTheirAccount, isOverdue } from './people.js';
 import { lies } from './purse.js';
 import { dueAfter, isGone, termsOf, wholes, type PaymentRow } from './rows.js';
@@ -17,6 +17,12 @@ export type StopPoint = 'written' | 'sent';
 interface Call {
   readonly to: Address;
   readonly data: Hex;
+}
+/** How single payments are asked about: at which blocks, and with which time whatever nobody has used is written down. Null: none is confirmed yet. */
+interface Look {
+  readonly network: Network;
+  readonly head: Head;
+  readonly until: bigint | null;
 }
 /** Fails once this service doesn't have the turn to send any more. */
 type Still = () => Promise<void>;
@@ -48,6 +54,8 @@ const AT_ONCE = 100;
 const A_ROUND = 1_000;
 /** Of the addresses that money has still to come to. Anybody can open one for nothing, so they take no turn from whoever has paid. */
 const EMPTY_A_ROUND = 200;
+/** A round waits this long for what the node says about single payments, in milliseconds. What takes longer goes on beside it. */
+const WAITS_MS = 4_000;
 
 /**
  * Looks at the network again and again, writes down what it says, asks the judge, and sends what the judge lets go. Everything is read anew each time,
@@ -62,6 +70,9 @@ export class Watch {
   /** What nothing can take back. */
   private readonly line: Line;
   private readonly byHand: ByHand;
+  /** Payments are asked about together and shortly. One that got nothing is asked about alone, and then the node has its full time. */
+  private readonly together: Network;
+  private readonly alone: Network;
   constructor(
     private readonly app: App,
     private readonly relayer: PrivateKeyAccount | null,
@@ -70,7 +81,9 @@ export class Watch {
     this.stopAt = how.stopAt ?? (() => undefined);
     this.silence = how.silence ?? 120_000;
     this.line = new Line(app.network.headers);
-    this.byHand = new ByHand(app);
+    this.together = app.network.asking({ timeout: 3_000, retryCount: 0 });
+    this.alone = app.network.asking({ together: false });
+    this.byHand = new ByHand(app, this.alone);
   }
 
   start(): void {
@@ -79,8 +92,7 @@ export class Watch {
   async stop(): Promise<void> {
     this.going = false;
     await this.round;
-    await this.hearing;
-    await this.counting;
+    await Promise.all([...this.others.values(), ...this.late]);
   }
   private async run(): Promise<void> {
     const { app } = this;
@@ -94,6 +106,17 @@ export class Watch {
     }
   }
 
+  private readonly others = new Map<string, Promise<void>>();
+  /** Beside the rounds and never in their way, one of each at a time: a node or a service that doesn't answer keeps nobody else from seeing the network. */
+  private beside(wrong: string, work: () => Promise<void>): void {
+    if (this.others.has(wrong)) return;
+    const one = work().catch((err: unknown) => this.app.log.warn({ err: messageOf(err) }, wrong));
+    this.others.set(
+      wrong,
+      one.finally(() => this.others.delete(wrong)),
+    );
+  }
+
   /** Raw network time from the last successful round, before taking the earlier reading. */
   private previousTime: bigint | null = null;
 
@@ -101,7 +124,7 @@ export class Watch {
   async look(): Promise<void> {
     const { app } = this;
     app.promises?.round();
-    this.hearing ??= this.hearNoes().finally(() => (this.hearing = null));
+    this.beside('what became of the card payments could not be read', () => this.hearNoes());
     if (app.practice !== null) await this.keepTime();
     const read = notBehind(app.head, await app.network.head());
     const asked = Date.now();
@@ -111,47 +134,31 @@ export class Watch {
     const previous = this.previousTime;
     const head = previous !== null && read.time > previous ? { ...read, time: previous } : read;
     await this.lookAtPayments(read, previous === null ? null : head.time);
-    this.counting ??= this.countReal(read).finally(() => (this.counting = null));
+    this.beside('the founders’ day could not be read', () => app.gate.free(this.alone, read.final));
     this.previousTime = read.time;
     if (previous === null) return;
     app.head = head;
     app.sawAt = asked;
     // Right after our own payments up to this block are known, so none of them looks like somebody's own transfer.
-    await this.byHand.look(read).catch((err: unknown) => app.log.warn({ err: messageOf(err) }, 'what came by hand could not be read'));
+    this.beside('what came by hand could not be read', () => this.byHand.look(read));
     await this.send(head);
   }
 
-  private counting: Promise<void> | null = null;
-  /** What the founders' day holds. Beside the rounds: a node that doesn't answer keeps room taken, and never keeps the others from seeing the network. */
-  private async countReal({ time, final }: Head): Promise<void> {
-    const { gate, network, log } = this.app;
-    try {
-      await gate.count(time);
-      await gate.free(network, final);
-    } catch (err) {
-      log.error({ err: messageOf(err) }, 'the founders’ day could not be counted');
-    }
-  }
-  private hearing: Promise<void> | null = null;
   /**
-   * The owner of a shared card says no over there, and the till would say that somebody is paying until the time is over. Beside the rounds and never in their
-   * way. What can't be asked stays as it was: only an answer makes it a no.
+   * The owner of a shared card says no over there, and the till would say that somebody is paying until the time is over. What can't be asked stays as it
+   * was: only an answer makes it a no.
    */
   private async hearNoes(): Promise<void> {
-    const { sql, spends, log } = this.app;
+    const { sql, spends } = this.app;
     if (!spends) return;
-    try {
-      const open = await sql<{ id: string }[]>`
-        SELECT id FROM payments WHERE wallet_card AND kind = 'pay' AND declined_at IS NULL AND outcome IS NULL AND seen IS NULL AND dead_at IS NULL
-        ORDER BY created_at DESC LIMIT 50`;
-      const said = await Promise.all(
-        open.map(async ({ id }) => ((await spends.seen({ id }).catch(() => null))?.spend.state === 'missed' ? [id] : [])),
-      );
-      const noes = said.flat();
-      if (noes.length > 0) await sql`UPDATE payments SET declined_at = now() WHERE id IN ${sql(noes)} AND outcome IS NULL AND seen IS NULL`;
-    } catch (err) {
-      log.warn({ err: messageOf(err) }, 'what became of the card payments could not be read');
-    }
+    const open = await sql<{ id: string }[]>`
+      SELECT id FROM payments WHERE wallet_card AND kind = 'pay' AND declined_at IS NULL AND outcome IS NULL AND seen IS NULL AND dead_at IS NULL
+      ORDER BY created_at DESC LIMIT 50`;
+    const said = await Promise.all(
+      open.map(async ({ id }) => ((await spends.seen({ id }).catch(() => null))?.spend.state === 'missed' ? [id] : [])),
+    );
+    const noes = said.flat();
+    if (noes.length > 0) await sql`UPDATE payments SET declined_at = now() WHERE id IN ${sql(noes)} AND outcome IS NULL AND seen IS NULL`;
   }
 
   /** On the practice network time stands still while nothing happens. So whoever waits for a time or for a block that is final makes one. */
@@ -168,7 +175,7 @@ export class Watch {
 
   /** `until`: the time that whatever nobody has used by now is written down with. Null: no second reading has confirmed one yet. */
   private async lookAtPayments(head: Head, until: bigint | null): Promise<void> {
-    const { sql, network, log } = this.app;
+    const { sql } = this.app;
     // Also what nobody has signed here: whoever pays has the words, and can send the payment without us.
     const open = await sql<PaymentRow[]>`
       UPDATE payments SET looked_at = now() WHERE id IN (
@@ -190,73 +197,113 @@ export class Watch {
         SELECT id FROM payments WHERE outcome IS NULL AND hand_tx IS NOT NULL ORDER BY looked_at NULLS FIRST, id LIMIT ${EMPTY_A_ROUND}) AND outcome IS NULL RETURNING *`;
     const all = [...open, ...empty, ...later];
     await this.prove([...all, ...hands], head);
-    await sideBySide(hands, (p) => this.lookAtHand(p, head));
+    const rows = [...hands, ...all].filter((p) => !this.asked.has(p.id));
+    const byId = new Map(rows.map((p) => [p.id, p]));
+    for (const id of this.quiet) if (!byId.has(id) && !this.asked.has(id)) this.quiet.delete(id);
+    const places = AT_ONCE - [...this.quiet].filter((id) => this.asked.has(id)).length;
+    const quiet = [...this.quiet].flatMap((id) => byId.get(id) ?? []).slice(0, places);
+    for (const p of quiet) void this.ask([p], { network: this.alone, head, until });
+    const company = rows.filter((p) => !this.quiet.has(p.id));
+    const isOver = new AbortController();
+    const waits = sleep(WAITS_MS, undefined, { signal: isOver.signal }).catch(() => undefined);
+    await Promise.race([this.ask(company, { network: this.together, head, until }), waits]);
+    isOver.abort();
+  }
+  /** Being asked about right now. Nobody asks a second time meanwhile: of two answers the older one could come last. */
+  private readonly asked = new Set<string>();
+  /** These got nothing the last time, whoever waited longest first. Perhaps only because of another one in the same request. */
+  private readonly quiet = new Set<string>();
+  /** What is still on its way, also of earlier rounds. */
+  private readonly late = new Set<Promise<void>>();
+  private ask(rows: readonly PaymentRow[], look: Look): Promise<void> {
+    for (const p of rows) this.asked.add(p.id);
+    const work = (async () => {
+      for (let i = 0; i < rows.length && this.going; i += AT_ONCE) await this.askSome(rows.slice(i, i + AT_ONCE), look);
+    })().finally(() => this.late.delete(work));
+    this.late.add(work);
+    return work;
+  }
+  private async askSome(some: readonly PaymentRow[], look: Look): Promise<void> {
+    const { sql, log } = this.app;
+    const { until } = look;
     const unused: string[] = [];
-    await sideBySide(all, async (p) => {
+    const one = async (p: PaymentRow) => {
       try {
-        const now = await network.paymentAt(termsOf(p), head);
-        if (p.waits && p.n === 1 && p.signature !== null) await this.lookForMoney(p, { head, came: now?.is === 'paid' });
-        if (now === null) {
-          // Seen, and its block still stands: whoever says this is behind.
-          if (p.seen_block !== null && (await network.headers(p.seen_block, p.seen_block))[0]?.hash === p.seen_block_hash) return;
-          unused.push(p.id);
-          // Unused in a block that nothing can take back, and too late for any that comes after it.
-          // One that was signed waits for the judge's word on whose fault it is that it never went (`dueNow`), and only then is it gone.
-          const isJudged = p.kind !== 'pay' || p.signature === null || (p.dead_at ?? p.stop_asked_at) !== null;
-          const never = isJudged && p.valid_before <= head.final.time && (await network.isUnused(termsOf(p), head.final.hash));
-          const outcome = never ? (p.stop_asked_at === null ? 'missed' : 'stopped') : null;
-          if (p.seen !== null || outcome !== null)
-            await sql`
-              UPDATE payments SET seen = NULL, seen_units = NULL, seen_at = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL, sent_at = NULL,
-                was_sent = was_sent OR coalesce(seen = 'paid', false), undone_at = CASE WHEN seen = 'paid' THEN now() ELSE undone_at END,
-                outcome = ${outcome} WHERE id = ${p.id} AND outcome IS NULL`;
-          if (outcome !== null) await this.neverCame(p, outcome);
-          return;
-        }
-        const { is, trace, units, time, owner } = now;
-        const outcome = p.seen === is && this.forGood(p, trace) ? is : null;
-        if (p.seen !== is || p.seen_block_hash !== trace.blockHash || outcome !== null)
-          await sql`
-            UPDATE payments SET seen = ${is}, seen_units = ${units === null ? null : units.toString()}, seen_at = ${time}, seen_tx = ${trace.tx},
-              seen_block = ${trace.block}, seen_block_hash = ${trace.blockHash}, problem = NULL, short_since = NULL, outcome = ${outcome},
-              back_to = ${owner === undefined ? sql`back_to` : owner},
-              undone_at = CASE WHEN ${is === 'paid'} THEN NULL WHEN seen = 'paid' THEN now() ELSE undone_at END
-            WHERE id = ${p.id} AND outcome IS NULL`;
-        if (outcome !== null) await this.neverCame(p, outcome);
+        if (p.hand_tx !== null) await this.lookAtHand(p, look);
+        else await this.lookAt(p, look, () => unused.push(p.id));
+        this.quiet.delete(p.id);
       } catch (err) {
         // The others go on. This one stays as it was, and nothing about it is said to be over.
         log.warn({ err: messageOf(err), payment: p.id }, 'a payment could not be read');
+        this.quiet.delete(p.id);
+        if (saidNothing(err)) this.quiet.add(p.id);
       }
-    });
-    if (until !== null && unused.length > 0)
-      await sql`UPDATE payments SET unused_at = ${until} WHERE id IN ${sql(unused)} AND outcome IS NULL`;
-  }
-  private async lookAtHand(p: PaymentRow, head: Head): Promise<void> {
-    const { sql, network, log } = this.app;
-    if (p.hand_tx === null) return;
+    };
     try {
-      const { from, to } = termsOf(p);
-      const now = await network.transferAt(p.hand_tx, { from, to, units: BigInt(p.units) });
-      if (now !== null) {
-        const outcome = p.seen === 'paid' && this.forGood(p, now) ? 'paid' : null;
-        if (p.seen !== 'paid' || p.seen_block_hash !== now.blockHash || outcome !== null)
-          await sql`
-            UPDATE payments SET seen = 'paid', seen_units = units, seen_at = ${now.time}, seen_tx = ${now.tx}, seen_block = ${now.block},
-              seen_block_hash = ${now.blockHash}, outcome = ${outcome}, undone_at = NULL WHERE id = ${p.id} AND outcome IS NULL`;
-        return;
-      }
-      // Its block still stands: whoever says this is behind.
-      if (p.seen_block !== null && p.seen_block > head.block) return;
-      if (p.seen_block !== null && (await network.headers(p.seen_block, p.seen_block))[0]?.hash === p.seen_block_hash) return;
-      // The network took it back. Once final blocks have gone past it, it is over: if it comes again, it is a new transfer to say something about.
-      const isOver = p.undone_at !== null && p.undone_at.getTime() / 1000 < Number(head.final.time);
-      await sql`
-        UPDATE payments SET seen = NULL, seen_units = NULL, seen_at = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL,
-          undone_at = coalesce(undone_at, now()), outcome = ${isOver ? 'missed' : null} WHERE id = ${p.id} AND outcome IS NULL`;
-      if (isOver) await this.neverCame(p, 'missed');
+      await Promise.all(some.map(one));
+      if (until !== null && unused.length > 0)
+        await sql`UPDATE payments SET unused_at = ${until} WHERE id IN ${sql(unused)} AND outcome IS NULL`;
     } catch (err) {
-      log.warn({ err: messageOf(err), payment: p.id }, 'a transfer could not be read');
+      log.warn({ err: messageOf(err) }, 'what the network said could not be written down');
+    } finally {
+      for (const p of some) this.asked.delete(p.id);
     }
+  }
+  /** Writes down what the network says about one payment. `isUnused`: nobody had used it up to this block, whatever can't be said about it after that. */
+  private async lookAt(p: PaymentRow, { network, head }: Look, isUnused: () => void): Promise<void> {
+    const { sql } = this.app;
+    const now = await network.paymentAt(termsOf(p), head);
+    if (p.waits && p.n === 1 && p.signature !== null) await this.lookForMoney(p, { head, came: now?.is === 'paid' });
+    if (now === null) {
+      // Seen, and its block still stands: whoever says this is behind.
+      if (p.seen_block !== null && (await network.headers(p.seen_block, p.seen_block))[0]?.hash === p.seen_block_hash) return;
+      isUnused();
+      // Unused in a block that nothing can take back, and too late for any that comes after it.
+      // One that was signed waits for the judge's word on whose fault it is that it never went (`dueNow`), and only then is it gone.
+      const isJudged = p.kind !== 'pay' || p.signature === null || (p.dead_at ?? p.stop_asked_at) !== null;
+      const never = isJudged && p.valid_before <= head.final.time && (await network.isUnused(termsOf(p), head.final.hash));
+      const outcome = never ? (p.stop_asked_at === null ? 'missed' : 'stopped') : null;
+      if (p.seen !== null || outcome !== null)
+        await sql`
+          UPDATE payments SET seen = NULL, seen_units = NULL, seen_at = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL, sent_at = NULL,
+            was_sent = was_sent OR coalesce(seen = 'paid', false), undone_at = CASE WHEN seen = 'paid' THEN now() ELSE undone_at END,
+            outcome = ${outcome} WHERE id = ${p.id} AND outcome IS NULL`;
+      if (outcome !== null) await this.neverCame(p, outcome);
+      return;
+    }
+    const { is, trace, units, time, owner } = now;
+    const outcome = p.seen === is && this.forGood(p, trace) ? is : null;
+    if (p.seen !== is || p.seen_block_hash !== trace.blockHash || outcome !== null)
+      await sql`
+        UPDATE payments SET seen = ${is}, seen_units = ${units === null ? null : units.toString()}, seen_at = ${time}, seen_tx = ${trace.tx},
+          seen_block = ${trace.block}, seen_block_hash = ${trace.blockHash}, problem = NULL, short_since = NULL, outcome = ${outcome},
+          back_to = ${owner === undefined ? sql`back_to` : owner},
+          undone_at = CASE WHEN ${is === 'paid'} THEN NULL WHEN seen = 'paid' THEN now() ELSE undone_at END
+        WHERE id = ${p.id} AND outcome IS NULL`;
+    if (outcome !== null) await this.neverCame(p, outcome);
+  }
+  private async lookAtHand(p: PaymentRow, { network, head }: Look): Promise<void> {
+    const { sql } = this.app;
+    if (p.hand_tx === null) return;
+    const { from, to } = termsOf(p);
+    const now = await network.transferAt(p.hand_tx, { from, to, units: BigInt(p.units) });
+    if (now !== null) {
+      const outcome = p.seen === 'paid' && this.forGood(p, now) ? 'paid' : null;
+      if (p.seen !== 'paid' || p.seen_block_hash !== now.blockHash || outcome !== null)
+        await sql`
+          UPDATE payments SET seen = 'paid', seen_units = units, seen_at = ${now.time}, seen_tx = ${now.tx}, seen_block = ${now.block},
+            seen_block_hash = ${now.blockHash}, outcome = ${outcome}, undone_at = NULL WHERE id = ${p.id} AND outcome IS NULL`;
+      return;
+    }
+    // Its block still stands: whoever says this is behind.
+    if (p.seen_block !== null && p.seen_block > head.block) return;
+    if (p.seen_block !== null && (await network.headers(p.seen_block, p.seen_block))[0]?.hash === p.seen_block_hash) return;
+    // The network took it back. Once final blocks have gone past it, it is over: if it comes again, it is a new transfer to say something about.
+    const isOver = p.undone_at !== null && p.undone_at.getTime() / 1000 < Number(head.final.time);
+    await sql`
+      UPDATE payments SET seen = NULL, seen_units = NULL, seen_at = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL,
+        undone_at = coalesce(undone_at, now()), outcome = ${isOver ? 'missed' : null} WHERE id = ${p.id} AND outcome IS NULL`;
+    if (isOver) await this.neverCame(p, 'missed');
   }
   /** What was to go back of it never will, so the seller's own money isn't kept for it any more. */
   private async neverCame(p: PaymentRow, outcome: NonNullable<PaymentRow['outcome']>): Promise<void> {
@@ -591,8 +638,4 @@ export function notBehind(was: Head | null, now: Head): Head {
   if (was === null) return now;
   if (now.block < was.block) throw new Error('the node that answered is behind');
   return now.final.number < was.final.number ? { ...now, final: was.final } : now;
-}
-
-async function sideBySide<T>(all: readonly T[], work: (one: T) => Promise<void>): Promise<void> {
-  for (let i = 0; i < all.length; i += AT_ONCE) await Promise.all(all.slice(i, i + AT_ONCE).map(work));
 }

@@ -47,8 +47,6 @@ export interface MoneyGate {
    * room stays taken and the log says it.
    */
   readonly free: (network: Pick<Network, 'isUnused'>, final: Head['final']) => Promise<void>;
-  /** What came or went without having been counted takes its room too, such as a transfer that a seller says was for a sale. */
-  readonly count: (now: bigint) => Promise<void>;
 }
 /** What the founders are asked about a payment: they name the seller, also for what goes back. */
 export const paysOf = (p: PaymentRow): Pays => {
@@ -73,14 +71,13 @@ export function moneyGate(
       check: async () => undefined,
       take: async () => undefined,
       free: async () => undefined,
-      count: async () => undefined,
     };
-  const tally = new OurTally(sql);
+  const tally = new OurTally(sql, chainId);
   const keyOf = (id: string) => `${chainId}:${id}`;
   const opened = async <T>(work: (lock: RealMoneyLock, ends: bigint) => Promise<T>, before?: bigint): Promise<T> => {
     try {
       const now = time();
-      const open = await RealMoneyLock.open({ ...lock, tally: new OurTally(sql, { now: now ?? 0n, before }) });
+      const open = await RealMoneyLock.open({ ...lock, tally: new OurTally(sql, chainId, { now: now ?? 0n, before }) });
       const ends = BigInt((await open.release()).endsAt.getTime()) / 1000n;
       const ours = BigInt(Math.floor((lock.clock?.() ?? new Date()).getTime() / 1000));
       if (now === null || ours - now > CLOCKS_APART || now - ours > CLOCKS_APART) throw new RealMoneyRefusedError('clock_unsure');
@@ -127,7 +124,6 @@ export function moneyGate(
           if (++fails === FAILS) return;
         }
     },
-    count: (now) => tally.came(chainId, now),
   };
 }
 
@@ -160,11 +156,13 @@ type Entry = Parameters<Tally['take']>[0];
 class OurTally implements Tally {
   constructor(
     private readonly sql: Sql,
+    private readonly chainId: number,
     /** By the network: what time it is, and from when on it takes this payment no more. The lock's own clock counts nothing here. */
     private readonly at: { readonly now: bigint; readonly before?: bigint | undefined } = { now: 0n },
   ) {}
   take(entry: Entry, atMost: Amount): Promise<boolean> {
     return this.inTurn(async (tx) => {
+      await this.came(tx);
       if (await this.known(tx, entry)) return false;
       await this.hasRoom(tx, entry, atMost);
       await tx`
@@ -175,6 +173,7 @@ class OurTally implements Tally {
   }
   async fits(entry: Entry, atMost: Amount): Promise<void> {
     await this.inTurn(async (tx) => {
+      await this.came(tx);
       if (!(await this.known(tx, entry))) await this.hasRoom(tx, entry, atMost);
     });
   }
@@ -185,16 +184,16 @@ class OurTally implements Tally {
     return this.inTurn(async (tx) => (await tx`SELECT 1 FROM real_money_taken WHERE purpose = ${purpose} AND key = ${key}`).length > 0);
   }
 
-  /** In dollars with six places, which a multiplication keeps to the last one. */
-  async came(chainId: number, now: bigint): Promise<void> {
-    await this.inTurn(
-      async (tx) =>
-        void (await tx`
+  /**
+   * What came or went without having been counted takes its room too, such as a transfer that a seller says was for a sale. Right before anything else gets
+   * some, so nothing that is known here is left out. In dollars with six places, which a multiplication keeps to the last one.
+   */
+  private async came(tx: Db): Promise<void> {
+    await tx`
           INSERT INTO real_money_taken (purpose, key, account, usd, at_ms)
-          SELECT 'send', ${`${chainId}:`}::text || id::text, CASE kind WHEN 'back' THEN from_wallet ELSE to_wallet END, units * 0.000001, seen_at * 1000
-          FROM payments WHERE seen = 'paid' AND how = 'wallet' AND chain_id = ${chainId} AND seen_at > ${now - 86_400n}
-          ON CONFLICT (purpose, key) DO NOTHING`),
-    );
+          SELECT 'send', ${`${this.chainId}:`}::text || id::text, CASE kind WHEN 'back' THEN from_wallet ELSE to_wallet END, units * 0.000001, seen_at * 1000
+          FROM payments WHERE seen = 'paid' AND how = 'wallet' AND chain_id = ${this.chainId} AND seen_at > ${this.at.now - 86_400n}
+          ON CONFLICT (purpose, key) DO NOTHING`;
   }
 
   private async known(tx: Db, { purpose, key, account, usd }: Entry): Promise<boolean> {

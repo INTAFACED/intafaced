@@ -10,10 +10,12 @@ import {
   ExecutionRevertedError,
   getAddress,
   http,
+  HttpRequestError,
   isAddressEqual,
   parseAbi,
   parseEther,
   parseEventLogs,
+  TimeoutError,
   TransactionReceiptNotFoundError,
   verifyTypedData,
   zeroAddress,
@@ -104,27 +106,44 @@ async function back<T>(head: Head, look: (range: { fromBlock: bigint; toBlock: b
   throw new Error('the network says it happened, and the block that shows it can’t be found');
 }
 
+/** How long the node has for an answer, how often it is asked again, and whether questions of the same moment go in one request. They share its silence then. */
+interface Asking {
+  readonly timeout?: number;
+  readonly retryCount?: number;
+  readonly together?: boolean;
+}
+const clientOf = (at: Settings['network'], { timeout = 10_000, retryCount = 1, together = true }: Asking = {}): PublicClient =>
+  createPublicClient({
+    chain: defineChain({
+      id: at.chainId,
+      name: at.name,
+      nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+      rpcUrls: { default: { http: [at.node] } },
+    }),
+    transport: http(at.node, { timeout, retryCount, ...(together && { batch: { batchSize: 100 } }) }),
+    cacheTime: 0,
+  });
+/** The request as a whole got nothing. That can lie at any question in it, so the next time each is asked alone. One that asks too often isn't helped by more. */
+export const saidNothing = (err: unknown): boolean =>
+  err instanceof BaseError && err.walk((e) => e instanceof TimeoutError || (e instanceof HttpRequestError && e.status !== 429)) !== null;
+
 /** Everything we ask the network, and everything people sign for it. */
 export class Network {
   private constructor(
     readonly client: PublicClient,
     readonly at: Settings['network'],
     readonly domain: TokenDomain,
-  ) {}
+  ) {
+    this.blocks = clientOf(at);
+  }
+  /** The blocks are asked for by themselves: whatever else the node has no answer to, we see where the network stands. */
+  private readonly blocks: PublicClient;
+  /** The same network, asked another way. */
+  readonly asking = (how: Asking): Network => new Network(clientOf(this.at, how), this.at, this.domain);
 
   /** Refuses a node of another network, and a token that wouldn't understand what we let people sign. */
   static async open(at: Settings['network']): Promise<Network> {
-    const chain = defineChain({
-      id: at.chainId,
-      name: at.name,
-      nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-      rpcUrls: { default: { http: [at.node] } },
-    });
-    const client: PublicClient = createPublicClient({
-      chain,
-      transport: http(at.node, { timeout: 10_000, retryCount: 1, batch: { batchSize: 100 } }),
-      cacheTime: 0,
-    });
+    const client = clientOf(at);
     const token = { address: at.token, abi: TOKEN_ABI } as const;
     const [chainId, name, version, decimals, separator] = await Promise.all([
       client.getChainId(),
@@ -174,11 +193,11 @@ export class Network {
 
   async head(): Promise<Head> {
     const [newest, final] = await Promise.all([
-      this.client.getBlock({ blockTag: 'latest' }),
-      this.client.getBlock({ blockTag: 'finalized' }),
+      this.blocks.getBlock({ blockTag: 'latest' }),
+      this.blocks.getBlock({ blockTag: 'finalized' }),
     ]);
     // Read the named block again, independently of the moving 'latest' tag.
-    const same = await this.client.getBlock({ blockHash: newest.hash });
+    const same = await this.blocks.getBlock({ blockHash: newest.hash });
     if (same.number !== newest.number || same.hash !== newest.hash || same.timestamp !== newest.timestamp)
       throw new Error('the network gave two answers for the same block');
     if (final.number > newest.number || final.timestamp > newest.timestamp) throw new Error('the final block is ahead of the latest');
@@ -187,7 +206,7 @@ export class Network {
   }
   /** These blocks and all between them, in their order. */
   readonly headers = (from: bigint, to: bigint): Promise<Header[]> =>
-    Promise.all(Array.from({ length: Number(to - from) + 1 }, (_, i) => this.client.getBlock({ blockNumber: from + BigInt(i) })));
+    Promise.all(Array.from({ length: Number(to - from) + 1 }, (_, i) => this.blocks.getBlock({ blockNumber: from + BigInt(i) })));
   /** The newest block that the network has at this moment. */
   async newest(): Promise<{ readonly block: bigint; readonly hash: Hex }> {
     const { number, hash } = await this.client.getBlock({ blockTag: 'latest' });
