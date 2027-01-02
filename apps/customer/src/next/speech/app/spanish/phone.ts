@@ -19,6 +19,7 @@ export default {
   'Move the stop loss. Size adjusts to keep the estimated loss at $100.':
     'Mueve el stop loss. El tamaño se ajusta para mantener la pérdida estimada en $100.',
   'Most traded': 'Más operados',
+  Largest: 'Más grandes',
   Unusual: 'Inusual',
   'Your list': 'Tu lista',
   All: 'Todo',

@@ -835,6 +835,14 @@ it.each([
   ['Say the exact coin or dollar size (for example “0.02 eth”).', 'Di el tamaño exacto en monedas o dólares (por ejemplo “0.02 eth”).'],
 ])('%s keeps its example as it is typed', (en, es) => expect(said.whole(en)).toBe(es));
 
+// Catches: one tab in English among Spanish ones, where somebody on the phone picks a coin to buy (#23658).
+it.each([
+  ['Largest', 'Más grandes'],
+  ['Up', 'Sube'],
+  ['Down', 'Baja'],
+  ['Your list', 'Tu lista'],
+])('the tab %s over the coins to buy reads %s', (en, es) => expect(said.whole(en)).toBe(es));
+
 // Catches: one sentence of several without its Spanish, which keeps all of them in English (#23506).
 it('says whole what became of the traders that were drawn, how many of them it was', () => {
   const row = (least: string, most: string, worse: string | null, n: number): FollowDrawnRow => ({
