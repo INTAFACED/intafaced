@@ -1,21 +1,21 @@
-// two orders first, so that the third is one of many and goes to the line
-print(await t.long('SOL', 500, { stop: 120 }));
 await page.evaluate(() => {
   globalThis.told = []; const t0 = performance.now();
   setInterval(() => { const el = document.querySelector('.sent'); const s = el ? (el.dataset.bad ? 'BAD ' : 'ok  ') + el.innerText.replace(/\s+/g, ' ') : '-'; if (told.at(-1)?.[1] !== s) told.push([Math.round(performance.now() - t0), s]); }, 50);
 });
-print(await t.long('BTC', 400, { limit: 48000, stop: false }));
-await t.snap('placed');
-const tab = page.getByRole('tab', { name: /Open orders|Orders/ }).first();
-if (await kit.vis(tab)) await tab.click();
-const x = page.getByRole('button', { name: /^Cancel BTC/ }).filter({ visible: true }).first();
-await x.click();
-await page.waitForTimeout(1500);
-await t.snap('review');
-const names = await page.getByRole('dialog').last().getByRole('button').allInnerTexts().catch(() => []);
-print(JSON.stringify(names));
-await page.getByRole('button', { name: /Confirm cancel|^Cancel order|^Confirm/ }).filter({ visible: true }).last().click();
-await page.waitForTimeout(2000); await t.snap('cancelled');
-await page.waitForTimeout(25000); await t.snap('later');
+const tell = async () => print((await page.evaluate(() => told.splice(0).map((x) => x.join('  ')).join('\n'))) || 'nothing new');
+const cancel = async (name) => {
+  await page.getByRole('button', { name: /^Cancel BTC/ }).filter({ visible: true }).first().click();
+  const yes = page.getByRole('button', { name: /^Confirm cancel/ }).filter({ visible: true }).last();
+  await yes.waitFor(); await yes.click();
+  await page.waitForTimeout(1200); await t.snap(name);
+};
+print(await t.long('BTC', 400, { limit: 47000, stop: false }).catch((e) => 'order: ' + String(e).slice(0, 300)));
+await cancel('cancelled-at-once'); await page.waitForTimeout(15000); await tell();
+print('--- the same after seven seconds');
+print(await t.long('BTC', 400, { limit: 46000, stop: false }).catch((e) => 'order: ' + String(e).slice(0, 300)));
+await page.waitForTimeout(3500);
+// a hand on the line keeps it there, as in the alarm
+await page.locator('.sent').first().hover().catch(() => {});
+await page.waitForTimeout(4000);
+await cancel('cancelled-later'); await page.waitForTimeout(20000); await t.snap('at-the-end'); await tell();
 print(await t.book());
-print((await page.evaluate(() => told)).map((x) => x.join('  ')).join('\n'));
