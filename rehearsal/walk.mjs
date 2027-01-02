@@ -908,7 +908,10 @@ const SETS = {
           };
           if (how === 'while it waits') await far('hold');
           const page = await open(await it.page(), held);
-          if (how === 'while it waits') (await bought(who), await breaks());
+          if (how === 'while it waits') {
+            await bought(who);
+            await breaks();
+          }
           await until(() => broke, 60);
           await wait(5_000);
           const words = await page.text();
