@@ -1,10 +1,6 @@
 const L = globalThis.L, p = page; p.setDefaultTimeout(8000); L.lap();
-const ph = (L.ph = await kit.openTester({ size: 'phone' })); const k = await p.evaluate(() => [Object.entries(localStorage), Object.entries(sessionStorage)]);
-await ph.page.goto(L.url + '/desk'); await ph.page.evaluate(([a, b]) => { for (const [x, y] of a) localStorage.setItem(x, y); for (const [x, y] of b) sessionStorage.setItem(x, y); }, k);
-await ph.page.goto(L.url + '/desk#/' + L.id); await ph.page.reload(); await ph.page.locator('.the-list .row').first().waitFor(); await kit.wait(800); await ph.snap('09-paid');
-await ph.page.locator('.the-list').scrollIntoViewIfNeeded(); await ph.page.locator('.the-list .row').nth(3).scrollIntoViewIfNeeded(); await ph.snap('10-list');
-const [d] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Download the statement' }).click()]);
-await d.saveAs('/tmp/st.csv'); const csv = L.fs.readFileSync('/tmp/st.csv', 'utf8').trim().split('\r\n'); print('file', csv.length - 1, 'people; not paid:', csv.slice(1).filter((r) => r.split(',')[6] !== 'paid').join(' / ')); print(csv[0]);
-const sum = csv.slice(1).reduce((s, r) => { const [w, c = ''] = r.split(',')[5].split('.'); return s + BigInt(w) * 1000000n + BigInt(c.padEnd(6, '0')); }, 0n); print('paid column adds up to', L.usd(sum), 'the desk says', L.p.result.paid);
-await p.goto(L.url + '/desk#/' + L.id); await p.reload(); await p.locator('.the-list .row').first().waitFor(); await kit.wait(1200);
-print(await L.text(p, '.now')); print('buttons', (await p.getByRole('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).filter((x) => x && !/page of/.test(x)).slice(0, 25).join(' | ')); await t.snap('11-final');
+await p.getByRole('button', { name: 'Pay these people again' }).click(); await kit.wait(1500); await t.snap('12-again');
+print('new room:', (await L.text(p, '.new')).slice(0, 400)); const n = (await p.getByLabel('The list').inputValue()).trim().split('\n'); print('lines', n.length, n[0], '|', n[1]);
+await p.getByRole('button', { name: 'Check the list' }).click(); await kit.wait(2500); await t.snap('13-again-checked');
+print('fig', await L.text(p, '.hero .h-head')); print('now', (await L.text(p, '.now')).slice(0, 700)); print('first', await p.locator('.the-list .row').evaluateAll((r) => r.slice(0, 5).map((x) => x.innerText.replace(/\s+/g, ' ')).join(' || ')));
+print('buttons', (await p.locator('.now').getByRole('button').allInnerTexts()).join(' | '));
