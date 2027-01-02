@@ -22,9 +22,11 @@ function allows({ words, label }) {
   // One-click trading: one press is one order, and the way it goes stands in it.
   if (/^One (press|row): /.test(words)) return /: Close/.test(words) ? { in: 0, out: 1 } : { in: 1, out: 0 };
   if (/reverse/i.test(about)) return { in: 1, out: 1 };
-  if (/close|half|reduce|sell/i.test(about)) return { in: /sell/i.test(about) ? 1 : 0, out: /\ball\b|every/i.test(about) ? Infinity : 1 };
-  // A ladder is one yes for each of its rungs.
-  return { in: Number(/with (\d+) orders/i.exec(about)?.[1] ?? 1), out: 0 };
+  // A ladder is one yes for each of its rungs, whichever way it goes.
+  const rungs = Number(/with (\d+) orders/i.exec(about)?.[1] ?? 1);
+  if (/close|half|reduce|sell/i.test(about))
+    return { in: /sell/i.test(about) ? rungs : 0, out: /\ball\b|every/i.test(about) ? Infinity : 1 };
+  return { in: rungs, out: 0 };
 }
 /** The way a yes to a new order goes, where its words say so. */
 function wayOf({ words, review }) {

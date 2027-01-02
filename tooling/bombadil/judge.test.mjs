@@ -34,11 +34,13 @@ test('a reversal is one yes for the way out and the way in, and a cancel is a ye
     'sentOnlyAfterYes',
   ]);
 });
-test('a ladder is one yes for each of its rungs and no more', () => {
-  const ladder = press('Confirm buy BTC with 3 orders', 'Review · Buy BTC with 3 orders');
-  const rungs = ['r1', 'r2', 'r3', 'r4'].map((name, i) => sent(order(), 1500 + i, name));
-  assert.deepEqual(told({ yes: [ladder], sent: rungs.slice(0, 3) }), []);
-  assert.deepEqual(told({ yes: [ladder], sent: rungs }), ['sentOnlyAfterYes']);
+test('a ladder is one yes for each of its rungs and no more, whichever way it goes', () => {
+  for (const side of ['buy', 'sell']) {
+    const ladder = press(`Confirm ${side} BTC with 3 orders`, `Review · ${side === 'buy' ? 'Buy' : 'Sell'} BTC with 3 orders`);
+    const rungs = ['r1', 'r2', 'r3', 'r4'].map((name, i) => sent(order({ side }), 1500 + i, name));
+    assert.deepEqual(told({ yes: [ladder], sent: rungs.slice(0, 3) }), []);
+    assert.deepEqual(told({ yes: [ladder], sent: rungs }), ['sentOnlyAfterYes']);
+  }
 });
 test('a yes to sell is none to buy', () => {
   const sells = press('Confirm sell BTC futures', 'Review · Sell BTC futures Sell 0.01 BTC');
