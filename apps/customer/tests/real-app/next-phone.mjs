@@ -112,16 +112,17 @@ export async function openReview(sheet, review, asked, browserWallet) {
   }
 }
 
-/** What React holds for a field: the props and states of it and of what is above it. */
+/** What React holds for a field: the props and states of it and of what is above it. It keeps two of each, and only one is drawn: both are said. */
 const held = (el) => {
   const say = (x) => (typeof x === 'string' || x === null ? JSON.stringify(x) : typeof x);
+  const one = (f) => {
+    const states = [];
+    for (let h = f?.memoizedState; h?.queue !== undefined && states.length < 30; h = h.next) states.push(say(h.memoizedState));
+    return f ? `value ${say(f.memoizedProps?.value)}, text ${say(f.memoizedProps?.text)}, states ${states.join(' ')}` : 'none';
+  };
   const out = [];
   let f = el[Object.keys(el).find((k) => k.startsWith('__reactFiber'))];
-  for (let i = 0; f && i < 8; f = f.return, i++) {
-    const states = [];
-    for (let h = f.memoizedState; h?.queue !== undefined && states.length < 20; h = h.next) states.push(say(h.memoizedState));
-    out.push(`held ${i}: value ${say(f.memoizedProps?.value)}, text ${say(f.memoizedProps?.text)}, states ${states.join(' ')}`);
-  }
+  for (let i = 0; f && i < 8; f = f.return, i++) out.push(`held ${i}: ${one(f)} | its other: ${one(f.alternate)}`);
   return out;
 };
 
