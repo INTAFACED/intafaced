@@ -5,7 +5,7 @@ name: intafaced
 # holds it; only the customer site's entry point (vendor-shell, docker-compose.apps.yml) may listen beyond loopback.
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     container_name: intafaced-postgres
     restart: unless-stopped
     environment:
@@ -168,7 +168,7 @@ services:
   # typed refusals it ships with (`protocol.chain_unreachable`). That is the
   # property under test in `chain/refusal-without-chain.test.ts`.
   evm:
-    image: ghcr.io/foundry-rs/foundry:v1.5.1
+    image: ghcr.io/foundry-rs/foundry:v1.5.1@sha256:3a70bfa9bd2c732a767bb60d12c8770b40e8f9b6cca28efc4b12b1be81c7f28e
     container_name: intafaced-evm-dev
     restart: unless-stopped
     labels:
@@ -220,7 +220,7 @@ services:
   # must never appear in any deploy manifest. Nothing in the running stack points
   # at it: it is a test fixture, addressed by `INDEXER_REORG_RPC_URL`.
   evm-reorg:
-    image: ghcr.io/foundry-rs/foundry:v1.5.1
+    image: ghcr.io/foundry-rs/foundry:v1.5.1@sha256:3a70bfa9bd2c732a767bb60d12c8770b40e8f9b6cca28efc4b12b1be81c7f28e
     container_name: intafaced-evm-reorg
     restart: unless-stopped
     labels:
@@ -287,7 +287,7 @@ services:
   # tooling/infra/prometheus-alerts.yaml read. The backups sit on the same host as the database: they cover a dropped
   # table or a bad migration, not a lost host. A restore: the script's header. No published ports.
   pg-backup:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     container_name: intafaced-pg-backup
     profiles: ['beta']
     restart: unless-stopped
