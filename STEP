@@ -1,0 +1,42 @@
+const walk = async (t, page, size) => {
+  const last = (name) => page.getByRole('button', { name }).filter({ visible: true }).last();
+  const press = (b) => b.click({ timeout: 8000 });
+  const sends = async () => {
+    for (let i = 0; i < 6; i++) {
+      if (await kit.vis(last(/^Hold to/i))) break;
+      await press((await kit.vis(last(/^(Allow|Agree)/))) ? last(/^(Allow|Agree)/) : last(/^Review\b/));
+      await page.waitForTimeout(3500);
+    }
+    await last(/^Hold to/i).click({ delay: 1300, timeout: 8000 });
+    await page.waitForTimeout(6000);
+  };
+  const coin = async () => { await page.goto('https://app.local-test.invalid/coin/SOL'); await kit.settlePage(page); };
+  try {
+    await kit.price('SOL', 150);
+    await coin();
+    await press(last(/^Buy$/));
+    await page.waitForTimeout(1000);
+    await page.getByRole('textbox', { name: /^You pay/ }).last().fill('600');
+    await page.waitForTimeout(1500);
+    await sends();
+    await coin();
+    await press(last(/^Stop loss/));
+    await page.waitForTimeout(1500);
+    await page.getByRole('textbox').filter({ visible: true }).last().fill('147');
+    await page.waitForTimeout(1500);
+    await sends();
+    await t.snap('placed');
+    await kit.price('SOL', 146.9);
+    for (let i = 0; i < 4; i++) {
+      await page.waitForTimeout(3000);
+      print(size, 'after', 3 * (i + 1) + 3, 's:', (await page.getByRole('status').filter({ visible: true }).allInnerTexts()).join(' | ').replace(/\s+/g, ' '), (await page.getByText(/Your stop|was accepted|Stop loss placed|No SOL is left/).filter({ visible: true }).allInnerTexts()).join(' | '));
+    }
+    await t.snap('sold');
+  } catch (e) {
+    print(size, 'ERROR', e.message.slice(0, 300), await kit.pressable(page));
+    await t.snap('error');
+  }
+};
+await walk(t, page, 'laptop');
+const ph = await home('phone');
+await walk(ph, ph.page, 'phone');
