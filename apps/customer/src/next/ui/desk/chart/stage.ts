@@ -1247,30 +1247,30 @@ export class Stage implements Drawn {
   readonly view = new Slot(0);
   /** It says what stands at the moment somebody asks. */
   private grounds(): Ground {
-    const stage = this;
+    const its = (): Stage => this;
     return {
       plug: this.plug,
       market: this.market.id,
       get setup() {
-        return stage.setup;
+        return its().setup;
       },
       get list() {
-        return stage.feed.list;
+        return its().feed.list;
       },
       get until() {
-        return stage.ghost?.until ?? null;
+        return its().ghost?.until ?? null;
       },
       get visible() {
-        return stage.visible;
+        return its().visible;
       },
       get bar() {
-        return stage.bar;
+        return its().bar;
       },
       get left() {
-        return Math.max(0, Math.ceil(stage.placeOfX(0)));
+        return Math.max(0, Math.ceil(its().placeOfX(0)));
       },
       get X() {
-        return stage.X;
+        return its().X;
       },
       y: this.yAt,
       edge: this.edge,
