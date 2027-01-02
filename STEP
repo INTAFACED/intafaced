@@ -1,4 +1,7 @@
-await page.getByRole('button',{name:'Trading',exact:true}).first().click(); await page.waitForTimeout(2000);
-await t.snap('m-ticket');
-const items = await page.evaluate(()=>{const els=[...document.querySelectorAll('input,select,[role=tab],[role=checkbox],button,label')].filter(e=>e.checkVisibility()&&e.getBoundingClientRect().x>1000);return els.map(e=>(e.getAttribute('role')||e.tagName.toLowerCase()+(e.type?':'+e.type:''))+' "'+((e.ariaLabel||e.labels?.[0]?.innerText||e.innerText||'').replace(/\s+/g,' ').trim())+'"')});
-print(items.join(' | ').slice(0,3000));
+const size = page.getByRole('textbox',{name:'Size',exact:true});
+const unit = page.getByRole('combobox',{name:'Size in'});
+print(await unit.evaluate(e=>e.tagName+' '+(e.options?[...e.options].map(o=>o.value+':'+o.text).join(', '):e.innerText)));
+await page.getByRole('button',{name:'Sell / Short',exact:true}).click();
+await page.getByRole('button',{name:'Market',exact:true}).click();
+const ro = page.getByRole('checkbox',{name:'Reduce only'});
+print('before', kit.bookLine(await kit.venueBook(user)));
