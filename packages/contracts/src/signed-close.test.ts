@@ -83,7 +83,7 @@ describe('nothing else is one', () => {
   });
 });
 
-describe('a close on an account of theirs beside the main one', () => {
+describe('a close on an account of theirs beside the main one (project-state decision PR #6230)', () => {
   const at = (over: object = {}, order: Readonly<Record<string, unknown>> = {}) => ({
     ...typed,
     message: { ...message, subAccount: OTHER, payload: JSON.stringify({ ...payload, ...order }), ...over },
