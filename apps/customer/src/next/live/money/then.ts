@@ -207,6 +207,29 @@ const everUnpriced = kept(({ moved }: { moved: readonly Moved[] }) => unpriced(m
 /** What a coin was worth on the day it moved: the one answer for every list of moves. */
 export const paidAt = (get: Get, moved: readonly Moved[], over = false) =>
   pricesAt(get, everUnpriced({ moved }), STEPS.ALL, false, samePrice, over);
+/**
+ * So long a month on paper and the lists of moves wait for past prices. The exchange can hold one back for minutes, and "Still reading your months…"
+ * (#23303) and "Still reading what moved…" (#23337) stood there all that time for everybody who had ever traded. After that it is a price that didn't
+ * come: the page says so or does without it, no month is kept of it, and it is counted anew as soon as the price is there.
+ */
+const PRICES_WAIT_MS = 6_000;
+/** Whether the wait is over. `waits`: a price is still on its way. Each wallet and each account waits for itself. */
+function priceClock(): (get: Get, waits: boolean) => boolean {
+  const keeps = perLens((): { slow: { readonly whose: string; readonly since: Time } | null } => ({ slow: null }));
+  return (get, waits) => {
+    const mine = keeps();
+    const whose = whichOne(get);
+    if (!waits) mine.slow = null;
+    else if (mine.slow?.whose !== whose) mine.slow = { whose, since: Date.now() };
+    return mine.slow !== null && get(timeIs(mine.slow.since + PRICES_WAIT_MS));
+  };
+}
+const listsOver = priceClock();
+/** `paidAt` for the lists of moves, which show what they know once the wait is over. A move whose price is missing then has no worth, never zero. */
+export function paidInTime(get: Get, moved: readonly Moved[]): Price | 'loading' {
+  const price = paidAt(get, moved);
+  return listsOver(get, price === 'loading') ? paidAt(get, moved, true) : price;
+}
 
 /**
  * What came in or went out in a coin whose price at that moment isn't final yet: `paidAt` has it from a candle that is still forming, so the same
@@ -759,12 +782,6 @@ function groundFor(key: string, firstOnly = false) {
   });
 }
 const ground = perKey(groundFor);
-/**
- * So long a month on paper waits for past prices. The exchange can hold one back for minutes, and "Still reading your months…" stood there all that time
- * for everybody who had ever traded (#23303). After that it is a price that didn't come: the page says so or does without it, nothing of it is kept, and
- * it is counted anew as soon as the price is there.
- */
-const PRICES_WAIT_MS = 6_000;
 const beginning = groundFor('ALL everything', true);
 type Visit = ReturnType<typeof seenBy>;
 const seenPrice = (visit: Visit, asset: string): Scaled | null =>
@@ -790,19 +807,12 @@ function askCoins(get: Get, range: Range): ReadonlySet<string> {
 export const pastFor = perKey((key) => {
   const range = key.split(' ')[0] as Range;
   const [steady, shared] = [steadyPrice(), steadyCloses()];
-  const keeps = perLens(
-    (): {
-      readonly way: WayKept;
-      readonly still: Still;
-      readonly betweenKept: BetweenKept;
-      slow: { readonly whose: string; readonly since: Time } | null;
-    } => ({
-      way: {},
-      still: { made: new Map() },
-      betweenKept: {},
-      slow: null,
-    }),
-  );
+  const keeps = perLens((): { readonly way: WayKept; readonly still: Still; readonly betweenKept: BetweenKept } => ({
+    way: {},
+    still: { made: new Map() },
+    betweenKept: {},
+  }));
+  const monthsOver = priceClock();
   /** On paper: a month that is over is counted with what it was counted with when it was told. */
   const paper = key === 'ALL recorded';
   const priceThen = kept(
@@ -811,8 +821,7 @@ export const pastFor = perKey((key) => {
         pinned?.price(asset, at) ?? (at === visit?.at ? seenPrice(visit, asset) : null) ?? price(asset, at),
   );
   return live<Past>(whichOne, (get): Answer<Past> => {
-    const mine = keeps();
-    const { way, still, betweenKept } = mine;
+    const { way, still, betweenKept } = keeps();
     const on = get(ground(key));
     if (!has(on)) {
       if (on.missing === 'loading' && key !== `${range} trading`) askCoins(get, range);
@@ -833,14 +842,8 @@ export const pastFor = perKey((key) => {
       };
     };
     let read = pricesRead(false);
-    let isOver = false;
-    if (paper) {
-      const whose = whichOne(get);
-      if (read.price !== 'loading' && read.paid !== 'loading' && !read.waiting) mine.slow = null;
-      else if (mine.slow?.whose !== whose) mine.slow = { whose, since: Date.now() };
-      isOver = mine.slow !== null && get(timeIs(mine.slow.since + PRICES_WAIT_MS));
-      if (isOver) read = pricesRead(true);
-    }
+    const isOver = paper && monthsOver(get, read.price === 'loading' || read.paid === 'loading' || read.waiting);
+    if (isOver) read = pricesRead(true);
     const { price, paid, closes, waiting, partial } = read;
     const pinned = paper ? get(pins) : null;
     if (price === 'loading' || paid === 'loading' || pinned === 'loading') return LOADING;

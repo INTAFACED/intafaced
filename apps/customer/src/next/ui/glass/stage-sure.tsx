@@ -23,7 +23,6 @@ import {
   onLine,
   sinceAt,
   reviewStop,
-  stopOf,
   targetOf,
 } from '../../base/exits.ts';
 import { exitsOf } from '../../base/exits-of.ts';
@@ -230,7 +229,7 @@ const Foot = ({ back, went, children }: { back?: (() => void) | undefined; went:
 /** A sentence leads straight here, without a form that would draw it: then the review lays its stop and target over the chart itself. */
 function Laid({ draft, v, id, market, side }: { draft: Draft; v: Preview; id: string; market: string; side?: ExitSide | undefined }): null {
   const all = useMarks(useAsset(id)),
-    ends = [stopOf(v), targetOf(v)] as const,
+    /** The loss the review beside it leads with. */ ends = [reviewStop(draft, v), targetOf(v)] as const,
     [s, t] = [ends[0].at, ends[1].at],
     both = draft.do === 'open',
     /** A trade that isn't open yet has nothing at the exchange that its lines could be taken for. */ yet = (what: 'stop' | 'target') =>
