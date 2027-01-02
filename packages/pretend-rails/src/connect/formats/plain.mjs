@@ -32,7 +32,7 @@ export function format({ origin, words, keys, terms }) {
     const raw = method === 'POST' ? JSON.stringify(say.say(body)) : undefined;
     const { status, said } = await ask({ method, path: say.path(path) + tail + query, headers, raw });
     const heard = say.hear(said);
-    return { isYes: status === 200 && (heard.status ?? 'success') === 'success', status, data: heard.data, why: reasons(heard.error) };
+    return { isYes: status === 200 && (heard.state ?? 'success') === 'success', status, data: heard.data, why: reasons(heard.error) };
   }
   const must = (said) => {
     if (!said.isYes) throw new Unknown(`refused with ${said.why.join()}`);
@@ -55,7 +55,7 @@ export function format({ origin, words, keys, terms }) {
       return { units, perDollar: String((BigInt(minor) * 10n ** BigInt(PLACES)) / (units - fee)) };
     },
     async shop(code) {
-      const said = await call('GET', '/read', { code, currency: 'IDR' });
+      const said = await call('GET', '/read', { qr: code, currency: 'IDR' });
       if (said.why.includes('unread_code')) return null;
       const { name, amount } = must(said);
       const minor = unitsOf(amount, 0);
@@ -67,7 +67,7 @@ export function format({ origin, words, keys, terms }) {
         ref,
         reason: 'vendor_payment',
         source: { currency: 'USDT' },
-        destination: { currency: 'IDR', amount: number(minor), code },
+        destination: { currency: 'IDR', amount: number(minor), qr: code },
       });
       // Its first answer has no cost in it. It also has this number if an earlier question got there.
       if (said.isYes || said.why.includes('known_ref')) return look(ref);
@@ -79,14 +79,14 @@ export function format({ origin, words, keys, terms }) {
       return row ? unitsOf(row.free, PLACES) : 0n;
     },
     async added() {
-      const { orders } = must(await call('GET', '/orders', { kind: 'pay_in', state: 'completed', limit: '100' }));
+      const { orders } = must(await call('GET', '/orders', { kind: 'pay_in', state: 'paid', limit: '100' }));
       return orders.map((one) => ({ ref: one.id, units: unitsOf(one.destination.amount, PLACES) }));
     },
     heard({ headers: head, raw }) {
       const tag = head[say.header('x-call-signature').toLowerCase()];
       if (!/^[a-f0-9]{64}$/.test(tag ?? '')) return null;
       const right = createHmac('sha256', keys.calls).update(raw).digest();
-      return timingSafeEqual(right, Buffer.from(tag, 'hex')) ? (say.hear(JSON.parse(raw)).order?.ourRef ?? null) : null;
+      return timingSafeEqual(right, Buffer.from(tag, 'hex')) ? (say.hear(JSON.parse(raw)).about?.ourRef ?? null) : null;
     },
   };
 }

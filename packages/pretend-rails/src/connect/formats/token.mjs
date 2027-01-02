@@ -16,9 +16,9 @@ const STATES = new Map([
 /** Renewed a little before it runs out. */
 const EARLY_MS = 60_000;
 const OK = '200';
-const KNOWN = '3003';
+const KNOWN = 'known_ref';
 /** Its own error, and it doesn't say what became of the question. */
-const LOST = '9999';
+const LOST = 'broken';
 
 /** The top fields in order, as it wants a body to be signed. */
 export const tidy = (body) => JSON.stringify(Object.fromEntries(Object.entries(body).sort(([a], [b]) => (a < b ? -1 : 1))));
@@ -84,24 +84,24 @@ export function format({ origin, clock, words, keys, terms }) {
     places: PLACES,
     facts: { doubtMs: terms.doubtMs, margin: terms.margin, lateMs: terms.lateMs, shopSees: true },
     async price(minor) {
-      const { rates } = must(await call('/rate', { source: 'USDT', targets: ['IDR'], kind: 'C2B' }));
-      // So many millionths of a rupiah for a dollar.
+      const { rates } = must(await call('/rate', { source: 'USDT', targets: ['IDR'], kind: 'to_shop', factors: { forCode: true } }));
+      // So many millionths of a rupiah for a dollar. Asked for a payment by code: it can have another rate for those.
       const rate = unitsOf(rates.find((one) => one.target === 'IDR').rate, PLACES);
       const cost = (BigInt(minor) * 10n ** BigInt(2 * PLACES) + rate - 1n) / rate;
       return { units: cost + unitsOf(terms.fee, PLACES), perDollar: String(rate / 10n ** BigInt(PLACES)) };
     },
     async shop(code) {
-      const said = must(await call('/read', { code, target: 'IDR', country: 'ID' }));
+      const said = must(await call('/read', { qr: code, target: 'IDR', country: 'ID' }));
       return said.success === true ? { name: said.name, minor: said.amount === null ? null : String(unitsOf(said.amount, 0)) } : null;
     },
     async pay({ ref, code, minor }) {
       const said = await call('/pay', {
-        code,
+        qr: code,
         ref,
         payAmount: number(minor),
         payCurrency: 'IDR',
         from: 'USDT',
-        kind: 'C2B',
+        kind: 'to_shop',
         payer: { type: 'BUSINESS', company: terms.payer },
       });
       if (said.code === OK) return read(said.data);

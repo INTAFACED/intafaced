@@ -16,11 +16,13 @@
  *   `missing` (only `ask`). They throw `Unknown` when nobody can say.
  * - `balance()` in units, `added(since)`: `[{ ref, units, at }]` that came into it.
  * - `heard({ headers, raw })`: the number that a signed call is about, or null. Its word is never taken: the partner is asked.
+ * - `till`: only from a partner that has shops of ours too, see `tills.mjs`.
  * - `facts`: `doubtMs`, `margin`, `lateMs` (a question to it that got lost can't arrive any more after so long; blank: never a no by itself), `shopSees` (the shop has the number of `receipt` too), `guest` (see `formats/from-guest.mjs`).
  */
 import { randomUUID } from 'node:crypto';
 import { fits, readCode } from './code.mjs';
 import { Unknown } from './line.mjs';
+import { tillBook } from './tills.mjs';
 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
@@ -61,7 +63,7 @@ export function connection({ db, format, clock, samples = () => null }) {
  CREATE TABLE IF NOT EXISTS book(id INTEGER PRIMARY KEY CHECK(id=1),book TEXT NOT NULL,began INTEGER,units TEXT,halted TEXT);
  CREATE TABLE IF NOT EXISTS shops(token TEXT PRIMARY KEY,number TEXT NOT NULL UNIQUE);
  CREATE TABLE IF NOT EXISTS prices(token TEXT NOT NULL,minor TEXT NOT NULL,debit TEXT NOT NULL,units TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(token,minor,debit));
- CREATE TABLE IF NOT EXISTS holds(ref TEXT PRIMARY KEY,code TEXT NOT NULL,minor TEXT NOT NULL,units TEXT NOT NULL,until INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS holds(ref TEXT PRIMARY KEY,code TEXT NOT NULL,minor TEXT NOT NULL,units TEXT NOT NULL,until INTEGER NOT NULL,pays TEXT);
  CREATE TABLE IF NOT EXISTS orders(n INTEGER PRIMARY KEY,ref TEXT NOT NULL UNIQUE,terms TEXT NOT NULL,code TEXT NOT NULL,day TEXT NOT NULL,at INTEGER NOT NULL,
   quoted TEXT NOT NULL,state TEXT NOT NULL,units TEXT,theirs TEXT,receipt TEXT);
  CREATE TABLE IF NOT EXISTS events(ref TEXT NOT NULL,state TEXT NOT NULL,at INTEGER NOT NULL,UNIQUE(ref,state));
@@ -72,7 +74,7 @@ export function connection({ db, format, clock, samples = () => null }) {
   db.exec("UPDATE orders SET state='unknown' WHERE state='sending'");
   const book = db.prepare('SELECT book,began,units,halted FROM book WHERE id=1');
   const order = db.prepare('SELECT * FROM orders WHERE ref=?');
-  const held = db.prepare('SELECT code,minor,units,until FROM holds WHERE ref=?');
+  const held = db.prepare('SELECT code,minor,units,until,pays FROM holds WHERE ref=?');
   const drop = db.prepare('DELETE FROM holds WHERE ref=?');
   const gone = db.prepare('SELECT 1 FROM cancelled WHERE ref=?');
   const said = db.prepare('SELECT units FROM prices WHERE token=? AND minor=? AND debit=? AND at>?');
@@ -94,6 +96,8 @@ export function connection({ db, format, clock, samples = () => null }) {
   };
   const today = () => dateOf(dayOf(clock()));
   const isRupiah = format.unit === 'IDR';
+  /** The guest's own dollars go straight to the partner, and nothing of ours lies there. */
+  const isGuests = format.facts.guest === true;
   const cent = isRupiah ? 0n : 10n ** BigInt(format.places - 2);
   /** Counts every change to a payment, so a balance that was asked for before one is never read with what came after it. */
   let changes = 0;
@@ -114,6 +118,8 @@ export function connection({ db, format, clock, samples = () => null }) {
     sum(all("SELECT quoted AS units FROM orders WHERE state IN ('sending','unknown') AND ref<>?", except), 'units');
   const inRupiah = (units, perDollar) => (isRupiah ? units : (units * BigInt(perDollar)) / 10n ** BigInt(format.places));
   async function lies(except = '', rate = undefined) {
+    // Nothing of ours lies there, and that is said. It isn't zero.
+    if (isGuests) return { free: null, said: { from: 'guest' } };
     const [units, { perDollar }] = await Promise.all([balance(), isRupiah || rate ? { perDollar: rate ?? '1' } : format.price('50000')]);
     const free = units - aside(except);
     const rupiah = inRupiah(free, perDollar);
@@ -184,7 +190,10 @@ export function connection({ db, format, clock, samples = () => null }) {
       note.run(ref, SAYS.get(state), clock());
       const { minor } = JSON.parse(row.terms);
       // Once it is settled, and never before: until then a figure could still change.
-      if (['paid', 'back', 'kept'].includes(state)) writeLine.run(ref, 'paid', `-${minor}`, String(-BigInt(cost)), clock());
+      // `taken`: the guest's dollars, for a shop that was never paid.
+      const kind = { paid: 'paid', back: 'paid', returning: 'taken', kept: 'kept' }[state];
+      const isNew = !db.prepare("SELECT 1 FROM lines WHERE ref=? AND kind IN ('paid','taken','kept')").get(ref);
+      if (kind && isNew) writeLine.run(ref, isGuests && state === 'back' ? 'taken' : kind, `-${minor}`, String(-BigInt(cost)), clock());
       if (state === 'back') writeLine.run(ref, 'returned', minor, cost, clock());
       const [is, quoted] = [BigInt(cost ?? 0), BigInt(row.quoted)];
       if (is > quoted + cent + (quoted * SLACK_BP) / 10_000n)
@@ -220,6 +229,8 @@ export function connection({ db, format, clock, samples = () => null }) {
     if (was) return was.terms === JSON.stringify(terms) ? {} : { conflict: true };
     if (gone.get(ref)) return {};
     const price = said.get(token, q.minor, String(q.debit), clock() - PRICE);
+    // Without an address that was given for this very payment, no dollars of a guest went anywhere.
+    if (isGuests && (held.get(ref)?.code !== code || held.get(ref).minor !== q.minor || typeof q.payment !== 'string')) return null;
     const units = held.get(ref)?.units ?? price?.units;
     if (!price || book.get().halted) return null;
     atomic(() => {
@@ -251,6 +262,10 @@ export function connection({ db, format, clock, samples = () => null }) {
   }
   /** Beside the partner's own balance: what came in, and what nobody can explain. Only while no payment is open, or its cost would look like a loss. */
   async function compare() {
+    if (isGuests) {
+      for (const { ref } of open.all(...OPEN)) await refresh(ref);
+      return;
+    }
     for (const { ref } of open.all(...OPEN)) await refresh(ref);
     if (book.get().units === null) return;
     const before = changes;
@@ -269,7 +284,7 @@ export function connection({ db, format, clock, samples = () => null }) {
   async function begin() {
     if (book.get().units !== null) return;
     const at = clock();
-    const units = await balance();
+    const units = isGuests ? 0n : await balance();
     db.prepare('UPDATE book SET units=?,began=? WHERE id=1 AND units IS NULL').run(String(units), at);
   }
   function daybook({ day, after }) {
@@ -330,7 +345,8 @@ export function connection({ db, format, clock, samples = () => null }) {
         fee: '0',
         simulated: true,
         perDollar: price.perDollar,
-        enough: !book.get().halted && free >= price.units,
+        enough: !book.get().halted && (isGuests || free >= price.units),
+        ...(isGuests ? { from: 'guest' } : {}),
         ...(format.facts.margin ? { margin: format.facts.margin } : {}),
       };
     },
@@ -340,25 +356,35 @@ export function connection({ db, format, clock, samples = () => null }) {
     },
     /** The market's rate, which svc-bank tells. This partner has its own. */
     rate: async () => ({ perDollar: (await format.price('50000')).perDollar }),
-    async hold({ ref, code, minor }) {
+    async hold({ ref, code, minor, guest }) {
       const shop = readCode(code);
       const token = shop && db.prepare('SELECT token FROM shops WHERE number=?').get(shop.number)?.token;
       if (!isRef(ref) || !token || !isMinor(minor) || !fits(shop, minor)) return null;
       await begin();
       const was = held.get(ref);
       if (was && (was.minor !== minor || was.code !== code)) return null;
+      if (isGuests) {
+        if (order.get(ref) || gone.get(ref) || book.get().halted) return { state: 'short', from: 'guest' };
+        const price = await quote({ token, minor });
+        const ready = await format.ready({ ref, guest, code, minor });
+        // It doesn't know this guest, or doesn't pay this code. Nothing has moved.
+        if (ready.no) return { state: ready.no === 'guest' ? 'guest_unknown' : 'short', from: 'guest' };
+        // What it wants for this one is what it said for it before, or nobody pays.
+        if (!price || ready.units > price.units) return { state: 'short', from: 'guest' };
+        const pays = { to: ready.to, unit: format.unit, places: format.places, units: String(ready.units), untilMs: String(ready.until) };
+        db.prepare('INSERT INTO holds VALUES(?,?,?,?,?,?) ON CONFLICT(ref) DO UPDATE SET until=excluded.until').run(
+          ...[ref, code, minor, pays.units, ready.until, JSON.stringify(pays)],
+        );
+        return { state: 'held', from: 'guest', pays, doubtMs: String(format.facts.doubtMs) };
+      }
       const { units } = order.get(ref) ? { units: 0n } : was ? { units: BigInt(was.units) } : await quote({ token, minor });
       const { free, said: lying } = await lies(ref);
       // From here to the end nothing waits, so nobody else can take the same.
       const isHeld = !book.get().halted && (order.get(ref) !== undefined || free >= units);
       if (isHeld && !order.get(ref))
-        db.prepare('INSERT INTO holds VALUES(?,?,?,?,?) ON CONFLICT(ref) DO UPDATE SET until=excluded.until').run(
-          ref,
-          code,
-          minor,
-          String(units),
-          clock() + KEEPS,
-        );
+        db.prepare(
+          'INSERT INTO holds(ref,code,minor,units,until) VALUES(?,?,?,?,?) ON CONFLICT(ref) DO UPDATE SET until=excluded.until',
+        ).run(ref, code, minor, String(units), clock() + KEEPS);
       else if (!isHeld) drop.run(ref);
       return { state: isHeld ? 'held' : 'short', ...lying, doubtMs: String(format.facts.doubtMs) };
     },
@@ -370,6 +396,8 @@ export function connection({ db, format, clock, samples = () => null }) {
     /** What was never sent never will be. What was sent is only asked for: no partner here can call a payment back. */
     async cancel({ ref, bookId }) {
       if (!isRef(ref) || (bookId !== undefined && bookId !== book.get().book)) return null;
+      // Its address stands open, so the partner has to close it first. If dollars have come, it is no longer ours to cancel.
+      if (isGuests && !order.get(ref) && held.get(ref) && (await format.close(ref)).state !== 'failed') return null;
       if (!order.get(ref)) {
         db.prepare('INSERT OR IGNORE INTO cancelled VALUES(?)').run(ref);
         drop.run(ref);
@@ -381,8 +409,12 @@ export function connection({ db, format, clock, samples = () => null }) {
       const sent = send(q);
       if (!sent) return null;
       if (sent.conflict) return { ref: q.ref, state: 'conflict' };
-      if (sent.paying) await Promise.race([sent.paying, new Promise((done) => void setTimeout(done, ANSWERS).unref())]);
-      else await refresh(q.ref);
+      if (sent.paying) {
+        let timer;
+        const late = new Promise((done) => void (timer = setTimeout(done, ANSWERS)));
+        await Promise.race([sent.paying, late]).finally(() => clearTimeout(timer));
+      }
+      if (!sent.paying) await refresh(q.ref);
       return view(q.ref);
     },
     async days() {
@@ -397,6 +429,9 @@ export function connection({ db, format, clock, samples = () => null }) {
       return daybook(q);
     },
   };
+  // Shops of our own, where the partner signs them up and takes back what they give back.
+  if (format.till)
+    Object.assign(answers, tillBook({ db, till: format.till, clock, atomic, writeLine, today, changed: () => void (changes += 1) }));
   return {
     /** Null: not a question that this partner can be asked. */
     request: async (q) => (Object.hasOwn(answers, q?.op) ? answers[q.op](q) : null),

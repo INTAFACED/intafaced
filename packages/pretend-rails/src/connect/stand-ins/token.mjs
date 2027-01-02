@@ -26,7 +26,7 @@ export async function standIn({ clock, words, ...with_ }) {
     payment: one.id,
     ref: one.ref,
     state: WORDS[one.state],
-    kind: 'C2B',
+    kind: 'to_shop',
     payAmount: number(one.minor),
     payCurrency: 'IDR',
     cost: amount(one.units),
@@ -34,11 +34,11 @@ export async function standIn({ clock, words, ...with_ }) {
     rate: number(String(book.rate)),
     receipt: one.state === 'paid' || one.state === 'back' ? one.receipt : null,
   });
-  const no = (code, msg) => ({ code: number(String(code)), msg, data: null });
+  const no = (code, msg) => ({ code: String(code), msg, data: null });
   const yes = (data) => ({ code: number('200'), msg: 'success', data });
   const does = {
     '/rate': () => yes({ rates: [{ source: 'USDT', target: 'IDR', rate: number(String(book.rate)) }] }),
-    '/read'({ code }) {
+    '/read'({ qr: code }) {
       const shop = book.read(code);
       if (!shop) return yes({ success: false, name: null, amount: null });
       return yes({ success: true, name: shop.name, amount: shop.minor === null ? null : number(shop.minor) });
@@ -47,9 +47,9 @@ export async function standIn({ clock, words, ...with_ }) {
       if (!q.payer?.company && !q.payer?.name) return no(1001, 'payer cannot be empty');
       if (q.payCurrency !== 'IDR' || q.from !== 'USDT' || !/^\d+$/.test(q.payAmount) || BigInt(q.payAmount) < 1_000n)
         return no(1001, 'amount');
-      const { one, no: why } = book.pay({ ref: q.ref, code: q.code, minor: q.payAmount });
+      const { one, no: why } = book.pay({ ref: q.ref, code: q.qr, minor: q.payAmount });
       if (one) return yes(row(one));
-      return { known: no(3003, 'already accepted'), short: no(4000, 'insufficient balance'), shop: no(1001, 'code') }[why];
+      return { known: no('known_ref', 'already accepted'), short: no('too_little', 'insufficient balance'), shop: no(1001, 'code') }[why];
     },
     '/payments': ({ refs }) =>
       yes(

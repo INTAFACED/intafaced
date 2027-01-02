@@ -38,7 +38,12 @@ export const number = (text) => JSON.rawJSON(text);
  * `names`: fields and headers. `values`: words that stand as a value. `paths`.
  */
 export function tongue({ names = {}, values = {}, paths = {} } = {}) {
-  const back = (map) => Object.fromEntries(Object.entries(map).map(([ours, theirs]) => [theirs, ours]));
+  const back = (map) => {
+    const turned = Object.fromEntries(Object.entries(map).map(([ours, theirs]) => [theirs, ours]));
+    // Two of our words for one of theirs: its answer could mean either.
+    if (Object.keys(turned).length !== Object.keys(map).length) throw new Error('Two words have the same meaning');
+    return turned;
+  };
   const change = (given, keys, words) => {
     if (Array.isArray(given)) return given.map((one) => change(one, keys, words));
     if (given !== null && typeof given === 'object' && !JSON.isRawJSON(given))

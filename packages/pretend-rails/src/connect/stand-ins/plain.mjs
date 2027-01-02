@@ -15,11 +15,11 @@ export async function standIn({ clock, words, ...with_ }) {
   };
   const book = partnerBook({ clock, has: 5_000_000_000n, places: PLACES, ...with_ });
   const say = tongue(words);
-  const yes = (data) => ({ status: 200, body: { status: 'success', data } });
+  const yes = (data) => ({ status: 200, body: { state: 'success', data } });
   const no = (code, message) => ({
     status: 400,
     body: {
-      status: 'failure',
+      state: 'failure',
       error: { message, code: 'VALIDATION_ERROR', context: { details: [{ code, message }] } },
       errorId: randomUUID(),
     },
@@ -29,12 +29,12 @@ export async function standIn({ clock, words, ...with_ }) {
     if (path === '/rates')
       return yes({ from: 'USDT', costs: number(amount(book.cost(q.amount))), to: 'IDR', gives: number(q.amount), fees: number('0') });
     if (path === '/read') {
-      const shop = book.read(q.code);
+      const shop = book.read(q.qr);
       return shop ? yes({ name: shop.name, amount: number(shop.minor ?? '0') }) : no('unread_code', 'Invalid code');
     }
     if (path === '/balance') return yes({ balance: [{ currency: 'USDT', free: number(amount(book.balance())), type: 'CRYPTO' }] });
     if (method === 'POST') {
-      const { one, no: why } = book.pay({ ref: q.ref, code: q.destination.code, minor: q.destination.amount });
+      const { one, no: why } = book.pay({ ref: q.ref, code: q.destination.qr, minor: q.destination.amount });
       if (one) return { ...yes({ flow: 'PAYOUT', order: one.id }), op: 'submit' };
       return {
         ...{ known: no('known_ref', 'already used'), short: no('too_little', 'balance'), shop: no('unread_code', 'code') }[why],
@@ -45,7 +45,7 @@ export async function standIn({ clock, words, ...with_ }) {
       return yes({
         orders: book
           .added()
-          .map((one) => ({ id: one.id, state: 'completed', kind: 'pay_in', destination: { currency: 'USDT', amount: amount(one.units) } })),
+          .map((one) => ({ id: one.id, state: 'paid', kind: 'pay_in', destination: { currency: 'USDT', amount: amount(one.units) } })),
       });
     const one = book.find(decodeURIComponent(tail));
     if (!one) return no('unknown_order', 'not found');
@@ -70,7 +70,7 @@ export async function standIn({ clock, words, ...with_ }) {
     return { ...rest, body: say.say(body) };
   });
   const call = (ref, state = 'paid', key = keys.calls) => {
-    const raw = JSON.stringify(say.say({ eventId: randomUUID(), entityType: 'order', state, order: { ourRef: ref } }));
+    const raw = JSON.stringify(say.say({ eventId: randomUUID(), entityType: 'order', state, about: { ourRef: ref } }));
     return { raw, headers: { [say.header('x-call-signature').toLowerCase()]: createHmac('sha256', key).update(raw).digest('hex') } };
   };
   return { ...server, keys, book, call };

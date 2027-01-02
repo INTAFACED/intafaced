@@ -59,7 +59,7 @@ async function readFile(ask) {
 const seconds = (ms) => `${Math.ceil(ms / SECOND)} s`;
 
 /** One sitting: the connection, and what the partner really moved under each of our numbers. `before`: the lines that were in its file already. */
-export function sitting({ ask, hands }, before = new Set()) {
+export function sitting({ ask: asks, hands }, before = new Set()) {
   const moved = new Map();
   /** What each payment gives its shop, whatever it costs us. */
   const rupiahOf = new Map();
@@ -67,9 +67,23 @@ export function sitting({ ask, hands }, before = new Set()) {
   /** What our balance with it is kept in, where that isn't rupiah: dollars, in their smallest unit. */
   let float;
   const has = async () => {
+    // Nothing of ours lies there. What is looked at is the wallet of the guest who pays.
+    if (hands.wallet) float = hands.wallet();
+    if (hands.wallet) return BigInt(float.balance);
     const said = await ask({ op: 'rupiah' });
     float = said.float;
     return whole(float?.balance ?? said.balance, 'its balance');
+  };
+  /** Where the guest pays the partner: for each payment where to, and then the number of what the wallet sent. */
+  const wallet = new Map();
+  /** As our side does it: the guest's wallet pays just before the word goes out, once, and only what hasn't been called off. */
+  const ask = async (q) => {
+    const at = wallet.get(q.ref);
+    if (q.op === 'submit' && at && !at.isOff) at.payment ??= hands.pays(at.pays);
+    const said = await asks(q.op === 'submit' && at?.payment ? { ...q, payment: at.payment } : q);
+    if (q.op === 'hold' && said.pays && !at) wallet.set(q.ref, { pays: said.pays });
+    if (q.op === 'cancel' && at && said.state === 'cancelled') at.isOff = true;
+    return said;
   };
   const says = (units) => (float ? `${Number(units) / 10 ** float.places} ${float.unit}` : rupiah(units));
   /** What a payment took from that balance: its rupiah, or the dollars that the partner names, never more than its price said. */
@@ -121,7 +135,8 @@ export function sitting({ ask, hands }, before = new Set()) {
     must(/^\d{4}-\d\d-\d\d$/.test(before.day ?? ''), 'it doesn’t say which day it has');
     return { ref, minor: BigInt(minor), code, price, ever: before.numbers === 'ever', day: before.day, bookId: before.bookId };
   };
-  const hold = (o) => ask({ op: 'hold', ref: o.ref, code: o.code, minor: String(o.minor) });
+  const hold = (o, who = 'known') =>
+    ask({ op: 'hold', ref: o.ref, code: o.code, minor: String(o.minor), ...(hands.guest ? { guest: hands.guest(who) } : {}) });
   const submit = (o) => ({ ...o.price, op: 'submit', ref: o.ref, code: o.code, bookId: o.bookId });
   const look = (o) => ({ op: 'lookup', ref: o.ref, day: o.day });
   const cancel = (o) => ({ op: 'cancel', ref: o.ref, bookId: o.bookId });
@@ -142,6 +157,8 @@ export function sitting({ ask, hands }, before = new Set()) {
     costOf,
     isDollars: () => float !== undefined,
     reversed: new Map(),
+    /** Dollars of a guest that never reached the shop, and the lines they have to have. */
+    unpaid: new Map(),
     taken: () => taken,
     has,
     leave,
@@ -449,6 +466,7 @@ export const QUESTIONS = [
   {
     asks: 'The partner has too few rupiah',
     needs: ['leave'],
+    offers: 'float',
     async sit(s) {
       await s.leave(10_000);
       // A dollar balance can lie between two amounts that differ by one rupiah.
@@ -469,6 +487,7 @@ export const QUESTIONS = [
   {
     asks: 'Two payments want the last rupiah at once',
     needs: ['leave'],
+    offers: 'float',
     async sit(s) {
       await s.leave(50_000);
       const both = [await s.order(50_000), await s.order(50_000)];
@@ -487,6 +506,66 @@ export const QUESTIONS = [
     },
   },
   {
+    asks: 'A guest that the partner doesn’t know',
+    needs: [],
+    offers: 'guests',
+    async sit(s) {
+      const o = await s.order(36_001);
+      const less = await s.changes(async () => {
+        const { state, pays } = await s.hold(o, 'unknown');
+        must(state === 'guest_unknown' && !pays, `it says “${state}” to somebody it has never seen`);
+        must((await s.heard(s.submit(o)))?.state !== 'arrived', 'it says it paid for somebody it doesn’t know');
+      }, o.ref);
+      must(less === 0n, `${s.says(-less)} have left the guest’s wallet`);
+      return 'Told so, before any dollars moved.';
+    },
+  },
+  {
+    asks: 'The shop can’t be paid, and the guest’s dollars come back later',
+    needs: ['ends', 'clock'],
+    offers: 'guests',
+    async sit(s) {
+      const o = await s.order(38_002);
+      const gone = await s.changes(async () => {
+        s.hands.ends('returning');
+        await s.hold(o);
+        await s.ask(s.submit(o));
+        s.hands.clock(MINUTE);
+        const { state, proof } = await s.ask(s.look(o));
+        must(state === 'returning' && !proof, `the dollars are on their way back, and it says “${state}”`);
+      });
+      await once(s, o, gone);
+      const came = await s.changes(async () => {
+        s.hands.clock(26 * 60 * MINUTE);
+        const { state } = await s.ask(s.look(o));
+        must(state === 'returned', `the dollars are back, and it says “${state}”`);
+      });
+      must(came === -gone, `${s.says(came)} came back of ${s.says(-gone)}`);
+      s.unpaid.set(o.ref, `taken ${gone},returned ${came}`);
+      return 'Said while they are on their way, and again when all of them are there.';
+    },
+  },
+  {
+    asks: 'The shop can’t be paid, and the rupiah stay there in the guest’s name',
+    needs: ['ends', 'clock'],
+    offers: 'guests',
+    async sit(s) {
+      const o = await s.order(39_003);
+      const gone = await s.changes(async () => {
+        s.hands.ends('kept');
+        await s.hold(o);
+        await s.ask(s.submit(o));
+        s.hands.clock(MINUTE);
+        const { state, proof, minor } = await s.ask(s.look(o));
+        must(state === 'kept' && !proof, `the shop wasn’t paid, and it says “${state}”`);
+        must(minor === String(o.minor), 'it doesn’t say how many rupiah lie there');
+      });
+      await once(s, o, gone);
+      s.unpaid.set(o.ref, `kept ${gone}`);
+      return 'Said as what it is, with the sum: no payment, and nothing that went back.';
+    },
+  },
+  {
     asks: 'The day’s file matches, number by number',
     needs: [],
     async sit(s) {
@@ -496,33 +575,47 @@ export const QUESTIONS = [
         const its = ours.filter((line) => line.ref === ref);
         const sum = its.reduce((all, line) => all + line.minor, 0n);
         must(sum === minor, `its file says ${s.says(sum)} for ${ref}, and ${s.says(minor)} moved`);
-        const paid = its.find((line) => line.kind === 'paid');
-        must(
-          !paid || paid.rupiah === -s.rupiahOf.get(ref),
-          `its file has ${rupiah(paid?.rupiah ?? 0n)} for ${ref}, and the shop was to get ${rupiah(s.rupiahOf.get(ref) ?? 0n)}`,
-        );
         const most = minor === 0n ? 0 : 1;
         must(
           its.length === most,
           `its file has ${its.length} lines for ${ref} (${its.map((line) => s.says(line.minor)).join(' and ')}), not ${most}`,
+        );
+        const paid = its.find((line) => line.kind === 'paid');
+        must(
+          !paid || paid.rupiah === -s.rupiahOf.get(ref),
+          `its file has ${rupiah(paid?.rupiah ?? 0n)} for ${ref}, and the shop was to get ${rupiah(s.rupiahOf.get(ref) ?? 0n)}`,
         );
       }
       for (const [ref, minor] of s.reversed) {
         const its = ours.filter((line) => line.ref === ref).map((line) => `${line.kind} ${line.minor}`);
         must(its.join() === `paid ${-minor},returned ${minor}`, `its file says “${its.join(', ')}” for a payment that came back`);
       }
-      const others = ours.filter((line) => !s.moved.has(line.ref) && !s.reversed.has(line.ref));
-      const unasked = others.find((line) => ['paid', 'refund', 'returned'].includes(line.kind));
+      for (const [ref, lines] of s.unpaid) {
+        const its = ours.filter((line) => line.ref === ref).map((line) => `${line.kind} ${line.minor}`);
+        must(
+          its.join() === lines,
+          `its file says “${its.join(', ')}” for dollars that never reached the shop, and “${lines}” is what happened`,
+        );
+      }
+      const others = ours.filter((line) => ![s.moved, s.reversed, s.unpaid].some((known) => known.has(line.ref)));
+      const unasked = others.find((line) => ['paid', 'refund', 'returned', 'taken', 'kept'].includes(line.kind));
       must(!unasked, `its file has ${s.says(unasked?.minor ?? 0n)} under ${unasked?.ref}, and nobody asked for that`);
       const less = others.reduce((all, line) => (line.minor < 0n ? all + line.minor : all), 0n);
       must(less === s.taken(), `${s.says(less - s.taken())} left it by lines that are no payment`);
-      must(closing === (await s.has()), 'its file ends with another figure than its balance');
+      must(s.hands.wallet || closing === (await s.has()), 'its file ends with another figure than its balance');
       const count = [...s.moved.values()].filter((minor) => minor !== 0n).length;
       must(count > 0, 'nothing was paid in this exam, so its file shows nothing');
       return `${count} payments and refunds of this exam, one line for each, to the last rupiah.`;
     },
   },
 ];
+
+/** What only some partners do. `isOffered`: when one says nothing about it. */
+const OFFERS = {
+  tills: { isOffered: true, without: 'This partner pays shops and has none of its own.' },
+  float: { isOffered: true, without: 'Nothing of ours lies with this partner.' },
+  guests: { isOffered: false, without: 'Our balance pays. No guest’s dollars go to this partner.' },
+};
 
 /** One question after the other, in the same book. `isRight`: null where the partner has no way to bring it about, and `isJob` false where it never will. */
 export async function sitAll(partner) {
@@ -531,8 +624,9 @@ export async function sitAll(partner) {
   const s = sitting(partner, new Set(was.lines.map((line) => line.mark)));
   const said = [];
   for (const { asks, needs, offers, sit } of QUESTIONS) {
-    if (offers && partner.offers?.[offers] === false) {
-      said.push({ asks, isRight: null, isJob: false, why: 'This partner pays shops and has none of its own.' });
+    const { isOffered, without: instead } = offers ? OFFERS[offers] : {};
+    if (offers && (partner.offers?.[offers] ?? isOffered) === false) {
+      said.push({ asks, isRight: null, isJob: false, why: instead });
       continue;
     }
     const without = needs.filter((hand) => typeof partner.hands[hand] !== 'function');

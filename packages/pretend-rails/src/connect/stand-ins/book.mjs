@@ -6,9 +6,19 @@ const SECOND = 1000;
 
 /**
  * `rate`: rupiah for a dollar. `fee`: in the smallest unit, for each payment. `step`: what it rounds a cost up to. `takes`: milliseconds until a shop
- * has its rupiah. `has`: what lies there at first. `forgets`: it knows a number only on the day it came.
+ * has its rupiah. `has`: what lies there at first. `forgets`: it knows a number only on the day it came. `reads`: how it reads a shop's code.
  */
-export function partnerBook({ clock, rate = 18_500n, fee = 0n, step = 1n, places = 6, takes = 3 * SECOND, has, forgets = false }) {
+export function partnerBook({
+  clock,
+  rate = 18_500n,
+  fee = 0n,
+  step = 1n,
+  places = 6,
+  takes = 3 * SECOND,
+  has,
+  forgets = false,
+  reads = readShopCode,
+}) {
   const payments = new Map();
   const added = [];
   const lost = new Map();
@@ -33,7 +43,7 @@ export function partnerBook({ clock, rate = 18_500n, fee = 0n, step = 1n, places
   return {
     rate,
     cost,
-    read: readShopCode,
+    read: reads,
     balance: () => balance,
     added: () => added,
     isSilent: () => silent,
@@ -47,7 +57,7 @@ export function partnerBook({ clock, rate = 18_500n, fee = 0n, step = 1n, places
     pay({ ref, code, minor }) {
       const key = keyOf(ref, clock());
       if (payments.has(key)) return { no: 'known' };
-      const shop = readShopCode(code);
+      const shop = reads(code);
       if (!shop || (shop.minor !== null && shop.minor !== minor)) return { no: 'shop' };
       const units = cost(minor);
       if (units > balance) return { no: 'short' };
@@ -68,6 +78,9 @@ export function partnerBook({ clock, rate = 18_500n, fee = 0n, step = 1n, places
       return { one: now(one) };
     },
     find: (ref, at = clock()) => now(payments.get(keyOf(ref, at))),
+    payments: () => [...payments.values()].map(now),
+    /** A shop gives rupiah back. */
+    gives: (units) => void (balance += units),
     hands: {
       lose: (op) => void lost.set(op, 1),
       silent: (on) => void (silent = on),
