@@ -54,7 +54,7 @@ fn parts(k: &Kit) -> BTreeMap<String, [i64; 6]> {
     all
 }
 /// What nobody can explain, payment by payment.
-fn unexplained(k: &Kit) -> Vec<(String, i64, i64)> {
+pub fn unexplained(k: &Kit) -> Vec<(String, i64, i64)> {
     let now = k.door.now().0;
     k.db.client()
         .query(
@@ -82,6 +82,7 @@ struct Paid {
     ours: i64,
     left: i64,
     back: bool,
+    returned: bool,
 }
 /// Everything that was ever paid, counted a second time from the guests' own accounts, the partner's rupiah and the ledger.
 fn adds_up(k: &Kit, guests: &[String], all: &[Paid]) {
@@ -158,6 +159,22 @@ fn gives_back(k: &Kit, paid: &mut Paid, minor: i64) {
     ask(k, OTHER, "bankPay.tillRefund", &fields).ok();
     paid.left -= minor;
 }
+/// About one in four. Until then somebody can have had a part of it back, or the shop's tenth, or all of it because they had paid another way.
+fn taken_back(k: &Kit, bank: &PretendBank, dice: &mut Dice, all: &mut [Paid]) {
+    for paid in all.iter_mut().filter(|p| !p.returned) {
+        if dice.one_in(4) {
+            bank.rehearse(&["back", &paid.id]);
+            (paid.back, paid.returned) = (true, true);
+        }
+    }
+    for _ in 0..2 {
+        tick(k);
+    }
+    for paid in all.iter().filter(|p| p.returned) {
+        let said = *parts(k).get(&paid.id).unwrap();
+        assert_eq!(said, [0; 6], "{}: nobody has anything of it", paid.id);
+    }
+}
 
 #[test]
 fn whatever_is_sold_given_back_and_given_for_new_guests_adds_up_to_the_cent() {
@@ -196,6 +213,7 @@ fn whatever_is_sold_given_back_and_given_for_new_guests_adds_up_to_the_cent() {
                 left: minor.parse().unwrap(),
                 guest: guest.clone(),
                 back: lost,
+                returned: false,
                 bill: one,
                 id,
             });
@@ -220,11 +238,16 @@ fn whatever_is_sold_given_back_and_given_for_new_guests_adds_up_to_the_cent() {
         }
         tick(&k);
         adds_up(&k, &guests, &all);
+        // The partner takes some of them back, whatever the shop has given back of them by then.
+        taken_back(&k, &bank, &mut dice, &mut all);
+        adds_up(&k, &guests, &all);
         // A week on, the shop's tenth for its new guests.
         days_later(&k, 8);
         for _ in 0..2 {
             tick(&k);
         }
+        adds_up(&k, &guests, &all);
+        taken_back(&k, &bank, &mut dice, &mut all);
         adds_up(&k, &guests, &all);
     }
     assert!(
@@ -244,6 +267,12 @@ fn whatever_is_sold_given_back_and_given_for_new_guests_adds_up_to_the_cent() {
             "SELECT count(*) FROM bank.shop_parts WHERE what='refund'"
         ) > 9
     );
+    for (what, with) in [("returned", "refund"), ("returned_guest", "new_guest")] {
+        let both = format!(
+            "SELECT count(*) FROM bank.shop_parts x JOIN bank.shop_parts y USING(paid) WHERE x.what='{what}' AND y.what='{with}'"
+        );
+        assert!(count(&k, &both) > 0, "{what} after {with}");
+    }
     // Nothing more is booked, whoever asks.
     let posts = k.ledger.0.lock().unwrap().posts.len();
     tick(&k);

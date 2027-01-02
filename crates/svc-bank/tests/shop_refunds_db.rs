@@ -2,6 +2,8 @@
 //! A shop gives a sale back in parts. The pretend partner runs for real and loses the answer to the second one.
 use crate::bank_orders_db::PretendBank;
 use crate::card_ops_kit::{Answer, CUSTOMER, HOLDER, Kit, OTHER, call, count, text, uuid};
+use crate::our_part_db::unexplained;
+use crate::shop_days_db::{differences, looked};
 use crate::shop_payments_db::{Pay, has, open, pay, scan, tick};
 use crate::till_db::{joins, sales, till};
 use service_kit::json::Json;
@@ -170,4 +172,67 @@ fn two_refunds_at_once_never_give_back_more_than_the_sale() {
         refund(&k, OTHER, &uuid(), &sale, "1000").code(),
         "bank.shop_refund_refused"
     );
+}
+
+/// Catches: a sale that the partner takes back after the shop gave a part of it back, and a guest who gets that part twice.
+#[test]
+fn a_sale_taken_back_after_a_part_brings_the_guest_only_what_is_left() {
+    for is_lost in [false, true] {
+        let bank = PretendBank::start();
+        let Some(k) = open(&bank) else { return };
+        joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+        // Something else that was paid lies there too, so one dollar is gone for good.
+        let (first, its) = (uuid(), uuid());
+        let code = text(&till(&k, OTHER, &first, "18522").ok(), "code");
+        let bill = Pay {
+            id: &its,
+            code: &code,
+            minor: "18522",
+            debit: "100",
+        };
+        pay(&k, HOLDER, &scan(&k, HOLDER, &code), &bill).ok();
+        let (sale, paid) = (uuid(), uuid());
+        let code = text(&till(&k, OTHER, &sale, "300000").ok(), "code");
+        let shop = scan(&k, HOLDER, &code);
+        let bill = Pay {
+            id: &paid,
+            code: &code,
+            minor: "300000",
+            debit: "1620",
+        };
+        pay(&k, HOLDER, &shop, &bill).ok();
+        assert!(sales(&k, OTHER).0);
+        // The partner gave the part back. Once nobody hears that, and it is still open when the whole sale comes back.
+        if is_lost {
+            bank.rehearse(&["lose", "refund", "1"]);
+        }
+        let part = refund(&k, OTHER, &uuid(), &sale, "100000").ok();
+        let (state, now) = if is_lost {
+            ("checking", "22.8")
+        } else {
+            ("done", "28.2")
+        };
+        assert_eq!((&*text(&part, "state"), &*has(&k, HOLDER)), (state, now));
+        bank.rehearse(&["back", &paid]);
+        for _ in 0..3 {
+            k.db.client()
+                .batch_execute(
+                    "UPDATE bank.bank_orders SET retry_ms=0; UPDATE bank.shop_refunds SET retry_ms=0",
+                )
+                .unwrap();
+            tick(&k);
+        }
+        assert_eq!(has(&k, HOLDER), "39", "what they paid, and not a cent more");
+        assert_eq!(activity(&k), ("returned".into(), "0".into()));
+        assert_eq!(
+            refund(&k, OTHER, &uuid(), &sale, "1000").code(),
+            "bank.shop_refund_refused",
+            "nothing of it is left"
+        );
+        // Both books say the same, and so does everybody's part of it.
+        bank.rehearse(&["clock", "61000"]);
+        looked(&k);
+        assert_eq!(differences(&k), Vec::<String>::new());
+        assert_eq!(unexplained(&k), []);
+    }
 }

@@ -127,22 +127,20 @@ impl Bank {
             )
             .map_err(|e| pg(&e))?;
             // Its dollars never came to us or to a contract of ours, so only the partner can give any of them back. Whether it does, the shop heard with the code.
-            let straight = tx
+            let (is_straight, is_reversed) = tx
                 .query_opt(
-                    "SELECT o.stage FROM bank.bank_orders o JOIN bank.shop_payments s ON s.plan=o.plan WHERE o.id::text=$1 AND s.straight",
+                    "SELECT s.straight,CASE WHEN s.straight THEN o.stage IN ('returning','returned') ELSE o.stage='returned' AND NOT o.wallet END
+                     FROM bank.bank_orders o JOIN bank.shop_payments s ON s.plan=o.plan WHERE o.id::text=$1",
                     &[&paid],
                 )
                 .map_err(|e| pg(&e))?
-                .map(|r| r.get::<_, String>(0));
-            if straight.is_some() && sold.get::<_, bool>(3) {
+                .map_or((false, false), |r| (r.get(0), r.get(1)));
+            if is_straight && sold.get::<_, bool>(3) {
                 return Err(no(
                     "This sale can’t be given back here. Give the money back in cash.",
                 ));
             }
-            if straight
-                .as_deref()
-                .is_some_and(|stage| matches!(stage, "returning" | "returned"))
-            {
+            if is_reversed {
                 return Err(no(
                     "This payment was reversed. There is nothing to give back.",
                 ));
@@ -160,7 +158,7 @@ impl Bank {
                 .ok_or_else(unavailable)?;
             let (debit, ours): (i64, i64) = (paid_with.get(0), paid_with.get(1));
             let cents = share(debit, whole, before, minor, returned)?;
-            if straight.is_some() && cents == 0 {
+            if is_straight && cents == 0 {
                 return Err(no("This is less than a cent. Give it back in cash."));
             }
             tx.execute(

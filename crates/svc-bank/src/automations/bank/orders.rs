@@ -880,6 +880,20 @@ impl Order {
             self.arrived = self.arrived.or_else(|| time("arrived"));
         }
     }
+    /// What the shop gave back of it already went to the guest by itself. None: a refund of it is still open at the partner. Once the partner has taken
+    /// the payment back it gives no refund of it any more, so this says the same each time it is asked.
+    fn left_to_return(&self, d: &Deps<'_>) -> Result<Option<Amount>, Refusal> {
+        let (gone, is_open) = with(d.store(), |c| {
+            c.query_one(
+                "SELECT COALESCE(sum(cents),0)::int8,COALESCE(bool_or(gave_ms IS NULL),false) FROM bank.shop_refunds WHERE paid=$1::text::uuid AND refused_ms IS NULL",
+                &[&self.id],
+            )
+            .map(|r| (r.get::<_, i64>(0), r.get::<_, bool>(1)))
+            .map_err(|e| pg(&e))
+        })?;
+        let left = Amount::from_scaled(i128::from((self.debit - gone).max(0)) * CENT);
+        Ok((!is_open).then_some(left))
+    }
     fn finish(&mut self, d: &Deps<'_>, held: &Held<'_>, answer: Json) -> Result<(), Refusal> {
         let next = field(&answer, "state")?;
         let cancelled = next == "cancelled"
@@ -898,11 +912,19 @@ impl Order {
         }
         self.note_times(&answer);
         if cancelled || matches!(next, "returned" | "stopped") {
-            let back = self.leg(
-                "return",
-                payouts_account("USDC"),
-                AccountRef::main(&self.user, "USDC"),
-            );
+            let Some(left) = self.left_to_return(d)? else {
+                // One of its refunds has no answer yet. Nobody knows what is left before it has.
+                let (stage, soon) = (self.stage.clone(), d.now().0 + SHOP_RETRY_MS);
+                return self.save_at(d, &stage, soon);
+            };
+            let back = MoveRequest {
+                amount: left,
+                ..self.leg(
+                    "return",
+                    payouts_account("USDC"),
+                    AccountRef::main(&self.user, "USDC"),
+                )
+            };
             d.t.partner
                 .partner
                 .as_ref()
@@ -915,7 +937,7 @@ impl Order {
                 if prior.amount != back.amount || prior.from != back.from || prior.to != back.to {
                     return Err(invalid());
                 }
-            } else if has_back.is_none() {
+            } else if has_back.is_none() && left > Amount::ZERO {
                 held.move_(&back, d.now())?;
             }
         }
