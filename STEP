@@ -1,15 +1,19 @@
-t = await home('phone');
-const p = t.page, say = async () => (await p.getByRole('dialog').last().innerText({ timeout: 1500 }).catch(() => 'no dialog')).replace(/\s+/g, ' ');
-const nap = (ms) => new Promise((r) => setTimeout(r, ms));
-await p.getByRole('button', { name: /^Comprar 0.0075/ }).tap();
+t = await home('laptop');
+const p = t.page, nap = (ms) => new Promise((r) => setTimeout(r, ms));
+await t.long('BTC', 300, { limit: 40000, stop: 38000 });
+await p.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await p.goto(new URL('/', p.url()).href);
+await nap(4000);
+await p.getByRole('button', { name: /^Comprar 0.0075/ }).first().click();
 await nap(1500);
-await p.getByRole('button', { name: 'Cancelarla' }).tap();
+await t.snap('order');
+print('ORDER: ' + (await p.locator('body').innerText()).replace(/\s+/g, ' ').match(/.{0,80}El precio tiene.{0,160}/)?.[0]);
+await p.getByRole('button', { name: 'Cancelarla' }).last().click();
 const allow = p.getByRole('button', { name: 'Permitir trading' }), hold = p.getByRole('button', { name: /^Mant/ }).last();
 await allow.or(hold).first().waitFor({ timeout: 8000 });
-if (await allow.isVisible()) { await allow.tap(); await nap(4000); }
-print('ASKED: ' + await say());
-await t.snap('review');
+if (await allow.isVisible()) { await allow.click(); await nap(4000); }
 await hold.click({ delay: 1500, timeout: 8000 });
-for (const ms of [700, 2500]) { await nap(ms); print('RECEIPT: ' + await say()); await t.snap('receipt-' + ms); }
-print('PAGE: ' + (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
+await nap(700);
+await t.snap('receipt');
+print('RECEIPT: ' + (await p.locator('body').innerText()).replace(/\s+/g, ' ').match(/.{0,60}(Cancelada tu|Cancelled).{0,160}/)?.[0]);
 print(await t.book());
