@@ -1,4 +1,4 @@
+globalThis.room = async (h, p, name) => { await h.go('/home'); await p.getByRole('button',{name:/^Everything you can do/}).click(); await p.waitForTimeout(1200); await p.getByRole('button',{name}).first().click(); await p.waitForTimeout(3000); };
 const s = globalThis.seller, p = s.page;
-await s.go('/my').catch(()=>{}); await s.go('/home'); await p.getByText('Everything you can do').first().click(); await p.waitForTimeout(1000);
-await p.getByRole('button',{name:/^Get paid/}).first().click(); await p.waitForTimeout(3000); await s.snap('getpaid-0');
+await room(s,p,/^Get paidPayment|^Get paid /); await s.snap('getpaid-0');
 return p.url()+'\n'+(await p.locator('main').last().innerText()).slice(0,900)+'\n'+await p.locator('input:visible').evaluateAll(a=>a.map(i=>i.placeholder+'/'+(i.labels?.[0]?.innerText||i.getAttribute('aria-label'))));
