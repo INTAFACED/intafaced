@@ -1,6 +1,5 @@
 const out = {};
 const n = globalThis.n; const p = n.page; const txt = async () => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ');
-const b = p.getByRole('button', { name: /^Stop now/ }); const box = await b.boundingBox(); await b.click(); await p.waitForTimeout(3000); await n.draws(10); const c = p.getByRole('button', { name: /(Stop|Hold|Confirm|Yes)/ }).first(); out.first = (await txt()).slice(-700);
-if (await c.count()) { const bx = await c.boundingBox(); if (bx) { await p.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(4000); } }
-await n.snap('stopped'); out.a = (await txt()).slice(0,1200);
+await n.go('/money'); await p.waitForTimeout(5000); await n.draws(20); await n.snap('money-stopped'); out.a = (await txt()).slice(0,400);
+await p.getByText('What your wins can pay for').first().click().catch(()=>{}); await p.waitForTimeout(4000); await n.draws(20); await p.getByText('Left for you').first().scrollIntoViewIfNeeded(); await n.draws(10); await n.snap('payself-stopped'); const a = await txt(); out.b = a.slice(a.indexOf('Pay yourself'), a.indexOf('Safe money'));
 return JSON.stringify(out);
