@@ -1,8 +1,9 @@
 const s = Date.now();
-await me.page.getByRole('textbox').last().fill(me.who.email);
-await me.page.getByRole('button', { name: 'Send code' }).click({ timeout: 8000 });
-await me.page.waitForTimeout(1000);
+const code = await me.mailedCode(me.who.email, 'signup-code');
+const s2 = Date.now();
+await me.page.keyboard.type(String(code), { delay: 60 });
+await me.page.waitForTimeout(1500);
 
 await me.page.waitForTimeout(700);
-await me.snap('07');
+await me.snap('08');
 return Date.now() - s;
