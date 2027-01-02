@@ -1,5 +1,6 @@
 const p = globalThis.p, pg = p.page;
-await pg.getByRole('button',{name:'More',exact:true}).last().click();
-await pg.waitForTimeout(1500);
-await p.snap('ph-more');
-return (await kit.pressable(pg)).toString().match(/(button|tab|radio|textbox|menuitem) "[^"]*"/g).slice(-16).join(', ');
+await pg.getByRole('button',{name:'Turn around'}).click();
+await pg.waitForTimeout(3000);
+await p.snap('ph-reverse');
+const txt = await pg.locator('body').innerText();
+return txt.slice(Math.max(0, txt.search(/Reverse|Turn/)), ).slice(-1500);
