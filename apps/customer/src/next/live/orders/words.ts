@@ -141,8 +141,8 @@ export const feeFirst = (up: Pick<VenueUp, 'builder'> | null): Refusal => ({
 });
 const orderFirst = (fee: string | null): string =>
   fee === null
-    ? 'Asked once: this browser may send your orders, and can never withdraw.'
-    : `Asked once: this browser may send your orders for a fee of ${fee}, and can never withdraw.`;
+    ? 'Asked once: this browser may send your orders. It can’t take your money out.'
+    : `Asked once: this browser may send your orders, for a fee of ${fee} each. It can’t take your money out.`;
 /**
  * Both at once, for whoever allowed nothing yet: one press, and the exchange wants each signed by itself. `asks`: a wallet they brought asks them about
  * each. The one made with their account signs both on that press, so somebody who only ever gave an address isn't told of signatures they never see.

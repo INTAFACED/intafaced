@@ -33,8 +33,15 @@ export default {
   'Sells {size} {coin}. If {coin2} rises to {a} it buys back for a loss of about {replace}, before fees.':
     'Vende {size} {coin}. Si {coin2} sube a {a} recompra con una pérdida de unos {replace}, antes de comisiones.',
   'One account to trade, hold and spend': 'Una cuenta para operar, guardar y gastar',
-  'A futures trade on the price of {name}. You don’t get the coin itself.':
-    'Una operación de futuros sobre el precio de {name}. No recibes la moneda en sí.',
+  'A futures trade on the price of {name}.': 'Una operación de futuros sobre el precio de {name}.',
+  'You don’t get the coin itself.': 'No recibes la moneda en sí.',
+  'You don’t get the share itself.': 'No recibes la acción en sí.',
+  'You don’t get the shares in it.': 'No recibes las acciones que contiene.',
+  'You don’t get any metal.': 'No recibes ningún metal.',
+  'Nothing is delivered to you.': 'No se te entrega nada.',
+  'You don’t get the money itself.': 'No recibes el dinero en sí.',
+  'Your account is open, with {free} in simulated funds.': 'Tu cuenta está abierta, con {free} en fondos simulados.',
+  'Your account is open, with {free} to trade.': 'Tu cuenta está abierta, con {free} para operar.',
   'Est. fee, ours and the exchange’s': 'Comisión est., la nuestra y la del exchange',
   'I’m new': 'Soy nuevo aquí',
   'All figures': 'Todas las cifras',

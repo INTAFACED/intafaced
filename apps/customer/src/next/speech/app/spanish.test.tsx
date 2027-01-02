@@ -412,9 +412,14 @@ it('says what a limit holds back, until when and why, whatever day that is', () 
     'Hay $1,099.00 en total. INTAFACED empieza para todos con un límite de $1,000.00 en 24 horas, así que $99.00 tienen que esperar. Puedes subirlo en «Lo que puede salir».',
   );
   expect(
-    said('Asked once: this browser may send your orders for a fee of up to 0.1%, and can never withdraw. Your wallet asks you twice.'),
+    said(
+      'Asked once: this browser may send your orders, for a fee of up to 0.1% each. It can’t take your money out. Your wallet asks you twice.',
+    ),
   ).toBe(
-    'Se pregunta una vez: este navegador puede enviar tus órdenes por una comisión de hasta 0.1% y nunca puede retirar. Tu billetera te pregunta dos veces.',
+    'Se pregunta una vez: este navegador puede enviar tus órdenes, por una comisión de hasta 0.1% cada una. No puede sacar tu dinero. Tu billetera te pregunta dos veces.',
+  );
+  expect(said('A futures trade on the price of S&P 500. You don’t get the shares in it.')).toBe(
+    'Una operación de futuros sobre el precio de S&P 500. No recibes las acciones que contiene.',
   );
   // Catches: "Pueden salir Hay $1,879.45 en total. …": "{got} from {from}" took three sentences for what somebody got.
   expect(

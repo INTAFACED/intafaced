@@ -10058,6 +10058,9 @@ ui/first/welcome.tsx
   =v → current.value | target.value | target
   Your money → everything
   onClick=<button → open
+ui/first/with-stop.tsx
+  Your account is open, with # in simulated funds. → free
+  Your account is open, with # to trade. → free
 ui/follow/chart.tsx
   .b → bitcoin
   .t → from
