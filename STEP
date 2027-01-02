@@ -1,14 +1,12 @@
 const out = {};
-const dlg = () => page.locator('.summit dialog[open]');
-const c = dlg().getByRole('button',{name:/Confirm close half/});
-const b = await c.boundingBox();
-const posts=[]; page.on('request', r => { if (r.method()!=='GET' && /order|venue|close/i.test(r.url())) posts.push(r.method()+' '+new URL(r.url()).pathname); });
-// two presses on the yes, then Enter twice
-await page.mouse.click(b.x+b.width/2, b.y+b.height/2); await page.mouse.click(b.x+b.width/2, b.y+b.height/2); await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
-await page.waitForTimeout(6000);
-await t.snap('l-after-half');
-out.posts = posts;
-out.dialogs = await dlg().count();
-out.shut = await page.locator('[data-shut]').count();
-out.pos = (await page.locator('[data-box]').filter({hasText:'Walk away'}).first().innerText().catch(e=>String(e))).replace(/\n+/g,' | ').slice(0,400);
+console.log(await t.close('BTC'));
+out.closed = true;
+await t.go('/home'); await page.waitForTimeout(3000);
+const total = () => page.evaluate(() => { const l=[...document.querySelectorAll('body *')].find(e=>e.childElementCount===0 && /^Everything you have$/.test(e.textContent.trim())); return l ? l.parentElement.innerText.replace(/\n+/g,' | ').slice(0,60) : null; });
+out.before = await total();
+await t.snap('l-home-flat');
+await page.getByRole('button',{name:'Add',exact:true}).first().click(); await page.waitForTimeout(1500);
+await t.snap('l-add');
+out.win = (await page.locator('dialog[open],[role=dialog]').allInnerTexts()).join(' // ').replace(/\n+/g,' | ').slice(0,700);
+out.buttons = (await page.locator('dialog[open] button,[role=dialog] button').allInnerTexts()).slice(0,30);
 return JSON.stringify(out);
