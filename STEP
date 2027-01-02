@@ -1,0 +1,23 @@
+const t = await open('laptop');
+await t.long('BTC', 8000);
+await t.ask('Open Pro desk');
+await t.page.keyboard.press('Enter');
+await kit.price('BTC', 61310);
+await t.page.waitForTimeout(3000);
+const read = async (name) => {
+  print(name + ' ' + JSON.stringify(await t.page.evaluate(() => {
+    const h = [...document.querySelectorAll('.ledger .head')].find((x) => x.querySelector('[data-tab].active')?.textContent.startsWith('Positions'));
+    const s = h.querySelector('[data-tab].active > span');
+    return { cut: s.scrollWidth > s.clientWidth, name: [s.clientWidth, s.scrollWidth], wide: h.clientWidth, full: h.scrollWidth, kids: [...h.children].filter((k) => k.offsetWidth).map((k) => [k.className || k.tagName, k.textContent.slice(0, 60), k.offsetWidth]) };
+  })));
+  await t.snap(name);
+};
+await read('plain');
+const row = t.page.locator('.openPositions tbody tr').first();
+await row.focus(); await t.page.waitForTimeout(600); await read('row-focused');
+for (const what of ['balances', 'orders/open']) {
+  const h = await t.holdBack(what, { fail: 503 });
+  await t.page.waitForTimeout(12000);
+  await read('failed-' + what.replace('/', '-'));
+  await h.letGo();
+}
