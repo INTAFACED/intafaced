@@ -1,4 +1,6 @@
 const b = buyer;
-await b.page.getByRole('button',{name:/^Pay Pay people/}).or(b.page.getByRole('option',{name:/^Pay Pay people/})).first().click(); await b.page.waitForTimeout(8000); await b.snap('16-buyer-payroom');
-print((await b.page.locator('body').innerText()).split('\n').filter(l=>/Late Opening|refunded|Recent|Payments|\$40/i.test(l)).slice(0,12));
-const row = b.page.getByRole('button',{name:/Late Opening|\$3?40|trader_25392064b7d9/}); print((await b.page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/Late|refunded|\$40/.test(x)));
+await b.page.getByRole('button',{name:/Late Opening/}).first().click(); await b.page.waitForTimeout(5000); await b.snap('17-buyer-receipt');
+const s = await b.page.locator('body').innerText(); print('RECEIPT', s.split('\n').filter(l=>/refund|Late Opening|\$12|\$40|Paid/i.test(l)).slice(0,14));
+globalThis.vpb = b.page.viewportSize();
+await b.page.setViewportSize({width:390,height:844}); await b.page.reload(); await b.page.waitForTimeout(8000); await b.snap('18-buyer-phone');
+const t2 = await b.page.locator('body').innerText(); print('PHONE', t2.split('\n').filter(l=>/refund|Late Opening|\$12|\$40|Paid|Payments/i.test(l)).slice(0,14));
