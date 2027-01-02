@@ -1,10 +1,6 @@
-await t.snap('01-arrive');
-print('HOME', (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1800));
-await page.goto(kit.PUBLIC + '/trade/futures'); await page.waitForTimeout(3000);
-await t.snap('02-desk');
-print('ASK1', await t.ask('strongest coins today'));
-await t.snap('03-find');
-await page.keyboard.press('Escape');
-print('ASK2', await t.ask('what is moving and why'));
-await t.snap('04-why');
-await page.keyboard.press('Escape');
+print('ASK', await t.ask('long btc risk $100 stop 2%'));
+await t.snap('05-size-by-risk');
+await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+await t.snap('06-review');
+const d = page.getByRole('dialog').last(); print('REVIEW', (await d.innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,1200));
+print('BUTTONS', (await d.getByRole('button').allInnerTexts().catch(()=>[])).join(' | '));
