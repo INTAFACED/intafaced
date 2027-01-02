@@ -124,7 +124,8 @@ export default {
   '{cash}, being released': '{cash}, liberándose',
   'Release now': 'Liberar ahora',
   'Releasing…': 'Liberando…',
-  'From {usdc} on a second person has to approve. Name one in your settings.': 'A partir de {usdc} tiene que aprobar una segunda persona. Elígela en tus ajustes.',
+  'From {usdc} on a second person has to approve. Name one in your settings.':
+    'A partir de {usdc} tiene que aprobar una segunda persona. Elígela en tus ajustes.',
   'From {usdc} on a second person has to approve. Set your Safe to ask for two signatures.':
     'A partir de {usdc} tiene que aprobar una segunda persona. Configura tu Safe para que pida dos firmas.',
   'This address gets {usdc}. The limit for one person is {usdc2}.': 'Esta dirección recibe {usdc}. El límite por persona es de {usdc2}.',
