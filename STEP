@@ -1,6 +1,5 @@
 const l = await open('laptop');
-await l.page.goto(new URL('/my/money', l.page.url()).href); await l.page.waitForTimeout(5000);
-await l.go('/money'); await l.page.waitForTimeout(3000);
-await l.page.getByRole('button', {name:'Your account'}).click(); await l.page.waitForTimeout(3000);
-await l.snap('account');
-print((await l.page.locator('button:visible, a:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\n/g,' ').slice(0,40)))).filter(x=>/free|safe|protect|key|limit|sign out/i.test(x)).join(' | '));
+await l.page.getByRole('button', {name:/^Freeze everything/}).click(); await l.page.waitForTimeout(6000);
+await l.snap('freeze-1');
+print(l.page.url()); const x = await l.page.locator('body').innerText(); print(x.replace(/\n+/g,' · ').slice(0,1500));
+print((await l.page.locator('button:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\n/g,' ').slice(0,40)))).filter(x=>/freeze|stop|hold/i.test(x)).join(' | '));
