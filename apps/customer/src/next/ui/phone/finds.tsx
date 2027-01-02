@@ -28,6 +28,7 @@ import { NOTHING } from '../../base/nowhere.ts';
 import { FIRST as RECORDED } from '../../base/recorded.ts';
 import type { MarketId, Plug } from '../../plug.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
+import { firstSays } from '../columns/can-pay.ts';
 import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
 import { draftMarket } from '../columns/pieces.tsx';
 import { nowhere } from '../columns/later.tsx';
@@ -184,7 +185,8 @@ export function Finds({
     told = shows || win ? null : words;
   const move = !told && (shows || !asks?.only) ? asks : null,
     lead = useKept([on, said, told, move, !win], () => (on && said && !told && !win && move === null ? cmd.lead(on) : null)),
-    page = lead && (lead.k === 'sure' || lead.k === 'suremoney' || lead.k === 'suresell') ? lead : null;
+    page = lead && (lead.k === 'sure' || lead.k === 'suremoney' || lead.k === 'suresell') ? lead : null,
+    helps = page?.k === 'suremoney' ? firstSays(plug, page.draft) : null;
   /** The margin of a trade, and a coin bought or sold in words the line alone can't make an order of ("sell all my sol at 70"): the form opens with what was said in it. */
   const form = useKept([typed.open, typed.text, typed.rows, told, move, page, !win], () =>
     typed.open &&
@@ -435,7 +437,7 @@ export function Finds({
               <DraftSum draft={page.draft} />
             </>
           ) : (
-            <MoneySum page={page} />
+            <MoneySum page={page} helps={helps} />
           )}
         </Answer>
       ) : form ? (

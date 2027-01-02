@@ -135,7 +135,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
               {flow?.bill ? <Flowing flow={flow} set={set} end={end} leaves={leaves} take={take} /> : null}
             </>
           ) : kind === 'stop' && id ? (
-            <StopBill key={id} engine={engine} id={id} back={() => to('')} />
+            <StopBill key={id} engine={engine} id={id} back={() => to('')} bring={bringToShop} />
           ) : bill ? (
             <Bill
               engine={engine}

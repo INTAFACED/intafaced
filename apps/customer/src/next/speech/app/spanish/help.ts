@@ -746,6 +746,8 @@ export default {
     'Si tus operaciones abiertas necesitan una parte, solo puede salir el resto. Ninguna operación se cierra por un cobro.',
   'This is for dollars in Spending. If all yours lie in your own wallet, the button isn’t there, and you [pay a bill in Pay](pay-a-shop) when it is due.':
     'Esto es para los dólares en Spending. Si todos los tuyos están en tu propia billetera, el botón no aparece, y [pagas una factura en Pagar](pay-a-shop) cuando vence.',
+  'More than $1,000 to somebody new, or over a tenth more than before, waits 24 hours: press **Hold to set up**, and every device of yours is told. After that you have seven days to pay it, with one signature. One press stops it.':
+    'Más de $1,000 a alguien nuevo, o más de una décima parte por encima de lo anterior, espera 24 horas: pulsa **Mantén pulsado para prepararla**, y avisamos a todos tus dispositivos. Después tienes siete días para pagarla, con una sola firma. Una pulsación la detiene.',
   'Press **Set aside a bill**, type a name, the dollars and the day it is due, and read the review. The money is put aside and goes out on that day. A bill can come back every month: **Skip this month** leaves one out, and **Stop monthly bill** ends it.':
     'Pulsa **Apartar una factura**, escribe un nombre, los dólares y el día en que vence, y lee la revisión. El dinero se aparta y sale ese día. Una factura puede volver cada mes: **Saltar este mes** omite una, y **Detener factura mensual** la termina.',
   'A bill of more than $1,000 to somebody new, or for over a tenth more than before, leaves 24 hours after we told you at the earliest. One press stops it.':

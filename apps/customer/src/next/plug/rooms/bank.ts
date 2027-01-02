@@ -57,6 +57,8 @@ export interface BankPlan extends BankPrice,Repeat {
  warned?:string;
  /** The cents they read would come back to them. Changed meanwhile, nothing is paid. */
  back?:string;
+ /** The bill that waited its day, which this pays. */
+ waited?:string;
 }
 /** What stood on the page beside the price, when a shop or a bill is paid straight from their own wallet. */
 export interface WalletRead {
@@ -113,6 +115,10 @@ export interface BankOrder extends BankPrice,Repeat {
  reference?:string|undefined;
  pause?:string|undefined;
  leavesMs?:string|undefined;
+ /** Too large to go to somebody new at once, out of their own wallet: nothing of it has left. `now`: the wallet may sign it, until then. */
+ toSign?:{now:boolean;untilMs:string}|undefined;
+ /** The bill that waited its day, which this is the payment of. */
+ waited?:string|undefined;
  missing?:string|undefined;
  why?:'day'|undefined;
  number:string;
@@ -173,6 +179,8 @@ receive():Promise<Receiving>;
  /** At a shop `ours` are the cents of it that stay with us, `theirs` those that the partner asks beyond its own rate, and `free` what is left this month without them for somebody who trades here. */
  quote(payee:string,minor:string,shopCode?:string):Promise<BankPrice&{preview?:{atMs:string;perDollar:string;dayLeft:string;nowLeft:string;missing?:string|undefined;leavesMs?:string|undefined;notNow?:true|undefined;why?:'rate'|'guest'|undefined;straight?:true|undefined;wallet?:string|undefined;ours?:string|undefined;theirs?:string|undefined;free?:string|undefined;back?:{cents:string;atMs:string}|undefined}|undefined}>;
  schedule(plan:BankPlan):Promise<BankOrder>;
+ /** A bill too large to go from their own wallet at once. Nothing is signed: every device of theirs is told, and a day later it can be paid. */
+ announce(plan:BankPlan):Promise<BankOrder>;
  /** A shop or a bill, paid straight from their own wallet: it signs once, and the dollars wait in our contract until the other side has its money. Done as soon as it is signed. */
  fromWallet(plan:BankPlan,read:WalletRead):Promise<void>;
  /** What of such a payment came out of savings. Null: nothing did. It throws while nobody can say. */
