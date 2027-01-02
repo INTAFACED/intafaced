@@ -1,6 +1,4 @@
 const pg = mm.t.page;
-await pg.setViewportSize({ width: 390, height: 844 });
-await mm.t.go('/money'); await pg.waitForTimeout(4000);
-await pg.reload(); await pg.waitForTimeout(9000);
-await mm.t.snap('mm-40-phone-money');
-return { url: pg.url(), press: (await kit.pressable(pg)).slice(0,1500), text: (await pg.locator('body').innerText()).slice(0,600) };
+await pg.getByRole('button', { name: 'Withdraw', exact: true }).first().click(); await pg.waitForTimeout(2000);
+await mm.t.snap('mm-41-phone-withdraw');
+return { press: (await kit.pressable(pg)).slice(0,900) };
