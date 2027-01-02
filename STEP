@@ -1,1 +1,1 @@
-return [typeof t.user, t.user && typeof t.user === 'object' ? Object.keys(t.user) : null, typeof t.who, String(kit.signIn).slice(0,80).includes('password'), String(kit.signIn).split('=>')[0].slice(0,80)];
+return [Object.keys(t.who || {}), Object.keys(o.who || {})];
