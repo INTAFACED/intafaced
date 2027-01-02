@@ -623,6 +623,7 @@ export function Field({
   placeholder,
   go,
   wide,
+  near,
 }: {
   label: string;
   value: string;
@@ -634,8 +635,9 @@ export function Field({
   placeholder?: string;
   go?: () => void;
   wide?: boolean;
+  /** It is a price, and this is the one of now. */ near?: string | null | undefined;
 }): JSX.Element {
-  const n = useNumber(value, set, { words: true });
+  const n = useNumber(value, set, { words: true, counts: near === undefined ? undefined : { near } });
   return (
     <label className={`field${wrong ? ' wrong' : ''}${wide ? ' long' : ''}`}>
       <span>{label}</span>

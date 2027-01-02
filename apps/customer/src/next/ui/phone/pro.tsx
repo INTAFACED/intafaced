@@ -3,6 +3,7 @@
  * own ticket (`usePlan`): the same rules, the same words for what is missing and the same order in the end. Here it is only drawn for one thumb.
  */
 import { useLayoutEffect, useEffectEvent, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import type { Counts } from '../../base/command/numbers.ts';
 import { slipSaid } from '../../base/slippage.ts';
 import { noBetter } from '../../base/cents.ts';
 import { div, sub, toPixel } from '../../base/dec.ts';
@@ -30,7 +31,7 @@ import { DraftKeeper, makeDrafts, useDraftEpoch, type Drafts, type Typed } from 
 import { asMeant, RUNGS, shifted, usePlan, valid, type Plan } from '../desk/parts/plan.ts';
 import { coverage } from '../desk/protection.ts';
 import { costs, gets, makes } from './cents.ts';
-import { Chips, End, Fact, GoBar, Tick, Top, useTyped, within } from './forms.tsx';
+import { Chips, End, Fact, GoBar, Tick, Top, useTyped } from './forms.tsx';
 import { useOpens } from './opens.ts';
 import { placeOf } from './place.ts';
 import { ProBook } from './pro-book.tsx';
@@ -507,7 +508,7 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
               <Num
                 label={selected ? 'How much to close' : byLoss ? 'Loss' : 'Size'}
                 value={t.sizeText}
-                have={(selected ? t.closeIn : t.unit) === 'base' && v?.size ? v.size : null}
+                counts={t.sizeCounts}
                 set={(x) => {
                   if (slid && !selected) {
                     t.unitTo(slid);
@@ -796,16 +797,16 @@ function Num({
   label,
   value,
   set,
-  have = null,
+  counts,
   focus,
 }: {
   label: string;
   value: string;
   set(to: string): void;
-  have?: Dec | null;
+  counts?: Counts | undefined;
   focus?: () => void;
 }): JSX.Element {
-  const n = useTyped(value, set, within(have)),
+  const n = useTyped(value, set, counts),
     ref = useRef<HTMLInputElement>(null);
   return (
     <input

@@ -2362,6 +2362,7 @@ export function EditMargin({ r }: { r: Position }) {
           }}
           unit={own?.asset ?? 'USDC'}
           step="1"
+          counts="dollars"
         />
         {own && (
           <>
@@ -2509,6 +2510,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
             label={stopFormLabel(r.side)}
             value={stop}
             change={setStop}
+            counts={{ near: r.mark }}
           >
             <button onClick={() => setStop(r.breakEven ?? r.entry)}>{r.breakEven ? 'Break-even' : 'Entry'}</button>
           </Field>
@@ -2532,10 +2534,10 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
       <div onKeyDown={enters}>
         {targets.fields.length > 0 ? (
           targets.fields.map((_, i) => (
-            <TargetRow key={i} i={i} targets={targets} step={(at) => m?.priceStep(valid(at) ? at : r.mark) ?? '1'} />
+            <TargetRow key={i} i={i} targets={targets} near={r.mark} step={(at) => m?.priceStep(valid(at) ? at : r.mark) ?? '1'} />
           ))
         ) : (
-          <Field step={m?.priceStep(valid(target) ? target : r.mark)} label="Take profit" value={target} change={setTarget} />
+          <Field step={m?.priceStep(valid(target) ? target : r.mark)} label="Take profit" value={target} change={setTarget} counts={{ near: r.mark }} />
         )}
         {targets.offered && !targets.full && (targets.fields.length > 0 || valid(target)) && (
           <div className="toggles">
@@ -2697,9 +2699,9 @@ function EditOrder({ r }: { r: Order }) {
       {trail && r.role !== 'entry' ? (
         <TrailField m={m} side={side} trail={trail} at={follows.at} away={follows.away} countIn={follows.countIn} />
       ) : (
-        <Field label="Price" step={m?.priceStep(valid(value) ? value : (r.trigger ?? r.price ?? '1'))} value={value} change={edit} />
+        <Field label="Price" step={m?.priceStep(valid(value) ? value : (r.trigger ?? r.price ?? '1'))} value={value} change={edit} counts={{ near: r.trigger ?? r.price }} />
       )}
-      {r.kind === 'limit' && <Field step={m?.sizeStep} label="Size" value={size} change={set} />}
+      {r.kind === 'limit' && <Field step={m?.sizeStep} label="Size" value={size} change={set} counts={{ most: r.size }} />}
       <button
         className="primary"
         onClick={change}

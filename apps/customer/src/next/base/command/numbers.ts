@@ -96,6 +96,35 @@ function one(typed: string): string {
 }
 /** Every number in it with a point for its decimals and nothing between its thousands. Words beside it ("0,01 btc") stay. */
 export const plainly = (t: string): string => t.replace(/[\d.,]*\d[\d.,]*|[.,]+/g, one);
+/** What a field counts. A number of coins: the most there can be. A price: the one of now. Null: it isn't known. */
+export type Counts = 'dollars' | { readonly most: string | null | undefined } | { readonly near: string | null | undefined };
+/**
+ * A number in a field, where one point or comma before three digits has two readings. A price is the reading that lies nearer to the price of now, and of
+ * a coin only what is there can be meant. What stays unclear then is handed on as it was typed with a question mark behind it: that is no number, so
+ * nothing is worked out from it and nothing can be sent, until one of the two is chosen (`WhichNumber`). "1,000" is a thousand, as the app writes it.
+ */
+export function fieldReads(typed: string, counts?: Counts): string {
+  const t = typed.trim(),
+    [, before = '', whole, mark, rest = '', behind = ''] = /^(\$?\s*)([1-9]\d{0,2})([.,])(\d{3})(\s*(?:\$|[a-z]+)?)$/i.exec(t) ?? [];
+  if (!whole || !counts || /^\s*[km]$/i.test(behind)) return plainly(t);
+  const small = `${whole}.${rest}`,
+    large = whole + rest,
+    as = (one: string): string => before + one + behind,
+    unclear = mark === '.' ? `${t}?` : as(large);
+  if (counts === 'dollars') return unclear;
+  if ('near' in counts)
+    return counts.near ? as(cmp(mul(counts.near, counts.near, 'floor'), mul(small, large, 'floor')) < 0 ? small : large) : plainly(t);
+  if (!counts.most) return plainly(t);
+  if (cmp(large, counts.most) <= 0) return unclear;
+  return as(mark === ',' && rest === '000' ? large : small);
+}
+/** The two amounts such a field waits between, the smaller one first. */
+export function unsureIn(value: string): readonly [string, string] | null {
+  const small = /([1-9]\d{0,2}\.\d{3})\s*[a-z$]*\?$/i.exec(value)?.[1];
+  return small ? [plain(small), small.replace('.', '')] : null;
+}
+/** What stands in the field: the question mark is for the app alone. */
+export const withoutDoubt = (value: string): string => value.replace(/\?$/, '');
 /** The same in a sentence. There a number begins and ends with a digit, so that "btc falls below 44k, close half" keeps its comma. */
 export const numbersIn = (t: string): string => t.replace(/\d[\d.,]*\d|(?<=^|[\s$])[.,]\d+/g, one);
 

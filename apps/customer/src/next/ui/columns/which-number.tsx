@@ -1,0 +1,35 @@
+/** "1.000" in a field: the two amounts it can mean, each one press. Until one of them is pressed or typed, the field holds no amount. */
+import type { JSX } from 'react';
+import { unsureIn } from '../../base/command/numbers.ts';
+import { grouped } from './number.ts';
+import './which-number.css';
+
+export function WhichNumber({
+  value,
+  pick,
+  unit = '',
+}: {
+  value: string;
+  pick(amount: string): void;
+  unit?: string | undefined;
+}): JSX.Element | null {
+  const two = unsureIn(value);
+  return (
+    two && (
+      <div className="which-number" role="group" aria-label="Which amount do you mean?">
+        <span role="alert">Which amount do you mean?</span>
+        {two.map((one) => (
+          <button
+            key={one}
+            type="button"
+            // The cursor stays in the field, so that Enter goes on from there.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => pick(one)}
+          >
+            {unit === '$' ? `$${grouped(one)}` : `${grouped(one)}${unit ? ` ${unit}` : ''}`}
+          </button>
+        ))}
+      </div>
+    )
+  );
+}

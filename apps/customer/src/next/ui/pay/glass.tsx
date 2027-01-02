@@ -1,5 +1,6 @@
 /** Paying people on the Mac: the same form, review and pages as on the phone, in the hand of the Money room and in the sheet over any other room. */
 import { useContext, useEffect, useRef, useState, type ChangeEvent, type JSX, type ReactNode } from 'react';
+import { WhichNumber } from '../columns/which-number.tsx';
 import { cmp } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Every, Payee, PayDraft } from '../../plug/pay.ts';
@@ -122,7 +123,7 @@ export function GlassPay({
     { say, money } = speech,
     isSpanish = speech.lang === 'es',
     spoken = useSpokenField(f.text, f.type),
-    number = useNumber(f.text, f.type, { group: true }),
+    number = useNumber(f.text, f.type, { group: true, counts: 'dollars' }),
     typed = isSpanish
       ? { value: spoken.value, left: undefined, onChange: (e: ChangeEvent<HTMLInputElement>) => spoken.hear(e.target.value) }
       : number;
@@ -200,7 +201,7 @@ export function GlassPay({
           </div>
         </label>
       </div>
-      {isSpanish ? <Meant of={spoken.read} pick={spoken.hear} /> : null}
+      {isSpanish ? <Meant of={spoken.read} pick={spoken.hear} /> : <WhichNumber value={f.text} pick={f.type} unit="$" />}
       <Who f={f} enter={enter} />
       {f.way === 'split' && f.who.length ? <Shares f={f} /> : null}
       <label className="m-line">

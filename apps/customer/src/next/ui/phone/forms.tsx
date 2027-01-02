@@ -1,4 +1,6 @@
 import { canGo } from '../../base/can-go.ts';
+import { fieldReads, withoutDoubt, type Counts } from '../../base/command/numbers.ts';
+import { WhichNumber } from '../columns/which-number.tsx';
 import { noBetter, noLess } from '../../base/cents.ts';
 import { SpreadField, spreadBudget, useSlips } from '../columns/spread';
 /**
@@ -147,22 +149,17 @@ const good = (t: string): Dec | null => {
 
 /**
  * What stands in a field while it is typed in, and what it means. The person's own signs stay until they leave it. Half the world's iPhones have
- * a comma on this keyboard and no point, so "12,345" may be twelve and a bit: `small` says when only that fits, from the two ways to read it.
+ * a comma on this keyboard and no point, so "12,345" may be twelve and a bit: `counts` says what the field is for, and so which of the two it can be.
  */
-type Small = (thousands: Dec, decimals: Dec) => boolean;
 export function useTyped(
   value: string,
   set: (t: string) => void,
-  small?: Small,
+  counts?: Counts,
 ): { value: string; onChange(e: Pick<ChangeEvent<HTMLInputElement>, 'target'>): void; left(): void } {
   const [raw, hear] = useState<string | null>(null),
-    read = (t: string): string => {
-      const x = /^([1-9]\d{0,2}),(\d{3})$/.exec(t),
-        d = x ? `${x[1]}.${x[2]}` : '';
-      return x && small?.(`${x[1]}${x[2]}`, d) ? d : plainly(t);
-    };
+    read = (t: string): string => fieldReads(t, counts);
   return {
-    value: raw !== null && read(raw) === value ? raw : value,
+    value: raw !== null && read(raw) === value ? raw : withoutDoubt(value),
     onChange: (e) => {
       const t = e.target.value.replace(/[^\d.,]/g, '');
       hear(t);
@@ -171,18 +168,6 @@ export function useTyped(
     left: () => hear(null),
   };
 }
-/** An amount of a coin: more than there is can't be meant, unless it is a round thousand. */
-export const within =
-  (have: Dec | null | undefined): Small =>
-  (big, d) =>
-    !!have && !d.endsWith('.000') && cmp(big, have) > 0;
-/** A price: the way to read it that is nearer to the price of now. */
-const nearer =
-  (mark: Dec | null | undefined): Small =>
-  (big, d) => {
-    const m = mark ? toPixel(mark) : 0;
-    return m > 0 && Math.abs(Math.log(Number(d) / m)) < Math.abs(Math.log(Number(big) / m));
-  };
 
 // ---------------------------------------------------------------- the pieces
 /** Over an order that reaches nobody's account. */
@@ -269,7 +254,7 @@ export function Amount({
 }): JSX.Element {
   const ref = useRef<HTMLInputElement>(null),
     id = useId(),
-    n = useTyped(text, set, within(have)),
+    n = useTyped(text, set, unit === '$' ? 'dollars' : { most: have }),
     enter = (e: Pick<ChangeEvent<HTMLInputElement>, 'target'>): void => {
       pick(null);
       n.onChange(e);
@@ -319,6 +304,7 @@ export function Amount({
           <em>{unit}</em>
         )}
       </label>
+      <WhichNumber value={share ? '' : text} pick={set} unit={unit} />
       <div className="f-chips">
         {shares.map(([w, v]) => (
           <button
@@ -492,7 +478,7 @@ export function End({
   set(t: string | null): void;
   mark: Dec | null | undefined;
 }): JSX.Element {
-  const n = useTyped(text === null || text === 'none' ? value : text, set, nearer(mark)),
+  const n = useTyped(text === null || text === 'none' ? value : text, set, { near: mark }),
     stays = useWhole(n.value);
   return (
     <label className={`f-end${on ? ' on' : ''}`} onPointerDown={pick}>
@@ -1774,7 +1760,7 @@ export function ExitForm({
     several = targets.draft,
     value = trail ? trail.away : (text ?? first ?? p?.[what]?.trigger ?? offer),
     price = trail ? follows.at : several ? (several.target === 'none' ? null : several.target) : good(value),
-    typed = useTyped(value, trail ? (x) => follows.away(x) : set, trail ? undefined : nearer(mark));
+    typed = useTyped(value, trail ? (x) => follows.away(x) : set, trail ? undefined : { near: mark });
   const was = exitChange(p, what, price, text !== null || !!first || follows.changed),
     { now, part, split } = was,
     changed = trail
@@ -2225,7 +2211,7 @@ export function AlertForm({
       refuse(null);
       keep(null);
     },
-    typed = useTyped(value, put, nearer(mark)),
+    typed = useTyped(value, put, { near: mark }),
     look = price ? bells?.look({ market, price, note: note.trim() || null }) : null,
     past = price ? bells?.would?.({ market, price }) : null,
     bad = no ?? look?.problem ?? null,

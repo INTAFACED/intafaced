@@ -446,7 +446,7 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
         }
       />
       <div className="body">
-        <Field main label={stopEntry(o) ? 'Trigger price' : 'At'} value={value} set={set} unit="$" go={go} />
+        <Field main label={stopEntry(o) ? 'Trigger price' : 'At'} value={value} set={set} unit="$" go={go} near={mark} />
         <Chips
           near
           on={value}

@@ -1,5 +1,7 @@
 /** What the forms at the right of the chart are made of: one amount that leads, a few choices under it, what it would do, and one press. */
 import { useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import type { Counts } from '../../base/command/numbers.ts';
+import { WhichNumber } from '../columns/which-number.tsx';
 import { HouseIs, useCol, type Step } from '../columns/kit.tsx';
 import { grouped, useNumber, useWhole } from '../columns/number.ts';
 import type { Page } from '../columns/trail.ts';
@@ -102,6 +104,7 @@ export function useTyped(
   value: string,
   set: (v: string) => void,
   words = false,
+  counts?: Counts,
 ): {
   ref: React.RefObject<HTMLInputElement | null>;
   value: string;
@@ -111,7 +114,7 @@ export function useTyped(
 } {
   const ref = useRef<HTMLInputElement>(null),
     [on, turn] = useState(false),
-    n = useNumber(value, set, { words }),
+    n = useNumber(value, set, { words, counts }),
     shown = on ? n.value : grouped(n.value),
     whole = useWhole(shown);
   useEffect(() => {
@@ -143,6 +146,7 @@ interface BigProps {
   /** Counts in dollars or in the coin. */ units?:
     { of: readonly (readonly [string, string])[]; on: string; set(v: string): void } | undefined;
   under?: ReactNode;
+  /** What is typed, so that "1.000" is asked and never guessed. */ counts?: Counts | undefined;
 }
 /**
  * Enter in a field presses the form's own button, because that button carries the sign for Enter. It does what the button says then, "Allow trading"
@@ -155,8 +159,8 @@ export function entered(e: React.KeyboardEvent<HTMLInputElement>, go: () => void
   else go();
 }
 /** The one thing that is typed. Every key is answered under it at once. */
-export function Big({ label, value, set, go, wrong, dollars, unit, said, units, under }: BigProps): JSX.Element {
-  const typed = useTyped(value, set, said);
+export function Big({ label, value, set, go, wrong, dollars, unit, said, units, under, counts }: BigProps): JSX.Element {
+  const typed = useTyped(value, set, said, counts);
   useOn([], () => {
     typed.ref.current?.focus({ preventScroll: true });
   });
@@ -179,6 +183,7 @@ export function Big({ label, value, set, go, wrong, dollars, unit, said, units, 
           {unit ? <em>{unit}</em> : null}
         </span>
       </label>
+      <WhichNumber value={value} pick={set} unit={dollars ? '$' : unit} />
       {units ? <Lens label="Counted in" of={units.of} on={units.on} set={units.set} /> : null}
       {under ? <p className="big-under">{under}</p> : null}
     </div>
@@ -193,6 +198,7 @@ export const Small = ({
   dollars,
   wide,
   placeholder,
+  near,
 }: {
   label: string;
   value: string;
@@ -201,8 +207,9 @@ export const Small = ({
   dollars?: boolean;
   wide?: boolean;
   placeholder?: string;
+  /** It is a price, and this is the one of now. */ near?: string | null | undefined;
 }): JSX.Element => {
-  const n = useTyped(value, set);
+  const n = useTyped(value, set, false, { near });
   return (
     <label className={`small-field${wide ? ' wide' : ''}`}>
       <span>{label}</span>
