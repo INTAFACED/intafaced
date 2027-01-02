@@ -85,7 +85,7 @@ function stopMissing(
     : null;
 }
 function tradeLine(j: Done, { sealed }: Sent, markets: readonly Market[] | undefined): Line {
-  const { d, out, pos, status, asked, made, filled, requested, partial, rest, reads, nothing, became, waitingStop } = j,
+  const { d, out, pos, asked, made, filled, requested, partial, rest, reads, nothing, became, waitingStop } = j,
     { early, orders, title } = j;
   if (d.do !== 'open' && d.do !== 'close' && d.do !== 'flip') return { is: 'good', rank: FINE, head: title, facts: [] };
   const b = base(d.market),
