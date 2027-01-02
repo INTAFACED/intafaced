@@ -1,19 +1,11 @@
-const o = globalThis.__b; 
-await o.page.getByRole('button', { name: 'Stop', exact: true }).click(); await kit.wait(2000);
-print(JSON.stringify(await kit.pressable(o.page)).slice(-300));
-const hold = o.page.getByRole('button', { name: /^(Hold to stop|Stop it|Yes, stop|Stop payments)/ });
-if (await hold.count()) { const r = await hold.first().boundingBox(); await o.page.mouse.move(r.x+r.width/2, r.y+r.height/2); await o.page.mouse.down(); await kit.wait(2500); await o.page.mouse.up(); }
-await kit.wait(10000);
-await o.snap('weekly-stopped');
-print((await kit.squash(o.page.locator('[role=dialog]').last())).slice(0,500));
+await page.getByRole('button', { name: 'Close' }).click().catch(()=>{});
 await t.go('/money'); await kit.wait(2000); await page.getByRole('tab', { name: 'People' }).click(); await page.getByRole('tab', { name: 'Pay', exact: true }).click(); await kit.wait(1000);
-await page.getByRole('textbox', { name: 'To' }).fill('@testpal_q7'); await kit.wait(1000);
-await page.getByRole('textbox', { name: 'They get $' }).fill('2.02');
-await page.getByRole('textbox', { name: 'For' }).last().fill('TEST cleaner');
-await page.getByRole('button', { name: 'Every week' }).click(); await kit.wait(1500);
+await page.getByRole('button', { name: 'By link' }).click(); await kit.wait(1000);
+await page.getByRole('textbox', { name: 'They get $' }).fill('2.22');
+await page.getByRole('textbox', { name: 'For' }).last().fill('TEST back'); await kit.wait(1500);
 await page.getByRole('button', { name: /^Review/ }).click(); await kit.wait(6000);
-await t.snap('weekly-a-review');
-const b = page.getByRole('button', { name: 'Hold to pay' }); const r = await b.boundingBox();
-await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); await kit.wait(20000);
-await t.snap('weekly-a-set');
-print((await kit.squash(page.locator('body'))).match(/every week.{0,300}/)?.[0]);
+await t.snap('link-review');
+const b = page.getByRole('button', { name: /^Hold to/ }).last(); const r = await b.boundingBox();
+await page.mouse.move(r.x+r.width/2, r.y+r.height/2); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); await kit.wait(15000);
+await t.snap('link-made');
+print(JSON.stringify(await kit.pressable(page)).slice(-500));
