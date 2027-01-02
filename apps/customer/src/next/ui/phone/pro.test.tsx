@@ -208,7 +208,7 @@ it('keeps the book while the limit price is empty, and marks the row again once 
   const picked = () => [...box.querySelectorAll<HTMLElement>('.p-rows .picked')].map((one) => one.dataset['price']);
   expect(picked()).toEqual(['59998']);
   await write('Limit price', '');
-  expect([field('Limit price').value, picked().length, box.querySelectorAll('.p-rows [data-price]').length]).toEqual(['', 0, 6]);
+  expect([field('Limit price').value, picked().length, box.querySelectorAll('.p-rows .bid, .p-rows .ask').length]).toEqual(['', 0, 6]);
   await write('Limit price', '59997');
   expect(picked()).toEqual(['59997']);
 });
