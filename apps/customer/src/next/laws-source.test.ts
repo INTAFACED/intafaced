@@ -5427,6 +5427,8 @@ live/rooms/get-paid/index.ts
 live/rooms/get-paid/moved.ts
   .value → data.moved
   steady() → by
+live/rooms/get-paid/waits.ts
+  .byItself → from
 live/rooms/get-paid/web.ts
   .connect → done
   .file → done
@@ -10021,6 +10023,7 @@ ui/first/trade-risks.tsx
   =unsure → size
   Change from now If falls rises % · → change
   Liquidation# → pct·1 | room
+  Refund of # not sent yet → amount
   Unknown − + % → change
   asks for # → amount
   covers # → size
@@ -14812,6 +14815,9 @@ ui/rooms/group/parts.tsx
   style=<i → exchange | leader | ours
   title=<span → leader
   …each time you buy or sell for $ → all
+ui/rooms/leaves-anywhere.tsx
+  =fresh → value
+  LeavesAnywhere() then#0 → add#0:key
 ui/rooms/leaves.tsx
   =codes → value
 ui/rooms/limits/parts.tsx
@@ -16647,6 +16653,7 @@ live/rooms/follow-bill.ts → 0 | 1
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
 live/rooms/get-paid/index.ts → 23 | 18
 live/rooms/get-paid/moved.ts → 4 | 0
+live/rooms/get-paid/waits.ts → 2 | 0
 live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/group/index.ts → 12 | 17
 live/rooms/group/page.ts → 0 | 6
@@ -17103,6 +17110,7 @@ ui/rooms/group/group.feature.ts → 0 | 1
 ui/rooms/group/inside.tsx → 3 | 4
 ui/rooms/group/page.tsx → 2 | 16
 ui/rooms/group/parts.tsx → 1 | 4
+ui/rooms/leaves-anywhere.tsx → 2 | 0
 ui/rooms/limits/parts.tsx → 3 | 4
 ui/rooms/loose.tsx → 0 | 1
 ui/rooms/passes/barcode.tsx → 0 | 1

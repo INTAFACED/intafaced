@@ -33,7 +33,7 @@ function assertSecret(secret: string, context: string): void {
   if (!secret || secret.length < MIN_SECRET_LENGTH) {
     throw new ServiceAuthError(
       `${context}: INTERNAL_SERVICE_SECRET must be at least ${MIN_SECRET_LENGTH} characters. ` +
-        'Without it, service-to-service calls are unauthenticated and `ledger.post` accepts anyone (§2).',
+        'Without it, service-to-service calls are unauthenticated and the ledger posts for anyone (§2).',
     );
   }
 }

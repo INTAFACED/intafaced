@@ -3,15 +3,10 @@ import type { Every, Page, Payment, Purchase, Seat } from '@intafaced/get-paid-c
 import { formatAmount, mul, parseAmount, sum as add } from '@intafaced/money-math';
 import { clockTime, dayDate } from '../../shared/time';
 import { ENGLISH, type Plain, type Speech } from '../speech/speech';
+import { sum, sumInCents } from './sum';
 
-/** "$50", "$1,250.50". Never rounded: what stands below a cent is written out. */
-export function sum(amount: string): string {
-  const [whole = '0', rest = ''] = amount.split('.');
-  const cents = rest.replace(/0+$/, '');
-  return `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${cents === '' ? '' : `.${cents.padEnd(2, '0')}`}`;
-}
-/** The same with its cents always written, as a till does: "$50.00". */
-export const sumInCents = (amount: string): string => (sum(amount).includes('.') ? sum(amount) : `${sum(amount)}.00`);
+export { sum, sumInCents };
+
 /** So many payments of this much, to the last unit. */
 export const times = (amount: string, count: number): string => formatAmount(mul(parseAmount(amount), parseAmount(String(count))));
 /** All of these together. */

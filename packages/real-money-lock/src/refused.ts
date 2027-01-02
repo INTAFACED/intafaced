@@ -17,7 +17,7 @@ export const REAL_MONEY_REFUSALS = {
   amount_unknown: 'the size in US dollars is not known, so no limit can hold',
   above_largest: 'this is above the largest single amount of the release',
   day_total_reached: 'this would pass the largest total of the release for 24 hours',
-  key_reused: 'this name already stands for another amount or account',
+  key_reused: 'this name already stands for another amount, account or signature',
   tally_unreadable: 'what was already sent cannot be read or written',
 } as const;
 
