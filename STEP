@@ -1,7 +1,10 @@
-t = await open('laptop');
-await page.goto(new URL('/my/pay/shop', page.url()).href); await page.waitForTimeout(8000);
-await page.getByRole('button', {name:'Show all 11'}).click().catch(()=>{}); await page.waitForTimeout(1500);
-await page.getByRole('button', {name:/Hawker Two/}).first().click(); await page.waitForTimeout(5000);
-await t.snap('hawker-1');
-print((await page.locator('input:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.placeholder||e.closest('label')?.innerText||'')))).join(' | '));
-const x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Hawker'), x.indexOf('Hawker')+600));
+await page.getByRole('textbox', {name:'Amount in SGD'}).fill('150'); await page.waitForTimeout(6000);
+await t.snap('hawker-2');
+const x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Hawker'), x.indexOf('Payment options')));
+const p = await home('phone');
+await p.page.goto(new URL('/my/pay/shop', p.page.url()).href); await p.page.waitForTimeout(8000);
+await p.page.getByRole('button', {name:'Show all 11'}).click().catch(()=>{}); await p.page.waitForTimeout(1500);
+await p.page.getByRole('button', {name:/Hawker Two/}).first().click(); await p.page.waitForTimeout(5000);
+await p.page.getByRole('textbox', {name:'Amount in SGD'}).fill('150'); await p.page.waitForTimeout(6000);
+await p.snap('hawker-phone');
+const y = await p.page.locator('body').innerText(); print('PHONE', y.slice(y.indexOf('Hawker'), y.indexOf('Payment options')));
