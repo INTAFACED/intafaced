@@ -1,0 +1,19 @@
+const ids = 'card close desk find home leaders pay-a-shop pay share-and-replay shop-pass volume walk-away'.split(' ');
+const p = await home('phone'); const base = new URL(page.url()).origin; const out = [];
+for (const [size, who, w, h] of [['l', t, 1440, 900], ['p', p, 390, 844]]) {
+  const pg = who.page;
+  for (const id of ids) {
+    await pg.setViewportSize({ width: w, height: h });
+    await pg.goto(base + '/manual/' + id); await pg.waitForTimeout(1500);
+    const m = await pg.evaluate(() => {
+      const wide = [...document.querySelectorAll('body *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 1 || r.left < -1) && !e.closest('table'); }).length;
+      const art = document.querySelector('article') || document.querySelector('main') || document.body;
+      return { n: art.innerText.length, wide };
+    });
+    if (m.n < 300 || m.wide) out.push(size + ' ' + id + ' ' + JSON.stringify(m));
+    await pg.setViewportSize({ width: w, height: size === 'l' ? 2000 : 2600 }); await pg.waitForTimeout(500);
+    await who.snap(size + '-page-' + id);
+    await pg.setViewportSize({ width: w, height: h });
+  }
+}
+return 'done ' + out.join('; ');
