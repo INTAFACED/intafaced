@@ -1,3 +1,0 @@
-const s = Date.now(); let out="";
-await me.page.mouse.move(195,450); await me.page.mouse.wheel(0,500); out=String(await globalThis.paid).slice(0,80);
-const c = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('26'); return c+' '+out;
