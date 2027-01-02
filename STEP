@@ -1,0 +1,9 @@
+page.setDefaultTimeout(15000); await page.setViewportSize({ width: 1710, height: 980 }); await t.go('/trade/futures'); await page.waitForTimeout(2000);
+await t.long('BTC', 600, { leverage: 3, stop: false }).catch((e) => print('o', String(e).slice(0, 60)));
+await t.long('ETH', 400, { leverage: 3, limit: 1400, stop: false }).catch((e) => print('o', String(e).slice(0, 60))); await page.waitForTimeout(2000);
+await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Walk away', exact: true }).first().click(); await page.waitForTimeout(6000);
+print('REVIEW', (await page.locator('[role=dialog], dialog').last().innerText().catch(() => 'none')).slice(0, 300));
+await page.keyboard.press('Enter'); await page.waitForTimeout(8000);
+print('AFTER', (await page.locator('.receipt').allInnerTexts()).join('##')); print(await t.snap('10-you-can-go'));
+print(kit.bookLine(await kit.venueBook(user)));
