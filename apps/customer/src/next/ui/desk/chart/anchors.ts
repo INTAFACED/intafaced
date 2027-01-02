@@ -132,7 +132,8 @@ export function lineAt(d: Drawing, s: Paper, px: number, py: number, near: numbe
     const [a, b] = [valueOf(run, k, i), valueOf(run, k, i + 1)],
       v = a !== a || i < run.start ? (share > 0.5 ? b : Number.NaN) : b !== b ? (share <= 0.5 ? a : Number.NaN) : a + (b - a) * share,
       off = Math.abs(s.y(v) - py);
-    if (off < far) [best, far] = [v, off];
+    // Pointed at between two candles: the value of the nearer one, as the legend says it.
+    if (off < far) [best, far] = [share > 0.5 ? (b === b ? b : a) : a === a ? a : b, off];
   }
   return best;
 }

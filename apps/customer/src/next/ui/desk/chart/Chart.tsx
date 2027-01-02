@@ -1175,10 +1175,17 @@ function Picked({
   asks?: ((el: Element, d: Drawing) => void) | undefined;
 }) {
   const id = useSlot(stage.picked),
-    d = drawings.find((x) => x.id === id);
+    d = drawings.find((x) => x.id === id),
+    bar = useRef<HTMLDivElement>(null);
+  // Below the names of the chart: a VWAP says its value there, and that is what somebody reads while they set it up.
+  useLayoutEffect(() => {
+    const names = bar.current?.parentElement?.querySelector<HTMLElement>('.legend:not(.lane)');
+    if (bar.current && d) bar.current.style.top = isAnchor(d) && names ? names.offsetTop + names.offsetHeight + 4 + 'px' : '';
+  });
   if (!d) return null;
   return (
     <div
+      ref={bar}
       className="picked"
       role="toolbar"
       aria-label="Drawing"
