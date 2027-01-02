@@ -1,10 +1,10 @@
-print(await t.long('SOL', 500, { stop: 52 }).catch(e => 'ERR ' + e.message));
-await t.snap('l1-open');
-print(await page.getByRole('button', { name: /Edit SOL exits/ }).count());
-await page.getByRole('button', { name: /Edit SOL exits/ }).first().click();
-await page.waitForTimeout(1200);
-await t.snap('l2-exits');
-const d = page.locator('[role=dialog]').last();
-print(await d.innerText().catch(e=>e.message));
-print(await d.locator('input').evaluateAll(x => x.map(i => [i.getAttribute('aria-label'), i.value])));
-print(await kit.pressable(page).then(s=>String(s).slice(0,0)));
+const errors = []; page.on('pageerror', e => errors.push(e.message)); globalThis.__errors = errors;
+const stop = page.getByRole('textbox', { name: /Stop loss/ }).last();
+const state = async (tag) => print(tag, { crashed: await page.getByText(/went wrong|Not an exact amount/i).count(), errors: errors.slice(-2), val: await stop.inputValue().catch(e=>'gone') });
+await stop.fill('h'); await page.waitForTimeout(500); await state('letter');
+await t.snap('l3-letter');
+await stop.fill('52'); await stop.press('Home'); await stop.press('ArrowRight'); await stop.pressSequentially(',5168.3'); await page.waitForTimeout(500); await state('middle');
+for (const v of ['19e','-','']) { await stop.fill(v); await page.waitForTimeout(300); await state('v=' + v); }
+await page.getByRole('checkbox', { name: 'Trailing' }).click(); await page.waitForTimeout(800);
+await t.snap('l4-trail');
+print(await page.locator('input, select, [role=radio], [role=tab]').evaluateAll(x => x.filter(i=>i.offsetParent).map(i => [i.tagName, i.type, i.getAttribute('aria-label')||i.textContent, i.value])));
