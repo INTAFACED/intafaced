@@ -1,0 +1,16 @@
+const hold = async (who, b, pause, ms, name) => {
+  const before = JSON.stringify(await kit.venueBook(user));
+  const at = await b.boundingBox();
+  await kit.rest(); await kit.wait(pause); const from = performance.now(); await kit.wake(); const woke = Math.round(performance.now() - from);
+  const off = await b.evaluate((e) => e.disabled || e.ariaDisabled).catch(() => 'gone');
+  await who.page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await who.page.mouse.down(); await kit.wait(ms); await who.page.mouse.up();
+  let went = false;
+  for (let i = 0; i < 20 && !went; i++) { await kit.wait(500); went = JSON.stringify(await kit.venueBook(user)) !== before; }
+  print(name, pause, 'wake took', woke, 'off:', off, went ? 'SENT' : 'LOST');
+  if (!went) await who.snap(`lost-${name}-${pause}`);
+};
+for (const [coin, pause] of [['ETH', 15000], ['SOL', 25000]]) {
+  await t.long(coin, 200, { stop: false, send: false });
+  await hold(t, page.getByRole('button', { name: /^Confirm/ }).last(), pause, 100, 'laptop');
+}
