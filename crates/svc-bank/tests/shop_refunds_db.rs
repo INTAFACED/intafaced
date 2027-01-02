@@ -243,6 +243,42 @@ fn a_sale_taken_back_after_a_part_brings_the_guest_only_what_is_left() {
     }
 }
 
+/// A practice shop whose sales come back by themselves (`comes-back.mjs`), for somebody who tries this from Spending: nobody calls anything up at the partner.
+#[test]
+fn a_sale_at_the_shop_that_comes_back_brings_spending_exactly_the_rest() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    joins(&k, OTHER, "Warung Kembali", "Ubud").ok();
+    let before = has(&k, HOLDER);
+    let (sale, paid) = (uuid(), uuid());
+    let code = text(&till(&k, OTHER, &sale, "300000").ok(), "code");
+    let bill = Pay {
+        id: &paid,
+        code: &code,
+        minor: "300000",
+        debit: "1620",
+    };
+    pay(&k, HOLDER, &scan(&k, HOLDER, &code), &bill).ok();
+    assert!(sales(&k, OTHER).0);
+    let part = refund(&k, OTHER, &uuid(), &sale, "100000").ok();
+    assert_eq!(text(&part, "state"), "done");
+    bank.rehearse(&["clock", "240000"]);
+    looked(&k);
+    assert_eq!(activity(&k).0, "partly_returned", "it isn't time yet");
+    bank.rehearse(&["clock", "61000"]);
+    for _ in 0..3 {
+        looked(&k);
+    }
+    assert_eq!(
+        (has(&k, HOLDER), activity(&k)),
+        (before, ("returned".into(), "0".into()))
+    );
+    bank.rehearse(&["clock", "61000"]);
+    looked(&k);
+    assert_eq!(differences(&k), Vec::<String>::new());
+    assert_eq!(unexplained(&k), []);
+}
+
 /// Catches: an alarm that rings for good and can't be settled, because svc-bank stopped right between the partner's answer and the end of its alarm.
 #[test]
 fn a_refund_that_has_its_answer_rings_no_more_wherever_it_stopped() {

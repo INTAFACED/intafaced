@@ -1110,6 +1110,16 @@ test('savings keep their whole name beside Get paid and a shop, and the three ne
   expect([low(254, '.pays'), low(243, '')]).toEqual([true, true]);
 });
 
+// Catches: "Only you have the key, on Base S…" under Your wallet at 1440 × 900 (#23763).
+test('the line under Your wallet goes on below instead of losing the name of the network', () => {
+  const rules = readFileSync('src/next/ui/glass/money.css', 'utf8').replace(/\s+/g, ' ');
+  const at = rules.indexOf('.money .vessel.wallet .v-head {');
+  expect(at).toBeGreaterThan(-1);
+  const head = rules.slice(at, rules.indexOf('} }', at));
+  expect(head).toContain('height: auto; min-height: 56px;');
+  expect(head).toMatch(/& small \{ white-space: normal;/);
+});
+
 // Catches: rejecting a wallet signature or leaving a move at `needs.what === 'signature'` immediately re-prompting the wallet via `sign()`.
 test('does not automatically re-prompt the wallet when a move waits for a signature', async () => {
   const reply = vi.fn(async () => ({ ok: true as const }));
@@ -1409,4 +1419,78 @@ test.each(['Ann', 'May'])('whoever sends to %s sees what went between the two of
   expect(said).not.toContain('Anna');
   expect(said).not.toContain('$45.00');
   act(() => root.unmount());
+});
+
+// Catches: clicking Send before pay.here has loaded opens the address form, then pay.here resolving yanks SendForm away and replaces it with GlassPay (leaving Bombadil's "write a transfer" with no 0x address field).
+test('Send keeps the address form when People finishes loading right after it was clicked', () => {
+  type Here = ReturnType<NonNullable<Plug['pay']>['here']['read']>;
+  const heard = new Set<() => void>();
+  let here: Here = { is: 'loading' };
+  const activity = Object.assign(
+      live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out: '0', fees: '0', lines: 0 }) })),
+      { older: async () => false },
+    ),
+    money = partial<Money>({
+      ways: live([]),
+      moves: live([]),
+      gaps: live([]),
+      places: live(wallet('known', '1000')),
+      statements: live([]),
+      years: live([]),
+      people: live([]),
+      activity: () => activity,
+    }),
+    pay = partial<NonNullable<Plug['pay']>>({
+      here: { read: () => here, watch: (tell: () => void) => (heard.add(tell), () => heard.delete(tell)) },
+      items: live([]),
+      people: live([]),
+      now: live({ most: '1000', off: null, links: false }),
+      elsewhere: live([]),
+      find: async () => null,
+    }),
+    plug = partial<Plug>({
+      who: signedIn,
+      money,
+      pay,
+      markets: live([]),
+      holdings: live([]),
+      positions: live([]),
+      account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box);
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <MoneyRoom {...partial<RoomProps>({ trail: [] })} />
+        </HouseIs.Provider>,
+      ),
+    );
+    const sendTab = [...box.querySelectorAll<HTMLButtonElement>('.m-form [role=tab]')].find((b) => b.textContent === 'Send');
+    expect(sendTab).toBeDefined();
+    act(() => sendTab!.click());
+    expect(box.querySelector('.m-line input[placeholder^="0x"]')).not.toBeNull();
+    // Now plug.pay.here finishes loading (as happens under slow network conditions).
+    act(() => {
+      here = { is: 'known', value: true, at: 1 };
+      heard.forEach((tell) => tell());
+    });
+    // The address form stays instead of being replaced by GlassPay ("Their @handle").
+    expect(box.querySelector('.m-line input[placeholder^="0x"]')).not.toBeNull();
+    expect(box.querySelector('input[placeholder="Their @handle"]')).toBeNull();
+    expect([...box.querySelectorAll('button')].some((b) => b.textContent === 'Pay by name')).toBe(true);
+    // Switching away and back once People is already known opens Pay by name as usual.
+    const moveTab = [...box.querySelectorAll<HTMLButtonElement>('.m-form [role=tab]')].find((b) =>
+      /^(Move|Withdraw)$/.test(b.textContent ?? ''),
+    );
+    act(() => moveTab!.click());
+    const peopleTab = [...box.querySelectorAll<HTMLButtonElement>('.m-form [role=tab]')].find((b) => b.textContent === 'People');
+    expect(peopleTab).toBeDefined();
+    act(() => peopleTab!.click());
+    expect(box.querySelector('input[placeholder="Their @handle"]')).not.toBeNull();
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
 });

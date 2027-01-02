@@ -88,6 +88,7 @@ const SentLater = later<ComponentProps<typeof import('./sent.tsx').PhoneSent>>((
 const Sheets = later<SheetProps>(() => import('./sheet.tsx').then((m) => m.SheetIs));
 /** For whoever arrives on a sheet: it is drawn together with the page. */
 export const sheetsHere = Sheets.prefetch;
+if (typeof location !== 'undefined' && /^\/(?:trade\/(?:futures|perps|spot)|coin\/)/.test(location.pathname)) void Sheets.prefetch();
 const Tuner = later<{ shut(): void }>(
   () => import('../glass/tuner.tsx').then((m) => m.Tuner),
   (p) => p.shut,

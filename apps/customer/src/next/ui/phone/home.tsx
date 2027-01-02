@@ -389,6 +389,7 @@ export function PhoneHome({ under }: { under: boolean }): JSX.Element {
   );
 }
 function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under: boolean }): JSX.Element {
+  const covered = useContext(BehindSheet);
   const reading = useReading();
   const scenario = useScenario();
   const holdingsTitle = reading?.borrowed ? 'Account holdings' : 'What you own',
@@ -522,7 +523,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
               <TwoDoors phone first={first} go={open} />
             </Pane>
           )}
-          <Today />
+          <Today covered={covered} />
         </>
       ) : reading ? (
         <>

@@ -23,6 +23,7 @@ import type { VenueMarket } from '../../features/trade/venue-api';
 import { onLookAgain, type LiveRead } from '../../features/trade/venue/shared-read';
 import { liveBest, liveBook, liveCandles, liveTape } from '../../features/trade/venue/live-updates';
 import { candlesOf as linesOf } from '../../data/venue-day-lines';
+import { hasReadyPublic } from '../../shared/ahead';
 import { coinFullName } from '../../shared/coin-names';
 import type { ApiResult } from '../../shared/api';
 import { chartValue } from '../../shared/chart-value';
@@ -47,10 +48,17 @@ const TAPE_ROWS = 60;
 const CANDLES = 240;
 const OLDER_PAGE = 720;
 
-const states = keptList('markets', polled(venueMarketStatesSource, 'The list of markets could not be read.'), (was) => {
-  const now = venueMarketStatesSchema.safeParse(was);
-  return now.success ? now.data : null;
-});
+const states = keptList(
+  'markets',
+  polled(venueMarketStatesSource, 'The list of markets could not be read.'),
+  (was) => {
+    const now = venueMarketStatesSchema.safeParse(was);
+    return now.success ? now.data : null;
+  },
+  undefined,
+  undefined,
+  () => hasReadyPublic('/api/v1/venue/market-states'),
+);
 /** Marks into the public prices, digit for digit. One from before the list says nothing about it, and a market that the line dropped has none. */
 export const publicMarks: LiveRead<VenueTickersRead> = {
   channel: { ch: 'marks' },
@@ -123,6 +131,9 @@ const dayPrices = keptList(
     const now = venueTickersReadSchema.safeParse(was);
     return now.success ? now.data : null;
   },
+  undefined,
+  undefined,
+  () => hasReadyPublic('/api/v1/venue/tickers'),
 );
 
 /** The person's own listing, or an answer that says it isn't theirs to read yet. */
