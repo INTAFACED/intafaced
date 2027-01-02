@@ -1,1 +1,2 @@
-print('901:',await sendTo(SHOP,'901')); print('900:',await sendTo(SHOP,'900')); print('O',await can());
+globalThis.buy=async(a,w)=>{const l=await sell(a,w); await H.goto(l.replace('/pay/','/my/till/pay/')); await UN(H,/Hold to/,15); await H.waitForTimeout(1500); const g=H.getByRole('button',{name:/Groceries/}).or(H.getByRole('radio',{name:/Groceries/})).first(); if(!(await g.count())) return 'NO CARD '+(await S(H,600)).slice(60); if(await g.isDisabled()) return 'CARD OFF '+(await S(H,600)).slice(60); await g.click(); await H.waitForTimeout(900); const pre=(await S(H,800)).slice(100,560); return 'pre '+pre+'\n  => '+now()+' '+await H2();};
+print('40',await buy('40','Bread')); print('K',await UN(K,/Received/,12)); print('O',await can());
