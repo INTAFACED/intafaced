@@ -74,6 +74,8 @@ mod shop_number_db;
 mod shop_payments_db;
 #[path = "shop_price_db.rs"]
 mod shop_price_db;
+#[path = "shop_rate_db.rs"]
+mod shop_rate_db;
 #[path = "shop_refunds_db.rs"]
 mod shop_refunds_db;
 #[path = "shop_sure_ends_db.rs"]
