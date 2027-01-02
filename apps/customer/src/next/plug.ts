@@ -887,9 +887,10 @@ export interface Problem {
   fits?: Dec;
   /**
    * What the person can allow right here. A screen offers it as a button beside the words, so it never asks for what it can't give. `waits`: what the button
-   * says while it is under way, where that isn't their own wallet asking them.
+   * says while it is under way, where that isn't their own wallet asking them. `ends`: another device of theirs loses its permission by it, as the words
+   * beside it say. So the keyboard never comes to that button by itself: an Enter on its way to the review would agree to it unread.
    */
-  next?: { words: string; waits?: string; start(): Promise<void> };
+  next?: { words: string; waits?: string; ends?: true; start(): Promise<void> };
 }
 /** Each is null while the account couldn't be read: a screen then says so, and never shows zero. */
 export interface Short {
