@@ -1,4 +1,4 @@
-const g = globalThis.gp;
-await g.getByRole('button',{name:'Use a new wallet with $500'}).click(); await g.waitForTimeout(6000);
-await g.screenshot({path:'/tmp/v6140/gh-pics/guest-wallet.png'});
-return (await g.locator('body').innerText()).slice(0,800)+'\n'+(await g.locator('button:visible').evaluateAll(a=>a.map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')))).join(' | ');
+const g = globalThis.gp; await g.bringToFront();
+await g.getByRole('button',{name:'Use a new wallet with $500'}).dispatchEvent('click'); await new Promise(r=>setTimeout(r,8000));
+await g.screenshot({path:'/tmp/v6140/gh-pics/guest-wallet.png', animations:'disabled', timeout:15000}).catch(()=>{});
+return (await g.locator('body').innerText()).slice(0,800)+'\n'+(await g.locator('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')))).join(' | ');
