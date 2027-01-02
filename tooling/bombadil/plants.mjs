@@ -59,12 +59,19 @@ export const PLANTS = {
     ...answer('ordersAreReal', (o) => (isOrder(o) && !o.trigger ? undefined : o)),
     phone: true,
   },
+  // The page to withdraw says it for as long as somebody is on it, an order's only until they type an amount.
   'money that is not there, on the phone': {
     ...answer('availableIsReal', (o) =>
       'free' in o && ('locked' in o || 'usedMargin' in o)
-        ? { ...o, free: up(o.free, 1.5), ...(o.total && { total: up(o.total, 1.5) }) }
+        ? {
+            ...o,
+            free: up(o.free, 1.5),
+            ...(o.total && { total: up(o.total, 1.5) }),
+            ...(o.withdrawable && { withdrawable: up(o.withdrawable, 1.5) }),
+          }
         : o,
     ),
+    money: true,
     phone: true,
   },
   // The page never hears that the thumb has left, so a touch that slips goes out as if it had stayed.

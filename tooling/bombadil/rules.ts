@@ -87,17 +87,24 @@ const look = extract((state) => {
   const counts = /Nothing is sent yet, Esc stops it · \d+s/.test(body);
   const calmSince = truth ? truth.at - truth.calmFor : Date.now();
   const waiting = waits.find((words) => !counts && Date.now() - Math.max(waited[words], calmSince) > 20_000) ?? null;
-  // The phone says it on each order page, and for what may leave on the page to withdraw. Orders that wait in the same market change the first one.
+  // The phone says it on each order page, and for what may leave on the page to withdraw. Orders that wait in the same market move the first one, at
+  // another leverage, by what they are worth at most.
   const top = sheets.at(-1);
   const coin = { Bitcoin: 'BTC', Ethereum: 'ETH', Solana: 'SOL' }[
     /^(?:Long|Short) (\w+)$/.exec(text(top?.querySelector('.c-name b')))?.[1]
   ];
   const usable =
-    top?.dataset.page === 'trade' && coin && truth && !truth.orders.some((o) => o.market === `${coin}-PERP` && !o.reduceOnly)
+    top?.dataset.page === 'trade' && coin
       ? /You can use (\$[\d.,]+)/
       : top?.dataset.page === 'shift'
         ? /(\$[\d.,]+) USDC available in trading/
         : null;
+  const held =
+    top?.dataset.page === 'trade'
+      ? (truth?.orders ?? [])
+          .filter((o) => o.market === `${coin}-PERP` && !o.reduceOnly && !o.role)
+          .reduce((sum, o) => sum + Number(o.left) * Number(o.price), 0)
+      : 0;
   const free = small ? number(usable?.exec(text(top.querySelector('.f-note')))?.[1]) : pair('Available');
   const tallies = { positions: count('Positions'), orders: count('Open orders') };
 
@@ -154,7 +161,6 @@ const look = extract((state) => {
   // Home lists the next seven things. Where there are fewer, every order that waits to open something is among them.
   const unlisted =
     atHome &&
-    !sheets.length &&
     shown('.coming .ln-row').length < 7 &&
     (truth?.orders ?? []).some((o) => !o.role && !o.reduceOnly && !resting.some((id) => id === o.id || id === o.ref));
   const trades = seen ?? lines;
@@ -218,7 +224,8 @@ const look = extract((state) => {
     // The exchange says what may be taken out: of a trade with much leverage it keeps a tenth, though a new order could use that part.
     free:
       !hidden && free !== null && truth?.free
-        ? Number(free) >= Number(truth.free) * 0.998 - 1 && Number(free) <= Number(truth.free) * 1.002 + 1 + worthOf(truth.positions) / 10
+        ? Number(free) >= Number(truth.free) * 0.998 - 1 - held &&
+          Number(free) <= Number(truth.free) * 1.002 + 1 + held + worthOf(truth.positions) / 10
         : null,
     // What the account is worth, with what the open trades would make now and the coins that lie there.
     worth:
