@@ -1,5 +1,9 @@
-const pp = ph.page;
-const b = pp.getByRole('button', { name: /^Hold to close/ }); await b.hover(); await pp.mouse.down(); await pp.waitForTimeout(3000); await pp.mouse.up();
-await pp.waitForTimeout(5000);
-await ph.snap('p-10-sent');
-return { t: (await pp.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,500), book: await kit.venueBook?.(t.user ?? undefined).catch(e=>e.message) };
+await t.close('BTC').catch(e=>e.message);
+await t.go('/home').catch(()=>{});
+const s = page.getByRole('combobox', { name: 'Search or say what to do' });
+await s.click(); await s.fill('fees'); await page.waitForTimeout(2000);
+await t.snap('f-01-search');
+const opts = (await page.getByRole('option').allInnerTexts()).map(x=>x.trim()).filter(Boolean).slice(0,10);
+await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
+await t.snap('f-02-fees');
+return { opts, url: page.url(), text: (await page.locator('body').innerText()).slice(0,3500) };
