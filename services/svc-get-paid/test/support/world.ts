@@ -89,6 +89,8 @@ export class World {
   readonly cleared = new Map<string, number>();
   /** Nobody says whether anybody has. */
   silent = false;
+  /** Other wallets of theirs, by address in small letters, and whose each is. */
+  readonly second = new Map<string, string>();
   /** Nobody says whose a wallet is. */
   unowned = false;
   running: Running | null = null;
@@ -238,6 +240,7 @@ export class World {
       const owned = /^\/internal\/wallet-owners\/(0x[0-9a-f]{40})$/.exec(req.url ?? '')?.[1];
       if (owned !== undefined) {
         const owners = [...this.people.values()].filter((p) => p.wallet.address.toLowerCase() === owned).map((p) => p.id);
+        owners.push(...[this.second.get(owned) ?? []].flat());
         return void (this.unowned ? say(503, { code: 'protocol.unavailable' }) : say(200, { wallet: owned, owners }));
       }
       const [, asked, freeze] = /^\/internal\/(self-freeze|account-pause)\/([^/]+)$/.exec(req.url ?? '') ?? [];

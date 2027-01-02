@@ -16,6 +16,8 @@ import { signWith, until, usd, World, type Human } from './support/world.js';
 let w: World;
 let money: Money;
 let bank: SpendDoor;
+/** Another service of ours, which asks what a transfer to a wallet was. */
+let seller: SpendDoor;
 /** The pretend partner's key, which anybody can work out: `packages/pretend-rails/src/one-address.mjs`. */
 const partner = privateKeyToAccount(keccak256(toHex('intafaced/pretend-partner/gives-addresses')));
 beforeAll(async () => {
@@ -23,7 +25,8 @@ beforeAll(async () => {
   money = await w.withMoney();
   w.env.PERSONAL_PAY_MONEY_URL = money.url;
   await w.start();
-  bank = spendDoor({ s2s: undefined, url: w.url, service: 'svc-bank', secret: money.secret });
+  const door = (service: 'svc-bank' | 'svc-get-paid') => spendDoor({ s2s: undefined, url: w.url, service, secret: money.secret });
+  [bank, seller] = [door('svc-bank'), door('svc-get-paid')];
 });
 afterAll(async () => {
   await w?.stop();
@@ -165,7 +168,14 @@ it('on their way back is said until when, and back only once the network shows e
     await w.rounds(2);
     expect((await bank.seen({ id: now.id })).spend).toMatchObject({ state: 'held', straight: { dollars: 'returning' } });
   }
+  const [wallet, elsewhere] = [fay.wallet.address, partner.address];
+  // From the address of her payment it is hers coming back before anybody has said so, and in any other transaction only once the partner has named it.
+  expect(await seller.returns({ wallet, from: one.input.partner, transaction: less })).toEqual({ theirs: true });
+  expect(await seller.returns({ wallet, from: elsewhere, transaction: back })).toEqual({ theirs: false });
   await bank.told({ id: one.id, told: 'returned', transaction: back });
+  expect(await seller.returns({ wallet, from: elsewhere, transaction: back })).toEqual({ theirs: true });
+  expect(await seller.returns({ wallet: elsewhere, from: one.input.partner, transaction: back })).toEqual({ theirs: false });
+  await expect(bank.returns({ wallet, from: elsewhere, transaction: back })).rejects.toThrow('service_only');
   const said = await is(one.id, 'returned');
   expect(said.spend.moved).toEqual([
     { hash: one.landed, way: 'out' },

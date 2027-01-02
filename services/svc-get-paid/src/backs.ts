@@ -2,6 +2,7 @@ import { Refusal } from '@intafaced/feature-kit';
 import type { Back, BackWaits, Signed, ToSend, ToSign } from '@intafaced/get-paid-contract';
 import type { App } from './app.js';
 import { fitting } from './buys.js';
+import { cameFromOutside } from './by-hand.js';
 import { transact, type Db } from './db.js';
 import { hashOf, nonceOf, ownId } from './ids.js';
 import { sumOf, toAmount, toUnits } from './money.js';
@@ -70,6 +71,7 @@ export async function createBack(
       if (pay.how === 'card') throw over('This was paid by card. Give it back at your till.');
       if ([me.wallet, me.paid_into, from].some((own) => own !== null && (pay.from_wallet === own || pay.back_to === own)))
         throw over('This came from your own wallet.');
+      await cameFromOutside(tx, pay);
       const left = await leftOf(tx, pay);
       if (units > left) throw more(left);
       if (toUnits(asked.left) !== left) throw changed(left);
@@ -116,6 +118,7 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
       const now = await mine(tx, who, id);
       if (now.back.signature !== null) return;
       if (!isIn(now.pay)) throw over('This payment isn’t there any more, so there is nothing to give back.');
+      await cameFromOutside(tx, now.pay);
       // Two of them can be open side by side. Only as much as came is ever signed.
       const left = await leftOf(tx, now.pay, back.id);
       if (BigInt(back.units) > left) throw more(left);

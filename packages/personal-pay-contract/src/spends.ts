@@ -293,6 +293,21 @@ export const SPEND_TOLD = defineProcedure({
     { verdict: 'refuse', input: { id: ID, told: 'returned' } },
   ],
 });
+/** Whether what came to this wallet is what a partner gives back of a payment out of it. A partner gives each payment an address of its own, so that alone says it. */
+export const SPEND_RETURNS = defineProcedure({
+  ...base,
+  name: 'personal_pay.spends.returns',
+  method: 'POST',
+  path: '/s2s/v1/spends/returns',
+  access: { caller: 'service', callers: ['svc-get-paid'] },
+  refusals: SERVICE,
+  input: z.object({ wallet: addressSchema, from: addressSchema, transaction: numberSchema }).strict(),
+  output: z.object({ theirs: z.boolean() }).strict(),
+  samples: [
+    { verdict: 'accept', input: { wallet: PARTNER, from: PARTNER, transaction: `0x${'ab'.repeat(32)}` } },
+    { verdict: 'refuse', input: { wallet: PARTNER, from: PARTNER } },
+  ],
+});
 /**
  * Makes a refund of a payment that was made, whole or a part, and gives what the partner has to sign. One at a time.
  *

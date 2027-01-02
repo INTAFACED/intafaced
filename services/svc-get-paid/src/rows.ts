@@ -95,6 +95,8 @@ export interface PaymentRow {
   readonly back_to: Address | null;
   /** The transfer that the seller took it from, where whoever paid sent it by themselves (`by-hand.ts`). */
   readonly hand_tx: Hex | null;
+  /** Which one of that transaction's payments to this wallet. */
+  readonly hand_log: number | null;
   /** Of a card: the payments service said that it won't be made. It keeps the sale until its time is over, and nobody is told that they are paying. */
   readonly declined_at: Date | null;
   /** Of a card: the number that whoever keeps the cards gave it. */
