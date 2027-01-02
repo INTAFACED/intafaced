@@ -1,5 +1,15 @@
-const g=globalThis.g, p=g.page;
-await p.getByPlaceholder('000201…').fill(globalThis.code1); await p.waitForTimeout(500);
-await p.keyboard.press('Enter'); await p.waitForTimeout(4000);
-await g.snap('guest-price');
-return [(await p.locator('main:visible').last().innerText()).slice(0,900), await p.locator('button:visible, input:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||e.type).slice(0,50)+(e.disabled?' (off)':'')))];
+const g=globalThis.g, p=g.page, c=globalThis.c, cm=c.page.locator('main.rm');
+const b=p.getByRole('button',{name:/Hold to pay/});
+const box=await b.boundingBox();
+await b.hover(); await p.mouse.down(); await p.waitForTimeout(1600);
+const t0=Date.now(); await p.mouse.up();
+const seen={till:[],guest:[]}; let lt='',lg='';
+while(Date.now()-t0<60000){
+  const a=(await cm.innerText()).replace(/\n+/g,' | ').slice(0,160), bb=(await p.locator('main:visible').last().innerText()).replace(/\n+/g,' | ').slice(0,220);
+  if(a!==lt){seen.till.push([(Date.now()-t0)/1000,a]);lt=a}
+  if(bb!==lg){seen.guest.push([(Date.now()-t0)/1000,bb]);lg=bb}
+  if(/Diterima|Sudah dibayar|Lunas/i.test(a) && /\bPaid\b/.test(bb)) break;
+  await p.waitForTimeout(150);
+}
+await c.snap('cashier-received'); await g.snap('guest-paid');
+return seen;
