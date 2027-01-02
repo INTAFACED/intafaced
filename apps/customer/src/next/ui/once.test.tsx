@@ -807,6 +807,8 @@ test.each<[string, JSX.Element]>([
   expect(box.textContent).toContain('We couldn’t check whether this address is a contract.');
   act(() => warning().click());
   expect(button()!.hasAttribute('aria-disabled')).toBe(false);
+  // Catches: a hold before everything was done, told as an order that got lost (#23023).
+  expect(button()!.textContent).not.toContain('Not sent.');
 
   // The recipient stays the same. The renewed review has a different warning with the same id.
   contract = true;
