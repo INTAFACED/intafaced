@@ -5,7 +5,7 @@ const pick = async(shop)=>{ if(!page.url().includes('/my/pay/shop')){ await page
   let b = page.getByRole('button', { name: new RegExp(shop) }).filter({ hasNotText: 'Show code' }).first();
   if(!(await b.count()) && await all.count()) { await all.click(); await page.waitForTimeout(500);} 
   await b.click(); await page.waitForTimeout(4000); };
-await page.getByRole('button', { name: 'Done', exact: true }).first().click(); await page.waitForTimeout(2500);
-await t.snap('p12-after-done'); print('after', await body());
-await pick('Kopitiam One'); await t.snap('p13-sg-bill'); print('SG bill', await body());
-await holdIt(/^Hold to pay/); await page.waitForTimeout(8000); await t.snap('p14-sg-paid'); print('SG', await body());
+await page.waitForTimeout(30000); print('SG later', await body()); await t.snap('p15-sg-later');
+await page.getByRole('button', { name: 'Done', exact: true }).first().click(); await page.waitForTimeout(2000);
+await pick('Stall Three'); await holdIt(/^Hold to pay/); await page.waitForTimeout(6000); print('STALL', await body()); await t.snap('p16-stall');
+await page.waitForTimeout(45000); print('STALL later', await body()); await t.snap('p17-stall-later');
