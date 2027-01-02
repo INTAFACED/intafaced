@@ -9,10 +9,10 @@ globalThis.cut = async (pg, size, secs) => {
   pg.on('response', on);
   execSync(`sudo iptables -I INPUT ${rule} && sudo ip6tables -I INPUT ${rule}`);
   const seen = [];
-  try { for (let s=0;s<secs;s+=15) { await pg.waitForTimeout(15000); seen.push((s+15)+'s '+await head()); if (s===30) await pg.screenshot({ path: `/tmp/cut-${size}.png` }).catch(()=>{}); } await t.snap('32-cut-'+size); }
+  try { for (let s=0;s<secs;s+=15) { await pg.waitForTimeout(15000); seen.push((s+15)+'s '+await head()); if (s===30) await pg.screenshot({ path: `/tmp/cut-${size}.png` }).catch(()=>{}); } await pg.screenshot({ path: '/tmp/x.png' }).catch(()=>{}); await (size==='phone'? (await home('phone')).snap('32-cut-phone') : t.snap('32-cut-laptop')); }
   finally { execSync(`sudo iptables -D INPUT ${rule}; sudo ip6tables -D INPUT ${rule}`); }
   back = Date.now(); print('silent:', seen.join(' | '));
   let live = 0; for (let i=0;i<90 && !live;i++){ await pg.waitForTimeout(1000); if (first && /^Live/.test(await head())) live = Date.now()-back; }
   print(size, 'first answer after', first, 'ms; says Live after', live, 'ms'); pg.off('response', on);
 };
-await cut(page, 'laptop', 90);
+const p = await home('phone'); await p.page.keyboard.press('Escape'); await p.page.goto('https://app.local-test.invalid/'); await p.page.waitForTimeout(8000); globalThis.t_ = t; await cut(p.page, 'phone', 90);
