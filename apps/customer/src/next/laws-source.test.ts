@@ -7602,8 +7602,7 @@ ui/desk/boxes/desks.ts
 ui/desk/boxes/found.tsx
   =open → open
   =size → volume24h
-  MarketRow() pct#0 → move
-  MarketRow() price#0 → mark
+  Spot → mark | move
   useFound() size#0 → id ×2
 ui/desk/boxes/glide.ts
   () between#0 → way.from
@@ -7773,6 +7772,7 @@ ui/desk/chart/Chart.tsx
   .left → max·4
   .lo → down
   .volume → volume
+  =at → target
   =away → away
   =left → max·4 | min#0:x
   =mark → mark
