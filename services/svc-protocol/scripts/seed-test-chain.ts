@@ -430,6 +430,8 @@ export const TEST_KEEPER_WAITS = {
   overrule: 150n,
   silence: 120n,
   notice: 100n,
+  /** A year in the same measure, a day to a minute. */
+  key: 21_900n,
 } as const;
 
 async function ensureAccountKeeper({ publicClient, walletClient }: Clients, out: string): Promise<Address | null> {

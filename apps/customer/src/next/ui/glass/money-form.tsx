@@ -3,6 +3,7 @@
  * poured there at once. What may be typed, what it costs and what a review asks for comes from the engine, as in every other form.
  */
 import { TestMoney } from '../rooms/test-money.tsx';
+import { WhichNumber } from '../columns/which-number.tsx';
 import { noBetter } from '../../base/cents.ts';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { canGo } from '../../base/can-go.ts';
@@ -351,7 +352,7 @@ function Amount({
   go(): void;
   onUnit?: (() => void) | undefined;
 }): JSX.Element {
-  const typed = useNumber(text, set, { group: true }),
+  const typed = useNumber(text, set, { group: true, counts: usd(asset) ? 'dollars' : { most } }),
     current = good(text),
     ratio: Dec = current && most && isDec(most) && cmp(most, '0') > 0 ? min(div(current, most, 'half-up'), '1') : '0',
     at = toPixel(ratio),
@@ -385,6 +386,7 @@ function Amount({
           {money ? null : <em>{asset}</em>}
         </div>
       </label>
+      <WhichNumber value={text} pick={set} unit={money ? '$' : asset} />
       {onUnit ? (
         <button type="button" className="m-unit" onClick={onUnit}>
           {money ? 'Dollars' : asset}
