@@ -1,5 +1,6 @@
 const { execSync } = await import('node:child_process');
 const sh = (c) => { try { return execSync(c, { encoding: 'utf8', shell: '/bin/bash', timeout: 20000 }); } catch (e) { return String(e.stdout ?? '') + String(e.message).slice(0, 200); } };
-print(sh(`date -u; cat $RUNNER_TEMP/stack-state/test-chain.json | cut -c1-300; P=$(grep -o 'http://127.0.0.1:[0-9]*' $RUNNER_TEMP/rooms/stack-settings | sort -u | head -20); echo "$P"`));
-const rpc = async (u, tag) => { const r = await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getBlockByNumber', params: [tag, false] }) }).then((x) => x.json()).catch((e) => ({ error: String(e) })); return r.result ? [tag, Number(r.result.number), new Date(Number(r.result.timestamp) * 1000).toISOString()].join(' ') : JSON.stringify(r).slice(0, 100); };
-for (const tag of ['latest', 'finalized', 'safe']) print(await rpc('http://127.0.0.1:8545', tag));
+const rpc = async (tag) => { const r = await fetch('http://127.0.0.1:17530', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getBlockByNumber', params: [tag, false] }) }).then((x) => x.json()).catch((e) => ({ error: String(e) })); return r.result ? [tag, Number(r.result.number), new Date(Number(r.result.timestamp) * 1000).toISOString()].join(' ') : JSON.stringify(r).slice(0, 100); };
+print(new Date().toISOString(), await rpc('latest'), await rpc('finalized'));
+print(sh('tail -4 $RUNNER_TEMP/rooms/rooms/firm-payouts/service.log | cut -c1-300; grep -c "Error: payout_desk" $RUNNER_TEMP/rooms/rooms/firm-payouts/service.log'));
+await kit.wait(3000); print((await kit.squash(guest.page.locator('body'))).slice(150, 420));
