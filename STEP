@@ -1,0 +1,7 @@
+print(await t.out(1500));
+await t.go('/money');
+await page.goto('/more/limits').catch((e)=>print(String(e)));
+await t.settle?.();
+print(page.url());
+print((await page.evaluate(() => document.body.innerText)).slice(0, 2500));
+await t.snap('limits-start');
