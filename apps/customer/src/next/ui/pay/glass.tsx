@@ -43,7 +43,7 @@ import {
   noWord,
 } from './acts.ts';
 import { pastedInto } from './elsewhere.ts';
-import { cutNow, LINK_DAYS, MOST_TIMES, usePayForm, type Leads, type PayAsked, type PayForm as Form } from './form.ts';
+import { cutNow, offAtFoot, LINK_DAYS, MOST_TIMES, usePayForm, type Leads, type PayAsked, type PayForm as Form } from './form.ts';
 import { useTellsRoom } from './here.ts';
 import type { PayWay } from '../../base/pay-said.ts';
 import { letThemGo } from '../../base/stopped.ts';
@@ -201,7 +201,7 @@ export function GlassPay({
       </label>
       {f.paidBefore ? <p className="m-warn">{f.paidBefore}</p> : null}
       {f.way === 'pay' && !f.link && !f.supplier && f.oftens ? <Often f={f} /> : null}
-      {f.bad && !cut && !f.stopped && !(f.who[0]?.noWallet && f.bad.field === 'to') ? (
+      {f.bad && !cut && !f.stopped && !offAtFoot(f) && !(f.who[0]?.noWallet && f.bad.field === 'to') ? (
         // Where the way to bring it stands right under this, a room that shows what the wallet has over the form needn't say it again (`has`).
         <p className={`${stops && !onItsWay ? 'm-warn' : 'm-note'}${lack !== null && bring && !onItsWay ? ' has' : ''}`}>
           {onItsWay ?? f.bad.words}
@@ -225,7 +225,7 @@ export function GlassPay({
           ? ''
           : f.way !== 'pay'
             ? `Nothing leaves your account. They can pay for ${LINK_DAYS} days, or say no.`
-            : ((f.now?.off ? speech.heard(f.now.off, 'Payments can’t go out right now.') : null) ??
+            : ((f.now?.off ? <span className="warn has">{speech.heard(f.now.off, 'Payments can’t go out right now.')}</span> : null) ??
               (f.now?.cant ? (
                 // The form says it already, as soon as it is filled in.
                 f.bad?.field === 'account' ? (
@@ -322,7 +322,7 @@ function Who({ f, enter }: { f: Form; enter(e: React.KeyboardEvent): void }): JS
           ))}
           {h.is === 'looking' ? null : (
             <button type="button" className="m-copy" onClick={() => f.settle(h, null)}>
-              Leave out
+              {say('Leave out')}
             </button>
           )}
         </div>
@@ -599,7 +599,8 @@ export function GlassPaid(p: PaidAsks): JSX.Element {
   );
 }
 function Paid({ id, leave }: PaidAsks): JSX.Element {
-  const x = usePayItem(id),
+  const plug = usePlug(),
+    x = usePayItem(id),
     open = useOpen(),
     a = useAct(),
     speech = useSpeech(),
@@ -735,7 +736,17 @@ function Paid({ id, leave }: PaidAsks): JSX.Element {
           </a>
         ) : null}
         {x.kind === 'payment' && x.final && x.who ? (
-          <button type="button" className="m-copy" onClick={() => open('again', { k: 'pay', who: [x.who!] })}>
+          <button
+            type="button"
+            className="m-copy"
+            onClick={() =>
+              open('again', {
+                k: 'pay',
+                who: [x.who!],
+                ...(x.supplier ? { supplier: plug.mode === 'practice' ? 'simulated' : 'real' } : {}),
+              })
+            }
+          >
             {say('Pay {name} again', { name: nameOf(x.who) })}
           </button>
         ) : null}

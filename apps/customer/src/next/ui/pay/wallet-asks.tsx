@@ -1,5 +1,6 @@
 /** What the wallet they brought needs from them before it pays, right where they pay: a yes in the wallet itself, or to be connected again. */
 import { useEffect, type JSX } from 'react';
+import { useSpeech } from '../../speech/speech.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import { useShut } from '../columns/shut.tsx';
 import { cutWords } from '../../base/brought.ts';
@@ -16,14 +17,15 @@ export const useAsking = (): boolean => {
 };
 /** From the moment it is asked: a wallet's own window can stand behind this one, and then nothing here seems to happen. */
 export function WalletAsking(): JSX.Element | null {
-  const now = useKnown(usePlug().pay?.asking);
+  const now = useKnown(usePlug().pay?.asking),
+    { say, heard } = useSpeech();
   return now ? (
     <p className="wallet-asks" role="status">
       {now.left
-        ? `${now.name} still shows a question you went back from. A yes to it now does nothing.`
+        ? say('{wallet} still shows a question you went back from. A yes to it now does nothing.', { wallet: now.name })
         : now.older
-          ? `${now.name} still shows an older question. Reject that one, then confirm this.`
-          : cutWords(now.name, true)}
+          ? say('{wallet} still shows an older question. Reject that one, then confirm this.', { wallet: now.name })
+          : heard(cutWords(now.name, true))}
     </p>
   ) : null;
 }
@@ -35,17 +37,18 @@ export function WalletCut({
   words: string;
   /** A room that shows what the wallet has over the form says it there, and not twice (`has`). */ above?: boolean;
 }): JSX.Element {
-  const shut = useShut(usePlug());
+  const shut = useShut(usePlug()),
+    { say, heard } = useSpeech();
   return (
     <div className="wallet-cut" role="status">
-      <p className={above ? 'has' : undefined}>{words}</p>
+      <p className={above ? 'has' : undefined}>{heard(words)}</p>
       {shut ? (
         <>
           <button type="button" className="press" onClick={() => void shut.start()}>
-            Connect again
+            {say('Connect again')}
           </button>
           <button type="button" className="press quiet" onClick={() => void shut.shut.other.start()}>
-            {shut.shut.other.ours ? 'Pay from your INTAFACED wallet' : shut.shut.other.words}
+            {shut.shut.other.ours ? say('Pay from your INTAFACED wallet') : heard(shut.shut.other.words)}
           </button>
         </>
       ) : null}

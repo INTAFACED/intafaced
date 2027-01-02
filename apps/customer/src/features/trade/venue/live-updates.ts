@@ -53,14 +53,13 @@ export function liveBook(symbol: string, depth: number): LiveRead<BookRead> {
 export function liveBest(symbol: string): LiveRead<BestRead> {
   return {
     channel: { ch: 'book', market: symbol },
-    apply: (read, update) =>
-      update.ch === 'book'
-        ? {
-            ...read,
-            asOf: new Date(update.at).toISOString(),
-            value: { ...read.value, bid: update.bids[0]?.[0] ?? null, ask: update.asks[0]?.[0] ?? null },
-          }
-        : undefined,
+    apply: (read, update) => {
+      if (update.ch !== 'book') return undefined;
+      const bid = update.bids[0]?.[0] ?? null;
+      const ask = update.asks[0]?.[0] ?? null;
+      const value = bid === read.value.bid && ask === read.value.ask ? read.value : { ...read.value, bid, ask };
+      return { ...read, asOf: new Date(update.at).toISOString(), value };
+    },
   };
 }
 
@@ -103,6 +102,10 @@ export function mergePrints(rows: readonly VenuePrint[], live: readonly LivePrin
     fresh.push({ ...p, symbol });
   }
   if (fresh.length === 0) return rows.slice(0, limit);
+  // Common WS case: a single newest print arriving on top of an already descending tape.
+  if (fresh.length === 1 && (rows.length === 0 || Date.parse(fresh[0]!.tradedAt) >= Date.parse(rows[0]!.tradedAt))) {
+    return rows.length < limit ? [fresh[0]!, ...rows] : [fresh[0]!, ...rows.slice(0, limit - 1)];
+  }
   return [...fresh, ...rows].sort((a, b) => Date.parse(b.tradedAt) - Date.parse(a.tradedAt)).slice(0, limit);
 }
 
@@ -123,6 +126,16 @@ export function liveTape(symbol: string, limit: number): LiveRead<TradesRead> {
 export const LIVE_MARKS_REFRESH_MS = 60_000;
 
 const feedIsStale = ({ feed }: VenueMarket): boolean => feed.known && feed.value.state === 'stale';
+const symbolIndexCache = new WeakMap<readonly VenueMarket[], Map<string, number>>();
+function symbolIndexOf(rows: readonly VenueMarket[]): Map<string, number> {
+  let index = symbolIndexCache.get(rows);
+  if (!index) {
+    index = new Map();
+    for (let i = 0; i < rows.length; i += 1) index.set(rows[i]!.symbol, i);
+    symbolIndexCache.set(rows, index);
+  }
+  return index;
+}
 
 /**
  * Puts the live marks into the listing, digit for digit. A row whose mark stays is the same object as before. A mark only ever moves forward: one from
@@ -140,16 +153,27 @@ export function liveMarks(refreshMs = LIVE_MARKS_REFRESH_MS): LiveRead<AsOf<Venu
       const older = update.at < readAt;
       let matched = !update.whole && update.marks.size === 0;
       let next: VenueMarket[] | null = null;
-      for (const [i, row] of read.value.entries()) {
-        const mark = update.marks.get(row.symbol);
-        if (mark === undefined && !update.whole) continue;
+      const applyAt = (i: number, row: VenueMarket, mark: string | null | undefined) => {
         if (typeof mark === 'string') matched = true;
         const overtaken = mark === undefined || (update.times?.get(row.symbol) ?? update.at) < readAt;
         const dropped = typeof mark !== 'string';
-        if (overtaken && !(dropped && feedIsStale(row))) continue;
-        if (dropped ? !row.mark.known : row.mark.known && row.mark.value === mark) continue;
+        if (overtaken && !(dropped && feedIsStale(row))) return;
+        if (dropped ? !row.mark.known : row.mark.known && row.mark.value === mark) return;
         next ??= read.value.slice();
         next[i] = { ...row, mark: dropped ? { known: false } : { known: true, value: mark } };
+      };
+      if (update.whole) {
+        for (let i = 0; i < read.value.length; i += 1) {
+          const row = read.value[i]!;
+          applyAt(i, row, update.marks.get(row.symbol));
+        }
+      } else {
+        const index = symbolIndexOf(read.value);
+        for (const [symbol, mark] of update.marks) {
+          const i = index.get(symbol);
+          if (i !== undefined) applyAt(i, read.value[i]!, mark);
+        }
+        if (next !== null) symbolIndexCache.set(next, index);
       }
       if (older || !matched) return next === null ? undefined : { ...read, value: next };
       return { ...read, asOf: new Date(update.at).toISOString(), ...(next === null ? {} : { value: next }) };

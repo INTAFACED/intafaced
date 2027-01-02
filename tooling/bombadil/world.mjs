@@ -319,7 +319,7 @@ export async function world({
    * Where a run begins (STARTS). Most faults lie in the middle of somebody's day and random presses rarely get there from an empty account, so most runs
    * begin in one.
    */
-  async function day(one, { leverage = {}, depth = {}, coins = null, trades = [], waits = [] }) {
+  async function day(one, { leverage = {}, depth = {}, coins = null, trades = [], waits = [], strays = [] }) {
     const key = (what) => `world:${now.runs}:${Date.now()}:${what}`;
     const near = (coin, by) => String(Number(((PRICES[coin] ?? OTHERS[coin]) * by).toPrecision(5)));
     const order = (coin, side, amount, price, clientOrderKey) => ({
@@ -363,6 +363,7 @@ export async function world({
       if (stop) await direct(exit(trade, entry, 'stop_loss', ...stop, trail), one);
       for (const target of targets) await direct(exit(trade, entry, 'take_profit', ...target), one);
     }
+    for (const stray of strays) await direct(exit(stray, key(`${stray.coin}:stray`), 'stop_loss', ...stray.stop), one);
     for (const [coin, dollars] of Object.entries(depth))
       await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: String(dollars) });
     const begun = [];
@@ -563,6 +564,7 @@ export async function world({
     positions: [],
     orders: [],
     free: null,
+    usable: null,
     leaves: null,
     total: null,
     wallet: null,
@@ -652,6 +654,8 @@ export async function world({
         trails: !!o.trigger?.trail,
       })),
       free: dollars?.free ?? null,
+      // What a new trade may use: what the open ones make counts there, and for a coin or to leave it doesn't.
+      usable: summary.free ?? null,
       // What may leave trading now. Null: the exchange can't tell.
       leaves: summary.withdrawable ?? null,
       total: dollars?.total ?? null,
@@ -664,6 +668,8 @@ export async function world({
         !money &&
         !people &&
         (plant ? !!(plant.loses || plant.turn) && Date.now() > now.still : now.turns.size < 3 && Date.now() - now.began < 40_000),
+      /** A planted fault has taken the stop of an order that has just filled. The robot leaves it alone, until the judge has had its ten seconds. */
+      rests: plant?.after === 'strip' && run.sent.some((one) => Number(one.filled) > 0 && Date.now() - one.filledAt < 14_000),
       gone: now.gone.filter((symbol) => !positions.some((p) => p.symbol === symbol)),
     };
     const judged = {
@@ -1006,9 +1012,12 @@ export async function world({
     },
     strip: async () => {
       await kit.wait(300);
+      const run = now;
       const stops = (await ofAccount('/open-orders')).filter((o) => o.trigger?.role === 'stop_loss');
-      if (stops.length)
-        await direct({ kind: 'cancel_orders', orders: stops.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId })) });
+      if (!stops.length) return;
+      await direct({ kind: 'cancel_orders', orders: stops.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId })) });
+      // As in `loseStops`: a price that jumps past where the stop stood would excuse the trade.
+      run.still = Date.now() + 14_000;
     },
   };
 
@@ -1051,7 +1060,7 @@ export async function world({
       throw new Error(`${EMPTY}: ${equity}`);
     }
     const begun = [];
-    for (const one of persons) begun.push(...(await day(one, STARTS[start])));
+    for (const one of persons) begun.push(...(await day(one, { ...STARTS[start], strays: plant?.strays })));
     now = { ...fresh(), runs: now.runs, ready: true, begun };
     return {
       cookies: [...jar.values()],

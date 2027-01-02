@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 /** The dollar till with cashiers, cash and days: the parts of the shop in rupiah, where every figure is dollars and every sentence has its Spanish. */
 import { readFileSync } from 'node:fs';
+import { receiptText } from '../shop/receipt.tsx';
+import { SPANISH } from '../../../speech/spanish.ts';
 import path from 'node:path';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -622,4 +624,24 @@ it('a long line in the day’s list is cut short before it pushes the amount out
   const css = readFileSync(path.join(import.meta.dirname, 'till.css'), 'utf8'),
     list = css.split('\n.till-today {')[1]!.split('\n}')[0]!.split('& ul {')[1]!.split('}')[0]!;
   expect(list).toContain('grid-template-columns: minmax(0, 1fr);');
+});
+it('writes a dollar cash receipt in Spanish with US$ amounts and no bare dollars', () => {
+  const sold = inCash(7, '1005', '2000', {
+      by: 'Martín',
+      refunded: '5',
+      refunds: [{ id: id(60), sale: id(7), minor: '5', state: 'done', atMs: now }],
+    }),
+    text = receiptText(day.shop!, sold, {
+      say: SPANISH.say,
+      date: SPANISH.date,
+      show: (minor) => SPANISH.money(`$${(Number(minor) / 100).toFixed(2)}`),
+    });
+  expect(text).toContain('COMPROBANTE DE PAGO');
+  expect(text).toContain('Cajero: Martín');
+  expect(text).toContain('Total: US$\u00a010,05');
+  expect(text).toContain('Efectivo recibido: US$\u00a020,00');
+  expect(text).toContain('Vuelto: US$\u00a09,95');
+  expect(text).toContain('Devuelto: US$\u00a00,05');
+  expect(text).toContain('Dinero simulado. No es un pago real.');
+  expect(text.match(/(?<!US)\$/g)).toBeNull();
 });

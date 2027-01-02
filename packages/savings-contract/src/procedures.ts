@@ -107,6 +107,17 @@ export const SAVINGS_OFF = defineProcedure({
     { verdict: 'refuse', input: { all: true } },
   ],
 });
+/**
+ * What is left to sign for savings that are off already. It switches nothing off: once they are on again, or after it was signed, there is nothing to sign.
+ */
+export const SAVINGS_OFF_WORDS = defineProcedure({
+  ...base,
+  name: 'savings.off.read',
+  method: 'GET',
+  path: '/v1/off',
+  refusals: CALL,
+  output: z.object({ toSign: z.array(toSignSchema), overview: overviewSchema }),
+});
 export const SAVINGS_OFF_SIGN = defineProcedure({
   ...base,
   name: 'savings.off.sign',

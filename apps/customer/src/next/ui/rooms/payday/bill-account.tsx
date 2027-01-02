@@ -313,7 +313,7 @@ export function BillAccount({
             <p>
               {onThe(Number(fields.due.slice(8)))}, until you stop it. You can skip a month.{' '}
               {checked.preview.missing
-                ? `Spending is $${fromMinor(checked.preview.missing)} short. The first bill waits for the full amount.`
+                ? `Spending is ${cash(fromMinor(checked.preview.missing))} short. The first bill waits for the full amount.`
                 : cmp(checked.debit, checked.room.left) > 0
                   ? 'The first bill waits for room in your daily limit.'
                   : 'The first bill is set aside now.'}{' '}

@@ -39,6 +39,11 @@ import { Ticket } from './ticket.tsx';
 
 type SaleProps = Pick<TillPart, 'sales'> & { code: string };
 const cents = (amount: string) => /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/.test(plain(amount)) && cmp(amount, '0') > 0;
+function asCardError(error: unknown, speech: ReturnType<typeof useSpeech>): Error {
+  const code = typeof (error as { code?: unknown })?.code === 'string' ? (error as { code: string }).code : undefined;
+  const words = error instanceof Error ? error.message : String(error);
+  return new Error(code ? speech.no(code, words) : speech.heard(words));
+}
 function Checking({ loading }: { loading: boolean }): JSX.Element {
   const { say } = useSpeech();
   return (
@@ -176,8 +181,9 @@ function Return({
   const { busy, bad, run } = useOne(),
     doing = useKnown(sales.doing),
     leaving = useKnown(sales.leaving ?? NOT_YET),
-    mayAsk = useKnown(sales.inWallet ?? NOT_YET),
-    { say, lang, money, no, heard } = useSpeech(),
+    allAsked = useKnown(sales.inWallet ?? NOT_YET),
+    speech = useSpeech(),
+    { say, lang, money, no, heard } = speech,
     byCard = 'how' in line && line.how === 'card',
     /** What could still go back when one was sent. As soon as that is another sum, the next part can go. */ [sent, send] = useState<
       string | null
@@ -197,11 +203,11 @@ function Return({
   }, [sent, line.left]);
   // They said yes to it and it hasn't left: nobody but their wallet can send it, so it stands here until it has gone or its time is over.
   if (line.toSend) {
-    const { amount: waiting, until, over } = line.toSend,
+    const { amount: waiting, until, over, back } = line.toSend,
+      mayAsk = allAsked?.find((one) => one.back === back),
       much = money(cash(waiting));
     // It goes out from this very page. Should it fail, the button stands here again.
-    if (!over && leaving?.includes(line.toSend.back))
-      return <p role="status">{say('Sending your refund of {amount}…', { amount: much })}</p>;
+    if (!over && leaving?.includes(back)) return <p role="status">{say('Sending your refund of {amount}…', { amount: much })}</p>;
     return (
       <>
         <p role="status">
@@ -209,7 +215,7 @@ function Return({
             ? say('Your refund of {amount} wasn’t sent. You can start it again in a few minutes.', { amount: much })
             : say('Your refund of {amount} isn’t sent yet. You can send it until {time}.', { amount: much, time: clock(until) })}
         </p>
-        {!over && mayAsk?.back === line.toSend.back ? <p role="alert">{mayAskSays(mayAsk.name, { say })}</p> : null}
+        {!over && mayAsk ? <p role="alert">{mayAskSays(mayAsk.name, { say })}</p> : null}
         {over ? null : (
           <div className="till-return">
             <Hold
@@ -278,7 +284,11 @@ function Return({
               if (byCard) {
                 if (!sales.cards || !('ref' in line) || typeof line.ref !== 'string')
                   throw new Error(say('Card returns aren’t available.'));
-                if ((await sales.cards.send(line.ref, code, line.left, 'back')) !== 'taken')
+                if (
+                  (await sales.cards.send(line.ref, code, line.left, 'back').catch((e: unknown) => {
+                    throw asCardError(e, speech);
+                  })) !== 'taken'
+                )
                   throw new Error(say('No response yet. Hold again to check: it goes back only once.'));
                 send(line.left);
                 return;
@@ -701,9 +711,13 @@ function Pay({
                   return;
                 }
                 if (card.wallet && !sales.cards.payWalletCard) throw new Error(say('This card can’t pay this right now'));
-                const came = card.wallet
-                  ? await sales.cards.payWalletCard!(page, card, !!confirmation && confirmation === confirmed)
-                  : await sales.cards.send(card.id, page.code, page.amount, 'pay');
+                const came = await (
+                  card.wallet
+                    ? sales.cards.payWalletCard!(page, card, !!confirmation && confirmation === confirmed)
+                    : sales.cards.send(card.id, page.code, page.amount, 'pay')
+                ).catch((e: unknown) => {
+                  throw asCardError(e, speech);
+                });
                 if (came === 'unanswered') {
                   wonder(true);
                   throw new Error(say('No response yet. Don’t pay another way. Hold again to check: your card pays only once.'));

@@ -584,6 +584,10 @@ describe('what a freeze leaves', () => {
     expect(it!.at).toEqual({ room: 'more', part: 'savings' });
     // Catches: "nothing comes back by itself" and "switch it off" to somebody who had switched it off, while it was still coming back.
     expect(of(now('stopping', '401.45')).runs[0]!.more).toMatch(/^Savings are off\. .* returns to your wallet as soon as the pool can pay/);
+    expect(of(now('stopping', '401.45')).runs[0]!.more).toContain('No new deposits.');
+    // Catches: "No new deposits" while the signature that ends their approval is still missing.
+    const unsigned = known({ state: 'stopping' as const, savings: { ...overviews.on.savings!, worth: '401.45' }, canSignStop: true });
+    expect(of(unsigned).runs[0]!.more).toBe('Savings are off. Your balance returns to your wallet as soon as the pool can pay.');
     // Without a yes that still holds nothing can be brought back by a press, so nobody is told that it can.
     expect(of(now('must_sign', '401.45')).runs[0]!.more).not.toMatch(/Switch/);
     for (const state of ['on', 'stopping', 'must_sign'] as const)

@@ -1523,6 +1523,7 @@ const rooms = later(async () => {
     lends: derive((get) => dollarsAt(get)?.owed !== undefined),
     opens: connect,
     choose: () => pick(true),
+    openOurs,
     fee: {
       now() {
         const mine = connected(),

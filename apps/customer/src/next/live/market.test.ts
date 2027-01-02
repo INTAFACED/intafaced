@@ -292,6 +292,20 @@ describe('a chart whose candles did not come', () => {
     expect(inFront()).toBe('ETH-PERP');
     for (const end of [...ends, stopForm, stopDesk]) end();
   });
+
+  // Catches: hidden <Activity> pre-rendering Desk calling book()/prints() without mounting a watcher, pinning inFront() to BTC-PERP on Home forever.
+  it('releases inFront when a market is named during render but no front watcher ever mounts', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-25T00:30:00Z') });
+    vi.stubGlobal('fetch', () => new Promise(() => undefined));
+    vi.resetModules();
+    const { book, inFront } = await import('./market');
+
+    book('BTC-PERP');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(inFront()).toBe('BTC-PERP');
+    await vi.advanceTimersByTimeAsync(450);
+    expect(inFront()).toBeNull();
+  });
 });
 
 describe('the prices of all markets', () => {
@@ -550,6 +564,60 @@ describe('the prices of all markets', () => {
       expect(page.reads).toEqual({ listing: away === 500 ? 1 : 2, prices: 1 });
     } finally {
       page.end();
+    }
+  });
+
+  // Catches: keeping a frozen `at` on an unchanged quiet market's quote makes Review and one-press orders refuse a current price after 15 s.
+  it('advances quote.at for a quiet market as fresh marks confirm the stream while preserving unchanged Quote object identity', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-25T00:30:00Z') });
+    vi.resetModules();
+    const { setLiveMarketForTests } = await import('../../features/trade/venue/shared-read');
+    let line: Parameters<Parameters<typeof setLiveMarketForTests>[0]['watch']>[1] | undefined;
+    const was = setLiveMarketForTests({
+      watch: (channel, hears) => {
+        if (channel.ch === 'marks') line = hears;
+        return () => undefined;
+      },
+    });
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.includes('/venue/tickers')) {
+        return reply(200, {
+          venueId: 'TEST',
+          asOf: new Date(Date.now()).toISOString(),
+          test: true,
+          value: {
+            'QUIET-PERP': { ...row, symbol: 'QUIET-PERP', mark: '10', index: '10' },
+            'ACTIVE-PERP': { ...row, symbol: 'ACTIVE-PERP', mark: '100', index: '100' },
+          },
+        });
+      }
+      return new Promise<Response>(() => undefined);
+    });
+    const { quote } = await import('./market');
+    const quiet = quote('QUIET-PERP');
+    const stop = quiet.watch(() => undefined);
+    try {
+      await vi.advanceTimersByTimeAsync(500);
+      const before = quiet.read();
+      expect(before.is).toBe('known');
+      if (before.is !== 'known') return;
+      expect(before.value.mark).toBe('10');
+
+      // Advance past the 15 s freshness limit while another market ticks and confirms the stream is alive.
+      await vi.advanceTimersByTimeAsync(20_000);
+      const tickAt = Date.now();
+      line!.update({ ch: 'marks', whole: false, marks: new Map([['ACTIVE-PERP', '101']]), at: tickAt });
+      await vi.advanceTimersByTimeAsync(200);
+
+      const after = quiet.read();
+      expect(after.is).toBe('known');
+      if (after.is !== 'known') return;
+      expect(after.value).toBe(before.value);
+      expect(after.at).toBeGreaterThanOrEqual(tickAt);
+      expect(Date.now() - after.at).toBeLessThan(15_000);
+    } finally {
+      stop();
+      setLiveMarketForTests(was);
     }
   });
 

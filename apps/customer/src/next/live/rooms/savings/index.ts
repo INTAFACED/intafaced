@@ -2,9 +2,11 @@
 import { overviewSchema, planSchema, toSignSchema, type SignPart, type ToSign } from '@intafaced/savings-contract';
 import { z } from 'zod';
 import { walletTypedData } from '../../../../features/trade/venue-api';
-import type { Refused } from '../../../plug';
+import { savesFromOurs } from '../../../base/brought';
+import type { Known, Refused } from '../../../plug';
 import type { SavingsPart } from '../../../plug/rooms/savings';
 import { maybeSavings } from '../../money/savings';
+import { derive } from '../../store';
 import { press } from '../../pay/asked';
 import type { RoomDeps } from '../index';
 import { wrongPlan, wrongStop } from './may-sign';
@@ -16,7 +18,7 @@ type Signed = { readonly part: SignPart; readonly signature: string };
 
 export function createSavings(deps: RoomDeps): SavingsPart {
   const { userId, address, sign, alone } = deps;
-  const { call, sure, said: now, again, bring } = asksSavings(deps);
+  const { call, sure, said: now, again, bring, ended } = asksSavings(deps);
   /** One thing at a time for this person and this wallet, in every tab. Whoever signs is still the one who pressed. */
   async function during(work: (at: { person: string; mine: () => boolean }) => Promise<Refused | null>): Promise<Refused | null> {
     const [user, person] = [userId.read(), address.read()];
@@ -51,13 +53,33 @@ export function createSavings(deps: RoomDeps): SavingsPart {
     }
     return mine() ? done : OTHER;
   }
+  /** The signature that ends their approval for good. Savings that lie at the wallet they had before are ended by that one, whichever is open here. */
+  async function endBy(
+    { toSign, overview }: z.infer<typeof offSchema>,
+    { person, mine }: { person: string; mine: () => boolean },
+    { wrongly }: { wrongly: string },
+  ): Promise<{ readonly declined: Refused } | Refused | null> {
+    const by = overview.elsewhere,
+      wrong = await wrongStop(toSign, { person: by ?? person, dollars: overview.dollars });
+    if (wrong) return no('next.savings_differ', `${wrongly}${wrong}`);
+    const signed = await signAll(toSign, mine, { by });
+    if ('refused' in signed) return { declined: signed };
+    const user = userId.read(),
+      answer = await sure(() => call(overviewSchema, '/v1/off/sign', { signature: signed[0]!.signature }));
+    if (answer.ok && user !== null) ended(user);
+    return answer.ok ? null : refusalOf(answer);
+  }
   return {
     owner: userId,
     wallet: address,
     now,
+    ...(deps.brought && { brought: deps.brought }),
+    openOurs: async () => void (await deps.openOurs?.()),
     on: ({ keep, most }) =>
       press(deps, ({ left }) =>
         during(async ({ person, mine }) => {
+          const other = deps.brought?.read();
+          if (other) return no('next.savings_ours', `${savesFromOurs(other)} Nothing was signed.`);
           const id = crypto.randomUUID(),
             words = await sure(() => call(wordsSchema, '/v1/plans', { id, keep, most }));
           if (!words.ok) return refusalOf(words);
@@ -79,22 +101,35 @@ export function createSavings(deps: RoomDeps): SavingsPart {
         }),
       ),
     off: () =>
-      during(async ({ person, mine }) => {
+      during(async (at) => {
         const answer = await sure(() => call(offSchema, '/v1/off', {}));
         if (!answer.ok) return refusalOf(answer);
         const { toSign, overview } = answer.data;
         if (toSign.length === 0) return null;
-        // Savings that lie at the wallet they had before are ended by that one, whichever is open here.
-        const by = overview.elsewhere,
-          wrong = await wrongStop(toSign, { person: by ?? person, dollars: overview.dollars });
-        if (wrong) return no('next.savings_differ', `Your savings are off. ${wrong}`);
-        const signed = await signAll(toSign, mine, { by });
-        const [stop] = 'refused' in signed ? [] : signed;
+        // Those at the wallet we made are off as well. One they brought can't sign for it, so the page goes on asking for it (`end`).
+        if (!overview.elsewhere && deps.brought?.read()) return null;
+        const done = await endBy(answer.data, at, { wrongly: 'Your savings are off. ' });
         // It is off all the same. Signed, it is off even if somebody took over our service.
-        if (!stop) return null;
-        const last = await sure(() => call(overviewSchema, '/v1/off/sign', { signature: stop.signature }));
-        return last.ok ? null : refusalOf(last);
+        return done && 'declined' in done ? null : done;
       }),
+    end: () =>
+      during(async (at) => {
+        // Asked anew: another tab or device may have signed it, or switched them on again.
+        const answer = await sure(() => call(offSchema, '/v1/off'));
+        if (!answer.ok) return refusalOf(answer);
+        const { toSign, overview } = answer.data,
+          other = overview.elsewhere ? null : deps.brought?.read();
+        if (toSign.length === 0) return null;
+        if (other) return no('next.savings_ours', `${savesFromOurs(other)} Nothing was signed.`);
+        const done = await endBy(answer.data, at, { wrongly: '' });
+        if (done && 'declined' in done) return done.declined;
+        // Switched on again while the wallet asked: nothing is left to end, and what is on stays on.
+        return done?.refused === 'savings.not_on' ? null : done;
+      }),
+    waits: derive((get): Known<string | null> => {
+      const is = get(now);
+      return 'value' in is ? { ...is, value: is.value.canSignStop ? 'Sign once to end your approval for deposits.' : null } : is;
+    }),
     // By the amount alone: pressed twice it is one question, and the service brings it once.
     bring: (need) => bring(`wallet:${need}`, need),
     async attempt(what) {

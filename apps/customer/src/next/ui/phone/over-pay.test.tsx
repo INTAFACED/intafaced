@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { Visit } from '../../base/house.ts';
 import { NOT_YET, still } from '../../base/known.ts';
 import { cell } from '../../live/cell.ts';
@@ -11,7 +11,7 @@ import type { Plug } from '../../plug.ts';
 import { sentOf } from '../sent/sent.ts';
 import Phone from './index.tsx';
 import './sent.tsx';
-import { BROWSER_TEST_TIMEOUT, launchTestBrowser } from '../../../../tests/real-app/test-browser.mjs';
+import { BROWSER_HOOK_TIMEOUT, BROWSER_TEST_TIMEOUT, launchTestBrowser } from '../../../../tests/real-app/test-browser.mjs';
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 const probe = vi.hoisted(() => (name: string) => () => <div data-probe={name} />);
@@ -38,6 +38,14 @@ vi.mock('../columns/times.tsx', () => ({
 
 const partial = <T,>(some: Partial<T>): T => some as T;
 let box: HTMLDivElement, root: Root, plug: Plug;
+// A start that hangs is given up after 25 s and tried again: both tries fit here, never in a test of 30 s.
+let chrome: Awaited<ReturnType<typeof launchTestBrowser>>;
+beforeAll(async () => {
+  chrome = await launchTestBrowser();
+}, BROWSER_HOOK_TIMEOUT);
+afterAll(async () => {
+  await chrome?.browser?.close();
+});
 beforeEach(() => {
   history.replaceState(null, '', '/home');
   box = document.body.appendChild(document.createElement('div'));
@@ -113,35 +121,28 @@ it('tells on a page that pays what went wrong under it, and brings up a hold tha
 it(
   'lies over no part of a page without a dock, and its last button can be scrolled whole into view',
   async (ctx) => {
-    const chrome = await launchTestBrowser();
     if (!chrome.browser) return ctx.skip(chrome.why);
-    try {
-      const css = (await Promise.all(['phone.css', 'sent.css'].map((file) => readFile(`${import.meta.dirname}/${file}`, 'utf8')))).join(
-          '\n',
-        ),
-        page = await chrome.browser.newPage({ viewport: { width: 390, height: 844 } });
-      await open({ room: 'more', part: 'pay/invoice/new' });
-      await wrong();
-      const scene = box.querySelector('.scene')!.cloneNode(true) as HTMLElement;
-      scene.querySelector('.room')!.innerHTML =
-        '<div class="page"><div style="height:2000px"></div><button class="hold-it">Hold to pay</button></div>';
-      await page.setContent(
-        `<!doctype html><html data-phone><style>*{box-sizing:border-box;margin:0}${css}</style><body><div class="ph" style="position:fixed;inset:0">${scene.outerHTML}</div></body></html>`,
-      );
-      const seen = await page.evaluate(() => {
-        const at = (what: string) => document.querySelector(what)!.getBoundingClientRect(),
-          room = document.querySelector('.room')!,
-          row = at('.p-after'),
-          over = at('.room').bottom - row.top;
-        room.scrollTop = room.scrollHeight;
-        const hold = at('.hold-it'),
-          hit = (y: number) => !!document.elementFromPoint(hold.left + hold.width / 2, y)?.closest('.hold-it');
-        return { over, row: row.height > 40 && row.bottom <= innerHeight, whole: hit(hold.top + 2) && hit(hold.bottom - 2) };
-      });
-      expect(seen).toEqual({ over: 0, row: true, whole: true });
-    } finally {
-      await chrome.browser.close();
-    }
+    const css = (await Promise.all(['phone.css', 'sent.css'].map((file) => readFile(`${import.meta.dirname}/${file}`, 'utf8')))).join('\n'),
+      page = await chrome.browser.newPage({ viewport: { width: 390, height: 844 } });
+    await open({ room: 'more', part: 'pay/invoice/new' });
+    await wrong();
+    const scene = box.querySelector('.scene')!.cloneNode(true) as HTMLElement;
+    scene.querySelector('.room')!.innerHTML =
+      '<div class="page"><div style="height:2000px"></div><button class="hold-it">Hold to pay</button></div>';
+    await page.setContent(
+      `<!doctype html><html data-phone><style>*{box-sizing:border-box;margin:0}${css}</style><body><div class="ph" style="position:fixed;inset:0">${scene.outerHTML}</div></body></html>`,
+    );
+    const seen = await page.evaluate(() => {
+      const at = (what: string) => document.querySelector(what)!.getBoundingClientRect(),
+        room = document.querySelector('.room')!,
+        row = at('.p-after'),
+        over = at('.room').bottom - row.top;
+      room.scrollTop = room.scrollHeight;
+      const hold = at('.hold-it'),
+        hit = (y: number) => !!document.elementFromPoint(hold.left + hold.width / 2, y)?.closest('.hold-it');
+      return { over, row: row.height > 40 && row.bottom <= innerHeight, whole: hit(hold.top + 2) && hit(hold.bottom - 2) };
+    });
+    expect(seen).toEqual({ over: 0, row: true, whole: true });
   },
   BROWSER_TEST_TIMEOUT,
 );

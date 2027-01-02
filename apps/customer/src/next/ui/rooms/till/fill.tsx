@@ -11,7 +11,7 @@ import { useOwnWallet } from '../pay/pay-from.tsx';
 
 /** `bring`: opens that move or its review. Null: it is over, so back to the sale. */
 export function Fill({ amount, bring }: { amount: Dec; bring(page: Page | null): void }): JSX.Element | null {
-  const { say, money } = useSpeech(),
+  const { say, money, heard } = useSpeech(),
     own = useOwnWallet('shop', true),
     began = useRef(false),
     { coming, settling, move, less } = useTopUp(own.lacks(amount, null), own.at, 'wallet', () => {
@@ -51,7 +51,7 @@ export function Fill({ amount, bring }: { amount: Dec; bring(page: Page | null):
         {less && !own.savingsFirst ? <LoanFor lacks={less} /> : null}
       </>
     );
-  if ('why' in move) return <p role="status">{move.why}</p>;
+  if ('why' in move) return <p role="status">{heard(move.why)}</p>;
   return (
     <>
       <button type="button" className="press" onClick={() => open(topUpPage(move.leaves, 'wallet'))}>

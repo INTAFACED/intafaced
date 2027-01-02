@@ -1,11 +1,34 @@
 /** The same screens in Spanish, as it is spoken in Argentina. */
 import { dayAsSaid } from '../../shared/time.ts';
 import { inDollars } from './dollars.ts';
-import { REFUSED, SENTENCES } from './sentences.ts';
+import { HEARD, REFUSED, SENTENCES } from './sentences.ts';
 import { filled, type Speech } from './speech.ts';
 
 const ALL = Object.assign({}, ...Object.values(SENTENCES)) as Readonly<Record<string, string>>,
-  WHY: Readonly<Record<string, readonly [string, string] | undefined>> = REFUSED;
+  SAID: Readonly<Record<string, string | undefined>> = { ...ALL, ...HEARD },
+  WHY: Readonly<Record<string, readonly [string, string] | undefined>> = REFUSED,
+  GAPPED = [
+    ...Object.keys(HEARD),
+    'Only {amount} of this sale can still go back.',
+    'You can give back up to {amount} of this sale now. Ask the owner for more.',
+    'Waiting for {name}. Confirm there.',
+  ]
+    .filter((english) => english.includes('{'))
+    .map((english) => ({
+      english,
+      names: [...english.matchAll(/\{(\w+)\}/g)].map(([, name]) => name!),
+      test: new RegExp(`^${english.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '(.+)')}$`, 'u'),
+    }));
+
+function heard(words: string): string | undefined {
+  const same = SAID[words];
+  if (same !== undefined) return same;
+  for (const { english, names, test } of GAPPED) {
+    const [, ...by] = test.exec(words) ?? [];
+    if (by.length) return filled(SAID[english]!, Object.fromEntries(names.map((name, i) => [name, inDollars(by[i]!)])));
+  }
+  return undefined;
+}
 
 export const SPANISH: Speech = {
   lang: 'es',
@@ -30,5 +53,5 @@ export const SPANISH: Speech = {
   // What nobody has translated yet says nothing that could be untrue, and names its code for whoever is asked for help.
   no: (code) =>
     (code && WHY[code]?.[1]) || filled(ALL['We can’t confirm that. Check here before you try again. ({code})']!, { code: code ?? '–' }),
-  heard: (words, otherwise) => ALL[words] ?? (otherwise && ALL[otherwise]) ?? words,
+  heard: (words, otherwise) => heard(words) ?? (otherwise && SAID[otherwise]) ?? words,
 };

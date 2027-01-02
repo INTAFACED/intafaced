@@ -1,4 +1,5 @@
 /** The whole app in the language that was chosen, and in the browser's own where nobody chose. English needs nothing for it, and each other language comes as one file of its own. */
+import { useSyncExternalStore } from 'react';
 import { onChoiceHere } from '../chosen.ts';
 import { lang } from '../lang.ts';
 import type { Lang } from '../speech.ts';
@@ -14,6 +15,17 @@ const COMES: Readonly<Record<Other, () => Promise<Voice>>> = {
 };
 const here = new Map<Lang, Voice>();
 let speaks: Lang = 'en';
+const hears = new Set<() => void>(),
+  hear = (f: () => void): (() => void) => {
+    hears.add(f);
+    return () => void hears.delete(f);
+  },
+  now = (): Lang => speaks;
+/**
+ * What the app speaks, once its file is here. For what stands around the rooms: a room that switches by itself draws nothing anew, so its bar and the way to
+ * the other rooms say their words again through this, and nothing that was typed is lost.
+ */
+export const useAppSpeaks = (): Lang => useSyncExternalStore(hear, now, now);
 /** True: it speaks another language from now on. */
 function speak(): boolean {
   const wants = lang();
@@ -22,6 +34,7 @@ function speak(): boolean {
   else if (here.has(wants)) here.get(wants)!.speak();
   else return false;
   speaks = wants;
+  hears.forEach((f) => f());
   return true;
 }
 /** Before the first page is drawn. A file that doesn't come leaves the app in the language it has. */

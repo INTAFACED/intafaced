@@ -483,7 +483,7 @@ export function Ways({
             face={mark('out')}
             title={`${home.payees.find((p) => p.id === o.payee)?.name ?? 'Invoice'} · ${o.reference}`}
           >
-            ${fromMinor(o.debit)} · {o.missing ? `$${fromMinor(o.missing)} missing` : receiptLine(o, frozen)}
+            {cash(fromMinor(o.debit))} · {o.missing ? `${cash(fromMinor(o.missing))} missing` : receiptLine(o, frozen)}
           </Go>
         ))}
       {!invoices.lost && canStartInvoice(home) ? (

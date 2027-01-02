@@ -612,6 +612,17 @@ export default {
     'Cancelar tu orden: {side} {shown} {coin} cuando el precio baje a {shown2}.',
   'Cancel your order: {side} {shown} {coin} at {shown2}.': 'Cancelar tu orden: {side} {shown} {coin} a {shown2}.',
   'Cancel {length} {coin} orders.': 'Cancelar {length} órdenes de {coin}.',
+  // The same once it is done: "Cancel your order: …" becomes "Cancelled: your order: …" on the receipt.
+  'Cancelled: your order: buy {shown} {coin} at {price}.': 'Cancelada tu orden: comprar {shown} {coin} a {price}.',
+  'Cancelled: your order: sell {shown} {coin} at {price}.': 'Cancelada tu orden: vender {shown} {coin} a {price}.',
+  'Cancelled: your order: buy {shown} {coin} once the price rises to {price}.':
+    'Cancelada tu orden: comprar {shown} {coin} en cuanto el precio suba a {price}.',
+  'Cancelled: your order: sell {shown} {coin} once the price falls to {price}.':
+    'Cancelada tu orden: vender {shown} {coin} en cuanto el precio baje a {price}.',
+  'Cancelled: your {coin} stop loss at {price}.': 'Cancelado: tu stop loss de {coin} en {price}.',
+  'Cancelled: your {coin} take profit at {price}.': 'Cancelado: tu take profit de {coin} en {price}.',
+  'Cancelled: {length} {coin} orders.': 'Canceladas: {length} órdenes de {coin}.',
+  'The price has to go': 'El precio tiene que moverse',
   '1 {coin} order is cancelled.': '1 orden de {coin} está cancelada.',
   '{length} {coin} orders are cancelled.': '{length} órdenes de {coin} están canceladas.',
   '{shown} {coin} at {shown2} is cancelled.': '{shown} {coin} a {shown2} está cancelada.',

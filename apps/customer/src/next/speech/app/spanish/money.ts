@@ -148,6 +148,9 @@ export default {
   '{name} pays this one. Open that wallet to stop it. Nothing changed.':
     '{name} paga este. Abre esa billetera para detenerlo. No cambió nada.',
   'Pay only uses your INTAFACED wallet, and {name} is open.': 'Pagar solo usa tu billetera de INTAFACED, y está abierta {name}.',
+  'Savings only use your INTAFACED wallet, and {name} is open.': 'Ahorros solo usa tu billetera de INTAFACED, y está abierta {name}.',
+  'Savings only use your INTAFACED wallet, and {name} is open. Nothing was signed.':
+    'Ahorros solo usa tu billetera de INTAFACED, y está abierta {name}. No se firmó nada.',
   'Your limit for {n} hours holds back {cash} for now.': 'Tu límite de {n} horas retiene {cash} por ahora.',
   'Your limit for {n} hours holds back {cash}.': 'Tu límite de {n} horas retiene {cash}.',
   'Your limit for {n} hours holds back {cash} until {clock}.': 'Tu límite de {n} horas retiene {cash} hasta las {clock}.',
@@ -1246,6 +1249,16 @@ export default {
     'Los ahorros están desactivados. No hay más depósitos. Tu saldo se retira automáticamente.',
   'Savings is off. No more deposits. Your balance stays yours and keeps earning.':
     'Los ahorros están desactivados. No hay más depósitos. Tu saldo sigue siendo tuyo y sigue rindiendo.',
+  'Savings is off. Your balance is withdrawn automatically.': 'Los ahorros están desactivados. Tu saldo se retira automáticamente.',
+  'Savings is off. Your balance stays yours and keeps earning.':
+    'Los ahorros están desactivados. Tu saldo sigue siendo tuyo y sigue rindiendo.',
+  'Savings is off. Your balance is withdrawn as soon as it’s available.':
+    'Los ahorros están desactivados. Tu saldo se retira en cuanto esté disponible.',
+  'Your approval for deposits is still valid. One signature ends it. No money moves.':
+    'Tu permiso para los depósitos sigue vigente. Una firma le pone fin. No se mueve dinero.',
+  'End approval': 'Terminar permiso',
+  'Ending approval…': 'Terminando permiso…',
+  'Sign once to end your approval for deposits.': 'Firma una vez para terminar tu permiso para los depósitos.',
   'Savings is off. Withdrawals went to your previous wallet, {name}.':
     'Los ahorros están desactivados. Los retiros fueron a tu billetera anterior, {name}.',
   'Say which invoice{a}': 'Di qué factura{a}',

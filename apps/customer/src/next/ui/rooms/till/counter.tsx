@@ -11,6 +11,7 @@ import { CHOOSE_SHOP, isGiven } from '../../pay/my-name.tsx';
 import { fromMinor, useOne } from '../family.tsx';
 import { Leaves } from '../leaves.tsx';
 import { SellAgain } from './again.tsx';
+import { Asks } from './asks.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Buyer, Seller, TakenBack, type BuyerProps } from './sale.tsx';
 import './till.css';
@@ -76,6 +77,8 @@ export function Counter({ engine, at, to, door, plug, typing, opens = false, bri
       ) : (
         <Seller sales={sales} code={code} to={to} asked={path?.[5] && fromMinor(path[5])} />
       )}
+      {/* The form says it under its own button. */}
+      {user && at !== '' ? <Asks plug={plug} /> : null}
     </div>
   );
 }
@@ -236,6 +239,7 @@ function Start({ sales, to, typing, plug, opens, guest, begin }: StartProps): JS
         <button className="press" disabled={!amount || !!busy}>
           {busy ? say('Making code…') : amount ? say('Show code for {amount}', { amount: money(cash(amount)) }) : say('Show code')}
         </button>
+        <Asks plug={plug} />
       </form>
       {opens ? (
         <button type="button" className="till-back" onClick={() => to('name')}>

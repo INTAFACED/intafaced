@@ -141,6 +141,8 @@ export async function heard(page) {
     const put = (what) => all.push(`${Math.round(performance.now())} ${what}`) > 400 && all.shift();
     for (const k of ['focusin', 'focusout', 'input', 'change', 'click'])
       addEventListener(k, (e) => put(`${k} ${name(e.target)}${k === 'input' || k === 'change' ? ` "${e.target.value}"` : ''}`), true);
+    // Once more when the page is done with it. Empty: React heard it and put the old value back at once. Typed: a later redraw emptied it. Missing: stopped.
+    addEventListener('input', (e) => put(`input over ${name(e.target)} "${e.target.value}"`));
     const fields = (nodes) =>
       [...nodes].flatMap((n) => (n.nodeType === 1 ? [n, ...n.querySelectorAll('input')] : [])).filter((n) => n.matches('input'));
     new MutationObserver((changes) => {

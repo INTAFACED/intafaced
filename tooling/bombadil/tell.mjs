@@ -1,10 +1,14 @@
 // After the night: one issue for each fault, by the fault's own name, and a word under it when it came again. `node tooling/bombadil/tell.mjs <folder>`.
+// After the check of a change that it let through, the same for what stopped nobody, with its number in `CHANGE` (bombadil-play.yml).
 // The label `regression` starts a repair on our own machines. A fault on the screen counts once it was played again or met twice: one single sight of it
-// only stands in the log. One near money always counts, and this repository never hears which rule it broke.
+// only stands in the log. An error that nobody caught is never the weather, so that counts at once. One near money always counts, and this repository never
+// hears which rule it broke.
 import { execFileSync } from 'node:child_process';
 import { globSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { came, reached } from './tested.mjs';
+
+const ALWAYS = ['noUncaughtExceptions', 'noUnhandledPromiseRejections'];
 
 /**
  * What anybody may read of a hunt's faults, for found-*.json: the whole of one on the screen, and of one near money only that it is there.
@@ -16,7 +20,7 @@ export const forAnybody = (faults) => [
 ];
 
 /** What the night says, as issues to open and words for the log. No network, so that tell.test.mjs can read it. */
-export function news(found, url) {
+export function news(found, url, change = null) {
   const issues = new Map();
   const once = [];
   for (const { mood, phone, faults } of found)
@@ -30,7 +34,7 @@ export function news(found, url) {
         ];
         const again = `- \`node tooling/bombadil/bombadil.mjs --mood "${mood}"${phone ? ' --phone' : ''} --minutes 5 --machines 6\``;
         issues.set(title, lines.includes(again) ? lines : [...lines, again]);
-      } else if (!one.again && one.games < 2) once.push(`${one.name} (${mood})`);
+      } else if (!one.again && one.games < 2 && !ALWAYS.includes(one.rule)) once.push(`${one.name} (${mood})`);
       else if (!had || one.steps.length < had.steps) {
         const way = one.again ? 'The shortest way there:' : 'It could not be played again, so these are only the last steps before it:';
         issues.set(
@@ -59,7 +63,7 @@ export function news(found, url) {
   return {
     issues: [...issues].map(([title, lines]) => ({
       title,
-      body: `${lines.join('\n')}\n\n${title.startsWith('Bombadil:') ? closing.open : closing.near}`,
+      body: `${change ? `Seen while #${change} was checked. It stopped nothing, as it came once or main does it too, so look whether that change brought it.\n\n` : ''}${lines.join('\n')}\n\n${title.startsWith('Bombadil:') ? closing.open : closing.near}`,
     })),
     once,
     untested: Object.keys(tested).filter((rule) => !tested[rule]),
@@ -69,7 +73,8 @@ export function news(found, url) {
 
 if (process.argv[1] === import.meta.filename) {
   const found = globSync(path.join(process.argv[2], '**/found-*.json')).map((file) => JSON.parse(readFileSync(file, 'utf8')));
-  const { issues, once, untested, states } = news(found, process.env.RUN_URL);
+  const change = process.env.CHANGE || null;
+  const { issues, once, untested, states } = news(found, process.env.RUN_URL, change);
   // First, so that the next night can read it whatever else goes wrong: it begins where this one came least.
   console.log(reached(found));
   if (found.length) writeFileSync(path.join(process.argv[2], 'reached.json'), JSON.stringify(came(found)));
@@ -93,11 +98,13 @@ if (process.argv[1] === import.meta.filename) {
   for (const { title, body } of issues) {
     const had = open.find((one) => one.title === title);
     console.log(had ? `again: #${had.number} ${title}` : `new: ${title}`);
-    if (had) gh('issue', 'comment', String(had.number), '--body', `Again tonight.\n\n${body}`);
+    if (had) gh('issue', 'comment', String(had.number), '--body', `${change ? 'Again.' : 'Again tonight.'}\n\n${body}`);
     else gh('issue', 'create', '--title', title, '--label', 'regression', '--body', body);
   }
   for (const name of once) console.log(`seen once and not again: ${name}`);
   console.log(`${states} steps. Nothing came up for: ${untested.join(', ') || 'no rule, all were tested'}`);
+  // A check is short, and whoever brought the change has read already what it didn't reach.
+  if (change) process.exit(0);
   if (!found.length || states < 1000) throw new Error('the night hardly played, so it says nothing');
   if (untested.length) throw new Error(`no machine met anything these rules judge, so they are blind: ${untested.join(', ')}`);
 }

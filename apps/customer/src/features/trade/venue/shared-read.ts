@@ -884,17 +884,29 @@ async function read(entry: Entry, signal: AbortSignal) {
 }
 
 type Marks = Extract<LiveUpdate, { ch: 'marks' }>;
+type MutableMarks = {
+  readonly ch: 'marks';
+  whole: boolean;
+  readonly marks: Map<string, string | null>;
+  readonly times: Map<string, number>;
+  at: number;
+};
 /** All that the stream says of the marks now, each with the moment it is from. A whole list without a mark that was there has taken that mark back. */
 function mergeSinceRead(known: Marks | null, next: Marks): Marks {
-  const marks = new Map(known?.marks);
-  const times = new Map(known?.times);
+  // `live.sinceRead` is owned exclusively by this entry; mutate in place instead of cloning two ~400-entry Maps on every tick.
+  const target: MutableMarks =
+    known && known.marks instanceof Map && known.times instanceof Map
+      ? (known as MutableMarks)
+      : { ch: 'marks', whole: false, marks: new Map(known?.marks), times: new Map(known?.times), at: next.at };
   const put = (symbol: string, mark: string | null) => {
-    marks.set(symbol, mark);
-    times.set(symbol, next.at);
+    target.marks.set(symbol, mark);
+    target.times.set(symbol, next.at);
   };
-  if (next.whole) for (const symbol of known?.marks.keys() ?? []) put(symbol, null);
+  if (next.whole) for (const symbol of target.marks.keys()) put(symbol, null);
   for (const [symbol, mark] of next.marks) put(symbol, mark);
-  return { ch: 'marks', whole: next.whole || known?.whole === true, marks, times, at: next.at };
+  target.whole = next.whole || target.whole;
+  target.at = next.at;
+  return target;
 }
 
 function watch(entry: Entry, read: LiveRead<unknown>) {

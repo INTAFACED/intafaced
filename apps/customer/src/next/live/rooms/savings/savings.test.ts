@@ -298,3 +298,129 @@ it('asks the wallet that savings lie at to end them, and no other', async () => 
   expect(await off(before)).toEqual({ said: null, signed: [before], handed: [{ signature: '0x5' }] });
   expect(await off(ME)).toMatchObject({ said: { refused: 'next.savings_differ' }, signed: [], handed: [] });
 });
+
+/** A service that remembers, and wallets that are opened and closed: savings that are off at the wallet `lies`. */
+function offAt(lies: string) {
+  let signed = false,
+    on = false,
+    losing = 0,
+    open: string | null = null;
+  const asked: string[] = [],
+    questions: unknown[] = [],
+    elsewhere = lies === ME ? null : lies,
+    user = `off-${crypto.randomUUID()}`,
+    read = { data: { ...overviews.off, canSignStop: true }, failure: null, at: Date.now() - 1 };
+  const words = (): unknown => ({
+    toSign: on || signed ? [] : [{ part: 'stop', typedData: stopTypedData(AT, lies as `0x${string}`, 3n) }],
+    overview: { ...overviews.off, elsewhere, dollars: { chainId: 84532, token: TOKEN } },
+  });
+  const savings = createSavings(
+    partial<RoomDeps>({
+      api: () =>
+        partial<ApiClient>({
+          scopedRest: async <T>(_: string, path: string, __: unknown, { method = 'GET' }: { method?: string } = {}) => {
+            asked.push(`${method} ${path}`);
+            if (path === '/v1/off') return { ok: true, data: words() } as ApiResult<T>;
+            if (on) return { ok: false, reason: 'error', code: 'savings.not_on', message: 'On again.' } as ApiResult<T>;
+            signed = true;
+            return (losing-- > 0 ? lost : { ok: true, data: overviews.off }) as ApiResult<T>;
+          },
+        }),
+      userId: { read: () => user, watch: () => () => undefined },
+      address: { read: () => (open === null ? ME : EVE), watch: () => () => undefined },
+      brought: { read: () => open, watch: () => () => undefined },
+      alone: async (_, work) => ({ done: await work() }),
+      sign: async (_, __, by) => (questions.push(by), { status: 'signed', signature: '0x5' }),
+      read: (() => ({ read: () => read, watch: () => () => undefined })) as RoomDeps['read'],
+      again: () => undefined,
+    }),
+  );
+  return {
+    savings,
+    asked,
+    questions,
+    opens: (name: string | null) => void (open = name),
+    loses: (times: number) => void (losing = times),
+    switchedOn: () => void (on = true),
+  };
+}
+const SIGN = ['GET /v1/off', 'POST /v1/off/sign'];
+
+// Catches: savings that were switched off while MetaMask was open and are never ended for good, a second signature for the same end, and savings switched
+// off once more because the end of the ones before was asked for.
+describe('the one signature that is left after savings were switched off', () => {
+  it('is asked for at the wallet we made, once', async () => {
+    const at = offAt(ME);
+    expect(at.savings.waits.read()).toMatchObject({ value: 'Sign once to end your approval for deposits.' });
+    at.opens('MetaMask');
+    expect(await at.savings.off()).toBeNull();
+    expect(await at.savings.end()).toMatchObject({ refused: 'next.savings_ours', words: expect.stringContaining('Nothing was signed.') });
+    expect(at.questions).toEqual([]);
+    at.opens(null);
+    at.asked.length = 0;
+    expect(await at.savings.end()).toBeNull();
+    expect(at.asked).toEqual(SIGN);
+    // What was read before it doesn't bring the line back.
+    expect(at.savings.waits.read()).toMatchObject({ value: null });
+    expect(await at.savings.end()).toBeNull();
+    expect([at.questions.length, at.asked.at(-1)]).toEqual([1, 'GET /v1/off']);
+  });
+  it('is the one of the wallet they had before, whichever is open', async () => {
+    const at = offAt(EVE);
+    at.opens('MetaMask');
+    expect(await at.savings.end()).toBeNull();
+    expect([at.questions, at.asked]).toEqual([[EVE], SIGN]);
+  });
+  it('isn’t asked for again when its answer got lost', async () => {
+    vi.useFakeTimers();
+    try {
+      const at = offAt(ME);
+      at.loses(20);
+      const first = at.savings.end();
+      await vi.runAllTimersAsync();
+      expect(await first).not.toBeNull();
+      expect(await at.savings.end()).toBeNull();
+      expect(at.questions.length).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('ends nothing that was switched on again meanwhile', async () => {
+    const at = offAt(ME);
+    at.switchedOn();
+    expect(await at.savings.end()).toBeNull();
+    expect([at.questions, at.asked]).toEqual([[], ['GET /v1/off']]);
+  });
+});
+
+// Catches: MetaMask asked to sign for the dollars of another wallet, and "the request doesn't match" under savings that were just switched off.
+it('asks nothing of a wallet they brought: on says why, and off is off', async () => {
+  const asked: string[] = [],
+    sign = vi.fn<RoomDeps['sign']>();
+  const savings = createSavings(
+    partial<RoomDeps>({
+      api: () =>
+        partial<ApiClient>({
+          scopedRest: async <T>(_: string, path: string) => {
+            asked.push(path);
+            return {
+              ok: true,
+              data: { toSign: [{ part: 'stop', typedData: stopTypedData(AT, ME, 3n) }], overview: overviews.on },
+            } as ApiResult<T>;
+          },
+        }),
+      userId: { read: () => 'me', watch: () => () => undefined },
+      address: { read: () => EVE, watch: () => () => undefined },
+      brought: { read: () => 'MetaMask', watch: () => () => undefined },
+      alone: async (_, work) => ({ done: await work() }),
+      sign,
+      read: () => ({ read: () => ({ data: null, failure: null, at: 0 }), watch: () => () => undefined }),
+      again: () => undefined,
+    }),
+  );
+  expect(await savings.on({ keep: '200', most: '10000' })).toMatchObject({ refused: 'next.savings_ours' });
+  expect(asked).toEqual([]);
+  expect(await savings.off()).toBeNull();
+  expect(asked).toEqual(['/v1/off']);
+  expect(sign).not.toHaveBeenCalled();
+});

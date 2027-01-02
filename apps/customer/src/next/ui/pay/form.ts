@@ -515,3 +515,6 @@ function partly(x: Dec): string {
 /** Why the wallet that was to pay can't, where it isn't connected any more: both ways on stand in the place of the button. */
 export const cutNow = (f: Pick<PayForm, 'way' | 'stopped' | 'now'>): string | undefined =>
   f.way === 'pay' && !f.stopped && f.now?.shut ? f.now.cant : undefined;
+/** What is in the way is that no payment goes now. The foot of the form says it from the start, so the line for what is in the way doesn't say it again. */
+export const offAtFoot = (f: Pick<PayForm, 'way' | 'stopped' | 'now' | 'bad'>): boolean =>
+  f.way === 'pay' && !f.stopped && !!f.now?.off && f.bad?.field === 'account';

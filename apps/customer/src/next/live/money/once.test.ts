@@ -305,6 +305,73 @@ describe('money on its way is counted once', () => {
     ]);
   });
 
+  // Catches: $25 in the wallet and on its way as well, for 8 to 34 seconds: another payment had left the wallet just before, and its fall was taken for
+  // this one leaving (Bombadil, 2 Jan 2027).
+  describe('takes no other payment that left the wallet for the one it waits for', () => {
+    const T = 1_800_000_000_000;
+    const play = () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const once = createOnce();
+      const sent: Way = { id: '0x25', from: 'wallet', to: 'trading', asset: 'USDC', amount: '25', takes: '25' };
+      return (t: number, [wallet, block]: [string, number], way: Partial<Way> | null) => {
+        vi.setSystemTime(T + t * 1000);
+        const places: Lying[] = [
+          { id: 'trading', where: 'trading', coins: [{ asset: 'USDC', amount: '9000' }], worth: '9000', at: T + t * 1000 },
+          { id: 'wallet-1', where: 'wallet', block, coins: [{ asset: 'USDC', amount: wallet }], at: T + t * 1000 },
+        ];
+        const now = once('ann', places, { value: way ? [{ ...sent, ...way }] : [], at: Date.now() });
+        return now.apart ? 'waits' : 'value' in now ? now.value.length : null;
+      };
+    };
+    const upTo = (block: number | null) => ({ departs: { whole: { 'wallet-1': block } } });
+    const mine = { unsaid: true, leftAt: T } as const;
+
+    it.each(['60', '25', '13'])('where $%s went out before it was sent, and no block has it yet', (paid) => {
+      const look = play();
+      const after = String(961.05 - Number(paid));
+      expect([look(-20, ['961.05', 10], null), look(-6, [after, 11], null)]).toEqual([0, 0]);
+      // the wallet's own list is read less often than the wallet, and isn't whole up to that block yet
+      for (const t of [1, 5, 9, 17]) expect(look(t, [after, 11], { ...mine, ...upTo(10) }), `${t} s`).toBe(0);
+      expect(look(18, [after, 11], { ...mine, ...upTo(11) })).toBe(0);
+      const gone = String(Number(after) - 25);
+      expect(look(20, [gone, 12], { ...mine, ...upTo(12), debit: { id: 'wallet-1', block: 12 } })).toBe(1);
+    });
+    it('where the exchange lists it before the wallet was read again', () => {
+      const look = play();
+      look(-20, ['855.17', 10], null);
+      look(-6, ['795.17', 11], null);
+      expect(look(1, ['795.17', 11], { ...mine, ...upTo(11) })).toBe(0);
+      for (const t of [2, 6, 10, 16]) expect(look(t, ['795.17', 11], { leftAt: T + 1000, ...upTo(11) }), `${t} s`).toBe(0);
+      expect(look(17, ['770.17', 12], { leftAt: T + 1000, ...upTo(12), debit: { id: 'wallet-1', block: 12 } })).toBe(1);
+    });
+    it('where the other one leaves while this one waits: the wallet’s list says which of them it was', () => {
+      const look = play();
+      look(-5, ['961.05', 10], null);
+      expect(look(1, ['961.05', 10], { ...mine, ...upTo(10) })).toBe(0);
+      expect(look(4, ['901.05', 11], { ...mine, ...upTo(10) })).toBe('waits');
+      expect(look(6, ['901.05', 11], { ...mine, ...upTo(11) })).toBe(0);
+      expect(look(9, ['876.05', 12], { ...mine, ...upTo(12), debit: { id: 'wallet-1', block: 12 } })).toBe(1);
+    });
+    it('where as much went to somebody else a moment before, and the wallet shows it only now', () => {
+      const look = play();
+      look(-5, ['961.05', 10], null);
+      expect(look(1, ['936.05', 11], { ...mine, ...upTo(10) })).toBe('waits');
+      expect(look(3, ['936.05', 11], { ...mine, ...upTo(11) })).toBe(0);
+    });
+    it('and it isn’t lost where more came in between the same two reads, so that the wallet only rose', () => {
+      const look = play();
+      look(-5, ['961.05', 10], null);
+      expect(look(1, ['961.05', 10], { ...mine, ...upTo(10) })).toBe(0);
+      expect(look(4, ['1436.05', 11], { ...mine, ...upTo(10) })).toBe('waits');
+      expect(look(6, ['1436.05', 11], { ...mine, ...upTo(11), debit: { id: 'wallet-1', block: 11 } })).toBe(1);
+    });
+    it('and where nobody can read that list, a fall after it was sent still has to do', () => {
+      const look = play();
+      look(-5, ['961.05', 10], null);
+      expect([look(1, ['961.05', 10], { ...mine, ...upTo(null) }), look(4, ['936.05', 11], { ...mine, ...upTo(null) })]).toEqual([0, 1]);
+    });
+  });
+
   it('counts what was on its way before the page was opened, and forgets it with the person', () => {
     const lies: Lying[] = [{ id: 'trading', where: 'trading', coins: [{ asset: 'USDC', amount: '9900' }] }];
     const once = createOnce();

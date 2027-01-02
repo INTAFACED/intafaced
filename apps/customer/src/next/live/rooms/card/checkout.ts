@@ -171,7 +171,7 @@ export async function payWithCard(deps: CardDeps, page: Page, choice: TillChoice
     check();
     if (!sale.ok) {
       if (['get_paid.shut', 'get_paid.frozen', 'get_paid.stopped', 'get_paid.yourself'].includes(sale.code ?? ''))
-        throw new Error(sale.message);
+        throw Object.assign(new Error(sale.message), { code: sale.code });
       return 'unanswered';
     }
     if (sale.data.state !== 'ready') return 'taken';
@@ -258,7 +258,7 @@ export async function payWithCard(deps: CardDeps, page: Page, choice: TillChoice
           'personal_pay.card_cant',
         ].includes(paid.code ?? '')
       )
-        throw new Error(paid.message);
+        throw Object.assign(new Error(paid.message), { code: paid.code });
       return 'unanswered';
     }
     if (paid.data.no || paid.data.state === 'missed' || paid.data.state === 'returned') return 'declined';
