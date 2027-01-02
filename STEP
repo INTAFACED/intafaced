@@ -1,21 +1,16 @@
 const p=t.page;
-await p.keyboard.press('Escape');
-await p.getByRole('button',{name:'Draw',exact:true}).first().click(); await p.waitForTimeout(300);
-await p.getByText(/^Remove all/).first().click().catch(e=>print('no remove all')); await p.waitForTimeout(400);
-await p.keyboard.press('Escape');
-const box=await p.locator('.workArea .chart canvas').first().boundingBox();
+await p.keyboard.press('Escape');await p.keyboard.press('Escape');
+let box=await p.locator('.workArea .chart canvas').first().boundingBox();
 const X=f=>box.x+f*box.width, Y=f=>box.y+f*box.height;
 const pick=async name=>{ await p.getByRole('button',{name:'Draw',exact:true}).first().click(); await p.waitForTimeout(250); await p.locator('button').filter({hasText:new RegExp('^'+name)}).first().click(); await p.waitForTimeout(250); };
 const press=async(...q)=>{ for(const [x,y] of q){ await p.mouse.move(X(x),Y(y)); await p.waitForTimeout(60); await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(120);} };
-await pick('Regression trend'); await press([.09,.3],[.17,.5]);
-await pick('Callout'); await press([.545,.1],[.43,.14]); await p.waitForTimeout(300); await p.keyboard.type('Sweep of the December high, watch the retest'); await p.keyboard.press('Enter');
-await pick('Elliott impulse'); await press([.19,.52],[.28,.42],[.34,.62],[.48,.44],[.5,.55],[.6,.15]);
-await pick('Elliott correction'); await press([.61,.15],[.64,.45],[.74,.37],[.82,.77]);
-await pick('XABCD'); await press([.02,.85],[.1,.68],[.15,.8],[.22,.7],[.3,.9]);
-await t.snap('ten-2');
-await p.keyboard.press('Escape');
-// an order never follows
-print(await p.evaluate(()=>[...document.querySelectorAll('[role=dialog]')].map(x=>x.innerText.slice(0,80)).filter(Boolean)));
-await p.getByRole('button',{name:'4h',exact:true}).first().click(); await p.waitForTimeout(2500); await t.snap('ten-4h');
-await p.getByRole('button',{name:'15m',exact:true}).first().click(); await p.waitForTimeout(2500); await t.snap('ten-15m');
-await p.getByRole('button',{name:'1h',exact:true}).first().click(); await p.waitForTimeout(1500);
+const pull=async(a,b)=>{ await p.mouse.move(X(a[0]),Y(a[1])); await p.mouse.down(); for(let i=1;i<=6;i++){await p.mouse.move(X(a[0]+(b[0]-a[0])*i/6),Y(a[1]+(b[1]-a[1])*i/6)); await p.waitForTimeout(30);} await p.mouse.up(); await p.waitForTimeout(300);};
+await pick('XABCD'); await press([.04,.68],[.12,.5],[.17,.62],[.23,.54],[.3,.74]);
+await t.snap('ten-3');
+// the regression pulled by its end, the callout by its plate
+await pull([.17,.55],[.25,.55]); await pull([.43,.14],[.36,.1]);
+await t.snap('ten-4');
+await p.keyboard.press('Control+z'); await p.keyboard.press('Control+z'); await p.waitForTimeout(400);
+await t.snap('ten-5');
+await p.setViewportSize({width:5120,height:1440}); await p.waitForTimeout(2500); await t.snap('ten-wide');
+await p.setViewportSize({width:1710,height:1107}); await p.waitForTimeout(1000);
