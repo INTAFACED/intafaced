@@ -1,7 +1,17 @@
 const p = mm.t.page;
-await p.getByRole('textbox').first().fill(['Invoice INV-2042', 'Supplier: Test House', 'IBAN: DE09 0000 0000 0000 0000 01', 'Total: EUR 18.00', 'Due date: 2027-01-10', 'Reference: INV-2042'].join('\n'));
-await kit.wait(1500); 
-await p.getByRole('button', { name: /Check account/ }).click().catch((e) => print(kit.why(e))); await kit.wait(3500);
-await mm.t.snap('g36-bill-2');
-print((await kit.squash(p.locator('body'))).slice(60, 1500));
-print(await p.getByRole('button').allInnerTexts().then((x) => x.slice(4, 14)), await p.getByRole('radio').evaluateAll((x) => x.map((y) => [y.labels?.[0]?.innerText, y.checked])), await p.getByRole('checkbox').evaluateAll((x) => x.map((y) => y.labels?.[0]?.innerText)));
+globalThis.lost = []; globalThis.loseNext = true;
+await p.route('**/*', async (r) => {
+  const q = r.request(); const b = q.method() === 'POST' ? q.postData() ?? '' : '';
+  if (!/"signature"\s*:\s*"0x/.test(b)) return r.fallback();
+  const path = new URL(q.url()).pathname;
+  if (!loseNext) { lost.push(['sent', path]); return r.fallback(); }
+  loseNext = false; const a = await r.fetch().catch((e) => e); lost.push(['lost', path, a.status?.()]); return r.abort('connectionreset');
+});
+await hold(p, /Hold to pay/); await kit.wait(1500);
+print('sign', (await mm.yes())?.slice(150, 420)); await kit.wait(2500);
+await mm.t.snap('g36-bill-lost'); print('NOW', (await kit.squash(p.locator('body'))).slice(60, 800));
+await kit.wait(10000);
+print('asks again?', await mm.asks()); print(lost);
+await mm.t.snap('g36-bill-paid'); print('LATER', (await kit.squash(p.locator('body'))).slice(60, 900));
+await p.goto(kit.PUBLIC + '/my/pay'); await kit.wait(4500);
+print('ROOM', (await kit.squash(p.locator('body'))).slice(60, 500));
