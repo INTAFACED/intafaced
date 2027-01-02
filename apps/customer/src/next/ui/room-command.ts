@@ -8,7 +8,7 @@ import { asksRealTrades, onDesk } from '../base/command/desk-things.ts';
 import { current } from '../base/command/suggestion.ts';
 import { borrowedNow } from '../base/borrowed.ts';
 import { placesNextDoor } from '../base/next-door.ts';
-import { placesAtTradingView, tradingViewSaid } from '../base/tradingview.ts';
+import { tradingViewSaid } from '../base/tradingview.ts';
 import { FIRST as RECORDED, RECORDED_ALSO, RECORDED_TITLE, recordedOn, recordedOnPhone } from '../base/recorded.ts';
 import { labPlaces } from '../base/lab-of.ts';
 import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../base/replay-of.ts';
@@ -223,7 +223,6 @@ export function createRoomCommand({
         : []),
       ...labPlaces(plug, { here, visit: (v) => visit(v, to, looking) }),
       ...placesNextDoor(plug.nextDoor),
-      ...placesAtTradingView(plug, here(), candle),
     ],
     ...(phone
       ? {
