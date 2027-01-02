@@ -23,7 +23,7 @@ import { nowOf, sees } from './app.js';
 import { stateOfPayment, type Verdict } from './judge.js';
 import { sumOf, toAmount } from './money.js';
 import { LASTS } from './months.js';
-import { likelyFor } from './by-hand.js';
+import { handsOf, likelyFor } from './by-hand.js';
 import { paidIntoOf } from './paid-into.js';
 import type { Row, Who } from './people.js';
 import { saidNo } from './promises.js';
@@ -746,6 +746,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
     more: lines.length - came.length,
     undone: undoneOf(app, mine).filter(({ at }) => Date.parse(at) >= since.getTime()),
     needs: [...needsOf(judged, { groups, lines }), ...(await byHandOf(app, me))],
+    hands: await handsOf(app, me),
     short: judged
       .filter(({ v }) => v.state === 'short' && v.inUntil !== null)
       .map(({ w, v }) => ({

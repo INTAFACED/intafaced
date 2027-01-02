@@ -13,7 +13,7 @@ export function CameLoose({
   take,
   stray,
 }: {
-  of: Pick<Sale, 'loose'> & { readonly offer: Pick<Sale['offer'], 'code' | 'amount' | 'paid'> };
+  of: Pick<Sale, 'loose'> & { readonly offer: Pick<Sale['offer'], 'code' | 'amount' | 'paid' | 'kind' | 'state'> };
   take: GetPaidPart['byHand'];
   /** It was for nothing here. Where it stands now it can be refunded. */
   stray?: ((payment: string) => void) | undefined;
@@ -55,6 +55,9 @@ export function CameLoose({
           </div>
         </div>
       ))}
+      {of.offer.kind === 'member' && of.offer.state !== 'ended' ? (
+        <p className="rk-note">{say('This opens no group access. To give it, import them under Existing members.')}</p>
+      ) : null}
       {bad ? <p role="alert">{bad}</p> : null}
     </section>
   );
