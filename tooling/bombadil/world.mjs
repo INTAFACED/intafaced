@@ -423,6 +423,31 @@ export async function world({
   };
   const readsApart = money ? asksForOrders(owner) : null;
   let gift = 0;
+  let person = null;
+  let linked = false;
+  const links = async () => {
+    linked = true;
+    try {
+      const { STACK_PORTS } = await import('../scripts/local-test-facts.mjs');
+      const { pgAdmin } = JSON.parse(readFileSync(path.join(kit.here.state, 'secrets.json'), 'utf8'));
+      const { default: postgres } = await import(createRequire(path.resolve('packages/db/package.json')).resolve('postgres'));
+      const to = (database) =>
+        postgres({ host: '127.0.0.1', port: STACK_PORTS.postgres, database, username: 'local_test_admin', password: pgAdmin, max: 1 });
+      const all = to('postgres');
+      const names = await all`SELECT datname FROM pg_database WHERE datname LIKE 'practice_onchain_desk_%'`;
+      await all.end();
+      for (const { datname } of names) {
+        const one = to(datname);
+        await one`INSERT INTO onchain_desk.wallet_owners (wallet, person, signed_at) VALUES (${owner.toLowerCase()}, ${person}, ${Math.floor(Date.now() / 1000)}) ON CONFLICT DO NOTHING`;
+        await one.end();
+      }
+      if (!names.length) linked = false;
+      console.log(`trial: linked in ${names.length}`);
+    } catch (e) {
+      console.log(`trial: not linked, ${e.message}`);
+      setTimeout(() => (linked = false), 5000);
+    }
+  };
   // Trial: the test coins are there from the first moment.
   const inOrders = async () => {
     if (!gift || (gift > 1 && Date.now() - gift > 3000)) {
@@ -432,7 +457,8 @@ export async function world({
         .then((res) => res.ok && ((gift = 1), console.log('trial: the coins are there')))
         .catch(() => {});
     }
-    return readsApart();
+    if (gift === 1 && person && !linked) void links();
+    return linked ? readsApart() : { dollars: 0, eth: 0 };
   };
   /** What one ETH cost in the last seconds, the newest first. With six of them there, a price the page hasn't read yet is as much as a transfer. */
   const ethLately = () => {
@@ -1125,6 +1151,7 @@ export async function world({
     allowHTTP1: true,
   });
   server.on('request', async (req, res) => {
+    person = signedBy(req.headers) ?? person;
     try {
       const at = new URL(req.url, kit.PUBLIC);
       if (at.pathname.startsWith('/__world/')) return await answers(req, res, at);
