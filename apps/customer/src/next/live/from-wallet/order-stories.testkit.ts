@@ -1142,12 +1142,29 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
   };
   /** What took effect so far, as long as no block comes or goes. */
   let effects: ReturnType<typeof readsTx>[] | null = null;
+  /** Told once of each, though every block looks again. */
+  const wasTwice = new Set<string>();
   const looksAnew = async (): Promise<void> => {
     effects = null;
     const is: string[] = [];
     for (const [hash, block] of failed) if (chain.mined.has(hash) && (await blockOfHash(hash)) === block) is.push(hash);
     judge.bad.clear();
     for (const hash of is) judge.bad.add(hash);
+    // CoW's contract takes an order under its own number once. Placed again, whatever number the wallet gives it, the whole transaction fails there and changes
+    // nothing. Proof with the real contract: "placed a second time" in services/svc-onchain-desk/test/e2e/lost.test.ts.
+    const placed = new Set<string>();
+    const inOrder = [...chain.mined].sort(([, a], [, b]) => (readsTx(a).nonce ?? 0) - (readsTx(b).nonce ?? 0));
+    for (const [hash, raw] of inOrder) {
+      const data = (readsTx(raw).data ?? '').toLowerCase();
+      const id = [...judge.drafts].find(([, { rule }]) => rule !== null && data.includes(rule))?.[0];
+      if (id === undefined || judge.bad.has(hash)) continue;
+      if (placed.has(id)) {
+        judge.bad.add(hash);
+        if (!wasTwice.has(hash)) log(`${hash.slice(0, 8)} fails there: ${id.slice(0, 8)} is placed already`);
+        wasTwice.add(hash);
+      }
+      placed.add(id);
+    }
     effects = null;
     judge.counts();
   };

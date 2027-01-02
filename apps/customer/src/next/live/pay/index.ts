@@ -62,7 +62,21 @@ import { inSavings } from '../money/savings';
 import { asksSavings } from '../rooms/savings/reading';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
-import { isBack, itemsOf, ofBill, ofLink, ofPayment, ofRepeat, onceOf, paidBy, payee, peopleOf, undoableOf, unsignedOf } from './items';
+import {
+  isBack,
+  itemsOf,
+  ofBill,
+  ofLink,
+  ofPayment,
+  ofRepeat,
+  onceOf,
+  paidBy,
+  payee,
+  peopleOf,
+  signsUntil,
+  undoableOf,
+  unsignedOf,
+} from './items';
 import { forElse, otherThanLast, paidBefore, sentSince, withArrived, withSigned, type PaidAt, type Sent } from './paid-at';
 import { between, tellBetween, tellLinksAt } from './whose-payment';
 import {
@@ -183,6 +197,7 @@ interface Sealed {
 }
 const no = (refused: string, words: string): Refused => ({ refused, words });
 const UNCOLLECTED = no('next.not_loaded', 'A part of the app didn’t load, so this press did nothing. Reload the page and try again.');
+const PUT_AWAY = no('next.gone', 'This isn’t here any more.');
 const OTHER = no('next.other_account', 'Another account is open now. Nothing was sent.');
 const LEFT = no('next.left', 'You went back before it was signed. Nothing was sent.');
 /** The wallet isn't connected to their account any more, or is again under another connection. What it signed before counts for nothing. */
@@ -378,7 +393,8 @@ export function createPay(deps: PayDeps): Pay {
       waits: null,
       // Until then the first try can still come in. What the door turned away can't.
       ends: w.never ? null : w.ends,
-      may: isNo || (absent && !over && !left && !w.heard) ? ['again'] : [],
+      // The service drops what it hasn't got a signature of, if they made it themselves. What they were asked for belongs to whoever asked.
+      may: isNo ? ['again'] : absent && !over && !left && !w.heard ? (w.made && !w.payNow ? ['again', 'drop'] : ['again']) : [],
       ...(why ? { refused: why } : {}),
       proof: null,
       ...(w.every ? { every: w.every, each: [] } : {}),
@@ -809,7 +825,7 @@ export function createPay(deps: PayDeps): Pay {
       amount: r.amount,
       to: payee(r.to),
       note: r.note || null,
-      ends: Date.parse(r.payments.at(-1)!.payment.payBefore),
+      ends: signsUntil(r),
       times: r.payments.map((p) => Date.parse(p.startsAt)),
       repeat: r,
       wrong: (at) =>
@@ -1294,6 +1310,8 @@ export function createPay(deps: PayDeps): Pay {
   const refuse = (x: Refused): PayOutcome => ({ result: 'refused', code: x.refused, words: x.words });
   const wordsOf = (all: readonly ToSign[]): string => keccak256Text(JSON.stringify(all));
   const waitingFor = (id: string): Waiting | undefined => valueOf(deps.waits.read())?.find((w) => w.id === id);
+  /** They put it away meanwhile, here or in another tab. */
+  const isLeft = (id: string): boolean => (lookInBrowser(), !waitingFor(id));
   const nobodyKnows = (w: Waiting): PayOutcome => ({
     result: 'unanswered',
     item: w.id,
@@ -1322,8 +1340,11 @@ export function createPay(deps: PayDeps): Pay {
     let answer = await go();
     // The service doesn't know of it any more: it is made once more with its own id, and goes only if that gives the very words that were signed.
     if (!answer.ok && answer.code === GONE && w.made) {
+      // Unless they left it while this was on its way: then it never goes out.
+      if (isLeft(w.id)) return refuse(PUT_AWAY);
       const same = await makeAt(w.made.path, w.made.body);
       if (userId.read() !== user) return refuse(OTHER);
+      if (isLeft(w.id)) return refuse(PUT_AWAY);
       if (same.ok && same.data.at === w.at && wordsOf(same.data.toSign) === w.made.words) answer = await go();
     }
     if (answer.ok) return arrived(user, w, itemOf[w.kind](answer.data));
@@ -1369,6 +1390,7 @@ export function createPay(deps: PayDeps): Pay {
       again();
       return refuse(no('next.over', 'It expired before it went out. Nothing was sent.'));
     }
+    if (isLeft(w.id)) return refuse(PUT_AWAY);
     if (!w.never && !isNo && (!now.ok || Date.now() < w.sentAt + SETTLES_MS)) return nobodyKnows(w);
     const { never: _, heard: __, heardAt: ___, ...same } = w;
     return deliver(user, { ...same, sentAt: Date.now() }, !w.never && !isNo);
@@ -1441,12 +1463,23 @@ export function createPay(deps: PayDeps): Pay {
 
   // ---- what can be done about it later
   async function act(id: string, what: Exclude<PayAct, 'yes' | 'again' | 'finish'>): Promise<{ ok: true } | Refused> {
+    // Another tab may be sending it again right now.
+    if (what === 'drop') lookInBrowser();
     const user = userId.read(),
       x = find(id);
     if (user === null || !x) return no('next.gone', 'This isn’t here any more.');
     if (what === 'drop') {
+      const sent = waitingFor(id);
+      if (sent && !x.may.includes('drop')) return no('next.no_answer', 'No response yet. Check again in a moment.');
       const r = await post(outcomeSchema, `/v1/reviews/${id}/leave`);
       if (!r.ok) return refusalOf(r);
+      if (userId.read() !== user) return OTHER;
+      // Its signature got there a moment before this. So it goes, and its page says so.
+      if (sent && r.data.what !== null && !(r.data.answer === 'not_paid' && r.data.final)) {
+        again();
+        return no('next.left_late', 'It was sent a moment ago, so it can’t be left any more.');
+      }
+      drop(id);
       keepMade({ id, ends: x.ends ?? Date.now() });
       again();
       return { ok: true };

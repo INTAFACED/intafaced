@@ -1,6 +1,7 @@
 import { BANK_CARDS_SALE, BANK_CARDS_TILL_READY } from '@intafaced/contracts/bank-cards-2-procedures';
 import { plain, cmp } from '../../../base/dec.ts';
 import type { TillCards } from '../../../plug/rooms/till.ts';
+import { pressed } from '../../pay/asked.ts';
 import type { RoomDeps } from '../index.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 import { createCard } from './index.ts';
@@ -12,7 +13,7 @@ function minor(amount: string) {
   return (whole + fraction.padEnd(2, '0')).replace(/^0+/, '');
 }
 
-export function saleCards(deps: CheckoutDeps & Pick<RoomDeps, 'running'> & Partial<Pick<RoomDeps, 'sign'>>): TillCards {
+export function saleCards(deps: CheckoutDeps & Pick<RoomDeps, 'running'> & Partial<Pick<RoomDeps, 'sign' | 'brought'>>): TillCards {
   const { api, userId } = deps;
   const cards = createCard(deps);
   const open = () => {
@@ -37,8 +38,8 @@ export function saleCards(deps: CheckoutDeps & Pick<RoomDeps, 'running'> & Parti
         // One that can't be read right now can't pay either. The wallet itself stands below them.
         return [...(everyday ? [everyday] : []), ...(more ?? [])];
       },
-      payWalletCard: async (page, choice, confirmed) =>
-        (await import('./checkout.ts')).payWithCard({ ...deps, sign }, page, choice, confirmed),
+      payWalletCard: (page, choice, confirmed) =>
+        pressed({ ...deps, sign }, async (now) => (await import('./checkout.ts')).payWithCard(now, page, choice, confirmed)),
       heardOwner: async (code, payment) => (await import('./checkout.ts')).heardOwner(deps, code, payment),
     }),
     async offer(amount, shop) {

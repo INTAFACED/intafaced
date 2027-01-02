@@ -672,6 +672,10 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
     into = order.fromWallet ? 'your wallet' : 'your Spending',
     other = order.straight ? straightSays(order) : null;
   if (other) return other;
+  if (order.reversed)
+    return order.stage === 'returned'
+      ? { state: 'Money back', means: `It was paid, and then reversed. ${costs} is back in ${into}. Check with the shop.` }
+      : { state: 'On its way back', means: `It was paid, and then reversed. ${costs} is on its way back to your wallet.` };
   if (hasIt(order)) {
     if (order.elsewhere && back === null)
       return { state: 'Money back', means: `This reached the shop after you paid another way. ${costs} is on its way to ${into}.` };
@@ -739,7 +743,7 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
       every,
     ),
     order = asked.is?.order,
-    isPaid = !!order && hasIt(order) && !order.elsewhere,
+    isPaid = !!order && hasIt(order) && !order.elsewhere && !order.reversed,
     isOwn = isPaid && !!order.fromWallet,
     savings = useAsked(
       useCallback(async () => (isOwn ? bank.savedPart(id) : null), [bank, id, isOwn]),

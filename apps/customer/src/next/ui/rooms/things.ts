@@ -1,5 +1,6 @@
 /** Everything somebody can do here, each with what it does for them: the parts that were here before, and every room that came later. */
 import { useContext } from 'react';
+import { CHECKLIST } from '../../base/checklist.ts';
 import { NOT_YET, someRead } from '../../base/known.ts';
 import { FOLLOW_TITLE, followRuns } from '../../base/follow-of.ts';
 import { labPlaces } from '../../base/lab-places.ts';
@@ -108,6 +109,8 @@ export function useThings(plug: Plug, open: (page: Page) => void, phone: boolean
   }
   if (!more.some(({ name }) => name === 'pay'))
     add('pay', 'people', 'Send money', 'out', 'To a friend by name, or to any address.', () => open({ k: 'people' }));
+  if (plug.kept && plug.mode !== 'watching')
+    add('trade', 'checklist', CHECKLIST, 'check', 'Your own lines to tick before an order that adds risk.', () => open({ k: 'checklist' }));
   add('pay', 'add', 'Add money', 'in', 'From a wallet of yours, or from somebody else.', () => open({ k: 'add' }));
   add('pay', 'withdraw', 'Withdraw', 'between', 'To your own wallet, or on to any address.', () =>
     open({ k: 'shift', from: 'trading', to: 'wallet' }),

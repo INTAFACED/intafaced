@@ -72,6 +72,9 @@ export const refundIs = ({
  */
 export const BACK_THERE = '{amount} went back to the card or wallet that paid. For a few more minutes the network could still undo it.';
 export const BACK_THERE_IN_LIST = '{amount} back where it was paid from';
+/** A wallet they brought sends a refund by itself once it gets its yes there, whatever page is open here by then. */
+export const mayAskSays = (wallet: string, { say }: Pick<Speech, 'say'> = ENGLISH): string =>
+  say('{wallet} may still ask to send this refund. To stop it, reject it there.', { wallet });
 /** To whoever gives back, while it hasn't left. `byItself`: their own wallet sends it from this page, and nobody has to press again. */
 export const waitsSays = (
   { amount, short }: { readonly amount: string; readonly short?: true | undefined },

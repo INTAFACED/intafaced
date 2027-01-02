@@ -131,6 +131,10 @@ export default {
   'Cancelled: {order}': 'Cancelada: {order}',
   'You have {coin}. Sell it now, or go short?': 'Tienes {coin}. ¿Venderlo ahora o abrir un short?',
   '{what} is due {day} at {time}.': '{what}: {day} a las {time}.',
+  '{browser} on an iPad': '{browser} en un iPad',
+  '{browser} on an iPhone': '{browser} en un iPhone',
+  '{browser} on a Mac': '{browser} en un Mac',
+  '{browser} on an Android phone': '{browser} en un teléfono Android',
   'Done. Check whether you can go.': 'Listo. Comprueba si puedes irte.',
   'What else trades for you is still being read.': 'Todavía se está leyendo qué más opera por ti.',
   // ---------------------------------------------------------------- a coin, and where it lies
@@ -164,8 +168,39 @@ export default {
   'The money is with the partner in your name.': 'El dinero está con el socio a tu nombre.',
   'The bank can set it aside from {billTime}.': 'El banco puede apartarlo a partir del {billTime}.',
   'Until then the money stays free in Spending.': 'Hasta entonces el dinero sigue libre en Spending.',
+  // ---------------------------------------------------------------- what a hand reads over the scanner of the desk
+  'At this price': 'A este precio',
+  'Dismiss: Last trade': 'Descartar: Última operación',
+  'Bitcoin since {clock}, and how many of the markets here did better':
+    'Bitcoin desde las {clock}, y a cuántos mercados de aquí les fue mejor',
+  'Change in 24 hours. This scan asks {want}': 'Cambio en 24 horas. Este escáner pide {want}',
+  'This scan asks {want}': 'Este escáner pide {want}',
+  'above {pct}': 'por encima de {pct}',
+  'below {pct}': 'por debajo de {pct}',
+  'at least {pct}': 'al menos {pct}',
+  'at most {pct}': 'como máximo {pct}',
+  '{pct} behind bitcoin since {clock}.': '{pct} por detrás de bitcoin desde las {clock}.',
+  '{pct} ahead of bitcoin since {clock}.': '{pct} por delante de bitcoin desde las {clock}.',
+  'It moved {pct} itself.': 'Se movió {pct}.',
+  'Among the most extreme here.': 'Entre los más extremos de aquí.',
+  'Contracts open since {clock}: {pct}.': 'Contratos abiertos desde las {clock}: {pct}.',
+  'The price went flat in that time: {pct}.': 'El precio quedó plano en ese tiempo: {pct}.',
   // ---------------------------------------------------------------- the keys of the desk
   'Newest candle': 'Vela más reciente',
   Redo: 'Rehacer',
   'Alert at the pointer': 'Alerta en el puntero',
+  // ---------------------------------------------------------------- on a line of the chart
+  'Entry {pnl}': 'Entrada {pnl}',
+  'Trigger {size}': 'Activación {size}',
+  '{guard} trails {trail}': '{guard} sigue a {trail}',
+  'Stop our server': 'Stop en nuestro servidor',
+  'Stop loss our server': 'Stop loss en nuestro servidor',
+  'Take profit our server': 'Take profit en nuestro servidor',
+  // ---------------------------------------------------------------- what a trade can lose
+  '{pct} lower: {loss}': '{pct} más abajo: {loss}',
+  '{pct} higher: {loss}': '{pct} más arriba: {loss}',
+  '{name} {pct} lower: {loss} from now if it fills at the {guard}.':
+    '{name} {pct} más abajo: {loss} desde ahora si se ejecuta en el {guard}.',
+  '{name} {pct} higher: {loss} from now if it fills at the {guard}.':
+    '{name} {pct} más arriba: {loss} desde ahora si se ejecuta en el {guard}.',
 } as const satisfies Readonly<Record<string, string>>;

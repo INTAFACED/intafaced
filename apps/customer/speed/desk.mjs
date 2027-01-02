@@ -218,30 +218,35 @@ function market(server) {
 const READS = `
 import ctypes, struct, sys
 lib = ctypes.CDLL('/usr/lib/libproc.dylib')
+beat = (ctypes.c_uint32 * 2)()
+ctypes.CDLL(None).mach_timebase_info(beat)
 for line in sys.stdin:
     told = ctypes.create_string_buffer(512)
-    # sys/resource.h: rusage_info_v4, a name of 16 bytes and then numbers; the 30th is ri_instructions
+    # sys/resource.h: rusage_info_v4, a name of 16 bytes and then numbers: first ri_user_time and ri_system_time, 30th ri_instructions, 31st ri_cycles
     fine = lib.proc_pid_rusage(int(line), 4, told) == 0
-    print(struct.unpack_from('<16s30Q', told)[30] if fine else -1, flush=True)
+    said = struct.unpack_from('<16s31Q', told)
+    print(said[30], said[31], (said[1] + said[2]) * beat[0] / beat[1] / 1e9, flush=True) if fine else print(-1, 0, 0, flush=True)
 `;
 const counter =
   process.platform === 'darwin' ? spawn('/usr/bin/python3', ['-I', '-c', READS], { stdio: ['pipe', 'pipe', 'ignore'] }) : null;
 const answers = [];
-if (counter) readline.createInterface({ input: counter.stdout }).on('line', (line) => answers.shift()?.(Number(line)));
-counter?.on('exit', () => answers.splice(0).forEach((done) => done(-1)));
+const UNTOLD = [-1, 0, 0];
+if (counter) readline.createInterface({ input: counter.stdout }).on('line', (line) => answers.shift()?.(line.split(' ').map(Number)));
+counter?.on('exit', () => answers.splice(0).forEach((done) => done(UNTOLD)));
+/** Its instructions, the beats of the processor they took, and the seconds. */
 const ranSoFar = (pid) =>
   counter && counter.exitCode === null
     ? new Promise((done) => {
         answers.push(done);
         counter.stdin.write(`${pid}\n`);
       })
-    : -1;
+    : UNTOLD;
 /** The page's own process and the one that talks to the graphics chip. */
 async function workOf(wire) {
   const { processInfo } = await wire.send('SystemInfo.getProcessInfo');
   const pages = processInfo.filter((one) => one.type === 'renderer').toSorted((a, b) => b.cpuTime - a.cpuTime);
   const chip = processInfo.find((one) => one.type === 'GPU');
-  return Promise.all([pages[0], chip].map((one) => (one ? ranSoFar(one.id) : -1)));
+  return Promise.all([pages[0], chip].map((one) => (one ? ranSoFar(one.id) : UNTOLD)));
 }
 
 const metricsOf = async (cdp) => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((one) => [one.name, one.value]));
@@ -251,7 +256,7 @@ async function during(page, cdp, hand) {
   await hand(from + SECONDS * 1000);
   const took = (performance.now() - from) / 1000;
   const [after, runs] = [await metricsOf(cdp), await workOf(wire)];
-  const worked = (i) => (ran[i] < 0 || runs[i] < 0 ? NaN : (runs[i] - ran[i]) / took / 1e9);
+  const worked = (i) => (ran[i][0] < 0 || runs[i][0] < 0 ? NaN : (runs[i][0] - ran[i][0]) / took / 1e9);
   const share = (name) => ((after[name] - before[name]) / took) * 100;
   await page.evaluate(() => {
     window.speedFrames = [];
@@ -277,6 +282,7 @@ async function during(page, cdp, hand) {
     busy: share('TaskDuration'),
     work: worked(0),
     chip: worked(1),
+    clock: (runs[0][1] - ran[0][1]) / (runs[0][2] - ran[0][2]) / 1e9,
     running: share('ScriptDuration'),
     style: share('RecalcStyleDuration'),
     layout: share('LayoutDuration'),
@@ -524,6 +530,19 @@ for (const charts of counts)
         `${title.padEnd(44)}${of('busy')}${of('work', '')}${of('chip', '')}${of('running')}${of('style')}${of('layout')}${of('frames', '')}${of('slowest', 'ms')}    ${some.map((one) => one.busy.toFixed(0)).join(' ')}`,
       );
     }
+const kept = [...results.values()].flat().flatMap((one) => Object.values(one.phases).map((phase) => phase.frames));
+if (kept.length && middle(kept) < 50)
+  console.log(
+    `Only ${middle(kept).toFixed(0)} frames a second: this machine couldn't keep up, and a picture that wasn't drawn costs nothing. Measure again when it is quieter.`,
+  );
+const clocks = [...results.values()]
+  .flat()
+  .flatMap((one) => Object.values(one.phases).map((phase) => phase.clock))
+  .filter(Number.isFinite);
+if (clocks.length)
+  console.log(
+    `The processor beat ${middle(clocks).toFixed(1)} billion times a second for the page. A new Mac with nothing else to do gets to 4, and busy falls as that rises.`,
+  );
 for (const charts of counts)
   for (const dist of dists)
     console.log(

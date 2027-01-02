@@ -69,7 +69,7 @@ export default {
     'En Buscar, en Inicio, `buy $50 of btc` rellena el mismo formulario. La compra mínima es de unos $10.',
   'Sell it': 'Véndela',
   'Open the coin and press **Sell**. Choose **A quarter**, **Half** or **All of it**, or type an amount. The dollars land in Trading.':
-    'Abre la moneda y pulsa **Vender**. Elige **Un trimestre**, **La mitad** o **Todo**, o escribe un importe. Los dólares llegan a Trading.',
+    'Abre la moneda y pulsa **Vender**. Elige **Un cuarto**, **La mitad** o **Todo**, o escribe un importe. Los dólares llegan a Trading.',
   'On the coin’s page you can also set a [stop loss](stop-loss) and a take profit. They sell the coin by themselves at your price.':
     'En la página de la moneda también puedes poner un [stop loss](stop-loss) y un take profit. Venden la moneda por sí solos a tu precio.',
   'Pay from your own wallet': 'Pagar desde tu propia billetera',

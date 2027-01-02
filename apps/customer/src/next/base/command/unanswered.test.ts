@@ -45,6 +45,11 @@ it('takes out the names this person gave, in any case and with their second half
   expect(withoutPrivate('split dinner with mara and Jo Lee', ['Mara Lind', 'Jo Lee'])).toBe('split dinner with (name) and (name)');
   expect(withoutPrivate('marathon mode', ['Mara'])).toBe('marathon mode');
 });
+// Catches: Search breaks down for whoever has a saved name with a sign in it, such as Ann-Marie or jo_lee.
+it('takes out a name with signs in it', () => {
+  for (const name of ['jo_lee', 'Ann-Marie', 'O’Brien', "O'Brien", 'A.B. (Rent) 1/2', 'x\\_y #1 & co', '🀆 [Jo]'])
+    expect([name, withoutPrivate(`heat map like ${name} has`, [name])]).toEqual([name, 'heat map like (name) has']);
+});
 it('leaves only once the person has stopped typing or gone, never while an answer may come, and once for the same words', () => {
   unanswered('heat ma', []);
   vi.advanceTimersByTime(1_000);

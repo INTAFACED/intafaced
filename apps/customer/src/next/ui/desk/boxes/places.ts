@@ -120,6 +120,61 @@ export function places(d: Desk, kind: string, r: Rect, kinds: Kinds, away: reado
     rects: [...at.values()],
   }));
 }
+/** Two numbers closer than this lie on each other. */
+const CLEAR = 26;
+/**
+ * Where each number stands, so that all of them can be seen beside `cover`, the window they are chosen in. The one that is shown (`at`) stands in the
+ * corner of its place, every other on its mark. One that would be covered stands beside its place, then within it, then as near as there is room.
+ */
+export function numbersAt(
+  all: readonly Pick<Place, 'rect' | 'mark' | 'beside'>[],
+  at: number,
+  cover: Rect | null,
+  desk: { w: number; h: number },
+): { x: number; y: number }[] {
+  type Point = { x: number; y: number };
+  const edge = HALF + 1,
+    foot = cover ? cover.y + cover.h : 0;
+  const free = (p: Point, others: readonly Point[]): boolean =>
+    p.x >= HALF &&
+    p.y >= HALF &&
+    p.x <= desk.w - HALF &&
+    p.y <= desk.h - HALF &&
+    !(cover && p.x > cover.x - edge && p.x < cover.x + cover.w + edge && p.y > cover.y - edge && p.y < foot + edge) &&
+    !others.some((o) => Math.abs(o.x - p.x) < CLEAR && Math.abs(o.y - p.y) < CLEAR);
+  const find = (r: Rect, wants: readonly Point[], others: readonly Point[]): Point => {
+    const good = wants.find((p) => free(p, others));
+    if (good) return good;
+    // The nearest free point always touches an edge of what is in its way.
+    const [from] = wants as [Point],
+      step = CLEAR + 2,
+      xs = [from.x, ...(cover ? [cover.x - edge, cover.x + cover.w + edge] : []), ...others.flatMap((o) => [o.x - step, o.x + step])],
+      ys = [from.y, ...(cover ? [cover.y - edge, foot + edge] : []), ...others.flatMap((o) => [o.y - step, o.y + step])],
+      far = (p: Point): number =>
+        Math.hypot(p.x - from.x, p.y - from.y) + (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h ? 0 : desk.w + desk.h);
+    return (
+      xs
+        .flatMap((x) => ys.map((y) => ({ x, y })))
+        .filter((p) => free(p, others))
+        .sort((a, b) => far(a) - far(b))[0] ?? from
+    );
+  };
+  // The others first, so that none of them moves when another place is shown.
+  const out: Point[] = [];
+  for (const { rect, mark, beside } of all)
+    out.push(find(rect, [mark, { x: beside, y: (Math.max(foot, rect.y) + rect.y + rect.h) / 2 }], out));
+  const shown = all[at];
+  if (shown) {
+    const { rect } = shown,
+      corner = { x: rect.x + 16, y: rect.y + 16 };
+    out[at] = find(
+      rect,
+      [corner, { x: corner.x, y: foot + 16 }].filter((p) => p.y < rect.y + rect.h),
+      out.filter((_, i) => i !== at),
+    );
+  }
+  return out;
+}
 /** The panels that give room, or all of them (`all`) when one fills the desk and hides the rest. */
 export function makesRoom(d: Desk, p: Place, kind: string, r: Rect, kinds: Kinds, away: readonly Id[], all = false): Room[] {
   const know = knows(withOne(d, kind, away).boxes, kinds),

@@ -30,7 +30,9 @@ export function takes(now: () => Now, of: Of, draw: Draw): () => void {
     const { user, whose, changes, stands } = now();
     if (busy || over || whose === null) return;
     // Somebody else may be here a moment later, or the same person with another account.
-    const same = (): boolean => !over && now().whose === whose && now().user === user && now().changes === changes;
+    // It is taken in steps, so a hand that came back in between could have put half of another room in it.
+    const from = touched,
+      same = (): boolean => !over && touched === from && now().whose === whose && now().user === user && now().changes === changes;
     busy = true;
     try {
       const drawn = await draw(user);

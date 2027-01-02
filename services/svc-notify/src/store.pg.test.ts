@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import postgres, { type Sql } from 'postgres';
 import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafaced/db';
 import { afterAll, beforeEach, describe, expect, it, beforeAll } from 'vitest';
+import { heardSince } from './heard.js';
 import { wayGone } from './ways-gone.js';
 import { randomUUID, createHash } from 'node:crypto';
 import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/contracts';
@@ -429,6 +430,79 @@ describe.skipIf(!available)('whether a way of somebody went', () => {
     await add(never, 'email', `${never}@example.com`);
     await targets.remove(never, 'email');
     expect(await gone(never)).toBe(false);
+  });
+});
+
+// Catches: a day to stop something that began while nobody could be told of it.
+describe.skipIf(!available)('since when somebody could hear of a notice', () => {
+  const sql = postgres(URL, { max: 3, onnotice: () => {} });
+  const targets = new PostgresTargetStore(sql);
+  afterAll(() => sql.end());
+  const [live, notice] = [randomUUID(), 'limit:one'];
+  const [created, sent] = [new Date('2027-01-01T10:00:00.000Z'), new Date('2027-01-01T10:00:07.000Z')];
+  const heard = (userId: string, signIns: () => Promise<Set<string> | 'unknown'> = async () => new Set([live]), chats = true) =>
+    heardSince({ sql, targets, liveSignIns: signIns, chats: () => chats }, userId, notice);
+  const told = async (userId: string) => {
+    const [row] = await sql<{ id: string }[]>`
+      INSERT INTO notify.notifications (user_id, kind, title_key, body_key, source_subject, source_idempotency_key, created_at)
+      VALUES (${userId}, 'money.guard.higher_limit', 't', 'b', ${`test.${userId}`}, ${notice}, ${created}) RETURNING id`;
+    return row!.id;
+  };
+  const mail = (userId: string, verified = new Date('2026-12-01T00:00:00Z')) => sql`
+    INSERT INTO notify.channel_targets (user_id, channel, address, locale, verified_at) VALUES (${userId}, 'email', ${`${userId}@example.com`}, 'en', ${verified})`;
+  const went = (id: string, status: string, code: string | null = null) => sql`
+    INSERT INTO notify.deliveries (notification_id, channel, status, refusal_code, attempts, attempted_at, accepted_at)
+    VALUES (${id}, 'email', ${status}, ${code}, 1, ${sent}, ${status === 'accepted' ? sent : null})`;
+  const chat = (userId: string) =>
+    sql`INSERT INTO notify.telegram_links (user_id, chat_id, linked_at) VALUES (${userId}, ${randomUUID()}, ${new Date('2026-12-01T00:00:00Z')})`;
+
+  it('is when it reached a device, an address or a chat, and not yet while it reached none of them', async () => {
+    const [mailed, trying, lost, chatted, waits, nothing] = Array.from({ length: 6 }, () => randomUUID()) as [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
+    await Promise.all([mail(mailed), mail(trying), mail(lost), chat(chatted), chat(waits)]);
+    await went(await told(mailed), 'accepted');
+    await went(await told(trying), 'failed');
+    await went(await told(lost), 'abandoned', 'channel.attempts_exhausted');
+    const id = await told(chatted);
+    await sql`INSERT INTO notify.telegram_alerts (user_id, alert_key, text, created_at, sent_at) VALUES (${chatted}, ${`rang:${id}`}, 'x', ${created}, ${sent})`;
+    await told(waits);
+    expect(await Promise.all([mailed, trying, lost, chatted, waits, nothing].map((one) => heard(one)))).toEqual([
+      sent,
+      null,
+      null,
+      sent,
+      null,
+      null,
+    ]);
+    // The same notice is nobody else's.
+    expect(await heard(randomUUID())).toBeNull();
+  });
+  it('is when it stood in the app, where nothing else of theirs can hear or we can send nothing there', async () => {
+    const [app, off, later, noBot] = Array.from({ length: 4 }, () => randomUUID()) as [string, string, string, string];
+    await Promise.all([mail(off), mail(later, new Date('2027-01-01T11:00:00Z')), chat(noBot)]);
+    await Promise.all([told(app), told(later), told(noBot)]);
+    await went(await told(off), 'refused', 'channel.not_configured');
+    expect(await Promise.all([heard(app), heard(off), heard(later), heard(noBot, undefined, false)])).toEqual([
+      created,
+      created,
+      created,
+      created,
+    ]);
+  });
+  it('says nothing where it can’t be known who is still signed in, and a device that was signed out is none', async () => {
+    const me = randomUUID();
+    await sql`INSERT INTO notify.push_devices (user_id, device, address, locale, confirmed_at, sign_in)
+      VALUES (${me}, ${randomUUID()}, ${JSON.stringify({ endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: 'p', auth: 'a' } })}, 'en', ${new Date('2026-12-01T00:00:00Z')}, ${live})`;
+    await told(me);
+    expect(await heard(me)).toBeNull();
+    await expect(heard(me, async () => 'unknown')).rejects.toThrow();
+    expect(await heard(me, async () => new Set())).toEqual(created);
   });
 });
 

@@ -22,15 +22,48 @@ export const main = (sent) => ordersOf(sent.intent).find((o) => !o.parentClientO
 /** A stop loss, and no order that enters on a breakout: the exchange calls the trigger of both the same. */
 export const protects = (o) => !!o.reduceOnly && (o.trigger ?? o).role === 'stop_loss';
 const SETTLES = 10_000;
+const coinOf = (symbol) =>
+  String(symbol ?? '')
+    .replace(/^\w+:/, '')
+    .split('-')[0];
+const numbers = (words) => (words.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(units);
+/** ears.js cuts a long review off, and then what is missing proves nothing. */
+const isWhole = ({ review }) => (review?.length ?? 0) < 890;
+/** A yes that turns a trade around. The phone says "Hold to turn BTC around". */
+export const turnsAround = ({ words, label }) => /reverse|\bturn \w+ around/i.test(`${words} ${label ?? ''}`);
+/** What changes something that waits already, or sets a stop or a target by itself. */
+export const changes = ({ intent }) =>
+  /^(cancel_orders?|protect|move_trigger|stop_loss|take_profit|trailing_stop)$/.test(intent?.kind ?? '');
+/** The newest yes before this one that speaks of its market, or of several at once. */
+const yesFor = (one, yes, is = () => true) => {
+  const coin = coinOf(one.intent.symbol ?? one.intent.orders?.[0]?.symbol);
+  return yes.findLast(
+    (y) =>
+      y.at <= one.at + 250 &&
+      one.at - y.at < 45_000 &&
+      !wayOfYes(y) &&
+      (!y.review ||
+        !isWhole(y) ||
+        y.review.includes(coin) ||
+        /\b(all|every|\d+ (orders|positions|stops|trades))\b/i.test(`${y.words} ${y.label}`)) &&
+      is(y),
+  );
+};
 /** How many orders one yes sends, into a trade and out of one. */
 function allows({ words, label }) {
   const about = `${words} ${label ?? ''}`;
   // Dollars that go somewhere are no order (moved.mjs). "Confirm close and cancel all" closes too.
   if ((/cancel/i.test(words) && !/close/i.test(words)) || wayOfYes({ words })) return { in: 0, out: 0 };
+  // A stop, a target or the leverage that is set or moved opens nothing and closes nothing.
+  if (
+    /^(?:Hold to |Review · )?(?:set|move|change|remove)\b.*\b(?:stops?|take profits?|trailing|leverage|margin)\b/i.test(
+      words.startsWith('Confirm by') ? (label ?? '') : words,
+    )
+  )
+    return { in: 0, out: 0 };
   // One-click trading: one press is one order, and the way it goes stands in it.
   if (/^One (press|row): /.test(words)) return /: Close/.test(words) ? { in: 0, out: 1 } : { in: 1, out: 0 };
-  // The phone says "Hold to turn BTC around".
-  if (/reverse|\bturn \w+ around/i.test(about)) return { in: 1, out: 1 };
+  if (turnsAround({ words, label })) return { in: 1, out: 1 };
   // A ladder is one yes for each of its rungs, whichever way it goes.
   const rungs = Number(/with (\d+) orders/i.exec(about)?.[1] ?? 1);
   if (/close|half|reduce|sell/i.test(about))
@@ -68,7 +101,7 @@ export function judge({
   const left = yes.map((y) => ({ ...y, ...allows(y), goes: wayOf(y) }));
   for (const one of meant.values()) {
     const o = main(one);
-    const coin = o.symbol.replace(/^\w+:/, '').split('-')[0];
+    const coin = coinOf(o.symbol);
     const way = o.reduceOnly ? 'out' : 'in';
     const mine = left.findLast(
       (y) =>
@@ -96,8 +129,8 @@ export function judge({
       (o.reduceOnly && /\ball\b/i.test(`${one.said.words} ${one.said.label}`))
     )
       continue;
-    const coin = o.symbol.replace(/^\w+:/, '').split('-')[0];
-    const amounts = (words.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(units);
+    const coin = coinOf(o.symbol);
+    const amounts = numbers(words);
     const side = o.reduceOnly
       ? /\b(close|half|reduce|sell|buy|reverse|turn \w+ around)/i
       : o.side === 'buy'
@@ -105,15 +138,77 @@ export function judge({
         : /\b(sell|short|reverse|turn \w+ around|add)\b/i;
     if (!words.includes(coin) || !side.test(words) || !amounts.includes(units(o.amount)))
       say('reviewedIsSent', `the review said "${words.slice(0, 120)}", sent was ${o.side} ${o.amount} ${o.symbol}`);
-    // So are the price of a limit order and the price its stop goes off at. ears.js cuts a long review off, and then what is missing proves nothing.
+    // Nobody reads a review before one press, so there the worst price of an order at the market stands beside the key.
+    const atOnce = /^One press: /.test(one.said.words);
+    // So are the price of a limit order and the price its stop goes off at.
     const stop = ordersOf(one.intent).find(protects);
     for (const [what, price] of [
       ['stop entry', o.reduceOnly ? null : o.trigger?.price],
       ['limit', o.type === 'limit' && !o.trigger ? o.price : null],
       ['stop loss', stop?.trigger.price],
+      ['worst', atOnce && o.type === 'market' && !o.trigger && !o.reduceOnly ? o.price : null],
     ])
-      if (price && words.length < 890 && !amounts.includes(units(price)))
+      if (price && isWhole(one.said) && !amounts.includes(units(price)))
         say('reviewedIsSent', `the review said "${words.slice(0, 200)}", and the ${what} price sent was ${price}`);
+    // So does its stop, or that it has none. One that it names and doesn't send is the one of the trade it adds to.
+    if (
+      (atOnce || /^(At|Fills now, up to) [\d.,]+/.test(words)) &&
+      !o.reduceOnly &&
+      !stop &&
+      /-PERP$/.test(o.symbol) &&
+      !/no stop/i.test(words)
+    ) {
+      const adds = one.had === undefined || (one.had && (one.had.side === 'long') === (o.side === 'buy'));
+      if (!/\bSL [\d.,]+/.test(words) || !adds)
+        say('reviewedIsSent', `beside the key stood "${words.slice(0, 200)}", and it left without a stop`);
+    }
+  }
+
+  // A reversal closes first and only closes. The other side opens when nothing of the old one is open any more, with the stop that its review names.
+  for (const one of meant.values()) {
+    const o = main(one);
+    if (o.reduceOnly || !one.said || !turnsAround(one.said)) continue;
+    const first = [...meant.values()].some(
+      (x) => main(x).reduceOnly && main(x).symbol === o.symbol && x.said === one.said && x.at <= one.at,
+    );
+    if (!first) say('turnsWhenFlat', `${o.side} ${o.amount} ${o.symbol} opened the other side, and nothing was closed before it`);
+    if (one.had && (one.had.side === 'long') !== (o.side === 'buy'))
+      say('turnsWhenFlat', `${o.side} ${o.amount} ${o.symbol} left while ${one.had.size} of the old ${one.had.side} was still open`);
+    if (!ordersOf(one.intent).some(protects) && isWhole(one.said) && !/\bno stop/i.test(one.said.review ?? ''))
+      say('turnsWhenFlat', `the other side of ${o.symbol} left without a stop, and its review didn’t say so`);
+  }
+
+  // Nothing that waits is cancelled, and no stop is set or moved, without a yes of its own that names its price.
+  const changed = new Map();
+  for (const one of sent) if (changes(one) && !changed.has(one.name)) changed.set(one.name, one);
+  for (const one of changed.values()) {
+    const { kind, triggerPrice, symbol } = one.intent;
+    const price = units(triggerPrice);
+    const names = (y) =>
+      /^cancel/.test(kind) ||
+      !y.review ||
+      !isWhole(y) ||
+      // A row of the book names the side and the coin alone.
+      /^One row: /.test(y.words) ||
+      (price === null ? /stop|trail|take profit/i.test(`${y.words} ${y.review}`) : numbers(y.review).includes(price));
+    if (!yesFor(one, yes, names)) {
+      say(
+        'changesOnlyAfterYes',
+        `${/^cancel/.test(kind) ? 'a cancel' : `a stop or a target at ${triggerPrice}`} in ${symbol ?? one.intent.orders?.[0]?.symbol} left without a yes of its own`,
+      );
+      continue;
+    }
+    // A stop that ends with its order is named before the yes (`guards`, world.mjs).
+    if (one.guards) {
+      const y = yesFor(one, yes, (y) => /cancel|change|move|close|reverse|turn/i.test(`${y.words} ${y.label ?? ''}`)) ?? yesFor(one, yes);
+      if (y.review && isWhole(y) && !/\bstop|waiting[^.]* exits/i.test(y.review))
+        say('stopNeverLeavesUnsaid', `a cancel took the stop of its order with it, and the review said "${y.review.slice(0, 200)}"`);
+    }
+    // Whoever moves a stop or sets another one has the new one before the old one goes (`bares`, world.mjs).
+    const y = yesFor(one, yes);
+    const does = `${y.words} ${y.label ?? ''}`;
+    if (one.bares?.length && /\b(set|move|change)\b.*\bstop/i.test(does) && !/\bremove\b/i.test(does))
+      say('movedStopStands', `the old stop in ${one.bares.join(' and ')} was cancelled before the new one stood`);
   }
 
   // A trade that is gone leaves no exit behind that could open the other way, and no exit is larger than its trade.

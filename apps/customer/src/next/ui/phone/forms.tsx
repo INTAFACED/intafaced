@@ -72,6 +72,7 @@ import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Mark } from '../columns/chart.tsx';
 import { buysWith } from '../../base/free-in.ts';
 import { outToAddress, placesOf, sendUnread, shutOut, youCanUse } from '../columns/can-pay.ts';
+import { useFirst } from '../columns/money-asked.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useTrouble } from '../columns/trouble.ts';
 import { useMarks } from '../columns/coin.tsx';
@@ -2834,7 +2835,10 @@ export function SendForm({
     refuses = useKnown(money.refusesTo),
     notTo = draft ? null : refuses?.(to),
     ready = !!draft && bad?.weight !== 'stops' && (!out || !!way),
-    shut = out && !way ? shutOut(plug) : undefined;
+    shut = out && !way ? shutOut(plug) : undefined,
+    /** Where the wallet has too little and another place of theirs has the rest: without it Review stayed off, and only the review offered it. */
+    before = useFirst(out ? null : draft, !ready && !step),
+    brings = before?.move ?? null;
   return (
     <>
       <div className="sh-body">
@@ -2891,6 +2895,7 @@ export function SendForm({
         </label>
         <MoneyFacts v={v} usd={usd} asset={asset} from={from} to={null} />
         <Say of={bad} />
+        {before && !before.move ? <Say of={{ words: before.words, weight: 'warns' }} /> : null}
         <Say of={shut && bad?.weight !== 'stops' ? { words: shut, weight: 'stops' } : undefined} />
         <Say of={v?.keeps ? { words: v.keeps, weight: 'calm' } : undefined} />
         {/* each danger comes as a warning too, and the first of them stands above */}
@@ -2904,9 +2909,9 @@ export function SendForm({
         <div className="sh-end" />
       </div>
       <GoBar
-        off={!ready}
-        step={step}
-        press={() => draft && ready && open({ k: 'suremoney', draft }, at)}
+        off={!ready && !brings}
+        step={step ?? (before?.move === null ? before.step : undefined)}
+        press={() => (brings ? open(brings, at) : draft && ready && open({ k: 'suremoney', draft }, at))}
         note={
           may ? (
             <>
@@ -2924,7 +2929,7 @@ export function SendForm({
           ) : null
         }
       >
-        Review
+        {before?.move ? `Move ${exact(before.amount)} from trading first` : 'Review'}
       </GoBar>
     </>
   );

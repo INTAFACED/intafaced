@@ -248,7 +248,7 @@ it('whoever pays from a wallet of their own needs no account and no svc-money, a
   const [seller, lea, buyer] = [await w.seller('host'), await w.person('lea', 50), await w.stranger(50)];
   await aNewDay();
   onBase(await signedBy(releaseFor(seller), one, other));
-  w.connected.set(buyer.wallet.address.toLowerCase(), lea.id);
+  w.second.set(buyer.wallet.address.toLowerCase(), lea.id);
   const id = await w.buy(buyer, (await sale(seller, '10')).code);
   await sends(buyer.wallet, (await w.ok(buyer, call.OPEN_BUY_SEND, { params: { id } })).send);
   await until('it to arrive', () => w.read(buyer, id), { good: (p) => p.payments[0]?.state === 'arrived' });

@@ -13,6 +13,7 @@ const partial = <T>(one: Partial<T>): T => one as T;
 const NEXT = join(import.meta.dirname, '..');
 /** Leaves with a sign-out. A new name belongs here, or with its reason in `STAYS`. */
 const GOES = [
+  'checklist', // Their own sentences. Their account brings them back.
   // Which coin they looked at when an iPhone sent them to its home screen. Their account has it too, for the app there.
   'tell-place',
   // That they were asked about warnings at their protected money: whoever signs in next hasn't been.

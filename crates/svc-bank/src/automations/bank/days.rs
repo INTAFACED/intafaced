@@ -162,7 +162,10 @@ impl Bank {
 /// `kind`, its number, our rupiah and theirs, and for a number that stood in a statement before, the line that says it again. Ours are read by
 /// number from whatever day they are on, and one of ours explains one line of theirs. Filling up explains itself only where it brings rupiah.
 const GAPS: &str = "
-WITH ours AS (
+WITH gave AS (
+  -- What came back of a payment before all of it did. The partner brings only the rest then.
+  SELECT paid,sum(minor)::int8 AS minor FROM bank.shop_refunds WHERE gave_ms IS NOT NULL GROUP BY paid
+), ours AS (
   SELECT 'paid' AS kind,o.id::text AS ref,-p.minor AS minor,o.arrived_ms AS at_ms
   FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id WHERE o.stage='arrived'
   UNION ALL
@@ -171,7 +174,7 @@ WITH ours AS (
   -- Under way, and the partner says so: its rupiah have left it. Or it arrived, and the partner took it back later: two lines there.
   -- Its own line has to say that. A guest's dollars can go back to their wallet while the shop keeps the rupiah, and that isn't explained.
   SELECT x.kind,o.id::text,x.minor,NULL FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id
-    CROSS JOIN LATERAL (VALUES('paid',-p.minor),('returned',p.minor)) x(kind,minor)
+    LEFT JOIN gave g ON g.paid=o.id CROSS JOIN LATERAL (VALUES('paid',-p.minor),('returned',p.minor-COALESCE(g.minor,0))) x(kind,minor)
     WHERE o.stage IN ('accepted','on_way') AND x.kind='paid'
       OR o.stage='returned' AND NOT s.straight AND EXISTS(SELECT 1 FROM bank.shop_lines b WHERE b.kind='returned' AND b.ref=o.id::text)
   UNION ALL
@@ -181,8 +184,8 @@ WITH ours AS (
     FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id
     WHERE s.straight AND o.stage IN ('returning','returned','kept')
   UNION ALL
-  SELECT 'returned',o.id::text,p.minor,s.came_ms FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id
-    WHERE s.straight AND o.stage='returned'
+  SELECT 'returned',o.id::text,p.minor-COALESCE(g.minor,0),s.came_ms FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.shop_payments s ON s.plan=p.id
+    LEFT JOIN gave g ON g.paid=o.id WHERE s.straight AND o.stage='returned'
 ), theirs AS (
   SELECT l.kind,l.ref,l.minor,l.at_ms,CASE WHEN EXISTS(
     SELECT 1 FROM bank.shop_lines b WHERE b.kind=l.kind AND b.ref=l.ref AND b.seq<l.seq) THEN l.seq ELSE 0 END AS again
@@ -256,6 +259,53 @@ fn named(kind: &str, number: &str, ours: i64, theirs: i64, again: bool) -> Strin
     )
 }
 
+/// Somebody here said of a refund without an answer that it wasn't given back, and now the partner's statement has it. So it was, and whoever paid gets its
+/// dollars after all, as far as they don't have them already: because all of the payment came back, or because they had paid another way.
+fn found_late(tx: &mut postgres::Transaction<'_>, day: &str) -> Result<(), Refusal> {
+    let found = tx
+        .query(
+            "SELECT f.ref::text,f.paid::text,l.at_ms,a.id FROM bank.shop_lines l JOIN bank.shop_refunds f ON f.ref::text=l.ref AND f.minor=l.minor
+               JOIN bank.shop_alarms a ON a.kind='refund_open' AND a.ref=f.paid||'/'||f.ref AND a.settled_by IS NOT NULL
+             WHERE l.day=$1::text::date AND l.kind='refund' AND f.refused_ms IS NOT NULL ORDER BY f.ref",
+            &[&day],
+        )
+        .map_err(|e| pg(&e))?;
+    for row in found {
+        let (number, paid): (String, String) = (row.get(0), row.get(1));
+        let (at, alarm): (i64, i64) = (row.get(2), row.get(3));
+        // Another refund of it, its return and "paid another way" wait for this row too.
+        tx.execute(
+            "SELECT 1 FROM bank.shop_payments s JOIN bank.bank_orders o ON o.plan=s.plan WHERE o.id=$1::text::uuid FOR UPDATE OF s",
+            &[&paid],
+        )
+        .map_err(|e| pg(&e))?;
+        let changed = tx
+            .execute(
+                "UPDATE bank.shop_refunds f SET refused_ms=NULL,gave_ms=$2,retry_ms=0,cents=x.cents,
+                   ours=CASE WHEN f.new_guest THEN f.ours ELSE LEAST(f.ours,x.cents,x.ours) END
+                 FROM (SELECT CASE WHEN s.elsewhere_ms IS NOT NULL OR s.came_ms IS NOT NULL OR o.stage='returned' THEN 0
+                       ELSE GREATEST(0,LEAST(r.cents,p.debit-g.cents)) END AS cents,GREATEST(0,s.ours-g.ours) AS ours
+                     FROM bank.shop_refunds r JOIN bank.bank_orders o ON o.id=r.paid JOIN bank.bank_plans p ON p.id=o.plan
+                       JOIN bank.shop_payments s ON s.plan=o.plan
+                       CROSS JOIN LATERAL (SELECT COALESCE(sum(b.cents),0)::int8 AS cents,
+                         COALESCE(sum(b.ours) FILTER (WHERE NOT b.new_guest),0)::int8 AS ours
+                         FROM bank.shop_refunds b WHERE b.paid=r.paid AND b.refused_ms IS NULL) g
+                     WHERE r.ref=$1::text::uuid) x
+                 WHERE f.ref=$1::text::uuid AND f.refused_ms IS NOT NULL",
+                &[&number, &at],
+            )
+            .map_err(|e| pg(&e))?;
+        if changed == 1 {
+            tx.execute(
+                "UPDATE bank.shop_alarms SET settled_why=settled_why||' Later the partner’s statement had it, so it was given back.' WHERE id=$1",
+                &[&alarm],
+            )
+            .map_err(|e| pg(&e))?;
+        }
+    }
+    Ok(())
+}
+
 fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
     let now = d.now().0;
     let (numbers, kinds): (Vec<&str>, Vec<&str>) = read
@@ -288,10 +338,11 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
         // A guest's dollars that the partner sent back: whoever paid, and the shop, hear it in the next round and not when it is asked about again by itself.
         tx.execute(
             "UPDATE bank.bank_orders o SET retry_ms=LEAST(o.retry_ms,$2) FROM bank.shop_payments s, bank.shop_lines l
-             WHERE s.plan=o.plan AND s.straight AND o.stage IN ('arrived','returning') AND l.day=$1::text::date AND l.kind='returned' AND l.ref=o.id::text",
+             WHERE s.plan=o.plan AND o.wallet AND o.stage IN ('arrived','returning') AND l.day=$1::text::date AND l.kind='returned' AND l.ref=o.id::text",
             &[&read.day, &now],
         )
         .map_err(broken)?;
+        found_late(tx, &read.day)?;
         // On a day that is over, nothing is under way any more.
         let settled = if read.ended {
             i64::MAX

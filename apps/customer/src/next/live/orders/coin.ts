@@ -21,7 +21,7 @@ import {
 } from '../../../features/trade/plain';
 import type { VenuePreview } from '../../../features/trade/venue-api';
 import type { Preview, Problem } from '../../plug';
-import { apartWords, downTo, getsCents, paysCents, sellsAll, unsoldStep } from '../moves/coin-figures';
+import { apartWords, downTo, getsCents, paysCents, saleDoes, sellsAll, unsoldStep } from '../moves/coin-figures';
 import { oursOn } from '../our-fee';
 import type { Facts } from './facts';
 import { CHANGED, first, newDraft, unchanged, type Plan, type Planned } from './plan';
@@ -49,8 +49,6 @@ export interface CoinOrder {
   readonly price: string;
   /** Nobody trades at this price yet, so it waits. */
   readonly rests: boolean;
-  /** All that is free of the coin goes. */
-  readonly whole: boolean;
   /** Null: a rate isn't known. */
   readonly fees: CoinFees | null;
   /** The figures with these fees: ours first, and in a review those the exchange names. */
@@ -250,7 +248,6 @@ export function judgeCoin(draft: CoinDraft, f: Facts): Judged<CoinOrder> {
   }
   if (coins && side === 'sell' && many > coins.coin)
     stops('size', 'next.not_enough', `You have ${shown(str(coins.coin))} ${coin} free to sell.`);
-  const whole = side === 'sell' && coins !== undefined && coins !== null && sub(coins.coin, many) < (dec(market.lotSize) ?? ZERO);
   if (coins && side === 'sell') problems.push(...unsoldStep(coins.coin, many, coin, market.lotSize));
 
   /** What it trades at if all of it went now, or once its price is there. */
@@ -272,7 +269,7 @@ export function judgeCoin(draft: CoinDraft, f: Facts): Judged<CoinOrder> {
     return {
       ...plain,
       problems,
-      ...(coins ? { effect: side === 'buy' ? (coins.coin > ZERO ? 'adds' : 'opens') : whole ? 'closes' : 'shrinks' } : {}),
+      ...(!coins ? {} : side === 'buy' ? { effect: coins.coin > ZERO ? 'adds' : 'opens' } : saleDoes(coins, many, market.lotSize)),
       size,
       value: str(rests ? holds : gross),
       price: str(fills),
@@ -288,7 +285,7 @@ export function judgeCoin(draft: CoinDraft, f: Facts): Judged<CoinOrder> {
       },
     };
   };
-  const order = problems.some((one) => one.weight === 'stops') ? null : { side, size, price, rests, whole, fees, with: figures };
+  const order = problems.some((one) => one.weight === 'stops') ? null : { side, size, price, rests, fees, with: figures };
   return { problems, order, preview: figures(fees) };
 }
 

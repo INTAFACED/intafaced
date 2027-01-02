@@ -17,6 +17,7 @@ import {
   agreedSays,
   BACK_THERE,
   isAgain,
+  mayAskSays,
   MAY_BE_UNDONE,
   REFUSED,
   refundIs,
@@ -175,6 +176,7 @@ function Return({
   const { busy, bad, run } = useOne(),
     doing = useKnown(sales.doing),
     leaving = useKnown(sales.leaving ?? NOT_YET),
+    mayAsk = useKnown(sales.inWallet ?? NOT_YET),
     { say, lang, money, no, heard } = useSpeech(),
     byCard = 'how' in line && line.how === 'card',
     /** What could still go back when one was sent. As soon as that is another sum, the next part can go. */ [sent, send] = useState<
@@ -207,6 +209,7 @@ function Return({
             ? say('Your refund of {amount} wasn’t sent. You can start it again in a few minutes.', { amount: much })
             : say('Your refund of {amount} isn’t sent yet. You can send it until {time}.', { amount: much, time: clock(until) })}
         </p>
+        {!over && mayAsk?.back === line.toSend.back ? <p role="alert">{mayAskSays(mayAsk.name, { say })}</p> : null}
         {over ? null : (
           <div className="till-return">
             <Hold

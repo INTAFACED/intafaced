@@ -1,5 +1,5 @@
 import { makeCheck } from './check.js';
-import { h, put, LOGO, Mark } from './kit.js';
+import { Feedback, h, put, LOGO, Mark } from './kit.js';
 import { reading } from './reading.js';
 import { render } from './record.js';
 import { GONE } from './remove.js';
@@ -117,7 +117,7 @@ function route(inside_) {
   start().catch(() => reached(false));
 }
 root.append(
-  h('div.bar', null, h('span.brand', null, LOGO()), topLine, h('div.who', null, off, other)),
+  h('div.bar', null, h('span.brand', null, LOGO()), topLine, Feedback(), h('div.who', null, off, other)),
   rail,
   body,
   h('div.dock', null, dockLine, dockNav),

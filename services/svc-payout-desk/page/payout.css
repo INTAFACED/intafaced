@@ -2502,6 +2502,12 @@ details.ck {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+@media (max-width: 820px) {
+  /* The beta's button stands beside it. */
+  .glass .bar:has(> .feedback) .who .other b {
+    max-width: calc(100vw - 275px);
+  }
+}
 .other .press {
   flex: none;
 }

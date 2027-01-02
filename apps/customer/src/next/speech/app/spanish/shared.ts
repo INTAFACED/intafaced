@@ -320,7 +320,7 @@ export default {
   'You copy {copies} traders.': 'Copias a {copies} traders.',
   'Wallet orders': 'Órdenes de la billetera',
   'Order from your own wallet': 'Orden desde tu propia billetera',
-  'Set a buy price and let the order wait.': 'Pon un precio de compra y deja la orden esperando.',
+  'Set a buy price and let the order wait.': 'Pon un precio de compra y espera.',
   '{orders} open order.': '{orders} orden abierta.',
   '{orders} open orders.': '{orders} órdenes abiertas.',
   'Set a daily withdrawal limit.': 'Pon un límite diario de retiro.',
@@ -920,8 +920,7 @@ export default {
     '{said} No recibió el stop loss o take profit que pediste. Compruébalo.',
   '{said} One of them didn’t get the stop loss or take profit you asked for. Check it.':
     '{said} Una de ellas no recibió el stop loss o take profit que pediste. Compruébalo.',
-  'Take profit on a coin is a limit sell: “sell {toLowerCase} at …”.':
-    'El take profit de una moneda es una venta límite: “sell {toLowerCase} at …”.',
+  'Take profit on a coin is a limit sell: “sell {line} at …”.': 'El take profit de una moneda es una venta límite: “sell {line} at …”.',
   'Your {base} has a linked stop loss and take profit, set on the desk. Cancel that pair there first, then set a new stop loss.':
     'Tu {base} tiene un stop loss y un take profit vinculados, puestos en el escritorio. Primero cancela ese par allí y luego pon un nuevo stop loss.',
   'Its {join} stay with it.': 'Sus {join} siguen con ella.',
@@ -2116,7 +2115,7 @@ export default {
     'Nadie te ha nombrado aún. Un amigo que te nombre te envía un enlace, que se abre aquí.',
   'Someone named you for their protected money: as a friend who helps recover the account if they lose their main key, as their heir, or with an allowance. It is free and gives nobody access to your wallet.':
     'Alguien te nombró para su dinero protegido: como amigo que ayuda a recuperar la cuenta si pierde su clave principal, como heredero o con una asignación. Es gratis y no da a nadie acceso a tu billetera.',
-  'Name them': 'Ponle un nombre',
+  'Name them': 'Elegir persona',
   'Copy their recovery link': 'Copiar su enlace de recuperación',
   'Don’t know whose account this is?': '¿No sabes de quién es esta cuenta?',
   'You get no more warnings about it. Your allowance stays, and their link adds it back.':

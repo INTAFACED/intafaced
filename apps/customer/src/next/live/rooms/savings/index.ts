@@ -5,6 +5,7 @@ import { walletTypedData } from '../../../../features/trade/venue-api';
 import type { Refused } from '../../../plug';
 import type { SavingsPart } from '../../../plug/rooms/savings';
 import { maybeSavings } from '../../money/savings';
+import { press } from '../../pay/asked';
 import type { RoomDeps } from '../index';
 import { wrongPlan, wrongStop } from './may-sign';
 import { asksSavings, AWAY, no, refusalOf } from './reading';
@@ -26,8 +27,13 @@ export function createSavings(deps: RoomDeps): SavingsPart {
     return done ? done.done : no('next.elsewhere', 'Your wallet has an open request in another tab. Finish it first.');
   }
   const OTHER = no('next.other_account', 'Another account or wallet is open now. Nothing was signed.');
-  /** `by`: another wallet of theirs than the open one. */
-  async function signAll(all: readonly ToSign[], mine: () => boolean, by?: string): Promise<Signed[] | Refused> {
+  const LEFT = no('next.left', 'You went back before it was signed. Nothing changed.');
+  /** `by`: another wallet of theirs than the open one. `left`: they went back, so a late yes changes nothing. Left out where it ends something. */
+  async function signAll(
+    all: readonly ToSign[],
+    mine: () => boolean,
+    { by, left }: { by?: string | undefined; left?: AbortSignal | undefined },
+  ): Promise<Signed[] | Refused> {
     const done: Signed[] = [];
     for (const { part, typedData } of all) {
       if (!mine()) return OTHER;
@@ -35,7 +41,9 @@ export function createSavings(deps: RoomDeps): SavingsPart {
         { kind: 'typedData', typedData: walletTypedData(typedData as Parameters<typeof walletTypedData>[0]) },
         typedData.domain.chainId,
         by,
+        left,
       );
+      if (left?.aborted) return LEFT;
       if (answer.status === 'rejected') return no('next.wallet_rejected', 'You declined in your wallet. Nothing changed.');
       if (answer.status !== 'signed')
         return no('next.wallet_failed', answer.status === 'failed' ? answer.message : 'Your wallet didn’t sign it. Nothing changed.');
@@ -48,26 +56,28 @@ export function createSavings(deps: RoomDeps): SavingsPart {
     wallet: address,
     now,
     on: ({ keep, most }) =>
-      during(async ({ person, mine }) => {
-        const id = crypto.randomUUID(),
-          words = await sure(() => call(wordsSchema, '/v1/plans', { id, keep, most }));
-        if (!words.ok) return refusalOf(words);
-        const seen = now.read();
-        if (!('value' in seen)) return no('next.savings_unread', AWAY);
-        const { plan, toSign } = words.data,
-          wrong = await wrongPlan(toSign, plan, { person, keep, most, dollars: seen.value.dollars });
-        if (wrong) return no('next.savings_differ', wrong);
-        const signatures = await signAll(toSign, mine);
-        if ('refused' in signatures) return signatures;
-        const user = userId.read();
-        const over = user === null ? null : maybeSavings(user, plan);
-        try {
-          const answer = await sure(() => call(overviewSchema, `/v1/plans/${id}/sign`, { signatures }));
-          return answer.ok ? null : refusalOf(answer);
-        } finally {
-          over?.();
-        }
-      }),
+      press(deps, ({ left }) =>
+        during(async ({ person, mine }) => {
+          const id = crypto.randomUUID(),
+            words = await sure(() => call(wordsSchema, '/v1/plans', { id, keep, most }));
+          if (!words.ok) return refusalOf(words);
+          const seen = now.read();
+          if (!('value' in seen)) return no('next.savings_unread', AWAY);
+          const { plan, toSign } = words.data,
+            wrong = await wrongPlan(toSign, plan, { person, keep, most, dollars: seen.value.dollars });
+          if (wrong) return no('next.savings_differ', wrong);
+          const signatures = await signAll(toSign, mine, { left });
+          if ('refused' in signatures) return signatures;
+          const user = userId.read();
+          const over = user === null ? null : maybeSavings(user, plan);
+          try {
+            const answer = await sure(() => call(overviewSchema, `/v1/plans/${id}/sign`, { signatures }));
+            return answer.ok ? null : refusalOf(answer);
+          } finally {
+            over?.();
+          }
+        }),
+      ),
     off: () =>
       during(async ({ person, mine }) => {
         const answer = await sure(() => call(offSchema, '/v1/off', {}));
@@ -78,7 +88,7 @@ export function createSavings(deps: RoomDeps): SavingsPart {
         const by = overview.elsewhere,
           wrong = await wrongStop(toSign, { person: by ?? person, dollars: overview.dollars });
         if (wrong) return no('next.savings_differ', `Your savings are off. ${wrong}`);
-        const signed = await signAll(toSign, mine, by);
+        const signed = await signAll(toSign, mine, { by });
         const [stop] = 'refused' in signed ? [] : signed;
         // It is off all the same. Signed, it is off even if somebody took over our service.
         if (!stop) return null;

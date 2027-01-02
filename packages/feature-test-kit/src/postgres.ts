@@ -188,6 +188,18 @@ function end(pids: number[]): number {
   return left.length;
 }
 
+/**
+ * A server that was ended by force leaves its piece of shared memory, and a Mac allows 32 of them in all. Only its file still names it, and
+ * that goes with the folder: so this comes before. One that stopped in its own way has taken both with it. The key is the number of the
+ * folder on the disk, so while that is there it is nobody else's.
+ */
+async function freeMemory(dir: string): Promise<void> {
+  if (process.platform === 'win32') return;
+  const file = await readFile(join(dir, 'data', 'postmaster.pid'), 'utf8').catch(() => '');
+  const key = /^\s*([1-9]\d*)\s+\d+\s*$/.exec(file.split('\n')[6] ?? '')?.[1];
+  if (key) await run('ipcrm', ['-M', key]).catch(() => undefined);
+}
+
 /** A run that was killed, by a timeout for example, cannot clean up. The next one does: only folders of these tests whose run is gone. */
 async function sweep(prefix: string): Promise<void> {
   for (const name of await readdir(tmpdir())) {
@@ -200,6 +212,7 @@ async function sweep(prefix: string): Promise<void> {
       const server = await serverOf(dir);
       const taken = alive(server) && !(await postgresProcesses()).some((p) => p.pid === server && p.command.includes(name));
       if (!taken) await shutDown(dir);
+      await freeMemory(dir);
       await remove(dir);
     } catch {
       // The run after this one tries again.
@@ -266,6 +279,7 @@ export async function startPostgres(
   const cleanUp = async (): Promise<void> => {
     try {
       await shutDown(dir);
+      await freeMemory(dir);
       Reflect.set(server, 'process', undefined);
       // `owner.pid` goes last. Without it the next start would not know that it may clear this folder away.
       await remove(join(dir, 'data'));

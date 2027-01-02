@@ -1,5 +1,6 @@
 /** The pieces of the Pay room, once for the laptop and the phone. */
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { alsoCalled } from '../../../base/command/heard.ts';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFreeze, useFrozen } from '../../../base/frozen.ts';
 import { useSpendNow } from '../../../base/spend-now.ts';
@@ -396,14 +397,16 @@ export const TRY: readonly (readonly [string, string])[] = [
 export const Examples = ({ press }: { press?: (line: string) => void }): JSX.Element => (
   <div className="py-try">
     {TRY.map(([line, says]) => {
+      // What is pressed is what stood there, in the words of the app's language.
+      const shown = alsoCalled(line) ?? line;
       const it = (
         <>
-          <b>{line}</b>
+          <b>{shown}</b>
           <small>{says}</small>
         </>
       );
       return press ? (
-        <button key={line} type="button" onClick={() => press(line)}>
+        <button key={line} type="button" onClick={() => press(shown)}>
           {it}
         </button>
       ) : (
