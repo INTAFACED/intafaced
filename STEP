@@ -1,14 +1,6 @@
 const out={};
 const o=globalThis.old;
-await o.ask('what can leave'); await o.page.keyboard.press('Enter'); await o.draws(6);
-await o.page.getByRole('button',{name:'Stop now'}).click(); await o.draws(10);
-await o.go('/home'); await o.go('/money'); await o.draws(8);
-await o.page.getByRole('tab',{name:'Move'}).click().catch(async()=>{await o.page.getByRole('tab',{name:'Withdraw'}).click();}); await o.draws(3);
-const radios=o.page.getByRole('radio'); const n=await radios.count(); out.n=n;
-let s=await o.page.locator('body').innerText(); out.a=s.slice(s.indexOf('From\n'),s.indexOf('From\n')+300);
-await radios.filter({hasText:/^Your wallet/}).first().click().catch(e=>out.e1=e.message.slice(0,150)); await o.draws(3);
-await o.page.getByRole('radio',{name:/Spending/}).last().click().catch(e=>out.e2=e.message.slice(0,150)); await o.draws(3);
-await o.page.getByRole('textbox',{name:/Amount/}).fill('10'); await o.draws(4);
-s=await o.page.locator('body').innerText(); out.b=s.slice(s.indexOf('From\n'),s.indexOf('From\n')+500);
-await o.snap('l-older-tospending');
+await o.page.getByRole('button',{name:/^Review/}).first().click(); await o.draws(8); await o.snap('l-older-tospending-review');
+let s=await o.page.locator('body').innerText(); const i=s.search(/stopped/); out.r=s.slice(Math.max(0,i-400),i+200);
+out.btns=(await o.page.getByRole('button').allInnerTexts()).filter(x=>/hold|confirm|send|move|back|sign/i.test(x)).slice(-6);
 return out;
