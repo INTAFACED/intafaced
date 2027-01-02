@@ -1,14 +1,2 @@
-t = await home('phone');
-const p = t.page;
-await kit.depth('SOL', 20);
-print(await t.long('SOL', 2000, { stop: 147 }));
-await p.waitForTimeout(1500);
-print(await p.locator('.p-after').allInnerTexts(), p.url());
-await t.snap('21-phone-part');
-await t.go('/home');
-await p.waitForTimeout(800);
-await t.snap('22-phone-home');
-await kit.depth('SOL', 50000);
-await p.goto(`${kit.PUBLIC}/home`);
-await p.waitForTimeout(4000);
-print('after reload', await p.locator('.p-after').allInnerTexts());
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"start":"day","room":"/money","mood":"money"}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAsUW6//DOcntViJpOJRkR\nl2LO05sSJ3xc+vxS6rMwN8xlbPFb6mtn70wvbuX8KDDzVK43VWS4mZPhIMXFJEgS\nEwdpcGWmBrvMLMsRdUWGFgQR1te+esioItyuX9C2y/4KBlzf0sBJIVyIWq6Rp9Cj\nI5lvFO4rzkiTlRuAwz60st2XmzYdpxh5dqt/nc9quQ2LKxSJXV8/v2vOaUf8u+Yk\naA3QIQITv3Fox8JWk4vKlAX/5A9GuISd0dIW6XOdawqBROdpi292PWNu+2Vu/v8n\npiDtpFnDkcDO4dwnVTzEVQMtFeVtf4mWSeVvGa2wf1wde75JrRwAvh2iPqBrPKQJ\n09PMGMYIAveOA/MOnAMZFSXOFtlQQuFjseSHaIoY37fS0GgW7+E4IkmzqurLRG5F\nF9r8M65ZlaAQbDmBA8fMJ7ZIQUt9T+LgVdUTrAX+EaX3KBwc9t2XBzlBAYkjWyqr\nR9jKKM4pWJrRF7GQmimvQrfXzeU6YGLOSt2j9Ve3lrn0+8/fcYOapg3nw/nJNQsb\nYLRaPOGgvtqY3IQ2449ECL0LUpjjqf2RgFaVH3atVuFKf4aD8yzsm6noXt7M7sac\n8b/acaUqQCRZfce+ozzjv5HnvCUI+Fn5IxV3AzbFpJayeEGs3Q/aQXvWQTQM3mD1\nKYa9EkV8MSnZer4zqbhb2NMCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
