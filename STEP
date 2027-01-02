@@ -1,14 +1,16 @@
-await page.goto('/money');
-const read = () => page.evaluate(() => document.querySelector('.m-spend')?.innerText.replace(/\s+/g, ' ') ?? 'none').catch(() => 'moving');
-for (let i = 0; i < 60 && !/spend .*\$1,000/.test(await read()); i++) await page.waitForTimeout(250);
+await t.go('/money');
+const read = () => page.evaluate(() => document.querySelector('.m-spend')?.innerText.replace(/\s+/g, ' ') ?? 'none');
+for (let i = 0; i < 20 && !/spend .*\$1,000/.test(await read()); i++) await page.waitForTimeout(500);
 print('online: ' + (await read()));
 const began = Date.now(); let was = '';
 await page.context().setOffline(true);
-while (Date.now() - began < 50000) {
+while (Date.now() - began < 170000) {
   const is = await read();
   if (is !== was) print(((Date.now() - began) / 1000).toFixed(1) + ' s: ' + is);
   was = is;
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(500);
 }
-await t.snap('offline2');
+await t.snap('offline-long');
 await page.context().setOffline(false);
+await page.waitForTimeout(8000);
+print('back: ' + (await read()));
