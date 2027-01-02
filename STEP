@@ -1,0 +1,17 @@
+globalThis.mm = await kit.metamask(); const p = mm.t.page;
+await kit.signUp(mm.t, kit.freshTester()); await mm.t.go('/home'); await p.waitForTimeout(3000);
+await p.getByRole('button', { name: 'Your account', exact: true }).click(); await p.waitForTimeout(2500);
+await p.getByRole('button', { name: /^Your wallet .*Open$/ }).click(); await p.waitForTimeout(3000);
+await p.getByRole('button', { name: 'MetaMask Connect' }).click(); await p.waitForTimeout(3000);
+for (let i = 0; i < 4; i++) { const q = await mm.asks(); print('ask', i, q?.slice(0, 40)); if (!q) break; if (/^Add Base Sepolia|^Switch/.test(q)) await mm.no(); else await mm.yes(); await p.bringToFront(); await p.waitForTimeout(3000); }
+await mm.t.go('/home'); await p.waitForTimeout(3000);
+globalThis.measure = () => p.evaluate(() => {
+  const s = document.querySelector('.hero-sum .wallet-shut > span'), h = [...document.querySelectorAll('h2')].find((e) => e.textContent.includes('One account to trade')), head = document.querySelector('.hero-head');
+  if (!s || !h) return { sentence: s?.textContent ?? null, heading: !!h };
+  const r = document.createRange(); r.selectNodeContents(s); const a = r.getBoundingClientRect(), b = h.getBoundingClientRect();
+  return { words: s.textContent, sentenceEnds: a.bottom, headingBegins: b.top, clear: b.top > a.bottom, head: head.getBoundingClientRect().height };
+});
+print('BEFORE', JSON.stringify(await measure())); await mm.t.snap('before');
+await p.getByRole('button', { name: 'Allow trading', exact: true }).first().click(); await p.waitForTimeout(3500);
+for (let i = 0; i < 5; i++) { const q = await mm.asks(); print('ask', i, q?.slice(0, 40)); if (!q) break; const net = /^Add Base Sepolia|^Switch/.test(q); await (net ? mm.no() : mm.yes()); await p.bringToFront(); await p.waitForTimeout(3500); if (net) break; }
+for (const [width, height] of [[1440, 900], [1710, 980], [1280, 800], [1060, 800]]) { await p.setViewportSize({ width, height }); await p.waitForTimeout(900); print(width, JSON.stringify(await measure())); await mm.t.snap(`refused-${width}`); }
