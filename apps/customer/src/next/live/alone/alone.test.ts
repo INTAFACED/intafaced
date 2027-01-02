@@ -940,6 +940,24 @@ it('has their own wallet close what an idea can’t close any more, and then bri
   half.say.sign = (nth) => (nth === 2 ? { status: 'rejected' } : null);
   expect(await half.alone.bringBack(RUN)).toMatchObject({ ok: false, words: expect.stringContaining('its trade is closed') });
 });
+// Catches: a close during a freeze that worked, answered with "nothing was sent" because the money behind it has to wait (#22768).
+it('says in a freeze that its trade is closed, and only once the list shows nothing open', async () => {
+  const frozen = async (open: unknown) => {
+    const one = await stuck(),
+      answers = one.world.answers!;
+    one.world.answers = (path, nth) => {
+      if (path === 'strategyRuns.list' && one.signs.length > 0) return { ok: true, data: { runs: [{ ...ENDED, open }] } };
+      const answer = answers(path, nth);
+      const isMove = (answer as { data?: { amount?: unknown } } | undefined)?.data?.amount === '412.5';
+      return isMove ? { ok: false, reason: 'error', status: 403, message: 'Nothing was sent.', code: 'trade.account_frozen_self' } : answer;
+    };
+    const end = await one.alone.bringBack(RUN, true);
+    expect(one.signs).toHaveLength(1);
+    return end;
+  };
+  expect(await frozen([])).toMatchObject({ ok: false, words: expect.stringMatching(/^Everything it held is closed\./) });
+  for (const open of [[LEFT], null]) expect(await frozen(open)).toMatchObject({ ok: false, words: expect.not.stringContaining('closed') });
+});
 // Catches: an order for their own wallet that opens something, is larger than what they were shown, or is for another market or account.
 it.each([
   ['could open something', { reduceOnly: false }],

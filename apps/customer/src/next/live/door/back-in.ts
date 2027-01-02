@@ -16,6 +16,7 @@ import { SUPPORT_GUEST_CREATE } from '@intafaced/contracts/support-guest-create-
 import { validEmail } from '../../../features/public/plain';
 import { requestOwnerPasskey, type PasskeyAssertion } from '../../../features/session/plain';
 import type { ApiClient, ApiResult } from '../../../shared/api';
+import { isAppWithoutPasskeys } from '../../../shared/passkeys-here';
 import type { Answer, Door } from '../../plug/person';
 import { done, mayHaveHappened, refused, type Failed } from '../you/parts';
 import type { FromMail } from './from-mail';
@@ -116,7 +117,10 @@ export function createBackIn(deps: BackInDeps) {
     const identifier = typed.trim(),
       here = deps.watch();
     if (!identifier) return refused('no_name', 'Enter your email address or handle first.', { field: 'name' });
-    if (password === '') return refused('no_password', 'Enter your password, or use a passkey.', { field: 'password' });
+    if (password === '')
+      return refused('no_password', isAppWithoutPasskeys() ? 'Enter your password.' : 'Enter your password, or use a passkey.', {
+        field: 'password',
+      });
     const mine = await proof(identifier, password);
     if (!here()) return GONE;
     if ('ok' in mine) return no(mine);
@@ -163,7 +167,11 @@ export function createBackIn(deps: BackInDeps) {
     if (!identifier) return refused('no_name', 'Enter your email address or handle first.', { field: 'name' });
     if (!text) return refused('no_words', 'Explain why it should be unfrozen.', { field: 'reason' });
     if (password === '')
-      return refused('no_password', 'Enter your password, or use a passkey. It doesn’t sign you in.', { field: 'password' });
+      return refused(
+        'no_password',
+        isAppWithoutPasskeys() ? 'Enter your password.' : 'Enter your password, or use a passkey. It doesn’t sign you in.',
+        { field: 'password' },
+      );
     const mine = await proof(identifier, password);
     if ('ok' in mine) return no(mine);
     const answer = await deps.api().call(IDENTITY_ACCOUNT_APPEAL_SUBMIT_SIGNED_OUT, {

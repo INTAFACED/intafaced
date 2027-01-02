@@ -4,7 +4,7 @@ import { cmp, mul } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import { useSpeech } from '../../speech/speech.ts';
 import { HouseIs, useKnown, usePlug } from '../columns/kit.tsx';
-import { limitWords } from './form.ts';
+import { limitWords, useRaise } from './limit-words.ts';
 
 /**
  * Near is four fifths of what may still go: below that nobody has to think of it. `said`: what the form says already, which isn't said twice. `under`: it
@@ -23,10 +23,12 @@ export function LimitNear({
 }): JSX.Element | null {
   const now = useKnown(usePlug().pay?.now),
     { leave } = useContext(HouseIs),
-    speech = useSpeech();
+    speech = useSpeech(),
+    raise = useRaise(amount);
   if (!now?.today || now.off || amount === null || cmp(mul(amount, '5', 'ceil'), mul(now.today.left, '4', 'floor')) < 0) return null;
-  const words = limitWords(now, speech),
-    leads = !!leave && !(under && now.most !== null && cmp(now.today.left, now.most) < 0);
+  const words = limitWords(now, speech, amount),
+    // The button of the form leads there already.
+    leads = !!leave && !raise && !(under && now.most !== null && cmp(now.today.left, now.most) < 0);
   return words === said && !leads ? null : (
     <div className="pay-limit" aria-live="polite">
       {words === said ? null : <p className={note}>{words}</p>}

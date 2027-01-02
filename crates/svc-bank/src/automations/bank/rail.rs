@@ -101,6 +101,30 @@ pub(crate) fn switched_off(d: &Deps<'_>) -> Result<(), Refusal> {
         .map_err(|e| pg(&e))
     })
 }
+/// Somebody was told that these dollars come, and after an hour they aren't there: the partner signs nothing, or what we send doesn't get through.
+pub(super) fn dollars_late(
+    d: &Deps<'_>,
+    paid: &str,
+    number: &str,
+    cents: i64,
+) -> Result<(), Refusal> {
+    let says = format!(
+        "${} of payment {paid} has been on its way back to the customer for more than an hour. It goes on by itself.",
+        super::orders::dollars(cents)
+    );
+    alarm(d, "dollars_late", &format!("{paid}/{number}"), Some(&says))
+}
+pub(super) fn dollars_there(d: &Deps<'_>, paid: &str, number: &str) -> Result<(), Refusal> {
+    with(d.store(), |c| {
+        c.execute(
+            "UPDATE bank.dollars_back SET there_ms=$2 WHERE number=$1::text::uuid AND there_ms IS NULL",
+            &[&number, &d.now().0],
+        )
+        .map(|_| ())
+        .map_err(|e| pg(&e))
+    })?;
+    alarm(d, "dollars_late", &format!("{paid}/{number}"), None)
+}
 /// They had been told to pay another way by the time we heard that it went through, so they can still say that they did.
 pub(super) fn settled_late(d: &Deps<'_>, plan: &str) -> Result<(), Refusal> {
     with(d.store(), |c| {

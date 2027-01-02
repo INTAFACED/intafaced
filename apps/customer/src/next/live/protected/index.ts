@@ -71,6 +71,8 @@ import {
   OTHER_NAME,
   UNLIKE,
   no,
+  HEIR_AGREES_NOT,
+  NO_FRIEND,
   NO_HEIR_YET,
   NO_WALLET,
   NOT_HERE,
@@ -242,6 +244,8 @@ function signal(): Sealed['out'] {
 }
 /** So much as the contract can count. */
 const ALL = (1n << 128n) - 1n;
+/** A friend's yes that hasn't landed by then counts for nothing any more. */
+const AGREES_FOR_S = 3_600;
 /** What the account may wait with, so that the same thing has to be confirmed a second time. */
 const TWICE: ReadonlySet<ProtectedOrder['do']> = new Set(['pay', 'finish', 'limit', 'cap', 'guardians', 'heir', 'move key', 'leave']);
 /** What our service surely didn't hand in. Any other answer may have come after it did. */
@@ -1024,6 +1028,21 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       if (!of || open === null) return NO_WALLET;
       return { call: { do: 'inherit', safe: of.account.address }, by: 'everyday wallet', waits: at.waits.notice };
     }
+    if (order.do === 'agree') {
+      const of = oneOf(now.every, order.account),
+        one = of?.view.waiting.find(({ id }) => id === order.id);
+      if (!of || open === null) return NO_WALLET;
+      if (!of.account.guardians.some(({ address }) => same(address, open))) return NO_FRIEND;
+      if (same(of.account.heir?.who.address ?? null, open)) return HEIR_AGREES_NOT;
+      if (!one) return no('protected.over', 'This request is no longer pending.');
+      // What they read has to be what they agree to, byte for byte.
+      const asked = callOf(one.asked, of.account.address),
+        call = asked ? (await chain()).callData(asked) : null;
+      if (!call || !same(call, one.call)) return UNLIKE;
+      const safe = of.account.address,
+        deadline = of.view.now + AGREES_FOR_S;
+      return { call: { do: 'agree', safe, id: one.id, call, guardian: open, deadline }, by: 'everyday wallet', waits: null };
+    }
     if (order.do === 'take' && order.as === 'heir') {
       const of = oneOf(now.every, order.account),
         start = startOf(order, at.chainId);
@@ -1313,10 +1332,10 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
         gift: gift > 0n ? { asset: gas, amount: ofUnits(gift, 18), first } : null,
         means:
           order.do === 'protect' || order.do === 'take'
-            ? meaning(order, ready.waits.slow)
+            ? meaning(order, ready.waits)
             : // also when what waited is finished: that is when it begins to hold
               told.call.do === 'guardians'
-              ? meaning({ ...told.call, need: told.call.threshold }, ready.waits.slow)
+              ? meaning({ ...told.call, need: told.call.threshold }, ready.waits)
               : null,
         waits: waitedAlready(order, data) ? null : told.waits,
         ...(isUrgent({ order }) && now.data.ahead > 0 && (told.by === 'main key' || deps.paysAhead(from))
@@ -1416,6 +1435,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     leave: 'Account handed over.',
     'bring back': 'New main key named.',
     take: 'The account is yours. Only the settings you just made apply.',
+    agree: 'You agreed. They can confirm it sooner now.',
     inherit: 'Claim requested. If the owner doesn’t respond, you can take the account after the notice period.',
   };
   /**

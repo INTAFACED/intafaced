@@ -246,6 +246,20 @@ if (!available) {
       ).rejects.toMatchObject({ code: 'auth.step_up_required' });
     });
 
+    it('one confirmation gives the rights over one business once, also when both are asked for at the same moment', async () => {
+      const session = await register();
+      await enrolTotp(session.userId);
+      grants.set(`${session.userId}:${MERCHANT}`, { refundsCreate: true, payoutSend: false });
+      const factorProof = await freshProof(session, null);
+      const asked = { userId: session.userId, sessionId: session.sessionId, merchantId: MERCHANT, factorProof };
+      const answers = await Promise.allSettled([
+        auth.stepUpPay({ ...asked, scopes: ['pay:refund'] }),
+        auth.stepUpPay({ ...asked, scopes: ['pay:refund'] }),
+      ]);
+      expect(answers.map((a) => a.status).sort()).toEqual(['fulfilled', 'rejected']);
+      await expect(auth.stepUpPay({ ...asked, scopes: ['pay:refund'] })).rejects.toMatchObject({ code: 'auth.step_up_required' });
+    });
+
     it('is atomic: a failed action leaves no audit row and does not spend the proof', async () => {
       const session = await register();
       await enrolTotp(session.userId);

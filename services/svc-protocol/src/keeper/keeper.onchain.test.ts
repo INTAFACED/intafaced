@@ -554,6 +554,28 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     const after = await look();
     expect(after.waiting).toEqual([]);
     expect(after.tokens.find((one) => one.token === coin)?.caps).toEqual([{ payee: shop, perDay: '90' }]);
+    // Catches: a friend who reads another time than the contract's, or agrees to what isn't shown. Whoever follows it hears of it.
+    const big = call('paySlowly', [safe, coin, shop, 90n]);
+    expect(await handedIn(fresh, big)).toBe('done');
+    const [asked_] = (await look()).waiting;
+    expect(asked_!.from - asked_!.since!).toBe(Number(WAITS.slow));
+    expect(asked_).not.toHaveProperty('agreedBy');
+    const yes = (by: PrivateKeyAccount) =>
+      call('agree', [safe, asked_!.id, asked_!.call, by.address, BigInt(asked_!.since! + 3_600), '0x']);
+    expect(await handedIn(fresh, yes(fresh))).toBe('not yours');
+    const friend = friends[0]!;
+    await tester().setBalance({ address: friend.address, value: parseEther('1') });
+    expect(await handedIn(friend, yes(friend))).toBe('done');
+    expect(await handedIn(friends[1]!, yes(friends[1]!))).toBe('not allowed');
+    const { block: now } = await watchedChain(rpcUrl).head();
+    expect((await watchedChain(rpcUrl).logs(keeper, 0n, now)).map((one) => one.name)).toContain('Agreed');
+    expect((await look()).waiting).toEqual([
+      { ...asked_, from: asked_!.since! + Number(WAITS.agreed), until: expect.any(Number), agreedBy: friend.address },
+    ]);
+    await later(WAITS.agreed);
+    expect(await handedIn(fresh, big)).toBe('done');
+    expect((await look()).waiting).toEqual([]);
+
     // An order that waits is void once it is stopped, and is not shown any more.
     expect(await handedIn(fresh, raise)).toBe('done');
     expect(await handedIn(fresh, call('stop', [safe, 0n, [], []]))).toBe('done');

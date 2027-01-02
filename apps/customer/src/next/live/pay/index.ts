@@ -35,7 +35,8 @@ import type { SignRequest, SignResult } from '../../../features/protocol/plain';
 import { walletTypedData } from '../../../features/trade/venue-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { dateWords, timeWords } from '../../base/locale';
-import { dollars, freesOf, limitSays } from './limit-says';
+import { dollars, freesOf, limitSays, raiseOf } from './limit-says';
+import { raiseSays } from '../../base/raise.ts';
 import { STOPPED } from '../../base/stopped.ts';
 import { cantOf, cutWords, onceFrom, onlyOurs } from '../../base/brought.ts';
 import type { Dec, Known, Refused } from '../../plug';
@@ -531,7 +532,7 @@ export function createPay(deps: PayDeps): Pay {
   const keepsOf = (day: Overview['day']): Pick<PayNow, 'stopped' | 'today' | 'keeps'> => {
     if (day?.off) return { stopped: true, keeps: { left: '0', words: STOPPED } };
     if (!day?.limited || day.left === null) return {};
-    const today = { left: day.left, ...(day.limit ? { limit: day.limit } : {}), ...freesOf(day.frees) };
+    const today = { left: day.left, ...(day.limit ? { limit: day.limit } : {}), ...freesOf(day.frees), ...raiseOf(day.raise) };
     return { today, keeps: { left: day.left, words: limitSays(today) } };
   };
   /** The wallet they brought, and why it can't pay, or that it has to be connected first. */
@@ -703,7 +704,10 @@ export function createPay(deps: PayDeps): Pay {
     if (here?.off) all.push({ field: 'account', words: here.off, weight: 'stops' });
     else if (here?.cant) all.push({ field: 'account', words: here.cant, weight: 'stops' });
     else if (here?.brought && isOnlyOurs(d)) all.push({ field: 'account', words: onlyOurs(d.do), weight: 'stops' });
-    if (n !== null && most !== null && compare(n, dec(most)!) > 0)
+    // Before what is missing: more dollars don't help against a limit.
+    if (n !== null && here?.today && compare(n, dec(here.today.left)!) > 0)
+      all.push({ field: 'amount', words: limitSays(here.today) + raiseSays(here.today.raise, amount), weight: 'stops' });
+    else if (n !== null && most !== null && compare(n, dec(most)!) > 0)
       all.push({
         field: 'amount',
         words:
@@ -714,8 +718,6 @@ export function createPay(deps: PayDeps): Pay {
               : `You can pay with ${dollars(most)} now, your savings included.`,
         weight: 'stops',
       });
-    else if (n !== null && here?.today && compare(n, dec(here.today.left)!) > 0)
-      all.push({ field: 'amount', words: limitSays(here.today), weight: 'stops' });
     return all;
   }
 

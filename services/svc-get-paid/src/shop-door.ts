@@ -13,6 +13,7 @@ import {
   type ShopMessageType,
   type ShopOrder,
 } from '@intafaced/get-paid-contract';
+import { readsAsOurs } from '@intafaced/contracts/our-names';
 import type { Address } from 'viem';
 import type { App } from './app.js';
 import { transact, type Db } from './db.js';
@@ -93,6 +94,7 @@ export async function createShop(
   who: Who,
   { id, ...asked }: { id: string; name: string; site: string; hook?: string | undefined },
 ): Promise<{ shop: Shop; key: string | null }> {
+  if (readsAsOurs(asked.name)) throw new Refusal('get_paid.name_ours', 'Use your shop’s own name. This one reads as ours.');
   // All of its money goes there for as long as the key stands.
   const { into: wallet } = await paidWallet(app, who, true);
   const site = siteFrom(asked.site);

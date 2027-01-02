@@ -267,6 +267,14 @@ export class ActionApprovalService {
     if (samePerson !== hasPrincipal) {
       throw new ActionApprovalError('approval kind does not match this consume', 'action_approval.target_mismatch');
     }
+    // Whoever asked for it applies it: nobody else uses up, or sets off, what two others agreed on.
+    if (
+      !samePerson &&
+      input.consumerPrincipalId !== undefined &&
+      row.requesterId.toLowerCase() !== input.consumerPrincipalId.toLowerCase()
+    ) {
+      throw new ActionApprovalError('only the person who asked for this approval can apply it', 'action_approval.not_requester');
+    }
     if (samePerson && (row.requesterId !== input.principalUserId || row.sessionId !== input.principalSessionId)) {
       throw new ActionApprovalError(
         'only the user and session that proved the factor can consume this approval',

@@ -120,6 +120,23 @@ it('a wallet that approves the same invoice again and again and never sends it g
   expect(await w.balance(seller)).toBe(usd(20));
 });
 
+// Catches: "$20 was sent" said to somebody whose wallet never sent it, until the last block is there for good.
+it('what its own wallet didn’t send in time is never said to be sent, also where that wallet was asked and said no', async () => {
+  const [seller, closed, refused] = [await w.person('florist'), await w.stranger(100), await w.stranger(100)];
+  const link = await w.offer(seller, { amount: '20' });
+  const ids = [await w.buy(closed, link.code), await w.buy(refused, link.code)] as const;
+  expect((await w.ok(refused, call.OPEN_BUY_SEND, { params: { id: ids[1] } })).send).not.toBeNull();
+  await w.wait(700n);
+  for (const [who, id] of [
+    [closed, ids[0]],
+    [refused, ids[1]],
+  ] as const) {
+    const now = await w.ok(who, call.OPEN_BUY_READ, { params: { id } });
+    expect(now).toMatchObject({ state: 'over', payments: [{ state: 'stopping', why: null, final: false }] });
+  }
+  expect(await w.balance(seller)).toBe(0n);
+});
+
 // Catches: a web shop that takes no order for days because somebody filled a thousand baskets, and an order that is over while its guest pays.
 it('a web shop with a thousand unpaid orders still takes the next one: the oldest that nobody is paying makes room', async () => {
   const [seller, guest] = [await w.person('bookshop'), await w.stranger(100)];

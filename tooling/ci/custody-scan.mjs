@@ -7,56 +7,58 @@ const SERVICES = join(ROOT, 'services');
 const VENDOR = join(ROOT, 'vendor');
 const MODULES_TS = join(ROOT, 'packages', 'config', 'src', 'modules.ts');
 
-function deriveProtocolPlaneServices() {
+/** Every service the registry calls not custodial. `alone`: on the Protocol Plane and no other, where our ledger has no business at all. */
+function notCustodial() {
   if (!existsSync(MODULES_TS)) {
     console.error(`\n✖ CUSTODY SCAN FAILED — cannot read the module registry at ${relative(ROOT, MODULES_TS)}\n`);
-    console.error('  The Protocol Plane service list is derived from it. Without it this gate does not know what to walk.\n');
+    console.error('  The list of services is derived from it. Without it this gate does not know what to walk.\n');
     process.exit(1);
   }
 
   const source = readFileSync(MODULES_TS, 'utf8');
   const entry = /service:\s*'([^']+)'[^}]*?planes:\s*\[([^\]]*)\][^}]*?custodial:\s*(true|false)/g;
   const derived = [];
-  let match;
-  while ((match = entry.exec(source)) !== null) {
-    const [, service, planesRaw, custodial] = match;
+  for (const [, service, planesRaw, custodial] of source.matchAll(entry)) {
     const planes = [...planesRaw.matchAll(/'([^']+)'/g)].map((m) => m[1]);
-    if (planes.length === 1 && planes[0] === 'protocol' && custodial === 'false') derived.push(service);
+    if (custodial === 'false') derived.push({ service, alone: planes.length === 1 && planes[0] === 'protocol' });
   }
 
-  if (derived.length === 0) {
+  if (!derived.some((one) => one.alone)) {
     console.error(`\n✖ CUSTODY SCAN FAILED — parsed ${relative(ROOT, MODULES_TS)} and found no Protocol Plane module\n`);
     console.error('  Either the registry changed shape or every protocol module became custodial. Both need a human.\n');
     console.error('  This is a fail-closed guard: scanning an empty set and printing ✓ is the bug it exists to prevent.\n');
     process.exit(1);
   }
 
-  return derived.sort();
+  return derived.sort((one, other) => one.service.localeCompare(other.service));
 }
 
-const PROTOCOL_PLANE_SERVICES = deriveProtocolPlaneServices();
+const SCANNED = notCustodial();
+const PROTOCOL_PLANE_SERVICES = SCANNED.filter((one) => one.alone).map((one) => one.service);
 
+// What these services may take from the ledger's package, and nothing else: sums. A list of what is forbidden would miss the next recipe.
+// It is read from the text, so a namespace, a default or a dynamic import, `require` and a re-export all count. A service could still ask the
+// ledger over the network without any of this: the ledger itself refuses that, because only a key it knows may post there.
+const MAY_TAKE = /^@intafaced\/ledger-client\/money$/;
+const FROM_THE_LEDGER = /@intafaced\/ledger-client(?:\/[\w./-]*)?/g;
 const WRITE_SURFACE = [
-  { pattern: /\bledger\s*\.\s*post\s*\(/, reason: 'calls ledger.post() — that is custody' },
-  { pattern: /from\s+['"]@intafaced\/ledger-client\/recipes['"]/, reason: 'imports ledger write recipes' },
-  { pattern: /from\s+['"]@intafaced\/ledger-client\/post-recipe['"]/, reason: 'imports the postRecipe door client — that posts' },
-  { pattern: /\bpostRecipe\s*\(/, reason: 'calls postRecipe() — that is custody' },
   {
-    pattern:
-      /import\s*\{[^}]*\b(recipes|deposit|withdrawHold|withdrawSettle|tradeFill|escrowLock|escrowRelease|stake|feeCharge|rewardPay|mintEmission|loanCollateralLock|loanCollateralRelease|loanDraw|loanRepay|loanLiquidate|loanBadDebt|loanReserveFund)\b[^}]*\}\s*from\s*['"]@intafaced\/ledger-client['"]/s,
-    reason: 'imports a ledger write recipe',
+    test: (content) => [...content.matchAll(FROM_THE_LEDGER)].some(([name]) => !MAY_TAKE.test(name)),
+    reason: 'takes more than sums (/money) from @intafaced/ledger-client — what posts lies there',
   },
+  { test: (content) => /ledger-client\/(?:src|dist)\//.test(content), reason: "reaches into the ledger client's files" },
   {
-    pattern: /import\s*\{[^}]*\bLedgerClient\b[^}]*\}\s*from\s*['"]@intafaced\/ledger-client['"]/s,
-    reason: 'imports the writable LedgerClient — use ReadOnlyLedgerClient on this plane',
+    test: (content) => /\bpostRecipe\b|\bledger\s*(?:\?\.|\.)\s*post\b|\bledger\.post\b/.test(content),
+    reason: 'names a door that posts to the ledger — that is custody',
   },
 ];
 
 const RUST_WRITE_SURFACE = [
-  { pattern: /\.post_recipe\s*\(/, reason: 'sends a ledger recipe (.post_recipe) — that is custody' },
-  { pattern: /"[^"\n]*\b(postRecipe|ledger\.post)\b[^"\n]*"/, reason: 'names a ledger posting door — that posts' },
+  { test: (content) => /\.post_recipe\s*\(/.test(content), reason: 'sends a ledger recipe (.post_recipe) — that is custody' },
+  { test: (content) => /"[^"\n]*\b(postRecipe|ledger\.post)\b[^"\n]*"/.test(content), reason: 'names a ledger posting door — that posts' },
   {
-    pattern: /"INTERNAL_SERVICE_SECRET"|\binternal_service\s*\(|\bs2s::/,
+    alone: true,
+    test: (content) => /"INTERNAL_SERVICE_SECRET"|\binternal_service\s*\(|\bs2s::/.test(content),
     reason: 'loads the internal service secret, the one that reaches ledger.post',
   },
 ];
@@ -87,33 +89,61 @@ const violations = [];
 let filesScanned = 0;
 
 const CRATES = join(ROOT, 'crates');
-const sourcesOf = (service) => [
-  ...walk(join(SERVICES, service), ['.ts', '.tsx']).map((file) => [file, WRITE_SURFACE]),
-  ...walk(join(CRATES, service, 'src'), ['.rs']).map((file) => [file, RUST_WRITE_SURFACE]),
-];
+const PACKAGES = join(ROOT, 'packages');
+const CODE = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
+// One desk of ours takes a wrong post back, each time with the yes of both founders, through a door the ledger has for that alone.
+const EXCUSED = /^services\/svc-ops\/src\/ledger-reversals\/[\w.-]+\.ts$/;
+const isTest = (file) => /\.(?:test|spec)\.\w+$|[/\\](?:tests?|__tests__)[/\\]/.test(file);
 const built = (service) => existsSync(join(SERVICES, service)) || existsSync(join(CRATES, service, 'src'));
-for (const service of PROTOCOL_PLANE_SERVICES) {
-  for (const [file, surface] of sourcesOf(service)) {
+function look(dir, extensions, surface, { alone = true, who, skip = () => false }) {
+  for (const file of walk(dir, extensions)) {
+    if (skip(file) || EXCUSED.test(relative(ROOT, file).split(sep).join('/'))) continue;
     filesScanned++;
     const content = readFileSync(file, 'utf8');
-    const rel = relative(ROOT, file);
-
-    for (const { pattern, reason } of surface) {
-      if (pattern.test(content)) {
+    for (const one of surface)
+      if ((alone || !one.alone) && one.test(content))
         violations.push({
-          check: 'ledger-write-on-protocol-plane',
-          file: rel,
-          reason,
-          detail: `${service} is a Protocol Plane service — it must never hold or move user value (§16.9, §22)`,
+          check: 'ledger-write-outside-custody',
+          file: relative(ROOT, file),
+          reason: one.reason,
+          detail: `${who} — it must never hold or move user value (§16.9, §22)`,
         });
-      }
-    }
   }
 }
 
-const contractDirs = [...PROTOCOL_PLANE_SERVICES.map((s) => join(SERVICES, s)), join(ROOT, 'contracts')];
+const ours = new Map(
+  (existsSync(PACKAGES) ? readdirSync(PACKAGES) : [])
+    .map((name) => join(PACKAGES, name))
+    .filter((dir) => existsSync(join(dir, 'package.json')))
+    .map((dir) => [JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name, dir]),
+);
+/** Our own packages that a folder is built with, and theirs. The ledger's own client is what everything here is measured against. */
+function builtWith(dir, all = new Map()) {
+  const file = join(dir, 'package.json');
+  if (!existsSync(file)) return all;
+  for (const name of Object.keys(JSON.parse(readFileSync(file, 'utf8')).dependencies ?? {})) {
+    if (!ours.has(name) || all.has(name) || name === '@intafaced/ledger-client') continue;
+    all.set(name, ours.get(name));
+    builtWith(ours.get(name), all);
+  }
+  return all;
+}
+
+const beneath = new Map();
+for (const { service, alone } of SCANNED) {
+  const who = `${service} is not custodial${alone ? ' and on the Protocol Plane alone' : ''}`;
+  look(join(SERVICES, service), CODE, WRITE_SURFACE, { alone, who });
+  look(join(CRATES, service, 'src'), ['.rs'], RUST_WRITE_SURFACE, { alone, who });
+  for (const [name, dir] of builtWith(join(SERVICES, service))) beneath.set(name, { dir, by: [...(beneath.get(name)?.by ?? []), service] });
+}
+// A package could hand on what its service may not take itself.
+for (const [name, { dir, by }] of beneath)
+  look(join(dir, 'src'), CODE, WRITE_SURFACE, { who: `${name} is built into ${by.join(', ')}, which are not custodial`, skip: isTest });
+
+const contractDirs = [...PROTOCOL_PLANE_SERVICES.map((s) => join(SERVICES, s)), join(ROOT, 'contracts'), PACKAGES];
 for (const dir of contractDirs) {
   for (const file of walk(dir, ['.sol'])) {
+    if (/^packages\/[^/]+\/lib\//.test(relative(ROOT, file))) continue; // somebody else's, fetched beside ours
     filesScanned++;
     const content = readFileSync(file, 'utf8');
     const rel = relative(ROOT, file);
@@ -154,7 +184,7 @@ if (violations.length > 0) {
 const scanned = PROTOCOL_PLANE_SERVICES.filter(built);
 const pending = PROTOCOL_PLANE_SERVICES.filter((s) => !built(s));
 console.log(
-  `✓ custody-scan clean — ${filesScanned} files across ${scanned.length} Protocol Plane service(s) derived from modules.ts` +
+  `✓ custody-scan clean — ${filesScanned} files across ${SCANNED.filter((one) => built(one.service)).length} services that are not custodial (${scanned.length} on the Protocol Plane alone) and ${beneath.size} packages they are built with, derived from modules.ts` +
     `${scanned.length === 0 ? ' (none built yet — check re-arms automatically when the first one lands)' : ''}` +
     `${pending.length > 0 ? `; ${pending.join(', ')} registered but not built yet — arms automatically` : ''}` +
     '; no vendor/ tree',

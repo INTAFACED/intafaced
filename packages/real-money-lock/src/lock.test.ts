@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -189,6 +189,32 @@ describe('what went out in 24 hours', () => {
     await expect(tally.take(entry('c', day), most)).resolves.toBe(true);
   });
 
+  // Catches: a second signature under a name that was counted, in a day or long after it.
+  it('another signature under the same name is let through only once the first was given back', async () => {
+    const tally = new TallyFile(':memory:');
+    const signed = (by: string, ms: number) => ({ ...trade('a', '50'), atMs: at(ms).getTime(), signed: by });
+    const most = parseAmount('120');
+    expect([await tally.take(signed('1', 0), most), await tally.take(signed('1', 0), most)]).toEqual([true, false]);
+    for (const ms of [0, 3 * day]) expect(await reasonOf(tally.take(signed('2', ms), most))).toBe('key_reused');
+    await tally.giveBack({ purpose: 'trade', key: 'a' });
+    expect(await tally.take(signed('2', 0), most)).toBe(true);
+  });
+
+  // Catches: a move tried again days later that goes out beside a full day, because its name was counted once.
+  it('a move tried again after its 24 hours needs room again', async () => {
+    const tally = new TallyFile(':memory:');
+    const entry = (key: string, ms: number) => ({ ...trade(key, '50'), atMs: at(ms).getTime() });
+    const most = parseAmount('120');
+    await tally.take(entry('old', 0), most);
+    await tally.take(entry('b', day), most);
+    await tally.take(entry('c', day), most);
+    await expect(tally.fits(entry('old', day), most)).rejects.toThrow(/24 hours/);
+    await expect(tally.take(entry('old', day), most)).rejects.toThrow(/24 hours/);
+    await tally.giveBack({ purpose: 'trade', key: 'c' });
+    await expect(tally.take(entry('old', day), most)).resolves.toBe(false);
+    await expect(tally.take(entry('d', day), most)).rejects.toThrow(/24 hours/);
+  });
+
   // Catches: two programs that each see the last room and both take it.
   it('two at once never pass the total together', async () => {
     const path = join(folder, 'two.sqlite');
@@ -204,6 +230,19 @@ describe('what went out in 24 hours', () => {
     const total = taken.reduce(add, ZERO);
     expect(total <= most).toBe(true);
     expect(total > parseAmount('110')).toBe(true);
+  });
+
+  // Catches: a day's total that a restart forgets, because its path names no file.
+  it('whatever a path is called, the tally is a file that the next start finds', async () => {
+    const name = `file:TEST-${process.pid}?mode=memory`;
+    const entry = { ...trade('a', '50'), atMs: NOW.getTime() };
+    try {
+      const [before, after] = [new TallyFile(name), new TallyFile(name)];
+      expect([await before.take(entry, parseAmount('60')), await after.take(entry, parseAmount('60'))]).toEqual([true, false]);
+      expect(existsSync(name)).toBe(true);
+    } finally {
+      rmSync(name, { force: true });
+    }
   });
 
   it('a tally that cannot be written lets nothing out', async () => {

@@ -27,7 +27,13 @@ import {
   runReconciliationControlInputSchema,
   updateReconciliationControlInputSchema,
 } from '@intafaced/contracts/ledger-reconciliation';
-import { edgeActionPayloadHash, readApprovalIds, unwiredApprovalConsumer, type ActionApprovalConsumer } from './action-approval-consume.js';
+import {
+  assertApprovalKind,
+  edgeActionPayloadHash,
+  readApprovalIds,
+  unwiredApprovalConsumer,
+  type ActionApprovalConsumer,
+} from './action-approval-consume.js';
 import { EdgeComplianceQueue, edgeComplianceHonesty, type EdgeComplianceHonesty } from './compliance-honesty.js';
 import { readConfirmOperatorId, requireDualControl } from './dual-control.js';
 
@@ -261,6 +267,7 @@ export function createAdminApi(state: KillSwitchState, deps: AdminApiDeps): Admi
         },
         operator,
       );
+      assertApprovalKind(consumed, 'edge.kill');
       const confirmOperatorId = requireDualControl(operator.userId, readConfirmOperatorId({ confirmOperatorId: consumed.approverId }));
 
       const before = state.isKilled(input.module as ModuleId);
@@ -356,6 +363,7 @@ export function createAdminApi(state: KillSwitchState, deps: AdminApiDeps): Admi
           }
           throw err;
         }
+        requireMfa(principal);
         if (deps.sessionLive) await deps.sessionLive(principal);
         return principal;
       }

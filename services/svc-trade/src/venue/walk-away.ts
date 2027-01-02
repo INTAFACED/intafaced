@@ -8,6 +8,7 @@ import { add, compare, max, mul, parseAmount, sub, ZERO, type Amount } from '@in
 import { VenueRefusalError, type UserVenueAccount, type UserVenueOrder, type UserVenuePosition } from '@intafaced/venue-contracts';
 import { dollarMarkets } from './dollar-markets.js';
 import type { OwnerSignedAccount } from './prepared-action-store.js';
+import type { UrgentAccount } from './urgent-notice-store.js';
 import { centsOf, coinOfSymbol, evaluateStopCover, stopsOf } from './urgent-notice-math.js';
 import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 import { isVenueAwayError } from './venue-capabilities.js';
@@ -143,13 +144,22 @@ export class WalkAwayError extends Error {
 
 export interface WalkAwaysDeps {
   readonly door: Pick<UserVenueDoor, 'account' | 'venue'>;
-  readonly store: Pick<WalkAwayStore, 'leave'>;
+  readonly store: Pick<WalkAwayStore, 'leave' | 'over'>;
   readonly signed: { ownerSignedAccounts(userId: string, venueId: string): Promise<readonly OwnerSignedAccount[]> };
   readonly now: () => Date;
 }
 
 export class WalkAways {
   constructor(private readonly deps: WalkAwaysDeps) {}
+
+  /** They are at their trades again. Their press never waits for more than this, and if it gets lost they hear one message too many. */
+  async cameBack(who: UrgentAccount): Promise<void> {
+    try {
+      await this.deps.store.over(who, this.deps.now());
+    } catch (error) {
+      process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.walk_away.came_back_failed', message: String(error) })}\n`);
+    }
+  }
 
   /** What the exchange shows now is what is kept, whatever the screen said. Asking again after a lost answer only keeps it anew. */
   async start(

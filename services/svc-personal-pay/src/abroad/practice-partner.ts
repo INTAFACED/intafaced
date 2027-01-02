@@ -72,6 +72,17 @@ export class PracticePartner implements Partner {
     const [was] = await this.sql<Row[]>`SELECT made FROM practice_partner WHERE id = ${id}`;
     return was ? this.word(at, id, was.made) : null;
   }
+  async end({ at, terms, agreed }: Order): Promise<Word> {
+    const id = spendId(at, terms);
+    const made = await transact(this.sql, async (tx) => {
+      // The same locks as in `pay`, so one of the two comes first and the other one finds it.
+      await tx`SELECT pg_advisory_xact_lock(hashtext(${agreed.slice(0, 2_000)})), pg_advisory_xact_lock(hashtext('practice_partner'))`;
+      const [was] = await tx<Row[]>`SELECT made, told FROM practice_partner WHERE id = ${id}`;
+      if (!was) await tx`INSERT INTO practice_partner (id, code, made, told) VALUES (${id}, '', false, true)`;
+      return was?.made ?? false;
+    });
+    return this.word(at, id, made);
+  }
   private async word(at: Order['at'], id: Hex, made: boolean): Promise<Word> {
     const { domain, types, primaryType, message } = made ? paidTypedData(at, id) : notPaidTypedData(at, id);
     return { made, signature: await this.account.signTypedData({ domain, types, primaryType, message }) };

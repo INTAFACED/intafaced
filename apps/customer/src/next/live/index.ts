@@ -8,7 +8,7 @@ import { browserHost, readPermission } from '../../features/notifications/screen
 import { pageSession } from '../../features/session/page-session';
 import { onLookAgain, reloadAccountReads, reloadAfterOrder, reloadVenueReads, speaksForNow } from '../../features/trade/venue/shared-read';
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
-import { venueApi } from '../../features/trade/venue-api';
+import { sumDecimals, venueApi } from '../../features/trade/venue-api';
 import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
@@ -16,7 +16,7 @@ import { hrefOf, visitAt } from '../places';
 import { rateOf } from '../base/aside';
 import type { Visit } from '../base/house';
 import { manual } from '../base/manual';
-import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Slippage, UsualKept, Who } from '../plug';
+import type { Dec, Draft, Known, Live, MarketId, Plug, Preview, Problem, Range, Refused, Setting, Slippage, UsualKept, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
 import { toldAtTheDoor } from '../base/ended-by-freeze';
 import { oneLineOn } from '../base/one-line';
@@ -99,6 +99,8 @@ import { alone } from './moves/sending/alone';
 import { depositUnanswered, pendingElsewhere } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
+import { asStranger } from './orders/stranger';
+
 import { createUnsent } from './orders/unsent';
 import { bothFirst, coinOf, feeAgreedTo, NO_ROOM, notLoaded, roomWords } from './orders/words';
 import { mostOfOurs } from './our-fee';
@@ -353,7 +355,8 @@ const offer = (what: Offered) => {
   const asked = step.read();
   const waiting = 'value' in asked && asked.value.waiting;
   const waits = asksThem() ? ASKS_WALLET : signing(what);
-  return { words: waiting ? waits : allowing(what), waits, start: () => take(() => allow(what), what) };
+  const ends = roomSaid(what).read() === '' ? {} : { ends: true as const };
+  return { words: waiting ? waits : allowing(what), waits, ...ends, start: () => take(() => allow(what), what) };
 };
 const {
   coins,
@@ -474,6 +477,34 @@ const who: Live<Who> = derive((get): Known<Who> => {
   };
 });
 
+/** Read for as long as a stranger has an order in front of them. */
+let feesRead: (() => void) | null = null;
+/** What one fill of a new account costs in a market, the exchange's part and ours. Null: it isn't read yet. */
+function newcomersFee(symbol: string): Dec | null {
+  feesRead ??= market.publicFees.watch(() => {});
+  const fees = market.publicFees.read().data?.value,
+    venues = fees?.markets.find((one) => one.symbol === symbol)?.takerFeeBps;
+  return fees && venues?.known ? sumDecimals([venues.value, fees.ours?.feeBps ?? '0']) : null;
+}
+/** What anybody may read says what an order would buy and lose, so a stranger sees that before they make an account. */
+const withoutAccount = (draft: Draft, said: Preview): Preview => {
+  const now = who.read();
+  if (!('value' in now) || now.value.as !== 'visitor') {
+    feesRead?.();
+    feesRead = null;
+    return said;
+  }
+  if (draft.do !== 'open') return said;
+  const quote = market.quote(draft.market).read();
+  return asStranger(
+    draft,
+    said,
+    market.publicState(draft.market).read(),
+    'value' in quote ? quote.value : null,
+    market.publicSlippage.read(),
+    newcomersFee(draft.market),
+  );
+};
 const opensFirst = <T extends { readonly problems: readonly Problem[] }>(said: T): T => walletFirst(said, who.read());
 
 // ---------------------------------------------------------------- the contract
@@ -1515,9 +1546,7 @@ const plug: Plug = {
   walkAway,
   async watchAway() {
     const { address } = owner.read();
-    const copy = ownCopy.now.read();
-    // A copy to practise on is no account anybody leaves alone.
-    if (!address || ('value' in copy && copy.value.at === 'copied')) return null;
+    if (!address) return null;
     return import('./risk/away').then(({ watchAway }) => watchAway(api.read(), address)).catch(() => null);
   },
   lines: oneLine.lines,
@@ -1598,7 +1627,7 @@ const plug: Plug = {
     preview(draft, detail) {
       if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
       const isCoin = coins.isMine(draft);
-      const then = opensFirst(isCoin ? coins.preview(draft) : orders.reckoned(draft));
+      const then = opensFirst(isCoin ? coins.preview(draft) : withoutAccount(draft, orders.reckoned(draft)));
       const whole = detail === 'comparison' ? then : risk.withImpact(draft, then);
       return isCoin ? whole : orders.asRead(draft, whole);
     },
