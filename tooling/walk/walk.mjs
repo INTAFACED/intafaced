@@ -16,7 +16,6 @@
  *   await t.ask('what needs me')           types it into the search and leaves the answer open; also t.safe(8000) in Money
  *   await kit.price('SOL', 144)            only with --own-prices: moves a price, so that a stop goes off, an alert rings, a gain grows
  *   const mm = await kit.metamask()        the real MetaMask beside a page of its own: mm.t, mm.asks(), mm.yes(), mm.no(), mm.lock() (metamask.mjs)
- *   const p = await kit.straight()         a partner that pays shops with dollars straight from a guest's wallet, and what goes wrong there (straight.mjs)
  *   kit.phone()                            what the phone got: kind, title, body, and `quiet` for whoever hides amounts
  *   page.goto(`${kit.TELEGRAM}/practice_bot`)   their chat with our bot, in a pretend Telegram: Start, write, Block. They link it under Notifications
  *
