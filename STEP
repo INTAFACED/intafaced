@@ -1,9 +1,9 @@
 const out=[]; const p=me.page;
 await p.mouse.move(1156,797); const s = Date.now();
-await p.mouse.down(); 
-for(let i=0;i<30;i++){ await p.waitForTimeout(100); if(!(await p.getByText('Hold to buy BTC').isVisible().catch(()=>false))) break; }
+await p.mouse.down(); let last='';
+for(let i=0;i<60;i++){ await p.waitForTimeout(60); const on = (await p.getByText('Hold to buy BTC').isVisible().catch(()=>false)) || (await p.getByText('Keep holding').first().isVisible().catch(()=>false)) || (await p.getByText(/Release|Let go/).first().isVisible().catch(()=>false)); if(!on && i>5) break; }
 out.push(Date.now()-s); await p.mouse.up();
-await p.waitForTimeout(700); await me.snap('19a'); out.push(Date.now()-s);
-await p.waitForTimeout(1500); await me.snap('19b'); out.push(Date.now()-s);
-await p.waitForTimeout(3000); await me.snap('19c'); out.push(Date.now()-s);
+await me.snap('20a'); out.push(Date.now()-s);
+await p.waitForTimeout(1000); await me.snap('20b'); out.push(Date.now()-s);
+await p.waitForTimeout(3000); await me.snap('20c'); out.push(Date.now()-s);
 return out;
