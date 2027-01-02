@@ -1,9 +1,8 @@
-const p = globalThis.ph.page; globalThis.n = kit.phone().length;
-const url = p.url(); await page.goto(url).catch((e) => print(String(e).slice(0, 100))); await page.waitForTimeout(6000);
-print('laptop: ' + page.viewportSize()?.width + ' ' + (await page.locator('.py-invoice').innerText()).replace(/\n+/g, ' · ').slice(0, 260)); await t.snap('rent-to-pay');
-const hold = async (q) => { const b = await q.getByRole('button', { name: 'Hold to pay' }).boundingBox(); await q.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await q.mouse.down(); await q.waitForTimeout(2600); await q.mouse.up(); };
-await Promise.all([hold(p), hold(page)]); await page.waitForTimeout(14000);
-const says = async (q) => (await q.locator('.py-invoice').innerText()).replace(/\n+/g, ' · ').slice(0, 420);
-print('phone: ' + await says(p)); print('laptop: ' + await says(page)); await globalThis.ph.snap('paid-phone'); await t.snap('paid-laptop');
-await page.goto('/money'); await page.waitForTimeout(5000); print('wallet: ' + ((await page.locator('body').innerText()).replace(/\n/g, ' ').match(/Dollars \$[\d,.]+/g) ?? []).join(' | '));
-print('rang: ' + JSON.stringify(kit.phone().slice(globalThis.n).map((x) => [x.kind, x.title, x.body])).slice(0, 700));
+const p = globalThis.ph.page; const rows = async (q) => ((await q.locator('body').innerText()).replace(/\n+/g, ' · ').match(/Test Apartment · (?!•)[^·]+ · [^·]+ · [^·]+/g) ?? ['no row']).join(' || ');
+await p.waitForTimeout(30000); await p.goto('/my/pay'); await p.waitForTimeout(6000); print('phone pay: ' + await rows(p));
+await page.goto('/my/pay/invoice/new'); await page.waitForTimeout(5000); print('last: ' + (await page.locator('.py-invoice').innerText()).replace(/\n+/g, ' · ').slice(0, 420));
+await page.goto('/activity'); await page.waitForTimeout(5000); print('activity: ' + ((await page.locator('body').innerText()).replace(/\n+/g, ' · ').match(/[^·]*(Test Apartment|1,?500)[^·]*·[^·]*·[^·]*/g) ?? []).slice(0, 6).join(' || ')); await t.snap('activity');
+await page.goto('/my/pay/invoice/new'); await page.waitForTimeout(4000);
+await page.getByLabel('Original invoice').fill('From: Test Apartment\nAccount: 0000000001\nRouting number: 000000000\nTotal: USD 1,600.00\nDue: 2027-02-20\nReference: RENT-FEB'); await page.waitForTimeout(1200);
+await page.getByRole('button', { name: 'Check account with bank' }).click(); await page.waitForTimeout(6000);
+print('next: ' + (await page.locator('.py-invoice').innerText()).replace(/\n+/g, ' · ').slice(0, 700)); await t.snap('next-rent');
