@@ -97,7 +97,7 @@ export async function createBack(
   const { back, pay } = await mine(app.sql, who, asked.id);
   const open = back.signature === null && back.dead_at === null && back.outcome === null && back.seen === null;
   // That a transfer was a sale only its seller says, so what goes back of it counts like any other payment out of this wallet.
-  if (open) await app.gate.take(paysOf(back));
+  if (open) await app.gate.take([paysOf(back)]);
   if (open && back.from_wallet === me.wallet && pay.hand_tx === null) await app.promises?.goesBack(back, pay);
   return { back: await backOf(app, back, pay), toSign: open ? [{ id: back.id, typedData: app.network.payData(termsOf(back)) }] : [] };
 }
@@ -107,7 +107,7 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
   if (back.signature === null) {
     if (back.outcome !== null || back.dead_at !== null || back.valid_before <= seenNow(app).time)
       throw over('This took too long. Start again.');
-    await app.gate.take(paysOf(back));
+    await app.gate.take([paysOf(back)]);
     await notFrozen(app, [who.id]);
     // Only the wallet that the app gave them is paid from elsewhere here too. What leaves one of their own, its owner alone has promised.
     const [me] = await app.sql<{ wallet: string | null }[]>`SELECT wallet FROM people WHERE user_id = ${who.id}`;

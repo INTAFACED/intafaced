@@ -275,7 +275,7 @@ it('under a release the total of any 24 hours holds, also for a payment that was
     clock: () => now,
   });
   const take = (id: string, dollars: bigint) =>
-    gate.take({ id, seller, units: dollars * 1_000_000n, before: network(), chainId: 8_453 }).then(
+    gate.take([{ id, seller, units: dollars * 1_000_000n, before: network(), chainId: 8_453 }]).then(
       () => 'goes',
       () => 'refused',
     );

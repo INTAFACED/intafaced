@@ -263,13 +263,14 @@ export class Watch {
       // Unused in a block that nothing can take back, and too late for any that comes after it.
       // One that was signed waits for the judge's word on whose fault it is that it never went (`dueNow`), and only then is it gone.
       const isJudged = p.kind !== 'pay' || p.signature === null || (p.dead_at ?? p.stop_asked_at) !== null;
+      // Opened again meanwhile it has a later end, and then this says nothing about it.
       const never = isJudged && p.valid_before <= head.final.time && (await network.isUnused(termsOf(p), head.final.hash));
       const outcome = never ? (p.stop_asked_at === null ? 'missed' : 'stopped') : null;
       if (p.seen !== null || outcome !== null)
         await sql`
           UPDATE payments SET seen = NULL, seen_units = NULL, seen_at = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL, sent_at = NULL,
             was_sent = was_sent OR coalesce(seen = 'paid', false), undone_at = CASE WHEN seen = 'paid' THEN now() ELSE undone_at END,
-            outcome = ${outcome} WHERE id = ${p.id} AND outcome IS NULL`;
+            outcome = ${outcome} WHERE id = ${p.id} AND outcome IS NULL AND (${outcome === null} OR valid_before = ${p.valid_before})`;
       if (outcome !== null) await this.neverCame(p, outcome);
       return;
     }

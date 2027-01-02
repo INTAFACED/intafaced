@@ -259,6 +259,12 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
         !(theirs && (await hadFree(tx, offer, { who: buyersOf({ user_id: buyer.userId, wallet }) })));
       // Free days need no money, so then it is like any other wallet: the address needs it by the day of the first payment.
       const waits = later && !isFree;
+      const due = offer.due_at === null ? null : BigInt(Math.floor(offer.due_at.getTime() / 1000));
+      const { waits: long, more } = addressWaits(null);
+      const latest = atMost(time + (waits ? long + more : ownSend ? THEIR_TIME : HOUR), ends);
+      const until = due !== null && due < latest ? due : latest;
+      if (theirs && ownSend && (await openedAgain(tx, { offer, buyer, asked: { ...asked, wallet }, hash, until })))
+        return enough(BigInt(offer.units));
       const member = await seated(tx, { offer, buyer, asked: { ...asked, wallet }, hash, waits });
       if (hasProven) await tx`UPDATE members SET proven_at = now() WHERE id = ${member.id}`;
       // Free days run from the yes. What is made ready here can be signed for some minutes (`isTooLate`), so nobody has less than all of them.
@@ -268,16 +274,13 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
       if (offer.kind === 'member') {
         await insert(tx, months(offer, { id: member.id, wallet }, { start: starts, from: 1, first: starts === time, waits }));
       } else {
-        const due = offer.due_at === null ? null : BigInt(Math.floor(offer.due_at.getTime() / 1000));
-        const { waits: long, more } = addressWaits(null);
-        const until = atMost(time + (waits ? long + more : ownSend ? THEIR_TIME : HOUR), ends);
         await insert(tx, [
           {
             ...common(offer, { id: member.id, wallet }, 1),
             covers_from: null,
             covers_until: null,
             valid_after: 0n,
-            valid_before: due !== null && due < until ? due : until,
+            valid_before: until,
             waits,
             own_send: ownSend,
           },
@@ -317,6 +320,29 @@ async function notKeptAgain(app: App, tx: Db, { offer, member: m }: Whole): Prom
       AND seen IS DISTINCT FROM 'paid' AND (outcome IN ('missed', 'stopped') OR (outcome IS NULL AND (stop_asked_at IS NOT NULL OR valid_before <= ${seenNow(app).time}))) AND signed_at > now() - interval '1 day'`;
   if (n >= MOST_KEPT)
     throw over('This wallet approved it three times and never paid it. Pay from another wallet, or ask for a new link. Nothing was sent.');
+}
+/**
+ * The same wallet opens the same link again, on its phone after the laptop or after a reload, and has signed nothing yet: it gets the payment of before,
+ * under the same number and with new time. So only one of the two can ever be paid, and it counts once. It moves to whoever has just shown that the wallet
+ * is theirs. False: there is none.
+ */
+async function openedAgain(
+  tx: Db,
+  { offer, buyer, asked, hash, until }: { offer: OfferRow; buyer: Buyer; asked: Asked; hash: string; until: bigint },
+): Promise<boolean> {
+  if (offer.kind === 'member') return false;
+  const [before] = await tx<{ id: string; member_id: string }[]>`
+    SELECT p.id, p.member_id FROM payments p JOIN members m ON m.id = p.member_id
+    WHERE m.offer_id = ${offer.id} AND m.wallet = ${asked.wallet} AND m.buyer IS NOT NULL AND m.user_id IS NULL AND m.stop_asked_at IS NULL AND NOT m.by_address
+      AND p.kind = 'pay' AND p.own_send AND p.signature IS NULL AND NOT p.agreed AND p.units = ${offer.units} AND p.to_wallet = ${offer.to_wallet}
+      AND p.seen IS NULL AND p.undone_at IS NULL AND p.outcome IS NULL AND p.dead_at IS NULL AND p.stop_asked_at IS NULL
+    ORDER BY p.created_at DESC LIMIT 1 FOR UPDATE OF p, m`;
+  if (!before) return false;
+  // Never for less time than it was handed out for: the words of before are still good.
+  await tx`UPDATE payments SET valid_before = greatest(valid_before, ${until}) WHERE id = ${before.id}`;
+  await tx`
+    UPDATE members SET given = ${asked.id}, buyer = ${buyer.of}, name = ${asked.name}, request_hash = ${hash}, proven_at = now() WHERE id = ${before.member_id}`;
+  return true;
 }
 /**
  * Whoever a leader has brought along takes the place that waits for them. Everybody else gets a new one. While nobody has signed for such a place, it is
@@ -373,11 +399,19 @@ export async function words(app: App, buyer: Buyer, id: string): Promise<{ purch
   }
   const rows = member(now) && !isTooLate(now, nowOf(app) ?? 0n) ? toSignOf(now) : [];
   if (rows.length > 0) await notShut(app.sql, now);
-  if (rows.length > 0 && now.member.wallet !== null) await proves(app, buyer, { code: now.offer.code, wallet: now.member.wallet });
-  for (const p of rows) await app.gate.take(paysOf(p));
+  const { wallet } = now.member;
+  if (rows.length > 0 && wallet !== null) {
+    await proves(app, buyer, { code: now.offer.code, wallet });
+    await app.gate.take(rows.map(paysOf), app.gate.isReal ? { wallet, has: await hasNow(app, wallet) } : undefined);
+  }
   // Somebody who has stopped, or been put out, gets nothing more to sign for this one.
   return { purchase: await purchaseOf(app, now), toSign: rows.map((p) => ({ id: p.id, typedData: app.network.payData(termsOf(p)) })) };
 }
+/** By the block up to which we know what was paid, so nothing that has left this wallet counts as open as well. */
+const hasNow = (app: App, wallet: Address): Promise<bigint> =>
+  app.network.balanceAt(wallet, seenNow(app).hash).catch(() => {
+    throw unseen();
+  });
 /** What is signed from now on would go to a wallet that the seller has left, or they take nothing for now. */
 export async function notShut(db: Db, { offer }: Whole): Promise<void> {
   if (offer.moved_at !== null) throw over(SHUT.moved);
@@ -443,7 +477,7 @@ async function signOnce(app: App, buyer: Buyer, { id, signatures, payNow = false
         (p.signature.toLowerCase() === s.signature.toLowerCase() || !rows.some((r) => r.id === s.id)),
     );
   if (rows.length === 0 || (signatures.length > 0 && signatures.every(has))) return purchaseOf(app, before);
-  for (const p of rows) await app.gate.take(paysOf(p));
+  await app.gate.take(rows.map(paysOf));
   await keepUp(app);
   const { time } = seenNow(app);
   if (!member(before)) throw over('This one is over. Nothing was signed away.');

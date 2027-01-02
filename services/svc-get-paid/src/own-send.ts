@@ -57,7 +57,7 @@ export async function lastLook(
     throw unseen();
   });
   if (!passes) throw new Refusal('get_paid.wallet_cannot', says.cannot);
-  await gate.take(paysOf(pay));
+  await gate.take([paysOf(pay)]);
   // From here on it can arrive. One that was given up in this very moment, or whose seller has just changed wallets or paused, is never handed out.
   const [out] = await sql`
     UPDATE payments SET sent_at = now(), was_sent = true WHERE id = ${pay.id} AND outcome IS NULL AND dead_at IS NULL AND signature IS NOT NULL

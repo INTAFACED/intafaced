@@ -86,6 +86,8 @@ const SIGN = {
   ...SIGNATURE,
   ...OVER,
   'get_paid.not_enough': 'CONFLICT',
+  /** Where the money is real: this wallet has all it holds open in other payments that nobody has paid yet. */
+  'get_paid.too_many': 'TOO_MANY_REQUESTS',
   /** The same wallet signed another one of these a moment ago. */
   'get_paid.have_it': 'CONFLICT',
   /** An address that a page made has to be nobody's wallet here. */

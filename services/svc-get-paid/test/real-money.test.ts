@@ -399,3 +399,111 @@ it('a day goes by the network’s own time, and ends 24 hours after a payment co
   await w.wait(before + 86_400n + 1n - now());
   expect((await w.ok(next, call.OPEN_BUYS_CREATE, opens(next, await link(seller, '500')))).toSign).toHaveLength(1);
 });
+
+const held = async () =>
+  (await w.app.sql<{ usd: string }[]>`SELECT trim_scale(usd)::text AS usd FROM real_money_taken`).map((r) => r.usd).sort();
+/** The same wallet in another browser. */
+const elsewhere = async ({ wallet: same }: Stranger): Promise<Stranger> => ({ ...(await w.stranger()), wallet: same });
+
+// Catches: $10 that fill the founders' day because one link was opened a hundred times, and one payment that arrives twice because two devices had its words.
+it('a link opened again by the same wallet is one payment, which counts once and is paid once', async () => {
+  const [seller, laptop] = [await w.person('again'), await w.stranger(510)];
+  const phone = await elsewhere(laptop);
+  await aNewDay();
+  onBase(await signedBy(releaseFor(seller), one, other));
+  const code = await link(seller, '500');
+  const first = opens(laptop, code);
+  const words = (await w.ok(laptop, call.OPEN_BUYS_CREATE, first)).toSign;
+  for (let i = 0; i < 4; i++) await w.ok(i % 2 === 0 ? phone : laptop, call.OPEN_BUYS_CREATE, opens(i % 2 === 0 ? phone : laptop, code));
+  // Too late for the words of before, and nothing says yet that they can't arrive any more.
+  await w.wait(601n);
+  const id = randomUUID();
+  const { toSign } = await w.ok(phone, call.OPEN_BUYS_CREATE, opens(phone, code, id));
+  expect(await held()).toEqual(['500']);
+  const [was, is] = [words[0]?.typedData.message, toSign[0]?.typedData.message];
+  expect(is?.['nonce']).toBe(was?.['nonce']);
+  expect(BigInt(String(is?.['validBefore']))).toBeGreaterThan(BigInt(String(was?.['validBefore'])));
+  expect(await w.no(laptop, call.OPEN_BUY_SIGN, { params: { id: first.body.id }, body: await w.signed(laptop.wallet, words) })).toBe(
+    '404 get_paid.not_found',
+  );
+  await w.ok(phone, call.OPEN_BUY_SIGN, { params: { id }, body: await w.signed(phone.wallet, toSign) });
+  await sends(phone.wallet, (await w.ok(phone, call.OPEN_BUY_SEND, { params: { id } })).send);
+  await until('it to arrive', () => w.read(phone, id), { good: (p) => p.payments[0]?.state === 'arrived' });
+  expect([await held(), await w.balance(seller)]).toEqual([['500'], usd(500)]);
+  // What is paid is paid. The next one by this link is another purchase.
+  const small = await link(seller, '10');
+  const ten = await w.buy(phone, small);
+  const next = await w.ok(laptop, call.OPEN_BUYS_CREATE, opens(laptop, small)).then(
+    () => 'words',
+    () => 'no',
+  );
+  expect([next, await held(), (await w.read(phone, ten)).payments[0]?.amount]).toEqual(['no', ['10', '500'], '10']);
+});
+
+// Catches: one wallet that opens many links and holds the day with money it doesn't have, and free days that count a month for an empty wallet.
+it('what one wallet has open never counts for more than it holds', async () => {
+  const [seller, ten, empty] = [await w.person('manylinks'), await w.stranger(10), await w.stranger()];
+  await aNewDay();
+  onBase(await signedBy(releaseFor(seller), one, other));
+  const links = await Promise.all(Array.from({ length: 5 }, () => link(seller, '6')));
+  const got = await Promise.all(links.map((code) => w.ask(ten, call.OPEN_BUYS_CREATE, opens(ten, code))));
+  expect(got.map(({ status }) => status).sort()).toEqual([200, 429, 429, 429, 429]);
+  expect(JSON.stringify(got.find(({ status }) => status === 429)?.json)).toContain('get_paid.too_many');
+  expect(await held()).toEqual(['6']);
+  // What still fits goes.
+  await w.ok(ten, call.OPEN_BUYS_CREATE, opens(ten, await link(seller, '4')));
+  expect(await held()).toEqual(['4', '6']);
+
+  const club = await w.offer(seller, { kind: 'member', title: 'Club', amount: '10', every: 'month', freeDays: 7 });
+  expect((await w.ask(empty, call.OPEN_BUYS_CREATE, opens(empty, club.code))).status).not.toBe(200);
+  const rich = await w.stranger(1_000);
+  expect((await w.ask(rich, call.OPEN_BUYS_CREATE, opens(rich, club.code))).status).not.toBe(200);
+  expect(await held()).toEqual(['4', '6']);
+
+  // Once the network can't take them any more, the wallet may open others.
+  await w.wait(700n);
+  await w.finish();
+  await until('the room to be free', held, { good: (all) => all.length === 0 });
+  await w.ok(ten, call.OPEN_BUYS_CREATE, opens(ten, links[4] ?? ''));
+  expect(await held()).toEqual(['6']);
+});
+
+// Catches: a payment opened again in the very moment in which its first time is found to be over: its room is given away, or it arrives and nobody sees it.
+it('one that is opened again while the node is asked about its end keeps its room, and is seen when it arrives', async () => {
+  const [seller, buyer] = [await w.person('moment'), await w.stranger(20)];
+  await aNewDay();
+  onBase(await signedBy(releaseFor(seller), one, other));
+  const { gate } = w.app;
+  let frees = true;
+  const free: typeof gate.free = (network, final) => (frees ? gate.free(network, final) : Promise.resolve());
+  Object.assign(w.app, { gate: { ...gate, free } });
+  const code = await link(seller, '20');
+  const { toSign } = await w.ok(buyer, call.OPEN_BUYS_CREATE, opens(buyer, code));
+  const nonce = String(toSign[0]?.typedData.message['nonce']).slice(2);
+  // Its time is over by a final block, and nobody can say yet whether it was paid.
+  nodes.mute = true;
+  await w.wait(700n);
+  await w.finish();
+  frees = false;
+  await w.rounds(3);
+  const { asked, go } = nodes.hold(nonce);
+  nodes.mute = false;
+  await asked;
+  const id = randomUUID();
+  const again = (await w.ok(buyer, call.OPEN_BUYS_CREATE, opens(buyer, code, id))).toSign;
+  go();
+  await w.rounds(10);
+  // The same for the founders' count, which has read the old end before.
+  const final = w.app.head?.final;
+  if (!final) throw new Error('no block yet');
+  await w.app.sql`UPDATE payments SET valid_before = ${final.time} WHERE nonce = ${`0x${nonce}`}`;
+  const isUnused = async () => {
+    await w.app.sql`UPDATE payments SET valid_before = ${String(again[0]?.typedData.message['validBefore'])} WHERE nonce = ${`0x${nonce}`}`;
+    return true;
+  };
+  await gate.free({ isUnused }, final);
+  expect(await held()).toEqual(['20']);
+  await w.ok(buyer, call.OPEN_BUY_SIGN, { params: { id }, body: await w.signed(buyer.wallet, again) });
+  await sends(buyer.wallet, (await w.ok(buyer, call.OPEN_BUY_SEND, { params: { id } })).send);
+  await until('it to arrive', () => w.read(buyer, id), { good: (p) => p.payments[0]?.state === 'arrived' });
+});

@@ -43,6 +43,11 @@ export interface Pays {
   /** The network that stands on its row, or on the row of what goes back. */
   readonly chainId: number | null;
 }
+/** A wallet and what it has. All that is handed out to it and not paid yet never counts for more, so nobody fills the founders' day with money they don't have. */
+export interface Payer {
+  readonly wallet: Address;
+  readonly has: bigint;
+}
 export interface MoneyGate {
   /** Whether anything here is real money. */
   readonly isReal: boolean;
@@ -50,8 +55,11 @@ export interface MoneyGate {
   readonly ends: () => Promise<bigint | null>;
   /** Says no early, and counts nothing. Never the last word: whatever is handed out is taken. */
   readonly check: (pays: Omit<Pays, 'before'>) => Promise<void>;
-  /** Before its words are handed out to be signed, and again before they are taken back signed or sent: counted once, or refused. */
-  readonly take: (pays: Pays) => Promise<void>;
+  /**
+   * Before its words are handed out to be signed, and again before they are taken back signed or sent: counted once, or refused. What is handed out together
+   * is all named at once, so where one of them may not go none of them is counted.
+   */
+  readonly take: (pays: readonly Pays[], payer?: Payer) => Promise<void>;
   /**
    * What was handed out and can never be paid any more, by a block that nothing can take back, leaves its room to others. Where the node can't say so, the
    * room stays taken and the log says it.
@@ -65,6 +73,19 @@ export const paysOf = (p: PaymentRow): Pays => {
 };
 const shut = () =>
   new Refusal('get_paid.real_money_shut', 'Payments with real money aren’t open here. Nothing was signed and nothing was sent.');
+
+/** The founders would let it go, and this wallet doesn't hold it, or has all it holds open already. */
+class HoldsLess extends RealMoneyRefusedError {
+  constructor(readonly says: Refusal) {
+    super('day_total_reached');
+  }
+}
+const tooLittle = () => new Refusal('get_paid.not_enough', 'This wallet has less than it takes. Nothing was sent.');
+const allOpen = () =>
+  new Refusal(
+    'get_paid.too_many',
+    'This wallet has other payments open, for all it holds. Pay one of those, or try again in half an hour. Nothing was sent.',
+  );
 
 /** No later than the founders' release ends. */
 export const atMost = (until: bigint, ends: bigint | null): bigint => (ends !== null && ends < until ? ends : until);
@@ -85,16 +106,20 @@ export function moneyGate(
     };
   const tally = new OurTally(sql, chainId);
   const keyOf = (id: string) => `${chainId}:${id}`;
-  const opened = async <T>(work: (lock: RealMoneyLock, ends: bigint) => Promise<T>, before?: bigint): Promise<T> => {
+  type Work<T> = (lockFor: (more: Pick<OurTime, 'before' | 'payer'>) => Promise<RealMoneyLock>, ends: bigint) => Promise<T>;
+  const opened = async <T>(work: Work<T>): Promise<T> => {
     try {
       const now = time();
-      const open = await RealMoneyLock.open({ ...lock, tally: new OurTally(sql, chainId, { now: now ?? 0n, before }) });
+      const lockFor = (more: Pick<OurTime, 'before' | 'payer'>) =>
+        RealMoneyLock.open({ ...lock, tally: new OurTally(sql, chainId, { now: now ?? 0n, ...more }) });
+      const open = await lockFor({});
       const ends = BigInt((await open.release()).endsAt.getTime()) / 1000n;
       const ours = BigInt(Math.floor((lock.clock?.() ?? new Date()).getTime() / 1000));
       if (now === null || ours - now > CLOCKS_APART || now - ours > CLOCKS_APART) throw new RealMoneyRefusedError('clock_unsure');
-      return await work(open, ends);
+      return await work(lockFor, ends);
     } catch (err) {
       if (!(err instanceof RealMoneyRefusedError)) throw err;
+      if (err instanceof HoldsLess) throw err.says;
       log.warn({ reason: err.reason }, 'real money was refused');
       throw shut();
     }
@@ -109,16 +134,19 @@ export function moneyGate(
     isReal: true,
     ends: () => opened(async (_, ends) => ends),
     check: (pays) =>
-      opened(async (open) => {
+      opened(async (lockFor) => {
         isHere(pays.chainId);
-        await open.check(move(pays));
+        await (await lockFor({})).check(move(pays));
       }),
-    take: (pays) =>
-      opened(async (open, ends) => {
-        isHere(pays.chainId);
-        if (pays.before > ends) throw new RealMoneyRefusedError('release_ended');
-        await open.take(move(pays));
-      }, pays.before),
+    take: (all, payer) =>
+      opened(async (lockFor, ends) => {
+        for (const pays of all) {
+          isHere(pays.chainId);
+          if (pays.before > ends) throw new RealMoneyRefusedError('release_ended');
+        }
+        const together = payer && { ...payer, ids: all.map((p) => p.id), units: all.reduce((sum, p) => sum + p.units, 0n) };
+        for (const pays of all) await (await lockFor({ before: pays.before, payer: together })).take(move(pays));
+      }),
     free: async (network, final) => {
       // A wallet card is paid by another contract, whose numbers aren't the token's.
       const gone = await sql<PaymentRow[]>`
@@ -127,7 +155,7 @@ export function moneyGate(
       let fails = 0;
       for (const p of gone)
         try {
-          if (await network.isUnused(termsOf(p), final.hash)) await tally.giveBack({ purpose: 'send', key: keyOf(p.id) });
+          if (await network.isUnused(termsOf(p), final.hash)) await tally.over(p.id, final.time);
         } catch (err) {
           log.error(
             { err: messageOf(err), payment: p.id },
@@ -164,23 +192,35 @@ export async function keepsToItsNetwork(sql: Sql, { chainId, token }: { chainId:
 }
 
 type Entry = Parameters<Tally['take']>[0];
+/** By the network: what time it is, and from when on it takes this payment no more. The lock's own clock counts nothing here. */
+interface OurTime {
+  readonly now: bigint;
+  readonly before?: bigint | undefined;
+  /** Whoever gets these words, and all that they get at once. */
+  readonly payer?: (Payer & { readonly ids: readonly string[]; readonly units: bigint }) | undefined;
+}
 /** In our database, so that a restart forgets nothing and two of our services never both take the last room. */
 class OurTally implements Tally {
   constructor(
     private readonly sql: Sql,
     private readonly chainId: number,
-    /** By the network: what time it is, and from when on it takes this payment no more. The lock's own clock counts nothing here. */
-    private readonly at: { readonly now: bigint; readonly before?: bigint | undefined } = { now: 0n },
+    private readonly at: OurTime = { now: 0n },
   ) {}
   take(entry: Entry, atMost: Amount): Promise<boolean> {
     return this.inTurn(async (tx) => {
       await this.came(tx);
       const before = await this.before(tx, entry);
-      if (before === 'counted') return false;
+      const lasts = (this.at.before ?? this.at.now) * 1000n;
+      if (before === 'counted') {
+        // Opened again by the same wallet it can be paid for longer, under the same number. So it stands in the day for longer, and still once.
+        await tx`UPDATE real_money_taken SET at_ms = ${lasts} WHERE purpose = ${entry.purpose} AND key = ${entry.key} AND at_ms < ${lasts}`;
+        return false;
+      }
       await this.hasRoom(tx, entry, atMost);
+      await this.holdsAll(tx);
       await tx`
         INSERT INTO real_money_taken (purpose, key, account, usd, at_ms)
-        VALUES (${entry.purpose}, ${entry.key}, ${entry.account}, ${formatAmount(entry.usd)}, ${(this.at.before ?? this.at.now) * 1000n})
+        VALUES (${entry.purpose}, ${entry.key}, ${entry.account}, ${formatAmount(entry.usd)}, ${lasts})
         ON CONFLICT (purpose, key) DO UPDATE SET at_ms = excluded.at_ms`;
       return before === 'never';
     });
@@ -193,6 +233,15 @@ class OurTally implements Tally {
   }
   async giveBack({ purpose, key }: Pick<Entry, 'purpose' | 'key'>): Promise<void> {
     await this.inTurn(async (tx) => void (await tx`DELETE FROM real_money_taken WHERE purpose = ${purpose} AND key = ${key}`));
+  }
+  /** Its time is over by a block that stays, and nobody has opened it again while the node was asked. */
+  async over(id: string, final: bigint): Promise<void> {
+    await this.inTurn(
+      async (tx) =>
+        void (await tx`
+          DELETE FROM real_money_taken WHERE purpose = 'send' AND key = ${`${this.chainId}:${id}`}
+            AND EXISTS (SELECT 1 FROM payments WHERE id = ${id} AND seen IS NULL AND valid_before <= ${final})`),
+    );
   }
   counted({ purpose, key }: Pick<Entry, 'purpose' | 'key'>): Promise<boolean> {
     return this.inTurn(async (tx) => (await tx`SELECT 1 FROM real_money_taken WHERE purpose = ${purpose} AND key = ${key}`).length > 0);
@@ -217,6 +266,17 @@ class OurTally implements Tally {
       ...entry,
       atMs: Number(this.at.now) * 1000,
     });
+  }
+  /** All that this wallet has open and nobody has paid, together with this. */
+  private async holdsAll(tx: Db): Promise<void> {
+    const { payer } = this.at;
+    if (payer === undefined) return;
+    if (payer.units > payer.has) throw new HoldsLess(tooLittle());
+    const [row] = await tx<{ units: string }[]>`
+      SELECT coalesce(sum(p.units), 0)::text AS units FROM payments p
+      JOIN real_money_taken t ON t.purpose = 'send' AND t.key = ${`${this.chainId}:`}::text || p.id::text
+      WHERE p.from_wallet = ${payer.wallet} AND p.kind = 'pay' AND p.seen IS NULL AND p.outcome IS NULL AND p.id::text <> ALL(${[...payer.ids]}::text[])`;
+    if (BigInt(row?.units ?? '0') + payer.units > payer.has) throw new HoldsLess(allOpen());
   }
   private async hasRoom(tx: Db, { purpose, usd }: Entry, atMost: Amount): Promise<void> {
     const rows = await tx<{ usd: string }[]>`

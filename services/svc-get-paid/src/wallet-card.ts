@@ -188,7 +188,9 @@ export async function walletCardSale(app: App, who: Who, code: string, asked: As
   });
   if (kept.state !== 'ready') return kept;
   const { request, pay, chainId, nonce } = kept;
-  await app.gate.take({ id: request.id, seller: request.partner, units, before: BigInt(Date.parse(request.signBefore)) / 1000n, chainId });
+  await app.gate.take([
+    { id: request.id, seller: request.partner, units, before: BigInt(Date.parse(request.signBefore)) / 1000n, chainId },
+  ]);
   const there = await spends.offer({ ...request, userId: who.id }).catch(() => {
     throw unavailable();
   });
