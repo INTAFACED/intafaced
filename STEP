@@ -1,5 +1,5 @@
-const was = Date.now();
-await me.page.getByText('Opening your account').waitFor({ state: 'hidden', timeout: 20000 });
-await me.page.waitForTimeout(300);
-await me.snap('10');
-return [was - t0, Date.now() - was];
+const s = Date.now();
+await me.page.getByRole('button', { name: '$1,000', exact: true }).first().click({ timeout: 8000 });
+await me.page.waitForTimeout(700);
+await me.snap('11');
+return Date.now() - s;
