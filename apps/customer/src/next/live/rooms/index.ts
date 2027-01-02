@@ -35,6 +35,8 @@ export interface RoomDeps {
   readonly userId: Store<string | null>;
   /** The wallet that is open in this tab, in lower case. */
   readonly address: Store<string | null>;
+  /** The one we made for them, in lower case, whichever is open. Null: there is none, or nobody has said yet. */
+  readonly made?: Store<string | null>;
   /** Its name, where it is one they brought, and what connects that one to their account. */
   readonly brought?: Store<string | null>;
   /** The one they chose lets nobody in, and none is open. */

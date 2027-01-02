@@ -22,6 +22,7 @@ const N = String.raw`\$?(\d+(?:[.,]\d+)*)(?![\d%])(?!\s*(?:%|x\b|percent|prozent
     String.raw`(?<![\p{L}\d.,])${N}${CASH}\s*(?:of|from|out\s+of|von|aus)\s+(?:my|mir|meine[mnrs]?)(?!\p{L})`,
     'iu',
   ),
+  OWN_AT_ALL = /(?<!\p{L})(?:own|eigen(?!tlich|art)\p{L}*|propi[oa]s?)(?!\p{L})/iu,
   OWN_BEFORE = new RegExp(
     String.raw`(?<!\p{L})(?:my\s+own|eigene[mnrs]?|i(?:['’]?m|\s+am)?\s+(?:bring(?:ing)?|put(?:ting)?\s+(?:in|up))|${OWN_WORDS}(?:\s+(?:is|ist|of|von|sind))?)\s*:?\s+${N}(?!\p{L})`,
     'iu',
@@ -190,6 +191,17 @@ export function meantElse(
       next: said.next.filter((x) => holds(x, own)).map((x) => x.replace(new RegExp(`\\$${own.replace('.', '\\.')}(?![\\d.])`), `$${all}`)),
     };
   }
+  // "Own" somewhere else in the sentence may be the money, or only "on my own". Both sizes are offered, the typed one first.
+  if (draft?.do === 'open' && draft.size.in === 'quote' && size !== null && OWN_AT_ALL.test(low) && inLine(low, size)) {
+    const base = look.market(draft.market)?.base,
+      sizes = [size, ...(draft.leverage ? [bare(written(mul(parse(size), parse(draft.leverage))))] : [])];
+    return asks(
+      said,
+      'size',
+      `Is $${num(parse(size))} your own money, or the size of the trade?`,
+      base ? [...new Set(sizes)].map((x) => lineOf(draft, `$${x}`, base)) : [],
+    );
+  }
 
   const side = more && TO_THE_OPEN.exec(low)?.[1];
   if (
@@ -210,4 +222,6 @@ export function meantElse(
   }
   return said;
 }
+/** The sentence has this number as it is. One the reader has multiplied by the leverage already isn't in it. */
+const inLine = (low: string, n: string): boolean => new RegExp(`(?<![\\d.,])${n.replace('.', '\\.')}(?![\\d.,]*\\d)`).test(low);
 const holds = (line: string, n: string): boolean => new RegExp(`\\$${n.replace('.', '\\.')}(?![\\d.])`).test(line);

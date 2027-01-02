@@ -918,9 +918,9 @@ function givesBack(f: Facts, orders: readonly VenueOrder[]): { sums: Pick<Previe
   return { sums: { before, after: { ...before, free, marginUsed } }, frees };
 }
 
-/** Waiting exits that the exchange cancels when their resting entry is cancelled without filling. */
+/** Waiting exits that the exchange cancels together with their entry, where nothing that it filled is still open. What is still open keeps its exits (`keep.ts`). */
 function attachedEndedWords(f: Facts, wanted: readonly VenueOrder[], rests: ReturnType<typeof restsOf>, namedMarket = false): string[] {
-  const rested = new Set(rests.map((one) => one.order.venueClientOrderId?.toLowerCase()).filter(Boolean));
+  const rested = new Set(rests.filter((one) => one.open > ZERO).map((one) => one.order.venueClientOrderId?.toLowerCase()));
   const coin = coinOf(f.market.symbol);
   const entries = new Set<string>();
   const items: string[] = [];

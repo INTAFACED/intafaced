@@ -24,8 +24,16 @@ const order = (plan: string, stage: BankOrder['stage']): BankOrder => ({
   ...{ id: plan, plan, payee: 'flat', number: '1', reference: 'WATER-9', minor: '16000', fee: '0', debit: '16000', currency: 'USD' },
   ...{ cadence: 'once', times: '1', dueMs: String(Date.now()), stage, fromWallet: true },
 });
+const leaveAsked = vi.fn();
 /** The page with this bill on it, checked by the bank. `orders`: what the bank lists, and a test may add to it. */
-async function open(has: string, bank: Partial<BankPart> = {}, home: Partial<BankHome> = {}, now: Partial<PayNow> = {}, bill = BILL) {
+async function open(
+  has: string,
+  bank: Partial<BankPart> = {},
+  home: Partial<BankHome> = {},
+  now: Partial<PayNow> = {},
+  bill = BILL,
+  id = 'new',
+) {
   const orders: BankOrder[] = [],
     book = partial<BankPart>({
       home: async () => ({
@@ -53,6 +61,7 @@ async function open(has: string, bank: Partial<BankPart> = {}, home: Partial<Ban
         preview: () => ({ ...partial<ReturnType<NonNullable<House['plug']['money']>['preview']>>({ fee: '0' }), problems: [] }),
       }),
       pay: partial<NonNullable<House['plug']['pay']>>({
+        leaveAsked,
         now: still({ is: 'known', at: 0, value: partial<PayNow>({ most: has, off: null, ...now }) }),
       }),
     }),
@@ -62,15 +71,16 @@ async function open(has: string, bank: Partial<BankPart> = {}, home: Partial<Ban
   await act(async () =>
     root.render(
       <HouseIs.Provider value={partial<House>({ plug })}>
-        <Invoice id="new" engine={partial<PayPart>({ bank: book })} back={() => undefined} />
+        <Invoice id={id} engine={partial<PayPart>({ bank: book })} back={() => undefined} />
       </HouseIs.Provider>,
     ),
   );
-  const box = host.querySelector('textarea')!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, bill);
-    box.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  const box = host.querySelector('textarea');
+  if (box)
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, bill);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
   if (bill) await act(async () => button('Check account with bank')!.click());
   return {
     ...{ host, button, orders },
@@ -243,4 +253,98 @@ it('says on a page opened anew that the invoice is being paid, until one is past
     expect(page.host.querySelector('textarea')).not.toBeNull();
     page.end();
   }
+});
+
+// Catches: a rent above $1,000 that somebody with all their dollars in the wallet reads "can't be paid" of, today and on every other day, or one signed before its day.
+it('sets up a larger first bill now, and the wallet signs it after its day, once', async () => {
+  const RENT = { minor: '150000', debit: '150000' },
+    tomorrow = Date.now() + 86_400_000,
+    waits = (id: string, now: boolean): BankOrder => ({
+      ...{ ...order(id, 'waiting'), ...RENT, fromWallet: undefined, dueMs: String(tomorrow), leavesMs: String(tomorrow) },
+      ...(now ? {} : { wait: { reason: 'firstDay', fromMs: String(tomorrow) } }),
+      toSign: { now, untilMs: String(tomorrow + 7 * 86_400_000) },
+    }),
+    announce = vi.fn<BankPart['announce']>(async ({ id }) => (page.orders.push(waits(id, false)), waits(id, false))),
+    fromWallet = vi.fn<BankPart['fromWallet']>(
+      async ({ id, waited }) => void page.orders.splice(0, 1, { ...order(id, 'submitting'), ...RENT, waited }),
+    ),
+    quote: BankPart['quote'] = async (payee, minor) => ({
+      ...{ payee, minor, fee: '0', debit: minor, currency: 'USD' },
+      preview: {
+        ...{ atMs: String(Date.now()), perDollar: '100', nowLeft: '5000', dayLeft: '5000', wallet: PARTNER },
+        leavesMs: String(tomorrow),
+      },
+    }),
+    page = await open('2000', { announce, fromWallet, quote }, { onlyWallet: true }, {}, BILL.replace('160.00', '1500.00'));
+  expect(page.host.textContent).toContain('You can pay it from');
+  expect(page.host.textContent).not.toMatch(/can’t be paid|Leaves now|Spending/);
+  expect(page.hold().textContent).toBe('Hold to set up');
+  await act(async () => page.hold().click());
+  expect(announce.mock.calls[0]![0]).toMatchObject({ ...RENT, reference: 'WATER-9', firstMs: 'now' });
+  expect(page.host.textContent).toContain('so you can pay it from about');
+  expect(page.host.querySelector('.holds')).toBeNull();
+  expect(page.button('Cancel payment')).toBeTruthy();
+  const { id } = page.orders[0]!;
+  // The next day, opened from the word about it.
+  page.orders[0] = waits(id, true);
+  const next = await open('2000', { fromWallet, quote }, { onlyWallet: true, orders: page.orders }, {}, '', id);
+  expect(next.host.textContent).toContain('You can pay it until');
+  await act(async () => next.hold().click());
+  const [plan, read] = fromWallet.mock.calls[0]!;
+  expect(plan).toMatchObject({ ...RENT, payee: 'flat', reference: 'WATER-9', previousInvoice: 'first', waited: id });
+  expect(plan.id).not.toBe(id);
+  expect(read).toMatchObject({ shop: 'Test Apartment', partner: PARTNER, bill: { country: 'US', tail: '0001' } });
+  expect(next.host.textContent).toContain('Set aside for them. Waiting for confirmation that it arrived.');
+  expect(next.host.querySelector('.holds')).toBeNull();
+  page.end();
+  next.end();
+});
+
+// Catches: a payment taken back by its own page while the wallet still asks, because the list has it in the bill's place by then, and a no that nobody reads.
+it('keeps asking the wallet while the list already has the payment, and says its no', async () => {
+  const bill: BankOrder = {
+      ...{ ...order('bill', 'waiting'), fromWallet: undefined },
+      toSign: { now: true, untilMs: String(Date.now() + 86_400_000) },
+    },
+    orders = [bill],
+    answers: ((error: Error) => void)[] = [],
+    fromWallet = vi.fn<BankPart['fromWallet']>(({ id, waited }) => {
+      orders[0] = { ...order(id, 'waiting'), waited };
+      return new Promise((_, no) => answers.push(no));
+    }),
+    page = await open('200', { fromWallet }, { orders }, {}, '', 'bill');
+  await act(async () => page.hold().click());
+  leaveAsked.mockClear();
+  // They come back from the wallet's app, and the page reads anew.
+  await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+  expect(leaveAsked).not.toHaveBeenCalled();
+  expect(page.hold().disabled).toBe(true);
+  orders[0] = bill;
+  await act(async () => answers[0]!(Object.assign(new Error('Rejected in your wallet. Nothing was sent.'), { name: 'BankRefusal' })));
+  expect(page.host.querySelector('[role=alert]')?.textContent).toBe('Rejected in your wallet. Nothing was sent.');
+  await act(async () => page.hold().click());
+  expect(fromWallet.mock.calls[1]![0].id).not.toBe(fromWallet.mock.calls[0]![0].id);
+  page.end();
+  expect(leaveAsked).toHaveBeenCalled();
+});
+
+// Catches: a press that does nothing and says nothing, because it asks again for a payment whose dollars have come back.
+it('pays a bill anew after its payment came back, on the page that was open all along', async () => {
+  const bill: BankOrder = {
+      ...{ ...order('bill', 'waiting'), fromWallet: undefined },
+      toSign: { now: true, untilMs: String(Date.now() + 86_400_000) },
+    },
+    orders = [bill],
+    fromWallet = vi.fn<BankPart['fromWallet']>(async ({ id, waited }) => void (orders[0] = { ...order(id, 'submitting'), waited })),
+    page = await open('200', { fromWallet }, { orders }, {}, '', 'bill'),
+    reads = () => act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+  await act(async () => page.hold().click());
+  await reads();
+  expect(page.host.querySelector('.holds')).toBeNull();
+  orders[0] = bill;
+  await reads();
+  await act(async () => page.hold().click());
+  const [one, two] = fromWallet.mock.calls.map(([plan]) => plan.id);
+  expect(two).not.toBe(one);
+  page.end();
 });
