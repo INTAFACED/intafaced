@@ -1,4 +1,12 @@
 const out={};
-await new Promise(r=>setTimeout(r,6000)); await t.draws(10); await t.snap('l-leave-after-let');
-let a=await page.locator('body').innerText(); out.leave=a.slice(a.indexOf('In one day'),a.indexOf('In one day')+260); out.can=a.slice(a.indexOf('Can still go'),a.indexOf('Can still go')+500);
+await t.go('/home'); await t.go('/money'); await page.getByRole('button',{name:/^Savings/}).first().click(); await t.draws(6);
+await page.getByRole('button',{name:'Open your savings'}).click({timeout:3000}).catch(()=>{}); await t.draws(6);
+await page.getByRole('textbox').last().fill('940'); await t.draws(4);
+let a=await page.locator('body').innerText(); out.f=a.slice(a.indexOf('Keep in wallet\n$'), a.indexOf('Keep in wallet\n$')+160);
+await page.getByRole('button',{name:/^(Turn on savings|Save)$/}).click(); await t.draws(8); if(await page.getByRole('button',{name:/Hold/}).count()) await globalThis.hold(page,/Hold/);
+await new Promise(r=>setTimeout(r,30000)); await t.draws(8);
+a=await page.locator('body').innerText(); out.bal=a.slice(a.indexOf('Savings balance'), a.indexOf('Savings balance')+200);
+await page.goto(new URL('/my/limits', page.url()).href); await t.draws(12);
+await page.getByRole('button',{name:'Stop now'}).click(); await t.draws(10);
+a=await page.locator('body').innerText(); out.leave=a.slice(a.indexOf('In one day'),a.indexOf('In one day')+200);
 return out;
