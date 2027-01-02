@@ -3,7 +3,7 @@
  * changes each part where it stands. The laptop and the phone lay these pieces out in glass of their own.
  */
 import { groupPageChangeSchema } from '@intafaced/contracts/trade-group-page';
-import { createContext, useContext, useEffect, useState, type ComponentType, type JSX, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ComponentType, type JSX, type ReactNode } from 'react';
 import { usd } from '../../../base/cents.ts';
 import { short } from '../../../base/format.ts';
 import { keptOnce, type Stored } from '../../../base/kept.ts';
@@ -367,12 +367,36 @@ export function Scans({ page, off }: { page: GroupPage; off?: (id: string) => un
 
 // ---- the desk
 const coin = (id: string): string => id.replace(/^[a-z0-9]+:/, '').split(/[-/]/)[0]!;
+/** A name too long for its narrow panel is written upwards, whole. Only where that has no room either does it break. */
+function fit(picture: HTMLElement): void {
+  for (const name of picture.querySelectorAll<HTMLElement>('i > span')) {
+    const over = (): boolean => name.scrollWidth > name.clientWidth || name.scrollHeight > name.clientHeight;
+    delete name.dataset['fit'];
+    if (name.scrollWidth <= name.clientWidth) continue;
+    name.dataset['fit'] = 'up';
+    if (over()) name.dataset['fit'] = 'cut';
+  }
+}
 export function Picture({ of }: { of: GroupDesk }): JSX.Element {
   const [room] = useState(roomHere),
+    picture = useRef<HTMLDivElement>(null),
     markets = marketsIn(of);
+  // After every drawing, since another desk or another language has other names. It also looks once by itself, before anything is painted.
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    const o = new ResizeObserver(([e]) => fit(e!.target as HTMLElement));
+    o.observe(picture.current!);
+    return () => o.disconnect();
+  });
   return (
     <>
-      <div className="gp-desk" role="img" aria-label={`How the desk ${of.name} looks`} style={{ aspectRatio: `${room.w} / ${room.h}` }}>
+      <div
+        ref={picture}
+        className="gp-desk"
+        role="img"
+        aria-label={`How the desk ${of.name} looks`}
+        style={{ aspectRatio: `${room.w} / ${room.h}` }}
+      >
         {pictureOf(of, room, kinds).map(({ key, x, y, w, h, name, more }) => (
           <i key={key} style={{ insetInlineStart: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}>
             <span>{h < 4 ? null : [name, more ? <b key="more"> +{more}</b> : null]}</span>
