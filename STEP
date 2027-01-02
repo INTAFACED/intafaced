@@ -1,7 +1,10 @@
 const p = await home('phone');
-await p.ask('pay myself');
-await p.page.waitForTimeout(1500);
-await p.page.getByRole('button',{name:'Review'}).click();
-await p.page.waitForTimeout(4000);
-await p.snap('paymyself-review-phone');
-return [(await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900), await kit.pressable(p.page)];
+const b = p.page.getByRole('button',{name:'Hold to withdraw $195.96'});
+await b.hover(); await p.page.mouse.down(); await p.page.waitForTimeout(2500); await p.page.mouse.up();
+await p.page.waitForTimeout(30000);
+await p.snap('paymyself-done-phone');
+const a = (await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700);
+await p.go('/money'); await p.page.waitForTimeout(3000);
+await p.ask('pay myself'); await p.page.waitForTimeout(2000);
+await p.snap('paymyself-again-phone');
+return [a, (await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600)];
