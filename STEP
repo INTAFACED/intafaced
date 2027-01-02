@@ -1,0 +1,7 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+await page.getByText('Open the desk', { exact: true }).click();
+const add = page.getByRole('button', { name: 'Add a box', exact: true }), d = page.getByRole('dialog', { name: 'Add a box' });
+await add.waitFor({ timeout: 30000 }); await page.waitForTimeout(3000);
+await add.click(); await d.getByRole('button', { name: /^Depth/ }).hover(); await page.waitForTimeout(700); await t.snap('seams');
+const m = page.locator('.addPlaces > i').nth(5); await m.click(); await page.waitForTimeout(700);
+print(await page.evaluate(() => [...document.querySelectorAll('.desk.boxes > .box')].filter((b) => /^depth/.test(b.dataset.box)).map((b) => [b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight].join(' '))));
