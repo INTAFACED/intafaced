@@ -1,6 +1,5 @@
 const out={};
-globalThis.old = await kit.another('laptop','older3',{older:true});
 const o=globalThis.old;
-await o.go('/money'); await o.draws(8); await o.snap('l-older-money');
-out.a=(await o.page.locator('body').innerText()).slice(0,1500);
+await o.go('/home'); await o.go('/money'); await o.draws(10); await o.snap('l-older-money2');
+const s=await o.page.locator('body').innerText(); out.spending=s.includes('Spending'); out.a=s.slice(s.indexOf('Everything you have'),s.indexOf('Everything you have')+300);
 return out;
