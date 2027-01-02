@@ -25,8 +25,8 @@ db.exec('CREATE TABLE IF NOT EXISTS clock(id INTEGER PRIMARY KEY,offset INTEGER 
 const clock = () => Date.now() + db.prepare('SELECT offset FROM clock WHERE id=1').get().offset;
 /** Where it takes dollars that wait for it, and whose word on them counts. */
 const wallet = partnerKey(key, 'rupiah');
-const book = bankBook(db, clock, wallet.address());
 const goesWrong = rehearsal(db, clock);
+const book = bankBook(db, clock, wallet.address(), () => goesWrong.slow());
 const daily = onlyForADay(book.request, clock);
 const sign = (raw) => createHmac('sha256', key).update(raw).digest();
 let drop = null;

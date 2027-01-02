@@ -48,6 +48,8 @@ export interface BoxProps {
   /** Absent: what is in it has a head of its own. */
   readonly title?: string;
   readonly more?: ReactNode;
+  /** The widest screen puts the trades of this one beside its sums. */
+  readonly is?: 'results';
   readonly children: ReactNode;
 }
 /** What the screen around these pieces brings. */
@@ -59,6 +61,44 @@ export interface Around {
   readonly desk: (() => void) | null;
 }
 export const AroundIs = createContext<Around>(null as never);
+
+let landing = 0;
+/**
+ * What was pressed goes away with its row, or rests while it is sent, and the focus goes with it. Once it is done the focus stands on the same button again, else
+ * on the next one of its kind (`like`), the one before it, or what its box goes on with (`data-next`). Whoever went elsewhere meanwhile stays there.
+ */
+export function landAfter(pressed: HTMLElement, done: unknown, like = ''): void {
+  const box = pressed.closest('.gp-box'),
+    alike = (): HTMLElement[] => (like ? [...(box?.querySelectorAll<HTMLElement>(like) ?? [])] : []),
+    at = alike().indexOf(pressed),
+    mine = ++landing;
+  // The page is drawn anew a moment after it is done, and until then a button still rests: so it is looked at over a few pictures.
+  const look = (left: number): void => {
+    // Another press since has the say.
+    if (mine !== landing) return;
+    const on = document.activeElement ?? document.body;
+    if (box && (on === document.body || on.matches(':disabled'))) {
+      const all = alike(),
+        to = pressed.isConnected
+          ? pressed
+          : (all[at] ??
+            all[at - 1] ??
+            box.querySelector<HTMLElement>('[data-next]') ??
+            [...box.querySelectorAll<HTMLElement>('.gp-off')].at(-1) ??
+            box.querySelector<HTMLElement>('button'));
+      // On a phone a field would bring the keyboard up over what was just done.
+      if (!(to instanceof HTMLInputElement && matchMedia('(pointer: coarse)').matches)) to?.focus();
+    }
+    if (left) requestAnimationFrame(() => look(left - 1));
+  };
+  void Promise.resolve(done).then(() => requestAnimationFrame(() => look(8)));
+}
+/** For who listens: that a copy is done. It stands there before there is anything to say, or nobody would hear it. */
+const Said = ({ children }: { children: string | null }): JSX.Element => (
+  <span className="gp-heard" role="status">
+    {children}
+  </span>
+);
 
 // ---- reading and changing it
 const REFRESH_MS = 60_000;
@@ -158,11 +198,13 @@ export function useOwn(plug: Plug, name: string, first: unknown): { readonly is:
     };
   return { is: 'value' in now ? now.value : first, newest: read, set: (next) => !!one && one.set(next) !== false };
 }
+/** So many lines that the widest screen stands them in two columns. */
+export const isLong = (all: readonly unknown[]): true | undefined => all.length > 4 || undefined;
 export const leaderIs = (page: Pick<GroupPage, 'ledBy'>): string => page.ledBy ?? 'the leader';
 const capital = (words: string): string => words.slice(0, 1).toUpperCase() + words.slice(1);
 
 // ---- the markets
-function MarketRow({ id, off }: { id: MarketId; off?: (() => void) | undefined }): JSX.Element {
+function MarketRow({ id, off }: { id: MarketId; off?: (() => unknown) | undefined }): JSX.Element {
   const { market: open, desk } = useContext(AroundIs),
     m = useMarket(id),
     volume = useVolume(id),
@@ -179,10 +221,14 @@ function MarketRow({ id, off }: { id: MarketId; off?: (() => void) | undefined }
         <button type="button" title={desk ? 'Open on your desk' : undefined} onClick={() => open(id)}>
           <span>{name}</span>
           <span className="gp-n">
-            <Price id={id} />
+            <bdi>
+              <Price id={id} />
+            </bdi>
           </span>
           <span className="gp-n">
-            <Moved id={id} />
+            <bdi>
+              <Moved id={id} />
+            </bdi>
           </span>
           <span className="gp-n gp-dim">{volume}</span>
         </button>
@@ -199,28 +245,39 @@ function useVolume(id: MarketId): string {
   const volume = useKnown(usePlug().quotes)?.[id]?.volume24h;
   return volume ? `$${short(volume)}` : '–';
 }
-export const Off = ({ what, press }: { what: string; press: () => void }): JSX.Element => (
-  <button type="button" className="gp-off" aria-label={`Remove ${what}`} title={`Remove ${what}`} onClick={press}>
+/** `press` answers once it is done. */
+export const Off = ({ what, press }: { what: string; press: () => unknown }): JSX.Element => (
+  <button
+    type="button"
+    className="gp-off"
+    aria-label={`Remove ${what}`}
+    title={`Remove ${what}`}
+    onClick={(e) => landAfter(e.currentTarget, press(), '.gp-off')}
+  >
     <svg viewBox="0 0 12 12" aria-hidden>
       <path d="M3 3l6 6M9 3l-6 6" />
     </svg>
   </button>
 );
-export function Markets({ page, off }: { page: GroupPage; off?: (id: MarketId) => void }): JSX.Element {
+export function Markets({ page, off }: { page: GroupPage; off?: (id: MarketId) => unknown }): JSX.Element {
   return (
-    <>
-      <div className="gp-heads" aria-hidden>
-        <span>Market</span>
-        <span>Price</span>
-        <span>24h</span>
-        <span>Volume</span>
+    <div className="gp-markets">
+      <div className="gp-tops" aria-hidden>
+        {[1, 2].map((one) => (
+          <div key={one} className="gp-heads">
+            <span>Market</span>
+            <span>Price</span>
+            <span>24h</span>
+            <span>Volume</span>
+          </div>
+        ))}
       </div>
-      <ul className={`gp-list${off ? ' edits' : ''}`}>
+      <ul className={`gp-list${off ? ' edits' : ''}`} data-beside={isLong(page.markets)}>
         {page.markets.map((id) => (
           <MarketRow key={id} id={id} off={off && (() => off(id))} />
         ))}
       </ul>
-    </>
+    </div>
   );
 }
 /** All of them onto their own watchlist, at its end. */
@@ -228,71 +285,96 @@ export function Watch({ page }: { page: GroupPage }): JSX.Element | null {
   const plug = usePlug(),
     mine = useKnown(plug.watchlist),
     here = marketsBy(plug),
-    more = mine && page.markets.filter((id) => here.has(id) && !mine.includes(id));
+    more = mine && page.markets.filter((id) => here.has(id) && !mine.includes(id)),
+    [pressed, press] = useState(false);
   if (!more || !page.markets.length) return null;
-  return more.length ? (
-    <button type="button" className="m-copy" onClick={() => void plug.watchlist.set([...mine, ...more])}>
-      Add to watchlist
-    </button>
-  ) : (
-    <small className="gp-dim">On your watchlist</small>
+  return (
+    <>
+      {more.length ? (
+        <button
+          type="button"
+          className="m-copy"
+          onClick={(e) => {
+            press(true);
+            landAfter(e.currentTarget, plug.watchlist.set([...mine, ...more]));
+          }}
+        >
+          Add to watchlist
+        </button>
+      ) : (
+        <small className="gp-dim">On your watchlist</small>
+      )}
+      <Said>{pressed && !more.length ? 'These markets are on your watchlist' : null}</Said>
+    </>
   );
 }
 
 // ---- the scans
-export function Scans({ page, off }: { page: GroupPage; off?: (id: string) => void }): JSX.Element {
+export function Scans({ page, off }: { page: GroupPage; off?: (id: string) => unknown }): JSX.Element {
   const plug = usePlug(),
     { desk } = useContext(AroundIs),
     own = useOwn(plug, 'desk:scans', []),
-    [no, refuse] = useState<{ at: string; words: string } | null>(null);
+    [no, refuse] = useState<{ at: string; words: string } | null>(null),
+    [copied, say] = useState<string | null>(null);
   const copy = (one: GroupPage['scans'][number]): void => {
     const got = scanTaken(own.newest(), one);
+    say(null);
     if ('no' in got) return refuse({ at: one.id, words: got.no });
-    refuse(
-      got.next !== null && !own.set(got.next) ? { at: one.id, words: 'This browser didn’t keep it. Free some space and try again.' } : null,
-    );
+    if (got.next !== null && !own.set(got.next))
+      return refuse({ at: one.id, words: 'This browser didn’t keep it. Free some space and try again.' });
+    refuse(null);
+    say(`${one.name} is in your scans`);
   };
   return (
-    <ul className="gp-list">
-      {page.scans.map((one) => {
-        const has = ownScan(own.is, one),
-          broken = setOf(one).unsupported;
-        return (
-          <li key={one.id} className="gp-scan">
-            <div>
-              <b>{one.name}</b>
-              <small>{broken ? 'This version of the app can’t open this scan.' : asksFor(setOf(one)).join(' · ')}</small>
-              {no?.at === one.id ? (
-                <small className="rk-warn" role="alert">
-                  {no.words}
-                </small>
-              ) : null}
-            </div>
-            {off ? (
-              <Off what={one.name} press={() => off(one.id)} />
-            ) : broken ? null : !has ? (
-              <button type="button" className="m-copy" aria-label={`Copy ${one.name}`} onClick={() => copy(one)}>
-                Copy
-              </button>
-            ) : desk ? (
-              <button
-                type="button"
-                className="m-copy"
-                aria-label={`Open ${has.name}`}
-                onClick={() => {
-                  want({ is: 'scan', id: has.id });
-                  desk();
-                }}
-              >
-                Open
-              </button>
-            ) : (
-              <small className="gp-dim">In your scans</small>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <ul className="gp-list" data-beside={isLong(page.scans)}>
+        {page.scans.map((one) => {
+          const has = ownScan(own.is, one),
+            broken = setOf(one).unsupported;
+          return (
+            <li key={one.id} className="gp-scan">
+              <div>
+                <b>{one.name}</b>
+                <small>{broken ? 'This version of the app can’t open this scan.' : asksFor(setOf(one)).join(' · ')}</small>
+                {no?.at === one.id ? (
+                  <small className="rk-warn" role="alert">
+                    {no.words}
+                  </small>
+                ) : null}
+              </div>
+              {off ? (
+                <Off what={one.name} press={() => off(one.id)} />
+              ) : broken ? null : !has ? (
+                <button
+                  type="button"
+                  className="m-copy"
+                  aria-label={`Copy ${one.name}`}
+                  data-copy
+                  onClick={(e) => landAfter(e.currentTarget, copy(one), '[data-copy]')}
+                >
+                  Copy
+                </button>
+              ) : desk ? (
+                <button
+                  type="button"
+                  className="m-copy"
+                  aria-label={`Open ${has.name}`}
+                  onClick={() => {
+                    want({ is: 'scan', id: has.id });
+                    desk();
+                  }}
+                >
+                  Open
+                </button>
+              ) : (
+                <small className="gp-dim">In your scans</small>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <Said>{copied}</Said>
+    </>
   );
 }
 
@@ -347,11 +429,11 @@ export function CopyDesk({ of }: { of: GroupDesk }): JSX.Element {
           Open “{has.name}”
         </button>
       ) : has ? null : (
-        <button type="button" className="press" onClick={copy}>
+        <button type="button" className="press" onClick={(e) => landAfter(e.currentTarget, copy())}>
           Copy desk
         </button>
       )}
-      <p className={done && 'no' in done ? 'rk-warn' : 'rk-note'} role="status">
+      <p className={done && 'no' in done ? 'rk-warn' : 'rk-note'} role="status" tabIndex={-1} data-next>
         {done && 'no' in done
           ? done.no
           : has
@@ -370,7 +452,7 @@ const zone = (): string => {
 };
 export const whenIs = (at: number): string => `${dateWords(at, { weekday: 'short', day: 'numeric', month: 'short' })}, ${hour(at)}`;
 const hostOf = (link: string): string => new URL(link).hostname.replace(/^www\./, '');
-function Session({ one, now, off }: { one: GroupSession; now: number; off?: ((id: string) => void) | undefined }): JSX.Element {
+function Session({ one, now, off }: { one: GroupSession; now: number; off?: ((id: string) => unknown) | undefined }): JSX.Element {
   const at = one.at === null ? null : Date.parse(one.at);
   return (
     <li className="gp-session">
@@ -388,7 +470,7 @@ function Session({ one, now, off }: { one: GroupSession; now: number; off?: ((id
     </li>
   );
 }
-export function Sessions({ page, off }: { page: GroupPage; off?: (id: string) => void }): JSX.Element {
+export function Sessions({ page, off }: { page: GroupPage; off?: (id: string) => unknown }): JSX.Element {
   const now = useNow(30_000),
     { next, lessons, past } = listed(page.sessions, now),
     part = (name: string, all: readonly GroupSession[]): JSX.Element | null =>
@@ -412,6 +494,7 @@ export function Sessions({ page, off }: { page: GroupPage; off?: (id: string) =>
 }
 
 // ---- how the leader trades
+/** Where it stands alone it lies in a `bdi`: its sign stays before it, also where the page reads from the right. */
 const signed = (of: string): string => usd(of, { plus: true, places: 2 });
 const DAY = 86_400_000;
 /** One bar for each day on which something closed, up or down from the same line and in the same measure. */
@@ -472,7 +555,7 @@ export function Results({ of }: { of: GroupResults }): JSX.Element {
       {closed ? (
         <>
           <p className="gi-sum">
-            <b className={sure ? tone(net) : undefined}>{sure ? signed(net) : 'Unknown'}</b>
+            <b className={sure ? tone(net) : undefined}>{sure ? <bdi>{signed(net)}</bdi> : 'Unknown'}</b>
             <span>{counted(closed, 'closed trade')}</span>
           </p>
           <Days of={of} />
@@ -480,12 +563,16 @@ export function Results({ of }: { of: GroupResults }): JSX.Element {
             <div>
               <dt>Won</dt>
               <dd>{won}</dd>
-              <dd className={tone(gains)}>{signed(gains)}</dd>
+              <dd className={tone(gains)}>
+                <bdi>{signed(gains)}</bdi>
+              </dd>
             </div>
             <div>
               <dt>Lost</dt>
               <dd>{lost}</dd>
-              <dd className={tone(losses)}>{signed(losses)}</dd>
+              <dd className={tone(losses)}>
+                <bdi>{signed(losses)}</bdi>
+              </dd>
             </div>
             {even ? (
               <div>
@@ -496,11 +583,11 @@ export function Results({ of }: { of: GroupResults }): JSX.Element {
             ) : null}
             <div>
               <dt>Best trade</dt>
-              <dd className={tone(best)}>{best === null ? '–' : signed(best)}</dd>
+              <dd className={tone(best)}>{best === null ? '–' : <bdi>{signed(best)}</bdi>}</dd>
             </div>
             <div>
               <dt>Worst trade</dt>
-              <dd className={tone(worst)}>{worst === null ? '–' : signed(worst)}</dd>
+              <dd className={tone(worst)}>{worst === null ? '–' : <bdi>{signed(worst)}</bdi>}</dd>
             </div>
           </dl>
         </>
@@ -513,7 +600,7 @@ export function Results({ of }: { of: GroupResults }): JSX.Element {
         </p>
       ))}
       {trades.length ? (
-        <>
+        <div className="gp-each">
           <h3>{trades.length < closed ? `Last ${trades.length} of ${closed}` : 'Each trade'}</h3>
           <ul className="gp-list gp-trades">
             {trades.map((one) => (
@@ -523,11 +610,11 @@ export function Results({ of }: { of: GroupResults }): JSX.Element {
                   {capital(one.side)},{' '}
                   <time dateTime={one.closedAt}>{`${day(Date.parse(one.closedAt))}, ${hour(Date.parse(one.closedAt))}`}</time>
                 </small>
-                <span className={tone(one.net)}>{one.net === null ? 'Unknown' : signed(one.net)}</span>
+                <span className={tone(one.net)}>{one.net === null ? 'Unknown' : <bdi>{signed(one.net)}</bdi>}</span>
               </li>
             ))}
           </ul>
-        </>
+        </div>
       ) : null}
     </div>
   );
@@ -558,16 +645,20 @@ export function MemberMiddle({ page }: { page: GroupPage }): JSX.Element {
           <Markets page={page} />
         </Box>
       ) : null}
-      {page.scans.length ? (
-        <Box title="Scans">
-          <Scans page={page} />
-        </Box>
-      ) : null}
-      {page.desk ? (
-        <Box title={`Desk: ${page.desk.name}`}>
-          <Picture of={page.desk} />
-          <CopyDesk of={page.desk} />
-        </Box>
+      {page.scans.length || page.desk ? (
+        <div className="gp-side">
+          {page.scans.length ? (
+            <Box title="Scans">
+              <Scans page={page} />
+            </Box>
+          ) : null}
+          {page.desk ? (
+            <Box title={`Desk: ${page.desk.name}`}>
+              <Picture of={page.desk} />
+              <CopyDesk of={page.desk} />
+            </Box>
+          ) : null}
+        </div>
       ) : null}
     </>
   );

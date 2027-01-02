@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { bankBook } from './bank-book.mjs';
-import { checksum, readShopCode, sampleCodes } from './shops.mjs';
+import { checksum } from './connect/code.mjs';
+import { readShopCode, sampleCodes } from './shops.mjs';
 
 const open = () => bankBook(new DatabaseSync(':memory:'), () => 1_800_000_000_000);
 const codeOf = (token) => sampleCodes().find((one) => readShopCode(one.code).token === token).code;

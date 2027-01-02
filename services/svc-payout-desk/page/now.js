@@ -1,4 +1,4 @@
-import { arrived, insteadWords, lacksSecond, paidWords } from './arrived.js';
+import { arrived, insteadWords, lacksSecond, paidWords, totalOf } from './arrived.js';
 import { saveSettings, stateWords } from './firm.js';
 import { h, Mark, short } from './kit.js';
 import { D } from './money.js';
@@ -18,6 +18,7 @@ import {
   dayOf,
   EVERYBODY,
   here,
+  isLess,
   KV,
   left,
   monthOf,
@@ -345,6 +346,14 @@ export function Now(p) {
           )
         : null,
       warnings.length || onlySecond ? null : Said(p.note),
+      // In practice the wallet is filled up as soon as it is needed.
+      !S.config.practice && S.firm.holds !== null && totalOf(p) !== null && isLess(S.firm.holds, totalOf(p))
+        ? h(
+            'p.no',
+            null,
+            `The wallet holds ${plain(S.firm.holds)} USDC. ${plain(D.say(D.of(totalOf(p)) - D.of(S.firm.holds)))} USDC are missing: nobody is paid until all of it is there.`,
+          )
+        : null,
       lacks
         ? null
         : h(

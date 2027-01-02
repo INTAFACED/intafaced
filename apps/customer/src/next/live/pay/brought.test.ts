@@ -150,6 +150,35 @@ it('throws the signature away once the service says that the wallet isn’t thei
   await s.pay.send(r, []);
   expect(s.sign).toHaveBeenCalledTimes(2);
 });
+// Catches: "accepted" about a payment that the service threw away since, so that somebody takes it for paid.
+it('says that nothing went when what it signed was dropped after the press', async () => {
+  const state = { kept: false },
+    s = stand({
+      answers: (c) => {
+        const id = c.path.split('/')[3] ?? '';
+        if (!state.kept) return null;
+        if (c.path.startsWith('/v1/outcomes/'))
+          return { ok: true, data: { id, what: 'payment', answer: 'not_paid', final: false, code: null, refused: null } };
+        return /^\/v1\/payments\/[^/]+$/.test(c.path)
+          ? { ok: true, data: payment(1, 'to_sign', { id, heldBack: true, heldFor: 'wallet' }) }
+          : null;
+      },
+    }),
+    r = await reviewed(s);
+  expect(await s.pay.send(r, [])).toMatchObject({ result: 'accepted' });
+  state.kept = true;
+  expect(await s.pay.send(r, [])).toMatchObject({ result: 'refused', code: 'personal_pay.held_back' });
+  expect([s.sign.mock.calls.length, to(s, '/sign').length]).toEqual([1, 1]);
+});
+// Catches: a wallet that pays for another account asked for a signature with every review.
+it('asks for no second connection where another account pays from that wallet', async () => {
+  const s = stand({ answers: (c) => (c.path === '/v1/sends' ? no('other_account') : null) });
+  expect(await s.pay.review(draft)).toMatchObject({
+    refused: 'personal_pay.other_account',
+    words: expect.stringContaining('Another account'),
+  });
+  expect(s.connect).not.toHaveBeenCalled();
+});
 // Catches: one form paid by two wallets, because the second one got a number of its own.
 it('shows the payment that another wallet signed in this form, and makes no second one', async () => {
   const s = stand({

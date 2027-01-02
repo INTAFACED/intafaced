@@ -24,7 +24,7 @@ pub(super) fn shop_of(user: &str) -> String {
     format!("{OWN}{user}")
 }
 /// The person who owns it.
-fn owner_of(shop: &str) -> &str {
+pub(super) fn owner_of(shop: &str) -> &str {
     shop.strip_prefix(OWN).unwrap_or(shop)
 }
 /// A sum of this shop in its own money, for a sentence.
@@ -405,6 +405,8 @@ pub(super) fn answer(d: &Deps<'_>, p: &Principal, ctx: &Ctx<'_>) -> Result<Json,
         "bankPay.tillCash" => Bank::till_cash(d, &at, ctx),
         "bankPay.tillCount" => Bank::till_count(d, &at, ctx),
         "bankPay.tillVoid" => void(d, &at, ctx),
+        "bankPay.tillAsk" => Bank::till_ask(d, &at, ctx),
+        "bankPay.tillAskNo" => Bank::till_ask_no(d, mine()?, ctx),
         "bankPay.tillSales" => {
             let found = look(d, &at.shop);
             till::listed(d, &at, found.is_ok(), |id| {

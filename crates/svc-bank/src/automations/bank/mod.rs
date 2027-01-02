@@ -1,5 +1,6 @@
 //! Test transfers use a saved, verified beneficiary. Raw details never go in a
 //! schedule. Amounts are local minor units and USDC cents respectively.
+mod asks;
 mod book;
 mod cash;
 mod days;
@@ -10,7 +11,7 @@ mod monthly;
 pub(crate) mod orders;
 mod ours;
 mod rail;
-pub(crate) use rail::switched_off;
+pub(crate) use rail::{rupiah, switched_off};
 mod rate;
 mod refund;
 mod share;
@@ -454,6 +455,14 @@ impl Bank {
                 may_pay(d, user)?;
                 bank()?.till_shop(d, user, ctx)
             }
+            "bankPay.tillAsk" => Self::till_ask(d, &staff::at(d, p, false)?, ctx),
+            "bankPay.tillAsks" => asks::waiting(d, user),
+            "bankPay.tillAskNo" => {
+                if staff::at(d, p, false)?.staff.is_some() {
+                    return Err(invalid());
+                }
+                Self::till_ask_no(d, user, ctx)
+            }
             "bankPay.tillRefund" => {
                 // Only the owner gives back.
                 if staff::at(d, p, false)?.staff.is_some() {
@@ -620,18 +629,20 @@ impl Bank {
             }
         }
         let aside = at_shop.as_ref().is_some_and(|shop| !shop.known);
-        if aside {
+        let doubt = if aside {
             let rate = price.get("preview").ok_or_else(unavailable)?;
             self.fair_rate(d, field(rate, "perDollar")?, (debit - ours, minor))?;
-            self.set_aside(d, id, v("shopCode"), v("minor"))?;
-        }
+            self.set_aside(d, id, v("shopCode"), v("minor"))?
+        } else {
+            orders::DOUBT_MS
+        };
         let at_shop = at_shop.map(|shop| shop.once);
         let written = in_tx(d.store(), |tx| {
             if (now - 300000..=now + 366 * DAY).contains(&first) && (!named || first > now) {
                 let created=tx.execute("INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source,bill_label) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,$6,$7::bigint::smallint,$8,$9,NULLIF($10,'')) ON CONFLICT DO NOTHING",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&requested,&source,&label]).map_err(|e|pg(&e))?;
                 if created == 1 {
                     if let Some(once) = at_shop {
-                        shop::record(tx, id, user, (v("shopCode"), once), ours)?;
+                        shop::record(tx, id, user, (v("shopCode"), once), (ours, doubt))?;
                         if !v("back").is_empty() {
                             let bill = (v("shopCode"), minor, debit - ours);
                             guests::claim(tx, (id, user), bill, v("back"), now)?;

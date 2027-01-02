@@ -12,6 +12,8 @@ const AMOUNTS = [
   ['$500', '500'],
   ['$1,000', '1000'],
 ] as const;
+/** The smallest of them, as the door to it says. */
+export const LEAST = AMOUNTS[0][0];
 /** Only what they can pay. */
 export const firstAmounts = (free: Dec | null | undefined): (typeof AMOUNTS)[number][] =>
   free ? AMOUNTS.filter(([, x]) => cmp(x, free) <= 0) : [];

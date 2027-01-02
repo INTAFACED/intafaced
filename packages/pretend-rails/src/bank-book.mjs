@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import { incomingBook } from './incoming.mjs';
 import { wordBook, wordFor } from './partner-words.mjs';
-import { RUPIAH_PER_DOLLAR, fits, isClosed, readShopCode, sampleCodes, shopOf } from './shops.mjs';
+import { fits } from './connect/code.mjs';
+import { RUPIAH_PER_DOLLAR, isClosed, readShopCode, sampleCodes, shopOf } from './shops.mjs';
 import { rateBook } from './rates.mjs';
 import { refundBook } from './refunds.mjs';
 import { dateOf, dayOf, rupiahBook } from './rupiah.mjs';
@@ -36,8 +38,11 @@ function quote(target, { token, minor }) {
   return { token, minor, currency: target.currency, debit: String(cents), fee: '0', simulated: true };
 }
 const DAY = 86400000;
-/** `wallet`: the address this partner takes dollars at. Without one it takes none from a wallet. */
-export function bankBook(db, clock, wallet) {
+/** The number of a paid payment in the national network, as the shop's own phone shows it. */
+const receiptOf = (ref) =>
+  String(BigInt('0x' + createHash('sha256').update(ref).digest('hex').slice(0, 12)) % 10n ** 12n).padStart(12, '0');
+/** `wallet`: the address this partner takes dollars at. Without one it takes none from a wallet. `slow`: how long a payment to a shop takes. */
+export function bankBook(db, clock, wallet, slow = () => ({ takes: 0, doubt: 20_000 })) {
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
  CREATE TABLE IF NOT EXISTS cancelled(ref TEXT PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS codes(code TEXT PRIMARY KEY,ref TEXT NOT NULL);
@@ -102,7 +107,7 @@ export function bankBook(db, clock, wallet) {
       if (isClosed(terms.token) || payer !== ref || terms.short || terms.late) due(0, 'stopped');
       else {
         due(0, 'on_way');
-        due(0, 'arrived');
+        due(terms.takes ?? 0, 'arrived');
       }
     } else if (terms.token === 'stopped') due(10000, 'stopped');
     else {
@@ -111,7 +116,10 @@ export function bankBook(db, clock, wallet) {
       if (terms.token === 'returned') due(3 * DAY, 'returned');
     }
     const events = history.all(ref);
-    return { ...terms, ref, state: events.at(-1).state, events };
+    const { state } = events.at(-1);
+    // How it proves that it paid: whoever asks hears it from this partner itself, with the number that the shop has too.
+    const proof = atTill(terms.token) && state === 'arrived' ? { proof: { by: 'answer', receipt: receiptOf(ref) } } : {};
+    return { ...terms, ref, state, events, ...proof };
   }
   function request(q) {
     if (q?.op === 'status') return incoming.status();
@@ -133,7 +141,10 @@ export function bankBook(db, clock, wallet) {
     if (q?.op === 'hold') {
       const shop = valid(q.ref) ? readCode(q.code) : null;
       if (!shop || typeof q.minor !== 'string' || !/^[1-9]\d{0,11}$/.test(q.minor) || !fits(shop, q.minor)) return null;
-      return atomic(() => rupiah.hold(q.ref, q.minor));
+      return atomic(() => {
+        const said = rupiah.hold(q.ref, q.minor);
+        return said && { ...said, doubtMs: String(slow().doubt) };
+      });
     }
     if (q?.op === 'release' && valid(q.ref))
       return atomic(() => {
@@ -237,12 +248,13 @@ export function bankBook(db, clock, wallet) {
       if (cancelled.get(q.ref)) return withWord(lookup(q.ref));
       const existing = read.get(q.ref);
       if (existing) {
-        const { short: _, late: __, ...was } = JSON.parse(existing.terms);
+        const { short: _, late: __, takes: ___, ...was } = JSON.parse(existing.terms);
         if (JSON.stringify(was) !== JSON.stringify(terms)) return { state: 'conflict', ref: q.ref };
       } else {
         const now = clock();
         // The shop called the code off while this payment was on its way.
         if (shop?.closed) terms.late = true;
+        if (shop && slow().takes) terms.takes = slow().takes;
         const pays = shop && !shop.closed && !isClosed(shop.token) && !(shop.once && payerOf.get(q.code));
         if (pays && !rupiah.pay(q.ref, terms.minor, now)) terms.short = true;
         if (!pays) rupiah.release(q.ref);

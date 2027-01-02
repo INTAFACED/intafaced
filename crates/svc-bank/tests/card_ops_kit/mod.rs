@@ -177,9 +177,16 @@ impl Freeze for Posting {
 
 struct NoPeople;
 
+/// The one person of the staff who has a name.
+pub const NAMED: &str = "55555555-5555-4555-8555-555555555555";
+
 impl Directory for NoPeople {
-    fn handles_of(&self, _ids: &[String]) -> Result<BTreeMap<String, String>, DirError> {
-        Ok(BTreeMap::new())
+    fn handles_of(&self, ids: &[String]) -> Result<BTreeMap<String, String>, DirError> {
+        Ok(ids
+            .iter()
+            .filter(|id| *id == NAMED)
+            .map(|id| (id.clone(), "the-staff".to_owned()))
+            .collect())
     }
     fn find_active(&self, _q: &Lookup) -> Result<Option<(String, String)>, DirError> {
         Ok(None)

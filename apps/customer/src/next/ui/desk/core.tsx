@@ -25,6 +25,7 @@ export type Popup =
   | 'search'
   | 'settings'
   | 'risk'
+  | 'leave'
   | 'keys'
   | 'flow'
   | 'watch'

@@ -81,6 +81,14 @@ export default {
     'Esta billetera ya no está conectada a tu cuenta. No se envió nada. Revísalo de nuevo.',
   'Pay can’t take the signature of a smart account. Nothing was sent. Open your INTAFACED wallet to pay.':
     'Pay no acepta la firma de una cuenta inteligente. No se envió nada. Abre tu billetera de INTAFACED para pagar.',
+  'Another account here pays from this wallet. Nothing was sent. Open your INTAFACED wallet to pay.':
+    'Otra cuenta de aquí paga con esta billetera. No se envió nada. Abre tu billetera de INTAFACED para pagar.',
+  'Another account here pays from {name}. Open your INTAFACED wallet to pay.':
+    'Otra cuenta de aquí paga con {name}. Abre tu billetera de INTAFACED para pagar.',
+  'Not paid: the wallet was disconnected before it went out. Nothing was sent. Make a new payment.':
+    'No se pagó: la billetera se desconectó antes de que saliera. No se envió nada. Haz un pago nuevo.',
+  'Not paid: your account was frozen. Nothing was sent. Open it again to pay it now.':
+    'No se pagó: tu cuenta estaba congelada. No se envió nada. Ábrelo de nuevo para pagarlo ahora.',
   '{name} wasn’t connected. Nothing was sent.': '{name} no se conectó. No se envió nada.',
   '{name} pays this one. Open that wallet to stop it. Nothing changed.':
     '{name} paga este. Abre esa billetera para detenerlo. No cambió nada.',

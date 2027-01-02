@@ -12,6 +12,10 @@ export interface Column {
   readonly kind: CellKind;
   readonly nullable?: boolean;
   readonly detail?: boolean;
+  /** Small, below the value of the column with this key, and nowhere else: a number that few people need. */
+  readonly under?: string;
+  /** What the row's own form asks, and nobody reads. */
+  readonly unseen?: true;
   readonly parentNullable?: boolean;
   readonly mustBe?: string | number | boolean;
   readonly alwaysNull?: boolean;
@@ -45,6 +49,8 @@ export interface ReadSpec {
   readonly refusals?: Readonly<Record<string, string>>;
   readonly rowAction?: RowAction;
   readonly collapsed?: true;
+  /** On a phone each row is a card, and opening it shows only what there is and the card doesn't say. */
+  readonly cards?: true;
 }
 
 export type RowAction = 'identity.kyc_document.open' | 'identity.kyc_selfie.decide' | 'identity.kyc.approve' | 'bank.shop_alarm.settle';
@@ -106,6 +112,8 @@ export interface Cell {
   readonly label: string;
   readonly kind: CellKind;
   readonly detail: boolean;
+  readonly under?: string;
+  readonly unseen?: true;
   readonly value: CellValue;
   readonly words?: string;
 }

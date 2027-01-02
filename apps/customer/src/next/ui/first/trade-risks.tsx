@@ -8,7 +8,9 @@ import { billGoes } from '../../base/bill-goes.ts';
 import { NOT_YET, someRead } from '../../base/known.ts';
 import { veil } from '../../base/veil.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
+import { fromMinor } from '../../base/bank-amount.ts';
 import { abs, cmp } from '../../base/dec.ts';
+import { rupiah } from '../../base/rupiah.ts';
 import { byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
 import type { Danger, Position } from '../../plug.ts';
 import { baseOf, coinOf, isAsked, known, type Need } from '../columns/trail.ts';
@@ -52,9 +54,22 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
     }
   }
   const asks = useSomeRead((!reading && plug.cardAsks) || NOT_YET);
+  const backs = useSomeRead((!reading && plug.shopAsks) || NOT_YET);
   const { leave } = useContext(HouseIs);
   // First, because somebody stands at a till and the question ends by itself.
   need.unshift(
+    ...backs.map((ask) => ({
+      id: `need:refund:${ask.id}`,
+      market: null,
+      words: hidden
+        ? `${ask.by} asks for a refund`
+        : `${ask.by} asks to give ${ask.till ? cash(fromMinor(ask.minor)) : rupiah(ask.minor)} back`,
+      cost: null,
+      says: 'Only you can give it back',
+      act: 'Answer',
+      page: { k: 'account' } as const,
+      press: () => leave?.({ room: 'more', part: `${ask.till ? 'till' : 'shop'}/${ask.sale}` }),
+    })),
     ...asks.map((ask) => ({
       id: `need:card:${ask.id}`,
       market: null,

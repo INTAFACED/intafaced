@@ -11,7 +11,7 @@ import { Refusal } from '../refusal.js';
 import { TEST_LIMITS, roomForCode } from '../signal/code.js';
 import { decide, type Position } from '../signal/signal.js';
 
-/** A candle that closed just now may still change over there (`SETTLED_MS` in src/market/history.ts), so the newest are read anew each time. */
+/** A candle that closed just now may still change over there (`SETTLED_MS` in the contract), so the newest are read anew each time. */
 const MAY_CHANGE_MS = 15 * 60_000;
 /** Markets whose candles are kept at hand. */
 const MOST_KEPT = 40;

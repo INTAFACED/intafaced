@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { still } from '../../../base/still.ts';
 import type { Known, Plug } from '../../../plug.ts';
 import type { Group, GroupPage, GroupPages, GroupPart, GroupResults, HowTheyTrade } from '../../../plug/rooms/group.ts';
+import { cell } from '../../../live/cell.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import { Inside } from './inside.tsx';
 import { AroundIs, leftOut, type BoxProps } from './page.tsx';
@@ -63,14 +64,15 @@ beforeEach(() => {
 });
 afterEach(() => act(() => root.unmount()));
 const Box = ({ title, more, children }: BoxProps): JSX.Element => (
-  <section aria-label={title}>
+  <section className="gp-box" aria-label={title}>
     {more}
     {children}
   </section>
 );
 async function stands(page: GroupPage | null, how: HowTheyTrade, leads = false) {
   const change = vi.fn<GroupPages['change']>(async () => null),
-    pages = partial<GroupPages>({ page: () => still(known(page)), results: () => still(known(how)), look: () => {}, change }),
+    now = cell<GroupPage | null>(known(page)),
+    pages = partial<GroupPages>({ page: () => now, results: () => still(known(how)), look: () => {}, change }),
     engine = partial<GroupPart>({ pages: async () => pages }),
     at = partial<AtInvite>({
       code: CODE,
@@ -114,6 +116,7 @@ async function stands(page: GroupPage | null, how: HowTheyTrade, leads = false) 
   );
   return {
     change,
+    pages: { set: (next: GroupPage) => now.set(known(next)) },
     all: document.body.textContent ?? '',
     buttons: [...document.querySelectorAll('button')].map((b) => b.textContent ?? ''),
   };
@@ -153,4 +156,20 @@ it('lets only its leader change it', async () => {
 // Catches: a page that stays open for somebody who is out of the group by now.
 it('falls back to the invitation once the service knows no page for them', async () => {
   expect((await stands(null, { shown: false, results: null })).all).toBe('The invitation');
+});
+// Catches: somebody at the keyboard who removes one market and is thrown back to the top of the page, so that the next Enter meets something else.
+it('puts the focus on the next market once one is removed', async () => {
+  const { change, pages } = await stands(
+      { ...PAGE, leads: true, markets: ['BTC-PERP', 'ETH-PERP', 'SOL-PERP'] },
+      { shown: false, results: null },
+      true,
+    ),
+    off = (id: string): HTMLButtonElement => document.querySelector<HTMLButtonElement>(`[aria-label="Remove ${id}"]`)!;
+  change.mockImplementation(async (page, next) => (pages.set({ ...page, ...next }), null));
+  off('ETH-PERP').focus();
+  await act(async () => off('ETH-PERP').click());
+  expect(off('ETH-PERP')).toBeNull();
+  await vi.waitFor(() => expect(document.activeElement).toBe(off('SOL-PERP')));
+  await act(async () => off('SOL-PERP').click());
+  await vi.waitFor(() => expect(document.activeElement).toBe(off('BTC-PERP')));
 });

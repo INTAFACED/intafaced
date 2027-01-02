@@ -297,6 +297,8 @@ export const configSchema = z.object({
   rpcUrl: z.string(),
   explorerUrl: z.string(),
   practice: z.boolean(),
+  /** The USDC that isn't real which a firm is given in practice. Null outside it. */
+  practicePurse: amountOutSchema.nullable(),
   token: addressSchema,
   contract: addressSchema,
   maxPeople: z.number().int(),

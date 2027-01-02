@@ -294,6 +294,9 @@ export async function somebody(app: App, who: Who, typed: string) {
 }
 export const notYours = () =>
   new Refusal('personal_pay.not_your_wallet', 'This wallet isn’t connected to your account here. Nothing was sent.');
+/** Said only to somebody who has shown that the wallet is theirs, or whose wallet we made. */
+export const otherAccount = () =>
+  new Refusal('personal_pay.other_account', 'Another account here pays from this wallet, so it can’t pay from this one. Nothing was sent.');
 const isContract = () =>
   new Refusal(
     'personal_pay.wallet_is_contract',

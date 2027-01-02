@@ -98,6 +98,13 @@ export const besideWords = (name: string, since: number, undone: readonly string
   [`${name} was sent at ${clock(since)} and has no answer yet: we are asking the exchange.`, ...undone, ...before(went)].join(' ');
 /** The same words, taken apart again after a reload: a hold keeps nothing else. An order of a ladder goes by its number in it. */
 const BESIDE = /^((?:The|Order \d+ of \d+) .+?) was sent at .+? and has no answer yet: we are asking the exchange\.(.*)$/s;
+export const isBeside = (words: string): boolean => BESIDE.test(words);
+/** An entry that filled, whose stop or target can't be read back yet. */
+export const filledWords = (
+  market: string,
+  did: { readonly side: 'buy' | 'sell'; readonly filled: string; readonly price: string | null; readonly exits: string },
+): string =>
+  `${did.side === 'buy' ? 'Bought' : 'Sold'} ${shown(did.filled)} ${coinOf(market)}${did.price ? ` at ${averaged(did.price)}` : ''}. The ${did.exits} ${did.exits.includes(' and the ') ? "aren't" : "isn't"} confirmed yet: we are asking the exchange. Don't send it again.`;
 /** Of a ladder, one after its first: those before it were all taken, or it would never have left. */
 const LATER = /^Order (\d+) of \d+ /;
 /**

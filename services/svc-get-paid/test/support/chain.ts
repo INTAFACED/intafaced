@@ -154,7 +154,9 @@ export async function startChain(): Promise<Chain> {
     },
     leftSince: async (from: Address, block: bigint, to?: Address) => {
       const args = to === undefined ? { from } : { from, to };
-      return (await read.getContractEvents({ address: USD, abi: TOKEN_ABI, eventName: 'Transfer', args, fromBlock: block + 1n })).length;
+      // Asked from the start: a newer anvil than ours refuses a first block that isn't there yet, and blocks are taken back here.
+      const all = await read.getContractEvents({ address: USD, abi: TOKEN_ABI, eventName: 'Transfer', args, fromBlock: 0n });
+      return all.filter((l) => l.blockNumber > block).length;
     },
     stranger: async (to: Address, data: Hex) => landed(await rich.sendTransaction({ to, data })),
     replace: (depth: number) => takeBack(url, depth),
