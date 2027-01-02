@@ -1,4 +1,4 @@
-const p=u.page; await p.getByRole('button',{name:/^Pay yourself/}).click(); await p.waitForTimeout(5000);
-const s=JSON.stringify(await kit.pressable(p)); await u.snap('payself');
-const html=await p.evaluate(()=>{const e=[...document.querySelectorAll('*')].find(e=>e.childElementCount===0&&/Set aside a bill/.test(e.textContent)); if(!e) return 'none'; const c=e.closest('a,button,[role=button]'); return (c?c.outerHTML:e.parentElement.parentElement.outerHTML).slice(0,600)});
-return s.slice(-600)+'\n'+html;
+const p=u.page; await p.locator('summary',{hasText:'Set aside a bill'}).click(); await p.waitForTimeout(4000); await u.snap('bill-form');
+const d=p.locator('details',{has:p.locator('summary',{hasText:'Set aside a bill'})});
+const inputs=await d.evaluate(e=>[...e.querySelectorAll('input,select,button,textarea')].map(i=>i.tagName+':'+(i.getAttribute('aria-label')||i.placeholder||i.textContent.trim()||i.name||i.type)));
+return (await d.innerText())+'\n'+JSON.stringify(inputs);
