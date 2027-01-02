@@ -1,0 +1,53 @@
+// An interrupted shop payment: the page reloads just as the signed payment has gone out.
+const read = async (p) => (await kit.squash(p.locator('.py-till'))).slice(0, 330);
+const until = async (p, what, s = 60) => {
+  let now = '';
+  for (const end = Date.now() + s * 1000; Date.now() < end; await kit.wait(200)) {
+    now = await read(p).catch(() => '');
+    if (what.test(now)) return now;
+  }
+  return `NEVER ${what}: ${now}`;
+};
+const paidOf = (p) =>
+  p.evaluate(async () => [...document.querySelectorAll('.py-tries')].map((x) => x.innerText.replace(/\s+/g, ' ')).find((x) => x.startsWith('Paid lately')) ?? 'nothing paid lately');
+for (const size of ['phone', 'laptop']) {
+  const one = await home(size), p = one.page;
+  for (const [where, code] of [['rupiah', /Rp [\d,]+/], ['abroad', /· (THB|SGD|MYR|BRL|INR) [\d,.]+/]]) {
+    await p.goto(`${kit.PUBLIC}/my/pay/shop`);
+    await until(p, /Try one of these/);
+    await p.locator('.py-tries .py-hit').filter({ hasText: code }).filter({ hasNotText: 'Paid' }).first().click();
+    const hold = p.getByRole('button', { name: /^Hold to pay \$/ });
+    await hold.waitFor();
+    for (let i = 0; i < 60 && (await hold.isDisabled()); i++) await kit.wait(500);
+    print(`${size} ${where} BEFORE: ${await read(p)}`);
+    let went = 0, resolve;
+    const gone = new Promise((r) => (resolve = r));
+    const at = /people-pay\/v1\/spends\/[^/]+\/(sign|signature)|bankPay\.schedule|bank.*schedule/i;
+    await p.route(at, async (route) => {
+      const answer = await route.fetch().catch(() => null);
+      went++;
+      print(`${size} ${where} held back the answer ${answer?.status()} of ${new URL(route.request().url()).pathname.replace(/[0-9a-f-]{36}/, ':id')}`);
+      // From the wallet the bank's word comes first and the wallet signs after it: only the last one is lost.
+      if (/schedule/i.test(route.request().url()) && where === 'rupiah' && went === 1 && answer) return route.fulfill({ response: answer }).catch(() => {});
+      resolve();
+    });
+    await hold.click({ delay: 1400 });
+    await Promise.race([gone, kit.wait(20000)]);
+    await p.unroute(at).catch(() => {});
+    await p.reload();
+    await p.locator('.py-till').waitFor();
+    print(`${size} ${where} address after reload: ${new URL(p.url()).pathname}`);
+    print(`${size} ${where} AT ONCE: ${await until(p, /Checking|Paying|Paid|Scan QRIS|Scan code/, 20)}`);
+    await one.snap(`${where}-1-at-once`);
+    print(`${size} ${where} RESULT: ${await until(p, /Paid [A-Z]/, 40)}`);
+    await one.snap(`${where}-2-result`);
+    const done = p.locator('.py-till').getByRole('button', { name: 'Done', exact: true });
+    if (await kit.vis(done)) await done.click();
+    await until(p, /Try one of these/, 20);
+    await kit.wait(1500);
+    await p.goto(`${kit.PUBLIC}/my/pay/shop`);
+    print(`${size} ${where} NEXT VISIT: ${await until(p, /Try one of these/, 20)}`);
+    await one.snap(`${where}-3-next-visit`);
+    print(`${size} ${where} ${(await paidOf(p)).slice(0, 300)}`);
+  }
+}
