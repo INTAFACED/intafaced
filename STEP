@@ -1,4 +1,3 @@
 globalThis.say = print;
-globalThis.pre=[]; p.on('response', async (r)=>{ if(/prepare|step|approv|confirm/i.test(r.url()) && !/fee-approval|assets/.test(r.url())) pre.push(r.status()+' '+r.url().replace(/^https?:\/\/[^/]+/,'').slice(0,80)+' '+(r.request().postData()||'').slice(0,420)+' => '+(await r.text().catch(()=>'')).slice(0,260)); });
-await p.goto(kit.PUBLIC+'/money'); await kit.wait(6000); await btns(); say('code', await p.evaluate(()=>[window.__code,window.__n,window.__asks].join()));
-await asksCode(); say('code', await p.evaluate(()=>[window.__code,window.__n,window.__asks].join())); say(pre.join('\n'));
+say('ASK', ((await mm.asks())||'none').slice(0,330)); await btns(); await mm.t.snap('code-asked'); out.length=0;
+await p.getByRole('button',{name:'Back'}).filter({visible:true}).last().click().catch(e=>say(kit.why(e))); await kit.wait(2000); await mm.t.snap('code-left'); await yesAll('LATE',20); await kit.wait(10000); await bal(); say(sent()); await btns(); say(pre.slice(4).join('\n'));
