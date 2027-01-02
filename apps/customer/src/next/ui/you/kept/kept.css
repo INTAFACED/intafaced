@@ -146,8 +146,6 @@
   max-height: 580px;
   & .k-end {
     flex: 1;
-    height: auto;
-    min-height: 58px;
   }
 }
 .k-ends {
@@ -222,12 +220,16 @@
   display: grid;
   grid-template-columns: var(--name) minmax(0, 1fr);
   align-items: center;
-  height: 58px;
   border-top: 1px solid var(--hair);
+  /* The sentence is read whole: it takes more lines beside the picture, and the row grows with it. */
   & .name {
     display: flex;
     align-items: center;
     gap: 12px;
+    min-height: 57px;
+    padding-block: 6px;
+    padding-inline-end: 16px;
+    white-space: normal;
     font-size: 13.5px;
     line-height: 18px;
     font-weight: 540;
@@ -498,8 +500,8 @@
   & .k-track {
     --act: 18px;
   }
-  & .k-end {
-    height: 52px;
+  & .k-end .name {
+    min-height: 51px;
   }
   & .k-end .y-mark {
     display: none;

@@ -48,14 +48,15 @@ interface ISafe {
  *
  *   owner     everything below. What gives more away waits `slowWait`, or only `agreedWait` once a guardian has signed that they agree. What gives less
  *             counts at once.
- *   daily     a key for every day. It only pays, within the limits, and whatever it does says that the owner is there. All it can stop is everything
- *             (`stopAll`), itself too. In the wrong hands it keeps the heir waiting, until the guardians give the account to somebody else.
+ *   daily     a key for every day. It only pays, within the limits, and whatever it does says that the owner is there, for `keyWait` after the owner's
+ *             own key was last used. All it can stop is everything (`stopAll`), itself too. So a program that pays every month never keeps the heir
+ *             waiting for good.
  *   allowed   a person, an app or a card with an allowance: one token, a limit a day, a total, an end and, if wanted, only these payees. Every
  *             payment counts against the limits of the account as well, so all allowances together never take more than those. It is no sign of
  *             life: a subscription goes on without anybody.
  *   guardians at least three. Two or more, but never all of them needed, claim the account for a new owner. Any one of them may agree to one thing that
  *             the owner asked for, and can't ask for anything themselves.
- *   heir      after `silence` without the owner and the daily key, gives notice, and becomes the owner `heirNotice` later.
+ *   heir      after `silence` without a sign of the owner, gives notice, and becomes the owner `heirNotice` later.
  *
  * A slow call is made twice: the first asks, and the same one again after the wait does it. Whatever gives more away waits equally long, a payment as much
  * as a higher limit, other guardians or another key, so none of them is a way around another.
@@ -107,6 +108,8 @@ contract AccountKeeper {
         address[] guardians;
         /// Goes up with `stopAll` and with every new owner. Allowances belong to one of these, and end with it.
         uint64 gifts;
+        /// When the owner's key was last used. Zero: before anybody wrote that down, and then the next use of any key counts as it, once.
+        uint48 keySeen;
     }
 
     struct Limit {
@@ -164,6 +167,8 @@ contract AccountKeeper {
         uint256 overrule;
         uint256 silence;
         uint256 notice;
+        /// So long after the owner's key was last used the daily one still says that the owner is there.
+        uint256 key;
     }
 
     /// A day is counted in pieces of three hours. Nine of them always cover the last 24 hours, so no 24 hours hold more than the limit.
@@ -199,6 +204,7 @@ contract AccountKeeper {
     uint256 public immutable overruleWait;
     uint256 public immutable minSilence;
     uint256 public immutable heirNotice;
+    uint256 public immutable keyWait;
 
     mapping(address safe => Account) private _accounts;
     mapping(address safe => mapping(uint256 era => mapping(address token => Limit))) private _limits;
@@ -256,11 +262,11 @@ contract AccountKeeper {
         // thing waits that nobody agreed to has nothing to do with that: the owner stops a claim at once, and the peace after it is long enough for both.
         if (w.agreed == 0 || w.slow <= w.agreed || w.recovery <= w.agreed || w.overrule <= w.recovery || w.appeal == 0) revert NotAllowed();
         // In every peace the owner can ask for new guardians, wait, and confirm them with days to spare.
-        if (w.appeal + w.slow + OPEN > PEACE || w.notice <= w.recovery || w.silence < w.notice) revert NotAllowed();
+        if (w.appeal + w.slow + OPEN > PEACE || w.notice <= w.recovery || w.silence < w.notice || w.key < w.silence) revert NotAllowed();
         if (factory_.code.length == 0 || singleton_.code.length == 0 || fallbackHandler_.code.length == 0) revert NotAllowed();
         (factory, singleton, fallbackHandler) = (ISafeFactory(factory_), singleton_, fallbackHandler_);
         (slowWait, agreedWait, recoveryWait, appealWait, overruleWait) = (w.slow, w.agreed, w.recovery, w.appeal, w.overrule);
-        (minSilence, heirNotice) = (w.silence, w.notice);
+        (minSilence, heirNotice, keyWait) = (w.silence, w.notice, w.key);
     }
 
     /// Makes a protected account for whoever calls. `number` is any of their own: each makes one account, and its address follows from the two.
@@ -276,7 +282,8 @@ contract AccountKeeper {
         if (!ISafe(safe).execTransaction(safe, 0, enable, 0, 0, 0, 0, address(0), payable(address(0)), byCaller)) revert NotAllowed();
 
         Account storage a = _accounts[safe];
-        (a.owner, a.lastSeen) = (msg.sender, uint48(block.timestamp));
+        a.owner = msg.sender;
+        _alive(a);
         _held[msg.sender].push(safe);
         emit Made(safe, msg.sender);
         _begin(a, safe, s);
@@ -410,7 +417,7 @@ contract AccountKeeper {
         emit Left(safe, to);
     }
 
-    /// "I am here", by the owner's key or the daily one. Everything else the two do says so too.
+    /// "I am here", by the owner's key or the daily one. Everything else the two do says so too, the daily one as long as `keyWait` lets it.
     function alive(address safe) external {
         _alive(_ofEither(safe));
     }
@@ -645,7 +652,10 @@ contract AccountKeeper {
         return keccak256(abi.encodePacked("\x19\x01", domain, said));
     }
 
+    /// The daily key says nothing any more once the owner's own wasn't used for `keyWait`. It goes on paying.
     function _alive(Account storage a) private {
+        if (msg.sender == a.owner || a.keySeen == 0) a.keySeen = uint48(block.timestamp);
+        else if (block.timestamp >= a.keySeen + keyWait) return;
         (a.lastSeen, a.heirFrom) = (uint48(block.timestamp), 0);
     }
 

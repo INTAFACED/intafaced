@@ -104,6 +104,7 @@ export function TakenForm(): JSX.Element {
           <Big
             label="Risk amount"
             dollars
+            counts="dollars"
             value={x.share ? (x.risk ?? '') : x.text}
             set={(p) => {
               x.pick(null);

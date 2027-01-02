@@ -4,9 +4,15 @@ const of = (state, key) =>
   state.metadata.snapshots.find((one) => one.value && typeof one.value === 'object' && key in one.value)?.value ?? null;
 const some = (list) => (list?.length ?? 0) > 0;
 
+const NEXT = 'apps/customer/src/next';
+const [ONE_CLICK, TICKET] = [`${NEXT}/ui/desk/one-click.feature.ts`, `${NEXT}/ui/desk/parts/order.feature.ts`];
+const [MONEY, HOME] = [`${NEXT}/live/money/money.feature.ts`, `${NEXT}/ui/glass/home.feature.ts`];
+
 /**
- * Each rule in words. `in`: the only places that show it, of `desk`, `phone` and `money`. What is wrong about money or an order is `private`: this repository is public, and until it is repaired it could show a way to lose
+ * Each rule in words. `in`: the only places that show it, of `desk`, `phone`, `money` and `two`, where two people sign in one after the other. What is wrong about money or an order is `private`: this repository is public, and until it is repaired it could show a way to lose
  * money. What anybody sees on the screen is not.
+ * `keeps`: the promises it tries to break, each as the record's path and the exact words of its `never` line, which `pnpm feature` then marks. Only where
+ * the rule turns red for whatever the whole sentence forbids: for half a sentence leave it out, as a false "tested" is worse than none.
  */
 export const RULES = {
   positionsAreReal: { is: 'The open trades on the desk are not those at the exchange', private: true },
@@ -16,18 +22,46 @@ export const RULES = {
   availableIsReal: { is: 'Available is not what the exchange lets them use', private: true, in: ['desk'] },
   worthIsReal: { is: 'What the account is worth is not what the exchange says', private: true },
   walletIsReal: { is: 'The dollars in their own wallet are not those on the chain', private: true, in: ['money'] },
-  everythingIsReal: { is: 'Everything they have is not what the exchange and the chain hold', private: true, in: ['money'] },
-  onItsWayOnce: { is: 'Dollars on their way are counted twice, or not at all', private: true, in: ['money'] },
+  everythingIsReal: {
+    is: 'Everything they have is not what the exchange and the chain hold',
+    private: true,
+    in: ['money'],
+    keeps: [[HOME, 'One dollar counts once.']],
+  },
+  onItsWayOnce: {
+    is: 'Dollars on their way are counted twice, or not at all',
+    private: true,
+    in: ['money'],
+    keeps: [
+      [MONEY, 'Money between two own places counts once.'],
+      [HOME, 'One dollar counts once.'],
+    ],
+  },
   movesOnlyAfterYes: { is: 'Dollars left without a yes of their own', private: true, in: ['money'] },
   reviewedIsMoved: { is: 'Dollars left that are not those in the review', private: true, in: ['money'] },
   leavesOnce: { is: 'The same dollars left twice', private: true, in: ['money'] },
   spendIsThere: { is: 'You can spend says more than is there', private: true, in: ['money'] },
   unknownIsNoZero: { is: 'Money that could not be read stands there as nothing', private: true, in: ['money'] },
-  sentOnlyAfterYes: { is: 'An order left without a press of its own', private: true },
+  sentOnlyAfterYes: {
+    is: 'An order left without a press of its own',
+    private: true,
+    keeps: [
+      [ONE_CLICK, 'One press is one order, double or not.'],
+      [ONE_CLICK, 'On the phone only a hold sends.'],
+      [ONE_CLICK, 'No key sends while somebody types.'],
+      [TICKET, 'A price, a letter or a panel sends nothing: only the review does, or one-click trading.'],
+    ],
+  },
   reviewedIsSent: { is: 'An order left that is not the one in the review', private: true },
   exitsPointOut: { is: 'An exit would make a trade larger', private: true },
   noExitWithoutTrade: { is: 'An exit waits although its trade is gone', private: true },
-  sentWithStopHasStop: { is: 'A trade sent with a stop has none', private: true },
+  sentWithStopHasStop: {
+    is: 'A trade sent with a stop has none',
+    private: true,
+    keeps: [[TICKET, 'A stop signed with an entry goes with it or the order doesn’t go.']],
+  },
+  nothingOfAnother: { is: 'Somebody sees what belongs to the one who signed out', private: true, in: ['two'] },
+  actsAsWhoIsIn: { is: 'An order left in the name of somebody who had signed out', private: true, in: ['two'] },
   ourStepsWork: { is: 'A step of Bombadil itself finds its button gone', private: false },
   nothingReadsNonsense: { is: 'The screen shows NaN, undefined or null', private: false },
   nothingCrashes: { is: 'The screen says that something went wrong', private: false },
@@ -41,7 +75,11 @@ export const RULES = {
 
 /** The rules of trading that have nothing to judge where somebody only looks after their money. */
 const TRADING = ['positionsAreReal', 'ordersAreReal', 'stopsAreReal', 'reviewedIsSent', 'sentOnlyAfterYes', 'sentWithStopHasStop'];
-export const belongs = (rule, place) => (RULES[rule].in ? RULES[rule].in.includes(place) : place !== 'money' || !TRADING.includes(rule));
+export const belongs = (rule, place, two = false) => {
+  const { in: only } = RULES[rule];
+  if (two && only?.includes('two')) return true;
+  return only ? only.includes(place) : place !== 'money' || !TRADING.includes(rule);
+};
 
 /** For each rule, what a state has to hold for the rule to have said something about it. */
 const MET = {
@@ -60,6 +98,8 @@ const MET = {
   noExitWithoutTrade: (l) => l.truth?.orders.some((o) => o.reduceOnly),
   exitsPointOut: (l) => l.truth?.orders.some((o) => o.reduceOnly && !o.waits) && some(l.truth?.positions),
   waitingEnds: (l) => l.waits > 0,
+  // Only after somebody left is there anything of theirs that could stand here.
+  nothingOfAnother: (l) => l.strangers && l.truth?.changes > 0,
 };
 
 /** What was held against each other when a rule looked, without the rest of the page: why a planted fault got past it. */
@@ -88,12 +128,14 @@ export function told(states, { sent, yes, weather }) {
   const looks = states.map((state) => of(state, 'truth')).filter(Boolean);
   const [orders, transfers] = [sent.filter((one) => !one.way), sent.filter((one) => one.way)];
   const accepted = orders.filter((one) => one.went.startsWith('accepted'));
+  const two = looks.some((l) => l.truth?.strangers);
   const counts = (all, of) => all.reduce((n, one) => ({ ...n, [of(one)]: (n[of(one)] ?? 0) + 1 }), {});
   const tested = Object.fromEntries(Object.entries(MET).map(([rule, met]) => [rule, looks.filter(met).length]));
   tested.sentOnlyAfterYes = accepted.filter((one) => /^place_order/.test(one.intent?.kind)).length;
   tested.sentWithStopHasStop = accepted.filter((one) => JSON.stringify(one.intent ?? '').includes('stop_loss')).length;
   for (const rule of ['movesOnlyAfterYes', 'reviewedIsMoved'])
     tested[rule] = new Set(transfers.filter((one) => one.went.startsWith('accepted')).map((one) => one.name)).size;
+  tested.actsAsWhoIsIn = accepted.filter((one) => one.by).length;
   // By what the chain and the exchange saw go, and not by what the browser says it sent.
   tested.leavesOnce = Math.max(0, ...looks.map((l) => l.truth?.left ?? 0));
   // For how long a screen was wrong at most, in seconds: near the limit of its rule it nearly broke, and always 0 may be a rule that is asleep.
@@ -121,6 +163,18 @@ export function told(states, { sent, yes, weather }) {
       transfers,
       (one) => `${{ out: 'trading to wallet', in: 'wallet to trading', pay: 'to somebody' }[one.way]}, ${one.went}`,
     ),
+    people: two
+      ? {
+          changes: Math.max(...looks.map((l) => l.truth?.changes ?? 0)),
+          // What the robot saw of somebody's own while they were in: what it never sees of them it couldn't find under the next one either.
+          // Shorter than the rule allows is still told, and whether the next person already sat there.
+          ...counts(
+            looks.filter((l) => l.strangers?.length),
+            (l) => `looks at another’s ${l.strangers.join(' and ')}, ${l.truth.who === null ? 'nobody in yet' : 'the next one in'}`,
+          ),
+          ...Object.assign({}, ...looks.flatMap((l) => l.ownThings ?? []).map((what) => ({ [`own ${what}`]: 1 }))),
+        }
+      : {},
     longest,
     presses: yes.length,
     weather: counts(weather, (one) => one.kind),

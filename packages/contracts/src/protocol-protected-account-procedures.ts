@@ -20,6 +20,8 @@ export const protectedAccountWaitsSchema = z.object({
   silence: seconds,
   /** Between the heir's word and the account changing hands. */
   notice: seconds,
+  /** So long after the main key was last used the everyday key says that the owner is there. Absent: an older contract, where it always does. */
+  key: seconds.optional(),
 });
 
 /**

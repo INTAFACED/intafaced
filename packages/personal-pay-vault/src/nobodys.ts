@@ -61,6 +61,15 @@ export const STANDS: Readonly<Record<string, Address>> = {
   CrewVault: '0xcbf56214139bf9698ba7f2b1231f1f87f86b0903',
   LegacyVault: '0xc5abd1ec4bec16f2066e47042cf8482e4694b31f',
   FailClosedOracle: '0x630b0e0df4edc7423a36f3afca477819d6581678',
+  // Put up with those, and gone from that list since (September to December 2026). They still stand there.
+  DeployerReputation: '0x0291749959de97b688658babc05445389d651540',
+  FairLaunch: '0xbc5227e71f456e3910ba7b5382054c8f1b2bfaf3',
+  IsolatedLendingMarket: '0x7abcf6cdb6bdf481c318562a075369160c575e7d',
+  LaunchLpLock: '0x8425454b749c6898afd573cb230bba991ed79215',
+  LaunchVesting: '0x6813b7f4215bc3b9658080900e97322122a3f475',
+  MemeLaunch: '0x211ab60691cb309505f6ce3c1761ad362d05506a',
+  PasskeyOwner: '0x8e6c9bca18fda27d4742cabfaa12312f4e5f461c',
+  TokenFactory: '0x2df184ca3191285b772b6f65bb310ff8117bf5fd',
 };
 
 const known = new Map<string, ReadonlySet<string>>();
@@ -73,7 +82,9 @@ export function isNobodys(address: string, dollars: Dollars): boolean {
   let all = known.get(key);
   if (all === undefined) {
     const ours = Object.values(OUR_CONTRACTS).flatMap((at) => at(dollars));
-    all = new Set([zeroAddress, DEPLOYER, dollars.token, ...ours, ...Object.values(STANDS)].map((one) => one.toLowerCase()));
+    all = new Set(
+      [zeroAddress, DEPLOYER, PRACTICE_HOUSE, dollars.token, ...ours, ...Object.values(STANDS)].map((one) => one.toLowerCase()),
+    );
     known.set(key, all);
   }
   return all.has(address.toLowerCase());

@@ -99,6 +99,7 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       if (made.ok) return;
       if (made.code === 'bank.till_split_over') throw new Error('That is more than what is left of this bill.');
       if (made.code === 'bank.till_wallet') throw new Error(NO_WALLET);
+      if (made.code === 'bank.till_name_ours') throw new Error('Give the shop its own name first. This one reads as ours.');
       throw new Error(
         isFrozen(made.code) ? 'Your account is frozen, so no new code opens.' : 'No code yet. Press again: it stays one sale.',
       );

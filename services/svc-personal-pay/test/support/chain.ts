@@ -61,6 +61,8 @@ export interface Chain {
   /** The network takes back its newest blocks, and everything that was in them is forgotten. */
   replace: (depth: number) => Promise<void>;
   automine: (on: boolean) => Promise<void>;
+  /** What lies at this address, as after a wallet's own activation. */
+  puts: (address: Address, code: Hex) => Promise<void>;
   /** This node no longer knows what waits for a block. */
   forget: () => Promise<void>;
   stop: () => void;
@@ -129,6 +131,7 @@ export async function startChain(): Promise<Chain> {
     stranger: async (to: Address, data: Hex) => landed(await rich.sendTransaction({ to, data })),
     replace: (depth: number) => takeBack(url, depth),
     automine: (on: boolean) => anvil.setAutomine(on),
+    puts: (address: Address, bytecode: Hex) => anvil.setCode({ address, bytecode }),
     forget: () => anvil.dropAllTransactions(),
     stop: () => {
       process.removeListener('exit', last);

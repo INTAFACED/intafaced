@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { hunt, sealed } from './hunt.mjs';
 import { PLANTS } from './plants.mjs';
-import { MONEY, PHONE, play } from './play.mjs';
+import { MONEY, PHONE, play, TWO } from './play.mjs';
 
 export async function step({ kit, print, job, pub }) {
   const name = job.plants
@@ -35,6 +35,7 @@ export async function step({ kit, print, job, pub }) {
           plant: row.plant,
           ...(PLANTS[row.plant].phone && PHONE),
           ...(PLANTS[row.plant].money && MONEY),
+          ...(PLANTS[row.plant].two && TWO),
         });
         row.caught = !!(run.broken[row.rule] ?? run.broken[PLANTS[row.plant].or]);
         row.games++;
@@ -42,6 +43,7 @@ export async function step({ kit, print, job, pub }) {
         row.tested += run.tested[row.rule] ?? 0;
         for (const [what, n] of Object.entries(run.longest)) row.longest[what] = Math.max(row.longest[what] ?? 0, n);
         row.also = Object.keys(run.broken).filter((one) => one !== row.rule);
+        row.says = row.also.map((one) => run.wrong[one]?.[0] ?? null);
       }
     // Planted by us and the same for everybody, so this may be read by anybody.
     for (const one of rows)

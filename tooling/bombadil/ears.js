@@ -8,11 +8,25 @@
   const ask = async () => {
     try {
       const said = await fetch('/__world/truth', { cache: 'no-store' });
-      if (said.ok) window.__truth = await said.json();
+      if (said.ok) {
+        window.__truth = await said.json();
+        // What was open in the last five seconds. The desk reads every two, and an order that fills a little each second is never quite the same there.
+        window.__open = [...(window.__open ?? []), window.__truth].filter((one) => one.at > window.__truth.at - 5000);
+      }
     } catch {}
     setTimeout(ask, 300);
   };
   void ask();
+  // What is painted on a chart is no text on the page. Which words were painted, and when last: a level somebody drew says its name there.
+  if (sessionStorage.getItem('two people')) {
+    const painted = (window.__painted = new Map());
+    const paint = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (words, ...at) {
+      if (painted.size > 600) painted.clear();
+      painted.set(String(words), Date.now());
+      return paint.call(this, words, ...at);
+    };
+  }
   const clean = (text) => (text ?? '').replace(/\s+/g, ' ').trim();
   const seen = (what) => [...document.querySelectorAll(what)].filter((e) => e.checkVisibility());
   const open = () =>
@@ -95,4 +109,11 @@
     },
     true,
   );
+  // Every wait on the page and since when. Looked at four times a second: one that ends and begins anew between two steps of the robot is two waits.
+  let waited = {};
+  window.__waits = () => {
+    const words = clean(document.body?.innerText).match(/\b(?:Loading|Reading|Checking|Waiting for|Opening|Sending)[^.…]{0,40}…/g) ?? [];
+    return (waited = Object.fromEntries(words.map((one) => [one, waited[one] ?? Date.now()])));
+  };
+  setInterval(window.__waits, 250);
 })();

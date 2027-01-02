@@ -273,7 +273,9 @@ test('four charts show their own market’s orders and read the list once', () =
   });
   try {
     charts.forEach((s, i) =>
-      expect((Reflect.get(s, 'mine') as { orders: Order[] }).orders).toEqual(orders.filter((o) => o.market === IDS[i])),
+      expect((Reflect.get(Reflect.get(s, 'money') as object, 'mine') as { orders: Order[] }).orders).toEqual(
+        orders.filter((o) => o.market === IDS[i]),
+      ),
     );
     // Only a chart's own fifty are looked at once the first one has read them all.
     expect(Math.max(...seen.slice(1))).toBeLessThan(1000);

@@ -3,7 +3,7 @@ import type { Feature } from '../../../feature';
 export default {
   name: 'What can leave',
   called: ['daily limit', 'spending limit', 'stop payments', 'what is still signed', 'what a payment was for'],
-  for: 'Limits what a person pays in a day, lists what can still go, and stops new payments.',
+  for: 'Limits the most a person pays in a day, lists what can still go, stops new payments.',
   never: [
     'What was signed can still go after “stop”, and stands there until it can’t.',
     'A lower limit holds at once, a higher one after 24 hours.',
@@ -15,6 +15,7 @@ export default {
   changes: ['transfer'],
   rooms: ['my/limits'],
   on: { desktop: 'apps/customer/src/next/ui/rooms/limits/laptop.tsx', phone: 'apps/customer/src/next/ui/rooms/limits/phone.tsx' },
+  decides: ['leftIn', 'withDay'],
   code: [
     'apps/customer/src/next/live/rooms/limits/index.ts',
     'apps/customer/src/next/plug/rooms/limits.ts',
@@ -23,7 +24,8 @@ export default {
     'apps/customer/src/next/base/raise.ts',
     'apps/customer/src/next/ui/pay/limit-words.ts',
     'services/svc-money/src/payers.ts',
-    'packages/money-contract/src/rules.ts',
+    'packages/money-contract/src/rules.ts#leftIn',
+    'packages/money-contract/src/rules.ts#withDay',
   ],
   proof: [
     'apps/customer/src/next/live/rooms/limits/limits.test.ts',

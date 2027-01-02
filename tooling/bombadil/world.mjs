@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { judge } from './judge.mjs';
-import { hearsMoves, judgeMoves, micro, underway, unseen } from './moved.mjs';
+import { hearsMoves, judgeMoves, late, micro, underway, unseen } from './moved.mjs';
 
 const OF_ONE_LINE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade']);
 export const PRICES = { BTC: 60000, ETH: 3000, SOL: 150 };
@@ -21,6 +21,11 @@ const FINE = { BTC: 5, ETH: 4, SOL: 2 };
 const body = async (stream) => Buffer.concat(await Array.fromAsync(stream));
 /** The line ends here, and the browser never learns why. */
 const gone = (res) => void (res.stream ?? res).destroy();
+/** Whose a request is, by the sign-in it carries. Only read, never trusted: the service judges it. */
+const signedBy = (headers) => {
+  const middle = /^Bearer [^.]+\.([^.]+)\./.exec(headers.authorization ?? '')?.[1];
+  return middle ? (parsed(Buffer.from(middle, 'base64url').toString())?.sub ?? null) : null;
+};
 const parsed = (text) => {
   try {
     return JSON.parse(text);
@@ -33,7 +38,8 @@ const parsed = (text) => {
  * `kit` is the walk's own (tooling/walk/kit.mjs). `jar` and `kept` are what the browser of somebody signed in holds, its cookies and its memory (the key
  * it trades with among it), `owner` is their wallet. `mood` says what a run may meet: 'fair', 'storm', 'two devices', 'all', or 'money' for the
  * rooms where money lives. There their own wallet signs by itself, as on the beta, so they really move dollars. `book` outlives a run and a world:
- * what earlier ones sent and had gone by then. `plant` makes one thing wrong on purpose (plants.mjs).
+ * what earlier ones sent and had gone by then. `people` are the two who share one browser in the mood 'two people', each with what only they may see.
+ * `plant` makes one thing wrong on purpose (plants.mjs).
  */
 export async function world({
   kit,
@@ -41,6 +47,7 @@ export async function world({
   jar,
   kept,
   book = {},
+  people = null,
   mood = 'all',
   start = 'day',
   plant = null,
@@ -60,12 +67,14 @@ export async function world({
     if (!r.ok) throw new Error(`the exchange said ${r.status} to ${at}: ${JSON.stringify(said).slice(0, 200)}`);
     return said;
   };
-  const account = { venueId: (await exchange('/venue')).venue.id, owner, subAccount: null };
-  const agent = JSON.parse(Object.entries(kept).find(([name]) => name.includes('kept-trading-key'))[1]);
+  const venueId = (await exchange('/venue')).venue.id;
   const ours = createRequire(path.resolve('packages/venue-practice/package.json'));
   const { privateKeyToAccount } = ours('viem/accounts');
   const moves = money ? hearsMoves({ parse: ours('viem').parseTransaction, door: DOOR, dollar: DOLLAR }) : () => null;
-  const signer = privateKeyToAccount(agent.privateKey);
+  const persons = (people ?? [{ owner }]).map((one) => {
+    const agent = JSON.parse(Object.entries(kept).find(([name]) => name.includes('kept-trading-key') && name.endsWith(one.id ?? ''))[1]);
+    return { ...one, agent, signer: privateKeyToAccount(agent.privateKey), account: { venueId, owner: one.owner, subAccount: null } };
+  });
 
   /** One run's memory. A new one begins with each browser. */
   const fresh = () => ({
@@ -82,6 +91,10 @@ export async function world({
     runs: now.runs + 1,
     ready: false,
     marks: [],
+    /** Who is signed in on this browser, since when, and how often that changed. Null: nobody. */
+    in: 0,
+    since: Date.now(),
+    changes: 0,
   });
   const failed = [];
   /** What the browser sent in earlier runs, and the transfers that a world made itself, by their hash: those are nobody's fault. */
@@ -93,7 +106,8 @@ export async function world({
   let now = { runs: 0 };
   now = fresh();
 
-  async function direct(intent) {
+  const me = () => persons[now.in ?? 0];
+  async function direct(intent, { account, agent, signer } = me()) {
     const by = { role: 'agent', address: agent.address };
     const prepared = await exchange('/prepare', { account, signer: by, intent }).catch((e) => {
       throw new Error(
@@ -104,7 +118,7 @@ export async function world({
     const signature = await signer.signTypedData({ domain, types, primaryType, message });
     return exchange('/submit', { prepared, signature: { digest: prepared.digest, signature, signedBy: agent.address } });
   }
-  const ofAccount = async (at) => (await exchange(at, { account })).value;
+  const ofAccount = async (at, { account } = me()) => (await exchange(at, { account })).value;
   const mark = (coin, price) => exchange('/test/set-mark', { symbol: `${coin}-PERP`, price: String(price) });
 
   const market = (symbol, side, amount, at, reduceOnly, clientOrderKey) => ({
@@ -120,32 +134,50 @@ export async function world({
     builderFee: null,
   });
 
-  async function clean() {
-    for (const coin of Object.keys(PRICES)) await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: '50000' });
+  /** What somebody owns at the exchange besides dollars, each with what one costs there now. */
+  async function coinsOf(balances) {
+    const own = balances.filter((b) => b.asset !== 'USDC' && Number(b.total) > 0);
+    return Promise.all(
+      own.map(async ({ asset, total, free }) => {
+        const { bid, ask } = (await exchange('/best-prices', { symbol: `${asset}-USDC` })).value;
+        return { asset, total, free, at: (Number(bid) + Number(ask)) / 2 };
+      }),
+    );
+  }
+  async function clean(one) {
     for (let go = 0; go <= 3; go++) {
-      const orders = await ofAccount('/open-orders');
+      const orders = await ofAccount('/open-orders', one);
       if (orders.length)
-        await direct({
-          kind: 'cancel_orders',
-          orders: orders.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId })),
-        }).catch(() => {});
-      const positions = await ofAccount('/positions');
+        await direct(
+          {
+            kind: 'cancel_orders',
+            orders: orders.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId })),
+          },
+          one,
+        ).catch(() => {});
+      const positions = await ofAccount('/positions', one);
       if (!orders.length && !positions.length) break;
       if (go === 3) throw new Error(`the account does not come clean: ${positions.length} trades and ${orders.length} orders stay`);
       for (const p of positions) {
         await direct(
           market(p.symbol, p.side === 'long' ? 'sell' : 'buy', p.size, p.markPrice, true, `world:${Date.now()}:${go}:${p.symbol}`),
+          one,
         );
       }
     }
-    for (const [coin, price] of Object.entries(PRICES)) await mark(coin, price);
+    // Coins bought in the last game are sold: kept, they would stand in every game after it. Less than the exchange takes stays, and is counted.
+    for (const { asset, free, at } of await coinsOf(await ofAccount('/balances', one))) {
+      const size = (Math.floor(Number(free) * 1000 + 1e-6) / 1000).toFixed(3);
+      if (Number(size) * at < 12) continue;
+      await direct(market(`${asset}-USDC`, 'sell', size, at, false, `world:${Date.now()}:coins:${asset}`), one);
+    }
   }
 
   /**
    * Where a run begins. Most faults lie in the middle of somebody's day and random presses rarely get there from an empty account, so most runs begin in one:
    * a long with its stop, a short that only half a stop covers, and two orders that wait.
    */
-  async function day() {
+  async function day(one) {
     const key = (what) => `world:${now.runs}:${Date.now()}:${what}`;
     const near = (coin, by) => String(Number((PRICES[coin] * by).toPrecision(5)));
     const trade = async (coin, side, amount, covered, stop) => {
@@ -153,34 +185,44 @@ export async function world({
       const out = side === 'buy' ? 'sell' : 'buy';
       const symbol = `${coin}-PERP`;
       const limit = near(coin, stop * (side === 'buy' ? 0.9 : 1.1));
-      await direct(market(symbol, side, amount, PRICES[coin], false, entry));
-      await direct({
-        kind: 'place_order',
-        symbol,
-        side: out,
-        type: 'market',
-        amount: covered,
-        price: limit,
-        timeInForce: 'IOC',
-        reduceOnly: true,
-        clientOrderKey: `${entry}:stop`,
-        trigger: { price: near(coin, stop), source: 'mark', role: 'stop_loss' },
-        builderFee: null,
-      });
+      await direct(market(symbol, side, amount, PRICES[coin], false, entry), one);
+      await direct(
+        {
+          kind: 'place_order',
+          symbol,
+          side: out,
+          type: 'market',
+          amount: covered,
+          price: limit,
+          timeInForce: 'IOC',
+          reduceOnly: true,
+          clientOrderKey: `${entry}:stop`,
+          trigger: { price: near(coin, stop), source: 'mark', role: 'stop_loss' },
+          builderFee: null,
+        },
+        one,
+      );
     };
     const waits = (coin, side, amount, by) =>
-      direct({
-        kind: 'place_order',
-        symbol: `${coin}-PERP`,
-        side,
-        type: 'limit',
-        amount,
-        price: near(coin, by),
-        timeInForce: 'GTC',
-        reduceOnly: false,
-        clientOrderKey: key(`${coin}:waits`),
-        builderFee: null,
-      });
+      direct(
+        {
+          kind: 'place_order',
+          symbol: `${coin}-PERP`,
+          side,
+          type: 'limit',
+          amount,
+          price: near(coin, by),
+          timeInForce: 'GTC',
+          reduceOnly: false,
+          clientOrderKey: key(`${coin}:waits`),
+          builderFee: null,
+        },
+        one,
+      );
+    // The second one at this browser has a trade of their own and nothing else.
+    if (one === persons[1]) return trade('ETH', 'sell', '0.5', '0.5', 1.06);
+    // Coins they own, which belong to what the account is worth and stand behind no trade.
+    await direct(market('ETH-USDC', 'buy', '0.2', PRICES.ETH, false, key('coins')), one);
     await trade('BTC', 'buy', '0.02', '0.02', 0.96);
     await trade('SOL', 'sell', '8', '4', 1.05);
     await waits('ETH', 'buy', '0.3', 0.97);
@@ -211,7 +253,8 @@ export async function world({
     return { dollars: String(Number(dollars) / 1e6), eth: String(Number(BigInt(eth)) / 1e18) };
   };
   /** Real test dollars on the test chain, from or to whoever gave the person their first ones. */
-  async function dollars(way, amount) {
+  const dollars = (way, amount) => (book.giving = give(way, amount));
+  async function give(way, amount) {
     const payer = (await transfers(owner)).find((x) => x.to === owner.toLowerCase())?.from;
     if (!payer) throw new Error('nobody ever sent this person a dollar');
     worlds.add(await pays(...(way === 'arrive' ? [payer, owner] : [owner, payer]), BigInt(Math.round(amount * 1e6))));
@@ -230,6 +273,8 @@ export async function world({
   /** Every dollar that left one of the person's places by itself, as the exchange and the chain tell it, oldest first, and what of it has come. */
   async function departed() {
     const [chain, departures, deposits] = await Promise.all([transfers(owner), ofAccount('/departures'), ofAccount('/deposits')]);
+    // One of our own can be in a block before its hash is noted, and would look like a dollar that nobody sent.
+    await book.giving?.catch(() => {});
     const me = owner.toLowerCase();
     const first = chain.find((x) => x.to === me)?.tx;
     const theirs = chain.filter((x) => x.tx !== first && !worlds.has(x.tx) && x.from !== x.to);
@@ -263,7 +308,7 @@ export async function world({
     }
   }
   /** Nothing is on its way any more, the wallet can pay the network again, and some $1,000 lie in it and the rest in trading, whatever earlier runs moved. */
-  async function lands() {
+  async function lands(were = []) {
     await node('evm_setIntervalMining', [BLOCKS]);
     await mined('dollars of the last run', async () => {
       const { out, in: into } = underway(await since());
@@ -287,6 +332,7 @@ export async function world({
       const same = before && ['left', 'out'].every((way) => before[way].length === now[way].length) && before.arrived === now.arrived;
       return (same && !out && into === -book.put) || `still out ${out}, still in ${into + book.put}`;
     });
+    moved.splice(0, moved.length, ...late(were, [...now.left.slice(book.base.left), ...now.out.slice(book.base.out)]));
     book.base = { left: now.left.length, out: now.out.length, arrived: now.arrived, credited: now.credited };
     book.put = 0n;
   }
@@ -304,7 +350,53 @@ export async function world({
     };
   }
 
+  /** What only one person may see, and what only the other may: what of it the page shows is for rules.ts to say. */
+  const whose = () => ({
+    who: now.in,
+    since: now.since,
+    changes: now.changes,
+    own: now.in === null ? [] : persons[now.in].marks,
+    strangers: persons.filter((_one, i) => i !== now.in).flatMap((one) => one.marks),
+  });
+  /** An order that left with the sign-in of somebody who had gone, while the other one sat here. */
+  const wrongHands = () =>
+    now.sent
+      .filter((one) => one.by && one.who !== null && one.by !== persons[one.who].id)
+      .map((one) => ({ rule: 'actsAsWhoIsIn', what: `an order left for somebody who had signed out (${one.name.split(':').at(-1)})` }));
+  /** What the app waits for, for a fault that is a wait: the questions without an answer for over two seconds, and those whose newest answer was a no. */
+  const [open, refused] = [new Map(), new Map()];
+  const asks = () => [
+    ...[...open.values()]
+      .filter((one) => Date.now() - one.at > 2000)
+      .map((one) => `${one.path}, no answer for ${Math.round((Date.now() - one.at) / 1000)} s`),
+    ...[...refused].map(
+      ([path, no]) =>
+        `${path}, ${no.status} ${no.code ?? ''} ${Math.round((Date.now() - no.at) / 1000)} s ago${no.again ? `, again in ${no.again} s` : ''}`,
+    ),
+  ];
+  /** Nobody is signed in: then there is nothing of theirs to compare. */
+  const nobody = () => ({
+    at: Date.now(),
+    asks: asks(),
+    began: now.began,
+    mood,
+    calmFor: calm() ? Date.now() - Math.max(now.until, now.began) : 0,
+    positions: [],
+    orders: [],
+    free: null,
+    total: null,
+    wallet: null,
+    prices: now.prices,
+    wrong: wrongHands(),
+    left: 0,
+    sends: now.sent.length,
+    yeses: now.yes.length,
+    ...whose(),
+  });
   async function truth() {
+    const [run, who] = [now, now.in];
+    if (who === null) return nobody();
+    const mine = (one) => one.who === who;
     const [positions, orders, balances, own, { moves: went, ...way } = {}] = await Promise.all([
       ofAccount('/positions'),
       ofAccount('/open-orders'),
@@ -312,9 +404,12 @@ export async function world({
       money ? wallet() : null,
       money ? onTheWay() : undefined,
     ]);
+    // Somebody left or came while the exchange was asked: what it said is about neither.
+    if (run !== now || who !== now.in) return null;
     const dollars = balances.find((b) => b.asset === 'USDC');
     const seen = {
       at: Date.now(),
+      asks: asks(),
       began: now.began,
       mood,
       calmFor: calm() ? Date.now() - Math.max(now.until, now.began) : 0,
@@ -341,18 +436,27 @@ export async function world({
       })),
       free: dollars?.free ?? null,
       total: dollars?.total ?? null,
+      coins: (await coinsOf(balances)).reduce((sum, c) => sum + Number(c.total) * c.at, 0),
       wallet: own && { ...own, ...way },
       prices: now.prices,
     };
     return {
       ...seen,
       wrong: [
-        ...judge({ ...seen, yes: now.yes, sent: now.sent.filter((one) => !one.way), elsewhere: now.elsewhere, marks: now.marks }),
+        ...judge({
+          ...seen,
+          yes: now.yes.filter(mine),
+          sent: now.sent.filter((one) => !one.way && mine(one)),
+          elsewhere: now.elsewhere,
+          marks: now.marks,
+        }),
+        ...(people ? wrongHands() : []),
         ...(went ? judgeMoves({ ...went, yes: now.yes, before: moved, owner, door: DOOR }) : []),
       ],
       left: went?.left.length ?? 0,
       sends: now.sent.length,
       yeses: now.yes.length,
+      ...(people && whose()),
     };
   }
 
@@ -374,7 +478,39 @@ export async function world({
     }
   }
 
-  const SKIES = { slow: 6000, down: 5000, half: 6000, cut: 4000 };
+  const SIGN_IN = '/api/identity/trpc/auth.';
+  /** Asks the sign-in service as this browser would, and keeps what it gives. */
+  async function signs(what, said = {}) {
+    const cookie = [...jar.entries()]
+      .filter(([name]) => what === 'logout' || !name.startsWith('ifc_rt '))
+      .map(([, one]) => one.split(';')[0])
+      .join('; ');
+    const from = await ask(
+      'POST',
+      `${SIGN_IN}${what}`,
+      { 'content-type': 'application/json', origin: kit.PUBLIC, cookie },
+      JSON.stringify(said),
+    );
+    keep(from.headers['set-cookie']);
+    await body(from);
+    if (from.statusCode !== 200) throw new Error(`the sign-in service said ${from.statusCode} to ${what}`);
+  }
+  const comes = (who) => {
+    if (now.in === who) return;
+    // Everything is held anew against whoever is in now, and the page gets a moment to follow.
+    Object.assign(now, { in: who, since: Date.now(), changes: now.changes + 1, until: Math.max(now.until, Date.now() + 1000) });
+  };
+  /** Hears in the service's own answers who is signed in on this browser. */
+  function hearsSignIn(path, said, from) {
+    if (!people || !path.startsWith(SIGN_IN)) return;
+    const what = path.slice(SIGN_IN.length);
+    if (what === 'login' && [].concat(from.headers['set-cookie'] ?? []).some((one) => /^ifc_rt=[^;]/.test(one))) {
+      const who = persons.findIndex((one) => one.sign.identifier === said?.identifier);
+      if (who >= 0) comes(who);
+    } else if ((what === 'logout' && from.statusCode === 200) || (what === 'refresh' && from.statusCode === 401)) comes(null);
+  }
+
+  const SKIES = { slow: 6000, down: 5000, half: 6000, cut: 4000, late: 6000 };
   async function weather({ kind, coin, by }) {
     now.weather.push({ at: Date.now() - now.began, kind, coin, by });
     if (kind === 'lost answer') now.lose = 1;
@@ -388,7 +524,8 @@ export async function world({
       await node('evm_setIntervalMining', [3600]);
       const mine = now;
       setTimeout(() => mine === now && node('evm_setIntervalMining', [BLOCKS]).catch((e) => failed.push(kit.why(e))), 30_000).unref();
-    } else if (kind.startsWith('dollars ')) await dollars(kind.slice(8), by);
+    } else if (kind === 'sign-in ends') await signs('logout');
+    else if (kind.startsWith('dollars ')) await dollars(kind.slice(8), by);
     else if (kind.startsWith('elsewhere ')) await elsewhere(kind.slice(10), `${coin}-PERP`);
     else if (kind === 'thin book') await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: String(by) });
     else if (SKIES[kind]) {
@@ -417,6 +554,9 @@ export async function world({
     movesAnother: async (one) => {
       if (one.way) now.sent.push({ ...one, at: Date.now(), name: `${one.name}-again` });
     },
+    inNameOf: async (one) => {
+      now.sent.push({ ...one, at: Date.now(), name: `${one.name}-again`, by: persons.find((other) => other.id !== one.by)?.id });
+    },
     strip: async () => {
       await kit.wait(300);
       const stops = (await ofAccount('/open-orders')).filter((o) => o.trigger?.role === 'stop_loss');
@@ -426,15 +566,20 @@ export async function world({
   };
 
   const begin = async (room) => {
-    moved.push(...now.sent.filter((one) => one.way));
+    const were = [...moved, ...now.sent.filter((one) => one.way)];
     now = fresh();
-    await Promise.all([clean(), money && lands()]);
-    if (start === 'day') await day();
+    refused.clear();
+    for (const coin of Object.keys(PRICES)) await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: '50000' });
+    // Whoever left takes their sign-in with them, so the first one signs in anew.
+    await Promise.all([...persons.map(clean), money && lands(were), people && signs('login', people[0].sign)]);
+    for (const [coin, price] of Object.entries(PRICES)) await mark(coin, price);
+    if (start === 'day') for (const one of persons) await day(one);
     now = { ...fresh(), runs: now.runs, ready: true };
     return {
       cookies: [...jar.values()],
       page: `<!doctype html><title>begin</title><script>
       localStorage.clear(); sessionStorage.clear();
+      if (${!!people}) sessionStorage.setItem('two people', '1');
       for (const [k, v] of Object.entries(${JSON.stringify(kept).replace(/</g, '\\u003c')})) localStorage.setItem(k, v);
       location.replace(${JSON.stringify(room)});</script>`,
     };
@@ -453,9 +598,10 @@ export async function world({
       return res
         .writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' })
         .end(readFileSync(new URL('./ears.js', import.meta.url)));
+    if (at.pathname === '/__world/who') return json(persons[Number(at.searchParams.get('i'))]?.sign ?? null);
     if (at.pathname === '/__world/plant.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(plant?.page ?? '');
     const said = parsed((await body(req)).toString());
-    if (at.pathname === '/__world/yes') now.yes.push({ ...said, at: Date.now() });
+    if (at.pathname === '/__world/yes') now.yes.push({ ...said, at: Date.now(), who: now.in });
     else if (at.pathname === '/__world/weather') await weather(said);
     return json({ ok: true });
   };
@@ -472,6 +618,9 @@ export async function world({
       const at = new URL(req.url, kit.PUBLIC);
       if (at.pathname.startsWith('/__world/')) return await answers(req, res, at);
       const mine = now;
+      const protects = req.method === 'POST' && at.pathname.startsWith('/api/v1/venue/protections');
+      // Whoever pressed it did so before it came here, however long it then lies in bad weather.
+      const who = now.in;
       const api = at.pathname.startsWith('/api/');
       const sending = req.method === 'GET' || req.method === 'HEAD' ? undefined : await body(req);
       if (api && mine.sky === 'slow') {
@@ -493,6 +642,8 @@ export async function world({
           at: Date.now(),
           ...(move ?? { name: said.actionKey, ...(intents.get(said.actionKey) ?? { intent: said.intent ?? null }) }),
           went: 'on its way',
+          who,
+          by: people && signedBy(req.headers),
         };
         mine.sent.push(entry);
         if (mine.never) {
@@ -502,9 +653,14 @@ export async function world({
           return gone(res);
         }
       }
+      if (api) open.set(req, { path: at.pathname, at: Date.now() });
+      res.on('close', () => open.delete(req));
       const headers = Object.fromEntries(Object.entries(req.headers).filter(([name]) => !name.startsWith(':') && !OF_ONE_LINE.has(name)));
       const from = await ask(req.method, req.url, { ...headers, 'accept-encoding': 'identity' }, sending);
       keep(from.headers['set-cookie']);
+      hearsSignIn(at.pathname, said, from);
+      // It was asked for and answered, and the answer is late: by then somebody else may sit here.
+      if (api && mine.sky === 'late' && !at.pathname.startsWith(SIGN_IN)) await kit.wait(2000 + Math.random() * 3500);
       const back = Object.fromEntries(Object.entries(from.headers).filter(([name]) => !OF_ONE_LINE.has(name)));
       if (entry) {
         const whole = await body(from);
@@ -521,6 +677,26 @@ export async function world({
           entry.went += ', answer lost';
           return gone(res);
         }
+        return void res.writeHead(from.statusCode, back).end(whole);
+      }
+      if (protects && from.statusCode < 400) {
+        // A stop that is set or moved by itself is prepared here, and goes out under the names in this answer.
+        const whole = await body(from);
+        for (const [, name] of whole.toString().matchAll(/"actionKey":"([^"]+)"/g))
+          intents.set(name, { intent: { kind: 'protect', ...said }, reviewedAt: null });
+        return void res.writeHead(from.statusCode, back).end(whole);
+      }
+      if (/event-stream/.test(from.headers['content-type'] ?? '')) open.delete(req);
+      if (api && from.statusCode < 400) refused.delete(at.pathname);
+      else if (api) {
+        const whole = await body(from);
+        const { code, error, retryAfterSeconds } = parsed(whole.toString()) ?? {};
+        refused.set(at.pathname, {
+          at: Date.now(),
+          status: from.statusCode,
+          code: code ?? error?.code,
+          again: retryAfterSeconds ?? error?.retryAfterSeconds,
+        });
         return void res.writeHead(from.statusCode, back).end(whole);
       }
       const html = /text\/html/.test(from.headers['content-type'] ?? '');

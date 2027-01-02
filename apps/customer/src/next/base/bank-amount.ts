@@ -7,6 +7,7 @@ export const fromMinor = (minor: string): Dec => {
   return `${all.slice(0, -2)}.${all.slice(-2)}`;
 };
 
-/** A bank order quotes rupiah in whole units and other currencies in hundredths. */
-export const bankAmount = (currency: string, minor: string) =>
-  currency === 'IDR' ? rupiah(minor) : (currency === 'GBP' ? '£' : currency === 'EUR' ? '€' : '$') + fromMinor(minor);
+const SIGNS: Readonly<Record<string, string>> = { GBP: '£', EUR: '€', USD: '$' };
+/** A bank order quotes rupiah in whole units and other currencies in hundredths. One without a sign here says its code, and never a dollar. */
+export const bankAmount = (currency: string, minor: string): string =>
+  currency === 'IDR' ? rupiah(minor) : `${SIGNS[currency] ?? `${currency} `}${fromMinor(minor)}`;

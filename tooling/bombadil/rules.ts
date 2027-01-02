@@ -12,7 +12,9 @@ const look = extract((state) => {
   const text = (e) => (e?.innerText ?? e?.textContent ?? '').replace(/\s+/g, ' ').trim();
   const number = (words) => (/-?[\d,]+(?:\.\d+)?/.exec((words ?? '').replace('−', '-'))?.[0] ?? '').replace(/,/g, '') || null;
   const shown = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility());
-  const truth = window.__truth ?? null;
+  const heard = window.__truth ?? null;
+  // With nobody signed in there is nothing to hold a balance or a trade against.
+  const truth = heard?.who === null ? null : heard;
   const table = (name, row) => {
     // A trade or an order can have a second row under it, which says more about it.
     const now = shown(`table.${name}:not([data-last]) > tbody > tr`).filter(
@@ -61,10 +63,9 @@ const look = extract((state) => {
   const review = shown('dialog.review[open]')[0] ?? sheets.find((e) => e.querySelector('.hold-box')) ?? shown('.m-form.review')[0] ?? null;
   const body = text(document.body);
   const wide = document.documentElement.scrollWidth - window.innerWidth;
-  // Every wait on the page with the moment it began. One that counts its seconds aloud is told, not stuck.
-  const waits = body.match(/\b(?:Loading|Reading|Checking|Waiting for|Opening|Sending)[^.…]{0,40}…/g) ?? [];
-  const waited = Object.fromEntries(waits.map((words) => [words, window.__waited?.[words] ?? Date.now()]));
-  window.__waited = waited;
+  // Every wait on the page with the moment it began (ears.js). One that counts its seconds aloud is told, not stuck.
+  const waited = window.__waits?.() ?? {};
+  const waits = Object.keys(waited);
   const counts = /Nothing is sent yet, Esc stops it · \d+s/.test(body);
   const calmSince = truth ? truth.at - truth.calmFor : Date.now();
   const waiting = waits.find((words) => !counts && Date.now() - Math.max(waited[words], calmSince) > 20_000) ?? null;
@@ -105,6 +106,12 @@ const look = extract((state) => {
     shown('section.wallet strong data')[0]?.value ??
     inTrading ??
     (vessel('Trading') ? figure('.v-head strong', vessel('Trading')) : place('trading'));
+  // Home calls its line "Dollars in trading", and lists the coins that lie there by themselves.
+  const noCoins =
+    equity !== null &&
+    !shown('section.wallet strong data')[0] &&
+    !vessel('Trading') &&
+    /Dollars/.test(text(shown('[data-goes="place trading"]')[0]));
   const near = (one, other, part) => Math.abs(Number(one) - Number(other)) <= 1 + Math.abs(Number(other)) * part;
   const worthOf = (all) => all.reduce((sum, p) => sum + Number(p.size) * Number(p.mark), 0);
   const profit = (truth?.positions ?? []).reduce((sum, p) => sum + Number(p.pnl), 0);
@@ -127,18 +134,37 @@ const look = extract((state) => {
   const between = (one, least, most, off) => Number(one) >= least - off && Number(one) <= most + off;
   const whole = !truth?.wallet
     ? 0
-    : Number(truth.total) + profit + lying + Number(truth.wallet.way) + Number(truth.wallet.eth) * truth.prices.ETH;
+    : Number(truth.total) + truth.coins + profit + lying + Number(truth.wallet.way) + Number(truth.wallet.eth) * truth.prices.ETH;
   const all =
     !hidden && everything !== null && truth?.wallet
       ? between(everything, whole - Number(truth.wallet.paying), whole, 1 + whole * 0.0005)
       : null;
   const moving = Number(truth?.wallet?.way ?? 0) > 8;
+  // What is typed at the door is the name of whoever signs in, and not read here.
+  // Two people at one browser: what of the one who is in the page shows, and what of the other. In a text, in a field, or painted on a chart.
+  const two = window.sessionStorage.getItem('two people') !== null;
+  const told = !heard?.strangers
+    ? ''
+    : [
+        body,
+        document.title,
+        ...shown('input:not([name=username]), textarea').map((e) => e.value),
+        ...shown('[aria-label]').map((e) => e.ariaLabel),
+      ]
+        .join(' ')
+        .replace(/,/g, '');
+  const shows = (marks, since) => {
+    const words = [told, ...[...(window.__painted ?? [])].flatMap(([said, at]) => (at > since ? [said.replace(/,/g, '')] : []))].join(' ');
+    return [...new Set((marks ?? []).filter((one) => new RegExp(one.find, 'i').test(words)).map((one) => one.what))];
+  };
+  const strangers = heard?.strangers ? shows(heard.strangers, heard.since + 1000) : null;
+  const ownThings = heard?.own ? shows(heard.own, Date.now() - 2000) : [];
   const agrees = {
     positions: small
       ? truth && !hidden && (lines || inSheet !== null)
         ? onPhone !== false && inSheet !== false
         : null
-      : seen && truth && same(seen.map(trade), truth.positions.map(trade)),
+      : seen && truth && [truth, ...(window.__open ?? [])].some((then) => same(seen.map(trade), then.positions.map(trade))),
     tallies: tallies.positions !== null && truth ? Number(tallies.positions) === truth.positions.length : null,
     orders: small
       ? truth && resting.length
@@ -165,8 +191,9 @@ const look = extract((state) => {
       !hidden && free !== null && truth?.free
         ? Number(free) >= Number(truth.free) * 0.998 - 1 && Number(free) <= Number(truth.free) * 1.002 + 1 + worthOf(truth.positions) / 10
         : null,
-    // What the account is worth, with what the open trades would make now.
-    worth: !hidden && equity !== null && truth?.total ? near(equity, Number(truth.total) + profit, 0.002) : null,
+    // What the account is worth, with what the open trades would make now and the coins that lie there.
+    worth:
+      !hidden && equity !== null && truth?.total ? near(equity, Number(truth.total) + (noCoins ? 0 : truth.coins) + profit, 0.002) : null,
     // What was sent and isn't in a block yet lies in the wallet by the chain, and may be off it already on the page.
     wallet:
       !hidden && walletDollars !== null && truth?.wallet
@@ -179,6 +206,7 @@ const look = extract((state) => {
     exits: truth ? !truth.wrong.some((one) => one.rule === 'noExitWithoutTrade') : null,
     filled: !(body.length < 20 && window.location.pathname !== '/__world/begin'),
     width: wide <= 2,
+    strangers: strangers && !strangers.length,
   };
   // For how long each was seen wrong, in milliseconds, since it was last seen right. Out of sight is no proof that it came right and no time that it was
   // wrong, and bad weather begins it anew. It outlives a reload.
@@ -186,7 +214,8 @@ const look = extract((state) => {
   const wrongFor = {};
   for (const [name, holds] of Object.entries(agrees)) {
     const was = kept[name] ?? { ms: 0, at: null };
-    const stormy = !!truth && name !== 'width' && truth.calmFor < 1000;
+    // No weather excuses what is somebody else's.
+    const stormy = !!truth && name !== 'width' && name !== 'strangers' && truth.calmFor < 1000;
     const more = holds === false && was.at !== null ? Math.min(Date.now() - was.at, 5000) : 0;
     kept[name] = { ms: holds === true || stormy ? 0 : was.ms + more, at: holds === false && !stormy ? Date.now() : null };
     wrongFor[name] = holds === false ? kept[name].ms : 0;
@@ -195,7 +224,9 @@ const look = extract((state) => {
   return {
     at: Date.now(),
     path: window.location.pathname,
-    truth,
+    truth: heard,
+    strangers,
+    ownThings,
     positions: seen ?? (lines ? lines : inSheet !== null ? [sheet[0]] : null),
     orders: listed ?? (resting.length ? resting : null),
     tallies,
@@ -221,7 +252,8 @@ const look = extract((state) => {
     wrongFor,
     broken: window.__brokenStep ?? null,
     rejected: window.__rejected ?? null,
-    signedOut: /^\/(login|register)/.test(window.location.pathname),
+    // Where two people share the browser they leave by themselves.
+    signedOut: !two && /^\/(login|register)/.test(window.location.pathname),
   };
 });
 
@@ -260,6 +292,10 @@ export const reviewedIsSent = always(judged('reviewedIsSent'));
 export const movesOnlyAfterYes = always(judged('movesOnlyAfterYes'));
 export const reviewedIsMoved = always(judged('reviewedIsMoved'));
 export const leavesOnce = always(judged('leavesOnce'));
+/** Nothing of the one who left stands there for the next: no name, no wallet, no half-written order, no drawing and no alert. */
+export const nothingOfAnother = within(1.5, 'strangers');
+/** No order leaves in the name of somebody who has signed out. */
+export const actsAsWhoIsIn = always(judged('actsAsWhoIsIn'));
 export const exitsPointOut = always(judged('exitsPointOut'));
 export const noExitWithoutTrade = within(15, 'exits');
 export const sentWithStopHasStop = always(judged('sentWithStopHasStop'));
