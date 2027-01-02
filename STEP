@@ -1,9 +1,6 @@
 const s = Date.now();
-await me.page.mouse.click(700, 365);
-await me.page.keyboard.type('TEST Walk Person');
-await me.page.mouse.click(627, 413);
-await me.page.keyboard.type('01051990');
-await me.page.mouse.click(811, 413);
+await me.page.keyboard.type('Portu');
+await me.page.keyboard.press('Enter');
 await me.page.waitForTimeout(700);
-await me.snap('07');
+await me.snap('08');
 return Date.now() - s;
