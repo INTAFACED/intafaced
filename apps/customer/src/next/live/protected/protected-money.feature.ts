@@ -27,7 +27,7 @@ export default {
     'An unanswered order keeps its number, so it can’t happen twice.',
     'What gives more away waits a week, or a day once a friend agrees.',
     'After a recovery no everyday wallet pays until one is named.',
-    'Nobody who still pays loses it to their heir. Allowances don’t count.',
+    'Paying keeps heirs out until a year after the main key.',
   ],
   reads: ['balance', 'account'],
   changes: ['balance', 'transfer', 'rule'],

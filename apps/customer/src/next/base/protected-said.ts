@@ -50,6 +50,10 @@ export const passkeyReach = (frozen: boolean): string =>
   `A freeze doesn’t lock this wallet: anyone who can use its passkey can still send from it without our app. If someone else might have it, ${frozen ? 'unfreeze your account and send your money to another wallet' : 'send your money to another wallet first'}.`;
 /** At an account that is there, where the wallet that is open here only signs. */
 export const CANT_SEND = 'Your wallet can’t send this yet.';
+/** Whether paying with the everyday wallet still keeps the heir out: for a time after the main key was last used, by the network's own clock. */
+export const everydayShows = ({ heir, now }: Pick<Account, 'heir' | 'now'>): boolean =>
+  heir?.everydayShows === undefined || now < heir.everydayShows;
+export const ONLY_MAIN_SHOWS = 'Your everyday wallet no longer shows that you are active.';
 /**
  * The coins that leave at once each day. One coin has a daily limit: a second one would come on top of it, and the number somebody chose would no longer be
  * what can go in a day. A higher limit that was asked for counts as one.
@@ -60,6 +64,11 @@ export const limited = ({ coins, waiting }: Pick<Account, 'coins' | 'waiting'>):
     ...waiting.flatMap(({ deed }) => (deed.what === 'limit' && cmp(deed.aDay, '0') > 0 ? [deed.asset] : [])),
   ]),
 ];
+/** What somebody asks for who types a daily limit. Lowering it lifts nothing, so what one address can get stays where it is lower already. */
+export const limitOf = (now: Pick<Account['coins'][number], 'aDay' | 'perPayee'> | undefined, aDay: Dec): { aDay: Dec; perPayee: Dec } => ({
+  aDay,
+  perPayee: now && cmp(aDay, now.aDay) < 0 && cmp(now.perPayee, aDay) < 0 ? now.perPayee : aDay,
+});
 /** Before the first step, by the one rule in the engine: nothing begins with a wallet that can't send, or of which nobody knows it. */
 export const NOT_YET = 'Your wallet can’t send yet. You can set up protected money once it can.';
 /** The same for a wallet they brought, while only the one we make can be the everyday one. */

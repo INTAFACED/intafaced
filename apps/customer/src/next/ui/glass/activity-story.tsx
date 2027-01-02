@@ -505,7 +505,7 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
                 v={
                   <>
                     <span />
-                    <em>{s.state === 'now' ? 'now' : s.at ? stamp(s.at, l.at) : ''}</em>
+                    <em>{s.state === 'now' ? 'now' : s.at ? stamp(s.at, l.at) : s.due}</em>
                   </>
                 }
               />

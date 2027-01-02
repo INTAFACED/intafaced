@@ -51,7 +51,7 @@ import type { App } from './app.js';
 import { keptOf, withBack, type Db, type PromiseRow } from './db.js';
 import { proven } from './network-state.js';
 import { goesBackOf, type RefundRow } from './refunds.js';
-import { settleRaise } from './raises.js';
+import { settleRaise, wentBefore } from './raises.js';
 import { onePerson, saidOf, type PayerRow } from './said.js';
 import { notice } from './tell.js';
 
@@ -480,14 +480,23 @@ export async function day(app: App, userId: string, amount: string | null): Prom
     await onePerson(tx, userId);
     const it = await read(tx, app, { userId });
     const { said, now } = it;
-    const then = withDay(said, amount === null ? null : toUnits(amount), { now, most: app.most });
+    const asks = (unheard: boolean) => withDay(said, amount === null ? null : toUnits(amount), { now, most: app.most, unheard });
+    let then = asks(false);
     const raises = then !== said && then.next !== null;
     // Asked only now, after the moment from which the day is counted: a freeze that comes after this answer is later than that, so it ends the raise.
-    if (raises) await notFrozen(app, userId);
-    const row = [then.day?.toString() ?? null, then.next?.day?.toString() ?? null, then.next?.from ?? null] as const;
+    if (raises) {
+      const [unheard] = await Promise.all([wentBefore(app, userId, now), notFrozen(app, userId)]);
+      then = asks(unheard);
+    }
+    const row = [
+      then.day?.toString() ?? null,
+      then.next?.day?.toString() ?? null,
+      then.next?.from ?? null,
+      then.next?.asked ?? null,
+    ] as const;
     await tx`
-      INSERT INTO payers (user_id, day_units, next_units, next_from) VALUES (${userId}, ${row[0]}, ${row[1]}, ${row[2]})
-      ON CONFLICT (user_id) DO UPDATE SET day_units = ${row[0]}, next_units = ${row[1]}, next_from = ${row[2]}`;
+      INSERT INTO payers (user_id, day_units, next_units, next_from, next_asked) VALUES (${userId}, ${row[0]}, ${row[1]}, ${row[2]}, ${row[3]})
+      ON CONFLICT (user_id) DO UPDATE SET day_units = ${row[0]}, next_units = ${row[1]}, next_from = ${row[2]}, next_asked = ${row[3]}`;
     // The 24 hours until it holds are only worth something to an owner who hears of it.
     if (raises && then.next !== null)
       await notice(tx, {

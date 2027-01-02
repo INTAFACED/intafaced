@@ -86,6 +86,7 @@ export function OneClickAsk() {
         value={typed}
         unit="USD"
         step="100"
+        counts="dollars"
         range={['1', AT_ONCE_MOST]}
         change={type}
         hint={`Up to ${upTo({ market, most: AT_ONCE_MOST })}`}

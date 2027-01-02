@@ -6,12 +6,22 @@ import type { Targets } from '../../../base/use-targets';
 import { Field } from '../look';
 import { makes, Pair, price, tone, units } from '../core';
 
-export function TargetRow({ i, targets, step }: { i: number; targets: Targets; step: (at: string) => Dec }) {
+export function TargetRow({
+  i,
+  targets,
+  step,
+  near,
+}: {
+  i: number;
+  targets: Targets;
+  step: (at: string) => Dec;
+  /** The price of now. */ near: Dec | null | undefined;
+}) {
   const { at, percent } = targets.fields[i]!,
     name = `Take profit ${i + 1}`;
   return (
     <div className="targetRow">
-      <Field label={name} step={step(at)} value={at} change={(to) => targets.set(i, { at: to })} />
+      <Field label={name} step={step(at)} value={at} change={(to) => targets.set(i, { at: to })} counts={{ near }} />
       <Field label="Closes" unit="%" step="5" range={['0', '100']} value={percent} change={(to) => targets.set(i, { percent: to })} />
       <button type="button" className="minor" aria-label={`Take off ${name.toLowerCase()}`} onClick={() => targets.drop(i)}>
         ×

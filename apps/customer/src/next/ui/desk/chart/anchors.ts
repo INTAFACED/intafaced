@@ -38,7 +38,7 @@ export class Anchors {
   private readonly coarse: FineCandles;
   private kept: { key: string; c: Columns; places: readonly number[] } | null = null;
   private runs = new Map<string, { key: string; is: Ran }>();
-  constructor(plug: Plug, market: MarketId, tell: () => void) {
+  constructor(plug: Pick<Plug, 'candles'>, market: MarketId, tell: () => void) {
     this.coarse = new FineCandles(plug, market, tell);
   }
   end(): void {

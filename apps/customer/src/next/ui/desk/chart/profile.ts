@@ -160,10 +160,10 @@ export class FineCandles {
   private wanted = new Map<Fine, Time>();
   private late = 0;
   private told = 0;
-  private readonly plug: Plug;
+  private readonly plug: Pick<Plug, 'candles'>;
   private readonly market: MarketId;
   private readonly tell: () => void;
-  constructor(plug: Plug, market: MarketId, tell: () => void) {
+  constructor(plug: Pick<Plug, 'candles'>, market: MarketId, tell: () => void) {
     this.plug = plug;
     this.market = market;
     this.tell = tell;

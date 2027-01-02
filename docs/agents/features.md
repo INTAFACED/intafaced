@@ -14,6 +14,7 @@ pnpm feature --new panel         # every file a new panel, room, action, alert o
 **A record** is `<name>.feature.ts` beside the code where the feature starts. For a service, a crate or a package it lies in that one's own folder, outside `src` and without the type import, because no service may import the app. Copy [the trailing stop's](../../apps/customer/src/next/live/orders/trailing-stop.feature.ts). [feature.ts](../../apps/customer/src/next/feature.ts) explains the fields, [feature-map.ts](../../apps/customer/src/next/feature-map.ts) holds the shared states.
 
 - `never` is for the owner's words and for money, privacy and safety: whose money, which order, what must be said. How it works today goes in `note`, so that nobody takes it for a rule.
+- `(Bombadil tries to break this each night)` behind a `never` line: a rule of [the robot](../../tooling/bombadil/README.md) judges the whole sentence. The pair stands with the rule, under `keeps` in [tested.mjs](../../tooling/bombadil/tested.mjs), and the gate fails when you reword the line: read the rule again before you copy the new words there.
 - `for`, `never` and `note` have 80 words together. Write only what the code can't say.
 - `called` holds the words somebody would ask with. Two features may share one; a name belongs to one alone. A question finds a record by these and its name. The sentences only back that up.
 - `marks` are exact names that belong to this feature alone (`trailing_stop`, not `stop`). Name a state in `reads` or `changes` only when a wrong value of it would make this feature wrong.
