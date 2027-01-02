@@ -1,6 +1,6 @@
 const ph = globalThis.cl;
 const p = ph.page;
 const ctl = async () => p.locator('button:visible, [role=switch]:visible, input:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean));
-await p.getByRole('button', { name: 'long SOL $100', exact: true }).click(); await p.waitForTimeout(4000);
+await ph.ask('long SOL $100'); await p.waitForTimeout(1500); await p.getByRole('option', { name: 'long SOL $100' }).click(); await p.waitForTimeout(4000);
 await ph.snap('first-ticket');
 return { c: (await ctl()).slice(-10), t: (await p.locator('body').innerText()).split('\n').filter(Boolean).slice(-26) };
