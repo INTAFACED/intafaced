@@ -1,0 +1,38 @@
+const sq = (l) => l.innerText().then((x) => x.replace(/\s+/g, ' '));
+for (const size of ['laptop', 'phone']) {
+  const w = size === 'phone' ? await home('phone') : t;
+  const q = w.page, press = (l) => (size === 'phone' ? l.tap() : l.click());
+  const before = await w.book();
+  if (size === 'phone') await press(q.getByRole('button', { name: 'Search', exact: true }).or(q.getByRole('tab', { name: 'Search' })).filter({ visible: true }).first()).catch(() => {});
+  for (const words of ['which amount do you mean', 'first order', 'how much to buy']) print(size, words, '=>', (await w.ask(words)).slice(0, 260));
+  await w.snap('1-search');
+  await press(q.getByText('Your first trade', { exact: true }).filter({ visible: true }).last()); await q.waitForTimeout(1000);
+  await w.snap('2-guide');
+  await q.goto(`${kit.PUBLIC}/manual/first-trade`); await q.waitForTimeout(1500);
+  await w.snap('3-page', { fullPage: true });
+  print(size, 'GUIDE', (await sq(q.locator('body'))).slice(0, 2600));
+  if (size === 'laptop') {
+    await q.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`);
+    const f = q.getByRole('form', { name: 'Order for BTC-PERP', exact: true }); await f.waitFor(); await w.settle();
+    const box = f.getByRole('textbox', { name: 'Size' });
+    await f.getByRole('button', { name: 'Sell / Short' }).click(); print('short asks', /How much to short/.test(await sq(f)));
+    await f.getByRole('button', { name: 'Buy / Long' }).click();
+    await box.fill('1.000'); await q.waitForTimeout(400); await w.snap('4-which'); print('desk 1.000', /Which amount do you mean\? \$1 \$1,000/.test(await sq(f)));
+    await box.fill('1,000'); await q.waitForTimeout(400); print('desk 1,000 asks', /Which amount/.test(await sq(f)));
+    await f.getByRole('button', { name: '$100', exact: true }).click(); await q.waitForTimeout(1500); await w.snap('5-hundred'); print('desk $100', /Buys .*included\./.exec(await sq(f))?.[0].slice(-190));
+    await f.getByRole('button', { name: /^Change stop at/ }).click(); await q.waitForTimeout(400); print('focus after the price', await q.evaluate(() => document.activeElement?.closest('[data-label]')?.getAttribute('data-label')));
+    await f.getByRole('button', { name: /^Review/ }).or(f.getByRole('button', { name: /^Allow/ })).first().click(); await q.waitForTimeout(1500); await w.snap('6-review'); print('REVIEW', (await sq(q.getByRole('dialog').last())).slice(0, 700)); await q.keyboard.press('Escape');
+    await f.getByRole('combobox', { name: 'Size in' }).press('Enter'); await q.locator('[data-unit-menu]').getByText('Loss', { exact: true }).click(); await q.waitForTimeout(400); await w.snap('7-loss'); print('desk loss', (await sq(f)).slice(0, 130));
+  } else {
+    await q.goto(`${kit.PUBLIC}/coin/BTC`); await w.settle();
+    await press(q.getByRole('button', { name: 'Long', exact: true }).filter({ visible: true }).last()); await q.waitForTimeout(1000);
+    const f = q.getByRole('dialog').last(), box = f.getByRole('textbox', { name: 'Worth' });
+    await box.fill('1.000'); await q.waitForTimeout(400); await w.snap('4-which'); print('phone 1.000', /Which amount do you mean\? \$1 \$1,000/.test(await sq(f)));
+    await box.fill('1,000'); await q.waitForTimeout(400); print('phone 1,000 asks', /Which amount/.test(await sq(f)));
+    await press(f.getByRole('button', { name: /^\$100/ })); await q.waitForTimeout(1500); await w.snap('5-hundred'); print('phone $100', /Buys .*included\./.exec(await sq(f))?.[0]);
+    await press(f.getByRole('button', { name: /Details$/ })); await q.waitForTimeout(400);
+    await press(f.getByRole('button', { name: /^Counted in dollars/ })); await q.waitForTimeout(600); await w.snap('6-coins'); print('phone coins', (await sq(f)).slice(0, 260));
+    await press(f.getByRole('button', { name: 'Loss', exact: true })); await q.waitForTimeout(600); await w.snap('7-loss'); print('phone loss', (await sq(f)).slice(0, 260));
+  }
+  print(size, 'book before', before, 'after', await w.book());
+}
