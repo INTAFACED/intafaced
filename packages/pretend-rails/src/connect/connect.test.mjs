@@ -32,7 +32,7 @@ describe('a partner connection sits the exam', { concurrency: 4 }, () => {
         said.every((one) => one.isRight === true || one.isJob === false),
         JSON.stringify(said),
       );
-      assert.equal(said.filter((one) => one.isRight).length, { token: 13, plain: 13, 'from-guest': 15, snap: 14 }[kind]);
+      assert.equal(said.filter((one) => one.isRight).length, { token: 14, plain: 14, 'from-guest': 16, snap: 15 }[kind]);
     });
 
   // Each has to fail, and where its fault lies.
