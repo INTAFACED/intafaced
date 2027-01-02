@@ -1,6 +1,6 @@
-await page.getByRole('textbox',{name:'Who pays with it'}).fill('@trader_b3d282452c16');
-await page.getByRole('textbox',{name:'Card name'}).fill('Kitchen');
-await page.getByRole('textbox',{name:'Per day'}).last().fill('20');
+const f = globalThis.f;
+await f.page.getByRole('button',{name:/Others can find me by it/}).click(); await kit.wait(2500);
+print((await f.page.locator('body').innerText()).match(/You\n[\s\S]{0,200}/)?.[0]);
 await page.getByRole('button',{name:'Continue'}).click(); await kit.wait(3500);
-await t.snap('s7-share-found');
-print((await page.locator('body').innerText()).slice(-700));
+await t.snap('s8-share-found');
+print((await page.locator('body').innerText()).slice(-600));
