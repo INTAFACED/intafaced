@@ -635,7 +635,7 @@ function Sure({ draft, at, simulated }: { draft: PayDraft; at: number; simulated
           <Hold
             thumb
             off={!s.ready || s.state !== 'read'}
-            unsent={s.state === 'read' ? unsent : undefined}
+            unsent={s.state === 'read' && !s.missing ? unsent : undefined}
             why={s.missing ? say('Accept the line above first.') : undefined}
             go={s.go}
           >

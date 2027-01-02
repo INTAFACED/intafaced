@@ -551,6 +551,8 @@ export default {
   'Set {coin} stop to {price}': 'Poner el stop de {coin} en {price}',
   'Set {coin} stop to entry': 'Poner el stop de {coin} en la entrada',
   'Set {coin} target to {price}': 'Poner el objetivo de {coin} en {price}',
+  'Move {coin} stop to {price}': 'Mover el stop de {coin} a {price}',
+  'Move {coin} stop to entry': 'Mover el stop de {coin} a la entrada',
   'Set {coin} stop to {price}{a}': 'Poner el stop de {coin} en {price}{a}',
   'Set {coin} stop to entry{a}': 'Poner el stop de {coin} en la entrada{a}',
   'Set {coin} target to {price}{a}': 'Poner el objetivo de {coin} en {price}{a}',

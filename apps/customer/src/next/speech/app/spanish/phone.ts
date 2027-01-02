@@ -485,6 +485,8 @@ export default {
   'Checking price and account again': 'Comprobando otra vez el precio y la cuenta',
   'On its way, no second press needed': 'En camino, no hace falta pulsar otra vez',
   'Not set yet. Review order': 'Todavía sin poner. Revisa la orden',
+  'Not moved yet. Review order': 'Todavía sin mover. Revisa la orden',
+  'Not changed yet. Review order': 'Todavía sin cambiar. Revisa la orden',
   'It sells': 'Se vende',
   'Order value': 'Valor de la orden',
   'Worst price': 'Peor precio',

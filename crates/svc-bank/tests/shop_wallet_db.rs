@@ -346,6 +346,12 @@ fn is_paid(k: &Kit, sale: &str) -> bool {
     let one = all.iter().find(|one| text(one, "id") == sale).unwrap();
     one.get("arrivedMs").is_some_and(|at| *at != Json::Null)
 }
+/// Whether the till says that somebody is paying it right now.
+fn is_paying(k: &Kit, sale: &str) -> bool {
+    let all = sales(k, OTHER).1;
+    let one = all.iter().find(|one| text(one, "id") == sale).unwrap();
+    one.get("paying") == Some(&Json::Bool(true))
+}
 /// What the partner has left, as it says itself.
 fn rupiah(k: &Kit) -> String {
     tick(k);
@@ -458,12 +464,15 @@ fn a_partner_that_says_nothing_leaves_it_open_and_the_shop_unpaid() {
     joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
     let one = bill(&k, "45000");
     let id = uuid();
+    assert!(!is_paying(&k, &one.sale));
     presses(&k, HOLDER, &id, &one).ok();
     wallet.is(&id, "held");
     bank.rehearse(&["silent", "600"]);
     let said = presses(&k, HOLDER, &id, &one).ok();
     assert_eq!(text(&said, "stage"), "submitting");
     assert_eq!(wallet.state(&id), "held");
+    // The till hears that somebody is at it, and never that it is paid.
+    assert!(is_paying(&k, &one.sale) && !is_paid(&k, &one.sale));
     // After twenty seconds they may pay another way.
     k.db.client()
         .execute("UPDATE bank.bank_orders SET due_ms=due_ms-21000", &[])
@@ -477,6 +486,7 @@ fn a_partner_that_says_nothing_leaves_it_open_and_the_shop_unpaid() {
     tick(&k);
     assert_eq!(text(&order(&k, &id), "stage"), "returned");
     assert_eq!((wallet.gone(&id), &*rupiah(&k)), (0, "50000000"));
+    assert!(!is_paying(&k, &one.sale) && !is_paid(&k, &one.sale));
     // The same bill can be paid again, under another number.
     let again = reads(&k, &one.code, &one.sale, "45000");
     let second = uuid();

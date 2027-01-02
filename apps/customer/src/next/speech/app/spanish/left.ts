@@ -27,8 +27,6 @@ export default {
   '{replace} · Buy spread': '{replace} · Compra repartida',
   '{replace} · Sell spread': '{replace} · Venta repartida',
   'can’t watch now': 'ahora no puede vigilar',
-  'being saved': 'guardándose',
-  'being taken away': 'retirándose',
   'not known whether it was saved': 'no se sabe si se guardó',
   'not sure if saved': 'no es seguro si se guardó',
   'Alert · {name} fell to {at} · {note}': 'Alerta · {name} bajó a {at} · {note}',
@@ -1604,4 +1602,10 @@ export default {
   'With {open} open, something is missing for {name} and {name2}, even with all that can leave trading.':
     'Con {open} en curso, falta algo para {name} y {name2}, incluso con todo lo que puede salir de Trading.',
   'With {open} open, something is missing for {name} and {name2}.': 'Con {open} en curso, falta algo para {name} y {name2}.',
+  'How much of your red positions do you want to close?': '¿Cuánto de tus posiciones en rojo quieres cerrar?',
+  'How much of your green positions do you want to close?': '¿Cuánto de tus posiciones en verde quieres cerrar?',
+  'How much of your worst position do you want to close?': '¿Cuánto de tu peor posición quieres cerrar?',
+  'How much of your biggest position do you want to close?': '¿Cuánto de tu mayor posición quieres cerrar?',
+  'It didn’t get the stop loss or take profit you asked for.': 'No recibió el stop loss o take profit que pediste.',
+  'One of them didn’t get the stop loss or take profit you asked for.': 'Una de ellas no recibió el stop loss o take profit que pediste.',
 };

@@ -735,6 +735,42 @@ it.each([
   expect(page.says()).not.toContain('The exchange lets it trade until');
 });
 
+// Catches: two requests that end 59 seconds apart and read the same, so nobody can tell which end they agree to (#23027).
+it.each([
+  ['laptop', YourAI],
+  ['phone', YourAIPhone],
+])('tells ends seconds apart from each other, in the request and while it runs (%s)', async (_, Page) => {
+  const { list, runs, plug } = trading(),
+    lab = partial<LabPart>({ test: () => still({ is: 'loading' }) }),
+    props = partial<ComponentProps<typeof YourAI>>({ plug: { ...plug, lab }, engine: partial<Connector>({}), at: '', to: vi.fn() }),
+    page = device(() => <Page {...props} />, plug),
+    read: string[] = [];
+  await page.draw();
+  for (const [until, seconds] of [
+    ['2027-01-02T06:00:00Z', ''],
+    ['2027-01-02T06:00:59Z', ':59'],
+    ['2027-01-02T06:01:00Z', ''],
+    ['2027-01-02T06:01:01Z', ':01'],
+  ] as const) {
+    const at = Date.parse(until),
+      says = `${day(at)} at ${hour(at)}${seconds}`,
+      asks: AssistantJob = { ...job, proposals: [idea, { ...limits, until }] };
+    await act(async () => {
+      runs.now([]);
+      list.now({ enabled: true, canStart: false, jobs: [asks] });
+    });
+    const end = [...page.host.querySelectorAll('.ai-allows > div')].find((one) => one.querySelector('dt')?.textContent === 'End time');
+    expect(end?.querySelector('dd')?.textContent).toBe(says);
+    read.push(says);
+    await act(async () => {
+      runs.now([ran({ ends: at })]);
+      list.now({ enabled: true, canStart: true, jobs: [{ ...asks, reviewedTest: 'first', ownerSawStart: true }] });
+    });
+    expect(page.says()).toContain(`Scheduled stop on ${says}.`);
+  }
+  expect(new Set(read).size).toBe(4);
+});
+
 // Catches: "Whether it trades can't be read" under Before, for good, about a start that was taken back before it could trade (#21554).
 it('says under Before that a start which never traded is over, also when only its assistant was disconnected', async () => {
   const { list, runs, plug } = trading(),

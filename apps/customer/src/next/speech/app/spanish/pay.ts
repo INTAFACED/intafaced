@@ -1284,6 +1284,7 @@ export default {
   'A borrower defaulted on {day}. Everyone in the pool shares the loss. These figures include your share.':
     'Un prestatario dejó de pagar el {day}. Todos en el fondo común comparten la pérdida. Estas cifras incluyen tu parte.',
   'Hold to set stop loss': 'Mantén pulsado para poner el stop loss',
+  'Hold to move stop loss': 'Mantén pulsado para mover el stop loss',
   'All pages': 'Todas las páginas',
   'Read next': 'Sigue leyendo',
   '{n} so far': '{n} hasta ahora',

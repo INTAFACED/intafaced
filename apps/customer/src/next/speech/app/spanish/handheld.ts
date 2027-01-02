@@ -30,7 +30,6 @@ export default {
   'Short {name}': 'Short {name}',
   'Short {symbol}': 'Short {symbol}',
   'Their stop loss covers {many} of {many2} {symbol}.': 'Su stop loss cubre {many} de {many2} {symbol}.',
-  'See {name}': 'Ver {name}',
   'See {symbol}': 'Ver {symbol}',
   'Sells at the market': 'Vende a mercado',
   'Buys at the market': 'Compra a mercado',
