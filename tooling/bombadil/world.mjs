@@ -88,6 +88,8 @@ export async function world({
   const [moved, worlds] = [(book.moved ??= []), (book.worlds ??= new Set())];
   /** What had gone and come before this run. Everything after it is this run's. */
   book.base ??= { left: 0, out: 0, arrived: 0n, credited: 0n };
+  // What this world itself paid into trading since then. It is credited there and never left the person's hand.
+  book.put ??= 0n;
   let now = { runs: 0 };
   now = fresh();
 
@@ -252,13 +254,15 @@ export async function world({
       credited: now.credited - base.credited,
     };
   }
-  const BLOCKS = 5;
+  /** Seconds between two blocks. A planted fault about dollars on their way needs them to be there for a while. */
+  const BLOCKS = plant?.blocks ?? 5;
   /** Blocks come at once until it is so: a second, and not fifteen. */
   async function mined(what, is) {
-    for (const end = Date.now() + 25_000; ; await kit.wait(250)) {
+    for (const end = Date.now() + 60_000; ; await kit.wait(250)) {
       await node('evm_mine');
-      if (await is()) return;
-      if (Date.now() > end) throw new Error(`${what} never came`);
+      const so = await is();
+      if (so === true) return;
+      if (Date.now() > end) throw new Error(`${what} never came${so ? ` (${so})` : ''}`);
     }
   }
   /** Nothing is on its way any more, the wallet can pay the network again, and some $1,000 lie in it and the rest in trading, whatever earlier runs moved. */
@@ -266,19 +270,28 @@ export async function world({
     await node('evm_setIntervalMining', [BLOCKS]);
     await mined('dollars of the last run', async () => {
       const { out, in: into } = underway(await since());
-      return !out && !into;
+      return (!out && into === -book.put) || `still out ${out}, still in ${into + book.put}`;
     });
     const has = await onChain(owner);
     if (has < 600_000_000n) await dollars('arrive', 500);
     else if (has > 1_500_000_000n) {
       const [much, { credited }] = [has - 1_000_000_000n, await departed()];
       worlds.add(await pays(owner, DOOR, much));
+      book.put += much;
       await mined('dollars that go back to trading', async () => (await departed()).credited >= credited + much);
     }
     await node('evm_mine');
     await node('anvil_setBalance', [owner, '0x38d7ea4c68000']);
-    const now = await departed();
+    // The chain and the exchange are asked one beside the other: one that leaves in between would stand in the one and not in the other, for good.
+    let now = null;
+    await mined('a quiet moment', async () => {
+      const [before, { out, in: into }] = [now, underway(await since())];
+      now = await departed();
+      const same = before && ['left', 'out'].every((way) => before[way].length === now[way].length) && before.arrived === now.arrived;
+      return (same && !out && into === -book.put) || `still out ${out}, still in ${into + book.put}`;
+    });
     book.base = { left: now.left.length, out: now.out.length, arrived: now.arrived, credited: now.credited };
+    book.put = 0n;
   }
   const plain = (units) => `${units / 1_000_000n}.${String(units % 1_000_000n).padStart(6, '0')}`;
   /** What of the person's dollars is between two places, and which of the sent ones nobody has seen leave. */

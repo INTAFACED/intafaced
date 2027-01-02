@@ -1,4 +1,4 @@
-import { firstSavingsPlace, PRICE_PLACE, savingsPlace } from '@intafaced/savings-pool';
+import { allSavingsPlaces, PRICE_PLACE } from '@intafaced/savings-pool';
 import { zeroAddress, type Address } from 'viem';
 import { DEPLOYER } from './deployer.js';
 import { LONGEST_LINK, vaultAddress } from './link.js';
@@ -22,8 +22,8 @@ export const OUR_CONTRACTS: Readonly<Record<string, (d: Dollars) => readonly Add
   WalletCard: (d) => [walletCardAddress(pay(d))],
   MoreCards: (d) => [moreCardsAddress(pay(d))],
   PayTogether: (d) => [payTogetherAddress(pay(d))],
-  // The first one still holds what was signed for it.
-  Savings: ({ token }) => [savingsPlace(token).address, firstSavingsPlace(token).address],
+  // The ones before still hold what was signed for them.
+  Savings: ({ token }) => allSavingsPlaces(token).map(({ address }) => address),
   PracticePrice: () => [PRICE_PLACE.address],
 };
 const pay = ({ token, house }: Dollars): Address => payOnceAddress(token, house ?? PRACTICE_HOUSE);
