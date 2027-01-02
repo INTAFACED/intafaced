@@ -1,8 +1,28 @@
-t = await open('phone');
+t = await open('laptop');
 const page = t.page;
-await page.getByRole('button', { name: 'Close this page' }).click({ timeout: 2000 }).catch(() => {});
-await page.goto(new URL(page.url()).origin + '/home'); await page.waitForTimeout(5000);
-await t.ask('remove my btc stop loss'); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(4000); await t.snap('review-remove-stop');
-const r = (await page.getByRole('dialog').last().innerText()).slice(0, 900);
-await page.getByRole('button', { name: 'Close this page' }).click({ timeout: 2000 }).catch(() => {});
-return r;
+await page.keyboard.press('Escape');
+const fx = await import(process.cwd() + '/apps/customer/tests/real-app/twap-fixture.mjs');
+const state = await fx.twapFixture(page);
+state.mixed = true; state.extra = 2;
+globalThis.fx = fx; globalThis.state = state;
+const origin = new URL(page.url()).origin;
+const out = {};
+for (const [w, h] of [[1440, 900], [1710, 980]]) {
+  await page.setViewportSize({ width: w, height: h });
+  await page.goto(origin + '/home'); await page.waitForTimeout(8000);
+  const card = page.locator('.home .coming:visible');
+  out[w] = await card.innerText();
+  out[w + 'rows'] = await card.evaluate((c) => { const list = c.querySelector('.list'); const edge = list.getBoundingClientRect(); return { listH: edge.height, rows: [...list.querySelectorAll(':scope > .soon')].map((r) => { const b = r.getBoundingClientRect(); return [getComputedStyle(r).visibility, Math.round(b.height), b.bottom <= edge.bottom + 1]; }) }; });
+  await t.snap('mixed-home-' + w);
+}
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.goto(origin + '/home'); await page.waitForTimeout(6000);
+for (const q of ['my orders', 'what do i have open']) {
+  await page.keyboard.press('Control+k');
+  const i = page.getByRole('combobox', { name: /^Search/ }).last(); await i.fill(q); await page.waitForTimeout(3000);
+  out[q] = (await page.locator('.found, .inkbody').filter({ visible: true }).last().innerText()).slice(0, 1200);
+  await t.snap('mixed-search-' + q.split(' ')[0]);
+  await page.getByRole('button', { name: 'Close search' }).click({ timeout: 2000 }).catch(() => {});
+}
+out.writes = state.writes;
+return out;
