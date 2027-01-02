@@ -1,12 +1,7 @@
 const p = await open('phone'); const pg = p.page;
-const names = () => pg.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.offsetParent && /traded|, \$/.test(b.innerText)).map(b => { const i = b.querySelector('img'); const t = b.innerText.split('\n').filter(x => x.trim().length > 1); return t[0] + (i ? (i.complete && !i.naturalWidth ? ' BROKEN' : '') : ' NOIMG'); }).join('; '));
-await pg.getByRole('button', { name: 'Coins', exact: true }).click(); await pg.waitForTimeout(1500); print('== Coins: ' + await names());
-await pg.getByRole('button', { name: 'Indexes', exact: true }).click(); await pg.waitForTimeout(1500); print('== Indexes: ' + await names());
-await pg.getByRole('button', { name: 'All', exact: true }).click(); await pg.waitForTimeout(800);
-for (const w of ['Perplexity','Japanese Yen','Safe Superintelligence','MiniMax','UMC']) {
-  const box = pg.getByRole('combobox', { name: /Search/ }).first(); await box.click(); await pg.keyboard.press('ControlOrMeta+a'); await pg.keyboard.type(w, { delay: 20 }); await pg.waitForTimeout(1500);
-  await p.snap('search-' + w.replace(/\W+/g,'-').toLowerCase() + '-phone');
-  print('## ' + w + ': ' + await pg.evaluate(() => [...document.querySelectorAll('[role=option]')].filter(e => e.offsetParent).slice(0,3).map(r => { const i = r.querySelector('img'); return r.innerText.replace(/\n+/g,' | ').slice(0,60) + (i ? ' {' + i.getAttribute('src').replace('/coins/','') + '}' : ''); }).join(' / ')));
-  await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(600);
-}
-print((await kit.pressable(pg)).slice(-300));
+const imgs = () => pg.evaluate(() => [...document.querySelectorAll('img[src*="/coins/"]')].filter(i => i.offsetParent).map(i => i.getAttribute('src').replace('/coins/','').replace(/\.(svg|webp|png)$/,'') + (i.complete && !i.naturalWidth ? ' BROKEN' : '')).join(' '));
+const nav = (n) => pg.getByRole('button', { name: n, exact: true }).last().click();
+await nav('Money'); await pg.waitForTimeout(3500); await p.snap('money-phone'); print('MONEY ' + (await pg.locator('body').innerText()).slice(0,900).replace(/\n+/g,' | ')); print(await imgs());
+await nav('Activity'); await pg.waitForTimeout(3500); await p.snap('activity-phone'); print('ACTIVITY ' + (await pg.locator('body').innerText()).slice(0,700).replace(/\n+/g,' | ')); print(await imgs());
+await nav('Home'); await pg.waitForTimeout(2000); await pg.getByRole('button', { name: 'Buy', exact: true }).first().click(); await pg.waitForTimeout(3000); await p.snap('buy-phone'); print('BUY ' + await imgs());
+await pg.keyboard.press('Escape'); await pg.waitForTimeout(800); print((await kit.pressable(pg)).slice(0,500));
