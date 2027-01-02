@@ -100,7 +100,8 @@ it('takes over what the seller’s wallet sent to another network, once, also if
     await world.startApart();
     await until('the refund', sold.came, { good: (one) => one?.back === '11' });
     await sends(world, sold.seller.wallet, send, 200_000n);
-    await world.rounds(3);
+    await world.chain.finish();
+    await until('it to be there for good', sold.read, { good: (one) => one?.backAt !== null });
     expect(await wentBack(sold)).toEqual([usd(11)]);
   } finally {
     await world.stop();
