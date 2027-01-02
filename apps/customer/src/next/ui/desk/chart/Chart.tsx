@@ -419,7 +419,7 @@ function View({
     if (words) (steps?.tell ?? shell.tell)(`${way === 'back' ? 'Undo' : 'Redo'} · ${words}`);
     return !!words;
   };
-  /** Alt+A: an alert at the price under the pointer, as its menu makes one. Alt+R: back to the newest candle, with the prices fitted. */
+  /** Alt+A: an alert at the price under the pointer, as its menu makes one; its line says that it is there. Alt+R: back to the newest candle, with the prices fitted. */
   const atHand = (e: React.KeyboardEvent): boolean => {
     if (!stage || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.code !== 'KeyA' && e.code !== 'KeyR')) return false;
     if (e.repeat) return true;
@@ -428,15 +428,11 @@ function View({
       return true;
     }
     const alerts = plug.daily?.alerts,
-      at = stage.priceUnder(),
-      say = steps?.tell ?? shell.tell;
+      at = stage.priceUnder();
     if (!alerts) return false;
     const problem = at === null ? 'Point at a price first.' : alerts.look({ market: m.id, price: at }).problem;
     if (problem || at === null) shell.tell(problem ?? '');
-    else
-      void alerts
-        .make({ market: m.id, price: at })
-        .then((a) => ('refused' in a ? shell.tell(a.words) : say(`Alert · ${m.base} ${price(at, m)}`)));
+    else void alerts.make({ market: m.id, price: at }).then((a) => void ('refused' in a && shell.tell(a.words)));
     return true;
   };
   const ma = chosen.studies.find((u) => u.key === 'ma20');

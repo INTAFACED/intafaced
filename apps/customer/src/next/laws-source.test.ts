@@ -8065,7 +8065,6 @@ ui/desk/chart/Chart.tsx
   .left → max·4
   .stays → current.stays
   .volume → volume
-  =atHand → at
   =away → away
   =here → here
   =left → max·4 | min#0:x
