@@ -1,0 +1,37 @@
+const { pathToFileURL } = await import('node:url');
+const path = await import('node:path');
+const exam = await import(pathToFileURL(path.resolve('tooling/walk/straight-exam.mjs')).href);
+async function keeper(who, name) {
+  const s = await kit.another('laptop', who);
+  await s.page.goto(`${kit.PUBLIC}/my/shop`);
+  await s.page.getByLabel('Shop name').fill(name);
+  await s.page.getByLabel('Town').fill('Ubud');
+  await s.page.getByRole('button', { name: 'Open the shop' }).click();
+  await s.page.locator('.till-form input').first().waitFor();
+  const read = () => kit.squash(s.page.locator('.till-box').first());
+  const sells = async (rupiah) => {
+    await s.page.goto(`${kit.PUBLIC}/my/shop`);
+    await s.page.locator('.till-form input').first().fill(String(rupiah));
+    await s.page.getByRole('button', { name: /^Show code/ }).click();
+    await s.page.getByText('Waiting for payment').waitFor();
+    await s.page.evaluate(() => { window.copied = null; navigator.clipboard.writeText = async (x) => void (window.copied = x); });
+    await s.page.getByRole('button', { name: 'Copy code' }).click();
+    return s.page.evaluate(() => window.copied);
+  };
+  const back = async (rupiah) => {
+    await s.page.getByRole('button', { name: 'Give money back' }).click();
+    await s.page.locator('.till-giveback input').first().fill(String(rupiah));
+    await s.page.getByRole('button', { name: /^Hold to give back Rp/ }).click({ delay: 1800 });
+  };
+  return { s, read, sells, back };
+}
+globalThis.K = { exam };
+K.one = await keeper('kembali', 'Warung Kembali');
+K.two = await keeper('langsung', 'Langsung Kembali');
+K.g = exam.guest({ t, user, partner: {} });
+const code = await K.two.sells(60000);
+await K.g.scan({ code });
+print('straight, before paying:', await K.g.read());
+await K.g.page.getByRole('button', { name: /^Hold to pay/ }).click({ delay: 1800 });
+await kit.wait(20000);
+print('guest:', await K.g.read()); print('shop:', await K.two.read());
