@@ -431,9 +431,15 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
     );
     const call = lower(to, account.owner) ? circleDepositCall(ask, signature, nowSec) : circleRehearsalCall(ask, signature, nowSec, to);
     const hash = await owner.send(call, route.chainId, `Deposit ${show(amount)} USDC`);
-    if (!(await chain.mined(hash))) stop(`the deposit ${hash} failed on ${route.network}, and the money is still in the wallet`);
-    say(`deposited ${show(amount)} USDC on ${route.network} in ${hash}`);
     const units = 10n ** BigInt(18 - route.tokenDecimals);
+    if (!(await chain.mined(hash))) {
+      // The coin takes each permission once. So after a lost answer and a second press the first one has paid, and this one took nothing.
+      if (sub(wallet, await chain.holds(route.token, account.owner)) * units !== amount)
+        return stop(
+          `the deposit ${hash} failed on ${route.network} and took nothing. An earlier try may have paid: look at the account before you send another`,
+        );
+      say(`deposited ${show(amount)} USDC on ${route.network}: an earlier press paid, and ${hash} took nothing`);
+    } else say(`deposited ${show(amount)} USDC on ${route.network} in ${hash}`);
     same('left the wallet', amount, sub(wallet, await chain.holds(route.token, account.owner)) * units);
     const landed = await until(
       'the deposit',

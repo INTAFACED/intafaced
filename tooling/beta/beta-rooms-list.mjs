@@ -345,6 +345,8 @@ const EVERY_ROOM = [
       PAYOUT_DESK_TOKEN: '0x000000000000000000000000000000000000d011',
       PAYOUT_DESK_POLL_MS: '1000',
       PAYOUT_DESK_PAID_AFTER_SECONDS: '10',
+      // That chain calls a block final after two or three minutes. With the ten of the real network the service would wait for its first one for ever.
+      PAYOUT_DESK_TEST_FINAL_SECONDS: '30',
       // TEST values, the same as at the address of its own.
       PAYOUT_DESK_MAX_PEOPLE: '400',
       PAYOUT_DESK_MAX_USDC_PER_PERSON: '10000',

@@ -1,0 +1,105 @@
+/* What became of the last orders, in the line at the foot of the desk: as high as that line, and nothing moves for it. */
+.summit {
+  & .foot > .sent {
+    flex: 0 1 auto;
+    min-width: 0;
+    align-self: stretch;
+    display: flex;
+    gap: 8px;
+    margin-inline-end: auto;
+  }
+  & .sentGood,
+  & .sentOne {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+  & .sentOne {
+    gap: 2px;
+  }
+  & .sent button {
+    min-height: 0;
+    height: 100%;
+    flex: none;
+    border-radius: var(--r);
+  }
+  & .sent .sentWords {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    padding: 0 6px;
+    overflow: hidden;
+    color: var(--soft);
+    & > b {
+      color: var(--fg);
+      font-weight: 550;
+      flex: none;
+    }
+    & > span {
+      flex: 0 0 auto;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  & .sentOne[data-reads] .sentWords > b {
+    color: var(--text);
+  }
+  & .sentDo {
+    padding: 0 7px;
+    color: var(--fg);
+    font-weight: 550;
+  }
+  & .sentGood .sentDo {
+    color: var(--soft);
+  }
+  & .sentSeen {
+    padding: 0 8px;
+    color: var(--soft);
+  }
+  /* Somebody has to see it: the whole line is for that until they have, and the key hints wait. */
+  & .foot:has(> .sent[data-bad]) {
+    & > button,
+    & > .toggles,
+    & > .deskKeys,
+    & > i.grow,
+    & > span:not(.sent, [role='status']) {
+      display: none;
+    }
+    /* Beside the order form, where the eyes of whoever just sent it are, and with a line over the whole foot of the desk. */
+    box-shadow: inset 0 var(--one, 1px) color-mix(in srgb, var(--risk) 70%, transparent);
+    & > .sent {
+      flex: 1 1 auto;
+      justify-content: flex-end;
+      margin: 0 -12px 0 0;
+    }
+  }
+  & .sentOne[role='alert'] {
+    flex: 0 1 auto;
+    background: color-mix(in srgb, var(--risk) 20%, var(--panel));
+    box-shadow: inset 0 var(--one, 1px) color-mix(in srgb, var(--risk) 70%, transparent);
+    & .sentWords {
+      color: var(--text);
+    }
+    /* The reason an exchange gives can be long. It stands whole in what the press opens. */
+    & .sentWords > span:last-child {
+      flex: 0 1 auto;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    & .sentDo {
+      box-shadow: inset 0 0 0 var(--one, 1px) var(--edge);
+      height: calc(100% - 4px);
+      margin-block: 2px;
+    }
+  }
+  /* The trade has no stop, or nobody knows whether it is open. */
+  & .sentOne[role='alert']:is([data-rank='0'], [data-rank='1']) {
+    background: color-mix(in srgb, var(--risk) 38%, var(--panel));
+    box-shadow: inset 0 var(--one, 1px) var(--risk);
+  }
+  & .sentMore {
+    align-self: center;
+    color: var(--warn);
+  }
+}

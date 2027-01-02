@@ -1628,7 +1628,7 @@ function Behind({
           <Tell name="Free to use" was={gets(own.before.free)}>
             {gets((own.after ?? own.before).free)}
           </Tell>
-          {adds ? null : <Tell name="Minimum margin">{cash(own.keeps)}</Tell>}
+          {adds ? null : <Tell name="Minimum margin">{costs(own.keeps)}</Tell>}
         </div>
       ) : null}
       {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}

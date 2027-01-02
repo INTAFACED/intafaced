@@ -405,6 +405,15 @@ it('answers for a longer time from everything that was booked, never from the se
     }),
     plug: Plug = { ...plugWith('5000', {}), money: partial<Money>({ people: live([]), places: live([]), days: () => live([booked]) }) };
   expect(title(plug, 'how much did i make on btc')).toBe('Your BTC trades lost $20.75 in all');
+  // What is booked is of all their wallets and what is open only of the open one, so no sum has both.
+  const beside: Plug = {
+    ...plug,
+    account: live(partial<Account>({ everything: '20', here: '8', equity: '8', free: '8' })),
+    positions: live([partial<Position>({ market: 'BTC-PERP', side: 'long', leverage: '2', profit: '5', value: '100' })]),
+  };
+  expect(title(beside, 'how much did i make on btc')).toBe('The BTC you closed lost $20.75 in all');
+  const fresh: Plug = { ...beside, money: partial<Money>({ people: live([]), places: live([]), days: () => live([]) }) };
+  expect(title(fresh, 'how much did i make on btc')).toBe('The BTC trades of the open wallet made $5.00 so far');
   expect(title(plug, 'win rate')).toBe('You won 0 of 1 trade');
   expect(title(plug, 'which coin lost me most')).toBe('BTC cost you most: −$20.75');
   expect(title(plug, 'what did i lose on btc today')).toBe('Nothing was booked on BTC today');

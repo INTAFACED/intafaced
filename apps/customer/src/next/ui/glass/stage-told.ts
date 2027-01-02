@@ -616,16 +616,23 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
           ? `You bought ${a.symbol} and have sold none`
           : x.unread.length
             ? `No ${a.symbol} trade of yours is booked. Your balance of it is unknown right now`
-            : x.own
-              ? `You own ${many(x.amount, 5)} ${a.symbol}, and no trade of it is booked`
-              : `No ${a.symbol} trade of yours is booked${x.inOwn || x.there.length || x.unreadAnywhere.length ? '' : ', and you own none'}`,
+            : x.own || x.there.length
+              ? `You own ${many(add(x.amount, ...x.there.map((one) => one.amount)), 5)} ${a.symbol}, and no trade of it is booked`
+              : `No ${a.symbol} trade of yours is booked${x.inOwn || x.unreadAnywhere.length ? '' : ', and you own none'}`,
         bought.length ? bought : own,
         coin(a),
         notAll(x.unread) ?? x.inOwn ?? undefined,
       )
     );
+  // what is booked is of all their wallets, and what is open only of the open one: no sum has both then
+  const isApart = readNow(plug).apart === true,
+    open = tot(held.map(madeInCents));
   return say(
-    `Your ${a.symbol} trades ${made(tot([booked, ...held.map(madeInCents)]))} in all`,
+    !isApart
+      ? `Your ${a.symbol} trades ${made(add(booked, open))} in all`
+      : of.length
+        ? `The ${a.symbol} you closed ${made(booked)} in all`
+        : `The ${a.symbol} trades of the open wallet ${made(open)} so far`,
     [
       ...(of.length ? [gain(`Booked since ${day(of[0]!.at)}`, booked)] : []),
       ...held.map((p) => gain(`Your ${p.side}, still open`, madeInCents(p))),
