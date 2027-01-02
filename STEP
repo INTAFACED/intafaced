@@ -1,6 +1,10 @@
-const p=o.page; const seen=[];
-const h=(r)=>{ if(/card/i.test(r.url())) seen.push(r.method()+' '+r.url().slice(0,200)+' '+Object.keys(r.headers()).join(',')); };
+const p=o.page; let auth;
+const h=(r)=>{ if(r.url().includes('/api/bank/trpc/cards.list')) auth=r.headers().authorization; };
 p.on('request',h);
 await p.goto(new URL('/my/card',p.url()).href); await p.waitForTimeout(6000);
 p.off('request',h);
-return seen.slice(0,30).join('\n');
+const res = await p.evaluate(async (a)=>{ const r=await fetch('/api/bank/trpc/cards.issue',{method:'POST',headers:{authorization:a,'content-type':'application/json'},body:JSON.stringify({cardId:crypto.randomUUID(),designId:'dragon',purpose:'Everyday',perAuthorizationLimit:'100',assetId:'USDC',cardType:'virtual'})}); return r.status+' '+(await r.text()).slice(0,300); }, auth);
+await p.goto(new URL('/my/card',p.url()).href); await p.waitForTimeout(6000); await o.snap('o-card-old');
+const a=(await p.locator('body').innerText()).slice(0,900);
+await p.goto(new URL('/my/pay',p.url()).href); await p.waitForTimeout(6000); await o.snap('o-pay-old');
+return res+'\n====\n'+a+'\n====\n'+(await p.locator('body').innerText()).slice(-700);
