@@ -452,7 +452,7 @@ function split(all: readonly Holding[], gaps: readonly Gap[] | null, others: rea
   const by = new Map<string, { id: string; name: string; value: Dec; cents: Dec }>(),
     missing = new Set<string>(),
     gapsById = new Set(gaps?.map((x) => x.id)),
-    put = (asset: string, name: string | undefined, value: Dec, cents: Dec) => {
+    put = (asset: string, name: string | null | undefined, value: Dec, cents: Dec) => {
       const row = by.get(asset);
       if (row) {
         row.value = add(row.value, value);

@@ -61,12 +61,19 @@ const services = () => {
   const nothing = { data: null, failure: null, at: 0 };
   /** Nearly nobody lends or borrows there, and that stands for as long as a test runs. */
   const neverLent = { data: { value: null }, failure: null, at: Number.MAX_SAFE_INTEGER };
+  /** What one of several wallets is told, where a test says it for each: "wallet 0xann". */
+  const ofOne = (key: string) => {
+    const [, what, address] = /^next-(passage|wallet):.*?(0x[a-z]+)/.exec(key) ?? [];
+    return w.answers.get(`${what} ${address}`);
+  };
   const read = (key: string) => {
     if (!w.readings.has(key))
       w.readings.set(
         key,
         w.store(
-          w.answers.get(/^next-(passage|wallet|months):/.exec(key)?.[1] ?? key) ?? (key.startsWith('next-lending:') ? neverLent : nothing),
+          ofOne(key) ??
+            w.answers.get(/^next-(passage|wallet|months):/.exec(key)?.[1] ?? key) ??
+            (key.startsWith('next-lending:') ? neverLent : nothing),
         ),
       );
     return w.readings.get(key);
@@ -235,44 +242,171 @@ describe('whose money it is', () => {
     expect(await through(practice, { hands: loads })).toEqual([]);
   });
 
-  // Catches: $50 in the wallet we made, and the account it trades with, gone without a word while MetaMask is open. And the same added to a total whose
-  // months know of no move behind it, or the open wallet named as one that isn't counted.
-  it('names what lies in their other wallets, each as if it were open, and leaves the total as it is', async () => {
+  describe('with several wallets of theirs', () => {
     const token = '0xdollar';
     const deposit = { chainId: 84532, token, asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
-    account('0xann', 'ann', '9850');
-    account('0xmade', 'ann', '10000');
-    account('0xold', 'ann', '0');
-    w.answers.set('next-money-venue:ann', ok({ enabled: true, available: true, deposit }));
-    const connections = ['0xANN', '0xOLD'].map((address) => ({ address, status: 'live' }));
-    w.answers.set('next-money-wallets:ann', ok({ connections, made: null }));
-    w.answers.set('wallet', ok({ rows: [{ symbol: 'USDC', token, amount: '149' }], unread: [] }));
-    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
-    const keeper = { wallet: { address: '0xMADE', provider: 'turnkey' }, provider: { id: 'turnkey' } };
-    w.made.set({ data: { value: keeper }, failure: null, at: 1 });
-    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
-    const money = await load('./index');
-    money.elsewhere.read();
-    const coinsOf = (address: string) =>
-      w.readings.get([...w.readings.keys()].find((key) => key.startsWith(`next-wallet:ann:${address}:`))!)!;
-    const rows = (amount: string) => ok({ rows: [{ symbol: 'USDC', token, amount }], unread: [] });
-    coinsOf('0xmade').set(rows('50'));
-    coinsOf('0xold').set(rows('0'));
-    // One with nothing in it is nobody's concern, and the open one is the total itself.
-    expect(money.elsewhere.read()).toMatchObject({ value: [{ address: '0xmade', ours: true, wallet: '50', trading: '10000' }] });
-    expect(money.ownAccount.read()).toMatchObject({ value: { everything: '9999' } });
-    // One that can't be read is no empty one.
-    coinsOf('0xold').set(no);
-    expect(money.elsewhere.read()).toMatchObject({
-      value: [
-        { address: '0xold', ours: false, wallet: null, trading: '0' },
-        { address: '0xmade', wallet: '50' },
-      ],
+    const lately = (value: unknown) => ({ ...ok(value), at: Date.now() });
+    const rows = (amount: string, block?: number) => lately({ rows: [{ symbol: 'USDC', token, amount }], unread: [], block });
+    const list = (moves: readonly unknown[] = []) =>
+      lately({ network: 'Test', chainId: 84532, from: 0, whole: 500, coins: null, rows: moves, costs: [] });
+    const open = (address: string) => {
+      w.owner.set({ address, unknown: false });
+      w.walletNow.set({ connected: { provider: {} }, address, chainId: 84532 });
+    };
+    /** MetaMask is open, and beside it the one we made and an old one that holds nothing. */
+    const theirs = async () => {
+      w.answers.set('next-money-venue:ann', ok({ enabled: true, available: true, deposit }));
+      const connections = ['0xANN', '0xOLD'].map((address) => ({ address, status: 'live' }));
+      w.answers.set('next-money-wallets:ann', ok({ connections, made: null }));
+      w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
+      const keeper = { wallet: { address: '0xMADE', provider: 'turnkey' }, provider: { id: 'turnkey' } };
+      w.made.set({ data: { value: keeper }, failure: null, at: 1 });
+      for (const address of ['0xann', '0xmade', '0xold']) history(address);
+      w.answers.set('passage', list());
+      account('0xold', 'ann', '0');
+      w.answers.set('next-arrivals:0xold', lately([]));
+      w.answers.set('wallet 0xold', rows('0'));
+      open('0xann');
+    };
+    const reading = (of: string) => [...w.readings].find(([key]) => key.startsWith(of))![1];
+
+    // Catches: $9,999 for "Everything you have" with MetaMask open and $10,050 with the other, where both are theirs at the same time (the beta, 2 Jan
+    // 2027). Until then each wallet was a total of its own and the others were only named beside it.
+    it('has one total whichever is open, says where each part lies, and what can be traded with stays that of the open one', async () => {
+      account('0xann', 'ann', '9850');
+      account('0xmade', 'ann', '10000');
+      w.answers.set('wallet 0xann', rows('149'));
+      w.answers.set('wallet 0xmade', rows('50'));
+      await theirs();
+      const all = await load('./together');
+      const money = await load('./index');
+      const has = (here: string) => ({ value: { everything: '20049', here } });
+      expect(all.ownAccount.read()).toMatchObject({ is: 'known', ...has('9999') });
+      expect(all.drawnAccount.read()).toMatchObject({ is: 'known', ...has('9999') });
+      expect(all.missing.read()).toMatchObject({ value: [] });
+      // one with nothing in it is nobody's concern
+      expect(all.elsewhere.read()).toMatchObject({ value: [{ address: '0xmade', ours: true, wallet: '50', trading: '10000' }] });
+      expect(money.ownAccount.read()).toMatchObject({ value: { everything: '9999', free: '9850' } });
+      open('0xmade');
+      expect(all.ownAccount.read()).toMatchObject({ is: 'known', ...has('10050') });
+      expect(all.elsewhere.read()).toMatchObject({ value: [{ address: '0xann', ours: false, wallet: '149', trading: '9850' }] });
+      expect(money.ownAccount.read()).toMatchObject({ value: { everything: '10050', free: '10000' } });
     });
-    // The other way round, with the one we made open.
-    w.owner.set({ address: '0xmade', unknown: false });
-    w.walletNow.set({ connected: { provider: {} }, address: '0xmade', chainId: 84532 });
-    expect(money.elsewhere.read()).toMatchObject({ value: [{ address: '0xann', wallet: '149', trading: '9850' }, { address: '0xold' }] });
+
+    // Catches: a wallet that nobody could read counted as an empty one, in a total that calls itself whole.
+    it('names a wallet that can’t be read, and then no total calls itself whole', async () => {
+      account('0xann', 'ann', '9850');
+      account('0xmade', 'ann', '10000');
+      w.answers.set('wallet 0xann', rows('149'));
+      w.answers.set('wallet 0xmade', rows('50'));
+      await theirs();
+      w.answers.set('wallet 0xold', no);
+      const all = await load('./together');
+      const gaps = all.missing.read();
+      expect('value' in gaps && gaps.value.map((one) => one.words)).toEqual(['Your wallet 0xold on Base Sepolia couldn’t be read']);
+      expect(all.elsewhere.read()).toMatchObject({
+        value: [
+          { address: '0xmade', wallet: '50' },
+          { address: '0xold', wallet: null },
+        ],
+      });
+      // who trades or pays from the open one misses nothing
+      const own = (await load('./index')).gaps.read();
+      expect('value' in own && own.value).toEqual([]);
+    });
+
+    // Catches: a total that jumps by what is under way when they switch, and $499 that read as come in with one wallet open and as gone with the other.
+    it('says one total, one day and one month before and after a switch, with a trade open in each and a transfer on its way', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });
+      try {
+        const line = (...of: [string, string][]) => ({
+          known: true,
+          value: of.map(([day, value]) => ({ at: `2026-12-${day}:00.000Z`, value })),
+        });
+        const trade = (profit: string) => ({
+          symbol: 'ETH-PERP',
+          side: 'long',
+          size: '1',
+          entryPrice: '2000',
+          markPrice: '2010',
+          unrealisedPnl: profit,
+          margin: '100',
+          leverage: '10',
+        });
+        account('0xann', 'ann', '9860.25');
+        account('0xmade', 'ann', '9993.5');
+        await theirs();
+        for (const [address, began, made] of [
+          ['0xann', '9850', '10.25'],
+          ['0xmade', '10000', '-6.5'],
+        ] as const) {
+          w.answers.set(`p:${address}:true`, lately([trade(made)]));
+          w.answers.set(`b:${address}`, lately([{ asset: 'USDC', free: began, locked: '0', total: began }]));
+          const now = str(sumOf([dec(began)!, dec(made)!]));
+          const record = lately({
+            pnl: line(['02T00:00', '0'], ['23T11:00', '0'], ['24T12:00', made]),
+            accountValue: line(['02T00:00', began], ['23T11:00', began], ['24T12:00', now]),
+          });
+          for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:${address}:${range}`, record);
+          const came = { arrivalId: `1:${address}`, kind: 'deposit', asset: 'USDC', amount: began, arrivedAt: '2026-12-01T00:00:00.000Z' };
+          w.answers.set(`next-arrivals:${address}`, lately([came]));
+        }
+        const row = { network: 'Test', failed: false, link: null, sure: true, asset: 'USDC' };
+        const paidIn = (to: string, amount: string) => ({
+          ...row,
+          hash: `0xin${to}`,
+          id: `wallet:0xin${to}:0`,
+          way: 'in',
+          with: '0xfriend',
+          amount,
+          at: Date.parse('2026-12-10T00:00:00Z'),
+          block: 10,
+        });
+        const moved = { ...row, hash: '0xgo', amount: '499', at: Date.now() - 20_000, block: 400 };
+        const [left, arrived] = [
+          { ...moved, id: 'wallet:0xgo:0', way: 'out', with: '0xmade' },
+          { ...moved, id: 'wallet:0xgo:0', way: 'in', with: '0xann' },
+        ];
+        w.answers.set('wallet 0xann', rows('101', 420));
+        w.answers.set('wallet 0xmade', rows('50', 390));
+        w.answers.set('passage 0xann', list([left, paidIn('0xann', '600')]));
+        w.answers.set('passage 0xmade', list([paidIn('0xmade', '50')]));
+        const rooms = await openStatements();
+        const all = await load('./together');
+        const { statements } = rooms.moneyWith();
+        const figures = () => {
+          const [account, day, months] = [all.ownAccount.read(), all.change('1D', 'everything').read(), statements.read()];
+          return {
+            total: 'value' in account ? account.value.everything : account,
+            day: 'value' in day ? { made: madeBy(day.value), in: day.value.deposits, out: day.value.withdrawals } : day,
+            months:
+              'value' in months
+                ? months.value.map(({ id, start, in: came, out, trading, end }) => ({ id, start, came, out, trading, end }))
+                : months,
+          };
+        };
+        const right = {
+          // 9,860.25 and 9,993.50 in trading, 101 and 50 in the wallets, and 499 between them
+          total: '20503.75',
+          day: { made: '3.75', in: '0', out: '0' },
+          months: [{ id: '2026-12', start: '19850', came: '650', out: '0', trading: '3.75', end: '20503.75' }],
+        };
+        expect(figures()).toEqual(right);
+        open('0xmade');
+        expect(figures()).toEqual(right);
+        expect(all.elsewhere.read()).toMatchObject({ value: [{ address: '0xann', wallet: '101', trading: '9860.25', onItsWay: '499' }] });
+        // it arrives: first in the wallet, then in its list
+        reading('next-wallet:ann:0xmade').set(rows('549', 430));
+        expect(figures().total).toBe('20503.75');
+        reading('next-passage:84532 0xmade').set(list([arrived, paidIn('0xmade', '50')]));
+        expect(figures()).toEqual(right);
+        open('0xann');
+        expect(figures()).toEqual(right);
+        expect(all.elsewhere.read()).toMatchObject({ value: [{ address: '0xmade', wallet: '549', trading: '9993.5' }] });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   // Catches: the dollars in a wallet told as a coin without a price, and gone from the total, while the exchange hasn't said which coin it takes.

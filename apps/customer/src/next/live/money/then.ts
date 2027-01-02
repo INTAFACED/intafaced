@@ -49,6 +49,7 @@ import {
   joinedUntil,
   listedSince,
   madeOf,
+  partsOf,
   pastOf,
   readable,
   saidIn,
