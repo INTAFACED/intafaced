@@ -1,5 +1,4 @@
-await f.page.goto(globalThis.inv); await kit.wait(7000);
-await f.page.getByRole('button',{name:'Pay with your INTAFACED account'}).click().catch(e=>print('x',e.message.slice(0,80))); await kit.wait(7000);
-await f.snap('s45-friend-invoice');
-print('FRIEND', (await f.page.locator('body').innerText()).slice(100,1200));
+await f.page.getByRole('textbox',{name:'Last 6 characters'}).fill('B649CF'); await kit.wait(6000);
+await f.snap('s46-friend-invoice-short');
+print('FRIEND', (await f.page.locator('body').innerText()).slice(150,1300));
 print(JSON.stringify(await kit.pressable(f.page)).slice(200,900));
