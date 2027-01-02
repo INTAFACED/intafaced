@@ -1,9 +1,5 @@
 const partner = await kit.straight();
-print(await partner.orders(), await partner.days());
-print('has', String(await partner.has(user)));
 await t.go('/money');
-await page.goto(`${kit.PUBLIC}/money/pay/shop`); await t.settle();
-print(page.url());
-await t.snap('pay-shop');
-print((await kit.squash(page.locator('main, body').first())).slice(0, 1500));
-print(partner.log().slice(-500));
+await page.getByRole('button', { name: 'Pay', exact: true }).first().click(); await t.settle();
+print(page.url(), await kit.pressable(page));
+await t.snap('pay-room');
