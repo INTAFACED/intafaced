@@ -1,4 +1,10 @@
-const p=u.page; await p.goto(new URL('/money',p.url()).href); await p.waitForTimeout(6000);
-await p.getByRole('button',{name:/^Pay yourself/}).click(); await p.waitForTimeout(7000); await u.snap('bills-list');
-const x=await p.locator('body').innerText();
-return x.slice(x.indexOf('Pay yourself\nComes'), x.indexOf('Pay yourself\nComes')+900)+'\nPRESS '+JSON.stringify(await p.locator('summary, button').allInnerTexts()).slice(-700);
+const p=u.page; await p.getByRole('button',{name:'Cancel bill'}).click(); await p.waitForTimeout(2000); await u.snap('bill-cancel-ask');
+const a=await p.locator('body').innerText();
+await p.locator('.pd-check button').last().click(); await p.waitForTimeout(8000); await u.snap('bill-cancelled');
+const b=await p.locator('body').innerText();
+await p.getByRole('tab',{name:'Activity'}).click(); await p.waitForTimeout(8000); await u.snap('act-cancelled');
+const c=await p.locator('body').innerText();
+await p.getByRole('button',{name:/Rent/}).first().click().catch(()=>{}); await p.waitForTimeout(3000); await u.snap('act-cancelled-open');
+const d=await p.locator('body').innerText();
+const cut=(s,k,n=600)=>s.slice(Math.max(0,s.indexOf(k)-200), s.indexOf(k)+n);
+return cut(a,'Cancel this')+'\n=== AFTER\n'+cut(b,'Comes in',700)+'\n=== ACT\n'+cut(c,'All activity')+'\n=== OPEN\n'+d.slice(-700)+'\nSpending mentions in open: '+(d.match(/in Spending|to Spending/g)||[]).length;
