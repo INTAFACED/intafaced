@@ -1,5 +1,4 @@
-await page.goto(new URL('/my/savings', page.url()).href); await page.waitForTimeout(7000);
-await page.getByRole('button', {name:'Turn off and withdraw all'}).click(); await page.waitForTimeout(6000);
-await t.snap('savings-off');
-const x = await page.locator('body').innerText(); print(x.slice(x.indexOf('Desk'), x.indexOf('Desk')+700));
-print((await page.locator('button:visible').allInnerTexts()).filter(x=>x).join(' | ').slice(-300));
+await t.go('/money'); await page.waitForTimeout(3000);
+print(await t.back(871));
+await page.waitForTimeout(5000);
+const y = await page.locator('body').innerText(); print(y.slice(y.indexOf('You can spend'), y.indexOf('You can spend')+300));
