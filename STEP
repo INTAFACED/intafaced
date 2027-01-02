@@ -1,2 +1,4 @@
-await page.getByRole('button',{name:'Turn on savings'}).click(); await page.waitForTimeout(15000); await t.snap('savings-1');
-return (await page.locator('body').innerText()).slice(80,700);
+const inp = page.locator('input:visible').last(); await inp.fill('300'); await page.waitForTimeout(1200); await t.snap('savings-change');
+const b=(await page.locator('body').innerText()).slice(80,700);
+const btn=(await page.locator('button:visible').allInnerTexts()).slice(10);
+return b+'\n'+btn.join(' | ').slice(0,300);
