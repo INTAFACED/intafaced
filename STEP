@@ -23,23 +23,13 @@ const buyer = async (url, opts = phone) => {
   s.b = await c.newPage(); await s.b.goto(url); await s.b.waitForTimeout(6000); return s;
 };
 const press = async (b, re) => { const h = b.getByRole('button', { name: re }).first(); await h.waitFor({ timeout: 30000 }); await h.click(); };
-await step('signed and closed', async () => {
-  const url = await make('Tea tin 9'); const s = await buyer(url);
-  await press(s.b, /^Use a new wallet/); await s.b.waitForTimeout(6000); s.mode = 'stall';
-  await s.c.route('**/*', async (r) => { const d = r.request().postData() ?? ''; if (s.mode === 'stall' && d.includes('"eth_sendRawTransaction"')) { s.sends++; s.log.push('stall'); return; } return r.fallback(); });
-  await press(s.b, /^Pay \$/); await s.b.waitForTimeout(8000); s.mode = 'closed'; await s.b.close();
-  const other = await buyer(url); await press(other.b, /^Use a new wallet/); await other.b.waitForTimeout(7000); print('OTHER', await mid(other.b), '| pay', await other.b.getByRole('button', { name: /^Pay \$/ }).count()); await shot(other.b, 'c1-other');
-  s.mode = 'ok'; s.b = await s.c.newPage(); await s.b.goto(url); await s.b.waitForTimeout(10000); print('BACK', await mid(s.b)); await shot(s.b, 'c2-back');
-  await press(s.b, /^Send \$/); await s.b.waitForTimeout(25000); print('SENT', await mid(s.b, 300), 'sends', s.log.join()); await shot(s.b, 'c3-sent');
-  await other.b.reload(); await other.b.waitForTimeout(9000); print('OTHER AFTER', await mid(other.b, 300));
-});
-await step('wallet says no, then refund whole', async () => {
-  const url = await make('Desk lamp 12'); const s = await buyer(url);
-  await press(s.b, /^Use a new wallet/); await s.b.waitForTimeout(6000); s.mode = 'no'; await press(s.b, /^Pay \$/); await s.b.waitForTimeout(9000); print('NO', await mid(s.b, 600)); await shot(s.b, 'n1-no');
-  s.mode = 'ok'; await press(s.b, /^Send \$/); await s.b.waitForTimeout(40000); print('PAID', await mid(s.b, 250), 'sends', s.log.join());
-  await page.goto(home0); await page.waitForTimeout(6000); await page.locator('.gr-row', { hasText: /Desk lamp/ }).first().click(); await page.waitForTimeout(3000);
-  await press(page, /^Refund/); await page.waitForTimeout(2000); const hold = page.getByRole('button', { name: /^Hold to refund/ }); await hold.waitFor();
-  const bx = await hold.boundingBox(); await page.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up();
-  for (let i = 1; i <= 8; i++) { await page.waitForTimeout(15000); await s.b.reload(); await s.b.waitForTimeout(6000); if (/Refunded/.test(await words(s.b, 3000))) break; }
-  print('BUYER', await mid(s.b, 400)); await shot(s.b, 'n2-refunded'); await page.goto(home0); await page.waitForTimeout(8000); print('SELLER', (await words(page, 1500)).slice(-500)); await t.snap('n3-seller');
-});
+const sp = S.page; await S_till(); const again = sp.getByRole('button', { name: 'Take another payment' }); if (await again.count()) { await again.first().click(); await sp.waitForTimeout(3000); }
+await sp.getByLabel('Amount in dollars').fill('2.20'); await sp.getByRole('button', { name: 'Show code' }).click(); await sp.waitForTimeout(6000);
+await sp.evaluate(() => { window.__c = ''; navigator.clipboard.writeText = async (t) => { window.__c = t; }; });
+await sp.getByRole('button', { name: 'Copy link' }).click(); await sp.waitForTimeout(800); const url = await sp.evaluate(() => window.__c);
+const s = await buyer(url); await press(s.b, /^Use a new wallet/); await s.b.waitForTimeout(7000); s.mode = 'no'; await press(s.b, /^Pay \$/); await s.b.waitForTimeout(9000); print('NO', await words(s.b, 500)); await s.b.close();
+const other = await buyer(url); const u = other.b.getByRole('button', { name: /^Use a new wallet/ }); if (await u.count()) { await u.first().click(); await other.b.waitForTimeout(7000); }
+print('OTHER', await words(other.b, 700), '| pay', await other.b.getByRole('button', { name: /^(Pay|Send) \$/ }).count()); await shot(other.b, 'c1-other');
+s.mode = 'ok'; s.b = await s.c.newPage(); await s.b.goto(url); await s.b.waitForTimeout(10000); print('BACK', await words(s.b, 500)); await shot(s.b, 'c2-back');
+await press(s.b, /^Send \$/); await s.b.waitForTimeout(25000); print('SENT', await words(s.b, 400), 'sends', s.log.join()); await shot(s.b, 'c3-sent');
+await other.b.reload(); await other.b.waitForTimeout(9000); print('AFTER', await words(other.b, 500), '| pay', await other.b.getByRole('button', { name: /^(Pay|Send) \$/ }).count()); await shot(other.b, 'c4-after');
