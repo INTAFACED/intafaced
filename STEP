@@ -1,0 +1,20 @@
+// Money, the account, results and a shared trade, as pictures on both sizes, in both languages.
+await t.long('SOL', 600);
+await t.close('SOL');
+await t.long('BTC', 400, { stop: 55000 });
+const phone = await open('phone');
+const link = '/home#take=i1~ETH-PERP~long~2900~2720~3184';
+for (const [tag, one] of [['laptop', t], ['phone', phone]])
+  for (const lang of ['en', 'es']) {
+    await one.page.evaluate((l) => localStorage.setItem('if.speech', l), lang);
+    for (const [name, room] of [['money', '/money'], ['activity', '/money/activity'], ['safe', '/uc/safe'], ['shared', link]])
+      try {
+        await one.page.goto('about:blank');
+        await one.page.goto(kit.PUBLIC + room);
+        await one.settle();
+        await kit.wait(2500);
+        await one.snap(name + '-' + lang, { fullPage: false });
+        const text = await kit.squash(one.page.locator('body'));
+        print(`${tag} ${lang} ${name}: ` + (text.match(/(You can spend.{0,160}|Puedes gastar.{0,160}|(after fees|tras comisiones).{0,60}|If someone else has.{0,300}|(Shared entry|Entrada compartida).{0,160})/g) ?? [text.slice(0, 160)]).join(' | '));
+      } catch (e) { print(`${tag} ${lang} ${name}: ${e.message}`); }
+  }
