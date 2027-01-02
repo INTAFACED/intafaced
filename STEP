@@ -1,0 +1,9 @@
+globalThis.old = await kit.another('laptop', 'older', { older: true });
+const p = old.page;
+await old.go('/money');
+await p.waitForTimeout(6000);
+print((await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1800));
+const radios = async () => p.getByRole('radiogroup').evaluateAll(g => g.map(x => x.getAttribute('aria-label')+': '+[...x.querySelectorAll('[role=radio],input')].map(r => (r.getAttribute('aria-label')||r.innerText)+(r.disabled||r.getAttribute('aria-disabled')?'(off)':'')).join(',')));
+await p.getByRole('tab', { name: /^(Move|Withdraw)$/ }).click().catch(()=>{});
+print(JSON.stringify(await radios()));
+await old.snap('money');
