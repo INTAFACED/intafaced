@@ -1,1 +1,2 @@
-await cut(null); print(await toW(/^INTAFACED/)); await cut(AMM); print(await top('OWN open, MM silent')); print(await names()); print('act',(await act()).match(/All activity.{0,420}/)?.[0]); await cut(null);
+globalThis.head=async(p=M)=>{const s=await S(p,2500); return now()+' '+(s.match(/(Everything you have|What you had|What could be read).{0,110}/)?.[0]??s.slice(0,200));};
+await cut(null); await W(false); await M.goto('https://app.local-test.invalid/home'); await M.waitForTimeout(5000); print('OWN open, before',await head()); await mm.t.ctx.setOffline(true); for(const t of [8000,12000,20000]){await M.waitForTimeout(t); print('offline',await head());} await mm.t.ctx.setOffline(false); await M.waitForTimeout(9000); print('back',await head());
