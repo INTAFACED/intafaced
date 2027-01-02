@@ -235,3 +235,23 @@ it('keeps the place of "Close half" on the laptop’s trade card, and opens noth
   expect(p.open.mock.calls[0]!.at(-1)).toEqual({ k: 'sure', draft: { do: 'close', market: 'SOL-PERP', share: '0.5', kind: 'market' } });
   await p.end();
 });
+
+// Catches: "Margin" missing behind the dots for a trade on its own margin (#23161), and standing there for one that shares the account's.
+it('offers "Margin" behind the dots for an isolated trade only', async () => {
+  for (const [marginMode, offered] of [
+    ['isolated', true],
+    ['cross', false],
+  ] as const) {
+    const p = page();
+    await p.draw('phone');
+    await act(async () => p.positions.set(known([{ ...position, marginMode }])));
+    await act(async () => p.box.querySelector<HTMLButtonElement>('.dots')!.click());
+    expect(p.words('.c-more button').includes('Margin')).toBe(offered);
+    if (offered) {
+      const margin = [...p.box.querySelectorAll<HTMLButtonElement>('.c-more button')].find((one) => one.textContent === 'Margin')!;
+      await act(async () => margin.click());
+      expect(p.open.mock.calls[0]![0]).toEqual({ k: 'margin', id: 'SOL', market: 'SOL-PERP' });
+    }
+    await p.end();
+  }
+});
