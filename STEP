@@ -1,3 +1,5 @@
-await page.getByRole('button', { name: /^Language/ }).click(); await page.waitForTimeout(2500);
-await t.snap('es-00-pick');
-return { press: (await kit.pressable(page)).slice(-600), dlg: (await page.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,300) };
+globalThis.EN = /\b(the|your|you|with|from|this|and|of|is|are|will|can|to|for|when|what|how|send|set|add|not|yet|open|close|sign|back|money|trade|price|fee|fees|card|savings|loan|paid|payday|pay|buy|sell|nothing|ago|used|until|wait|waiting|none|free|about)\b/i;
+globalThis.see = async (pg, snapper, path, name) => { await pg.goto(new URL(path, pg.url()).href); await pg.waitForTimeout(8000); await snapper.snap(name); const txt = await pg.locator('body').innerText(); const attrs = await pg.evaluate(()=>[...document.querySelectorAll('[aria-label],[placeholder],[title]')].filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.getAttribute('title'))); const en = [...new Set([...txt.split(/\n|\t/), ...attrs].map(s=>s.trim()).filter(s=>s && EN.test(s)))]; return { path, url: pg.url().replace(/^https:\/\/[^/]+/,''), en: en.slice(0,25), n: txt.length, odd: (txt.match(/[^\n]*hace usado[^\n]*/g)||[]) }; };
+const out=[];
+for (const [p,n] of [['/home','es-01-home'],['/money','es-02-money'],['/follow','es-03-follow'],['/replay','es-04-replay']]) out.push(await see(page,t,p,n));
+return out;
