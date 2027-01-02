@@ -1,0 +1,15 @@
+const till = async (p) => (await kit.squash(p.locator('.py-till'))).slice(0, 400);
+await page.goto(`${kit.PUBLIC}/my/pay/shop`); await page.locator('.py-tries .py-hit').first().waitFor();
+await page.locator('.py-tries .py-hit', { hasText: 'Toko Sembilan' }).first().click();
+const b = page.getByRole('button', { name: /^Hold to pay/ }); await b.waitFor();
+for (const end = Date.now() + 20000; (await b.isDisabled()) || (await b.getAttribute('aria-disabled')) === 'true'; await kit.wait(200)) if (Date.now() > end) kit.fail('hold off');
+const facts = await import(process.cwd() + '/tooling/scripts/local-test-facts.mjs');
+const rpc = async (method, params) => (await (await fetch(`http://127.0.0.1:${facts.CHAIN_PORTS.anvil}/`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result;
+const p = { has: async (w) => BigInt(await rpc('eth_call', [{ to: '0x000000000000000000000000000000000000d011', data: '0x70a08231' + w.slice(2).toLowerCase().padStart(64, '0') }, 'latest'])) }; const had = await p.has(user); await b.click({ delay: 1800 });
+const clock = () => new Date().toISOString().slice(11, 23); let last = '', w = had;
+for (const end = Date.now() + 200000; Date.now() < end; await kit.wait(300)) {
+  const n = await till(page).catch(() => ''); if (n && n !== last) print(clock(), 'page:', last = n);
+  const v = await p.has(user); if (v !== w) print(clock(), 'wallet units:', String((w = v) - had));
+  if (/is back in your wallet|couldn.t be reached/.test(n)) break;
+}
+await t.snap('promise-kept'); print('missing', String(had - (await p.has(user))));
