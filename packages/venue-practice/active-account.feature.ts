@@ -11,6 +11,7 @@ export default {
     'packages/venue-practice/src/engine.ts#accountOf',
     'packages/venue-practice/src/runs.ts#holds',
     'packages/venue-practice/src/store.ts#turnRun',
+    'apps/customer/src/next/ui/you/begin.tsx',
   ],
   decides: ['accountHeard', 'holds'],
   proof: ['apps/customer/src/features/trade/venue/account-turns.test.ts', 'packages/venue-practice/src/runs.test.ts'],

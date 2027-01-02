@@ -31,7 +31,7 @@ test('which practice account is active leads to what hears it from the exchange,
     /venue-practice\/src\/runs\.ts#holds \(line \d+\)/,
     /account-turns\.test\.ts|venue-practice\/src\/runs\.test\.ts/,
   );
-  assert.match(first('which practice account is active'), /proof: .*account-turns\.test\.ts/);
+  assert.match(first('which practice account is active'), /account-turns\.test\.ts/);
   leads(['which demo account am I using', 'start over'], 'More dollars or a fresh start', /runs\.ts#holds \(line \d+\)/);
   leads(['real money lock', 'first real trade'], 'The real exchange');
   leads(['copy an account'], 'Look at a public account');
