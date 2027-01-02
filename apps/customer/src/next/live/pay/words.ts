@@ -25,6 +25,7 @@ const WORDS: Readonly<Record<string, string>> = {
   other_wallet: 'This is paid from a different wallet. Open that one, then review it again. Nothing was sent.',
   not_your_wallet: 'This wallet isn’t connected to your account any more. Nothing was sent. Review it again.',
   wallet_is_contract: 'Pay can’t take the signature of a smart account. Nothing was sent. Open your INTAFACED wallet to pay.',
+  other_account: 'Another account here pays from this wallet. Nothing was sent. Open your INTAFACED wallet to pay.',
   over: 'This has ended and can’t be paid any more.',
   signed_already: 'Already paid, or on its way.',
   cannot_remind: 'Too soon to remind them again.',

@@ -689,6 +689,11 @@ fn a_partner_that_lacks_its_dollars_rings_until_somebody_settled_it_with_them() 
     let days = looked(&k);
     let (named, before) = (differences(&k), books(&k));
     assert!(!days.is_empty());
+    // The shop has its rupiah and the partner no dollars for them: the day says so, though the guest's dollars are called returned.
+    assert!(
+        named.iter().any(|one| one.contains("Rp 45,000")),
+        "{named:?}"
+    );
 
     let number = rings(&k)
         .into_iter()
