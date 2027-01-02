@@ -666,7 +666,6 @@ services:
       # Host can pin JetStream durable names. Defaults match
       # services/svc-ws/src/env.ts (ws-trade-tape / ws-private-orders).
       WS_TRADES_DURABLE: ${WS_TRADES_DURABLE:-ws-trade-tape}
-      WS_PRIVATE_ORDERS_DURABLE: ${WS_PRIVATE_ORDERS_DURABLE:-ws-private-orders}
       # Private /private/stream (#119/#122) needs the SAME JWT material as
       # svc-identity / svc-edge. Without these, privateTokens stays null and
       # every private upgrade returns 403 (mega-audit L5-4 / WS-JWT).

@@ -159,10 +159,17 @@ export interface PrivateAttachments {
   readonly balances: Subscription;
 }
 
+/** Written out in full, because the message bus of a real server lets a service listen only under the names in its code (tooling/host/bus.mjs). */
+const NAMES = {
+  orders: 'ws-private-orders',
+  fills: 'ws-private-orders-fills',
+  positions: 'ws-private-orders-positions',
+  balances: 'ws-private-orders-balances',
+};
+
 export async function tryAttachPrivate(input: {
   bus: EventBus;
   hub: PrivateOrderHub;
-  durable: string;
   log?: HubLogger;
   positions?: PositionsStream;
 }): Promise<PrivateAttachments | null> {
@@ -171,20 +178,11 @@ export async function tryAttachPrivate(input: {
   let positions: Subscription | null = null;
   let balances: Subscription | null = null;
   try {
-    orders = await subscribePrivateOrders(input);
-    fills = await subscribePrivateFills({
-      ...input,
-      durable: `${input.durable}-fills`,
-    });
+    orders = await subscribePrivateOrders({ ...input, durable: NAMES.orders });
+    fills = await subscribePrivateFills({ ...input, durable: NAMES.fills });
     input.positions?.markSourceAttached(true);
-    positions = await subscribePrivatePositions({
-      ...input,
-      durable: `${input.durable}-positions`,
-    });
-    balances = await subscribePrivateBalances({
-      ...input,
-      durable: `${input.durable}-balances`,
-    });
+    positions = await subscribePrivatePositions({ ...input, durable: NAMES.positions });
+    balances = await subscribePrivateBalances({ ...input, durable: NAMES.balances });
     return { orders, fills, positions, balances };
   } catch (err) {
     input.positions?.markSourceAttached(false);

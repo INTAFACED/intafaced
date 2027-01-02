@@ -105,7 +105,6 @@ const schema = baseEnvSchema
       JWT_ACCESS_SECRET: z.string().min(32).optional(),
       JWT_ISSUER: z.string().default('intafaced'),
       JWT_AUDIENCE: z.string().default('intafaced.api'),
-      WS_PRIVATE_ORDERS_DURABLE: z.string().min(1).max(128).default('ws-private-orders'),
 
       /** MULTIPLEXED DOOR (`GET /stream` with no `market`) — see `mux/protocol.ts`.
        * NO DEFAULT ws.close.mux_max_subscriptions_unset */

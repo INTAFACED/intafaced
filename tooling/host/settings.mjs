@@ -8,6 +8,8 @@ import { generateInvites } from '../scripts/local-founder-seed.mjs';
 import { envFileValue } from '../scripts/local-test-compose-env.mjs';
 import { busFile, keyName, MAKES_STREAMS, ON_THE_BUS } from './bus.mjs';
 
+const BUS_KEYS = [...Object.keys(ON_THE_BUS), MAKES_STREAMS].map(keyName);
+
 /** What whoever runs the platform decides and nobody pays for. The owner's file may say otherwise. */
 const RUNNING = {
   DATABASE_POOL_MAX: '10',
@@ -335,7 +337,7 @@ export function makeSettings({ as, owner, compose }) {
   const roles = [...new Set([...compose.matchAll(/\$\{(SVC_[A-Z0-9_]+_DB_PASSWORD):-/g)].map((found) => found[1]))];
   for (const name of roles) env[name] = secret();
   // Nobody speaks on the message bus without a key, and each service has its own.
-  for (const name of [...Object.keys(ON_THE_BUS), MAKES_STREAMS]) env[keyName(name)] = secret();
+  for (const name of BUS_KEYS) env[name] = secret();
   const store = {
     PGBACKREST_REPO1_TYPE: 's3',
     PGBACKREST_REPO1_PATH: `/${as}/database`,
@@ -384,6 +386,22 @@ function databaseCertificate(dir) {
   execFileSync('rm', ['-f', 'authority.key', 'server.csr', 'names', 'authority.srl'], { cwd: dir });
 }
 
+/** Who may say and hear what follows from the code, so a new version brings it, and a key for every service that is new on the bus. */
+export function busSettings(root) {
+  const file = join(root, '.env');
+  const text = readFileSync(file, 'utf8');
+  const env = Object.fromEntries([...text.matchAll(/^(BUS_[A-Z0-9_]+_KEY)=(\S+)$/gm)].map(([, name, value]) => [name, value]));
+  const made = {};
+  for (const name of BUS_KEYS) if (!env[name]) made[name] = env[name] = randomBytes(32).toString('hex');
+  if (Object.keys(made).length > 0) writeFileSync(file, `${text.replace(/\n?$/, '\n')}${lines(made)}`, { mode: 0o600 });
+  const bus = join(root, '.env.d', 'bus.conf');
+  writeFileSync(
+    bus,
+    busFile((name) => env[keyName(name)]),
+  );
+  chmodSync(bus, 0o644);
+}
+
 /** Writes them beside the code: `.env`, and `.env.d/` that nobody else on the host may open. */
 export function writeSettings(root, { env, own, store, sender }, { storeCa, outsideCa, certificate } = {}) {
   const dir = join(root, '.env.d');
@@ -396,16 +414,13 @@ export function writeSettings(root, { env, own, store, sender }, { storeCa, outs
   open('ca.pem', `${ours}${outsideCa ?? ''}`);
   open('store.pem', storeCa ?? readFileSync('/etc/ssl/certs/ca-certificates.crt', 'utf8'));
   open('roles.sql', rolesSql(env));
-  open(
-    'bus.conf',
-    busFile((name) => env[keyName(name)]),
-  );
   open('sender.json', `${JSON.stringify(sender)}\n`);
   // A certificate the owner brings. Without one the front gets its own.
   for (const [i, text] of (certificate ?? []).entries())
     writeFileSync(join(dir, 'front', ['site.pem', 'site.key'][i]), text, { mode: 0o600 });
   const front = certificate ? { SITE_CERTIFICATE: 'tls /settings/site.pem /settings/site.key' } : {};
   writeFileSync(join(root, '.env'), lines({ ...env, ...front }), { mode: 0o600 });
+  busSettings(root);
   writeFileSync(join(dir, 'postgres.env'), lines(store), { mode: 0o600 });
   for (const [service, values] of Object.entries(own)) writeFileSync(join(dir, `${service}.env`), lines(values), { mode: 0o600 });
 }
