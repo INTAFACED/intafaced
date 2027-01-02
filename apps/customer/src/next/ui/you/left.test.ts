@@ -299,13 +299,17 @@ describe('what a freeze leaves', () => {
   });
   // Catches: a stop that still sells in a frozen account and that nobody hears of, or one said without its coin, its price or the way to end it.
   it('says which stop on a coin goes on, why, and that it can be taken away', () => {
-    const standing = known({ stops: [], orders: [], keeps: [{ id: 'k', coin: 'BTC', size: '0.01', price: '60000' }], unread: false });
+    const kept = { id: 'k', market: 'BTC-USDC', coin: 'BTC', size: '0.01', price: '60000' };
+    const standing = known({ stops: [], orders: [], keeps: [kept], unread: false });
     const [frozen, before] = [true, false].map((is) => leftOf({ standing }, is));
     expect([names(frozen!), names(before!)]).toEqual(Array(2).fill({ runs: ['Your stop loss on BTC at 60,000'], decide: [], waits: [] }));
     expect(frozen!.runs[0]!.more).toBe(
       'Still active, because you set it more than a day before the freeze. At that price it sells up to 0.01 BTC into dollars in your own trading account, and nothing else. You can cancel it at any time.',
     );
     expect(before!.runs[0]!.more).toMatch(/^Still active\. At that price/);
+    // Catches: a press on that line that leads somewhere it can't be ended (the nightly walk, 2 Jan 2027)
+    const ends = { k: 'sure', draft: { do: 'protect', market: 'BTC-USDC', stop: 'none', target: 'keep' } };
+    expect([frozen!.runs[0]!.page, before!.runs[0]!.page]).toEqual([ends, ends]);
   });
   // Catches: an order that is out and can trade for days, said without its coin, its price or its end, and one that is held said as if it could trade.
   it('names an order from their own wallet that is out, says until when, and never says that one is safe with us', () => {

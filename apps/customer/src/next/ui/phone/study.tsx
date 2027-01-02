@@ -8,6 +8,7 @@ import { useLive } from '../../base/use-live.ts';
 import { losesAt, winsAt } from '../../base/exits.ts';
 import type { Dec, Known, Live, Market, Plug } from '../../plug.ts';
 import type { Mark } from '../columns/chart.tsx';
+import { DateMarks } from '../columns/dates-way.tsx';
 import { cash, pct, plain, priced, tone, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
 import { alike, isOn, ownIn, pressed, setsOf, words } from '../desk/chart/chart-sets.ts';
@@ -244,6 +245,7 @@ export function Study({ id, m, name, step, studies, volume, sessions, own, spot,
       <canvas />
       <canvas role="img" aria-label={`${name}, candles of ${step}`} />
       {stage ? <Around stage={stage} held={held} /> : null}
+      {stage ? <DateMarks plug={plug} m={m} stage={stage} thumb /> : null}
       {stage && large ? <Aimed stage={stage} m={m} /> : null}
       {stage && large ? <Pulled stage={stage} m={m} /> : null}
       {refused ? (

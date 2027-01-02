@@ -56,6 +56,15 @@ Its buyer alone reads it, only at `paid` and not while the account is frozen. A 
 a made-up supplier makes any, in practice; a real one needs a key of its own for the codes, because a new `INTERNAL_SERVICE_SECRET` makes older ones
 unreadable. What is left on a pass is what its owner says they paid with it: no till tells us.
 
+**A wallet they brought**, such as MetaMask, pays a friend, a request, a shop or a bill too: the app names it (`from`), and that wallet signs (`payerOf`). It has
+to be connected by this person now, which svc-protocol says when they read the words, when the signature comes in and twice right before it goes
+(`GET /internal/wallet-stands` there, by `INTERNAL_SERVICE_SECRET` or the word for that one door, `PROTOCOL_WALLET_STANDS_READ_SECRET`). What is signed
+goes only under the very connection that stood when they got the words (`brought_since`). Disconnected, expired, on a sanctions list or connected anew: its
+signature is dropped and no new yes sends it (`kept_back_why`), because they may have paid in another way since; what may have left already is not handed in again.
+While nobody can say, it waits, and nothing else waits with it. The token takes a number once from each wallet, so a request that was ever signed stays with
+that wallet (`signed_once`). What comes back goes to the wallet that paid. The limit for a day is the person's, over all their wallets. Repeats, links, cards
+and a part out of savings are only for the wallet we made, and a wallet that is a contract pays nothing here: we can't tell what it signs.
+
 **A frozen account.** Whoever froze their account pays nobody, whenever they signed it. svc-identity is asked when they sign, again before a payment is made
 ready, and a last time right before it goes to the network; no answer counts as frozen (`src/freeze.ts`). What falls due while it is frozen, or fell
 due before they came back, never goes by itself: we drop its signature (`held_at`), and it says "Not paid: your account was frozen". Until its time is up they

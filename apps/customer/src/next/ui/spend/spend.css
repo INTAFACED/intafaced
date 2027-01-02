@@ -24,12 +24,20 @@
   align-items: flex-start;
   gap: 24px;
 }
+/* Nothing of it can be spent now: then all they have is the one figure, and this stands beside it, smaller. */
+.money .m-total.spends .m-spend .none {
+  font-size: 15px;
+  line-height: 22px;
+  letter-spacing: 0;
+}
 .money .m-total.spends .m-whole {
   display: contents;
 }
 .money .m-total.spends .m-all {
   min-width: 0;
   max-width: 230px;
+}
+.money .m-total.spends:not(.whole) .m-all {
   & strong {
     font-size: 21px;
     line-height: 27px;
