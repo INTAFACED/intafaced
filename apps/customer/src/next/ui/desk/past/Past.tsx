@@ -118,7 +118,7 @@ function Bar({ now: { desk, real, from } }: { now: PastShown }) {
           value={step}
           onChange={(e) => {
             const next = e.target.value as Step;
-            void tape.by(next, from.market).then((fine) => (fine ? (size(next), say('')) : say(`No ${next} candles from then`)));
+            void tape.by(next).then((fine) => (fine ? (size(next), say('')) : say(`No ${next} candles from then`)));
           }}
         >
           {STEPS.filter((one) => one !== '1d' || lasts(from.iv) >= lasts('1h')).map((one) => (

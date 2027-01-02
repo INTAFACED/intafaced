@@ -44,9 +44,11 @@ function costsOf(real: Plug, market: MarketId): Terms['costs'] | null {
   if (!('value' in now)) return null;
   const rate = (kind: 'market' | 'limit'): Dec | null => {
     const draft: Draft = { do: 'open', market, side: 'long', kind, size: { in: 'quote', amount: '10000' }, stop: 'none', target: 'none' },
-      { fee, size, price } = real.preview(kind === 'limit' ? { ...draft, price: mul(now.value.mark, '0.9', 'floor') } : draft);
-    return fee && size && price && !isZero(size) && !isZero(price)
-      ? round(div(mul(fee, '10000', 'half-up'), mul(size, price, 'half-up'), 'half-up'), 2, 'half-up')
+      { fee, size, price, worst } = real.preview(kind === 'limit' ? { ...draft, price: mul(now.value.mark, '0.9', 'floor') } : draft);
+    // The ticket counts the fee at the worst price that the order may get.
+    const at = worst ?? price;
+    return fee && size && at && !isZero(size) && !isZero(at)
+      ? round(div(mul(fee, '10000', 'half-up'), mul(size, at, 'half-up'), 'half-up'), 2, 'half-up')
       : null;
   };
   const [taker, maker] = [rate('market'), rate('limit')];
@@ -136,11 +138,14 @@ export function createPastDesk(
     // Nobody can say which of them were closed then. Here they all take a practice order.
     markets = theirs.map((m): Market => ({ ...m, open: true, closed: null })),
     byId = new Map(markets.map((m) => [m.id, m])),
-    tape = new Tape(source, step, at, clock),
-    costs = new Map<MarketId, Terms['costs'] | null>(),
+    tape = new Tape(source, market, step, at, clock),
+    costs = new Map<MarketId, Terms['costs']>(),
     costOf = (id: MarketId) => {
-      if (!costs.has(id)) costs.set(id, costsOf(real, id));
-      return costs.get(id) ?? null;
+      const had = costs.get(id);
+      if (had) return had;
+      const now = costsOf(real, id);
+      if (now) costs.set(id, now);
+      return now;
     },
     account = new PastAccount((id) => ({
       maxLeverage: byId.get(id)?.maxLeverage ?? 1,
@@ -418,7 +423,7 @@ export function createPastDesk(
     tape,
     account,
     hold: null,
-    on: (size) => tape.on(closes(opens(tape.at, size), size), market, (id, candle) => account.meets(id, candle, candle.t)),
+    on: (size) => tape.on(closes(opens(tape.at, size), size), (id, candle) => account.meets(id, candle, candle.t)),
     watch(hear) {
       ears.add(hear);
       return () => void ears.delete(hear);

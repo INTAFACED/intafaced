@@ -16,6 +16,8 @@ const AHEAD = 240;
 const PAGE = 720;
 /** So many pages are read at most so that a wide candle has its beginning: three days of hours in a week, a day of minutes in a day. */
 const DEEP = 3;
+/** So many questions stand before the exchange at once. The market that is replayed waits for nobody. */
+const SIDE_BY_SIDE = 2;
 const AGAIN_MS = 2_500;
 const NONE: readonly Candle[] = [];
 
@@ -67,9 +69,11 @@ export class Tape {
   private readonly ears = new Set<() => void>();
   private readonly source: PastPart;
   private readonly clock: () => Time;
+  private readonly lead: MarketId;
   private moment: Time;
   private finest: Step;
-  constructor(source: PastPart, step: Step, at: Time, clock: () => Time = Date.now) {
+  constructor(source: PastPart, lead: MarketId, step: Step, at: Time, clock: () => Time = Date.now) {
+    this.lead = lead;
     this.source = source;
     this.finest = step;
     this.moment = at;
@@ -106,7 +110,12 @@ export class Tape {
     return one.busy;
   }
   private async read(market: MarketId, step: Step, one: Strip): Promise<void> {
-    if (!one.rows.length && !one.begins) await this.take(market, step, one, one.until, false);
+    if (!one.rows.length && !one.begins) {
+      // One answer holds what came before, and enough of what follows to play on at once.
+      const to = Math.min(one.until + AHEAD * closes(0, step), this.clock());
+      if ((await this.take(market, step, one, to, false)) && one.rows.length) one.until = to;
+      if (to >= this.clock()) one.ended = true;
+    }
     while (!one.why && !one.ended && this.behind(step, one)) {
       const from = one.until,
         to = Math.min(from + PAGE * closes(0, step), this.clock());
@@ -118,11 +127,23 @@ export class Tape {
     }
   }
   private behind(step: Step, one: Strip): boolean {
-    return one.until < this.moment + AHEAD * closes(0, step);
+    return one.until < this.moment + (AHEAD / 2) * closes(0, step);
+  }
+  private asking = 0;
+  private readonly waiting: (() => void)[] = [];
+  private async turn<T>(market: MarketId, ask: () => Promise<T>): Promise<T> {
+    if (market !== this.lead && this.asking >= SIDE_BY_SIDE) await new Promise<void>((go) => this.waiting.push(go));
+    this.asking++;
+    try {
+      return await ask();
+    } finally {
+      this.asking--;
+      if (this.asking < SIDE_BY_SIDE) this.waiting.shift()?.();
+    }
   }
   /** One page that ends at `before`. */
   private async take(market: MarketId, step: Step, one: Strip, before: Time, on: boolean): Promise<boolean> {
-    const page = await this.source.page(market, step, before).catch(() => null);
+    const page = await this.turn(market, () => this.source.page(market, step, before).catch(() => null));
     if (!page) {
       one.why = 'The candles are late. We keep asking.';
       setTimeout(() => {
@@ -282,13 +303,13 @@ export class Tape {
    * Goes on to a later moment, candle by candle. Each one is handed to `meets` after it can be seen: that is when a practice order may fill. False: the
    * next one isn't here yet, and nothing moved.
    */
-  on(to: Time, lead: MarketId, meets: (market: MarketId, candle: PastCandle) => void): boolean {
+  on(to: Time, meets: (market: MarketId, candle: PastCandle) => void): boolean {
     const until = Math.min(to, opens(this.clock(), this.finest));
     if (until <= this.moment) return false;
     const mine = [...this.strips].filter(([key]) => key.endsWith(' ' + this.finest)),
-      ahead = this.strip(lead, this.finest);
+      ahead = this.strip(this.lead, this.finest);
     if (!ahead.ended && ahead.until < until) {
-      void this.fill(lead, this.finest, ahead);
+      void this.fill(this.lead, this.finest, ahead);
       return false;
     }
     const from = this.moment;
@@ -306,9 +327,9 @@ export class Tape {
     return true;
   }
   /** Prices may move by finer candles from here on; a coarser wish needs no change. False: the exchange keeps none that fine from that time. */
-  async by(step: Step, lead: MarketId): Promise<boolean> {
+  async by(step: Step): Promise<boolean> {
     if (closes(0, step) >= closes(0, this.finest)) return true;
-    const one = this.strip(lead, step);
+    const one = this.strip(this.lead, step);
     await one.busy;
     if (one.rows[firstAfter(one.rows, this.moment) - 1]?.end !== this.moment) return false;
     this.finest = step;

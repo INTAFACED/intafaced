@@ -36,20 +36,20 @@ describe('what may be seen', () => {
   it('shows nothing that closed after the moment, on any interval, while it stands and while it plays', async () => {
     // Catches: a later price in a wide candle that was still open then, or in a market that was opened for the first time halfway.
     const at = T0 + 30 * H,
-      tape = new Tape(source(), '1h', at, () => NOW),
+      tape = new Tape(source(), 'BTC-PERP', '1h', at, () => NOW),
       all = (['1h', '4h', '1d', '5m'] as const).map((step) => tape.candles('BTC-PERP', step));
     await soon();
     for (let i = 0; i < 400; i++) {
       for (const live of [...all, tape.candles('ETH-PERP', '1h')]) expect(highest(rows(live))).toBeLessThanOrEqual(priceAt(tape.at));
       expect(Number(tape.price('BTC-PERP') ?? 0)).toBeLessThanOrEqual(priceAt(tape.at));
       expect(Number(tape.day('BTC-PERP').high ?? 0)).toBeLessThanOrEqual(priceAt(tape.at));
-      if (!tape.on(tape.at + H, 'BTC-PERP', () => {})) await soon();
+      if (!tape.on(tape.at + H, () => {})) await soon();
     }
     expect(tape.at).toBeGreaterThan(at + 300 * H);
   });
   it('builds the wide candle that is open out of the hours that closed in it', async () => {
     // Catches: a day that is missing until it ends, or one that already has its later high.
-    const tape = new Tape(source(), '1h', T0 + 30 * H, () => NOW),
+    const tape = new Tape(source(), 'BTC-PERP', '1h', T0 + 30 * H, () => NOW),
       days = tape.candles('BTC-PERP', '1d');
     await soon();
     expect(rows(days).at(-1)).toMatchObject({
@@ -59,26 +59,26 @@ describe('what may be seen', () => {
       c: priceAt(T0 + 30 * H),
       v: 6,
     });
-    tape.on(T0 + 48 * H, 'BTC-PERP', () => {});
+    tape.on(T0 + 48 * H, () => {});
     expect(rows(days).at(-1)).toMatchObject({ t: T0 + 24 * H, c: priceAt(T0 + 48 * H) });
   });
   it('ends at the last candle that has closed and never shows the one that runs now', async () => {
     // Catches: playing on into a candle that changes while it is looked at.
     const now = T0 + 40.5 * H,
-      tape = new Tape(source(), '1h', T0 + 38 * H, () => now);
+      tape = new Tape(source(), 'BTC-PERP', '1h', T0 + 38 * H, () => now);
     tape.price('BTC-PERP');
     await soon();
-    expect(tape.on(T0 + 39 * H, 'BTC-PERP', () => {})).toBe(true);
-    expect(tape.on(T0 + 40 * H, 'BTC-PERP', () => {})).toBe(true);
+    expect(tape.on(T0 + 39 * H, () => {})).toBe(true);
+    expect(tape.on(T0 + 40 * H, () => {})).toBe(true);
     expect(tape.over).toBe(true);
-    expect(tape.on(T0 + 41 * H, 'BTC-PERP', () => {})).toBe(false);
+    expect(tape.on(T0 + 41 * H, () => {})).toBe(false);
   });
   it('asks again when no answer came, and says when the exchange keeps nothing that old', async () => {
     // Catches: an empty chart that says nothing.
-    const none = new Tape(source({ page: async () => [] }), '1m', T0, () => NOW).candles('BTC-PERP', '1m');
+    const none = new Tape(source({ page: async () => [] }), 'BTC-PERP', '1m', T0, () => NOW).candles('BTC-PERP', '1m');
     await soon();
     expect(none.read()).toMatchObject({ is: 'unknown', why: expect.stringContaining('keeps no candles') as string });
-    const late = new Tape(source({ page: async () => null }), '1m', T0, () => NOW).candles('BTC-PERP', '1m');
+    const late = new Tape(source({ page: async () => null }), 'BTC-PERP', '1m', T0, () => NOW).candles('BTC-PERP', '1m');
     await soon();
     expect(late.read()).toMatchObject({ is: 'unknown', why: 'The candles are late. We keep asking.' });
   });
