@@ -1,4 +1,1 @@
-const txt = await page.locator('main.fo').innerText()
-console.log(txt.slice(0,7000))
-await t.snap('l-answer1b')
-return txt.length
+console.log('hello'); return 'x'
