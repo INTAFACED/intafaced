@@ -1,3 +1,6 @@
 globalThis.say = print;
-for (const u of ['/money','/my/borrow','/trade/spot']) { await p.goto(kit.PUBLIC+u); await kit.wait(5000); say('==',u); await text(p,1500); }
-await p.goto(kit.PUBLIC+'/money'); await kit.wait(4000); await mm.t.snap('money');
+await p.getByRole('button',{name:'Allow trading'}).first().click(); await kit.wait(3000); await yesAll('allow',500); await kit.wait(4000); await yesAll('allow2',300); await text(p,500);
+await p.goto(kit.PUBLIC+'/my/borrow'); await kit.wait(5000); await text(p,300);
+await p.goto(kit.PUBLIC+'/money'); await kit.wait(4000);
+const amt = p.getByLabel('Amount').first(); await amt.fill('50').catch(e=>say(kit.why(e))); await kit.wait(2500);
+say((await p.getByRole('button').allTextContents()).slice(-40).join(' | ')); await mm.t.snap('m50');
