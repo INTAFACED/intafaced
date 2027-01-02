@@ -19,14 +19,16 @@ vi.mock('../desk/boxes/Boxes', () => ({
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T,
   known = <T,>(value: T): Known<T> => ({ is: 'known', value, at: Date.now() });
-const LONG = {
+const LONG: Draft = {
   do: 'open',
   market: 'SOL-PERP',
   side: 'long',
   kind: 'market',
   size: { in: 'base', amount: '5' },
+  leverage: '5',
   stop: '140',
-} as unknown as Draft;
+  target: 'none',
+};
 const SOL: Partial<Position> = {
   market: 'SOL-PERP',
   side: 'long',
