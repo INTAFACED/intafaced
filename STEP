@@ -1,5 +1,7 @@
 const pp = ph.page;
-await pp.goto(new URL('/uc/account', pp.url()).href); await pp.waitForTimeout(8000);
-await ph.snap('esm-00-account');
+await pp.getByRole('button', { name: /^Language/ }).first().click({timeout:8000}); await pp.waitForTimeout(2000);
+await pp.getByRole('button', { name: /Español/ }).first().click({timeout:8000}).catch(async()=>pp.getByText('Español').last().click({timeout:8000}));
+await pp.waitForTimeout(7000);
+await ph.snap('esm-01-account');
 const t0 = await pp.locator('body').innerText();
-return { es: /Idioma|Cerrar sesión/.test(t0), odd: t0.match(/[^\n]*hace usado[^\n]*/g) ?? t0.match(/[^\n]*usad[oa][^\n]*/g), head: t0.slice(0,300) };
+return { es: /Idioma|Cerrar sesión/.test(t0), odd: t0.match(/[^\n]*usad[oa][^\n]*/g), press: (await kit.pressable(pp)).slice(0,900) };
