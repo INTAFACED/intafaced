@@ -1,0 +1,8 @@
+globalThis.lf = kit.freshTester();
+globalThis.lt = await kit.openTester({ size:'laptop', invited: lf, shotName:(x)=>`lt-${x}.webp` }); lt.who=lf;
+const q=lt.page; await q.goto('/'); await q.waitForTimeout(1500);
+await q.getByRole('tab',{name:'Money'}).click(); await q.waitForTimeout(1500); await lt.snap('01');
+print((await kit.squash(q.locator('body'))).slice(0,400));
+const made = await kit.getFunded(lt).catch((e)=>String(e)); await q.waitForTimeout(1500);
+await q.getByRole('button',{name:'Withdraw',exact:true}).first().click(); await q.waitForTimeout(1500); await lt.snap('02');
+return (await kit.pressable(q)).slice(-700);
