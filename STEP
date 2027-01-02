@@ -1,5 +1,27 @@
-const L = globalThis.L; const sh = (c) => L.cp.spawnSync('bash', ['-c', c], { encoding: 'utf8' }).stdout;
-const dir = sh('ls -d $RUNNER_TEMP/rooms/rooms/payouts $RUNNER_TEMP/rooms/payouts 2>/dev/null').trim().split('\n')[0];
-print(dir, sh(`date; ls -la ${dir}; ps -eo pid,lstart,rss,args | grep payout-desk | grep -v grep | cut -c1-160`));
-print(sh(`grep -n "svc-payout-desk ready\\|rror\\|heap\\|FATAL" ${dir}/service.log | cut -c1-260 | tail -25`));
-print(sh(`tail -c 1500 ${dir}/service.log`)); print('practice', sh(`tail -c 600 ${dir}/practice.log`)); print('runs', (L.runs ?? []).map((r) => `${r.n}:${r.after}`).join(' '));
+const s3 = (await globalThis.L.api('GET', '/v1/payouts')).body.payouts.find((q) => q.title === 'Kill 3'); if (s3) { const f = (await globalThis.L.api('GET', '/v1/payouts/' + s3.id)).body; const g = new Map(); for (const x of await globalThis.L.transfers()) g.set(x.to, (g.get(x.to) ?? 0) + 1); print('the one under way:', f.state, JSON.stringify(f.result), 'paid other than once:', f.lines.filter((l) => g.get(l.address.toLowerCase()) !== 1).length); }
+globalThis.L.tagOf='B';
+const p = page; const from = Date.now();
+const want = (a) => { const [w, d = ''] = a.split('.'); return BigInt(w) * 1000000n + BigInt(d.padEnd(6, '0')); };
+L.kill ??= () => L.cp.spawnSync('pkill', ['-9', '-f', 'services/svc-payout-desk/dist/index.js']).status;
+L.runs ??= [];
+// the page's own two wallets sign, as its buttons do; only the pressing is done by us
+const sign = (code, who) => p.evaluate(async ([code, who]) => { const v = await (await fetch('/v1/approvals/' + code)).json(); const s = window.standIn; const a = s.accounts[who].address; s.use(a); const d = v.toSign.find((x) => x.address.toLowerCase() === a.toLowerCase()); const signature = await s.provider.request({ method: 'eth_signTypedData_v4', params: [a, JSON.stringify(d.typedData)] }); s.use(s.accounts[0].address); return { version: v.payout.version, wallet: a, signature }; }, [code, who]);
+const again = async (f) => { for (let i = 0; ; i++) { try { const r = await f(); if (r.status === 200) return r.body; if (r.status < 500) throw new Error('REFUSED ' + JSON.stringify(r.body).slice(0, 300)); } catch (e) { if (/REFUSED/.test(e.message) || i > 450) throw e; } await kit.wait(200); } };
+while (Date.now() - from < 50000) {
+  const n = L.runs.length, ppl = L.people(400, 'k' + n + L.tagOf).map((x, i) => ({ ...x, units: BigInt(1 + (i % 50)) * 1000000n + BigInt(i + 1) }));
+  const title = `Kill ${n}`, lines = ppl.map((x) => ({ name: x.name, address: x.address, reference: x.reference, amount: L.usd(x.units) }));
+  const key = { 'idempotency-key': 'kill-' + n + Date.now() };
+  const made = await again(() => L.api('POST', '/v1/payouts', { title, list: { lines } }, key));
+  const asked = await again(() => L.api('POST', `/v1/payouts/${made.id}/request`, { version: made.version, acceptWarnings: made.warnings }));
+  const code = asked.approveUrl.split('/').pop();
+  const [one, both] = [await sign(code, 0), await sign(code, 1)];
+  const say = (b) => L.api('POST', '/v1/approvals/' + code, b);
+  await again(() => say(one));
+  const after = Math.floor(Math.random() * 2600); const dies = kit.wait(after).then(() => L.kill());
+  const yes = say(both).catch(() => null); await dies; await yes;
+  await again(() => say(both)).catch((e) => { if (!/already|Everybody/.test(e.message)) throw e; });
+  await kit.within(100000, (async () => { for (;;) { const s = await L.api('GET', '/v1/payouts/' + made.id).catch(() => null); if (s?.status === 200 && s.body.state === 'paid') break; await kit.wait(300); } })(), `run ${n} killed after ${after} ms was not paid in 100 s`);
+  L.runs.push({ n, after, ppl });
+}
+const got = new Map(); for (const x of await L.transfers()) got.set(x.to, [...(got.get(x.to) ?? []), x.value]);
+print(L.runs.map((r) => `${r.n}: killed ${r.after} ms after the last yes, ${r.ppl.length} people, wrong ${r.ppl.filter((x) => { const g = got.get(x.address.toLowerCase()); return !(g?.length === 1 && g[0] === x.units); }).length}`).join('\n'));
