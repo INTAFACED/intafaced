@@ -42,6 +42,7 @@ import type { ServerAgentKeyStore } from './server-agent-keys.js';
 import { isVenueAwayError } from './venue-capabilities.js';
 import { VenueBotRuntime, type AgentUse } from './venue-bot-runtime.js';
 import { inOrderLane } from './venue-lane.js';
+import { listNaming } from './whole-list.js';
 import { inPlaceOf } from './stops-by-key.js';
 import {
   assertTradingLevel,
@@ -763,7 +764,7 @@ export class VenueProtections implements AgentUse {
       const resting =
         replaces.length === 0
           ? []
-          : (await venue.openOrders(account)).value.filter(
+          : (await listNaming({ venue, account }, replaces)).value.filter(
               (o) => o.symbol === symbol && o.reduceOnly && o.side === side && exitProtectsNow(o) && o.trigger?.role === role,
             );
       const replacesClose = replaces.map((id) => {
@@ -997,7 +998,7 @@ export class VenueProtections implements AgentUse {
     const venue = await this.deps.door.venue();
     const market = (await venue.markets(account)).value.find((m) => m.symbol === symbol);
     if (!market || market.kind !== 'perpetual') bad(`${symbol} is not a perpetual on ${venue.venue.displayName}`);
-    const resting = (await venue.openOrders(account)).value.filter((o) => o.symbol === symbol && exitProtectsNow(o));
+    const resting = (await listNaming({ venue, account }, [cloid])).value.filter((o) => o.symbol === symbol && exitProtectsNow(o));
     const order = resting.find((o) => o.venueClientOrderId?.toLowerCase() === cloid);
     const orderId = order?.venueClientOrderId;
     if (!order?.trigger || !order.reduceOnly || !orderId) {

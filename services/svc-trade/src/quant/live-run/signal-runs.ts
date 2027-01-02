@@ -36,6 +36,7 @@ import { inForce } from '../../venue/daily-loss-limit.js';
 import type { DailyLossLimitStore, DailyLossRecord } from '../../venue/daily-loss-limit-store.js';
 import { UserVenueDoorError, type UserVenueDoor } from '../../venue/user-venue-door.js';
 import { inExitLane, inOrderLane } from '../../venue/venue-lane.js';
+import { wholeList } from '../../venue/whole-list.js';
 import { venueBoundPrice } from '../../venue/venue-price.js';
 import type { AskLab } from './lab-wants.js';
 import { copyMoney, freeIn, takesOf } from './copy-money.js';
@@ -289,7 +290,7 @@ export class SignalRuns {
     if ((await this.store.unsettled(run)).some((order) => !order.reduceOnly)) return 'unknown';
     const account = accountOf(run),
       venue = await this.deps.door.venue();
-    const [orders, positions] = await Promise.all([venue.openOrders(account), venue.positions(account)]);
+    const [orders, positions] = await Promise.all([wholeList(venue, account), venue.positions(account)]);
     const now = this.deps.now().getTime();
     for (const observation of [orders, positions]) {
       const at = (observation.reportedAt ?? observation.asOf).getTime();
@@ -422,7 +423,7 @@ export class SignalRuns {
   private async isEmpty(r: LiveRunRecord): Promise<boolean> {
     if ((await this.holds(r)).length > 0) return false;
     try {
-      const { value } = await (await this.deps.door.venue()).openOrders(accountOf(r));
+      const { value } = await wholeList(await this.deps.door.venue(), accountOf(r));
       return value.every(({ reduceOnly }) => reduceOnly);
     } catch (error) {
       if (isGone(error)) return true;
@@ -1449,7 +1450,7 @@ export class SignalRuns {
       const isDone = open.length === 0 || ((await this.openOf(venue, r)).length === 0 && (await this.store.unsettled(r)).length === 0);
       if (!isDone || !isSettled) return;
       // Somebody can have placed one by hand at the exchange. Until it is gone it can still open something, which is closed then.
-      if ((await venue.openOrders(accountOf(r))).value.some(({ reduceOnly }) => !reduceOnly))
+      if ((await wholeList(venue, accountOf(r))).value.some(({ reduceOnly }) => !reduceOnly))
         return void (await this.toldOnce(
           r,
           'An order it didn’t place is still open on its account. If that order fills, the position is closed too. Cancel it to finish.',
