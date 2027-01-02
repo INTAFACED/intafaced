@@ -1,8 +1,7 @@
-t = await home('phone');
-await t.snap('p1');
 const p = t.page ?? page;
-console.log((await p.locator('body').innerText()).slice(0,900));
-await p.getByRole('button',{name:'Buy Bitcoin'}).click({timeout:8000}).catch(e=>console.log('B',e.message.slice(0,200)));
+await p.setViewportSize({width:1710,height:980});
+await p.waitForTimeout(1200);
+await t.snap('l1710');
+await p.setViewportSize({width:5120,height:1440});
 await p.waitForTimeout(1500);
-await t.snap('p2');
-console.log('---', (await p.locator('body').innerText()).slice(0,1200));
+await t.snap('l5120');
