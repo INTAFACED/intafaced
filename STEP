@@ -2,5 +2,7 @@ globalThis.say = async (name, n=1600) => { await kit.wait(700); await me.settle(
 globalThis.b = (name, exact=false) => me.page.getByRole('button',{name,exact}).filter({visible:true}).last();
 globalThis.tap = async (l) => me.size==='phone' ? l.tap() : l.click();
 me.page.setDefaultTimeout(8000);
-const reqs=[]; me.page.on('request',r=>{ if(/handle|find|people|person|resolve|identity/i.test(r.url())) reqs.push(r.url().replace(kit.PUBLIC,'').slice(0,160)); });
-await tap(b(/^Find @/)); await kit.wait(2500); await say('34-again', 500); print('asked', reqs);
+await me.page.getByRole('textbox',{name:/^They get/}).fill('5'); await kit.wait(1500); await say('35-filled', 500);
+await tap(b(/^Review|^Pay \$|^Say/)); await kit.wait(1500); await say('36-review', 900);
+const al=b(/^(Allow|Agree)/); if(await al.count()) {print('ALLOW', await al.innerText()); await tap(al); await kit.wait(2000);}
+const h=b(/^Hold to/); print('HOLD', await h.innerText()); await h.click({delay:1300}); await kit.wait(3000); await say('37-paid', 800); await kit.wait(12000); await say('38-later', 800);
