@@ -1,5 +1,7 @@
 const s = Date.now(); let out="";
-await me.page.getByRole('textbox',{name:'Email'}).fill(me.who.email);
-await me.page.getByRole('button',{name:'Send code'}).click({timeout:8000});
-await me.page.waitForFunction(()=>!/Send code|Sending/.test(document.body.innerText),null,{timeout:15000}).catch(()=>{out='slow'});
-const c = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('11'); return c+' '+out;
+const code = await me.mailedCode(me.who.email, 'signup-code');
+const s2=Date.now();
+await me.page.keyboard.type(String(code));
+await me.page.waitForFunction(()=>!/Enter verification code/.test(document.body.innerText),null,{timeout:6000}).catch(()=>{out='no auto'});
+out += ' w'+(Date.now()-s2);
+const c = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('12'); return c+' '+out;
