@@ -163,6 +163,9 @@ export const SENTENCES = {
     Card: 'Tarjeta',
     'Card •• {tail}': 'Tarjeta •• {tail}',
     'Your wallet': 'Tu billetera',
+    'Your INTAFACED wallet': 'Tu billetera de INTAFACED',
+    '{wallet} is open. This is paid from your INTAFACED wallet.': '{wallet} está abierta. Esto se paga desde tu billetera de INTAFACED.',
+    'Open your INTAFACED wallet': 'Abrí tu billetera de INTAFACED',
     'Reading your card': 'Leyendo tu tarjeta',
     'This card can’t pay this right now': 'Esta tarjeta no puede pagar esto ahora',
     'Loading balance': 'Cargando el saldo',
@@ -872,6 +875,7 @@ export const SENTENCES = {
     'This was paid by phone just now. If you have taken cash for it, hand it back.':
       'Recién pagaron esto con el teléfono. Si ya cobraste en efectivo, devolvelo.',
     '{amount} received': '{amount} recibidos',
+    '{amount} reversed': '{amount} revertidos',
     'The whole bill is paid: {amount}': 'La cuenta está pagada completa: {amount}',
     'The whole bill was paid: {amount}. {back} of it went back.': 'La cuenta se pagó completa: {amount}. De eso se devolvieron {back}.',
     'Nobody can pay this code any more.': 'Ya nadie puede pagar este código.',
@@ -890,6 +894,7 @@ export const SENTENCES = {
     '{amount} given back in cash': '{amount} devueltos en efectivo',
     cash: 'efectivo',
     received: 'recibido',
+    reversed: 'revertido',
     'closed, not paid': 'cerrado, sin pagar',
     'not paid yet': 'sin pagar todavía',
     'Newest today, by you': 'Lo último de hoy, tuyo',
@@ -1486,6 +1491,10 @@ export const REFUSED = {
   'next.pay_short': [
     'There is less to pay with than a moment ago. Nothing was sent. Look at the amount again.',
     'Ahora tenés menos para pagar que hace un momento. No se envió nada. Revisá el importe.',
+  ],
+  'next.ours_pays': [
+    'This is paid from your INTAFACED wallet. Open that one, then pay. Nothing was signed.',
+    'Esto se paga desde tu billetera de INTAFACED. Abrí esa y después pagá. No se firmó nada.',
   ],
   'next.price_changed': [
     'The price just changed. Review it again. Nothing was signed.',

@@ -315,6 +315,8 @@ function spendOf(app: App, s: SpendRow & { readonly shared_by?: string | null },
     createdAt: s.created_at.toISOString(),
   };
 }
+/** So long a partner may begin to pay. At least a third of all its time is kept for its word to get there, also where that is short. */
+const beginsIn = (s: Pick<SpendRow, 'way' | 'open_for'>): number => Math.min(WAYS[wayOf(s.way)].begins, Math.floor((s.open_for * 2) / 3));
 const offeredOf = (app: App, s: SpendRow, refunds: readonly RefundRow[]): Offered => ({
   spend: spendOf(app, s, refunds),
   payment: s.spend_id,
@@ -323,8 +325,7 @@ const offeredOf = (app: App, s: SpendRow, refunds: readonly RefundRow[]): Offere
   payer: s.from_wallet,
   partner: s.partner,
   ours: toAmount(BigInt(s.ours)),
-  // The last third of its time is kept for the partner's word to get there, also on a bad day.
-  askBefore: !s.until || isStraight(s) ? null : iso(s.until - BigInt(Math.ceil(s.open_for / 3))),
+  askBefore: !s.until || isStraight(s) ? null : iso(s.until - BigInt(s.open_for - beginsIn(s))),
   said: s.said,
 });
 async function seenBy(app: App, id: string): Promise<Offered> {

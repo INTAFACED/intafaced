@@ -33,12 +33,14 @@ export interface Order {
   readonly at: PayPlace;
   readonly terms: SpendTerms;
   readonly agreed: string;
-  /** After this their word could come too late to count, and the dollars would be back with the payer. So nobody pays a shop any more, whoever asks. In milliseconds. */
+  /** After this whoever stood at the till is gone. So nobody pays a shop any more, whoever asks. In milliseconds. */
   readonly before: number;
 }
 /**
  * A licensed firm that pays shops in their own money and gets dollars for it. We never tell it whom to pay: it reads the shop's code itself, out of the
- * text that the person's wallet signed. It may throw at any time, and then nobody knows what it did, so it is asked again about the same payment.
+ * text that the person's wallet signed. It may throw at any time, and then nobody knows what it did, so it is asked again about the same payment. Its word
+ * counts for `waits` in `packages/money-contract/src/ways.ts`. What it paid and hasn't signed by then is its own loss, and it has said yes to that before
+ * (`packages/pretend-rails/src/terms.mjs`).
  */
 export interface Partner {
   /** Where their dollars go, and whose signature counts. */
@@ -48,6 +50,8 @@ export interface Partner {
   pay(order: Order): Promise<Word>;
   /** What became of it. It starts nothing. Null: they never had it, or it is still on its way to them. */
   found(order: Order): Promise<Word | null>;
+  /** They never pay it from here on, and say so. Where they have paid it already they say that, and it stays so. */
+  end(order: Order): Promise<Word>;
   samples(): readonly Sample[];
 }
 /** What one place says a dollar buys. It throws, or says nothing, when it doesn't know. */

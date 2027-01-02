@@ -12,6 +12,8 @@ export default {
     'volume profile',
     'point of control',
     'value area',
+    'type an interval',
+    'type a market',
   ],
   for: 'Shows a market’s candles with studies, drawings and the person’s own orders and trades on it.',
   never: [
@@ -28,11 +30,13 @@ export default {
   on: { desktop: 'apps/customer/src/next/ui/desk/chart/Chart.tsx', phone: 'apps/customer/src/next/ui/phone/study.tsx' },
   code: [
     'apps/customer/src/next/ui/desk/chart/Chart.tsx',
+    'apps/customer/src/next/ui/desk/chart/Typed.tsx',
     'packages/conditions/src/studies.ts#STUDIES',
     'apps/customer/src/next/ui/desk/chart/own-studies.ts',
     'apps/customer/src/next/ui/desk/chart/drawings.ts',
     'apps/customer/src/next/ui/desk/chart/use-drawn.ts',
     'apps/customer/src/next/ui/desk/chart/profile.ts',
+    'apps/customer/src/next/ui/desk/chart/Drops.tsx',
     'apps/customer/src/next/ui/desk/chart/marks.ts',
     'apps/customer/src/next/ui/phone/candles.tsx',
     'apps/customer/src/next/ui/phone/study.tsx',
@@ -40,6 +44,7 @@ export default {
     'apps/customer/src/next/ui/phone/study-thumb.ts',
   ],
   proof: [
+    'apps/customer/src/next/ui/desk/chart/typed.test.tsx',
     'apps/customer/src/next/ui/desk/chart/point.test.ts',
     'apps/customer/src/next/ui/desk/chart/profile.test.ts',
     'apps/customer/src/next/ui/desk/chart/between-tabs.test.ts',

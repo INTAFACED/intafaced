@@ -7,7 +7,7 @@ export default {
     'Dollars that got there are no “Paid”. Only the partner’s word is.',
     'They are back only once the network shows exactly that much in the same wallet.',
   ],
-  note: 'No stack has such a partner yet.',
+  note: 'No stack has such a partner yet. A walk can (`kit.straight()`).',
   reads: ['spendable'],
   changes: ['spendable'],
   on: { desktop: 'apps/customer/src/next/ui/rooms/pay/shop-pay.tsx', phone: 'apps/customer/src/next/ui/rooms/pay/shop-pay.tsx' },

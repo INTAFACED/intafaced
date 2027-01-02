@@ -559,7 +559,8 @@ function Sale({
       />
     );
   // The shop in dollars has receipts of its own.
-  const takeAlong = !usd && shop && hasReceipt(sale) ? <ShareReceipt shop={shop} sale={sale} /> : null;
+  const isReversed = sale.unpaid === 'reversed';
+  const takeAlong = !usd && shop && hasReceipt(sale) && !isReversed ? <ShareReceipt shop={shop} sale={sale} /> : null;
   const payInCash = till ? (
     <button type="button" className="till-back" disabled={!!busy} onClick={() => take(true)}>
       {say('Paid in cash instead')}
@@ -604,7 +605,11 @@ function Sale({
       {arrivedMs || onWay ? (
         <>
           <section className="till-receipt" role="status">
-            <h2 className="till-paid long">{say('{amount} received', { amount: show(minor) })}</h2>
+            {isReversed ? (
+              <h2>{say('{amount} reversed', { amount: show(minor) })}</h2>
+            ) : (
+              <h2 className="till-paid long">{say('{amount} received', { amount: show(minor) })}</h2>
+            )}
             {arrivedMs ? null : <p>{say(MAY_BE_UNDONE)}</p>}
             {handBack}
             {what ? <bdi>{what}</bdi> : null}
@@ -617,7 +622,7 @@ function Sale({
             <WentBack sale={sale} />
             <TestMoney />
           </section>
-          {sale.unpaid === 'reversed' ? (
+          {isReversed ? (
             <p role="alert">{say('This payment was reversed after it arrived. Check your account before you hand anything over.')}</p>
           ) : null}
           {open && open.paid === split?.minor ? (
@@ -633,7 +638,7 @@ function Sale({
           {engine ? asksFor : null}
           {next}
           {takeAlong}
-          {!arrivedMs && !signs ? null : cashOnly ? (
+          {isReversed || (!arrivedMs && !signs) ? null : cashOnly ? (
             cashOnly
           ) : !engine ? (
             asksFor
@@ -721,6 +726,7 @@ function stateOf(sale: ShopSale, { say, show, usd }: ShopMoney): string {
   if (cash) return say('cash');
   // `busy` is also a card whose owner is still being asked, or said no.
   if (!arrivedMs && onWay) return onWay === 'received' ? say(THERE_IN_LIST) : say('not confirmed yet');
+  if (sale.unpaid === 'reversed') return say('reversed');
   return arrivedMs ? say('received') : closed ? say(usd ? 'closed, not paid' : 'cancelled') : say('not paid yet');
 }
 const isToday = (one: ShopSale): boolean => dayIn(Number(one.arrivedMs ?? one.madeMs)) === dayIn(Date.now());

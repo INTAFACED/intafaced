@@ -163,13 +163,13 @@ export class ShopPasses {
     await app.sql`
       UPDATE shop_passes p SET box = NULL FROM spends s
       WHERE s.id = p.id AND p.box IS NOT NULL AND s.outcome IN ('returned', 'missed')`;
-    // Whoever waited longest since the last try comes first, so that passes nobody answers for never keep the others waiting. Without a word, one that is past
-    // its time for asking isn't begun any more (`askBefore` in spends.ts). What was begun is asked about for as long as a word counts.
+    // Whoever waited longest since the last try comes first, so that passes nobody answers for never keep the others waiting. One that is past its time for
+    // beginning is ended by the supplier (`askBefore` in spends.ts). Each is asked about for as long as a word counts.
     const rows = await app.sql<Pick<PassRow, 'id' | 'word' | 'word_signature' | 'ordered_at'>[]>`
       UPDATE shop_passes SET asked_at = clock_timestamp() WHERE id IN (
         SELECT p.id FROM shop_passes p JOIN spends s ON s.id = p.id
         WHERE s.seen = 'held' AND s.said IS NULL AND s.outcome IS NULL
-          AND (p.word IS NOT NULL OR s.until - CASE WHEN p.ordered_at IS NULL THEN ceil(s.open_for / 3.0) ELSE 0 END > ${Math.floor(Date.now() / 1000)})
+          AND (p.word IS NOT NULL OR s.until > ${Math.floor(Date.now() / 1000)})
           AND (p.asked_at IS NULL OR p.asked_at < clock_timestamp() - ${AGAIN_MS} * interval '1 millisecond')
         ORDER BY COALESCE(p.asked_at, p.created_at), p.id LIMIT ${AT_ONCE} FOR UPDATE OF p SKIP LOCKED)
       RETURNING id, word, word_signature, ordered_at`;
@@ -184,7 +184,7 @@ export class ShopPasses {
       }),
     );
   }
-  /** Null: it isn't certain yet that the dollars are held, it is too late for the supplier's word to count, or their account was paused before the supplier heard of it. */
+  /** Null: it isn't certain yet that the dollars are held, or nobody can say right now whether it may go. */
   private async ask(id: string, wasTold: boolean): Promise<{ word: 'made' | 'not_made'; signature: Hex } | null> {
     const { app } = this;
     const { spend, askBefore } = await seen(app, { id });
@@ -196,6 +196,7 @@ export class ShopPasses {
       ...{ row, before: order.before, wasTold },
       tells: async () => void (await app.sql`UPDATE shop_passes SET ordered_at = now() WHERE id = ${id} AND ordered_at IS NULL`),
       ...{ found: () => inTime(this.supplier.found(order)), tell: () => inTime(this.supplier.make(order)) },
+      end: () => inTime(this.supplier.end(order)),
     });
     if (its === null) return null;
     // Without a code that a till can read there is no pass, whatever they signed. Nothing of it is handed on, and the dollars come back.

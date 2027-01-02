@@ -19,6 +19,7 @@ import { replayFrom } from '../past/now.ts';
 import { INKS, STUDIES } from './own-studies';
 
 export { Beside } from './Cards';
+export { DrawMenu, IntervalList, StudySettings, StyleList } from './Drops';
 
 const Sets = later<SetsProps>(() => import('./Sets.tsx').then((it) => it.Sets));
 /** Comes with the first opening of the list, which doesn't wait for it. */

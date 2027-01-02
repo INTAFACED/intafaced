@@ -2627,6 +2627,7 @@ live/money/then.ts
   .note → value ×3
   .one → value.whole | value
   .open → value
+  .paid → moved
   .passages → value
   .past → value
   .size → size
@@ -2660,7 +2661,7 @@ live/money/then.ts
   =gap → value
   =gross → value
   =grown → value.grown | value
-  =held → value
+  =held → moved | value
   =here → onItsWay
   =hidden → value
   =hiddenIn → amount
@@ -2687,9 +2688,9 @@ live/money/then.ts
   =older → moved
   =open → each | add#1:traded | value
   =openIn → size | markPrice
-  =paid → moved ×2
+  =paid → moved
   =passed → moved
-  =pastFor → value | moved
+  =pastFor → value
   =pnlOf → value
   =priceOf → price
   =priceThen → asset ×2 | at ×2
@@ -7762,11 +7763,6 @@ ui/desk/after/receipt.ts
 ui/desk/asked.ts
   =future → open
 ui/desk/boxes/BoxMenuInside.tsx
-  =list → id ×2
-  =open → open
-  =size → volume24h
-  MarketRow() pct#0 → move
-  MarketRow() price#0 → mark
   onChange=Find market → target.value | target
   onClick=<button → add#0:kind | add#2:undefined | add#3:id
 ui/desk/boxes/Boxes.tsx
@@ -7859,6 +7855,11 @@ ui/desk/boxes/desks.ts
   pinned() filter#0 → made ×2
   pinned() workspace#0 → made
   readNode() → add#0:t | add#0:g
+ui/desk/boxes/found.tsx
+  =open → open
+  =size → volume24h
+  Spot → mark | move
+  useFound() size#0 → id ×2
 ui/desk/boxes/glide.ts
   () between#0 → way.from
   () → was ×2 | left ×4 | waits ×2
@@ -8054,6 +8055,7 @@ ui/desk/chart/Cards.tsx
 ui/desk/chart/Chart.tsx
   .left → max·4
   .volume → volume
+  =at → target
   =away → away
   =here → here
   =left → max·4 | min#0:x
@@ -8064,7 +8066,6 @@ ui/desk/chart/Chart.tsx
   =setup → volume
   =signed → v
   =top → max·4
-  =v → target.value | target
   =volume → toFixed·4
   =waits → waits
   Alert at # is set → price
@@ -8081,11 +8082,8 @@ ui/desk/chart/Chart.tsx
   face=<Drop → value ×4
   first → before
   key=<div → used
-  onChange=<input → target.value | target
   onChange=Words on the chart → target.value | target
-  onChange=Your own interval → target.value | target
   onClick=<button → style.left
-  onKeyDown=<input → toFixed·3 ×2
 ui/desk/chart/Draw.tsx
   =row → max·0
   useDrawAsked() forAll#1 → ask
@@ -8094,6 +8092,11 @@ ui/desk/chart/Drawn.tsx
   =id → picked
   d=# ## Unlock Lock → open
   d=Unlock Lock → open
+ui/desk/chart/Drops.tsx
+  =v → target.value | target
+  onChange=<input → target.value | target
+  onChange=Your own interval → target.value | target
+  onKeyDown=<input → toFixed·3 ×2
 ui/desk/chart/Lines.tsx
   =observer → round#0:width | round#0:height
   =path → toFixed·3 | max·1 | toFixed·2
@@ -8140,6 +8143,10 @@ ui/desk/chart/Traded.tsx
   VAH → high
   VAL → low
   …POC VA – Zoom in to see the days → open
+ui/desk/chart/Typed.tsx
+  =lit → min#0:at
+  onChange=Interval or market → target.value | target
+  onMouseDown=Interval or market → target
 ui/desk/chart/anchors.ts
   () run#2 → after
   =bands → max·0 | min#0:MOST_BANDS
@@ -8326,6 +8333,7 @@ ui/desk/chart/stage.ts
   () show#0 → from
   () show#1 → to
   () stack#1 → min#0:GAP | min#1:max·1
+  () takes#1 → away
   () thin#0 → last ×4
   () toFixed#0 → max·0 | max#1:min·10
   () toPixel#0 → price ×2
@@ -8534,6 +8542,7 @@ ui/desk/index.tsx
   .at → borrowed
   .before → before
   .from → from
+  .picks → stops
   .r → margin
   .row → share
   .stop → stop
@@ -13746,7 +13755,7 @@ ui/phone/study.tsx
   px,#px,0) → max·14
   translate3d(#px, → max·10
 ui/phone/sure.tsx
-  #Review order##. # → plain#0:no | changed | plain#0:words | value | fee | plain#0:line
+  #Review order##. # → plain#0:no | changed | plain#0:words | value | fee
   .amount → amount
   =ends → x
   =figures → equity | equityAfter
@@ -13763,6 +13772,7 @@ ui/phone/sure.tsx
   =typed → x
   =was → before
   =who → to
+  A fast market can make it more. → plain#0:line
   Available → free | freeAfter
   BeforeAfter() cash#0 → a
   For the next 24 hours → plain#0:line | plain#0:stays
@@ -15584,10 +15594,11 @@ ui/rooms/till/sale.tsx
   =isAbove → shared ×2 | shared.left | amount
   =leaving → leaving
   =left → noBetter#0:shared.left | noBetter#0:shared
-  =lies → amount
+  =lies → ours | amount
   =much → waiting
   =off → short | limit
   =offered → amount ×3
+  =openOurs → spend
   =options → wallet
   =page → value
   =paid → value.buys | value
@@ -16517,7 +16528,7 @@ live/money/stands.ts → 12 | 2
 live/money/statements.ts → 22 | 10
 live/money/tax-file.ts → 1 | 7
 live/money/tax-report.feature.ts → 0 | 1
-live/money/then.ts → 135 | 41
+live/money/then.ts → 135 | 43
 live/money/together-sums.ts → 43 | 12
 live/money/together.ts → 17 | 7
 live/money/told.ts → 4 | 0
@@ -16839,6 +16850,7 @@ ui/desk/chart/Menus.tsx → 0 | 2
 ui/desk/chart/PointActions.tsx → 1 | 0
 ui/desk/chart/Replay.tsx → 0 | 2
 ui/desk/chart/Traded.tsx → 0 | 1
+ui/desk/chart/Typed.tsx → 0 | 1
 ui/desk/chart/chart-sets.feature.ts → 0 | 1
 ui/desk/chart/chart-sets.ts → 2 | 0
 ui/desk/chart/city-sessions.ts → 0 | 1
@@ -16852,7 +16864,7 @@ ui/desk/chart/stage.ts → 24 | 5
 ui/desk/chart/studies.ts → 0 | 1
 ui/desk/core.tsx → 21 | 16
 ui/desk/drafts.ts → 13 | 0
-ui/desk/index.tsx → 13 | 4
+ui/desk/index.tsx → 14 | 4
 ui/desk/last-picture.ts → 0 | 1
 ui/desk/look-up.ts → 0 | 1
 ui/desk/look/Field.tsx → 0 | 1
