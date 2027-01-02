@@ -224,7 +224,10 @@ export class Person {
         continue;
       }
       if (ready.status !== 200) throw new Error(`a stop was not moved: ${ready.status} ${JSON.stringify(ready.body).slice(0, 400)}`);
-      if (ready.body.does === 'place') this.stopNow = ready.body.prepared.venueClientOrderId;
+      if (ready.body.does === 'place') {
+        this.stopNow = ready.body.prepared.venueClientOrderId;
+        this.stopsNow?.push(this.stopNow);
+      }
       const sent = await this.sign(ready.body, this.desk);
       if (sent.outcome?.accepted !== true || ready.body.next === 'done') return sent;
     }

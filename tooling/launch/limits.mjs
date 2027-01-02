@@ -107,6 +107,7 @@ export async function limits({ note, fail, ca, report }) {
   const reports = [];
   const out = [];
   const waits = [];
+  let stopped = 0;
   const come = (people, traders) =>
     new Promise((yes, no) => {
       const workerData = {
@@ -127,6 +128,7 @@ export async function limits({ note, fail, ca, report }) {
         if (one.here) yes();
         else if (one.pressed) presses.push(one);
         else if (one.report) reports.push(one.report);
+        else if (one.stopped) stopped += 1;
         else if (one.stayedOut) out.push(one.stayedOut);
         else if (one.gotIn) waits.push(one.gotIn);
       });
@@ -198,6 +200,11 @@ export async function limits({ note, fail, ca, report }) {
         .join(', ')}`,
     );
     console.log(`  this machine: ${worked()}`);
+    for (const { ms: age, heard, who, hereMs } of reports
+      .flatMap(({ oldest }) => oldest)
+      .sort((a, b) => b.ms - a.ms)
+      .slice(0, 3))
+      console.log(`  the oldest money: ${seconds(age)}, somebody who ${who}, here for ${seconds(hereMs)}: ${heard.join(' | ')}`);
     const noes = new Map();
     for (const words of mine.flatMap((one) => [...one.noes, ...(one.why ? [one.why] : [])].map((why) => `${one.pressed}: ${why}`)))
       noes.set(words, (noes.get(words) ?? 0) + 1);
@@ -265,6 +272,9 @@ export async function limits({ note, fail, ca, report }) {
   }
 
   // Everything at the exchange was asked for once, and everything that was confirmed is there.
+  everybody('stop');
+  for (const until = Date.now() + 180_000; stopped < crowds.length && Date.now() < until;) await pause(500);
+  if (stopped < crowds.length) fail('a press got no answer in three minutes');
   await pause(5_000);
   let twice = 0;
   let missing = 0;
@@ -277,7 +287,9 @@ export async function limits({ note, fail, ca, report }) {
     const asked = new Set(all.flatMap(({ orders }) => orders));
     for (const [cloid, same] of there) {
       if (same.length > 1) twice += 1;
-      if (!asked.has(cloid)) nobodys += 1;
+      if (asked.has(cloid)) continue;
+      nobodys += 1;
+      console.log(`  nobody asked for: ${JSON.stringify(same).slice(0, 400)}`);
     }
     for (const { ok, orders } of all) if (ok) missing += orders.filter((cloid) => !there.has(cloid)).length;
   }
