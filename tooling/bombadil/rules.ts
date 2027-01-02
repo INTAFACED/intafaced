@@ -97,7 +97,10 @@ const look = extract((state) => {
   const waits = Object.keys(waited);
   const counts = /Nothing is sent yet, Esc stops it · \d+s/.test(body);
   const calmSince = truth ? truth.at - truth.calmFor : Date.now();
-  const waiting = waits.find((words) => !counts && Date.now() - Math.max(waited[words], calmSince) > 20_000) ?? null;
+  const waitedFor = Object.fromEntries(waits.map((words) => [words, counts ? 0 : Date.now() - Math.max(waited[words], calmSince)]));
+  // Home gives the exchange's record of a new account two minutes to hold their last trade before it says from when it counts (`CATCHES_UP`,
+  // live/money/then.ts). Only that line has the dash after it, in the place of its figure.
+  const waiting = waits.find((words) => waitedFor[words] > (words === 'Checking… –' ? 140_000 : 20_000)) ?? null;
   // The phone says it on each order page, and for what may leave on the page to withdraw. Orders that wait in the same market move the first one, at
   // another leverage, by what they are worth at most.
   const top = sheets.at(-1);
@@ -264,6 +267,9 @@ const look = extract((state) => {
               .map((o) => plain(o.price));
             const said = (p.stop.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => plain(n.replace(/,/g, '')));
             if (!real.length) return !said.length;
+            // It is closing the trade at this moment, and a thin book takes its time: no price stands for it any more.
+            if (/ fired$/.test(p.stop))
+              return truth.orders.some((o) => o.market === p.market && o.role === 'stop_loss' && o.state === 'triggered');
             // Several at prices of their own: then the desk says how many prices, "2 stops". One past the liquidation closes nothing and isn't counted.
             const split = /^(\d+) stops$/.exec(p.stop);
             if (split) return Number(split[1]) <= new Set(real).size;
@@ -361,6 +367,7 @@ const look = extract((state) => {
     nonsense: /(?:^|[\s($:])(?:NaN|undefined|null|Infinity)(?=$|[\s),.%])|\[object Object\]/.exec(body)?.[0] ?? null,
     crashed: /Something went wrong|Unexpected Application Error/.exec(body)?.[0] ?? null,
     waits: waits.length,
+    waitedFor,
     waiting,
     wrongFor,
     unseen,

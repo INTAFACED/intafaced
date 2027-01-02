@@ -397,6 +397,9 @@ export function told(states, { sent, yes, weather }) {
   for (const l of looks)
     for (const [what, ms] of Object.entries(l.wrongFor ?? {}))
       if (ms > 0) longest[what] = Math.max(longest[what] ?? 0, Math.round(ms / 100) / 10);
+  for (const l of looks)
+    for (const [words, ms] of Object.entries(l.waitedFor ?? {}))
+      if (ms > 5000) longest[`“${words}”`] = Math.max(longest[`“${words}”`] ?? 0, Math.round(ms / 100) / 10);
   const broken = {};
   for (const state of states)
     for (const one of state.metadata.violations) {
