@@ -252,8 +252,7 @@ export function AddPanel({ close }: { close: () => void }) {
                   onClick={() => put(kind, i, false)}
                   ref={(el) => {
                     if (!el) return;
-                    // The one that is shown says its number in its corner.
-                    const at0 = i === at ? { x: p.rect.x + 16, y: p.rect.y + under(p.rect, 30) + 16 } : inSight(p);
+                    const at0 = numbers()[i]!;
                     el.style.left = at0.x + 'px';
                     el.style.top = at0.y + 'px';
                   }}
@@ -266,6 +265,16 @@ export function AddPanel({ close }: { close: () => void }) {
         )}
     </div>
   );
+  /** Where each number stands, the one that is shown in its own corner. Two that this window sends to the same seam stand under each other. */
+  function numbers(): { x: number; y: number }[] {
+    const out: { x: number; y: number }[] = [];
+    for (const [i, p] of all.entries()) {
+      let { x, y } = i === at ? { x: p.rect.x + 16, y: p.rect.y + under(p.rect, 30) + 16 } : inSight(p);
+      while (out.some((o) => Math.abs(o.x - x) < 26 && Math.abs(o.y - y) < 26)) y += 28;
+      out.push({ x, y });
+    }
+    return out;
+  }
   /** Its number. Where this window would cover it, it stands further down on the seam beside its place. */
   function inSight({ mark, beside, rect }: Place): { x: number; y: number } {
     const down = rect.y + under(rect, 30);
