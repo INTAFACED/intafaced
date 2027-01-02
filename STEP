@@ -1,12 +1,6 @@
-const errors = []; page.on('pageerror', e => errors.push(e.message));
-const b = async () => await page.getByText(/went wrong|Not an exact amount/i).count();
 await page.keyboard.press('Escape');
 print(await t.close('SOL').catch(e => 'ERR ' + e.message));
-const done = page.getByRole('button', {name:/^Done/}); if (await done.count()) await done.first().click().catch(()=>{});
-print(await t.long('SOL', 50000, { leverage: 10, stop: 55 }).catch(e => 'ERR ' + e.message));
-if (await done.count()) await done.first().click().catch(()=>{});
-await page.waitForTimeout(1500);
-await page.getByRole('button', { name: /Edit SOL exits/ }).first().click(); await page.waitForTimeout(1200);
-const field = page.getByRole('textbox', { name: /Stop loss/ }).last();
-for (const v of ['h','19e','-','12,5168.3','1','55']) { await field.fill(v); await page.waitForTimeout(500); print('v=' + v, { broke: await b(), errors: errors.slice(-2) }); if (v==='h') await t.snap('l17-liq-h'); if (v==='1') await t.snap('l18-liq-past'); }
-await field.fill('55'); await field.press('Home'); await field.press('ArrowRight'); await field.pressSequentially('x'); await page.waitForTimeout(500); print('mid', { broke: await b(), errors: errors.slice(-2), val: await field.inputValue() });
+t = await home('phone');
+print(await t.long('SOL', 500, { stop: 52 }).catch(e => 'ERR ' + e.message));
+await t.snap('p1-after');
+print(await kit.pressable(page).then(x=>String(x).slice(0,1500)));
