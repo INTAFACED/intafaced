@@ -11,8 +11,13 @@
     position: absolute;
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-    contain: layout style;
-    border-radius: var(--corner);
+    /*
+     * Each box is a picture of its own. The browser puts whatever lies over a canvas in a layer, and with sixteen charts it held all of the desk against all of
+     * it whenever a row came or went: 11 ms a time on the widest screen, and 2 like this. What a box opens lies in the browser's top layer, so nothing is cut.
+     * Its corners are the panel's. Round here as well, each box was cut out once more in every picture, and the graphics chip had two thirds more to do.
+     */
+    contain: strict;
+    will-change: transform;
   }
   & .box[hidden] {
     display: none;
@@ -31,6 +36,13 @@
     right: 0;
   }
   /* What gets narrower stands outside of its box until the box is as wide as it is seen. */
+  & .box[data-way='narrower'] {
+    contain: size layout style;
+  }
+  /* On its way it has a ground of its own (`glide.ts`). */
+  & .box[data-way] {
+    border-radius: var(--corner);
+  }
   & .box[data-way='narrower'] :is(.chart, .plot) {
     overflow: visible;
   }
@@ -96,7 +108,7 @@
     content: '';
     position: absolute;
     inset: 0;
-    border-radius: inherit;
+    border-radius: var(--corner);
     box-shadow: var(--active-box);
     pointer-events: none;
     z-index: 3;
@@ -249,7 +261,7 @@
     content: '';
     position: absolute;
     inset: 0;
-    border-radius: inherit;
+    border-radius: var(--corner);
     pointer-events: none;
     z-index: 3;
     --kin: var(--link-1);

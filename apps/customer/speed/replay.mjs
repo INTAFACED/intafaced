@@ -131,10 +131,11 @@ export function fresh(body, then, now) {
 let made;
 function ownKey() {
   if (made) return made;
-  const asked = 'req -x509 -newkey rsa:2048 -nodes -keyout - -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost';
+  // `-keyout -` is a file by that name to the openssl of a Mac
+  const asked = 'req -x509 -newkey rsa:2048 -nodes -keyout /dev/stdout -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost';
   const { stdout, stderr } = spawnSync('openssl', asked.split(' '), { encoding: 'utf8' });
   const part = (what) => stdout?.match(new RegExp(`-----BEGIN ${what}-----[^]+?-----END ${what}-----`))?.[0];
-  if (!part('CERTIFICATE')) throw new Error(`openssl made no key for the ruler's server: ${stderr}`);
+  if (!part('CERTIFICATE') || !part('PRIVATE KEY')) throw new Error(`openssl made no key for the ruler's server: ${stderr}`);
   return (made = { key: part('PRIVATE KEY'), cert: part('CERTIFICATE') });
 }
 /** What the browser is started with, so that it believes this one key and no other. */
@@ -253,6 +254,8 @@ export async function replay({ dist, recording, now, wait }) {
     missing,
     files,
     asVisitor: (is) => (visitor = is),
+    /** Whoever asks for the live line (`desk.mjs`); in the ruler the page's own socket is stood in for (`livePrices`). */
+    onLine: (answer) => void server.on('upgrade', answer),
     /** Lets the first of those that wait go. `false`: nobody waits. */
     letGo() {
       if (held.length === 0) return false;
