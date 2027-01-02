@@ -4,6 +4,7 @@ import type { VenuePublicFees } from '@intafaced/contracts/trade-venue-door';
 import { add, dec, str, sub, times, ZERO } from '../../../data/decimal';
 import { begins } from '../../base/begins.ts';
 import { someRead } from '../../base/known';
+import { isBehind } from '../../base/still-loading.ts';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import type { Dec, Live, MarketId, Range, Refused, Time, Trade } from '../../plug';
 import type { Paid } from '../../plug/rest';
@@ -100,8 +101,10 @@ function missing(get: Get, lists: Listed): string[] {
   const main = get(venueStatus).up?.chainId;
   const closed = lists.gaps.flatMap((one) => (one.unconnected ? [one.words] : []));
   const beside = lists.orders?.note ? [lists.orders.note] : [];
-  const networks = lists.passages.flatMap(({ network, chainId, from, coins }) => [
-    ...(from === null && (chainId === main || holdsOn(get, chainId)) ? [`Your wallet transfers on ${network} aren’t listed`] : []),
+  const networks = lists.passages.flatMap(({ network, chainId, from, coins, behindSince }) => [
+    ...(from === null && behindSince === undefined && (chainId === main || holdsOn(get, chainId))
+      ? [`Your wallet transfers on ${network} aren’t listed`]
+      : []),
     ...(from !== null && from > 0 ? [`Your wallet on ${network} is listed from ${dayDate(from)} on`] : []),
     ...(from !== null && coins ? [`On ${network} only ${coins.join(', ')} is listed`] : []),
   ]);
@@ -114,12 +117,12 @@ function missing(get: Get, lists: Listed): string[] {
 const lagging = ({ passages }: Listed): Listed['gaps'] =>
   passages.flatMap(({ network, chainId, behindSince: at }) => {
     if (at === undefined) return [];
-    const day = dayDate(at);
-    const since = day === dayDate(Date.now()) ? clockTime(at) : `${day}, ${clockTime(at)}`;
+    const day = at === null ? '' : dayDate(at);
+    const since = at === null ? '' : ` since ${day === dayDate(Date.now()) ? clockTime(at) : `${day}, ${clockTime(at)}`}`;
     return [
       {
         of: 'wallet' as const,
-        words: `Your wallet transfers on ${network} since ${since} are still loading`,
+        words: `Your wallet transfers on ${network}${since} are still loading`,
         chainId,
         came: true as const,
       },
@@ -359,8 +362,10 @@ const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> }
   // what trades and funding come to needs only the lists of the exchange, and of the orders from their own wallet
   const only = ask.what === 'trades' || ask.what === 'funding' || ask.market !== undefined;
   const found = kept(
-    ({ rows, trades, count, gaps, coming, whole, today, unconnected }: Pick<Told, 'rows' | 'trades' | 'gaps' | 'coming'> & Shown) => {
+    ({ rows, trades, count, gaps, coming: left, whole, today, unconnected }: Pick<Told, 'rows' | 'trades' | 'gaps' | 'coming'> & Shown) => {
       const { sums, ...all } = activityOf(rows, ask, count, gaps, today, trades);
+      // funding is on the exchange's list alone
+      const coming = ask.what === 'funding' ? left.filter((one) => !isBehind(one)) : left;
       // each line is right by itself, and what they come to together is only said once all of them are here
       return { ...all, sums: whole ? sums : null, ...(coming.length > 0 ? { coming } : {}), ...(unconnected ? { unconnected } : {}) };
     },

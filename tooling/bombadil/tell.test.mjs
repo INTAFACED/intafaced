@@ -23,6 +23,8 @@ test('a fault near money is told without its rule, its steps or its amounts', ()
   assert.equal(issues.length, 1);
   assert.match(issues[0].title, /near money/);
   assert.doesNotMatch(JSON.stringify(issues), /0\.0123|Close now|twice|sentOnlyAfterYes|without a press/);
+  // Catches: an issue that sends its builder to play until chance shows the same again, though the night kept it.
+  assert.match(news(night(secret), 'https://x/runs/123').issues[0].body, /bombadil\.mjs night 123`/);
 });
 test('the same fault from two machines is one issue, with the shorter way', () => {
   const { issues } = news([...night(fault()), ...night(fault({ steps: ['1. Press "B"'] }))], 'https://run');

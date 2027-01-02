@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "integration test")]
 //! A cashier typed too much and asks the owner for the refund. The owner hears of it, says no or gives it back, and it goes back once.
 use crate::bank_orders_db::PretendBank;
-use crate::card_ops_kit::{Answer, CUSTOMER, HOLDER, Kit, OTHER, call, text, uuid};
+use crate::card_ops_kit::{Answer, CUSTOMER, HOLDER, Kit, OTHER, call, count, text, uuid};
 use crate::shop_payments_db::{Pay, has, open, pay, scan};
 use crate::till_db::{joins, sales, till};
 use service_kit::json::Json;
@@ -123,13 +123,25 @@ fn a_cashier_asks_and_only_the_owner_gives_it_back_once() {
     assert_eq!(at_till(&k, OTHER)[0].get("no"), Some(&Json::Bool(true)));
     assert_eq!(has(&k, HOLDER), before);
 
-    // Asked once more, and a yes on two devices gives back once.
+    // Asked once more, and a yes on two devices gives back once. The partner has done the first when its answer gets lost, as it also does
+    // on a machine too busy to hear it within two seconds (#23465). So nobody says "done" yet, and no dollars move.
     wants(&second, "40500").ok();
     let yes = [("id", second.as_str()), ("sale", &sale), ("minor", "40500")];
-    for _ in 0..2 {
-        let gone = ask(&k, HOLDER, "bankPay.tillRefund", &yes).ok();
-        assert_eq!(text(&gone, "state"), "done");
-    }
+    let gives = || text(&ask(&k, HOLDER, "bankPay.tillRefund", &yes).ok(), "state");
+    bank.rehearse(&["lose", "refund", "1"]);
+    assert_eq!(gives(), "checking");
+    assert_eq!(has(&k, HOLDER), before);
+    assert!(asks(&home(&k, HOLDER)).is_empty());
+    // The next yes finds out. Another answer may come too late there too, so it is pressed a few times, and never forever.
+    assert!((0..5).any(|_| gives() == "done"), "it never came to an end");
+    assert_eq!(
+        (before.as_str(), has(&k, HOLDER).as_str()),
+        ("37.57", "39.75")
+    );
+    // Once it is done, it stays done, and one more yes gives nothing more.
+    assert_eq!(gives(), "done");
+    assert_eq!(has(&k, HOLDER), "39.75");
+    assert_eq!(count(&k, "SELECT count(*) FROM bank.shop_refunds"), 1);
     let sold = sales(&k, OTHER).1;
     assert_eq!(text(&sold[0], "refunded"), "40500");
     assert!(asks(&home(&k, HOLDER)).is_empty());

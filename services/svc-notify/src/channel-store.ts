@@ -117,6 +117,8 @@ export interface TargetStore {
   keepDevice(userId: string, device: string, signIn: string): Promise<boolean>;
   /** Ends every push device that hears for one of these sign-ins. */
   endSignIns(userId: string, signIns: readonly string[]): Promise<void>;
+  /** The mail address and the phone number confirmed before then have to be confirmed again. */
+  doubt(userId: string, before: Date): Promise<void>;
 }
 
 /** Extract the Web Push endpoint URL from a JSON subscription target, or null when not a JSON subscription. */
@@ -435,6 +437,11 @@ export class MemoryTargetStore implements TargetStore {
 
   async endSignIns(userId: string, signIns: readonly string[]): Promise<void> {
     this.drop(userId, 'push', (one) => one.signIn != null && signIns.includes(one.signIn));
+  }
+
+  async doubt(userId: string, before: Date): Promise<void> {
+    for (const row of this.rows.values())
+      if (row.userId === userId && row.channel !== 'push' && row.verifiedAt && row.verifiedAt < before) row.verifiedAt = null;
   }
 
   private drop(userId: string, channel: ChannelId, which: (one: ChannelTarget) => boolean): boolean {
@@ -871,6 +878,13 @@ export class PostgresTargetStore implements TargetStore {
       `;
       return true;
     });
+  }
+
+  async doubt(userId: string, before: Date): Promise<void> {
+    await this.sql`
+      UPDATE notify.channel_targets SET verified_at = NULL, updated_at = now()
+       WHERE user_id = ${userId} AND channel <> 'push' AND verified_at < ${before}
+    `;
   }
 
   async endSignIns(userId: string, signIns: readonly string[]): Promise<void> {

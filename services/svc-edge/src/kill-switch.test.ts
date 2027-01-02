@@ -192,6 +192,16 @@ it('lets what an order at the exchange is be judged by svc-trade while trading i
   );
 });
 
+// Catches: several calls in one request, of which one harmless one carries the others past a module that is switched off.
+it('lets several calls in one request through a stopped module only when each of them is a way out', () => {
+  const state = new KillSwitchState();
+  state.set('trade', true, OPERATOR, WHY);
+  const refused = (calls: string) => state.decide(`/api/trade/trpc/${calls}`, 'POST').refused;
+  expect(refused('orders.cancel,orders.cancelAll')).toBe(false);
+  for (const calls of ['orders.cancel,orders.create', 'orders.create,orders.cancel', 'orders.cancel%2Corders.create'])
+    expect(refused(calls), calls).toBe(true);
+});
+
 // Catches: a strategy or an order in parts that nobody can end while trading is off, and a start that comes in beside it.
 it('lets what trades by itself be ended while trading is off, marked as a way out, and lets none of it start, go on or grow', () => {
   const state = new KillSwitchState();

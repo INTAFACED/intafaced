@@ -9,7 +9,7 @@ import { dayDate, shownZone } from '../shared.ts';
 import { isTold, urgencyOf } from '../one-line.ts';
 import { forBills, safeUnread } from '../safe-short.ts';
 import { scheduleLists, scheduledOrders } from '../spread-orders.ts';
-import { stillLoading } from '../still-loading.ts';
+import { isBehind, stillLoading } from '../still-loading.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
 import { alsoNow } from '../also.ts';
@@ -32,7 +32,7 @@ import { besideTheirs, lookedAtAnswer } from './looked-at.ts';
 import { FALLS, stopsPicture } from './account-picture.ts';
 import type { Act, Row, Seen } from './rows.ts';
 import { wholeComes, wholeOf } from './whole.ts';
-import { asksWord } from '../manual.ts';
+import { asksWord, manualSays } from '../manual.ts';
 import { asksSafe, asksUp } from '../open-pages.ts';
 import { current, questionsOn } from './suggestion.ts';
 
@@ -67,10 +67,12 @@ const ordinaryWords = new Set(
 );
 
 /** A named coin must never receive a figure for the whole account. */
-function scoped(names: Shelf, text: string): boolean {
-  return plain(text)
-    .split(' ')
-    .some((w) => w.length >= 2 && !ordinaryWords.has(w) && (names.calls.has(w) || names.said.has(w)));
+function scoped(s: Seen, names: Shelf, text: string): boolean {
+  const said = plain(text),
+    words = said.split(' ');
+  if (words.some((w) => w.length >= 2 && !ordinaryWords.has(w) && (names.calls.has(w) || names.said.has(w)))) return true;
+  // "Safe Superintelligence" is a company, and not "am I safe". Only the list of assets knows every full name.
+  return words.length > 1 && (s.plug.daily?.find(text, 3) ?? []).some((f) => plain(f.asset.name ?? '') === said);
 }
 
 // The optional Money feed owns both exact figures. A higher personal savings goal is not an unpaid bill.
@@ -317,16 +319,18 @@ function read(s: Seen, names: Shelf, q: Question): Row {
     // Which trade is offered its stop, and at what price, comes with the dangers.
     if (q.intent === 'stops') never = first(p.dangers);
     if (q.intent === 'fees' || q.intent === 'funding' || q.intent === 'result') {
-      const activity = p.money?.activity?.(span(q, now));
+      // Funding is on the exchange's list alone, so it has its answer while the wallet's list is behind.
+      const activity = p.money?.activity?.({ ...span(q, now), ...(q.intent === 'funding' ? { what: 'funding' as const } : {}) });
       from = activity;
       const value = current(activity);
       if (value && !value.gaps.length && !value.coming?.length) facts.sums = value.sums;
       // A missing network fee stands among the gaps too, and is said in plainer words.
-      facts.lacks = value?.sums?.missingFees ? 'network fee' : (value?.gaps[0] ?? null);
+      const behind = value?.coming?.find(isBehind);
+      facts.lacks = behind ?? (value?.sums?.missingFees ? 'network fee' : (value?.gaps[0] ?? null));
       // A list that failed stands in `coming` too, and it can stay like that for as long as its service is down.
-      const loads = value?.coming?.some(stillLoading) ?? false;
+      const loads = value?.coming?.some((one) => stillLoading(one) && !isBehind(one)) ?? false;
       reads ||= loads;
-      facts.pastUnread = loads ? null : (value?.coming?.[0] ?? null);
+      facts.pastUnread = loads ? null : (value?.coming?.find((one) => !isBehind(one)) ?? null);
       // What closed is exact by itself. The trades only say whether something is still open, and for that the last answer is good enough.
       if (q.intent === 'result') {
         const open = p.positions.read();
@@ -558,7 +562,7 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
   // "Can I afford this?": the line asks which trade, and its card says what that one leaves.
   if (asksAfford(text) && ordinary(text, (w) => names.calls.has(w) || names.said.has(w))) return null;
   if (primary?.intent === 'unknown') return read(s, names, primary);
-  if (primary && !scoped(names, text)) {
+  if (primary && !scoped(s, names, text)) {
     const theirs = lookedAtAnswer(s.plug, names, primary, s.now());
     if (theirs) return theirs;
     // Keep exact legacy reads. Of everything they have there is one answer, and it says where it lies too.
@@ -568,8 +572,10 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
     const own = read(s, names, primary);
     return besideTheirs(s.plug) ? { ...own, title: `${primary.de ? 'Dein eigenes Konto' : 'Your own account'}: ${own.title}` } : own;
   }
+  // "How much to buy" is what the first order's form asks, and the page that explains it stands in the list.
   if (
     soundsLikeQuestion(text) &&
+    !manualSays(text) &&
     /\b(buy|sell|long|short|close|reduce|flip|flatten|halve|reverse|dump|swap|convert|pay|exit|bid|move|withdraw|transfer|send|cancel|set|add|kauf\w*|verkauf\w*|schlie\w*|sende\w*|stornier\w*)\b/i.test(
       text,
     ) &&

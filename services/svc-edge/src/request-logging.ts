@@ -52,6 +52,26 @@ const DOES = new Set([
   'words',
 ]);
 
+/** Rooms whose addresses hold codes, wallets and order numbers, with the words of their own paths. Any other part is left out, so a path with a new word loses only that. */
+const ROOMS: readonly { readonly at: string; readonly says: ReadonlySet<string> }[] = [
+  {
+    at: '/api/firm-payouts/',
+    says: new Set(
+      'v1 room desk approver join payouts list ask sign withdraw go-on moved approvals receipts firm firms settings keys config'.split(' '),
+    ),
+  },
+  {
+    at: '/api/onchain/',
+    says: new Set(
+      'v1 desk wallets proof prove practice-money quotes orders draft outcomes cancellation cancel plans repeat stop acting end begun away approval withdrawal trades'.split(
+        ' ',
+      ),
+    ),
+  },
+];
+/** Our own number of something. It opens nothing for anybody but its owner. */
+const OWN_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
 const FIELD = /^[a-z][a-z0-9_.-]{0,40}$/i;
 /** Behind the question mark: what was asked about, without what somebody put there. */
 function withoutValues(url: string): string {
@@ -67,7 +87,16 @@ function withoutValues(url: string): string {
 /** An address as our own logs may show it. */
 export function loggedPath(url: string): string {
   const path = resolvedPathname(url);
-  if (path === null) return /people-?pay/i.test(decoded(url)) ? BETWEEN_PEOPLE : withoutValues(url);
+  if (path === null)
+    return /people-?pay/i.test(decoded(url))
+      ? BETWEEN_PEOPLE
+      : (ROOMS.find(({ at }) => decoded(url).toLowerCase().includes(at.slice(0, -1)))?.at ?? withoutValues(url));
+  const room = ROOMS.find(({ at }) => path.startsWith(at));
+  if (room !== undefined) {
+    const parts = path.slice(room.at.length).split('/');
+    const [, query] = withoutValues(url).split('?');
+    return `${room.at}${parts.map((part) => (part === '' || room.says.has(part) || OWN_ID.test(part) ? part : '…')).join('/')}${query === undefined ? '' : `?${query}`}`;
+  }
   if (!path.startsWith(BETWEEN_PEOPLE)) return withoutValues(url);
   const [version = '', what = '', whose, does, ...more] = path.slice(BETWEEN_PEOPLE.length).split('/');
   const known = [version === 'v1' ? version : '…', ...(what === '' ? [] : [WHAT.has(what) ? what : '…'])];

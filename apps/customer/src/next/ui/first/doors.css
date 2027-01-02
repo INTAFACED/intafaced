@@ -108,6 +108,11 @@
   & .ft-doors-head {
     flex-wrap: wrap;
     row-gap: 0;
+    /* A wider letter breaks the title, and never sends "Skip" to a line of its own. */
+    & h2 {
+      flex: 1 1 0;
+      min-width: 0;
+    }
     & small {
       order: 1;
       flex-basis: 100%;

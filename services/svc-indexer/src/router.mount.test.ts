@@ -192,6 +192,9 @@ describe('svc-indexer mount — serving honesty', () => {
     }).createCaller(anonymous());
     const ask = () => caller.explorer.address.txs({ chainId: CHAIN_ID, address: ACCOUNT });
 
+    // with no block read yet, an empty list isn't a wallet where nothing moved (#23351)
+    expect(await ask()).toMatchObject({ rows: [], asOfHeight: null, behindSince: null });
+    expect(await caller.explorer.address.txs({ chainId: CHAIN_ID + 1, address: ACCOUNT })).not.toHaveProperty('behindSince');
     await indexer.sync();
     expect(await ask()).toMatchObject({ asOfHeight: 2, behindSince: source.canonical()[2]!.timestamp });
     await indexer.sync();

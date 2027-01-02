@@ -25,10 +25,12 @@ interface Limited {
   readonly later?: readonly Frees[] | undefined;
   /** The whole limit, where nothing of it is used: then nothing ends, and only the limit itself says why. */
   readonly unused?: Dec | undefined;
+  /** It is the one everybody begins with, so they never set it. `raise`: they can have a higher one. */
+  readonly everybodys?: { readonly raise: boolean } | undefined;
 }
 /** `shown`: an amount as the screen writes it. */
 export function limitSays(
-  { all, there: home = all, now, more, later = [], unused }: Limited,
+  { all, there: home = all, now, more, later = [], unused, everybodys }: Limited,
   shown: (amount: Dec) => string,
   at = Date.now(),
 ): string {
@@ -36,6 +38,9 @@ export function limitSays(
     waits = sub(all, now),
     // From the two sums as they stand on the page, so that the three add up there.
     held = shown(sub(noBetter(home), noBetter(now)));
+  // Somebody new read "At most $1,000 can leave" as a limit of theirs that they had never set, and looked for it for five minutes.
+  if (more === null && unused && everybodys)
+    return `${there} INTAFACED starts everybody with a limit of ${shown(unused)} in 24 hours, so ${held} has to wait.${everybodys.raise ? ' You can raise it under “What can leave”.' : ''}`;
   if (more === null)
     return unused
       ? `${there} At most ${shown(unused)} can leave in 24 hours, so ${held} has to wait.`
@@ -83,6 +88,7 @@ export function goesNow(of: SpendNow, pay: PayNow | null, frozen: boolean, then 
             more: its?.more ?? null,
             later: its?.later,
             unused: its && whole && cmp(its.left, whole) >= 0 ? whole : undefined,
+            everybodys: its?.everybodys ? { raise: !!its.raise } : undefined,
           },
           shown,
         );

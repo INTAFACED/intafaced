@@ -54,6 +54,8 @@ import { NONE, type Drawing, type Shape, isAnchor } from './drawings';
 import { Draw, DrawMenu, toolKey, useDrawAsked } from './Draw';
 import { Typed } from './Typed';
 import { begins } from '../chart-focus';
+import { goes, historyWay, type Steps, type Way } from '../doing';
+import { drawn, label, PROFILES, SCALES, STYLES } from './names';
 import { useDrawn } from './use-drawn.ts';
 import { FIRST } from './first.ts';
 import { goOn, pastAsked, replayFrom } from '../past/now.ts';
@@ -83,16 +85,7 @@ export interface ChartChoice {
   vs: readonly MarketId[];
   profile?: Setup['profile'];
 }
-export const STYLES: readonly [Style, string, string][] = [
-  ['candles', 'Candles', 'M6 3v4m0 8v6M3 7h6v8H3zM17 3v8m0 7v3m-3-10h6v7h-6z'],
-  ['hollow', 'Hollow candles', 'M6 3v4m0 8v6M3 7h6v8H3zM17 5v14M14 8h6v8h-6z'],
-  ['bars', 'Bars', 'M7 4v16M3 8h4M7 16h4M17 3v15M13 13h4M17 6h4'],
-  ['line', 'Line', 'M2 18l7-9 4 4 9-9'],
-  ['area', 'Area', 'M2 14l7-7 4 4 9-7v16H2z'],
-  ['heikin', 'Heikin-Ashi', 'M5 6v12M2 9h6v6H2zM12 4v13M9 7h6v7H9zM19 2v12M16 5h6v6h-6z'],
-];
-export const PROFILES = { screen: 'Visible range', days: 'Daily', sessions: 'Asia, London, New York' } as const;
-export const label = (iv: Interval) => (/[dw]$/.test(iv) ? iv.toUpperCase() : iv);
+export { label, PROFILES, STYLES };
 export const useSlot = <T,>(slot: Slot<T>) => useSyncExternalStore(slot.watch, slot.read);
 export const Glyph = ({ d, size = 15 }: { d: string; size?: number }) => (
   <svg
@@ -174,7 +167,7 @@ export function Chart({ m, small = false, id = 'main' }: { m: Market; small?: bo
   return <View m={m} chosen={chosen} choose={choose} whole={!small} />;
 }
 /** The chart for the boxes. */
-function Boxed({ id, market, chosen, choose, show }: BoxProps<ChartChoice>) {
+function Boxed({ id, market, chosen, choose, show, steps }: BoxProps<ChartChoice>) {
   const m = useMarket(market),
     markets = useFeed(usePlug().markets);
   const shell = useShell(),
@@ -184,7 +177,7 @@ function Boxed({ id, market, chosen, choose, show }: BoxProps<ChartChoice>) {
   const other = market === shell.market && move && market !== move.row.market ? val(markets)?.find((x) => x.id === move.row.market) : null;
   return m ? (
     <>
-      <View key={m.id} box={id} m={m} chosen={chosen} choose={choose} show={show} held={held} />
+      <View key={m.id} box={id} m={m} chosen={chosen} choose={choose} show={show} held={held} steps={steps} />
       {other && (
         <Shell.Provider value={{ ...shell, market: other.id }}>
           <FrameContext.Provider
@@ -241,7 +234,10 @@ function View({
   box,
   show,
   held,
+  steps,
 }: {
+  /** What was done on it beside drawing: its settings and its markets. */
+  steps?: Steps | undefined;
   /** Another market, by the rules of its box. Without it nothing is typed here. */
   show?: (market: MarketId) => void;
   held?: RefObject<boolean>;
@@ -264,6 +260,7 @@ function View({
     { w, mark: ofPlot } = useBox(host);
   const [stage, ready] = useState<Stage | null>(null);
   const [tool, hold] = useState<Shape | null>(null);
+  const [stays, keepTool] = useStored('chart-tool-stays', false);
   const [writing, write] = useState<Drawing | null>(null);
   const [menu, open] = useState<{ x: number; y: number; price: Dec; mark: Mark | null; drawing: Drawing | null } | null>(null);
   const [asked, askAlert] = useState<AskedAlert | null>(null);
@@ -312,8 +309,8 @@ function View({
     [iv, chosen.style, chosen.scale, studies, chosen.vs, chosen.profile, settings.volume, settings.levels],
   );
   useAskAhead(plug.candles(m.id, madeOf(iv), 'chart'));
-  const now = useRef({ hands, shell, keep, latest });
-  now.current = { hands, shell, keep, latest };
+  const now = useRef({ hands, shell, keep, latest, stays });
+  now.current = { hands, shell, keep, latest, stays };
   // Keep the Stage instance alive across `<Activity mode="hidden">` -> `visible` flips (pausing all feeds/listeners/RAF while hidden)
   // so tab/focus switches (and Home <-> Desk when paired with `<Activity>`) never rebuild canvases or reset pan/zoom.
   const kept = useRef<{ plug: typeof plug; marketId: MarketId; hands: typeof hands; host: HTMLDivElement; stage: Stage } | null>(null);
@@ -359,6 +356,7 @@ function View({
           menu: (x, y, price, mark, drawing) => open({ x, y, price, mark, drawing }),
           beside: () => now.current.shell.market !== m.id,
           picks: () => !!now.current.hands.picks?.(m.id),
+          stays: () => now.current.stays,
           still: win.matchMedia('(prefers-reduced-motion: reduce)').matches,
         },
       );
@@ -414,6 +412,29 @@ function View({
     stage?.showReady();
   }, [stage, iv]);
   const set = (part: Partial<ChartChoice>) => choose({ ...chosen, ...part });
+  /** One step over everything that was done on this chart, and a line that says what came or went. False: there is none. */
+  const turn = (way: Way): boolean => {
+    const words = stage && goes([...(steps ? [steps] : []), stage.lines(drawn)], way);
+    // On the desk's own quiet line: the other one is for warnings.
+    if (words) (steps?.tell ?? shell.tell)(`${way === 'back' ? 'Undo' : 'Redo'} · ${words}`);
+    return !!words;
+  };
+  /** Alt+A: an alert at the price under the pointer, as its menu makes one; its line says that it is there. Alt+R: back to the newest candle, with the prices fitted. */
+  const atHand = (e: React.KeyboardEvent): boolean => {
+    if (!stage || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.code !== 'KeyA' && e.code !== 'KeyR')) return false;
+    if (e.repeat) return true;
+    if (e.code === 'KeyR') {
+      stage.home();
+      return true;
+    }
+    const alerts = plug.daily?.alerts,
+      at = stage.priceUnder();
+    if (!alerts) return false;
+    const problem = at === null ? 'Point at a price first.' : alerts.look({ market: m.id, price: at }).problem;
+    if (problem || at === null) shell.tell(problem ?? '');
+    else void alerts.make({ market: m.id, price: at }).then((a) => void ('refused' in a && shell.tell(a.words)));
+    return true;
+  };
   const ma = chosen.studies.find((u) => u.key === 'ma20');
   // Said here and not asked of the page by `:has()`: a rule for "every child of what has tabs" is worked out anew for the whole desk at every price.
   const tabbed = !!useFrame()?.tabs;
@@ -423,15 +444,25 @@ function View({
       data-market={m.id}
       onKeyDown={(e) => {
         // A selected chart owns what is typed, wherever in it the keyboard stands. Its menus and fields read their own.
+        const on = e.target as HTMLElement,
+          way = historyWay(e);
+        if (way) {
+          // A field has a history of its own. Without a step here the key belongs to the desk.
+          if (e.defaultPrevented || composing(e.nativeEvent) || on.closest('input,textarea,[contenteditable=true]') || !turn(way)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          // It can take away the line that was picked, and its whole toolbar with it.
+          if (on.closest('.picked')) stage!.focus();
+          return;
+        }
         const leaves = e.key === 'Escape';
         if (!show || !(leaves || begins(e)) || e.defaultPrevented || composing(e.nativeEvent)) return;
-        const at = e.target as HTMLElement;
-        if (at.closest('input,textarea,select,[contenteditable=true],[popover],[role=menu],[role=dialog]')) return;
+        if (on.closest('input,textarea,select,[contenteditable=true],[popover],[role=menu],[role=dialog]')) return;
         e.preventDefault();
         e.stopPropagation();
         // From a button of its bar too, and like on the canvas: a tool in hand goes first, then the order has the keys again.
         if (!leaves) return void (e.repeat || type(e.key));
-        if (!stage?.cancel()) at.blur();
+        if (!stage?.cancel()) on.blur();
       }}
     >
       {/* A press between controls picks this chart for Search without adding a Tab stop. */}
@@ -457,7 +488,7 @@ function View({
           </button>
         )}
         <Indicators small={w < 420} chosen={chosen} set={set} m={m} since={() => hold('vwap')} />
-        <Draw tool={tool} hold={hold} w={w} stage={stage} drawings={drawings} />
+        <Draw tool={tool} hold={hold} w={w} stage={stage} drawings={drawings} turn={turn} stays={stays} keepTool={keepTool} />
         <i className="grow" />
         {w >= 440 && <Replays m={m} play={play} iv={iv} stage={stage} choose={choosing} />}
         {w >= 440 && (
@@ -510,9 +541,10 @@ function View({
                 return;
               }
             }
+            if (historyWay(e)) return;
             const asked = toolKey(e);
             if (asked) hold(tool === asked ? null : asked);
-            if (asked || stage?.key(e)) {
+            if (asked || atHand(e) || stage?.key(e)) {
               e.preventDefault();
               e.stopPropagation();
             }
@@ -618,15 +650,6 @@ function Indicators({ small, ...rest }: Pick<ListProps, 'chosen' | 'set' | 'm' |
     </Drop>
   );
 }
-/** Only the drawing controls share the canvas's history keys. A note still has its own text history. */
-export function drawingKey(e: React.KeyboardEvent, stage: Stage | null) {
-  if (e.defaultPrevented || composing(e.nativeEvent) || e.altKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return;
-  if (!stage?.key(e)) return;
-  e.preventDefault();
-  e.stopPropagation();
-  return true;
-}
-
 /** Heard when the keys walk the candles. */
 function Said({ stage }: { stage: Stage }) {
   const r = useSlot(stage.reading);

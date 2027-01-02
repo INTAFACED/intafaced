@@ -266,6 +266,15 @@ export function pocketsOf(seen: Seen, pay: Known<PayNow>, bills: SpendNow['bills
       };
 }
 
+/** The same places, and nobody can say of any what lies there now. */
+const silentOf = ({ parts }: SpendNow): SpendNow => ({
+  now: '0',
+  atShop: null,
+  stillComing: '0',
+  bills: null,
+  parts: parts.map(({ pocket }) => ({ pocket, amount: null })),
+});
+
 /** What lies in the open wallet, which they brought, and in the one that Pay uses instead. `holdings`: null where the open one couldn't be read. */
 function besides(name: string, holdings: Have['holdings'] | null, pay: Known<PayNow>): NonNullable<SpendNow['brought']> {
   const now = pay.is === 'old' && Date.now() - pay.at >= LATE_MS ? null : valueOf(pay);
@@ -396,7 +405,7 @@ export function createSpend({
       next: next && { market: marketOf(next.market), stop: str(next.price), first: next.first, more: written(next.more) },
     });
   }, paced);
-  let last: { readonly whose: string; readonly at: number; readonly of: SpendNow } | null = null;
+  let last: { readonly whose: string; readonly wallet: string | null; readonly at: number; readonly of: SpendNow } | null = null;
   const now = derive((get): Known<SpendNow | null> => {
     const whose = get(mine);
     if (last?.whose !== whose) last = null;
@@ -413,11 +422,22 @@ export function createSpend({
       billsOf(get(plan), all.value.places),
       signing,
     );
+    const wallet = all.value.places.find((one) => one.where === 'wallet' && !one.aside)?.address?.toLowerCase() ?? null;
     const value = pockets?.brought ? withMove(pockets, valueOf(get(ways)), home ? get(home) : null) : pockets;
     const pays = paying.is === 'known' ? paying.value.off === null : paying.is !== 'old' && !signing;
-    if (value && all.is === 'known' && pays && value.parts.every(({ amount }) => amount !== null)) last = { whose, at: all.at, of: value };
+    if (value && all.is === 'known' && pays && value.parts.every(({ amount }) => amount !== null))
+      last = { whose, wallet, at: all.at, of: value };
     if (value && (all.is === 'old' || !pays) && last) return { ...all, value: { ...value, earlier: { at: last.at, of: last.of } } };
     const other = valueOf(paying)?.brought;
+    // Every place went silent. What was there in this same wallet stays told, with its time.
+    if (
+      !value &&
+      last &&
+      last.wallet === wallet &&
+      last.of.brought?.name === (valueOf(paying) ? other : last.of.brought?.name) &&
+      last.of.now !== '0'
+    )
+      return { is: 'old', at: last.at, value: { ...silentOf(last.of), earlier: { at: last.at, of: last.of } } };
     return value ? { ...all, value } : { is: 'unknown', why: `${other ?? 'What you can spend'} can’t be read right now.` };
   });
   const keysOf =

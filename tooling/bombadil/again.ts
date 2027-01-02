@@ -19,7 +19,7 @@ const page = extract((state) => ({
   behind: Object.entries(JSON.parse(state.window.sessionStorage.getItem('bombadil') ?? '{}'))
     .filter(([, one]) => (one as { at: number | null }).at !== null)
     .map(([name]) => name),
-  waits: Object.keys(state.window.__waited ?? {}).length,
+  waits: Object.keys(state.window.__waits?.() ?? {}).length,
   ready: !!state.window.__truth,
 }));
 const over = registerCustomAction('it is over', async (_document, window) => {
@@ -82,6 +82,7 @@ export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule
   let twice = false;
   // What is written into a page that is still opening is gone a moment later. So it has to stand there, with its buttons, for two moments.
   let stands = 0;
+  let entering = false;
   // A sheet that still slides in carries its buttons along, so one is pressed where it was seen twice.
   let place = '';
   const moves = (one: ActionTemplate) => {
@@ -98,7 +99,9 @@ export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule
       began ||= now;
     }
     if (stands < 3 && now - began < 15_000) {
-      stands = ready && steps.current.found.length > 2 ? stands + 1 : 0;
+      // At the door, where two people share the browser, there is little to press.
+      const atDoor = !entering && steps.current.who === null;
+      stands = ready && (atDoor || steps.current.found.length > 2) ? stands + 1 : 0;
       if (stands < 3) return [settle()];
       since = now;
     }
@@ -113,7 +116,9 @@ export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule
         const one = list[at]!;
         [at, since, paused, place, twice] = [at + 1, 0, false, '', false];
         asked = decides(one) || /^write /.test((one as { Custom?: { name: string } }).Custom?.name ?? '') ? one : null;
-        if (next === 'Reload' || next === 'Back' || next === 'Forward') [stands, began] = [0, now];
+        const own = (one as { Custom?: { name: string } }).Custom?.name;
+        entering = own === 'signs in';
+        if (next === 'Reload' || next === 'Back' || next === 'Forward' || own === 'sign-in ends' || entering) [stands, began] = [0, now];
         return [next];
       }
       // The same dollars went this way in an earlier try, so here the app asks for a yes that the first time didn't take.

@@ -80,7 +80,7 @@ test('the list says for how long to look, and each rule with a clock is known by
   assert.deepEqual(shortStory([], 0), ['1. Open the page']);
   assert.deepEqual(shortStory([click('Confirm')], 10.2), ['1. Press "Confirm"', '2. wait 10 seconds']);
   const clocks = [
-    ...readFileSync(new URL('./rules.ts', import.meta.url), 'utf8').matchAll(/export const (\w+) = within\([\d]+, '(\w+)'\)/g),
+    ...readFileSync(new URL('./rules.ts', import.meta.url), 'utf8').matchAll(/export const (\w+) = within\([\d.]+, '(\w+)'\)/g),
   ];
   assert.ok(clocks.length > 5);
   for (const [, rule, as] of clocks) assert.equal(RULES[rule].as, as, rule);

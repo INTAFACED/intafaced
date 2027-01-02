@@ -119,8 +119,8 @@ export const INDEXER_EXPLORER_ADDRESS_TXS = defineProcedure({
     asOf: z.string(),
     /** Null when nothing here reads this network: then no row is not the same as nothing moved. */
     asOfHeight: z.number().int().nullable(),
-    /** Only while the reader is behind the chain: the unix second of the last block it has. What moved after it isn't in `rows` yet. */
-    behindSince: z.number().int().optional(),
+    /** Only while the reader is behind the chain: the unix second of the last block it has. What moved after it isn't in `rows` yet. Null: it has no block yet. */
+    behindSince: z.number().int().nullable().optional(),
     /** Only on a network read wallet by wallet: the coins looked for, and the unix second it looks back to. */
     coverage: z.object({ tokens: z.array(z.string()), since: z.number().int() }).optional(),
   }),

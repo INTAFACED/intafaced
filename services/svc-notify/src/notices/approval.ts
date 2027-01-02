@@ -4,9 +4,12 @@ import type { NoticeApprovalConsumer } from './board.js';
 
 type S2sKey = { signer: ServiceSigner; mode: ServiceAuthMode };
 
-export function noticeApprovalConsumerFromProcessEnv(s2s: S2sKey | undefined): NoticeApprovalConsumer | null {
+export function noticeApprovalConsumerFromEnv(
+  env: { INTERNAL_SERVICE_SECRET?: string | undefined },
+  s2s: S2sKey | undefined,
+): NoticeApprovalConsumer | null {
   const url = process.env.IDENTITY_URL?.trim() ?? '';
-  const secret = process.env.INTERNAL_SERVICE_SECRET?.trim() ?? '';
+  const secret = env.INTERNAL_SERVICE_SECRET?.trim() ?? '';
   if (!url || secret.length < 32) return null;
   try {
     void new URL(url);

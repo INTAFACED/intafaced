@@ -1,7 +1,7 @@
 //! A shop gives rupiah back, and whoever paid gets their own dollars back. First it is written down, then the partner is asked under a number that
 //! never changes, and only its yes moves dollars. Refunds under way count, so all of them together are never more than the sale.
 use super::{Bank, DAY, Deps, Json, Refusal, field, invalid, orders, pg, positive, refuse, text};
-use super::{unavailable, with};
+use super::{staff::At, unavailable, with};
 use crate::{
     door::Ctx,
     locks::with_lock,
@@ -12,7 +12,8 @@ use service_kit::money::Amount;
 
 /// So long the person gets exactly the dollars they paid, whatever the rate does.
 pub(super) const DAYS: i64 = 7;
-pub(super) const REFUNDS: &str = "SELECT user_id,id::text,sale::text,minor,refused_ms IS NOT NULL,gave_ms,ref::text,paid::text,cents,back_ms FROM bank.shop_refunds";
+pub(super) const REFUNDS: &str = "SELECT user_id,id::text,sale::text,minor,refused_ms IS NOT NULL,gave_ms,ref::text,paid::text,cents,back_ms,
+    (SELECT name FROM bank.till_staff WHERE id=f.staff) AS by,bank.refund_asked_by(user_id,sale,id,made_ms) AS asked FROM bank.shop_refunds f";
 /// The guest still stands there, so for two minutes it is asked sooner. Once they have it, only the network's last word is waited for.
 const SOON: &str = "CASE WHEN back_ms IS NOT NULL THEN 60000 WHEN made_ms>$1::int8-120000 THEN 5000 ELSE 15000 END";
 /// Also one that came and could still be lost with its block: then it is made anew.
@@ -21,6 +22,7 @@ const OPEN: &str = "refused_ms IS NULL AND sure_ms IS NULL";
 fn no(message: impl Into<String>) -> Refusal {
     refuse("bank.shop_refund_refused", message)
 }
+/// `by`: the manager who gave it back, and none for the owner. `asked`: who asked for it.
 /// `done` only once whoever paid has their dollars. Before that `onWayMs` says since when the partner has its rupiah, so they are sure to come.
 pub(super) fn view(r: &postgres::Row) -> Json {
     let back = r.get::<_, Option<i64>>("back_ms");
@@ -29,7 +31,10 @@ pub(super) fn view(r: &postgres::Row) -> Json {
         (_, Some(_)) => "done",
         _ => "checking",
     };
+    let name = |of: &str| r.get::<_, Option<String>>(of).map_or(Json::Null, Json::str);
     let mut view = Json::obj([
+        ("by", name("by")),
+        ("asked", name("asked")),
         ("id", Json::str(r.get::<_, String>(1))),
         ("sale", Json::str(r.get::<_, String>(2))),
         ("minor", Json::str(r.get::<_, i64>(3).to_string())),
@@ -55,7 +60,9 @@ fn share(debit: i64, whole: i64, before: i64, part: i64, returned: i64) -> Resul
 }
 
 impl Bank {
-    pub(super) fn refund(&self, d: &Deps<'_>, user: &str, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+    pub(super) fn refund(&self, d: &Deps<'_>, at: &At, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+        at.same_hand(ctx)?;
+        let (user, staff) = (at.shop.as_str(), &at.staff);
         let v = |k| text(&ctx.input, k);
         let (id, sale) = (v("id").to_ascii_lowercase(), v("sale").to_ascii_lowercase());
         let minor = positive(v("minor"))?;
@@ -65,7 +72,7 @@ impl Bank {
             // Two refunds of one sale wait for each other here.
             let sold = tx
                 .query_opt(
-                    "SELECT minor,arrived_ms,receipt FROM bank.till_sales WHERE user_id=$1 AND id=$2::text::uuid FOR UPDATE",
+                    "SELECT minor,arrived_ms,receipt,cash_back FROM bank.till_sales WHERE user_id=$1 AND id=$2::text::uuid FOR UPDATE",
                     &[&user, &sale],
                 )
                 .map_err(|e| pg(&e))?
@@ -80,6 +87,7 @@ impl Bank {
                 let same = was.get::<_, String>(0) == sale && was.get::<_, i64>(1) == minor;
                 return if same { Ok(()) } else { Err(invalid()) };
             }
+            at.still(tx)?;
             let whole: i64 = sold.get(0);
             let (Some(arrived), Some(paid)) = (
                 sold.get::<_, Option<i64>>(1),
@@ -118,17 +126,25 @@ impl Bank {
                 &[&paid],
             )
             .map_err(|e| pg(&e))?;
-            // Its dollars never came to us or to a contract of ours, so nobody here can give any of them back.
-            let is_straight = tx
+            // Its dollars never came to us or to a contract of ours, so only the partner can give any of them back. Whether it does, the shop heard with the code.
+            let straight = tx
                 .query_opt(
-                    "SELECT 1 FROM bank.bank_orders o JOIN bank.shop_payments s ON s.plan=o.plan WHERE o.id::text=$1 AND s.straight",
+                    "SELECT o.stage FROM bank.bank_orders o JOIN bank.shop_payments s ON s.plan=o.plan WHERE o.id::text=$1 AND s.straight",
                     &[&paid],
                 )
                 .map_err(|e| pg(&e))?
-                .is_some();
-            if is_straight {
+                .map(|r| r.get::<_, String>(0));
+            if straight.is_some() && sold.get::<_, bool>(3) {
                 return Err(no(
                     "This sale can’t be given back here. Give the money back in cash.",
+                ));
+            }
+            if straight
+                .as_deref()
+                .is_some_and(|stage| matches!(stage, "returning" | "returned"))
+            {
+                return Err(no(
+                    "This payment was reversed. There is nothing to give back.",
                 ));
             }
             // Dollars that came back already, because they paid another way too, don't come back a second time. From a wallet the shop has its rupiah before the
@@ -144,11 +160,14 @@ impl Bank {
                 .ok_or_else(unavailable)?;
             let (debit, ours): (i64, i64) = (paid_with.get(0), paid_with.get(1));
             let cents = share(debit, whole, before, minor, returned)?;
+            if straight.is_some() && cents == 0 {
+                return Err(no("This is less than a cent. Give it back in cash."));
+            }
             tx.execute(
-                "INSERT INTO bank.shop_refunds(user_id,id,sale,ref,paid,minor,cents,made_ms,retry_ms,ours)
-                 VALUES($1,$2::text::uuid,$3::text::uuid,$4::text::uuid,$5::text::uuid,$6,$7::int8,$8,$9,
+                "INSERT INTO bank.shop_refunds(user_id,id,sale,ref,paid,minor,cents,made_ms,retry_ms,staff,ours)
+                 VALUES($1,$2::text::uuid,$3::text::uuid,$4::text::uuid,$5::text::uuid,$6,$7::int8,$8,$9,$14::text::uuid,
                    CASE WHEN $10::int8=0 THEN 0 ELSE GREATEST(0,LEAST($7::int8,bank.ours_back($11,$10::int8,$12::int8+$7::int8)-$13::int8)) END)",
-                &[&user, &id, &sale, &number, &paid, &minor, &cents, &now, &(now + orders::SHOP_RETRY_MS), &debit, &ours, &returned, &ours_gone],
+                &[&user, &id, &sale, &number, &paid, &minor, &cents, &now, &(now + orders::SHOP_RETRY_MS), &debit, &ours, &returned, &ours_gone, staff],
             )
             .map(|_| ())
             .map_err(|e| pg(&e))
@@ -181,7 +200,7 @@ impl Bank {
             let (minor, number, paid, cents): (i64, String, String, i64) =
                 (row.get(3), row.get(6), row.get(7), row.get(8));
             if row.get::<_, Option<i64>>(5).is_none() {
-                let Some(gave) = self.ask_back(d, user, &number, &paid, minor)? else {
+                let Some(gave) = self.ask_back(d, user, &number, (&paid, minor, cents))? else {
                     return mark(d, user, id, "refused_ms", d.now().0);
                 };
                 mark(d, user, id, "gave_ms", gave)?;
@@ -202,15 +221,15 @@ impl Bank {
         d: &Deps<'_>,
         user: &str,
         number: &str,
-        paid: &str,
-        minor: i64,
+        (paid, minor, cents): (&str, i64, i64),
     ) -> Result<Option<i64>, Refusal> {
-        let day = with(d.store(), |c| {
+        let (day, straight) = with(d.store(), |c| {
             c.query_one(
-                "SELECT asked_day FROM bank.shop_refunds WHERE ref=$1::text::uuid",
+                "SELECT f.asked_day,EXISTS(SELECT 1 FROM bank.bank_orders o JOIN bank.shop_payments s ON s.plan=o.plan WHERE o.id=f.paid AND s.straight)
+                 FROM bank.shop_refunds f WHERE f.ref=$1::text::uuid",
                 &[&number],
             )
-            .map(|r| r.get::<_, Option<String>>(0))
+            .map(|r| (r.get::<_, Option<String>>(0), r.get::<_, bool>(1)))
             .map_err(|e| pg(&e))
         })?;
         let asked = day.is_some();
@@ -243,13 +262,18 @@ impl Bank {
                 .map(|r| r.get::<_, String>(0))
                 .map_err(|e| pg(&e))
             })?;
-            said = self.ask(Json::obj([
+            let mut asks = Json::obj([
                 ("op", Json::str("refund")),
                 ("ref", Json::str(number)),
                 ("of", Json::str(paid)),
                 ("owner", Json::str(owner)),
                 ("minor", Json::str(minor.to_string())),
-            ]))?;
+            ]);
+            // It sends these itself, to the wallet they came from.
+            if let (true, Json::Object(fields)) = (straight, &mut asks) {
+                fields.push(("debit".to_owned(), Json::str(cents.to_string())));
+            }
+            said = self.ask(asks)?;
         }
         if field(&said, "ref")? != number
             || field(&said, "of")? != paid
@@ -259,7 +283,16 @@ impl Bank {
         }
         match field(&said, "state")? {
             "refused" => Ok(None),
-            "done" => super::positive_ms(field(&said, "atMs")?).map(Some),
+            "done" => {
+                let gave = super::positive_ms(field(&said, "atMs")?)?;
+                if straight {
+                    if field(&said, "debit")? != cents.to_string() {
+                        return Err(unavailable());
+                    }
+                    came(d, number, field(&said, "came")?)?;
+                }
+                Ok(Some(gave))
+            }
             _ => Err(unavailable()),
         }
     }
@@ -286,6 +319,17 @@ impl Bank {
     }
 }
 
+/// The transaction that the partner names. Whether it brought them, the network says.
+fn came(d: &Deps<'_>, number: &str, tx: &str) -> Result<(), Refusal> {
+    with(d.store(), |c| {
+        c.execute(
+            "UPDATE bank.shop_refunds SET came=$2 WHERE ref=$1::text::uuid",
+            &[&number, &tx],
+        )
+        .map(|_| ())
+        .map_err(|e| pg(&e))
+    })
+}
 fn mark(d: &Deps<'_>, user: &str, id: &str, what: &str, at: i64) -> Result<(), Refusal> {
     with(d.store(), |c| {
         c.execute(
@@ -304,7 +348,7 @@ impl Bank {
         }
         let (buyer, wallet, all_back) = with(d.store(), |c| {
             c.query_one(
-                "SELECT p.user_id,o.wallet,o.wallet AND o.stage='returned' FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE o.id=$1::text::uuid",
+                "SELECT p.user_id,o.wallet,o.wallet AND o.stage='returned' AND NOT EXISTS(SELECT 1 FROM bank.shop_payments s WHERE s.plan=o.plan AND s.straight) FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE o.id=$1::text::uuid",
                 &[&paid],
             )
             .map(|r| (r.get::<_, String>(0), r.get::<_, bool>(1), r.get::<_, bool>(2)))

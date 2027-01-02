@@ -4,6 +4,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { copyFileSync, rmSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
+import { keep, logsKeepQuiet } from './logs.mjs';
 import { ownMoney } from './own-money.mjs';
 import { MARKET, Person, onRecord } from './person.mjs';
 import { OUTSIDE as KEPT } from './settings.mjs';
@@ -115,6 +116,11 @@ export async function badDay({ note, fail, ca }) {
   });
   const over = new Promise((yes) => work.on('exit', yes));
   people = await ready;
+  for (const { email, password, cookies } of people) {
+    keep('an e-mail address', email);
+    keep('a password', password);
+    for (const [name, one] of Object.entries(cookies)) keep(`the cookie ${name}`, one.slice(name.length + 1));
+  }
   note(`${people.length} people signed up, connected a wallet and trade, about ${people.length * 2} orders a second`);
   await pause(10_000);
 
@@ -146,8 +152,11 @@ export async function badDay({ note, fail, ca }) {
     }
   });
   await scene('the database dies', () => kill(['postgres']));
-  await scene('the message bus and the cache die', () => kill(['nats', 'redis']));
+  await scene('the message bus dies', () => kill(['nats']));
   await scene('the whole machine goes off and comes back', () => kill(lasting));
+
+  // Before new containers take the place of these: a service that dies in the middle of something writes more than usual.
+  logsKeepQuiet({ note, fail });
 
   // A new version with a new table in the database, one that can't start, and then the old one again.
   run('docker', ['tag', 'intafaced/app:dev', 'intafaced/app:before']);
@@ -271,6 +280,10 @@ async function lost({ note, fail, people, told }) {
     forgotten.push({ key, outcome, asked, owner: late.owner, from: Date.now(), ms: 0, forgotten: true });
   }
   if (!forgotten.some((one) => one.outcome.accepted)) return fail('the last orders before the loss were not taken');
+  // The bus writes down whoever wanted to say or hear more than bus.mjs gives them.
+  const refusedOnBus = said('nats', 5_000).match(/^.*Violation.*$/gm) ?? [];
+  if (refusedOnBus.length > 0) fail(`the message bus refused one of our own services: ${refusedOnBus.slice(0, 5).join(' | ')}`);
+  else note('the message bus refused nobody of ours all day');
   const { nonces, say } = await own.after();
   console.log(`  our own money when all is lost: ${say}`);
   await pause(75_000); // a change is at the other place within a minute

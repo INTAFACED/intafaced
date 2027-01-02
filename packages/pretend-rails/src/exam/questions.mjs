@@ -760,6 +760,14 @@ export const QUESTIONS = [
       return Promise.resolve('Its own. It has read that and said yes.');
     },
   },
+  {
+    asks: 'What it looks at before it signs the same refund under a new number',
+    needs: [],
+    sit(s) {
+      must(s.agreed.includes(TERMS.newNumber), `it hasn’t said yes to this: “${TERMS.newNumber}”`);
+      return Promise.resolve('The dollars’ own contract. It has read that and said yes, and this exam can’t see whether it does.');
+    },
+  },
 ];
 
 /** What only some partners do. `isOffered`: when one says nothing about it. */

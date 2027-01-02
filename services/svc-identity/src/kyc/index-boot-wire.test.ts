@@ -5,7 +5,7 @@ import { SIGN_UP_NEEDS_KYC_KEY, assertSignUpCanLeadToTrading } from './boot-vaul
 import { BOOT_TIMEOUT_MS, bootIdentity, lastBootTrace } from '../boot.testkit.js';
 
 const KEY = () => randomBytes(32).toString('base64');
-const HOSTED = { INTERNAL_SERVICE_BODY_BIND: 'require', S2S_AUTH_MODE: 'keypair', WEBAUTHN_ENABLED: 'off' };
+const HOSTED = { INTERNAL_SERVICE_SECRET: undefined, S2S_AUTH_MODE: 'keypair', WEBAUTHN_ENABLED: 'off' };
 
 describe('prod boot refuses a missing IDENTITY_TOTP_SECRET_KEY', () => {
   it(

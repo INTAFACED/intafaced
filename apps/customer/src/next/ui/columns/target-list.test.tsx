@@ -45,6 +45,7 @@ const targets: Targets = {
 const read = (ahead: boolean, left = targets.left) =>
   renderToStaticMarkup(
     <TargetList
+      near="100"
       targets={{ ...targets, left }}
       parts={[{ at: '120', size: '0.5', makes: '5', ...(ahead ? { ahead: true as const } : {}) }]}
     />,

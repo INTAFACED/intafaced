@@ -214,6 +214,13 @@ export function connection({ db, format, clock, samples = () => null }) {
       if (!(err instanceof Unknown)) throw err;
     }
   }
+  /** A guest's dollars can be there, and the shop be paid, before anybody handed that payment over to us. */
+  async function unsaid(code) {
+    if (isGuests)
+      for (const { ref } of all('SELECT ref FROM holds WHERE code=?', code))
+        if (!order.get(ref) && (await format.ask({ ref })).state === 'paid') return ref;
+    return undefined;
+  }
   async function lookup(ref) {
     await refresh(ref);
     return { ...view(ref), ...head() };
@@ -443,7 +450,13 @@ export function connection({ db, format, clock, samples = () => null }) {
   };
   // Shops of our own, where the partner signs them up and takes back what they give back.
   if (format.till)
-    Object.assign(answers, tillBook({ db, till: format.till, clock, atomic, writeLine, today, changed: () => void (changes += 1) }));
+    Object.assign(
+      answers,
+      tillBook({
+        ...{ db, till: format.till, clock, atomic, writeLine, today, changed: () => void (changes += 1) },
+        ...{ refresh, unsaid, isGuests, places: format.places },
+      }),
+    );
   return {
     /** Null: not a question that this partner can be asked. */
     request: async (q) => (Object.hasOwn(answers, q?.op) ? answers[q.op](q) : null),

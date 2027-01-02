@@ -10,8 +10,6 @@ const SET = {
   EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: '5',
   DATABASE_URL: 'postgres://db.internal:5432/desk?sslmode=verify-full',
   IDENTITY_URL: 'http://identity.internal:4002',
-  INTERNAL_SERVICE_SECRET: 'x'.repeat(32),
-  INTERNAL_SERVICE_BODY_BIND: 'require',
   ...testS2sEnv('svc-onchain-desk'),
   ONCHAIN_DESK_RPC_URL: 'https://ethereum-sepolia-rpc.publicnode.com',
   ONCHAIN_DESK_ORDER_BOOK_URL: 'https://api.cow.fi/sepolia',
@@ -49,8 +47,7 @@ describe('whether an account is frozen', () => {
     // With a key of its own, since svc-identity takes nothing else on a server.
     expect(identity.s2s).toMatchObject({ mode: 'keypair', signer: { service: 'svc-onchain-desk' } });
     expect(() => settings({ S2S_SIGNING_KID: '', S2S_SIGNING_KEY: '' })).toThrow('S2S_SIGNING_KID');
-    for (const blank of ['IDENTITY_URL', 'INTERNAL_SERVICE_SECRET'])
-      expect(() => settings({ [blank]: '' })).toThrow('onchain_desk.identity_unset');
+    expect(() => settings({ IDENTITY_URL: '' })).toThrow('onchain_desk.identity_unset');
   });
 });
 
