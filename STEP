@@ -1,1 +1,6 @@
-await t.snap('dialog'); print(await kit.squash(page.locator('[role=dialog], dialog[open]').last()));
+await t.go('/home'); 
+await page.getByRole('button',{name:'Desk',exact:true}).or(page.getByRole('link',{name:'Desk',exact:true})).first().click();
+await page.waitForTimeout(4000);
+print(page.url().replace(/.*intafaced|.*invalid/,''));
+await t.snap('m-desk');
+print((await kit.pressable(page)).slice(0,3500));
