@@ -1,6 +1,4 @@
-const ph = globalThis.cl;
-await ph.page.keyboard.press('Escape'); await ph.page.keyboard.press('Escape');
-for (let i=0;i<2;i++){ const c = ph.page.getByRole('button', { name: /Close this page|Good/ }); if (await c.count()) { await c.first().click({timeout:3000}).catch(()=>{}); await ph.page.waitForTimeout(700);} }
-await ph.long('BTC', 2000, { stop: 45000 });
-await ph.long('ETH', 1000, { stop: false });
-return { w: typeof ph.wallet, mw: typeof ph.madeWallet, keys: ph.wallet && typeof ph.wallet === 'object' ? Object.keys(ph.wallet) : null };
+const lt = await home('laptop');
+await lt.long('BTC', 2000, { stop: 45000 });
+await lt.long('ETH', 1000, { stop: false });
+return { w: typeof lt.wallet, mw: typeof lt.madeWallet, keys: lt.wallet && typeof lt.wallet === 'object' ? Object.keys(lt.wallet) : null, venue: Object.keys(await kit.venueMoney(lt.user).catch(()=>({}))), u: typeof lt.user, ukeys: lt.user && typeof lt.user==='object' ? Object.keys(lt.user) : null };
