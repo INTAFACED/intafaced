@@ -11,7 +11,7 @@
  * 3. **`before` says what an order takes away, or why it can't be done.** Show it before the press, never after.
  */
 import type { AssistantInvite, AssistantDecision, AssistantJob, AssistantReply } from '@intafaced/contracts/identity-assistant-procedures';
-import type { Dec, Live, Refused, Time } from '../plug.ts';
+import type { Dec, Live, MarketId, Refused, Time } from '../plug.ts';
 import type { Letters } from './letters.ts';
 
 // ---------------------------------------------------------------- answers
@@ -594,7 +594,7 @@ export interface LeftStanding {
   /** Orders that can still open something. `stopCannotFollow`: we were to set its stop once it fills, and can't now. */
   orders: readonly { id: string; coin: string; side: 'buy' | 'sell'; size: Dec; price: Dec; stopCannotFollow: boolean }[];
   /** Stops on a coin that go on: each was set more than a day before, and only sells that coin into dollars on the same account. */
-  keeps: readonly { id: string; coin: string; size: Dec; price: Dec }[];
+  keeps: readonly { id: string; market: MarketId; coin: string; size: Dec; price: Dec }[];
   /** An account of theirs couldn't be read, so there may be more. */
   unread: boolean;
 }

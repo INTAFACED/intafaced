@@ -306,7 +306,7 @@ export function Picture({ of }: { of: GroupDesk }): JSX.Element {
       <div className="gp-desk" role="img" aria-label={`How the desk ${of.name} looks`} style={{ aspectRatio: `${room.w} / ${room.h}` }}>
         {pictureOf(of, room, kinds).map(({ key, x, y, w, h, name, more }) => (
           <i key={key} style={{ insetInlineStart: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}>
-            <span>{h < 4 ? null : `${name}${more ? ` +${more}` : ''}`}</span>
+            <span>{h < 4 ? null : [name, more ? <b key="more"> +{more}</b> : null]}</span>
           </i>
         ))}
       </div>
@@ -377,11 +377,9 @@ function Session({ one, now, off }: { one: GroupSession; now: number; off?: ((id
       <a href={one.link} target="_blank" rel="noopener noreferrer">
         <b>{one.title}</b>
         <small>
-          {at === null ? null : (
-            <time dateTime={one.at!}>
-              {whenIs(at)}
-              {at > now ? `, ${leftWords(at - now)}` : now - at < 7_200_000 ? `, started ${long(now - at)} ago` : ''}
-            </time>
+          {at === null ? null : <time dateTime={one.at!}>{whenIs(at)}</time>}
+          {at === null || at + 7_200_000 <= now ? null : (
+            <span className="gp-until">{at > now ? leftWords(at - now) : `started ${long(now - at)} ago`}</span>
           )}
           <span>{hostOf(one.link)} ↗</span>
         </small>
@@ -522,7 +520,8 @@ export function Results({ of }: { of: GroupResults }): JSX.Element {
               <li key={`${one.market}${one.openedAt}${one.closedAt}`}>
                 <b>{coin(one.market)}</b>
                 <small>
-                  {capital(one.side)}, {day(Date.parse(one.closedAt))} {hour(Date.parse(one.closedAt))}
+                  {capital(one.side)},{' '}
+                  <time dateTime={one.closedAt}>{`${day(Date.parse(one.closedAt))}, ${hour(Date.parse(one.closedAt))}`}</time>
                 </small>
                 <span className={tone(one.net)}>{one.net === null ? 'Unknown' : signed(one.net)}</span>
               </li>

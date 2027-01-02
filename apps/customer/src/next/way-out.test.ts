@@ -117,6 +117,7 @@ const NOT_NEEDED: Readonly<Record<string, readonly string[]>> = {
     'next/ui/desk/parts/ContextPanels.tsx',
     'next/ui/desk/parts/History.tsx',
     'next/ui/columns/morning-is.tsx',
+    'next/ui/columns/dates.tsx',
     'next/ui/first/book.tsx',
     'next/ui/first/risk.tsx',
     'next/ui/desk/FirstTrade.tsx',

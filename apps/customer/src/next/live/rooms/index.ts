@@ -34,6 +34,9 @@ export interface RoomDeps {
   readonly userId: Store<string | null>;
   /** The wallet that is open in this tab, in lower case. */
   readonly address: Store<string | null>;
+  /** Its name, where it is one they brought, and what connects that one to their account. */
+  readonly brought?: Store<string | null>;
+  readonly connect?: (address: string) => Promise<{ readonly ok: true } | { readonly ok: false; readonly detail: string | null }>;
   /** The services that run now, as the front door names them. */
   readonly running: Live<readonly NextDoor[]>;
   readonly sign: typeof sign;

@@ -15,6 +15,7 @@ import {
   memory,
   NO_VALUE,
   Pane,
+  plain,
   Press,
   S,
   Said,
@@ -163,7 +164,7 @@ export function SignIn() {
                     : Said(
                         window.standIn.isOld
                           ? 'This wallet was made for you in this browser before. If it has a desk already, that one opens, under the name it has.'
-                          : 'This wallet is made for you in this browser. It gets 10,000 USDC that aren’t real when you sign in.',
+                          : `This wallet is made for you in this browser. It gets ${plain(c.practicePurse)} USDC that aren’t real when you sign in.`,
                       ),
                   h(
                     'button.addr-line',
