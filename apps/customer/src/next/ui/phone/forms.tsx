@@ -21,6 +21,7 @@ import { SmallerLine } from '../columns/SmallerLine.tsx';
 import { leastOf } from '../../base/smaller-next.ts';
 import { useSmallerNext } from '../../base/use-smaller-next.ts';
 import { LOSS_EMPTY, LOSS_LEVERAGE, LOSS_QUESTION, LOSS_SHARES, lossStop, NO_RANGE } from '../../base/loss.ts';
+import { firstAmounts, firstQuestion, useBegins } from '../../base/first-order.ts';
 import { useLossUnit } from '../../base/use-loss-unit.ts';
 import { heldByUs, openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
@@ -209,12 +210,6 @@ export function Top({ face, name, sub, market }: { face: ReactNode; name: string
     </div>
   );
 }
-/** Somebody's first order is a purchase to them, so these are what they buy and never what it may lose. */
-const FIRST_AMOUNTS = [
-  ['$100', '100'],
-  ['$500', '500'],
-  ['$1,000', '1000'],
-] as const;
 /** What the amount means: what the trade is worth, or what it may lose. */
 type Basis = 'worth' | 'risk' | 'loss';
 const By = ({ on, turn, offer, coins }: { on: Basis; turn(to: Basis): void; offer: boolean; coins: boolean }): JSX.Element => (
@@ -650,13 +645,8 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
     [chosen, count] = useState<Basis | null>(
       was ? was.by : page.risk !== undefined ? 'risk' : page.amount !== undefined || page.stop !== undefined ? 'worth' : null,
     ),
-    by =
-      chosen === 'risk' && preference.enabled
-        ? 'loss'
-        : (chosen ?? (preference.preferred === 'loss' && !preference.first ? 'loss' : 'worth'));
-  // Their history is read again while the form is open, and a late answer must not rebuild it under their thumb.
-  const [begins, begin] = useState(false);
-  if (preference.first && !begins) begin(true);
+    by = chosen === 'risk' && preference.enabled ? 'loss' : (chosen ?? (preference.preferred === 'loss' ? 'loss' : 'worth'));
+  const begins = useBegins(preference.first, chosen !== null);
   /** A sentence says dollars, and so does an amount that was kept without a word of what it counts. Null: nobody chose. */
   const [chosenCoins, countCoins] = useState<boolean | null>(
       was && (was.text || was.coins) ? !!was.coins : page.amount === undefined ? null : false,
@@ -705,7 +695,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
     /** The first order asks what it buys. Its stop and what that loses stand in one sentence, and the rest behind Details. */
     asksWorth = begins && by === 'worth' && !coins && !less && !same,
     /** What came along from a sentence or an unsent order is never hidden. */
-    more = !!(
+    came = !!(
       page.at ||
       page.when ||
       page.stop ||
@@ -713,8 +703,6 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       (page.lever && page.lever !== 1) ||
       (was && (was.kind !== 'now' || was.stop || was.target || was.targets.length || was.spread || (was.lever && was.lever !== '1')))
     ),
-    details = opened ?? (asksWorth && more),
-    simple = (byLoss || asksWorth) && !details,
     picked = readMargin(saved.is === 'known' ? saved.value?.[market] : undefined),
     terms =
       m &&
@@ -770,6 +758,10 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       one: aim,
       ...(was && { first: was.targets }),
     }),
+    /** The one sentence says an order at the market with a stop. Whatever else stands in the order keeps the whole form open. */
+    more = asksWorth && (kind !== 'now' || !!target || targets.fields.length > 0 || !!spread || (!!pulled && pulled !== '1')),
+    details = more || (opened ?? (asksWorth && came)),
+    simple = (byLoss || asksWorth) && !details,
     /** Where the price starts: a little better than now, or a little past it where it has to break through. */
     first = (k: When): string => (k === 'stop entry' ? away(mark, m, 0.01, !up) : away(mark, m, 0.02, up)),
     propose = (k: When): void => {
@@ -868,7 +860,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       const sum = riskOf(account, of);
       return sum && cash(sum);
     };
-  const firsts = asksWorth && free ? FIRST_AMOUNTS.filter(([, x]) => cmp(x, free) <= 0) : [];
+  const firsts = asksWorth ? firstAmounts(free) : [];
   const size: Size | null = byRisk
     ? risk
       ? { in: 'risk', amount: risk }
@@ -1053,7 +1045,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
             {m && stopAt && stopAt !== 'none' ? `, ${priced(m, stopAt)}` : null}
           </div>
         )}
-        {asksWorth && <div className="lossQuestion">{up ? 'How much to buy' : 'How much to short'}</div>}
+        {asksWorth && <div className="lossQuestion">{firstQuestion(side)}</div>}
         <Amount
           label={byLoss ? LOSS_QUESTION : byRisk ? `Loss at the ${stopNoun(side)}` : coins ? 'Size' : 'Worth'}
           unit={coins ? (m?.base ?? '') : '$'}
@@ -1107,7 +1099,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
             }}
           />
         )}
-        {(byLoss || asksWorth) && (
+        {(byLoss || asksWorth) && !more && (
           <button type="button" className="lossDetails" aria-expanded={details} onClick={() => expand(!details)}>
             Details
           </button>

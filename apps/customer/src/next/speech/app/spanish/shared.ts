@@ -16,6 +16,9 @@ export default {
     'Vende {size} {coin}. Si {coin2} sube a {a} vende con una pérdida de unos {replace}, comisiones incluidas.',
   'Sells {size} {coin}. If {coin2} rises to {a} it buys back for a loss of about {replace}, fees included.':
     'Vende {size} {coin}. Si {coin2} sube a {a} recompra con una pérdida de unos {replace}, comisiones incluidas.',
+  'Buy {a}': 'Comprar {a}',
+  'Short {a}': 'Short {a}',
+  '{stopCap} {priced}. It closes the trade by itself there.': '{stopCap} {priced}. Ahí cierra la operación por sí solo.',
   'Change stop at {at}': 'Cambiar el stop en {at}',
   'You took out {short}.': 'Sacaste {short}.',
   '{short} less is in trading.': 'Hay {short} menos en trading.',
