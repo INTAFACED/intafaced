@@ -1,7 +1,7 @@
 const g = globalThis.guest, gp = g.page, x = 0;
 const text = (p) => kit.squash(p.locator('body'));
 await page.goto(`${kit.PUBLIC}/my/till`); await t.settle();
-await page.getByLabel('Amount in dollars').fill('7');
+await page.getByLabel('Amount in dollars').fill('6');
 await page.getByRole('button', { name: /^Show code for/ }).click();
 await page.getByText('Waiting for payment').waitFor();
 const code = page.url().split('/').pop(), six = /ends in ([0-9A-Fa-f]{6})/.exec(await text(page))?.[1];
@@ -12,7 +12,7 @@ const back = page.getByRole('button', { name: /^Hold to refund/ });
 await back.waitFor({ timeout: 40000 }); await back.click({ delay: 2000 });
 await page.getByText(/leaves by itself/).first().waitFor({ timeout: 15000 });
 const t0 = Date.now(), at = () => `${((Date.now() - t0) / 1000).toFixed(0)} s `;
-await page.goto(`${kit.PUBLIC}/home`); await t.settle(); await page.getByRole('button', { name: /^Desk/ }).or(page.getByRole('link', { name: /^Desk/ })).first().click(); await kit.wait(2500); print(at() + 'shop is on ' + page.url());
+await page.goto(`${kit.PUBLIC}/home`); await t.settle(); await page.getByRole('button', { name: 'Open the desk' }).click(); await kit.wait(2500); print(at() + 'shop is on ' + page.url());
 await gp.getByText(/Refund on the way|back in your wallet/).first().waitFor({ timeout: 150000 });
 print(at() + 'guest: ' + (await some(gp)).slice(0, 260));
-await t.snap('8-desk-sent'); print(at() + page.url());
+await t.snap('9-desk-sent'); print(at() + page.url());
