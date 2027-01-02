@@ -1,6 +1,7 @@
-await page.getByRole('button', { name: /^Pay$/ }).first().click().catch(async e=>{ await page.getByRole('link', { name: /^Pay$/ }).first().click(); });
+await page.getByRole('button', { name: 'Close', exact: true }).first().click().catch(()=>{});
+await page.waitForTimeout(800);
+await page.getByRole('button', { name: 'Pay', exact: true }).first().click();
 await page.waitForTimeout(3000);
 print(page.url());
-await t.snap('p03-pay');
-const tx = await page.locator('body').innerText();
-const i = tx.indexOf('Pay'); print(tx.slice(0,3000));
+await t.snap('p04-pay');
+const tx = await page.locator('body').innerText(); print(tx.slice(-2500));
