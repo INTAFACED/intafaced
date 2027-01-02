@@ -1,13 +1,15 @@
-const p = await home('phone');
-const P=p.page, top=()=>P.getByRole('dialog').last();
+const p = await home('phone'); const P=p.page, top=()=>P.getByRole('dialog').last();
+P.setDefaultTimeout(8000); page.setDefaultTimeout(8000);
+await p.go('/money');
+await P.getByRole('button',{name:'To an address',exact:true}).first().tap(); await P.waitForTimeout(1000);
+await top().getByRole('textbox').first().fill('0xF4D7ecC629EAe41247BE56e5EeD72c1f999DB00E');
 await top().getByRole('button',{name:'Go on',exact:true}).tap(); await P.waitForTimeout(1500);
 await p.snap('address-read'); print('read', await top().innerText());
-const amount=top().getByRole('textbox',{name:'Amount'}).first();
-await amount.fill('3'); await P.waitForTimeout(1200);
+print('boxes', await top().getByRole('textbox').evaluateAll(a=>a.map(x=>x.getAttribute('aria-label')+'|'+x.placeholder)));
+await top().getByRole('button',{name:'25%',exact:true}).tap(); await P.waitForTimeout(1200);
 await p.snap('with-amount'); print('amount', await top().innerText());
 print('off', await top().getByRole('button',{name:'Review',exact:true}).isDisabled());
-// an ordinary wallet still goes to its review
-await page.getByRole('button',{name:'Change',exact:true}).or(page.getByRole('button',{name:'New',exact:false})).first().click().catch(()=>{});
+await page.getByRole('button',{name:'Change',exact:true}).first().click();
 await page.getByPlaceholder('0x…').first().fill('0xCb3f40773645d791c9702f5E7721f1119801e542'); await page.waitForTimeout(1500);
-print('ordinary review off', await page.getByRole('button',{name:'Review',exact:true}).first().isDisabled());
+print('ordinary: review off', await page.getByRole('button',{name:'Review',exact:true}).first().isDisabled());
 await t.snap('ordinary');
