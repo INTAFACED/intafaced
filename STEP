@@ -1,5 +1,5 @@
 const o = await kit.another('laptop','other');
-print(Object.keys(o).join(','));
-await o.short('SOL',500,{stop:false});
-await o.short('BTC',500,{stop:false});
-print('user keys '+Object.keys(user??{}).join(',')+' ; o.user '+Object.keys(o.user??{}).join(','));
+await page.keyboard.press('Control+k'); await page.waitForTimeout(1200); await page.keyboard.type('use my trades',{delay:30}); await page.waitForTimeout(2000);
+print((await kit.squash(page.locator('body'))).match(/use my trades.{0,300}/i)?.[0]?.replace(/0x[0-9a-fA-F]{6,}/g,'0x…'));
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+print(await kit.pressable(page));
