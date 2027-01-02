@@ -389,6 +389,19 @@ export const REAL_VENUE_WEIGHT_BUDGET_PER_MINUTE = 20_000;
 
 export type WeightCaller = 'app' | 'journey';
 
+/** `exit`: a close, a cancel or a stop. `order`: any other order. `review`: what a page needs to show one of them. `rest`: charts, lists and history. */
+export type WeightLane = 'exit' | 'order' | 'review' | 'rest';
+
+/** In percent of a minute. The adapter of the real exchange keeps the first two in the same way. */
+const KEPT_FOR = { exit: 13, order: 5, review: 10 } as const;
+
+interface WeightBucket {
+  readonly minute: number;
+  readonly byLane: Record<WeightLane, number>;
+}
+const nothingSpent = (): WeightBucket['byLane'] => ({ exit: 0, order: 0, review: 0, rest: 0 });
+const allOf = ({ exit, order, review, rest }: WeightBucket['byLane']): number => exit + order + review + rest;
+
 /** External: The most significant figures Hyperliquid accepts on a non-integer price (packages/venue-hyperliquid/src/wire.ts). */
 export const REAL_VENUE_MAX_PRICE_SIG_FIGS = 5;
 
@@ -696,7 +709,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     { readonly accountKey: string; readonly before: UserVenueOrder; readonly seq: number; openOrdersPolls: number; byIdPolls: number }
   >();
   /** External: Hyperliquid limits each address and IP on its own. */
-  private readonly weightBuckets = new Map<WeightCaller, { minute: number; spent: number }>();
+  private readonly weightBuckets = new Map<WeightCaller, WeightBucket>();
 
   constructor(options: SimOptions) {
     this.notOffered = options.realVenue ?? null;
@@ -828,6 +841,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   spendWeight(
     weight: number,
     caller: WeightCaller = 'app',
+    lane: WeightLane = 'rest',
   ):
     | { readonly allowed: true; readonly spent: number; readonly limit: number | null }
     | { readonly allowed: false; readonly spent: number; readonly limit: number; readonly retryAfterSec: number } {
@@ -835,24 +849,42 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const nowMs = this.clock().getTime();
     const minute = Math.floor(nowMs / 60_000);
     const kept = this.weightBuckets.get(caller);
-    const bucket = kept && kept.minute === minute ? kept : { minute, spent: 0 };
-    if (limit === null || weight <= 0) return { allowed: true, spent: kept?.spent ?? 0, limit };
+    const bucket = kept && kept.minute === minute ? kept : { minute, byLane: nothingSpent() };
+    const spent = allOf(bucket.byLane);
+    if (limit === null || weight <= 0) return { allowed: true, spent, limit };
     this.weightBuckets.set(caller, bucket);
-    if (bucket.spent + weight > limit) {
+    if (weight > this.roomFor(lane, bucket.byLane, limit)) {
       const nextMinuteMs = (minute + 1) * 60_000;
       const retryAfterSec = Math.max(1, Math.ceil((nextMinuteMs - nowMs) / 1_000));
-      return { allowed: false, spent: bucket.spent, limit, retryAfterSec };
+      return { allowed: false, spent, limit, retryAfterSec };
     }
-    bucket.spent += weight;
-    return { allowed: true, spent: bucket.spent, limit };
+    bucket.byLane[lane] += weight;
+    return { allowed: true, spent: spent + weight, limit };
   }
 
-  /** What this caller has spent of the running minute, and when the minute ends. */
-  weightMinute(caller: WeightCaller): { readonly spent: number; readonly limit: number | null; readonly endsInMs: number } {
+  /** What is left for this lane. Whoever gets out may use what was kept for an order, an order what was kept for a review, and never the other way round. */
+  private roomFor(lane: WeightLane, byLane: WeightBucket['byLane'], limit: number): number {
+    let keptBack = 0;
+    for (const first of ['exit', 'order', 'review'] as const) {
+      if (first === lane) break;
+      keptBack += Math.max(0, Math.floor((limit * KEPT_FOR[first]) / 100) - byLane[first]);
+    }
+    return Math.max(0, limit - keptBack - allOf(byLane));
+  }
+
+  /** What this caller has spent of the running minute, what its charts and lists could still read in it, and when the minute ends. */
+  weightMinute(caller: WeightCaller): {
+    readonly spent: number;
+    readonly limit: number | null;
+    readonly left: number | null;
+    readonly endsInMs: number;
+  } {
     const nowMs = this.clock().getTime();
     const kept = this.weightBuckets.get(caller);
-    const spent = kept && kept.minute === Math.floor(nowMs / 60_000) ? kept.spent : 0;
-    return { spent, limit: this.switches.weightBudgetPerMinute, endsInMs: 60_000 - (nowMs % 60_000) };
+    const byLane = kept && kept.minute === Math.floor(nowMs / 60_000) ? kept.byLane : nothingSpent();
+    const limit = this.switches.weightBudgetPerMinute;
+    const left = limit === null ? null : this.roomFor('rest', byLane, limit);
+    return { spent: allOf(byLane), limit, left, endsInMs: 60_000 - (nowMs % 60_000) };
   }
 
   setTriggerSources(symbol: string, sources: readonly VenueTriggerSource[]): void {

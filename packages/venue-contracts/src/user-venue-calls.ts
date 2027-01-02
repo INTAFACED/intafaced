@@ -122,3 +122,8 @@ export interface UserVenueNotOffered {
 }
 
 export const VENUE_LANE_HEADER = 'x-venue-lane';
+
+/** Said where an exchange has answered as much as it does in a minute, with how long that lasts. People read it. */
+export const venueBusyWords = (seconds: number): string =>
+  `The exchange answers no more requests from here this minute. Try again in ${seconds} s.`;
+export const isVenueBusyWords = (words: string): boolean => /^The exchange answers no more requests .* Try again in \d+ s\.$/.test(words);
