@@ -174,6 +174,7 @@ export async function installTestWallet(
   await page.addInitScript(
     ({ info, address, startChain, calls }) => {
       let chain = startChain;
+      let other = null;
       const listeners = new Map();
       const emit = (event, value) => (listeners.get(event) ?? []).forEach((listener) => listener(value));
       const hex = (id) => `0x${id.toString(16)}`;
@@ -185,8 +186,8 @@ export async function installTestWallet(
       };
       const provider = {
         async request({ method, params }) {
-          if (method === 'eth_requestAccounts') return (await window.__testWalletAuthorised(true), [address]);
-          if (method === 'eth_accounts') return (await window.__testWalletAuthorised()) ? [address] : [];
+          if (method === 'eth_requestAccounts') return (await window.__testWalletAuthorised(true), [other ?? address]);
+          if (method === 'eth_accounts') return (await window.__testWalletAuthorised()) ? [other ?? address] : [];
           if (method === 'eth_chainId') return hex(chain);
           if (method === 'eth_call') {
             const answer = calls[`${String(params[0].to).toLowerCase()}:${String(params[0].data).toLowerCase()}`];
@@ -229,6 +230,10 @@ export async function installTestWallet(
       window.addEventListener('eip6963:requestProvider', announce);
       announce();
       window.__testWallet = {
+        setAccount(next) {
+          other = next;
+          emit('accountsChanged', [other ?? address]);
+        },
         setChain(id) {
           chain = id;
           emit('chainChanged', hex(chain));
