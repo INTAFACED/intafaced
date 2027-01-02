@@ -83,6 +83,8 @@ const SHOWN_FIRST = new Set(['clearinghouseState', 'spotClearinghouseState', 'fr
 /** So long a figure that is there, only old, lets go before it what was never there. */
 const NEWCOMERS_MS = 4_000;
 const LACKED_MS = 60_000;
+/** With the two seconds between two looks of a page no figure of it is older than ten. */
+const MONEY_KEPT_MS = 6_000;
 const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
   approveAgent: ['extraAgents'],
   approveBuilderFee: ['maxBuilderFee'],
@@ -754,7 +756,7 @@ export abstract class HyperliquidCore {
       const epoch = this.readsEpoch.get(u) ?? { orders: 0, named: new Map<string, number>() };
       for (const type of changed) epoch.named.set(type, (epoch.named.get(type) ?? 0) + 1);
       this.readsEpoch.set(u, { orders: epoch.orders + (approval ? 0 : 1), named: epoch.named });
-      if (!approval) this.standing?.sent(u, { isOverTime });
+      if (!approval) this.standing?.sent(u, { isOverTime, isOrder: order });
       this.seats?.sent(u);
     }
     for (const [k, v] of this.kept) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.kept.delete(k);
@@ -857,9 +859,13 @@ export abstract class HyperliquidCore {
     return this.marks;
   }
 
-  /** So long an answer is good by itself. Fees and permissions, which an account changes once in months, last longer while the minute is full. */
+  /**
+   * So long an answer is good by itself. Fees and permissions, which an account changes once in months, last longer while the minute is full. And so
+   * does the money on a page, which is read in two parts: where the second has to wait, the first would be too old again by the time it comes.
+   */
   private keptFor(type: string): number {
     const keptMs = this.keepMs[type] ?? freshFor(type);
+    if (MONEY_READS.has(type) && this.laneOf() === 'person' && this.fullness() >= 0.6) return Math.max(keptMs, MONEY_KEPT_MS);
     return SETTLED_READS.has(type) && this.fullness() >= 0.5 ? keptMs * 6 : keptMs;
   }
 

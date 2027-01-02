@@ -230,6 +230,28 @@ describe('an account that nothing happens to', () => {
     expect(await s.look(PIECES)).toEqual(['userTwapSliceFillsByTime']);
   });
 
+  // Catches: a list of 20 points read after every trade though no trade is in it, and money that came in and isn't in the list.
+  it('is asked for its payments after money that no trade explains, and after a trade only within ten minutes', async () => {
+    const s = setup();
+    const PAYMENTS = { type: 'userNonFundingLedgerUpdates', user: ME, startTime: START - 3_600_000 };
+    const goesOn = async (ms: number) => {
+      const asked: string[] = [];
+      for (const end = s.now() + ms; s.now() < end; await s.pass(5_000)) asked.push(...(await s.look(STATE, ORDERS, PAYMENTS)));
+      return asked.filter((type) => type === PAYMENTS.type).length;
+    };
+    await goesOn(40_000);
+    s.venue.sends('order');
+    s.trade(OTHER, ME);
+    s.account.cash = '99.0';
+    expect(await goesOn(120_000)).toBe(0);
+    s.account.cash = '599.0';
+    expect(await goesOn(40_000)).toBe(1);
+    s.venue.sends('withdraw3');
+    expect(await goesOn(40_000)).toBeGreaterThanOrEqual(1);
+    s.trade(OTHER, ME);
+    expect(await goesOn(620_000)).toBe(1);
+  });
+
   // Catches: a trade that went by while the connection was gone, and is never heard of.
   it.each([
     ['their money is the same as before', '100.0', []],

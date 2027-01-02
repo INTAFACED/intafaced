@@ -35,6 +35,8 @@ const LIGHT_AGAIN_MS = [15_000, 150_000] as const;
 const ORDERS_AGAIN_MS = [60_000, 1_200_000] as const;
 /** What somebody did. Every change of it is also one of their money, their orders or a trade, which are looked at sooner. */
 const PAST_AGAIN_MS = [600_000, 10_800_000] as const;
+/** Money that came or went in the same seconds as a trade can't be told from that trade, so then the list of payments is read this often. */
+const PAYMENTS_MS = 600_000;
 /** What was worked out from our own orders is compared with the exchange at least this often. */
 const CARRIED_MS = 300_000;
 /** From this share of the minute on it gets later, and at the other it is as late as it gets. */
@@ -54,9 +56,11 @@ const ORDERS = 'frontendOpenOrders';
 const FUNDING = 'userFunding';
 /** Orders over time and their pieces. Somebody who never had one gets none by trading or by any other order. */
 export const OVER_TIME_READS: ReadonlySet<string> = new Set(['userTwapSliceFillsByTime', 'twapHistory']);
+/** Money in and out. No trade is in it, and every change of it changes their money too. */
+const PAYMENTS = 'userNonFundingLedgerUpdates';
 const STATE = 'clearinghouseState';
 /** What an order that trades nothing leaves as it was, and the list of what waits, which then is known too. */
-export const CARRIED_READS: ReadonlySet<string> = new Set([ORDERS, 'userFillsByTime', 'userNonFundingLedgerUpdates', ...OVER_TIME_READS]);
+export const CARRIED_READS: ReadonlySet<string> = new Set([ORDERS, 'userFillsByTime', PAYMENTS, ...OVER_TIME_READS]);
 /** Answers that only a trade, an order or money that moves can change. */
 const STANDS = new Set([
   ...MONEY_READS,
@@ -64,7 +68,7 @@ const STANDS = new Set([
   'openOrders',
   'historicalOrders',
   'userFillsByTime',
-  'userNonFundingLedgerUpdates',
+  PAYMENTS,
   FUNDING,
   ...OVER_TIME_READS,
 ]);
@@ -97,6 +101,8 @@ interface Person {
   movedMs: number;
   /** The same for orders over time: such an order of ours, or a trade that no order of ours explains. */
   overTimeMs: number;
+  /** The same for money in and out: something of ours that is no order, or money that is another though nothing traded. */
+  paidMs: number;
   /** When we last sent something for them. */
   sentMs: number;
   /** When we last heard of a trade of theirs. */
@@ -153,7 +159,7 @@ export class StandingAnswers {
       counts && !isSame && said.held !== null && before.held === said.held && hourOf(before.askedMs - PAID_MS) < hourOf(askedMs);
     person.known.set(at, { ...said, askedMs, knowsMs, sameSinceMs: isSame ? before.sameSinceMs : askedMs });
     for (const coin of said.coins) this.follow(coin);
-    if (counts && !isSame && !isPaid) person.movedMs = askedMs;
+    if (counts && !isSame && !isPaid) person.movedMs = person.paidMs = askedMs;
   }
 
   /**
@@ -177,11 +183,12 @@ export class StandingAnswers {
   }
 
   /** We sent something for this account: what was asked for before it, or right after it, no longer stands. */
-  sent(user: string, { isOverTime }: { readonly isOverTime: boolean }): void {
+  sent(user: string, { isOverTime, isOrder }: { readonly isOverTime: boolean; readonly isOrder: boolean }): void {
     const person = this.people.get(user);
     if (person === undefined) return;
     person.sentMs = this.now();
     this.moved(person, person.sentMs, isOverTime);
+    if (!isOrder) person.paidMs = person.movedMs;
   }
 
   private moved(person: Person, atMs: number, isOverTime: boolean): void {
@@ -218,6 +225,10 @@ export class StandingAnswers {
     if (now - answer.askedMs >= Math.min(this.againMs(answer.type), answer.isCarried && answer.type === ORDERS ? CARRIED_MS : Infinity))
       return null;
     if (answer.isNone && OVER_TIME_READS.has(answer.type)) return answer.knowsMs < person.overTimeMs ? null : now;
+    if (answer.type === PAYMENTS) {
+      if (answer.knowsMs < person.paidMs || (answer.knowsMs < person.movedMs && now - answer.askedMs >= PAYMENTS_MS)) return null;
+      return Math.max(answer.askedMs, person.known.get(`${STATE}:`)?.askedMs ?? 0);
+    }
     if (answer.knowsMs < person.movedMs) return null;
     let untilMs = now;
     for (const list of this.of.lists) {
@@ -266,6 +277,7 @@ export class StandingAnswers {
       known: new Map(),
       movedMs: 0,
       overTimeMs: 0,
+      paidMs: 0,
       sentMs: 0,
       heardMs: Number.NEGATIVE_INFINITY,
       usedMs: this.now(),
