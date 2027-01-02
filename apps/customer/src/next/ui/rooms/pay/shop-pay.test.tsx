@@ -800,7 +800,8 @@ const straightPrice =
   (more: Partial<NonNullable<Awaited<ReturnType<BankPart['quote']>>['preview']>> = {}): BankPart['quote'] =>
   async (payee, minor) => {
     const price = await quote(payee, minor);
-    return { ...price, preview: { ...price.preview!, wallet: PARTNER, ours: '0', straight: true, ...more } };
+    // As the bank says it: this price names no address. It comes with the payment.
+    return { ...price, preview: { ...price.preview!, wallet: undefined, ours: '0', straight: true, ...more } };
   };
 // Catches: somebody who isn't told that nobody here can call these dollars back, and Spending or savings offered for what only the wallet can pay.
 it('says before the hold that the dollars go straight to the partner, and takes them from the wallet alone', async () => {
@@ -812,7 +813,7 @@ it('says before the hold that the dollars go straight to the partner, and takes 
   expect(page.text()).toContain('Our partNone');
   expect(page.text()).toContain('go straight to the partner that pays the shop');
   await act(async () => page.holds()!.click());
-  expect(fromWallet.mock.calls[0]![1]).toEqual({ shop: 'Kopi Satu', ours: '0', partner: PARTNER, straight: true });
+  expect(fromWallet.mock.calls[0]![1]).toEqual({ shop: 'Kopi Satu', ours: '0', straight: true });
   page.end();
 
   // Savings would pay the rest anywhere else.

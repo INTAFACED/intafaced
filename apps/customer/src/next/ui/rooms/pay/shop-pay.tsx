@@ -373,7 +373,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
         ...(first ? { back: first.cents } : {}),
       };
       try {
-        if (isOwn && partner)
+        if (isOwn && (partner || straight))
           await bank.fromWallet(plan, { shop: shop.name, ours: preview.ours ?? '0', partner, savings: both?.savings, straight });
         else await bank.schedule(plan);
       } catch (error) {
