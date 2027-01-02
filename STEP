@@ -1,8 +1,2 @@
-globalThis.lf = kit.freshTester();
-globalThis.lt = await kit.openTester({ size:'laptop', invited: lf, shotName:(x)=>`lt-${x}.webp` }); lt.who=lf;
-const q=lt.page; await q.goto('/'); await q.waitForTimeout(1500);
-await q.getByRole('tab',{name:'Money'}).click(); await q.waitForTimeout(1500); await lt.snap('01');
-print((await kit.squash(q.locator('body'))).slice(0,400));
-const made = await kit.getFunded(lt).catch((e)=>String(e)); await q.waitForTimeout(1500);
-await q.getByRole('button',{name:'Withdraw',exact:true}).first().click(); await q.waitForTimeout(1500); await lt.snap('02');
-return (await kit.pressable(q)).slice(-700);
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["dollars on their way that stand in both places"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEArCy8NagNDclinoyA+C3A\nt+Ui8GFb4rrX/k7aLdBHBGy8WgEs9ILQzKpR8VzmPu/zovVLv4xZZAk2DsXSu9th\nVpUNGustE4ruRGM1AFxxMlEGqhUqbpXNaTlNGuNzs8ZORRecd6wCvRqSJS9XqeSp\nUHU3HTaunY6PJ5abS+5rkCQLYlDZKBY5FhKosCxIscZs0YwFPaKCpIpBhfYdCyOu\nB5hy3ob/+vyR2Y2gt7PpiXXBUx57RCCa0Krv1J57nH5m0klZeRJK8bvFuETR1xQf\nw3D8JfNT5WlXIRHwNTE/kHlcoulDEA868/PG48DGLelboUNxEdGvyG/zIqXP6EOB\nFNIIHnlq//As+5e1WISpDY+r1WdbaFcTtwR0oEqbniPApI73PKHNe3m5/BXnM8iq\nNap9zAWFgIY59fpjsbHfycBxq1OqQjadmy4UXh/BkWb1sWCOnkG+JwxTlPyH8w39\nu8iJDxU9JyERPxvWyiiIDsODWNnRZo4bNBSaJce0yxWtCV1QFYVwLpaVhkGIj8sY\nEEdk8DNxafUOGjsOx0V9heFpWCB/PGnxk/zoRQAo0evCxKBwqPJf6sKibPnD2747\n+eaCj/m+4fbSQikg7kHV1bvNPEPI4c6sPDBEvV3yFwX2CNw94uCEL8dGhhmRkJvU\nmvV62kbTe0IwcdSyW3RKH0kCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
