@@ -34,7 +34,7 @@ const n = await kit.openTester({ size: 'laptop', invited: kit.freshTester() }); 
 await frontLike(p.context()); wires(p, 'new'); await p.goto(kit.PUBLIC + '/trade/futures', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(3500);
 say('at', new URL(p.url()).pathname); const stop = eye(p, 'screen', 200);
 const size = p.getByRole('textbox', { name: /^(Size|Worth|Amount)/ }).first(); await size.fill('321').catch((e) => say('no size field', String(e.message).slice(0, 120)));
-const first = p.getByRole('button', { name: /^(Review|Sign in|Create|Log in|Start|Open)/i }).filter({ visible: true }).first(); say('first press will be', (await first.innerText().catch(() => 'none')).replace(/\s+/g, ' '));
+const first = p.getByRole('button', { name: /^Review/ }).filter({ visible: true }).first(); say('first press will be', (await first.innerText().catch(() => 'none')).replace(/\s+/g, ' '));
 await move(['identity', 'trade'], { onShut: async () => { await first.click({ timeout: 2500 }).catch((e) => say('press failed', String(e.message).slice(0, 160))); say('pressed with the door shut'); await p.waitForTimeout(500); await p.screenshot({ path: '/tmp/s5-shut.png' }); } });
 await p.waitForTimeout(9000); await stop();
 say('at', new URL(p.url()).pathname, 'typed', await size.inputValue().catch(() => 'field gone'), 'held', JSON.stringify(held).slice(0, 250));
