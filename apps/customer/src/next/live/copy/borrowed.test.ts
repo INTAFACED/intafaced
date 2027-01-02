@@ -306,6 +306,7 @@ it('takes nothing of the person’s own account, and leaves what they keep about
     'lately',
     'interestSince',
     'hourlyRsi',
+    'dates',
     'glass',
     'watchlist',
     'copy',
