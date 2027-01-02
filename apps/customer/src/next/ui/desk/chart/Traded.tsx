@@ -36,6 +36,7 @@ export function Traded({
     <>
       <Drop
         say="Volume profile settings"
+        kind="traded"
         face={
           <span>
             {session ? (

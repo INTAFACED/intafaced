@@ -1324,10 +1324,12 @@ export class Stage implements Drawn {
           drawProfile(c, its, { y: this.yAt, x, wide: wide * 0.7, line: [x, x + wide], color });
           stand(its, x, x + wide);
           c.font = face(560);
+          // At its head, or at its foot where the names of the chart stand.
+          const head = this.yAt(its.low + its.size * its.rows.length) - 9;
           names.push({
             text: one.of.name,
             x: Math.max(x, PAD) + 1,
-            y: this.yAt(its.low + its.size * its.rows.length) - 9,
+            y: head < 72 ? this.yAt(its.low) + 9 : head,
             wide: c.measureText(one.of.name).width,
             ink: color,
           });
