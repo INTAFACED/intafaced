@@ -227,8 +227,9 @@ export function cardsPart(cards: readonly SharedCard[], going: readonly WithCard
   const starts = [now, ...new Set(turns.filter((at) => at > now && Number.isFinite(at)))].sort((a, b) => a - b);
   return [...new Set(cards.map(({ wallet }) => wallet))].flatMap((wallet) => {
     const [mine, its] = [cards.filter((card) => card.wallet === wallet), going.filter((one) => one.wallet === wallet)];
+    const [goes, days] = [dayOf(its), mine.map(({ limit, took }) => ({ limit, took: dayOf(took) }))];
     return starts.flatMap((at, i): Counted[] => {
-      const units = atLeastNone(sum(mine.map(({ limit, took }) => atLeastNone(limit - usedBy(took, at)))) - usedBy(its, at));
+      const units = atLeastNone(sum(days.map(({ limit, took }) => atLeastNone(limit - took.by(at)))) - goes.by(at));
       const end = starts[i + 1];
       if (units === 0n) return [];
       return [end === undefined ? { at, last: at, units, hangs: true } : { at, last: end - DAY_MS, units }];
@@ -305,18 +306,46 @@ export const joined = (all: readonly Numbered[]): Numbered => ({
 export const countedOf = (numbers: readonly Numbered[], elsewhere: readonly Elsewhere[], now: number): Counted[] =>
   notOver([...numbers.flatMap((one) => countOf(one) ?? []), ...beside(elsewhere, 'day')], now);
 export const billsOf = (elsewhere: readonly Elsewhere[], now: number): Counted[] => notOver(beside(elsewhere, 'bill'), now);
+/** What counts at every moment at which that changes, worked out once for everything that is asked about it. So an answer takes as long for a full day as for an empty one. */
+function dayOf(counted: readonly Counted[]) {
+  const by = new Map<number, bigint>();
+  const turn = (at: number, units: bigint) => by.set(at, (by.get(at) ?? 0n) + units);
+  for (const one of counted)
+    if (overAt(one) > one.at) {
+      turn(one.at, one.units);
+      turn(overAt(one), -one.units);
+    }
+  let all = 0n;
+  const turns = [...by].sort(([a], [b]) => a - b).map(([at, units]) => ({ at, used: (all += units) }));
+  /** The last turn that is not after `at`. */
+  const until = (at: number): number => {
+    let [low, high] = [0, turns.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((turns[middle]?.at ?? Infinity) <= at) low = middle + 1;
+      else high = middle;
+    }
+    return low - 1;
+  };
+  const during = (at: number): bigint => turns[until(at)]?.used ?? 0n;
+  const around = (at: number, last = at): bigint => {
+    let most = during(at);
+    for (let i = until(at) + 1; i < turns.length; i++) {
+      const one = turns[i];
+      if (one === undefined || one.at >= last + DAY_MS) break;
+      if (one.used > most) most = one.used;
+    }
+    return most;
+  };
+  return { by: during, around };
+}
 /** The most that can go in the 24 hours that end at `at`. */
-export const usedBy = (counted: readonly Counted[], at: number): bigint =>
-  sum(counted.filter((one) => one.at <= at && overAt(one) > at).map(({ units }) => units));
+export const usedBy = (counted: readonly Counted[], at: number): bigint => dayOf(counted).by(at);
 /**
  * The most in any 24 hours that a payment lies in which can go from `at` to `last`. So nobody gets around their limit with payments that all begin later or
  * that wait for each other, and what is agreed to for tonight is kept free until then.
  */
-export const usedAround = (counted: readonly Counted[], at: number, last = at): bigint =>
-  counted
-    .filter((one) => one.at > at && one.at < last + DAY_MS)
-    .map((one) => usedBy(counted, one.at))
-    .reduce((a, b) => (a > b ? a : b), usedBy(counted, at));
+export const usedAround = (counted: readonly Counted[], at: number, last = at): bigint => dayOf(counted).around(at, last);
 /** Something that is about to count. `limit` null: there is none. */
 export interface Asking {
   readonly limit: bigint | null;
@@ -337,7 +366,8 @@ const oversOf = (counted: readonly Counted[]): number[] =>
 function fitsFrom(limit: bigint, asking: Asking): string | null {
   const { counted, units, now } = asking;
   if (units > limit) return null;
-  const from = [now, ...oversOf(counted)].find((at) => usedAround(counted, at) + units <= limit);
+  const day = dayOf(counted);
+  const from = [now, ...oversOf(counted)].find((at) => day.around(at) + units <= limit);
   return from === undefined ? null : new Date(from).toISOString();
 }
 
@@ -379,10 +409,9 @@ export function takeChange({
   const turns = [...after.counted.map(({ at }) => at), ...after.able.map(({ at }) => at), ...before.able.map(overAt)].filter(
     Number.isFinite,
   );
+  const [all, able, could] = [dayOf(after.counted), dayOf(after.able), dayOf(before.able)];
   const fits = (from: number): boolean =>
-    [from, ...turns.filter((at) => at > from)].every(
-      (at) => usedBy(after.counted, at) <= limit || usedBy(after.able, at) <= usedBy(before.able, at),
-    );
+    [from, ...turns.filter((at) => at > from)].every((at) => all.by(at) <= limit || able.by(at) <= could.by(at));
   const ok = fits(now);
   const left = atLeastNone(limit - usedAround((ok ? after : before).counted, now, stays ? Infinity : now));
   // Where it has an end, it counts for a day at least, so up to then only something else can be over.
@@ -392,8 +421,9 @@ export function takeChange({
 /** What fits now, and how much more later. Whoever used more than their limit, because they lowered it since, waits until enough of it is a day old. */
 export function leftIn(limit: bigint | null, counted: readonly Counted[], now: number): DayLeft {
   if (limit === null) return { limited: false, left: null, frees: [] };
+  const day = dayOf(counted);
   const fits = (at: number): bigint => {
-    const used = usedAround(counted, at);
+    const used = day.around(at);
     return used < limit ? limit - used : 0n;
   };
   const left = fits(now);

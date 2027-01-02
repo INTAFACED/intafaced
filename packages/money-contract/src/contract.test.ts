@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MONEY_LAWS } from './laws.js';
 import { MemoryMoney } from './memory.js';
-import { cardsPart, takeChange, usedBy } from './rules.js';
+import { cardsPart, leftIn, takeChange, usedAround, usedBy } from './rules.js';
 import { takeSchema } from './schemas.js';
 import { toAmount, toUnits } from './units.js';
 
@@ -124,4 +124,29 @@ it('a word that changes more than itself holds where it adds nothing, at every m
   expect(ok(all(once(60n, now + 5 * day)), all(once(60n, now + 5 * day), stays(50n)))).toBe(false);
   // What was promised and can't go any more doesn't make room for what can.
   expect(ok({ counted: [once(150n)], able: [once(90n)] }, all(once(150n)))).toBe(false);
+});
+
+// Holds: what is asked about a day is worked out once, exactly as a count by hand gives it, and at once also for a day with very many payments.
+it('a day with very many small payments is counted exactly, and at once', () => {
+  const [now, day, hour] = [1_000 * 86_400_000, 86_400_000, 3_600_000];
+  let state = 11;
+  const roll = (many: number): number => (state = (state * 48_271) % 2_147_483_647) % many;
+  for (let set = 0; set < 200; set++) {
+    const all = Array.from({ length: roll(9) }, () => {
+      const at = now + (roll(60) - 20) * hour;
+      return { at, last: at + roll(30) * hour, units: BigInt(roll(50)), ...(roll(6) === 0 && { hangs: true }) };
+    });
+    const byHand = (at: number): bigint =>
+      all.reduce((sum, one) => (one.at <= at && (one.hangs === true || at < one.last + day) ? sum + one.units : sum), 0n);
+    for (const last of [now, now + roll(40) * hour]) {
+      let most = byHand(now);
+      for (let at = now + hour; at < last + day; at += hour) if (byHand(at) > most) most = byHand(at);
+      expect([set, usedBy(all, now), usedAround(all, now, last)]).toEqual([set, byHand(now), most]);
+    }
+  }
+  const took = Array.from({ length: 2_000 }, (_, i) => ({ at: now - i * 40_000, last: now - i * 40_000, units: 10_000n }));
+  const began = performance.now();
+  const counted = [...took, ...cardsPart([{ wallet: 'mine', limit: 100_000_000n, took }], [], now)];
+  expect(leftIn(200_000_000n, counted, now)).toMatchObject({ limited: true, left: '100', frees: [] });
+  expect(performance.now() - began).toBeLessThan(5_000);
 });
