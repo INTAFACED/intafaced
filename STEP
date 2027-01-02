@@ -1,5 +1,6 @@
-const amount = page.getByRole('textbox', { name: /Amount/i }).first();
-await amount.fill('990'); await page.waitForTimeout(1500);
-await t.snap('move-990');
-const btns = await kit.pressable(page);
-return JSON.stringify(btns).slice(-1500) ;
+await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(2500);
+await t.snap('move-review');
+const ok = page.getByRole('button', { name: /^(Move|Confirm)/ }).last();
+const label = await ok.innerText(); await ok.click(); await page.waitForTimeout(12000);
+await t.snap('move-done');
+return label + '\n' + (await page.evaluate(() => document.body.innerText)).split('Desk')[1]?.slice(0, 500);
