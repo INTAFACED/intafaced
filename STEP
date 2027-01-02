@@ -1,4 +1,14 @@
-await t.snap('07b');
-await page.setViewportSize({width:5120,height:1440}); await kit.wait(2500);
-await t.snap('08-wide');
-await page.setViewportSize({width:1710,height:980}); await kit.wait(1500);
+// how long a frame takes with many candles, panning: with the two VWAPs, and with them removed
+await page.getByRole('button',{name:'1m',exact:true}).first().click(); await kit.wait(2500);
+await page.mouse.move(520,400);
+for(let i=0;i<14;i++){await page.mouse.wheel(0,400);await kit.wait(60)}
+await kit.wait(2500);
+await t.snap('09-many');
+const run=()=>page.evaluate(async()=>{const c=[...document.querySelectorAll('canvas')][0].parentElement;const r=c.getBoundingClientRect();const o=CanvasRenderingContext2D.prototype;const f=[];let spent=0;const raf=window.requestAnimationFrame;window.requestAnimationFrame=(g)=>raf((n)=>{const a=performance.now();g(n);spent+=performance.now()-a});
+for(let i=0;i<180;i++){spent=0;const el=document.elementFromPoint(r.x+250,r.y+250);el.dispatchEvent(new WheelEvent('wheel',{deltaX:i%60<30?40:-40,deltaY:0,bubbles:true,cancelable:true,clientX:r.x+250,clientY:r.y+250}));await new Promise(k=>raf(()=>setTimeout(k,0)));if(i>20)f.push(spent)}
+window.requestAnimationFrame=raf;f.sort((a,b)=>a-b);return {median:+f[f.length>>1].toFixed(2),p95:+f[Math.floor(f.length*.95)].toFixed(2)}});
+const w=[await run(),await run()];
+const n=await page.getByRole('button',{name:'Remove the VWAP'}).count();
+for(let i=0;i<n;i++){await page.getByRole('button',{name:'Remove the VWAP'}).first().click();await kit.wait(200)}
+const o=[await run(),await run()];
+print('with',n,JSON.stringify(w),'without',JSON.stringify(o));
