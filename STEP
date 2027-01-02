@@ -1,13 +1,5 @@
-const sleep = (n) => new Promise((r) => setTimeout(r, n)); const p = t.page;
-const form = p.getByRole('form', { name: /^Order for BTC/ });
-const key = async () => JSON.stringify(await form.getByRole('button').evaluateAll((b) => b.map((x) => x.textContent).filter((x) => /Review|Buy \d|Buy now/.test(x)).slice(-2))) + ' ' + ((await kit.squash(form)).match(/1-click.{0,90}/g) ?? '');
-const book = async () => kit.bookLine(await kit.venueBook(t.user ?? t.wallet().address));
-const set = async (on) => { await p.keyboard.press('Escape'); await p.keyboard.press('ControlOrMeta+k'); await sleep(500); await p.keyboard.type('checklist'); await sleep(900); await p.keyboard.press('Enter'); await sleep(1200); await p.locator('.ck-edit').getByRole('checkbox').setChecked(on); await sleep(500); await p.keyboard.press('Escape'); await sleep(1200); };
-let w; try { w = await t.long('BTC', 400, { send: false }); } catch (e) { w = e.message; }
-await p.locator('.confirmFoot .primary').click(); await sleep(4000); await p.keyboard.press('Escape'); await sleep(500); print('first', await book());
-await form.getByRole('textbox', { name: 'Size' }).fill('200'); await sleep(1800); print('only reminds:', await key()); await t.snap('o5');
-await set(true); await form.getByRole('textbox', { name: 'Size' }).fill('200'); await sleep(1500); print('holds:', await key()); await t.snap('o6');
-await form.getByRole('button', { name: /Review/ }).last().click().catch((e) => print('no Review key')); await sleep(2000); print('list', await p.locator('.ck').count(), await book());
-await p.keyboard.press('Escape'); await sleep(400);
-const q = back.page; await q.goto(`${kit.PUBLIC}/uc/account`); await back.settle(); await sleep(1500); await q.getByRole('button', { name: /^Language/ }).first().click(); await sleep(900); await q.getByRole('button', { name: 'Español' }).first().click(); await sleep(2500);
-await back.ask('checklist').catch(() => {}); await sleep(1200); await back.snap('s1'); await q.keyboard.press('Enter'); await sleep(1500); await back.snap('s2'); print(await kit.squash(q.locator('.ck-edit')));
+const sleep = (n) => new Promise((r) => setTimeout(r, n)); const q = back.page;
+print('lang', await q.evaluate(() => document.documentElement.lang), q.url());
+await q.goto(`${kit.PUBLIC}/home`); await back.settle(); await sleep(1500); await back.ask('checklist'); await sleep(1500); await back.snap('s1');
+await q.getByText(/^(Lista antes de operar|Checklist before a trade)$/).last().click(); await sleep(1500); await back.snap('s2'); print('es:', await kit.squash(q.locator('.ck-edit')));
+await q.goto(`${kit.PUBLIC}/home`); await back.settle(); await back.ask('buy $100 of eth'); await sleep(1500); await q.keyboard.press('Enter'); await sleep(2500); await back.snap('s3'); print('review:', await kit.squash(q.locator('.ck')));
