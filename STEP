@@ -1,5 +1,6 @@
+await me.page.getByRole('textbox', { name: 'Email' }).fill(me.who.email, { timeout: 8000 });
 const s = Date.now();
-await me.page.getByRole('button', { name: 'Create an account' }).click({ timeout: 8000 });
+await me.page.getByRole('button', { name: 'Send code' }).click({ timeout: 8000 });
 await me.page.waitForTimeout(700);
-await me.snap('06');
+await me.snap('07');
 return Date.now() - s;
