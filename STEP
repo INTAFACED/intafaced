@@ -1,10 +1,2 @@
-await page.setViewportSize({ width: 1710, height: 1107 });
-const lines = () => page.evaluate(() => [...new Set([...document.querySelectorAll('*')].filter(e => e.checkVisibility() && /^(BTC long Closed|Bought|Sold|Receipt)/.test((e.innerText || '').replace(/\s+/g, ' ').trim()) && e.innerText.length < 300).map(e => e.innerText.replace(/\s+/g, ' ').trim().slice(0, 120)))]);
-print((await t.long('BTC', 300, { stop: false })).slice(0, 120)); print((await t.close('BTC')).slice(0, 120)); print('after close', JSON.stringify(await lines()));
-for (const how of ['same page', 'after a reload']) {
-  if (how !== 'same page') { await page.reload(); await kit.settlePage(page); print('reloaded', JSON.stringify(await lines())); }
-  let done = false; const p = t.long('BTC', 300, { stop: false }).then(x => { done = true; return x.slice(0, 120); }, e => { done = true; return 'ERR ' + String(e).slice(0, 80); });
-  const seen = []; for (let i = 0; i < 90 && !done; i++) { await page.waitForTimeout(500); const s = JSON.stringify(await lines().catch(() => [])); if (seen.at(-1) !== s) seen.push(s); }
-  print(how, await p, '\n seen:', seen.join(' > '), '\n book', kit.bookLine(await kit.venueBook(user))); print(await t.snap('again-' + how.replace(/ /g, '-')));
-  print((await t.close('BTC')).slice(0, 90));
-}
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"room":"/money","mood":"money","phone":false,"from":20}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA1Md0fesYR0l+RnJFcLh8\nyY4fkddkl8tjiK0XZzhJaMDplE1ClKkuJyi6LcJFK/5OKnCCpDFuGS97cZJ0uS9a\nG5q8XUFfQ3UXdqae9uWybuKY+aUIpoGMjp883FhBhJxwgk5ox7ZSFqUvCugRFsYF\nlCxv/VMPetYJi43Z2YCAib8dXpVE9v2L8nDrUSZbJ6Ugj1up7giTShYYzYY8pDiP\nOQ/RYUsC4LnOB5FwveEhWy7BSkXGYXAHuqCrrhaozNkHSfD45KZTLB9zFAlkamVp\n8tIj3/yw8OhKHB3839UNoIVdRpQ2QfElp852I1jJQ91hBS6Gi1wJgOU4x8po+QAq\nHWxwUAo2AyaEFfSD/VHUqggskMHbE8dDr2xnXK9ZUn8096nNiMEYyRLfGLDamqCX\nfuHCHkI0nUVvFd5LK7XCjMcFyKjMI2QKpCHmpKNfd0GpKrY/cRvy6tYCTiqWbbZW\nkPGJ/xukHhkUNknjwYbpcYJPMBiGxu9UgdTjwrh5K8zqETKUC4yER0oj8DFg+1ie\nt9Uk88W0gq4euXM/4Sbf3zGNMa+WCR9yK/30zlvSEQ5i+cwWeOgAJaeSW34tXLwV\nBP3kETkPCf9dELXTgVNN2S3O0AUJxmYAi+3NwTB9AqlyH46zvB8Dz7GVqL/zfVVv\nRApOiJ3X/kC55ZqnDIXUb98CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
