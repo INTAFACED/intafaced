@@ -8,11 +8,13 @@ import { boxOf } from '../../../base/size';
 import { useShell } from '../core';
 import { useGuest } from '../parts/TakeOver';
 import { nameOf, partOf, useBench, useDesk } from './Boxes';
+import type { Kinds } from './desks';
 import type { Kind } from './kinds';
 import { type Rect, type Side, stand } from './layout';
 import { Picture } from './Picture';
 import { place } from './place';
 import { makesRoom, places } from './places';
+import type { Now } from './store';
 import { WHY } from './why';
 
 const GROUPS: readonly (readonly [name: string, kinds: readonly Kind[]])[] = [
@@ -37,6 +39,9 @@ const ALONG: Record<Side, string> = {
   below: 'Bottom of the desk',
 };
 
+const placesOf = ({ desk, away, area }: Pick<Now, 'desk' | 'away' | 'area'>, kind: string, kinds: Kinds, most: number) =>
+  places(desk, kind, { x: 0, y: 0, ...area }, kinds, Object.keys(away), most);
+
 export function AddPanel({ close }: { close: () => void }) {
   const { store, hand } = useBench(),
     now = useDesk(),
@@ -48,12 +53,11 @@ export function AddPanel({ close }: { close: () => void }) {
     rests = useRef<ReturnType<typeof setTimeout>>(undefined),
     /** A finger points at nothing before it presses, so its first touch only shows the place. */
     shows = useRef(false);
-  const { desk, away, full } = now,
-    { w, h } = now.area,
+  const { desk, away, full, area } = now,
+    { w, h } = area,
+    { kinds } = store,
     most = now.width === 'ultra' ? 9 : 6;
-  const of = (k: string) => places(desk, k, store.rect, store.kinds, Object.keys(away), most);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `store.rect` is `area`
-  const all = useMemo(() => of(kind), [desk, away, kind, w, h, most]),
+  const all = useMemo(() => placesOf({ desk, away, area }, kind, kinds, most), [desk, away, area, kind, kinds, most]),
     at = Math.min(nth, all.length - 1),
     here = all[at];
   const have = useMemo(() => {
@@ -70,7 +74,7 @@ export function AddPanel({ close }: { close: () => void }) {
     turn(0);
   };
   const put = (k: string, i: number, byKey: boolean): void => {
-    const id = store.add(k, {}, (k === kind ? all : of(k))[i]?.spot);
+    const id = store.add(k, {}, (k === kind ? all : placesOf(now, k, kinds, most))[i]?.spot);
     close();
     if (id) hand.go(id, byKey);
   };
@@ -92,7 +96,7 @@ export function AddPanel({ close }: { close: () => void }) {
     const two = between(here.rect);
     return two ? `Between ${called(two[0])} and ${called(two[1])}` : '';
   };
-  const room = here ? makesRoom(desk, here, kind, store.rect, store.kinds, Object.keys(away), !!full) : [],
+  const room = here ? makesRoom(desk, here, kind, { x: 0, y: 0, w, h }, kinds, Object.keys(away), !!full) : [],
     stand1 = useMemo(() => {
       const on = new Map<string, string>();
       const go = (n: typeof desk.tree): void => void ('tabs' in n ? on.set(n.g, n.on) : n.parts.forEach(go));
@@ -116,10 +120,10 @@ export function AddPanel({ close }: { close: () => void }) {
   const words = where();
   return (
     <div className="addGrid" ref={grid} onKeyDown={keyed} onPointerLeave={() => clearTimeout(rests.current)}>
-      {GROUPS.map(([title, kinds]) => (
-        <div role="group" aria-label={title} key={title} style={{ '--many': Math.ceil(kinds.length / 2) } as CSSProperties}>
+      {GROUPS.map(([title, them]) => (
+        <div role="group" aria-label={title} key={title} style={{ '--many': Math.ceil(them.length / 2) } as CSSProperties}>
           <small className="popName">{title}</small>
-          {kinds.map((k) => {
+          {them.map((k) => {
             const p = partOf(k)!,
               n = have.get(k) ?? 0;
             return (

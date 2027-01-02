@@ -7783,6 +7783,11 @@ ui/desk/after/receipt.ts
   at# → price
 ui/desk/asked.ts
   =future → open
+ui/desk/boxes/AddPanel.tsx
+  =at → min#0:nth
+  =id → add#0:k | add#2:spot
+  =where → by
+  ref=<i → style.left
 ui/desk/boxes/BoxMenuInside.tsx
   onChange=Find market → target.value | target
   onClick=<button → add#0:kind | add#2:undefined | add#3:id
@@ -7813,24 +7818,12 @@ ui/desk/boxes/DeskBar.tsx
   onPointerEnter=Add a box → near
 ui/desk/boxes/DeskLists.tsx
   =cols → min·4 | min#1:n
-  =id → add#0:kind
   =own → made
   Row() → made
   SetUps() find#0 → made
   onChange=Name for this desk → target.value | target
   onChange=Name → target.value | target
   onFocus=Name → target
-ui/desk/boxes/Glimpse.tsx
-  =Mark → mark
-  =Money → all
-  =Open → openProfit
-  =Rate → pct·4 | funding.rate | funding
-  =h → max·1 | max#1:length
-  =most → max·1e-9
-  =w → max·1 | abs#0:v
-  className=<b → openProfit
-  height=<rect → max·1
-  of=<Bars → size ×3 | move
 ui/desk/boxes/Pop.tsx
   =left → max·4 | min#0:left
   =top → max·4
@@ -7960,6 +7953,10 @@ ui/desk/boxes/own-place.ts
   pair() delete#0 → value
 ui/desk/boxes/place.ts
   place() → style.left
+ui/desk/boxes/places.ts
+  =s → min·0.35
+  =suits → min·1 ×2
+  =tree → add#0:tree | add#1:id | add#2:spot | add#3:r | add#4:know
 ui/desk/boxes/say.ts
   .h → max·150 | max#1:least.h | max#1:least
   .least → least
