@@ -1889,10 +1889,11 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   }
   const x = mineOf(plug, a!),
     { there } = x,
+    now = readNow(plug),
     owned = known(plug.owned?.read())?.find((c) => c.asset === a!.symbol),
     at: Dec | null = zero ? '0' : mark ? (target ?? mul(mark, add('1', move), 'half-up')) : null,
     traded = x.ps.length > 0,
-    /** With what waits on it: a stop, a sale, or a buy of a coin that isn't theirs yet. */ lying = readNow(plug).lying.filter(
+    /** With what waits on it: a stop, a sale, or a buy of a coin that isn't theirs yet. */ lying = now.lying.filter(
       (c) => c.asset === a!.symbol,
     ),
     w = ifMoved(plug.whatIf, x.ps, lying, round(move, 12, 'half-up'), [], zero ? '0' : mark ? target : null),
@@ -1964,7 +1965,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     );
   if (!x.own && !traded && !buys.length && !held)
     return say(
-      `If ${nameOf(a!)} ${way}, nothing changes ${there.length ? 'in the open wallet' : 'for you'}`,
+      `If ${nameOf(a!)} ${way}, nothing changes ${now.apart ? 'in the open wallet' : 'for you'}`,
       [
         ...(there.length
           ? there.map((one) => says(one.name, `${many(one.amount, 5)} ${a!.symbol}`))
@@ -1976,9 +1977,10 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       LOOK,
     );
   return say(
-    `If ${nameOf(a!)} ${way}, you ${cmp(all, '0') < 0 ? 'lose' : 'make'} ${usd(abs(all), false)}${x.unread.length ? ' on what could be read' : ''}`,
+    `If ${nameOf(a!)} ${way}, ${now.apart ? 'the open wallet' : 'you'} ${cmp(all, '0') < 0 ? 'lose' : 'make'}${now.apart ? 's' : ''} ${usd(abs(all), false)}${x.unread.length ? ' on what could be read' : ''}`,
     [
       says('Its price would stand', p),
+      ...there.map((one) => says(`${one.name}, not counted`, `${many(one.amount, 5)} ${a!.symbol}`)),
       ...(x.own ? [gain(`${yours(x, a!)}${ownEnds}`, own)] : []),
       ...buys.map((o) => gain(`If your buy of ${many(o.size, 5)} ${a!.symbol} at ${said(o)} fills`, o.makes ?? '0')),
       ...darkStop,

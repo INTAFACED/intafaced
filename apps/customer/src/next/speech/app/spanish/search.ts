@@ -683,6 +683,12 @@ export default {
   'If {nameOf} {way}, you lose {usd}': 'Si {nameOf} {way}, pierdes {usd}',
   'If {nameOf} {way}, you make {usd} on what could be read': 'Si {nameOf} {way}, ganas {usd} en lo que se pudo leer',
   'If {nameOf} {way}, you make {usd}': 'Si {nameOf} {way}, ganas {usd}',
+  'If {nameOf} {way}, the open wallet loses {usd} on what could be read':
+    'Si {nameOf} {way}, la billetera abierta pierde {usd} en lo que se pudo leer',
+  'If {nameOf} {way}, the open wallet loses {usd}': 'Si {nameOf} {way}, la billetera abierta pierde {usd}',
+  'If {nameOf} {way}, the open wallet makes {usd} on what could be read':
+    'Si {nameOf} {way}, la billetera abierta gana {usd} en lo que se pudo leer',
+  'If {nameOf} {way}, the open wallet makes {usd}': 'Si {nameOf} {way}, la billetera abierta gana {usd}',
   'If your buy of {many} {symbol} at {said} fills': 'Si tu compra de {many} {symbol} a {said} se ejecuta',
   'Your {length} trades': 'Tus {length} operaciones',
   ', ends at its {stopNoun} at {priced}': ', termina en su {stopNoun} a {priced}',

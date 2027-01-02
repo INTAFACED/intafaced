@@ -1220,6 +1220,29 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
     // Another wallet of theirs isn't in the answer, so the answer says whose it is.
     const beside = { ...both, account: live(partial<Account>({ equity: '0', free: '0', here: '7994.40', everything: '20000.00' })) };
     expect(title(beside, 'what if everything falls 30%')).toBe('If everything falls 30%, the open wallet loses $1,498.95');
+    const other = {
+      ...beside,
+      money: partial<Money>({
+        people: live([]),
+        ways: live([]),
+        moves: live([]),
+        places: live([]),
+        gaps: live([]),
+        missing: live([]),
+        elsewhere: live([
+          {
+            address: '0x9',
+            ours: true,
+            wallet: '8000',
+            trading: '0',
+            coins: [{ asset: 'XRP', where: 'wallet' as const, amount: '10000', value: '8000', cents: '8000' }],
+          },
+        ]),
+      }),
+    };
+    expect(title(both, 'what if xrp falls to 0')).toBe('If XRP goes to zero, you lose $1,498.95');
+    expect(title(other, 'what if xrp falls to 0')).toBe('If XRP goes to zero, the open wallet loses $1,498.95');
+    expect(words(other, 'what if xrp falls to 0')).toContain('In your INTAFACED wallet, not counted: 10,000 XRP');
     expect(words(plug(null, [order('buy', '0.65', '153')]), 'what if everything falls 20%')).toContain(
       'Fill on the way: XRP coin, buy at 0.6500',
     );
