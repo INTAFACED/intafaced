@@ -2,10 +2,14 @@ globalThis.say = async (name, n=1600) => { await kit.wait(700); await me.settle(
 globalThis.b = (name, exact=false) => me.page.getByRole('button',{name,exact}).filter({visible:true}).last();
 globalThis.tap = async (l) => me.size==='phone' ? l.tap() : l.click();
 me.page.setDefaultTimeout(8000);
-const pane = me.page.getByRole('region', { name: 'Move, send, add', exact: true });
-await tap(b(/^Review/)); await kit.wait(1500); await me.settle(); await me.snap('22-review'); 
-print('REVIEW', (await kit.squash(pane)) || (await kit.squash(me.page.getByRole('dialog').last())));
-const h = b(/^Hold to/); print('HOLD', await h.innerText());
-const s=Date.now(); await h.click({delay:1300}); await kit.wait(2500); await me.snap('23-sent'); print('AFTER', (await kit.squash(pane)).slice(0,900));
-for (let i=0;i<40;i++){ const x=await kit.squash(me.page.locator('body')); const m=/You can spend \$([\d,.]+)/.exec(x); if(m&&m[1]!=='1,000.00'){print('ARRIVED', m[1], ((Date.now()-s)/1000).toFixed(0)+'s'); break;} await kit.wait(1000);} 
-await me.snap('24-arrived'); print('NOW', at(), (await kit.squash(me.page.locator('main').last())).slice(0,900));
+await me.page.keyboard.press('Escape'); await kit.wait(400);
+globalThis.B = await kit.openTester({ size: me.size, invited: kit.freshTester(), shotName: (x) => (me.size==='phone'?'P':'L')+`-B-${x}.webp` });
+await B.page.goto(kit.PUBLIC + '/'); await B.settle();
+const sg = B.page.getByRole('button',{name:'Sign in',exact:true}).filter({visible:true}).first();
+await (me.size==='phone'?sg.tap():sg.click()); await kit.wait(2500); await B.settle(); await B.snap('01-signin');
+print('B signin', B.page.url(), (await kit.squash(B.page.locator('body'))).slice(0,500));
+print('B PRESS', (await kit.pressable(B.page)).slice(0,500));
+// A looks for people
+await me.go('/money');
+if (me.size==='phone') await tap(b('Pay', true)); else { await tap(me.page.getByRole('tab',{name:'People'}).or(b('People',true)).first()); }
+await say('30-people', 2500);
