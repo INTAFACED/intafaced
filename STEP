@@ -1,0 +1,10 @@
+globalThis.me = await kit.openTester({ size: 'phone', shotName: (x) => `ph-${x}.webp` });
+globalThis.big = await kit.openTester({ size: 'laptop', shotName: (x) => `mac-${x}.webp` });
+for (const one of [me, big]) { one.who = kit.freshTester(); await one.page.goto('/'); }
+await big.page.setViewportSize({ width: 1710, height: 980 });
+await me.page.waitForTimeout(2500);
+await me.snap('01'); await big.snap('01');
+await big.page.setViewportSize({ width: 5120, height: 1300 }); await big.page.waitForTimeout(1500); await big.snap('01-wide');
+await big.page.setViewportSize({ width: 1710, height: 980 });
+for (const one of [me, big]) { await one.page.getByRole('button', { name: 'Buy Bitcoin' }).first().click(); await one.page.waitForTimeout(1500); await one.page.getByRole('button', { name: /^\$100/ }).first().click(); await one.page.waitForTimeout(2500); await one.snap('02'); }
+return (await me.page.locator('body').innerText()).slice(0, 900);
