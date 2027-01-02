@@ -1,7 +1,4 @@
 const out={};
-await t.snap('l-pay-after-unfreeze');
-await page.goto(new URL('/uc/account', page.url()).href); await t.draws(15); await new Promise(r=>setTimeout(r,3000)); await t.draws(8);
-let s=await page.locator('body').innerText(); const i=s.indexOf('Your decision'); out.s=i>=0?s.slice(i,i+300):'no decision';
-const row=page.getByText('Your decision').locator('xpath=following::*[self::button][1]'); out.row=(await row.innerText().catch(()=>'none')).slice(0,200);
-out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>/pay \$|leave|pay now|\$7/i.test(x)).slice(0,6);
+await page.getByRole('button',{name:/Pay it now or leave it/}).click(); await t.draws(10); await t.snap('l-decision-open');
+let s=await page.locator('body').innerText(); out.url=new URL(page.url()).pathname; out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>/pay|leave|hold|stop/i.test(x)&&x.length<60).slice(-8); out.tail=s.slice(s.search(/Not paid/)-100, s.search(/Not paid/)+400);
 return out;
