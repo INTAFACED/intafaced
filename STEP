@@ -1,2 +1,0 @@
-const body = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ');
-await page.goto(new URL('/my/pay/shop', page.url()).href); await page.waitForTimeout(5000); const s = await body(); print(s.slice(s.indexOf('Paid lately'), s.indexOf('Paid lately')+200));
