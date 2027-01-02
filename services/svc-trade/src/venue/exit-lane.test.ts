@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import type { PlaceUserOrderIntent, UserVenue, VenueIntent } from '@intafaced/venue-contracts';
+import { VenueRefusalError, type PlaceUserOrderIntent, type UserVenue, type VenueIntent } from '@intafaced/venue-contracts';
 import { ethPerp, TestVenueDoor } from './test-venue-door.testkit.js';
 import type { UserVenueDoor } from './user-venue-door.js';
 import { inOrderLane, requestLane } from './venue-lane.js';
@@ -44,5 +44,23 @@ it('a close, a stop and a cancel ask the exchange in the room kept for them, and
   expect(await lanesOf(market('stop:lane:guard', stop))).toEqual(['exit']);
   expect(await lanesOf({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: 'order:lane:rests' })).toEqual(['exit']);
   expect(await lanesOf(market('close:lane:out', out))).toEqual(['exit']);
+  expect(await kit.positions()).toEqual([]);
+});
+
+// Catches: a press on Close right after fast orders, declined because charts and lists had used up what the exchange answers in a minute, with words
+// that say nothing of it. Nor may the app wait and send by itself what was pressed up to a minute before (#23141).
+it('a close still goes out after charts and lists have used up the minute, and another order hears when to try again', async () => {
+  await inOrderLane(() => kit.send(door, ethPerp('order:minute:in', { type: 'market', timeInForce: 'IOC', price: a('3010') })));
+  const venue = await kit.connect();
+  kit.sim.switches.weightBudgetPerMinute = 2_000;
+  const history = async () => {
+    for (let i = 0; i < 200; i += 1) await venue.candles?.('ETH-PERP', '1m', 1);
+  };
+  const said = /^The exchange answers no more requests from here this minute\. Try again in \d+ s\.$/;
+  const refusal = await history().catch((err: unknown) => (err instanceof VenueRefusalError ? err.refusal : err));
+  expect(refusal).toMatchObject({ code: 'venue_down', detail: expect.stringMatching(said) });
+  expect(refusal).not.toHaveProperty('retryAfterSeconds');
+  const close = { type: 'market', timeInForce: 'IOC', side: 'sell', reduceOnly: true, price: a('2990') } as const;
+  await kit.send(door, ethPerp('close:minute:out', close));
   expect(await kit.positions()).toEqual([]);
 });

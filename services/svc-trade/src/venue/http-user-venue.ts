@@ -8,6 +8,7 @@ import {
   readFillPages,
   readVenueAnswer,
   userVenueReads,
+  venueBusyWords,
   type PreparedVenueAction,
   type UserVenueAccount,
   type UserVenueFillsPage,
@@ -138,7 +139,12 @@ export function readCircleRoute(raw: unknown): UserVenueCircleRoute | null {
 /** Circle's price is asked for again after this long. An older one could be too little, and then the money waits at Circle. */
 const CIRCLE_PRICE_MS = 60_000;
 
-type Failure = { readonly kind: 'not_sent' | 'timeout' | 'connection_lost' | 'error_after_send'; readonly detail: string };
+type Failure = {
+  readonly kind: 'not_sent' | 'timeout' | 'connection_lost' | 'error_after_send';
+  readonly detail: string;
+  /** It was asked too much this minute, and says when it answers again. */
+  readonly busySeconds?: number;
+};
 
 /** People read these on their screens, so they name no address of ours. The address and the reason are the error's cause, for the log. */
 const NO_READ: Readonly<Record<Failure['kind'], string>> = {
@@ -147,6 +153,12 @@ const NO_READ: Readonly<Record<Failure['kind'], string>> = {
   connection_lost: 'could not be reached',
   error_after_send: 'gave no usable answer',
 };
+
+/** How long an exchange that was asked too much says to wait. Null: it was something else, or it doesn't say. */
+function busySecondsOf({ status, headers }: Pick<ReadAnswer, 'status' | 'headers'>): number | null {
+  const said = status === 429 ? (headers.get('retry-after') ?? '') : '';
+  return /^[1-9]\d{0,3}$/.test(said) ? Number(said) : null;
+}
 
 const NOT_SENT_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']);
 
@@ -847,7 +859,11 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
       if (refusal && typeof refusal.code === 'string')
         throw new VenueRefusalError({ ...refusal, venueId: refusal.venueId ?? this.venue.id });
     }
-    if (!res.ok) return { ok: false, failure: { kind: 'error_after_send', detail: `HTTP ${res.status}` } };
+    if (!res.ok) {
+      const busySeconds = busySecondsOf(res);
+      const failure: Failure = { kind: 'error_after_send', detail: `HTTP ${res.status}`, ...(busySeconds === null ? {} : { busySeconds }) };
+      return { ok: false, failure };
+    }
     try {
       const value = readVenueAnswer<T>(text, parsed);
       const fillRequest =
@@ -1070,8 +1086,10 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     this.opts.onRead?.(req.path);
     const answer = await this.post<T>(req);
     if (!answer.ok) {
-      const refused = this.down(`${this.venue.displayName} ${NO_READ[answer.failure.kind]}`);
-      refused.cause = new Error(`${req.path}: ${answer.failure.detail}`);
+      const { kind, detail, busySeconds } = answer.failure;
+      // Only said, and not given as `retryAfterSeconds`: the app would wait for it and then send by itself what somebody pressed up to a minute before.
+      const refused = this.down(busySeconds === undefined ? `${this.venue.displayName} ${NO_READ[kind]}` : venueBusyWords(busySeconds));
+      refused.cause = new Error(`${req.path}: ${detail}`);
       throw refused;
     }
     return answer.value;
