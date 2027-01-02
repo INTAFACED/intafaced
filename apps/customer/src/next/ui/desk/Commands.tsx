@@ -24,7 +24,7 @@ import {
 } from 'react';
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
-import { labPlaces } from '../../base/lab-of.ts';
+import { labPlaces } from '../../base/lab-places.ts';
 import { placesNextDoor } from '../../base/next-door.ts';
 import { tradingViewSaid } from '../../base/tradingview.ts';
 import { FIRST, RECORDED_ALSO, RECORDED_TITLE, recordedOn, takeOver } from '../../base/recorded.ts';

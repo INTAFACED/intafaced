@@ -16,7 +16,7 @@ import { usePay, useTellsRoom } from '../pay/here.ts';
 import { FROZEN } from '../pay/words.ts';
 import { Moves } from './below.tsx';
 import { PASTE, ends, feeCoinWords, isFeeCoin, looksUpNames, staysHome } from './can-pay.ts';
-import { MadeOf } from './home.tsx';
+import { MadeOf } from './home-rows.tsx';
 import { PLACE } from './mine.tsx';
 import { sentTo } from './called.tsx';
 import { Why } from './state.tsx';

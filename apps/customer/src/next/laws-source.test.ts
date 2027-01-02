@@ -6217,11 +6217,11 @@ ui/columns/cash-entries.tsx
   Trading fees .amount → sub#0:fees | sub#1:fees
   amount=<Pair → amount | abs#0:amount
   amount=On the way → stillComing
-  amount=Savings → savingsCash
+  amount=Savings → savings
   amount=Set aside · → amount
-  amount=Spending → spendingCash
   amount=Started with Started with · before wallet promises → openingCash
   amount=Still promised in your wallet → neg#0:promised
+  amount=Wallet → wallet
   amount=bills · next Set aside for · due → bills.amount
   amount=· until · until settled or released → amount
   more fits from → from
@@ -6459,6 +6459,10 @@ ui/columns/home-dollars.ts
   Set aside .value → sub#0:total | sub#1:free
   useHomeDollars() spendingRows#0 → value
   useHomeDollars() spendingRows#1 → value
+ui/columns/home-rows.tsx
+  .width → max·1 | max#1:b
+  =at → toFixed·1 ×2 | most | sum
+  face=<Row → face
 ui/columns/home.tsx
   # ### take profits from take profit, # of it# .at → trigger
   # ### take profits from take profit, # of it# .near → trigger
@@ -6472,8 +6476,7 @@ ui/columns/home.tsx
   .name → on.says
   .near → price
   .price → did.price | did
-  .width → max·1 | max#1:b
-  =at → trigger | price | startsAt.price | toFixed·1 ×2 | most | sum
+  =at → trigger | price | startsAt.price
   =broughtWords → many·32 | v ×3
   =carried → add#1:carry.amount | add#1:carry
   =cents → add#0:cents
@@ -6502,7 +6505,6 @@ ui/columns/home.tsx
   Your #’s # ## .at → stop
   Your #’s # ## .brings → neg#0:stop.loss | neg#0:stop
   Your #’s # ## .near → stop
-  face=<Row → face
   shareText() tenthsText#2 → whole
   soon() someRead#0 → waits
   soon() sort#0 → near ×2
@@ -9912,7 +9914,7 @@ ui/follow/copy.tsx
 ui/follow/index.tsx
   of=<Fit → unknown
 ui/follow/parts.tsx
-  #ch → max·2 | max#1:money.length
+  #ch → max·2 | max#1:value.length | max#1:value
   , and → amount
   , at worst # → least
   .width → max·2 | max#1:percent ×2 | max·3
@@ -9947,8 +9949,10 @@ ui/follow/parts.tsx
   key=<button → says
   key=Begun on #: likely #, at worst ### → from
   of=<Elsewhere → elsewhere
-  onChange=<input → target.value ×2 | target ×2
+  onBlur=<input → left
+  onChange=<input → target.value | target
   onFocus=<input → target
+  value=<input → value
 ui/follow/phone.tsx
   of=<Lines → unknown
 ui/follow/state.ts
@@ -12240,7 +12244,7 @@ ui/lab/index.tsx
 ui/lab/parts.tsx
    this, so the Lab filled it in. Is it right? You chose this. → part
   # to → from
-  #ch → max·2 | max#1:length
+  #ch → max·2 | max#1:value.length | max#1:value
   .coin → target.value | target
   =all → gross | net | to | ideas
   =changed → value
@@ -12282,10 +12286,12 @@ ui/lab/parts.tsx
   held → coinPercent
   key=<Ask → about
   of=<Lit → changed | says
+  onBlur=<input → left
   onChange=<input → target.value ×2 | target ×2
   onChange=<textarea → target.value | target
   onFocus=<input → target
   short → net
+  value=<input → value
   wait=<Longer → waits ×2
   …Testing → netPercent
   …held → netPercent
@@ -16500,7 +16506,8 @@ ui/columns/figure.ts → 0 | 4
 ui/columns/fresh.tsx → 1 | 0
 ui/columns/holds.tsx → 2 | 1
 ui/columns/home-dollars.ts → 3 | 0
-ui/columns/home.tsx → 27 | 6
+ui/columns/home-rows.tsx → 0 | 1
+ui/columns/home.tsx → 27 | 5
 ui/columns/ideas-at.ts → 2 | 1
 ui/columns/kept.ts → 0 | 1
 ui/columns/kit.tsx → 3 | 8

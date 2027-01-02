@@ -39,7 +39,7 @@ import { dealAfter, tellPressed, trades } from './landed.ts';
 import { gets, makes } from './cents.ts';
 import { costs, afterwards } from './cents-of.ts';
 import { Others, Soonest, Stops } from './below.tsx';
-import { MadeOf } from './home.tsx';
+import { MadeOf } from './home-rows.tsx';
 import { marginDone, marginRows } from './margin.ts';
 import { baseOf, coinOf, needs, type Page } from './trail.ts';
 import { useSafeNote } from './alone.ts';

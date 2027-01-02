@@ -20,7 +20,8 @@ import { BecauseOf } from '../columns/because.tsx';
 import { heldShort, notSaid, useByName, usePlaces, useLeaves } from '../columns/leaves.ts';
 import { gets } from '../columns/cents.ts';
 import { booked, listed } from '../columns/cents-of.ts';
-import { Brings, Made, sharesOf, shareText, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
+import { Brings, sharesOf, shareText, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
+import { Made } from '../columns/home-rows.tsx';
 import {
   Away,
   Face,

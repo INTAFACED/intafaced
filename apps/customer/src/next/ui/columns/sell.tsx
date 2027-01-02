@@ -3,7 +3,7 @@ import { timeWords } from './locale.ts';
 import { type JSX } from 'react';
 import type { Dec } from '../../plug.ts';
 import { exact } from './cents.ts';
-import { MadeOf } from './home.tsx';
+import { MadeOf } from './home-rows.tsx';
 import { Face, Sign, useKnown, useMarket, usePlug } from './kit.tsx';
 import { Fact, Head, Part, Row, useAsset } from './pieces.tsx';
 import { cash, many, priced } from './figure.ts';

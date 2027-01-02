@@ -15,7 +15,7 @@ export default {
   on: { desktop: 'apps/customer/src/next/ui/desk/after/OrderNote.tsx', phone: 'apps/customer/src/next/ui/columns/note.tsx#OrderNote' },
   code: [
     'apps/customer/src/next/base/trade-notes.ts#notedOf',
-    'apps/customer/src/next/base/use-note.ts#useNote',
+    'apps/customer/src/next/base/write-note.ts#useNote',
     'apps/customer/src/next/live/notes.ts',
     'apps/customer/src/next/ui/columns/note.tsx#OrderNote',
     'apps/customer/src/next/ui/columns/note.tsx#EndNote',

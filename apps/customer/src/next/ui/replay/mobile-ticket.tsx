@@ -4,6 +4,7 @@
  * uses 16px inputs so iOS never auto-zooms, exact decimal math, and one review before running.
  */
 import { useEffect, useRef, useState } from 'react';
+import { plainly } from '../../base/command/number-read.ts';
 import { add, cmp, div, isDec, mul, toStep } from '../../base/dec';
 import type { ReplayDecision, ReplayScenarioPublic } from '../../plug/replay';
 import { coinOf, px, quantity, usd } from './format';
@@ -58,7 +59,7 @@ export function MobileTicket({
     const lev = Math.min(10, market.maxLeverage);
     const reviewHedge = () => {
       setError('');
-      const cleaned = openUsd.trim().replace(/[$,\s]/g, '');
+      const cleaned = plainly(openUsd.replace(/[$\s]/g, ''));
       if (!isDec(cleaned) || cmp(cleaned, '10') < 0) {
         setError('Enter an order value of at least $10.');
         return;
@@ -204,7 +205,7 @@ export function MobileTicket({
     setError('');
     if (!pos || !market) return;
     if (tab === 'stop') {
-      const cleaned = stopText.trim().replace(/[$,\s]/g, '');
+      const cleaned = plainly(stopText.replace(/[$\s]/g, ''));
       if (!isDec(cleaned) || cmp(cleaned, '0') <= 0) {
         setError('Enter a valid stop price.');
         return;
@@ -280,7 +281,7 @@ export function MobileTicket({
         setError('This position uses cross margin — it already draws from all free cash.');
         return;
       }
-      const cleaned = marginText.trim().replace(/[$,\s]/g, '');
+      const cleaned = plainly(marginText.replace(/[$\s]/g, ''));
       if (!isDec(cleaned) || cmp(cleaned, '0') <= 0) {
         setError('Enter a dollar amount above zero.');
         return;
