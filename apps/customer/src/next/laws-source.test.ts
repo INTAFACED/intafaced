@@ -5559,9 +5559,11 @@ live/rooms/shop/file.ts
 live/rooms/shop/index.ts
   .count → data.fits
   .fromMs → from
+  .one → one
   .paid → data.closed
   .toMs → to
   =month → month
+  =most → sale | upTo
   =now → value
 live/rooms/your-ai/index.ts
   =d → value
@@ -15553,6 +15555,7 @@ ui/rooms/shop/ask.tsx
   Asked() named#1 → by
 ui/rooms/shop/back.tsx
   =leftOf → sub#0:minor
+  =mostOf → upTo
   by=<GaveIt → by
 ui/rooms/shop/book.tsx
   .amount → ours
@@ -15630,6 +15633,10 @@ ui/rooms/shop/split.tsx
   =parts → closed
   disabled=<button → most
 ui/rooms/shop/staff.tsx
+  .used → used
+  =isSame → one
+  GiveLimits() typed#0 → one
+  key=<GiveLimits → one
   onChange=<input → target.value ×2 | target ×2
 ui/rooms/things.ts
   =goes → more.goes
@@ -17262,6 +17269,7 @@ ui/rooms/shop/money.tsx → 1 | 0
 ui/rooms/shop/receipt.tsx → 0 | 1
 ui/rooms/shop/shop.feature.ts → 0 | 1
 ui/rooms/shop/shop.tsx → 2 | 7
+ui/rooms/shop/staff.tsx → 0 | 1
 ui/rooms/till-sound.tsx → 1 | 0
 ui/rooms/till/again.tsx → 1 | 0
 ui/rooms/till/counter.tsx → 3 | 1
