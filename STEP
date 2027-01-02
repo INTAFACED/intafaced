@@ -1,5 +1,6 @@
+await me.page.getByLabel('Email').fill(me.who.email);
 const s = Date.now();
-try { await me.page.getByText('Create an account').click({ timeout: 4000 }); } catch { await me.page.mouse.click(848,497); }
+await me.page.getByRole('button', { name: 'Send code' }).click({ timeout: 8000 });
 await me.page.waitForTimeout(700); const a=Date.now()-s;
-await me.page.waitForTimeout(1500); await me.snap('09');
-return a;
+await me.page.waitForTimeout(1500); await me.snap('10');
+return [a, me.who.email.length];
