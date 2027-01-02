@@ -1,4 +1,3 @@
 globalThis.say = print;
-say(mm.t.ctx.pages().map(x=>x.url()).join('\n'));
-let i=0; for (const q of mm.t.ctx.pages()) if (/chrome-extension/.test(q.url())) { say('--', (await kit.squash(q.locator('body'))).slice(0,500)); }
-say(JSON.stringify(await Promise.race([p.evaluate(async()=>({c: await ethereum.request({method:'eth_chainId'}), a: await ethereum.request({method:'eth_accounts'})})), kit.wait(4000).then(()=>'no answer from the provider')])));
+const q = mm.t.ctx.pages().find(x=>/confirm-permissions/.test(x.url())); await q.screenshot({type:'png',path:kit.here.out+'/stuck.png'}).catch(e=>say(kit.why(e)));
+say((await q.getByRole('button').allInnerTexts()).join(' | '), '##', (await q.locator('#app-content').innerText()).replace(/\s+/g,' ').slice(0,400));
