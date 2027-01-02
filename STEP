@@ -1,12 +1,7 @@
 const pg = t.page || page;
-await kit.clock('2027-01-02T07:00:40Z');
-await t.draws(20);
-const shapes = [];
-const onRes = async r => { if (r.url().includes('account-history')) { try { const j = await r.json(); shapes.push(JSON.stringify(j).replace(/0x[0-9a-fA-F]{20,}/g,'X').match(/.{0,200}[Ff]unding.{0,300}/g)?.slice(0,3)); } catch(e) {} } };
-pg.on('response', onRes);
-await pg.reload(); await t.draws(60);
+await pg.reload(); await t.draws(90);
 await pg.getByRole('tab', { name: 'Funding' }).first().click().catch(async()=>{ await pg.getByRole('button', { name: 'Funding', exact: true }).click(); });
-await t.draws(60);
-await t.snap('l-funding-after');
-pg.off('response', onRes);
-return JSON.stringify(shapes).slice(0,2500);
+await t.draws(90);
+await t.snap('l-funding-2');
+const now = await pg.evaluate(() => new Date().toISOString());
+return now + ' ' + (await pg.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,100}[Ff]unding.{0,200}/g)?.join(' ## ');
