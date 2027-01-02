@@ -3,6 +3,7 @@ import {
   billExpired,
   billToNewPayee,
   otherShopNumber,
+  shopRefundAsked,
   moneyNotice,
   payDepositCreditPosted,
   coreOpsReconciliationAlertAccepted,
@@ -440,6 +441,25 @@ export async function subscribeNotificationEvents(
           severity: 'action',
           sourceSubject: otherShopNumber.subject,
           sourceIdempotencyKey: `${userId}:${number}`,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'shopRefundAsked', shopRefundAsked.subject, 'notify-shop-refund-asked', async (payload) => {
+      const { askId, userId, saleId, cashier, amount, dollars } = payload;
+      nakIfRetryable(
+        await notify.create({
+          userId,
+          kind: 'bank.shop.refund_asked',
+          titleKey: 'notify.bank.shop_refund_asked.title',
+          bodyKey: 'notify.bank.shop_refund_asked.body',
+          params: { cashier, amount, saleId, dollars: dollars ? 'yes' : 'no' },
+          href: `/my/${dollars ? 'till' : 'shop'}/${saleId}`,
+          severity: 'action',
+          sourceSubject: shopRefundAsked.subject,
+          sourceIdempotencyKey: askId,
         }),
       );
     }),

@@ -39,6 +39,19 @@ pub struct OtherShopNumber {
     pub yours: String,
 }
 
+/// A cashier asks for money of one sale to go back, which only the shop's owner can do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefundAsked {
+    pub ask_id: String,
+    pub user_id: String,
+    pub sale_id: String,
+    pub cashier: String,
+    /// In the shop's own money, as it is read: "Rp 405,000".
+    pub amount: String,
+    /// The shop in dollars, which has pages of its own.
+    pub dollars: bool,
+}
+
 /// The time to pay a bill ran out before the bank took it, and the bank has confirmed that nothing left.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BillExpired {
@@ -144,6 +157,29 @@ impl Notices<'_> {
                 ("name", Json::str(n.name.clone())),
                 ("number", Json::str(n.number.clone())),
                 ("yours", Json::str(n.yours.clone())),
+            ]),
+            valid,
+        )
+    }
+
+    /// Once for each ask, however often it is pressed.
+    pub fn refund_asked(&self, n: &RefundAsked) -> Result<(), String> {
+        let valid = is_guid(&n.ask_id)
+            && is_guid(&n.user_id)
+            && is_guid(&n.sale_id)
+            && between(&n.cashier, 128)
+            && between(&n.amount, 32);
+        self.publish(
+            "shopRefundAsked",
+            "intafaced.bank.shop_refund.requested",
+            &format!("bank.shop_refund_asked:{}", n.ask_id),
+            Json::obj([
+                ("askId", Json::str(n.ask_id.clone())),
+                ("userId", Json::str(n.user_id.clone())),
+                ("saleId", Json::str(n.sale_id.clone())),
+                ("cashier", Json::str(n.cashier.clone())),
+                ("amount", Json::str(n.amount.clone())),
+                ("dollars", Json::Bool(n.dollars)),
             ]),
             valid,
         )

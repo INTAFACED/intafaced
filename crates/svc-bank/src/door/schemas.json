@@ -4873,6 +4873,8 @@
     "bankPay.tillShop": 569,
     "bankPay.tillHire": 537,
     "bankPay.tillVoid": 564,
+    "bankPay.tillAsk": 542,
+    "bankPay.tillAskNo": 564,
     "bankPay.tillClose": 556,
     "bankPay.tillBook": 547,
     "bankPay.tillFire": 538,
