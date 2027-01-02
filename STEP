@@ -1,8 +1,10 @@
-// what the chart legend holds, visible only
-const leg = () => page.evaluate(() => [...document.querySelectorAll('div,span,p')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.y > 120 && r.y < 160 && /O\s*[\d,.]+\s*H\s*[\d,.]+/.test((e.innerText||'').replace(/\s+/g,' ')) && e.innerText.length < 120; }).map(e => e.innerText.replace(/\s+/g, ' ')).slice(-1)[0]);
 const bar = page.getByRole('group', { name: 'Replay', exact: true });
-await page.mouse.move(700, 800);
-for (let i = 0; i < 6; i++) { print(await kit.squash(bar.getByRole('timer')), '|', await leg()); await bar.getByRole('button', { name: 'One candle on' }).click(); await page.waitForTimeout(700); }
-await bar.getByLabel('How far one step goes').selectOption('15m');
-for (let i = 0; i < 3; i++) { await bar.getByRole('button', { name: 'One candle on' }).click(); await page.waitForTimeout(900); print('15m', await kit.squash(bar.getByRole('timer')), '|', await leg()); }
-print(await t.snap('replay-15'));
+const form = page.getByRole('form').filter({ visible: true }).first();
+await form.getByRole('button', { name: 'Sell / Short' }).click(); await page.waitForTimeout(400);
+const st = form.getByRole('textbox', { name: /^Stop loss price$/ });
+await st.fill('47100'); await page.waitForTimeout(600);
+print('form', (await kit.squash(form)).slice(0, 700));
+await form.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(1500);
+print(await t.snap('replay-review'));
+print('dialog', (await kit.squash(page.getByRole('dialog').filter({ visible: true }))).slice(0, 1500));
+print(String(await kit.pressable(page)).slice(-900));
