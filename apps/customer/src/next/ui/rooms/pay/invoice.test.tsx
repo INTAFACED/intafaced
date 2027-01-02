@@ -126,6 +126,48 @@ it.each(['now', 'later'])('holds no bill while payments are paused for everybody
   host.remove();
 });
 
+// Catches: "$1200.00" on the page where a bill is checked, beside a balance that reads "$2,714.95".
+it.each([
+  ['free', undefined, 'Leaves now'],
+  ['short', '10000', 'You have $1,100.00 free.'],
+])('writes the thousands of a bill apart: %s', async (_, missing, says) => {
+  const bank: Partial<BankPart> = {
+      home: async () => ({ directory, payees: [], invoices: [], orders: [], receiving: null }),
+      save: async () => ({ match: 'exact', id: 'apartment' }),
+      quote: async (payee, minor) => ({
+        ...{ payee, minor, fee: '0', debit: minor, currency: 'USD' },
+        preview: { atMs: String(Date.now()), perDollar: '100', nowLeft: '5000', dayLeft: '5000', ...(missing ? { missing } : {}) },
+      }),
+    },
+    host = document.body.appendChild(document.createElement('div')),
+    root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={{ plug: bare } as House}>
+          <Invoice id="new" engine={{ bank } as PayPart} back={() => undefined} />
+        </HouseIs.Provider>,
+      ),
+    );
+    const box = host.querySelector('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+        box,
+        'From: Test Apartment\nAccount: 0000000001\nTotal: USD 1200.00\nDue: 2099-01-15\nReference: WATER-9',
+      );
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => [...host.querySelectorAll('button')].find((node) => node.textContent === 'Check account with bank')!.click());
+    expect(host.querySelector('.rk-sum')?.textContent).toBe('$1,200.00');
+    expect(host.textContent).toContain('$1,200.00 for invoice WATER-9');
+    expect(host.textContent).toContain(says);
+    expect(host.querySelector('.inv-payee')?.parentElement?.textContent).not.toMatch(/\$\d{4}/);
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+  }
+});
+
 // Catches: an account number in a box of one line, where a phone cuts its end off, and a line break that gets into it.
 it('gives the account as many lines as it needs', async () => {
   const bank: Partial<BankPart> = { home: async () => ({ directory, payees: [], invoices: [], orders: [], receiving: null }) },
@@ -323,7 +365,7 @@ it('opens the one month that didn’t go out, and says where its money is and wh
   try {
     await show('jan');
     expect(host.textContent).toContain('Rent');
-    expect(host.textContent).toContain('$1200.00');
+    expect(host.textContent).toContain('$1,200.00');
     expect(host.textContent).toMatch(/Scheduled for .*31.*Jan/);
     expect(host.textContent).toContain('It didn’t go out in time. What was set aside is free again.');
     expect(host.textContent).toMatch(/The next month stays scheduled, for .*28.*Feb/);

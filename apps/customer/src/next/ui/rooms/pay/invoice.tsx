@@ -68,7 +68,7 @@ function Refusal({ words }: { words: string }) {
 function Missing({ cents, due }: { cents: string; due: string }) {
   return (
     <p className="rk-warn">
-      ${fromMinor(cents)} missing. It goes only if the money is free by {dateOf(due)}.
+      {cash(fromMinor(cents))} missing. It goes only if the money is free by {dateOf(due)}.
     </p>
   );
 }
@@ -88,11 +88,11 @@ function PaidFrom({ bank, order: { plan, debit, fromWallet, toSign } }: { bank: 
   if (!fromWallet)
     return (
       <p>
-        {toSign ? 'From your wallet' : 'From Spending'} · ${all}
+        {toSign ? 'From your wallet' : 'From Spending'} · {cash(all)}
       </p>
     );
-  if (is === undefined) return <p>Total · ${all}</p>;
-  if (is === null) return <p>From your wallet · ${all}</p>;
+  if (is === undefined) return <p>Total · {cash(all)}</p>;
+  if (is === null) return <p>From your wallet · {cash(all)}</p>;
   return (
     <>
       <p>From your wallet · {cash(sub(all, is))}</p>
@@ -188,15 +188,20 @@ function Timing({ checked, when }: { checked: Checked; when: 'now' | 'due' }) {
   if (cmp(debit, room.left) > 0)
     return (
       <p className="rk-warn">
-        {room.soon ? `Only $${room.left} more can leave Spending right now.` : `Only $${room.left} can still be set aside today.`} This
-        transfer needs ${debit}.{room.soon && !later.soon && cmp(debit, later.left) <= 0 ? ' You can set it aside until its due day.' : ''}
+        {room.soon
+          ? `Only ${canUse(room.left)} more can leave Spending right now.`
+          : `Only ${canUse(room.left)} can still be set aside today.`}{' '}
+        This transfer needs {cash(debit)}.
+        {room.soon && !later.soon && cmp(debit, later.left) <= 0 ? ' You can set it aside until its due day.' : ''}
       </p>
     );
   if (preview.missing)
     return when === 'due' ? (
       <Missing cents={preview.missing} due={String(due)} />
     ) : (
-      <p className="rk-warn">You have ${fromMinor((BigInt(terms.debit) - BigInt(preview.missing)).toString())} free. Nothing was sent.</p>
+      <p className="rk-warn">
+        You have {cash(fromMinor((BigInt(terms.debit) - BigInt(preview.missing)).toString()))} free. Nothing was sent.
+      </p>
     );
   if (delayed && preview.leavesMs)
     return (
@@ -669,7 +674,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                 {local(checked.terms.currency, checked.terms.minor)} for invoice {checked.terms.reference}
               </p>
               {checked.due ? <p>Due {fullDate(fields.due)}</p> : null}
-              <Sum>{'$' + fromMinor(checked.terms.debit)}</Sum>
+              <Sum>{cash(fromMinor(checked.terms.debit))}</Sum>
               {partner && when === 'now' && !home.onlyWallet ? (
                 <PayFrom
                   is={isOwn ? 'wallet' : 'spending'}
