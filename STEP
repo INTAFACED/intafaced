@@ -1,9 +1,8 @@
 const cp=globalThis.c.page, cm=cp.locator('main.rm'), g=globalThis.g, gp=g.page, out=[];
 const txt=async(n=300)=>(await cm.innerText()).replace(/\n+/g,' | ').slice(0,n);
-await globalThis.c.snap('L-split-half');
-await cm.getByRole('button',{name:/Kembali ke tagihan/}).click(); await cp.waitForTimeout(1500);
+await cm.getByRole('button',{name:/Sisanya/}).click(); await cp.waitForTimeout(800);
 out.push(await txt());
-if(!(await cm.getByRole('button',{name:/Tampilkan QRIS/}).count())){ await cm.getByRole('button',{name:/^Semua/}).click(); await cp.waitForTimeout(800); }
+
 await cm.getByRole('button',{name:/Tampilkan QRIS/}).click(); await cp.waitForTimeout(4000);
 await cp.evaluate(()=>{ window.__c=[]; navigator.clipboard.writeText = async (s)=>{window.__c.push(s)}; });
 await cm.getByRole('button',{name:'Salin kode'}).click(); await cp.waitForTimeout(400);
