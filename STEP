@@ -1,5 +1,6 @@
 const o = await kit.another('laptop', 'rina');
-await o.page.waitForTimeout(3000);
+await o.go('/money'); await o.page.waitForTimeout(6000);
 const c = await o.page.locator('body').innerText();
-await o.snap('other');
-return { len: c.length, head: c.slice(0,500) };
+await o.snap('other-money');
+const m = await page.locator('body').innerText(); const s = m.indexOf('Export as a file');
+return { spend: c.slice(c.indexOf('You can spend'), c.indexOf('You can spend')+60), has: (c.match(/[^\n]*\n[^\n]*\n[^\n]*12\.34[^\n]*/g)||[]), mine: m.slice(s+16, s+300) };
