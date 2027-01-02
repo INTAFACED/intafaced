@@ -1,12 +1,5 @@
-const p=t.page;
-await p.keyboard.press('Escape');await p.keyboard.press('Escape');
-await p.getByRole('button',{name:'1h',exact:true}).first().click(); await p.waitForTimeout(1500);
-await p.keyboard.press('Alt+r'); await p.waitForTimeout(1200);
-await t.snap('pull-0');
-const pull=async(a,b)=>{ await p.mouse.move(...a); await p.mouse.down(); for(let i=1;i<=8;i++){await p.mouse.move(a[0]+(b[0]-a[0])*i/8,a[1]+(b[1]-a[1])*i/8); await p.waitForTimeout(30);} await p.mouse.up(); await p.waitForTimeout(400);};
-await pull([609,217],[420,190]);
-await pull([246,514],[480,500]);
-await t.snap('pull-1');
 const h=await home('phone'); const q=h.page??h;
-await q.goto(new URL('/trade/BTC',q.url()).href).catch(()=>{}); await q.waitForTimeout(3000); await h.snap('ph-0');
-print(q.url(), await q.evaluate(()=>[...document.querySelectorAll('button')].map(b=>(b.getAttribute('aria-label')||b.textContent).trim().slice(0,30)).slice(0,60).join(' | ')));
+await q.getByText('Bitcoin',{exact:true}).first().click(); await q.waitForTimeout(1500);
+await q.getByRole('button',{name:'Make the chart large'}).click(); await q.waitForTimeout(2000);
+await h.snap('ph-1');
+print(await q.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.textContent).trim().slice(0,30)).join(' | ')));
