@@ -1,3 +1,7 @@
 const { execSync } = await import('node:child_process');
 const sh = (c) => { try { return execSync(c, { encoding: 'utf8', maxBuffer: 1e8 }); } catch (e) { return String(e.stdout) + String(e.stderr); } };
-print(sh(`tail -c 3500 /home/runner/work/_temp/rooms/rooms/firm-payouts/service.log; grep -rhsn "firm-payouts" /home/runner/work/_temp/*.log /home/runner/work/_temp/rooms/*.log /home/runner/work/_temp/stack-state/logs/*.log | cut -c1-400 | tail -8`));
+print(sh(`ps aux | grep -i "anvil\\|geth\\|reth" | grep -v grep | cut -c1-420; cat /proc/$(pgrep -f 'svc-people-pay|people-pay' | head -1)/environ | tr '\\0' '\\n' | grep -i "RPC_URL"`));
+const rpc = async (m, p) => (await (await fetch('http://127.0.0.1:' + port, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: m, params: p }) })).json());
+const port = /RPC_URL=http:\/\/127\.0\.0\.1:(\d+)/.exec(sh(`for p in $(pgrep node); do tr '\\0' '\\n' < /proc/$p/environ 2>/dev/null | grep "RPC_URL=http://127"; done`))?.[1] ?? 8545;
+print(port, Date.now() / 1000);
+for (const tag of ['latest', 'safe', 'finalized', 'earliest']) { const r = await rpc('eth_getBlockByNumber', [tag, false]).catch((e) => ({ error: String(e) })); print(tag, r.result ? [parseInt(r.result.number), parseInt(r.result.timestamp)] : r); }
