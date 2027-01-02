@@ -1,0 +1,7 @@
+const total = async (pg) => { const a = await pg.locator('body').innerText(); const m = a.match(/Everything you have[^$]{0,40}\$([\d,.]+)/); return m ? m[1] : '?'; };
+await t.go('/money'); await page.waitForTimeout(6000); print('before', await total(page));
+globalThis.ph = await home('phone'); await ph.page.goto('https://app.local-test.invalid/money'); await ph.page.waitForTimeout(5000); print('phone before', await total(ph.page));
+print(await ph.back(300).then(x=>x).catch(e=>'ERR '+e.message.slice(0,200)));
+await page.goto('https://app.local-test.invalid/money'); const seen=[]; for (let i=0;i<14;i++) { await page.waitForTimeout(700); seen.push(await total(page)); } print('laptop right after:', [...new Set(seen)].join(' → ')); await t.snap('a-after'); await ph.snap('a-after-ph'); print('phone after', await total(ph.page));
+print(await ph.out(200).catch(e=>'ERR '+e.message.slice(0,200)));
+await page.goto('https://app.local-test.invalid/money'); const s2=[]; for (let i=0;i<14;i++) { await page.waitForTimeout(700); s2.push(await total(page)); } print('laptop right after taking out:', [...new Set(s2)].join(' → ')); await page.waitForTimeout(15000); print('later', await total(page)); await t.snap('a-after2');
