@@ -190,6 +190,8 @@ export async function world({
     runs: now.runs + 1,
     ready: false,
     marks: [],
+    /** Dollars that this world itself put into their wallet or took out of it, and when. */
+    gave: [],
     /** The questions that were told to come back later, by how often, and the longest they were told to wait. */
     held: {},
     /** Who is signed in on this browser, since when, and how often that changed. Null: nobody. */
@@ -383,7 +385,9 @@ export async function world({
   async function give(way, amount) {
     const payer = (await transfers(owner)).find((x) => x.to === owner.toLowerCase())?.from;
     if (!payer) throw new Error('nobody ever sent this person a dollar');
+    const run = now;
     worlds.add(await pays(...(way === 'arrive' ? [payer, owner] : [owner, payer]), BigInt(Math.round(amount * 1e6))));
+    run.gave.push({ at: Date.now(), by: way === 'arrive' ? amount : -amount });
   }
   async function pays(from, to, units) {
     const data = `0xa9059cbb${to.slice(2).toLowerCase().padStart(64, '0')}${units.toString(16).padStart(64, '0')}`;
@@ -530,6 +534,14 @@ export async function world({
     yeses: now.yes.length,
     ...whose(),
   });
+  /** What the page may not have read yet of what this world did to their wallet: the newest of it, the two newest, and so on. */
+  const lately = () => {
+    let sum = 0;
+    return now.gave
+      .filter((one) => Date.now() - one.at < 24_000)
+      .reverse()
+      .map(({ by }) => (sum += by));
+  };
   async function truth() {
     const [run, who] = [now, now.in];
     if (who === null) return nobody();
@@ -581,7 +593,7 @@ export async function world({
       leaves: summary.withdrawable ?? null,
       total: dollars?.total ?? null,
       coins: (await coinsOf(balances)).reduce((sum, c) => sum + Number(c.total) * c.at, 0),
-      wallet: own && { ...own, ...way },
+      wallet: own && { ...own, ...way, lately: lately() },
       prices: now.prices,
     };
     const judged = {
