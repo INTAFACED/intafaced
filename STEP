@@ -1,10 +1,6 @@
-await o.page.getByRole('button',{name:/^Pay by name|^Pay$/}).first().click({force:true,timeout:5000}).catch(()=>{});
-await o.go('/money'); await o.page.waitForTimeout(3000);
-await o.page.getByRole('button',{name:'Pay',exact:true}).first().click({force:true,timeout:6000}).catch(()=>{});
-await o.page.getByRole('button',{name:'Pay somebody'}).click({force:true,timeout:6000}).catch(()=>{});
+await o.go('/'); await o.page.waitForTimeout(3000);
+await o.page.getByRole('button',{name:'Pay',exact:true}).first().click({force:true,timeout:6000});
 await o.page.waitForTimeout(5000);
-const inv = o.page.getByRole('button',{name:/Pay an invoice|An invoice|bill/i});
-const n = await inv.count();
+await o.snap('pay-from-home-laptop');
 const names = (await kit.pressable(o.page));
-await o.snap('pay-page-laptop');
-return [o.page.url().replace(/0x[0-9a-fA-F]+/g,''), n, names.slice(-900)];
+return [names.slice(-900), (await o.page.locator('body').innerText()).includes('Pay an invoice')];
