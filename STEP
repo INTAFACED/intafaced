@@ -1,13 +1,9 @@
-const pg = page;
-await pg.reload(); await pg.waitForTimeout(4000);
-await t.go('/my/pay'); await pg.waitForTimeout(8000);
-await pg.getByRole('textbox', { name: 'Pay to' }).fill('@trader_7413f79bd90b 5');
-await pg.waitForTimeout(6000);
-let b = await pg.locator('body').innerText();
-await t.snap('flow-name');
-const a = b.slice(b.indexOf('You can spend'), b.indexOf('You can spend') + 600).replace(/\n+/g,' | ');
-await pg.getByRole('textbox', { name: 'Pay to' }).press('Enter');
-await pg.waitForTimeout(6000);
-b = await pg.locator('body').innerText();
-await t.snap('flow-name-enter');
-return { a, b: b.slice(b.indexOf('Activity')+15, b.indexOf('Activity') + 700).replace(/\n+/g,' | ') };
+const out = {};
+const base = new URL(page.url()).origin;
+for (const id of ['money', 'pay', 'shop-pass']) {
+  await page.goto(base + '/manual/' + id); await page.waitForTimeout(3000);
+  const b = await page.locator('body').innerText();
+  await t.snap('help-' + id);
+  out[id] = { n: b.length, spending: (b.match(/[^\n]*(Spending|bank)[^\n]*/gi) || []).slice(0,6), wallet: (b.match(/[^\n]*wallet[^\n]*/gi) || []).slice(0,8), sum: (b.match(/[^\n]*\$(500|450|50)\b[^\n]*/g) || []).slice(0,8) };
+}
+return out;
