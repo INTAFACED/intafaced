@@ -176,14 +176,17 @@ async function game({
     globalThis.__ready = { owner: people?.[0].owner ?? t.user, jar, kept: own, people, book: {} };
     await t.ctx.close();
   }
-  let child = null;
+  let [child, ended] = [null, false];
   const w = await world({
     kit,
     ...globalThis.__ready,
     mood,
     start,
     plant: plant ? PLANTS[plant] : null,
-    over: () => child?.kill('SIGINT'),
+    over: () => {
+      ended = true;
+      child?.kill('SIGINT');
+    },
   });
   const chrome = path.join(dir, `chrome-${w.at.split(':')[1]}.sh`);
   const real = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test').chromium.executablePath();
@@ -234,5 +237,5 @@ async function game({
         weather: w.log().weather,
       }),
     );
-  return { code, out, bin, start, log: w.log(), said, ...result };
+  return { code, out, bin, start, ended, log: w.log(), said, ...result };
 }
