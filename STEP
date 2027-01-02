@@ -1,14 +1,18 @@
-const ev=[]; let t0=0
-const is=u=>/account-history/.test(u)
-const a=r=>{ if(is(r.url())) ev.push(['sent', Date.now()-t0, new URL(r.url()).searchParams.get('range')]) }
-const f=r=>{ if(is(r.url())) ev.push(['aborted', Date.now()-t0, new URL(r.url()).searchParams.get('range'), r.failure()?.errorText]) }
-page.on('request',a); page.on('requestfailed',f)
-const h = await t.holdBack('account-history')
-t0=Date.now()
-await page.goto(page.url(), {waitUntil:'load'})
-await t.ask('what changed since yesterday')
-let last=''
-for (let i=0;i<30;i++){ const y=await page.locator('body').innerText(); const s=y.slice(y.indexOf('Esc\n')+4, y.indexOf('Esc\n')+200).split('\nLive\n')[0].replace(/\n/g,' / '); if(s!==last){ ev.push(['says', Date.now()-t0, s]); last=s } await page.waitForTimeout(1000) }
+const out={}
+const around=(s,re,n=200)=>{const i=s.search(re); return i<0?null:s.slice(Math.max(0,i-80),i+n)}
+await t.go('/money'); await page.waitForTimeout(4000); await t.snap('money')
+out.money = around(await page.locator('body').innerText(), /to spend|can spend/i, 160)
+await t.ask('how much can I spend'); await page.waitForTimeout(2500)
+let y = await page.locator('body').innerText(); out.search = y.slice(y.indexOf('Esc\n')+4, y.indexOf('Esc\n')+120)
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
-await h.letGo(); page.off('request',a); page.off('requestfailed',f)
-return ev
+await page.getByRole('button',{name:'Pay',exact:true}).first().click().catch(async()=>{ await t.go('/'); await page.getByRole('button',{name:'Pay',exact:true}).first().click() })
+await page.waitForTimeout(3500); await t.snap('pay')
+out.pay = around(await page.locator('body').innerText(), /to spend|can spend/i, 160)
+await page.keyboard.press('Escape')
+// a freshly loaded desk
+await t.go('/'); await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(3000)
+await page.goto(page.url(), {waitUntil:'load'}); await page.waitForTimeout(5000)
+await t.ask('how did I do in the last 30 days'); await page.waitForTimeout(3000); await t.snap('desk30-fresh')
+y = await page.locator('body').innerText(); const i=y.search(/Your trades|can't answer|can’t answer|still being read|can’t be read/); out.desk30 = i<0?'none':y.slice(i,i+260)
+await page.keyboard.press('Escape')
+return {url: page.url().replace(/^https?:\/\/[^/]+/,''), ...out}
