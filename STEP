@@ -1,3 +1,2 @@
-await guest.context().close();
-await t.go('/money'); await t.ask('pay a bill'); await page.waitForTimeout(1500); print(JSON.stringify((await kit.pressable(page)).slice?.(0,700) ?? ''));
-print(await page.getByRole('option').allInnerTexts());
+await page.getByRole('option',{name:/^Pay Pay people/}).click(); await page.waitForTimeout(3000);
+print(page.url()); await t.snap('b-payroom'); print((await page.locator('body').innerText()).slice(0,1500)); print(JSON.stringify(await kit.pressable(page)).slice(-1500));
