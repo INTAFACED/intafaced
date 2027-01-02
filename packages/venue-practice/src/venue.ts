@@ -217,6 +217,11 @@ export interface PracticeVenueOptions extends PracticeOptions {
   readonly addresses?: PublicReads | null;
   /** Notes how many contracts are open in every market. Null: nobody keeps that, so no change of it can be told. */
   readonly interest?: KeptInterest | null;
+  /**
+   * External: Hyperliquid stands the exits of a resting entry only once it has filled whole. With this the exchange says so of itself, and the trading
+   * service covers the parts, as it will there. For tests on a made-up market alone: `startPracticeServer` refuses it on the real one.
+   */
+  readonly exitsWaitForWholeEntry?: boolean;
   /** Hears how long each step of a copy took. */
   readonly took?: Took;
 }
@@ -426,7 +431,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       practice: true,
       exitsWithEntry: true,
       countsExitsByEntry: true,
-      protectsEachFill: true,
+      ...(options.exitsWaitForWholeEntry ? {} : { protectsEachFill: true as const }),
       entersOnTrigger: true,
       figureStaleAfterMs: FIGURES_OLD_AFTER_MS,
       tradesSignedBy: 'session_key',
