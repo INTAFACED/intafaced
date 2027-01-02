@@ -1,5 +1,7 @@
+await me.page.mouse.click(720, 350);
+await me.page.keyboard.type(me.who.email);
 const s = Date.now();
-await me.page.mouse.click(848, 497);
+await me.page.mouse.click(720, 399);
 await me.page.waitForTimeout(700);
-await me.snap('03');
-return Date.now() - s;
+await me.snap('04');
+return [Date.now() - s, me.who.email.length, me.who.password.length];
