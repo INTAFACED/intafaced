@@ -1,9 +1,8 @@
-const rpc = async (method, params=[]) => (await (await fetch('http://127.0.0.1:17531', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({jsonrpc:'2.0', id:1, method, params})})).json());
-print('block now', (await rpc('eth_blockNumber')).result, 'block0 state:', JSON.stringify(await rpc('eth_getBalance', ['0x0000000000000000000000000000000000000001', '0x0'])).slice(0,200));
-await page.keyboard.press('Escape');
-await t.go('/activity');
+await page.getByRole('button', {name:'Close'}).click();
+await page.getByRole('tab', {name:'Activity'}).click();
+await page.waitForTimeout(3000);
 await page.getByText('Why did my cash change today?').first().click();
-await page.waitForTimeout(5000);
+await page.waitForTimeout(6000);
 const d = page.locator('details.cash-day').first();
 await d.scrollIntoViewIfNeeded(); await t.snap('why-cash-laptop2');
 print((await d.innerText()).slice(0,1500));
