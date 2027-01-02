@@ -1,0 +1,8 @@
+t = await home('laptop');
+const p = t.page;
+await p.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await p.goto('https://app.local-test.invalid/');
+await p.waitForLoadState('load');
+await new Promise((r) => setTimeout(r, 2500));
+await t.snap('01-inicio');
+print(p.url(), await p.evaluate(() => ({ lang: document.documentElement.lang, missed: [...(globalThis.stillEnglish ?? [])], text: document.body.innerText })));
