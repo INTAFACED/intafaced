@@ -899,7 +899,7 @@ export default {
   "The new {now} can't be opened, so nothing would be closed either: {words} You can still close your {old}.":
     'El nuevo {now} no se puede abrir, así que tampoco se cerraría nada: {words} Todavía puedes cerrar tu {old}.',
   "This {coin} {old} can't be reversed here. Close it, then open a {now}.":
-    'Este {coin} {old} no se puede invertir aquí. Ciérralo, y luego abre un {now}.',
+    'A este {coin} {old} no se le puede dar la vuelta aquí. Ciérralo, y luego abre un {now}.',
   'The new {now} has no {stopNoun}.': 'El nuevo {now} no tiene {stopNoun}.',
   'Turn your {coin} {old} of {shown} into a {now} of the same size.': 'Convertir tu {coin} {old} de {shown} en un {now} del mismo tamaño.',
   'It has no target: there is no price that far away.': 'No tiene objetivo: no hay precio tan lejos.',

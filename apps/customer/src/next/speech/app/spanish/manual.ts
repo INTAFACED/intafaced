@@ -790,9 +790,9 @@ export default {
   'Press again, and it first finds out what happened to the last one.': 'Pulsa de nuevo, y primero averigua qué pasó con el último.',
   '**Amount owed** shows the loan and your locked coins. After **Repay all** it is gone.':
     '**Importe que debes** muestra el préstamo y tus monedas bloqueadas. Después de **Devolver todo** desaparece.',
-  'Open Pay': 'Abrir Pay',
+  'Open Pay': 'Abrir Pagar',
   'Open Pay, or type `send 20 to` and their name in Search. That only fills in the form.':
-    'Abre Pay, o escribe `send 20 to` y su nombre en Buscar. Eso solo rellena el formulario.',
+    'Abre Pagar, o escribe `send 20 to` y su nombre en Buscar. Eso solo rellena el formulario.',
   'Check the name and the amount. The app warns you if that name belongs to somebody new.':
     'Comprueba el nombre y el importe. La app te avisa si ese nombre es de una persona nueva.',
   'Read the review: what leaves, what arrives and the fee.': 'Lee la revisión: lo que sale, lo que llega y la comisión.',
@@ -804,7 +804,7 @@ export default {
     'Elige **Enviar por enlace** y envíale el enlace. Quien lo abra puede cobrar el dinero, así que envíalo solo a esa persona. Puedes recuperarlo hasta que alguien lo haya cobrado, y después de una semana vuelve.',
   'A shop in Indonesia': 'Una tienda en Indonesia',
   'Open Pay, press **Scan** and point it at the QRIS code at the till, or paste the code.':
-    'Abre Pay, pulsa **Escáner** y apunta al código QRIS de la caja, o pega el código.',
+    'Abre Pagar, pulsa **Escáner** y apunta al código QRIS de la caja, o pega el código.',
   'Hold. The dollars leave your wallet and the shop gets rupiah.':
     'Mantén pulsado. Los dólares salen de tu billetera y la tienda recibe rupias.',
   'Only simulated shops can be paid. If a shop you know suddenly has another number, you’re warned first. If it can’t be paid, your dollars come back. Without an answer it never pays twice, and after 20 seconds **I paid another way** gets you the money back.':
@@ -836,5 +836,5 @@ export default {
   'What was due in that time isn’t paid later by itself: you say yes again.':
     'Lo que vencía en ese tiempo no se paga después por sí solo: lo apruebas de nuevo.',
   'The payment stands under **Recent payments** on Pay, on the phone under **Payments**, and says when it has arrived.':
-    'El pago está en **Pagos recientes** en Pay, en el teléfono en **Pagos**, y dice cuándo llegó.',
+    'El pago está en **Pagos recientes** en Pagar, en el teléfono en **Pagos**, y dice cuándo llegó.',
 };

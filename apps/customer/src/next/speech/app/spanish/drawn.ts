@@ -237,7 +237,6 @@ export default {
   'Stop losses not known': 'Stop loss desconocidos',
   'Stop what trades by itself{a}': 'Detener lo que opera solo{a}',
   'Stop, a price': 'Stop, un precio',
-  Strategy: 'Estrategia',
   Supertrend: 'Supertrend',
   'Take money out': 'Sacar dinero',
   'Take profit not read{a}': 'Take profit sin leer{a}',

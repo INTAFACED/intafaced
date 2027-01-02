@@ -14,7 +14,7 @@ export default {
     'Detuviste los pagos desde tu billetera, así que no sale nada de ella.',
   '{cash} in Spending, {cash2} in your wallet': '{cash} en Spending, {cash2} en tu billetera',
   'All of it is in your wallet': 'Todo está en tu billetera',
-  '{cash} in {name}. Pay only uses your INTAFACED wallet': '{cash} en {name}. Pay solo usa tu billetera de INTAFACED',
+  '{cash} in {name}. Pay only uses your INTAFACED wallet': '{cash} en {name}. Pagar solo usa tu billetera de INTAFACED',
   '{cash} in {name}. Move it to your INTAFACED wallet to pay': '{cash} en {name}. Muévelo a tu billetera de INTAFACED para pagar',
   '{cash} in {name}. Move it to your INTAFACED wallet to pay.': '{cash} en {name}. Muévelo a tu billetera de INTAFACED para pagar.',
   'In Spending, {cash} in {name}. Move it to your INTAFACED wallet to pay':
@@ -27,20 +27,20 @@ export default {
   '{cash} in your INTAFACED wallet. Open it to pay': '{cash} en tu billetera de INTAFACED. Ábrela para pagar',
   '{cash} in {name}, {cash2} in your INTAFACED wallet. Open it to pay':
     '{cash} en {name}, {cash2} en tu billetera de INTAFACED. Ábrela para pagar',
-  '{cash} in {name}. Pay only uses your INTAFACED wallet.': '{cash} en {name}. Pay solo usa tu billetera de INTAFACED.',
+  '{cash} in {name}. Pay only uses your INTAFACED wallet.': '{cash} en {name}. Pagar solo usa tu billetera de INTAFACED.',
   '{cash} in {name}. Move it to Spending to pay.': '{cash} en {name}. Muévelo a Spending para pagar.',
   '{cash} in your INTAFACED wallet. Open it to pay.': '{cash} en tu billetera de INTAFACED. Ábrela para pagar.',
   '{cash} in {name}, {cash2} in your INTAFACED wallet. Open it to pay.':
     '{cash} en {name}, {cash2} en tu billetera de INTAFACED. Ábrela para pagar.',
   'In Spending, {cash} in {name}. Pay only uses your INTAFACED wallet':
-    'En Spending; {cash} en {name}. Pay solo usa tu billetera de INTAFACED',
+    'En Spending; {cash} en {name}. Pagar solo usa tu billetera de INTAFACED',
   'In Spending, {cash} in {name}. Move it to Spending to pay': 'En Spending; {cash} en {name}. Muévelo a Spending para pagar',
   'In Spending, {cash} in your INTAFACED wallet. Open it to pay': 'En Spending; {cash} en tu billetera de INTAFACED. Ábrela para pagar',
   'All in Spending. {cash} in {name}. Pay only uses your INTAFACED wallet.':
-    'Todo en Spending. {cash} en {name}. Pay solo usa tu billetera de INTAFACED.',
+    'Todo en Spending. {cash} en {name}. Pagar solo usa tu billetera de INTAFACED.',
   'All in Spending. {cash} in {name}. Move it to Spending to pay.': 'Todo en Spending. {cash} en {name}. Muévelo a Spending para pagar.',
   '{name} is a smart account, and Pay can’t take its signature. Open your INTAFACED wallet to pay.':
-    '{name} es una cuenta inteligente, y Pay no acepta su firma. Abre tu billetera de INTAFACED para pagar.',
+    '{name} es una cuenta inteligente, y Pagar no acepta su firma. Abre tu billetera de INTAFACED para pagar.',
   '{name} can’t be checked right now, so nothing goes from it. Try again in a moment.':
     'No se puede comprobar {name} ahora, así que no sale nada de ahí. Inténtalo de nuevo en un momento.',
   'Repeating payments go from your INTAFACED wallet. Open it, or pay once.':
@@ -80,7 +80,7 @@ export default {
   'This wallet isn’t connected to your account any more. Nothing was sent. Review it again.':
     'Esta billetera ya no está conectada a tu cuenta. No se envió nada. Revísalo de nuevo.',
   'Pay can’t take the signature of a smart account. Nothing was sent. Open your INTAFACED wallet to pay.':
-    'Pay no acepta la firma de una cuenta inteligente. No se envió nada. Abre tu billetera de INTAFACED para pagar.',
+    'Pagar no acepta la firma de una cuenta inteligente. No se envió nada. Abre tu billetera de INTAFACED para pagar.',
   'Another account here pays from this wallet. Nothing was sent. Open your INTAFACED wallet to pay.':
     'Otra cuenta de aquí paga con esta billetera. No se envió nada. Abre tu billetera de INTAFACED para pagar.',
   'Another account here pays from {name}. Open your INTAFACED wallet to pay.':
@@ -92,7 +92,7 @@ export default {
   '{name} wasn’t connected. Nothing was sent.': '{name} no se conectó. No se envió nada.',
   '{name} pays this one. Open that wallet to stop it. Nothing changed.':
     '{name} paga este. Abre esa billetera para detenerlo. No cambió nada.',
-  'Pay only uses your INTAFACED wallet, and {name} is open.': 'Pay solo usa tu billetera de INTAFACED, y está abierta {name}.',
+  'Pay only uses your INTAFACED wallet, and {name} is open.': 'Pagar solo usa tu billetera de INTAFACED, y está abierta {name}.',
   'Your limit for {n} hours holds back {cash} for now.': 'Tu límite de {n} horas retiene {cash} por ahora.',
   'Your limit for {n} hours holds back {cash}.': 'Tu límite de {n} horas retiene {cash}.',
   'Your limit for {n} hours holds back {cash} until {clock}.': 'Tu límite de {n} horas retiene {cash} hasta las {clock}.',
@@ -348,7 +348,7 @@ export default {
   'Available in wallet': 'Disponible en la billetera',
   'Average cross': 'Cruce de medias',
   '{coin} from {day} to {day2}. It is tested on these': '{coin} del {day} al {day2}. Se prueba en estos',
-  'Back to Pay': 'Volver a Pay',
+  'Back to Pay': 'Volver a Pagar',
   'Back to you': 'De vuelta a ti',
   'Backtest this idea in the Lab': 'Probar esta idea con datos pasados en el laboratorio',
   'Bali time': 'Hora de Bali',
@@ -1090,7 +1090,7 @@ export default {
   'Prepare {cash} to {name} for lunch. I send it myself.': 'Prepara {cash} para {name} por el almuerzo. Lo envío yo.',
   'Prepare {a} every Friday for review?': '¿Preparar {a} cada viernes para revisarlo?',
   Preparing: 'Preparando',
-  'Press Scan in Pay, or open the link.': 'Pulsa Escanear en Pay, o abre el enlace.',
+  'Press Scan in Pay, or open the link.': 'Pulsa Escanear en Pagar, o abre el enlace.',
   'Product and price: “One hour {n}”': 'Producto y precio: «Una hora {n}»',
   Promised: 'Prometido',
   'Proposed strategy': 'Estrategia propuesta',
@@ -1191,7 +1191,7 @@ export default {
   'Scan QRIS code': 'Escanear código QRIS',
   'Scan another code': 'Escanear otro código',
   'Scan code': 'Escanear código',
-  'Scan in Pay': 'Escanear en Pay',
+  'Scan in Pay': 'Escanear en Pagar',
   'Scan the QRIS code at the till. You see the price in rupiah and dollars before you pay.':
     'Escanea el código QRIS en la caja. Ves el precio en rupias y en dólares antes de pagar.',
   'Scan the code at the till. You see the price in the shop’s money and in dollars before you pay.':
@@ -1679,7 +1679,7 @@ export default {
     'Tu computadora empezó una conexión. Las seis palabras aparecen aquí cuando arranque tu asistente.',
   'Pay with the INTAFACED app': 'Paga con la app de INTAFACED',
   'Your customer opens Pay in the INTAFACED app and presses Scan. Other bank and wallet apps can’t pay this code. It can be paid once.':
-    'Tu cliente abre Pay en la app de INTAFACED y pulsa Escanear. Otras apps de bancos y billeteras no pueden pagar este código. Se puede pagar una vez.',
+    'Tu cliente abre Pagar en la app de INTAFACED y pulsa Escanear. Otras apps de bancos y billeteras no pueden pagar este código. Se puede pagar una vez.',
   'Your customers read who they pay. Now that is {name}.': 'Tus clientes leen a quién pagan. Ahora es {name}.',
   'Your daily limit lets {cash} go now.': 'Tu límite diario deja salir {cash} ahora.',
   'Your earlier purchase': 'Tu compra anterior',
