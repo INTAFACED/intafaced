@@ -1,3 +1,6 @@
 t = await open('phone'); const p = t.page ?? page;
-await p.getByRole('button', {name:'Create main key'}).click(); await p.waitForTimeout(12000); await t.snap('pm-key');
-print((await kit.pressable(p)).slice(0,1500)); print((await p.getByRole('dialog').last().innerText().catch(()=>'')).slice(0,1200));
+const s = await t.ctx.newCDPSession(p); await s.send('WebAuthn.enable', {enableUI:false});
+const opt = { protocol:'ctap2', ctap2Version:'ctap2_1', transport:'internal', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, hasPrf:true, automaticPresenceSimulation:true };
+const { authenticatorId } = await s.send('WebAuthn.addVirtualAuthenticator', {options: opt}); print('added');
+await p.getByRole('button', {name:'Create main key'}).click(); await p.waitForTimeout(12000); await t.snap('pm-key2');
+print((await kit.pressable(p)).slice(0,900)); print((await p.getByRole('dialog').last().innerText().catch(()=>'')).slice(0,900));
