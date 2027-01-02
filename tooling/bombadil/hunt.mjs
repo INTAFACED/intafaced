@@ -1,7 +1,7 @@
 // A hunt: Bombadil plays, each fault it meets is played again and again with fewer steps until only those are left that it takes, and what comes out is a
 // list a person can follow, with a picture. Runs on a walk's machine, called by bombadil.mjs for an agent and by tooling/walk/day/bombadil.mjs each night.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { play } from './play.mjs';
 import { belongs, RULES, story } from './tested.mjs';
@@ -49,6 +49,8 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
   for (let played = 0; played < minutes && left() > game + 0.3; played += game) {
     const run = await play({ kit, minutes: game, ...how });
     games.push(run);
+    // Every step of every game: where the time went, and which doors nobody found.
+    appendFileSync(path.join(into, 'steps.txt'), `# game ${games.length}\n${story(statesOf(run)).join('\n')}\n`);
     for (const [rule, { at, times }] of Object.entries(run.broken)) {
       const had = met.get(rule);
       if (had) had.games++;

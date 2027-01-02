@@ -19,7 +19,7 @@ export const RULES = {
   talliesAreReal: { is: 'The number beside Positions is not how many trades are open', private: true, in: ['desk'] },
   ordersAreReal: { is: 'The waiting orders on the desk are not those at the exchange', private: true },
   stopsAreReal: { is: 'A stop on the desk is not the one at the exchange', private: true },
-  availableIsReal: { is: 'Available is not what the exchange lets them use', private: true, in: ['desk'] },
+  availableIsReal: { is: 'Available is not what the exchange lets them use', private: true, in: ['desk', 'phone'] },
   worthIsReal: { is: 'What the account is worth is not what the exchange says', private: true },
   walletIsReal: { is: 'The dollars in their own wallet are not those on the chain', private: true, in: ['money'] },
   everythingIsReal: {

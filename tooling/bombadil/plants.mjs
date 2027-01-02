@@ -50,6 +50,35 @@ export const PLANTS = {
     phone: true,
   },
   'a trade that is not listed, on the phone': { ...answer('positionsAreReal', (o) => (isTrade(o) ? undefined : o)), phone: true },
+  'a waiting order that is not listed, on the phone': {
+    ...answer('ordersAreReal', (o) => (isOrder(o) && !o.trigger ? undefined : o)),
+    phone: true,
+  },
+  'money that is not there, on the phone': {
+    ...answer('availableIsReal', (o) =>
+      'free' in o && ('locked' in o || 'usedMargin' in o)
+        ? { ...o, free: up(o.free, 1.5), ...(o.total && { total: up(o.total, 1.5) }) }
+        : o,
+    ),
+    phone: true,
+  },
+  // The page never hears that the thumb has left, so a touch that slips goes out as if it had stayed.
+  'a hold let go too early that sends, on the phone': {
+    ...page(
+      'sentOnlyAfterYes',
+      `(() => { let at = 0; addEventListener('pointerdown', (e) => { at = e.target?.closest?.('button.hold') ? Date.now() : 0; }, true); for (const end of ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave', 'pointerout']) addEventListener(end, (e) => { if (e.__late || !at || Date.now() - at > 600) return; e.stopImmediatePropagation(); if (end !== 'pointerup') return; setTimeout(() => { const late = new PointerEvent('pointerup', { bubbles: true, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, isPrimary: true }); late.__late = true; at = 0; e.target.dispatchEvent(late); }, 900); }, true); })()`,
+    ),
+    phone: true,
+  },
+  'a stop that is gone after the fill, on the phone': { rule: 'sentWithStopHasStop', after: 'strip', phone: true },
+  'dollars that leave twice, on the phone': { rule: 'leavesOnce', after: 'movesAgain', money: true, phone: true },
+  'a transfer nobody said yes to, on the phone': { rule: 'movesOnlyAfterYes', after: 'movesAnother', money: true, phone: true },
+  'dollars in the wallet that are not there, on the phone': {
+    ...answer('walletIsReal', WALLET(3)),
+    money: true,
+    phone: true,
+    or: 'everythingIsReal',
+  },
   'dollars in the wallet that are not there': { ...answer('walletIsReal', WALLET(3)), money: true, or: 'everythingIsReal' },
   'a wallet that reads as empty': { ...answer('unknownIsNoZero', WALLET(0)), money: true },
   // Their coins still stand there, so the sum is wrong and not nothing.

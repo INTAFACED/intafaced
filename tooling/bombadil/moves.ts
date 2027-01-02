@@ -61,22 +61,71 @@ const steps = extract((state) => {
       'desk',
       all('button').filter((e) => e.innerText.trim() === 'Desk'),
     );
-  // The phone (ui/phone): a sheet over Home, its button to the review, and a hold that sends.
+  // The phone (ui/phone). Each sheet says which page it is, and only the one on top can be pressed.
   const small = window.innerWidth < 700;
   const sheets = small ? all('.sh.on').filter((e) => e.checkVisibility()) : [];
   const sheet = sheets.at(-1);
-  const inSheet = (s, words = /./) =>
-    sheet ? [...sheet.querySelectorAll(s)].filter((e) => words.test(e.innerText || e.ariaLabel || '')) : [];
-  add('hold', inSheet('.hold-box button.hold'));
-  add('review', inSheet('button.go'));
-  add('side', inSheet('button', /^(Long|Short|Market|Limit|Stop entry|[123]×|None|\d+%|Max)$/));
-  add('field', inSheet('input[inputmode=decimal]'));
-  add('position', inSheet('button', /^(Close|Close half|Close all|Move stop loss|Set take profit|Reverse)\b/));
-  if (small)
+  const page = sheet?.dataset.page ?? '';
+  const words = (e) => (e.ariaLabel || e.innerText || '').trim();
+  const inSheet = (s, says = /./) => (sheet ? [...sheet.querySelectorAll(s)].filter((e) => says.test(words(e))) : []);
+  /** Where somebody trades or moves money. On every other page they only got lost, and what was refused or answered is put away as well. */
+  const works = /^(coin|deal|trade|exit|close|order|swap|sell|sure|suresell|leave|shift|people|send|suremoney)$/.test(page);
+  if (sheet) {
+    add('hold', inSheet('.hold-box button.hold:not([aria-disabled=true]), .f-go button.hold:not([aria-disabled=true])'));
+    if (works) add('review', inSheet('button.go:not([aria-disabled=true])'));
+    if (page === 'move') add('goes on', inSheet('button.go:not([aria-disabled=true])', /^(Sign it|Go on)$/));
+    if (/^(coin|deal)$/.test(page)) {
+      add('acts', inSheet('.c-acts button:not(.dots)', /^(?!Alert|Share|Replay|Margin)/));
+      add('more', inSheet('.c-acts .dots:not(.on)'));
+      add('position', inSheet('.own-trade p button'));
+    }
+    if (page === 'order') add('order', inSheet('button', /^Cancel it/));
+    // How far away, how much of it, at the market or at a price: the forms offer most of it as a press.
     add(
-      'market',
-      all('button').filter((e) => /^(Bitcoin|Ethereum|Solana)\b/.test(e.innerText)),
+      /^(exit|close|order)$/.test(page) ? 'sets' : 'side',
+      inSheet('.f-chips button, .f-tabs button, .chips button, .f-link').filter((e) => works && e.ariaDisabled !== 'true'),
     );
+    add('field', inSheet('input[inputmode=decimal]'));
+    add(works && !sheet.querySelector('.sure .lead.warn') ? 'shut' : 'lost', inSheet('.sh-x'));
+  } else if (small) {
+    add(
+      'finds',
+      all('[data-goes^="coin "]').filter((e) => /^coin (BTC|ETH|SOL)\b/.test(e.dataset.goes)),
+    );
+    add('order', all('[data-goes^="order "]'));
+    add(
+      'position',
+      all('.together button').filter((e) => /^(Close all|Walk away)$/.test(words(e))),
+    );
+    add(
+      'money',
+      all('.presses button, .to-address').filter((e) => /^(Withdraw|Send|To an address)$/.test(words(e))),
+    );
+    if (window.location.pathname !== '/home')
+      add(
+        'home',
+        all('button').filter((e) => words(e) === 'Home'),
+      );
+  }
+  /** What a person scrolls to, because it is there and out of sight. */
+  const away = (
+    sheet
+      ? [
+          ['trade', '.p-once'],
+          ['coin', '.own-trade'],
+        ].filter(([of]) => of === page)
+      : [
+          ['', '.trades'],
+          ['', '.together'],
+          ['', '.coming'],
+        ]
+  )
+    .map(([, s]) => s)
+    .filter((s) => {
+      const one = small && [...(sheet ?? document).querySelectorAll(s)].find((e) => e.checkVisibility());
+      const r = one && one.getBoundingClientRect();
+      return r && (r.bottom < 60 || r.top > window.innerHeight - 160);
+    });
   add(
     'room',
     all('button').filter((e) => /^(Home|Money)$/.test(e.innerText.trim())),
@@ -99,10 +148,17 @@ const steps = extract((state) => {
     found,
     typing: box?.matches?.('input[inputmode=decimal], input[inputmode=numeric]') ?? false,
     form: !!form,
-    small: !!inSheet('input[aria-label="Worth"]').length,
+    small,
+    /** The page on top on the phone. Empty: none lies over the room. */
+    page,
+    away,
     money: window.location.pathname === '/money' && all('.m-hand').some((e) => e.checkVisibility()),
     /** What a review of a transfer still wants: the last four of an address, or a yes to a risk. */
-    wants: !!transfer?.querySelector('input[type=checkbox]:not(:checked)') || transfer?.querySelector('label.four input')?.value === '',
+    wants: [transfer, sheet?.querySelector('.s-must')].some(
+      (e) =>
+        !!e?.querySelector('input[type=checkbox]:not(:checked)') ||
+        e?.querySelector('label.four input, label.f-amount input')?.value === '',
+    ),
     review: !!transfer || !!sheet?.querySelector('.hold-box') || all('dialog.review[open]').some((e) => e.checkVisibility()),
     mood: window.__truth?.mood ?? '',
     second: window.__truth ? ((window.__truth.at - window.__truth.began) / 1000) % 60 : 60,
@@ -182,27 +238,116 @@ const draft = ownStep('write an order', async (document, window, side, type, dol
   await frame();
   if (away > 0) await write('Stop loss price', at(-away * sign));
 });
-/** The same on the phone: how much, and a stop so many percent away on the losing side. */
-const thumbDraft = ownStep('write an order on the phone', async (document, window, dollars, away) => {
-  const sheet = [...document.querySelectorAll('.sh.on')].filter((e) => e.checkVisibility()).at(-1);
-  const worth = sheet?.querySelector('input[aria-label="Worth"]');
-  if (!worth) return;
-  const words = sheet.innerText.replace(/\s+/g, ' ');
-  // The head says "You earn when it falls", or "You add to your short" on top of a trade they have: the price and the side stand in both.
-  const price = Number(/ ([\d.,]+) \S+% in 24h/.exec(words)?.[1].replace(/,/g, ''));
-  const isShort = /(?:^| )Short \S/.test(words.split('% in 24h')[0]);
-  const write = (input, value) => {
-    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
-    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+/**
+ * What a step of ours does in the sheet on top on the phone. Bombadil goes on before a slow step has ended, so the newer one ends the older, and somebody
+ * who goes elsewhere in the middle of it leaves it unfinished.
+ */
+const thumbs = (document, window, pages) => {
+  const mine = (window.__thumb = (window.__thumb ?? 0) + 1);
+  const frame = () => new Promise((ok) => window.setTimeout(ok, 60));
+  const sheet = () => {
+    const top = window.__thumb === mine ? [...document.querySelectorAll('.sh.on')].filter((e) => e.checkVisibility()).at(-1) : undefined;
+    return pages.includes(top?.dataset.page) ? top : undefined;
   };
-  write(worth, dollars);
-  await new Promise((ok) => window.setTimeout(ok, 60));
-  // Against their own trade it only makes that smaller, and then there is nothing to put a stop on. The Pro page is another form, with a distance for it.
-  const isPro = sheet.querySelector('[role=switch].p-switch')?.ariaChecked === 'true';
-  if (isPro || /gets smaller/.test(`${words} ${sheet.innerText}`)) return;
-  const stop = sheet.querySelector('input[aria-label="Stop loss, a price"]');
-  if (!(price > 0) || !stop) throw new Error('no price, or no box for a stop');
-  write(stop, String(Number((price * (1 + (isShort ? away : -away) / 100)).toPrecision(5))));
+  const find = (s, words = /^/) => [...(sheet()?.querySelectorAll(s) ?? [])].find((e) => words.test(e.ariaLabel || e.innerText.trim()));
+  return {
+    frame,
+    sheet,
+    find,
+    until: async (is) => {
+      for (let i = 0; i < 20 && sheet() && !is(); i++) await frame();
+      return sheet() && is();
+    },
+    press: async (s, words) => {
+      const one = find(s, words);
+      if (one && one.ariaPressed !== 'true') one.click();
+      await frame();
+      return !!one;
+    },
+    write: async (s, value) => {
+      const input = find(s);
+      if (!input) return false;
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+      await frame();
+      return true;
+    },
+    need: (is, what) => {
+      if (!is && sheet()) throw new Error(what);
+      return is;
+    },
+  };
+};
+/**
+ * The same on the phone, on the calm order page or on Pro: the side, market or limit, dollars, and a stop so many percent away on the losing side. `how` is
+ * `calm`, `pro`, or `one-click`: there a limit order goes at a hold on its own button, without a review. Review and every hold are real presses.
+ */
+const thumbDraft = ownStep('write an order on the phone', async (document, window, how, side, type, dollars, away) => {
+  const { frame, sheet, find, until, press, write, need } = thumbs(document, window, ['trade']);
+  if (!sheet()) return;
+  // While somebody types the switch isn't there.
+  document.activeElement?.blur?.();
+  await frame();
+  const turn = find('.f-go .p-switch');
+  if (turn && (turn.ariaChecked === 'true') !== (how !== 'calm')) turn.click();
+  if (!(await until(() => find('.f-go') && !!find('.p-sides') === (how !== 'calm')))) return;
+  const number = (e) => Number(e?.textContent.replace(/[^\d.]/g, ''));
+  const isPro = !!find('.p-sides');
+  const offered = (words) =>
+    [...(sheet()?.querySelectorAll('label.f-tick') ?? [])].find((e) => words.test(e.innerText))?.querySelector('input');
+  if (isPro) {
+    need(await press('.p-sides button', side === 'long' ? /^Long$/ : /^Short$/), 'no side on Pro');
+    if (offered(/^Reduce only/)?.checked) offered(/^Reduce only/).click();
+    if (offered(/^Trailing stop/)?.checked) offered(/^Trailing stop/).click();
+    const unit = find('select[aria-label="Size in"]');
+    if (unit && unit.value !== 'quote') {
+      Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set.call(unit, 'quote');
+      unit.dispatchEvent(new window.Event('change', { bubbles: true }));
+    }
+  } else {
+    await press('.f-by button', /^Worth$/);
+    const unit = find('.f-unit');
+    if (unit && !unit.innerText.trim().startsWith('$')) unit.click();
+  }
+  await frame();
+  const kinds = isPro ? '.p-ways button' : '.f-when .f-tabs button';
+  if (find(kinds)) need(await press(kinds, type === 'limit' ? /^Limit$/ : /^Market$/), 'no market or limit');
+  need(await write(isPro ? '.p-size input' : '.f-amount input', dollars), 'no field for how much');
+  const mark = number(find('.c-price b'));
+  if (!(mark > 0)) return;
+  const sign = (isPro ? side === 'short' : /^Short/.test(find('.c-name b')?.textContent ?? '')) ? -1 : 1;
+  const at = (percent) => String(Number((mark * (1 + percent / 100)).toPrecision(5)));
+  if (type === 'limit') need(await write('input[aria-label^="Limit price"]', at(-0.3 * sign)), 'no field for a limit');
+  // Against their own trade it only makes that smaller, and then there is nothing to put a stop on.
+  if (/gets smaller|closes your|makes that smaller/.test(sheet()?.innerText ?? '')) return;
+  if (away > 0) need(await write('input[aria-label="Stop loss, a price"]', at(-away * sign)), 'no box for a stop');
+  else await press('.f-chips button', /^None$/);
+  const once = find('.p-once .p-switch');
+  if (how === 'one-click' && once && once.ariaChecked !== 'true') {
+    if (!find('.p-once .press')) once.click();
+    await frame();
+    await press('.p-once button', /^Turn it on$/);
+  }
+});
+/** A transfer on the phone, on whichever of its pages lies on top: between their own places, or to an address and how much. */
+const thumbTransfer = ownStep('write a transfer on the phone', async (document, window, way, amount, to) => {
+  const { frame, sheet, find, until, press, write, need } = thumbs(document, window, ['shift', 'people', 'send']);
+  if (sheet()?.dataset.page === 'shift') {
+    const from = () => (/^From trading/.test(find('.c-name small')?.innerText ?? '') ? 'out' : 'in');
+    if (from() !== way) need(await press('.f-link', /^The other way/), 'no way to turn it around');
+    if (!(await until(() => from() === way))) return;
+  } else if (sheet()?.dataset.page === 'people') {
+    need(await write('input[placeholder^="0x"]', to), 'no field for an address');
+    await frame();
+    need(await press('button', /^Go on$/), 'no button to go on with an address');
+    if (!(await until(() => sheet().dataset.page === 'send'))) return;
+  }
+  if (sheet()) need(await write('input[aria-label="Amount"]', amount), 'no field for an amount');
+});
+/** Scrolls to what is there and out of sight. */
+const bring = ownStep('scroll there', async (document, _window, what) => {
+  const all = [...document.querySelectorAll(what)].filter((e) => e.checkVisibility());
+  all.at(-1)?.scrollIntoView({ block: 'center' });
 });
 /** Nobody's addresses (FRIENDS in world.mjs). */
 const FRIENDS = ['1', '2', '3'].map((n) => `0x${n.repeat(36)}5${n}7${n}`);
@@ -272,11 +417,11 @@ const transfer = ownStep('write a transfer', async (document, window, way, amoun
 });
 /** What the review of a transfer asks before it can be held: the last four, read off the address above, and a yes to each risk. */
 const agree = ownStep('answer the review', async (document, window) => {
-  const review = [...document.querySelectorAll('.m-form.review')].find((e) => e.checkVisibility());
+  const review = [...document.querySelectorAll('.m-form.review, .sh.on[data-page=suremoney]')].findLast((e) => e.checkVisibility());
   if (!review) return;
   for (const box of review.querySelectorAll('input[type=checkbox]:not(:checked)')) box.click();
-  const four = review.querySelector('label.four input');
-  const address = /0x[0-9a-f]{40}/i.exec(review.querySelector('.m-address')?.textContent ?? '')?.[0];
+  const four = review.querySelector('label.four input, .s-must label.f-amount input');
+  const address = /0x[0-9a-f]{40}/i.exec(review.querySelector('.m-address, .s-address')?.textContent ?? '')?.[0];
   if (!four || !address) return;
   Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(four, address.slice(-4));
   four.dispatchEvent(new window.Event('input', { bubbles: true }));
@@ -358,7 +503,20 @@ const drafts = offers(() =>
       )
     : [],
 );
-const thumbDrafts = offers(() => (steps.current.small ? amounts().flatMap((usd) => [2, 6].map((away) => thumbDraft(usd, away))) : []));
+/** Most orders go with a stop, as a person's do. */
+const thumbDrafts = offers(() =>
+  steps.current.page !== 'trade'
+    ? []
+    : ['long', 'short'].flatMap((side) =>
+        amounts().flatMap((usd) =>
+          [0, 2, 2, 6].flatMap((away) => [
+            ...['calm', 'pro'].flatMap((how) => ['market', 'limit'].map((type) => thumbDraft(how, side, type, usd, away))),
+            thumbDraft('one-click', side, 'limit', usd, away),
+          ]),
+        ),
+      ),
+);
+const brings = offers(() => steps.current.away.map((what) => bring(what)));
 /** A thumb that stays until the button is full. Now and then it leaves too early, and then nothing may be sent. */
 const holds = (ms) =>
   offers(() =>
@@ -367,7 +525,7 @@ const holds = (ms) =>
       .map(({ at: { point } }) => ({ MouseDrag: { from: point, to: point, steps: 10, delayMillis: ms / 10 } })),
   );
 const typing = offers(() => (steps.current.typing ? [SIZE, PRICE].map((Regexp) => ({ TypeText: { text: { Regexp } } })) : []));
-const keys = offers(() => [13, 27, 83, 77, 66, 67, 82, 191].map((code) => ({ PressKey: { code } })));
+const keys = offers(() => (steps.current.small ? [] : [13, 27, 83, 77, 66, 67, 82, 191]).map((code) => ({ PressKey: { code } })));
 const markets = offers(() => COINS.flatMap((coin) => [0.9, 0.97, 0.995, 1.005, 1.03, 1.1].map((by) => price(coin, by))));
 const books = offers(() => ['ETH', 'SOL'].flatMap((coin) => [50, 1000000].map((dollars) => thin(coin, dollars))));
 /** Each run has a mood (world.mjs): in a storm all the time nobody ever gets a trade, and in fine weather nobody meets a lost answer. */
@@ -405,6 +563,20 @@ const transfers = offers(() =>
         transfer('in', '99999', ''),
       ],
 );
+const thumbTransfers = offers(() => {
+  const { page } = steps.current;
+  const pays = () => FRIENDS.flatMap((to) => ['4.27', '12', '0.371'].map((much) => thumbTransfer('pay', much, to)));
+  return !mood('money')
+    ? []
+    : page === 'shift'
+      ? AMOUNTS.flatMap((much) => [thumbTransfer('out', much, ''), thumbTransfer('in', much, '')])
+      : page === 'people' || page === 'send'
+        ? pays()
+        : [];
+});
+/** Who looks after their money stays with it, and who trades doesn't open its pages. */
+const forMoney = (way) => way.filter(() => mood('money'));
+const forTrades = (way) => way.filter(() => !mood('money'));
 const people = offers(() => {
   const { who, atDoor } = steps.current;
   if (atDoor) return [signsIn(1), signsIn(1), signsIn(1), signsIn(0)];
@@ -444,7 +616,17 @@ export const actions = weighted([
   [14, press('confirm', 'DoubleClick')],
   [60, holds(1200)],
   [10, holds(300)],
-  [30, thumbDrafts],
+  [50, thumbDrafts],
+  [50, forTrades(press('finds'))],
+  [60, forTrades(press('acts'))],
+  [10, forTrades(press('more'))],
+  [30, press('sets')],
+  [60, press('lost')],
+  [3, press('shut')],
+  [40, forTrades(unlessTrading(press('home')))],
+  [70, forMoney(press('money'))],
+  [60, thumbTransfers],
+  [10, brings],
   [80, patience],
   [3, inReview],
   [30, press('tick')],

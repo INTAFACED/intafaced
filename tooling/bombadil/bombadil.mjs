@@ -55,13 +55,14 @@ const only = plants && after && !after.startsWith('--') ? after : '';
 const names = Object.keys(PLANTS).filter((name) => only.split(/, */).some((begins) => name.startsWith(begins)));
 if (!names.length) throw new Error(`no planted fault begins with "${only}": ${Object.keys(PLANTS).join(', ')}`);
 const jobs = plants
-  ? Array.from({ length: Math.min(6, names.length) }, (_, i) => ({ plants: names.filter((_name, n) => n % 6 === i) }))
+  ? Array.from({ length: Math.min(8, names.length) }, (_, i) => ({ plants: names.filter((_name, n) => n % 8 === i) }))
   : mood || phone
     ? Array.from({ length: machines }, () => ({ ...how, ...(mood === 'money' && { room: '/money' }), mood: mood ?? 'all', phone }))
     : [
-        ...['fair', 'storm', 'two devices'].map((one) => ({ ...how, mood: one })),
-        { ...how, mood: 'two devices', phone: true },
+        { ...how, mood: 'all' },
+        ...['fair', 'all'].map((one) => ({ ...how, mood: one, phone: true })),
         { ...how, room: '/money', mood: 'money' },
+        { ...how, mood: 'money', phone: true },
         { ...how, mood: 'two people' },
         { ...how, mood: 'two people', phone: true },
       ];

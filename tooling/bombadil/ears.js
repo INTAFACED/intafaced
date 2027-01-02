@@ -62,7 +62,13 @@
     const hold = e.target?.closest?.('button.hold:not([aria-disabled=true])');
     if (hold) {
       const full = () =>
-        say('hold', /Hold to\b.*/.exec(clean(hold.querySelector('span')?.innerText))?.[0] ?? words, null, hold.closest('.m-form.review'));
+        say(
+          'hold',
+          /Hold to\b.*/.exec(clean(hold.querySelector('span')?.innerText))?.[0] ?? words,
+          null,
+          hold.closest('.m-form.review, .f-go'),
+        );
+      // With one-click trading on the phone it stands on the order page itself, and what goes stands right over it.
       // After a question of the app it takes longer than that, and the button fills as slowly.
       holding = setTimeout(() => {
         const more = (parseFloat(hold.querySelector('i')?.style.transitionDuration) || 0) - HOLDS;
@@ -96,6 +102,8 @@
       // A transfer that waited for the person goes on with a press of its own.
       const waits = e.target?.closest?.('.m-wait .m-act:not([aria-disabled=true])');
       if (waits) say('press', waits.innerText, null, waits.closest('.m-wait'));
+      const goesOn = e.target?.closest?.('.sh.on[data-page=move] button.go:not([aria-disabled=true])');
+      if (goesOn) say('press', goesOn.innerText, null, goesOn.closest('.sh'));
       if (order) say('once', `${line ? 'One row' : 'One press'}: ${order}`, line ? `${way} ${coin}` : order);
     },
     true,

@@ -21,7 +21,8 @@ function allows({ words, label }) {
   if ((/cancel/i.test(words) && !/close/i.test(words)) || wayOfYes({ words })) return { in: 0, out: 0 };
   // One-click trading: one press is one order, and the way it goes stands in it.
   if (/^One (press|row): /.test(words)) return /: Close/.test(words) ? { in: 0, out: 1 } : { in: 1, out: 0 };
-  if (/reverse/i.test(about)) return { in: 1, out: 1 };
+  // The phone says "Hold to turn BTC around".
+  if (/reverse|\bturn \w+ around/i.test(about)) return { in: 1, out: 1 };
   if (/close|half|reduce|sell/i.test(about)) return { in: /sell/i.test(about) ? 1 : 0, out: /\ball\b|every/i.test(about) ? Infinity : 1 };
   // A ladder is one yes for each of its rungs.
   return { in: Number(/with (\d+) orders/i.exec(about)?.[1] ?? 1), out: 0 };

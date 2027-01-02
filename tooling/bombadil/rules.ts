@@ -71,7 +71,18 @@ const look = extract((state) => {
   const counts = /Nothing is sent yet, Esc stops it · \d+s/.test(body);
   const calmSince = truth ? truth.at - truth.calmFor : Date.now();
   const waiting = waits.find((words) => !counts && Date.now() - Math.max(waited[words], calmSince) > 20_000) ?? null;
-  const free = pair('Available');
+  // The phone says it on each order page, and for what may leave on the page to withdraw. Orders that wait in the same market change the first one.
+  const top = sheets.at(-1);
+  const coin = { Bitcoin: 'BTC', Ethereum: 'ETH', Solana: 'SOL' }[
+    /^(?:Long|Short) (\w+)$/.exec(text(top?.querySelector('.c-name b')))?.[1]
+  ];
+  const usable =
+    top?.dataset.page === 'trade' && coin && truth && !truth.orders.some((o) => o.market === `${coin}-PERP` && !o.reduceOnly)
+      ? /You can use (\$[\d.,]+)/
+      : top?.dataset.page === 'shift'
+        ? /(\$[\d.,]+) USDC available in trading/
+        : null;
+  const free = small ? number(usable?.exec(text(top.querySelector('.f-note')))?.[1]) : pair('Available');
   const tallies = { positions: count('Positions'), orders: count('Open orders') };
 
   // Each fact the desk shows beside the exchange's: true, false, or null where neither can be seen right now.
@@ -131,6 +142,12 @@ const look = extract((state) => {
         )
       : null;
   const resting = small ? shown('[data-goes^="order "]').map((e) => e.dataset.goes.slice(6)) : [];
+  // Home lists the next seven things. Where there are fewer, every order that waits to open something is among them.
+  const unlisted =
+    atHome &&
+    !sheets.length &&
+    shown('.coming .ln-row').length < 7 &&
+    (truth?.orders ?? []).some((o) => !o.role && !o.reduceOnly && !resting.some((id) => id === o.id || id === o.ref));
   const trades = seen ?? lines;
   const lying = Number(truth?.wallet?.dollars ?? 0);
   const between = (one, least, most, off) => Number(one) >= least - off && Number(one) <= most + off;
@@ -169,8 +186,8 @@ const look = extract((state) => {
       : seen && truth && [truth, ...(window.__open ?? [])].some((then) => same(seen.map(trade), then.positions.map(trade))),
     tallies: tallies.positions !== null && truth ? Number(tallies.positions) === truth.positions.length : null,
     orders: small
-      ? truth && resting.length
-        ? resting.every((id) => truth.orders.some((o) => o.id === id || o.ref === id))
+      ? truth && (resting.length || unlisted)
+        ? !unlisted && resting.every((id) => truth.orders.some((o) => o.id === id || o.ref === id))
         : null
       : listed &&
         truth &&
@@ -269,7 +286,7 @@ export const talliesAreReal = within(12, 'tallies');
 export const ordersAreReal = within(12, 'orders');
 /** A stop the desk shows stands at the exchange, and a trade shown without one has none. */
 export const stopsAreReal = within(12, 'stops');
-/** "Available" is what the exchange lets them use. */
+/** "Available", and "You can use" on the phone, is what the exchange lets them use. */
 export const availableIsReal = within(15, 'free');
 /** What the account is worth, on the desk and on the phone's Home. */
 export const worthIsReal = within(15, 'worth');
