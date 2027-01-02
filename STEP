@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:/^Revisar/}).first().click({timeout:8000}); await page.waitForTimeout(2000); await t.snap('s-review');
-await page.getByRole('button',{name:/^Confirmar/}).first().click({timeout:8000}); await page.waitForTimeout(6000);
-print('book', kit.bookLine(await kit.venueBook(user))); await t.snap('s-bought');
-print((await kit.pressable(page)).split(', ').filter(l=>/Cerrar|Stop|Reducir|Solo|Mitad|50%/i.test(l)).join(', ').slice(0,500));
+await page.getByRole('button',{name:/^Listo/}).click({timeout:5000}).catch(()=>{}); await page.getByRole('button',{name:'Cerrar',exact:true}).first().click({timeout:3000}).catch(()=>{}); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:/Editar salidas/}).click({timeout:8000}); await page.waitForTimeout(2000);
+const st=page.getByRole('textbox',{name:/stop/i}).last(); await st.fill('56.5',{timeout:6000}).catch(e=>print('fill', e.message.slice(0,60))); await page.waitForTimeout(1500); await t.snap('s-editstop');
+print((await kit.pressable(page)).split(', ').filter(l=>/Confirm|Revisar|Guardar|Mover|textbox|stop/i.test(l)).join(', ').slice(0,500));
