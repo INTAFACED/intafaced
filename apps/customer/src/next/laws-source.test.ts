@@ -2771,18 +2771,20 @@ live/moves/owned.ts
   .up → up
   .value → fee | value ×2
   =costOf → bought.cost | amount | div·ceil | div#0:cost | div#1:amount
-  =failed → mul·ceil | mul#0:whole | mul#1:triggerPrice | least
   =held → add#0:sum | add#1:remaining
   =last → stops | triggerPrice
   =live → stops | triggerPrice ×2
   =mine → value
   =own → spot.takerFeeBps | value
   =rate → takerFeeBps
+  =rest → mul·ceil | mul#0:whole | mul#1:triggerPrice | least
   =row → data.value
   =salesIn → trigger | price ×2
   =size → amount
+  =sold → stops
   =target → price
   =totalOf → total
+  =whole → lot
   =withFailed → value
   at # triggered and didn’t sel → stop
   coinFee() → value
@@ -6638,6 +6640,7 @@ ui/columns/stands.ts
   =differs → left
   =filled → size | filled
   =t → max·0
+  Your stop loss sold .warn → sold.rest | sold
 ui/columns/state.tsx
   =Did → what | of
   =n → add#0:n | add#1:effect
