@@ -1,7 +1,6 @@
 const out={};
-await page.getByRole('button',{name:'Stop now'}).click(); for(let k=0;k<8;k++){await t.draws(5); await new Promise(r=>setTimeout(r,800));}
-await page.setViewportSize({width:390,height:844}); await page.goto(new URL('/my/limits', page.url()).href); for(let k=0;k<12;k++){await t.draws(5); await new Promise(r=>setTimeout(r,900));}
-let s=await page.locator('body').innerText(); out.stopped=s.includes('you stopped'); out.can=s.slice(s.indexOf('Can still go'), s.indexOf('Can still go')+300);
-await page.getByText('Signed by your wallet').scrollIntoViewIfNeeded().catch(()=>{}); await t.draws(5); await t.snap('p-lost-leave');
-await page.getByRole('button',{name:'Let payments go again'}).click({timeout:10000}).catch(e=>out.e=e.message.slice(0,100)); await t.draws(8);
+await page.setViewportSize({width:1440,height:900});
+await page.goto(new URL('/money', page.url()).href); for(let k=0;k<8;k++){await t.draws(5); await new Promise(r=>setTimeout(r,800));}
+await page.getByRole('button',{name:/^Protected money/}).first().click({timeout:10000}); for(let k=0;k<8;k++){await t.draws(5); await new Promise(r=>setTimeout(r,800));}
+out.url=new URL(page.url()).pathname; let s=await page.locator('body').innerText(); out.s=s.slice(0,1800); await t.snap('l-protected');
 return out;
