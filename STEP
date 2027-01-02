@@ -3,7 +3,14 @@ const pg = mm.t.page
 await pg.goto('https://app.local-test.invalid/'); await pg.waitForTimeout(8000)
 await pg.getByRole('button', { name: 'Sign in' }).click(); await pg.waitForTimeout(10000)
 await pg.getByRole('button', { name: 'Wallet', exact: true }).click(); await pg.waitForTimeout(6000)
-await mm.t.snap('90-mm-wallets')
-const b = await pg.locator('body').innerText()
-const i = b.indexOf('Can’t get in')
-return JSON.stringify({near: b.slice(b.indexOf('Sign in\n'), b.indexOf('Sign in\n')+700), btns: (await pg.getByRole('button').allInnerTexts()).filter(x=>/meta|wallet|sign|continue|connect|browser|injected/i.test(x)), asks: await mm.asks()}, null, 1)
+const said = []
+for (let n = 0; n < 4; n++) { const a = await mm.asks().catch(()=>null); if (!a) break; said.push(a.slice(0,90)); await mm.yes(); await pg.waitForTimeout(5000) }
+await pg.waitForTimeout(8000)
+await mm.t.snap('91-mm-in')
+const first = await pg.locator('body').innerText()
+const second = await pg.context().newPage(); await second.goto('https://app.local-test.invalid/money'); await second.waitForTimeout(12000)
+const asked = await mm.asks().catch(e=>null)
+await second.screenshot({ path: '/tmp/claude-beta-check/second.png' }).catch(()=>{})
+const two = await second.locator('body').innerText()
+const pick = (x) => ({ closed: (x.match(/MetaMask is closed[^\n]*|Open your wallet|Open TEST Wallet|Open MetaMask/g)||[]), top: x.slice(x.indexOf('Activity'), x.indexOf('Activity')+600) })
+return JSON.stringify({said, first: pick(first), second: pick(two), asked, u: second.url()}, null, 1)
