@@ -109,7 +109,7 @@
 }
 .ph .rm .press:not(em) {
   --bh: 48px;
-  --bf: 16px;
+  --bf: 14px;
 }
 /* What can't be pressed yet is a quiet outline, never a black block. */
 .rm .press:disabled::before {
