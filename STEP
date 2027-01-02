@@ -1,2 +1,1 @@
-globalThis.p = (await home('phone')); globalThis.P = p.page; globalThis.tx = async () => (await P.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ');
-await P.goto(kit.PUBLIC + '/money'); await P.waitForTimeout(4000); await P.getByText('Savings', { exact: true }).first().click(); await P.waitForTimeout(3000); print((await tx()).slice(0, 1500)); await p.snap('sav1');
+await P.getByRole('textbox').first().fill('100'); await P.waitForTimeout(800); await P.getByRole('button', { name: 'Turn on savings' }).click(); let b = ''; for (let i = 0; i < 20; i++) { await P.waitForTimeout(1500); b = await tx(); if (/900/.test(b) && !/Turn on savings|Turning|Waiting/i.test(b)) break; } print(b.slice(0, 500)); await p.snap('sav2');
