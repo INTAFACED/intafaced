@@ -33,7 +33,7 @@ const by = new WeakMap<Element, Chart>(),
   due = new Set<Chart>();
 let frame = 0;
 /**
- * The one under the hand comes first, then the empty places somebody looks at, then the big ones, which say "Waiting for history" until then, then the
+ * The one under the hand comes first, then the empty places somebody looks at, then the big ones, which say "Loading chart" until then, then the
  * lines in the lists.
  */
 const turnOf = (c: Chart): number => (c.held ? 0 : c.awaited ? 1 : c.shows?.kind === 'tile' ? 2 : 3);

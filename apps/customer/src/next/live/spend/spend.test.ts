@@ -6,7 +6,7 @@ import type { Known } from '../../plug';
 import type { Move, Place, Way } from '../../plug/money';
 import type { PayNow } from '../../plug/pay';
 import type { DueBill, PaydayPlan } from '../../plug/payday';
-import { goesNow } from '../../base/spend-now';
+import { goesNow, spendNow } from '../../base/spend-now';
 import { usd } from '../../base/cents';
 import { written } from '../money/cents';
 import type { Have, Network } from '../money/have';
@@ -652,6 +652,43 @@ it('keeps what an old reading was before its places went silent, for that person
   tell();
   const next = now.read();
   expect('value' in next && next.value?.earlier).toBeUndefined();
+  end();
+});
+
+// Catches: "You can spend –" on the laptop 30 seconds after the connection dropped, where the phone still told the $1,000 of before (#23276). And that sum
+// shown under another wallet of the same person.
+it('tells what was there when every place has gone silent, for that wallet alone', () => {
+  const heard: (() => void)[] = [],
+    at = Date.now(),
+    lies = (address: string, read: Place['read']): Known<Have> => ({
+      is: read === 'known' ? 'known' : 'old',
+      at,
+      value: partial<Have>({
+        places: [place('wallet', read === 'known' ? '1000' : '0', { read, at, address })],
+        holdings: read === 'known' ? [coin('USDC', '1000')] : [],
+        copied: false,
+      }),
+    });
+  let have = lies('0xA', 'known');
+  const { now } = part({
+    have: { read: () => have, watch: (tell) => (heard.push(tell), () => undefined) },
+    pay: still(known<PayNow>({ most: '1000', chainId: 1, off: null, links: false })),
+    signs: still(known(true)),
+  });
+  const end = now.watch(() => undefined);
+  const after = (next: Known<Have>) => {
+    have = next;
+    heard.forEach((tell) => tell());
+    return now.read();
+  };
+  expect(now.read()).toMatchObject({ is: 'known', value: { now: '1000' } });
+  const gone = after(lies('0xA', 'unknown'));
+  expect(gone).toMatchObject({ is: 'old', at, value: { now: '0', parts: [{ pocket: 'wallet', amount: null }] } });
+  // At once, and for as long as it is gone.
+  for (const later of [0, 30_000, 3_600_000])
+    expect(spendNow(gone, undefined, undefined, at + later)).toMatchObject({ is: 'late', at, sum: '1000' });
+  expect(after(lies('0xB', 'unknown'))).toMatchObject({ is: 'unknown' });
+  expect(after(lies('0xA', 'known'))).toMatchObject({ is: 'known', value: { now: '1000' } });
   end();
 });
 

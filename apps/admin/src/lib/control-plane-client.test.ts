@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setKillSwitch } from './control-plane-client';
 
 const EDGE = 'http://edge:4000';
-const OPERATOR = 'operator-token-value';
+const FOUNDER = { accessToken: 'the-founders-own-sign-in' };
 
 const ORIGINAL = { ...process.env };
 
@@ -15,7 +15,7 @@ function spyFetch(handler: (url: string, init?: RequestInit) => Promise<Response
 }
 
 beforeEach(() => {
-  for (const key of ['EDGE_URL', 'ADMIN_OPERATOR_TOKEN', 'ADMIN_TREASURY_TOKEN']) delete process.env[key];
+  for (const key of ['EDGE_URL', 'ADMIN_TREASURY_TOKEN']) delete process.env[key];
   vi.restoreAllMocks();
   forbiddenFetch.mockClear();
 });
@@ -27,7 +27,6 @@ afterEach(() => {
 describe('module response integrity and original intent', () => {
   beforeEach(() => {
     process.env.EDGE_URL = EDGE;
-    process.env.ADMIN_OPERATOR_TOKEN = OPERATOR;
   });
   it('timeout retains original module intent without claiming a definite non-application', async () => {
     const fetchMock = spyFetch(async () => {
@@ -35,7 +34,7 @@ describe('module response integrity and original intent', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     const intent = { module: 'pay' as const, disabled: true, reason: 'Original isolated incident' };
-    expect(await setKillSwitch(intent)).toMatchObject({ ok: false, uncertain: true, intent });
+    expect(await setKillSwitch(FOUNDER, intent)).toMatchObject({ ok: false, uncertain: true, intent });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

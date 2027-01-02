@@ -301,6 +301,29 @@ describe('whose money it is', () => {
       expect(money.ownAccount.read()).toMatchObject({ value: { everything: '10050', free: '10000' } });
     });
 
+    // Catches: the total of two wallets told as what they had, where the one that isn't open never said what lies in it (#23435).
+    it('says that an older total is a part where another wallet was missing in it, and not where all of them were in it', async () => {
+      account('0xann', 'ann', '9850');
+      account('0xmade', 'ann', '10000');
+      w.answers.set('wallet 0xann', rows('149'));
+      w.answers.set('wallet 0xmade', no);
+      await theirs();
+      const all = await opened();
+      const shown = () => {
+        const now = all.drawnAccount.read();
+        return 'value' in now && [now.is, now.value.everything, now.value.part];
+      };
+      expect(shown()).toEqual(['known', '19999', true]);
+      reading('b:0xann').set(no);
+      expect(shown()).toEqual(['old', '19999', true]);
+      reading('b:0xann').set(ok([{ asset: 'USDC', free: '9850', locked: '0', total: '9850' }]));
+      const other = [...w.readings].find(([key, one]) => key.startsWith('next-wallet:') && one.read() === no)![1];
+      other.set(rows('50'));
+      expect(shown()).toEqual(['known', '20049', undefined]);
+      reading('b:0xann').set(no);
+      expect(shown()).toEqual(['old', '20049', undefined]);
+    });
+
     // Catches: $300 behind the orders of one wallet counted with whichever wallet is open, or with none, and its fills gone from Activity.
     it('counts what a wallet holds for its orders, and what they traded, with that wallet and once', async () => {
       account('0xann', 'ann', '9850');
@@ -375,6 +398,42 @@ describe('whose money it is', () => {
       // who trades or pays from the open one misses nothing
       const own = (await load('./index')).gaps.read();
       expect('value' in own && own.value).toEqual([]);
+    });
+
+    // Catches: a dash for "Everything you have" on Home from the moment they connect MetaMask until they allow trading with it, while $10,050 lies in their
+    // other wallet (the beta, 2 Jan 2027).
+    it('draws the same total while the open one isn’t connected for trading, and gives it nothing to trade with', async () => {
+      account('0xann', 'ann', '0');
+      account('0xmade', 'ann', '10000');
+      w.answers.set('wallet 0xann', rows('149'));
+      w.answers.set('wallet 0xmade', rows('50'));
+      await theirs();
+      const refused = { data: null, failure: { message: 'This wallet is not connected to your account.', code: UNCONNECTED }, at: 0 };
+      for (const key of w.answers.keys()) if (key.includes('0xann') && key !== 'wallet 0xann') w.answers.set(key, refused);
+      for (const key of ['f:0xann:origins', 'funding:0xann']) w.answers.set(key, refused);
+      const { derive } = await load('../store');
+      const up = { venue: { id: 'v', displayName: 'Test', practice: true }, chainId: 84532, deposit };
+      w.venueStatus.set({ up, closed: null });
+      w.venueSays.set({ value: up, at: 2 });
+      const connections = ['0xMADE', '0xOLD'].map((address) => ({ address, status: 'live' }));
+      w.answers.set('next-money-wallets:ann', ok({ connections, made: null }));
+      w.answers.set('next-hands-in:ann', ok(null));
+      w.answers.set('next-next-door', ok([]));
+      const stands = (address: string) => ({ account: address, stands: address, copy: null });
+      for (const address of ['0xmade', '0xold']) w.answers.set(`next-money-copy-of:${address}:ann`, lately(stands(address)));
+      const standing = derive((get) => {
+        const { address } = get(w.owner as never) as { address: string };
+        return { is: 'known', at: 1, value: address === '0xann' ? null : { account: address, copy: false, paidElsewhere: null } };
+      });
+      (await load('./copied')).asksWhich(standing as never);
+      const all = await opened();
+      const gaps = all.missing.read();
+      expect('value' in gaps && gaps.value).toMatchObject([{ id: 'trading', unconnected: true }]);
+      expect(all.drawnAccount.read()).toMatchObject({
+        is: 'known',
+        value: { everything: '10199', here: '149', equity: null, inTrading: null, free: null },
+      });
+      expect(all.ownAccount.read()).toMatchObject({ is: 'unknown' });
     });
 
     // Catches: a total that jumps by what is under way when they switch, and $499 that read as come in with one wallet open and as gone with the other.
@@ -1273,6 +1332,38 @@ describe('whose money it is', () => {
     w.userId.set('ben');
     w.owner.set({ address: '0xben', unknown: false });
     expect(JSON.stringify([money.drawnAccount.read(), money.holdings.read()])).not.toMatch(/1210|1010|200/);
+  });
+
+  // Catches: "What you had at 05:35: $10,000.00" on a page whose wallet never answered, while they had $11,001.52 at that time (#23435).
+  it('says of a total that lacked a place from the start that it is a part, also once trading is silent as well', async () => {
+    account('0xann', 'ann', '1000');
+    w.answers.set('wallet', no);
+    const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit }, at: 2 });
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    const money = await load('./index');
+    const reading = (start: string) => [...w.readings].find(([key]) => key.startsWith(start))![1];
+    const part = () => {
+      const now = money.drawnAccount.read();
+      return 'value' in now && [now.is, now.value.everything, now.value.part];
+    };
+    expect(part()).toEqual(['known', '1000', true]);
+    const [balances, inWallet] = [reading('b:0xann'), reading('next-wallet:')];
+    // the account's own answer alone grows old, and nothing stands in for a place: as on the beta
+    const summary = reading('perps-account-summary:0xann');
+    const answered = summary.read();
+    summary.set(no);
+    expect(part()).toEqual(['old', '1000', true]);
+    summary.set(answered);
+    balances.set(no);
+    expect(part()).toEqual(['old', '1000', true]);
+
+    // both answer: that one is whole, and so is what stands of it later
+    balances.set(ok([{ asset: 'USDC', free: '1000', locked: '0', total: '1000' }]));
+    inWallet.set(ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount: '200' }], unread: [] }));
+    expect(part()).toEqual(['known', '1200', undefined]);
+    balances.set(no);
+    expect(part()).toEqual(['old', '1200', undefined]);
   });
 
   // Catches: a partner that stays away freezing the total for good.

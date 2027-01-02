@@ -11,8 +11,8 @@ export function Band({ m, t }: { m: Market; t: Plan }) {
     long = Math.max(t.from.length, t.to.length);
   return (
     <div className="band" style={{ '--long': long } as React.CSSProperties}>
-      <Field label="From" step={step(t.from)} value={t.from} change={t.fromTo} />
-      <Field label="To" step={step(t.to)} value={t.to} change={t.toTo} />
+      <Field label="From" step={step(t.from)} value={t.from} change={t.fromTo} counts={{ near: t.quote?.mark }} />
+      <Field label="To" step={step(t.to)} value={t.to} change={t.toTo} counts={{ near: t.quote?.mark }} />
     </div>
   );
 }

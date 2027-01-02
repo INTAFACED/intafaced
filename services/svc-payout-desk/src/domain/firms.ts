@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import { formatAmount, parseAmount } from '@intafaced/money-math';
 import type { Firm, KeyInfo } from '@intafaced/payout-desk-contract';
+import { isNobodys } from '@intafaced/personal-pay-vault/nobodys';
 import { getAddress, hashMessage, type Address, type Hex } from 'viem';
 import { createSiweMessage } from 'viem/siwe';
 import type { App } from '../app.js';
 import { onChain, ownSignature } from '../chain/chain.js';
-import { NOBODY } from '../chain/desk.js';
 import { CHAIN } from '../chain/network.js';
 import { Refusal } from '../errors.js';
 import { useAccount, type Account } from './accounts.js';
@@ -44,7 +44,7 @@ export const firmById = async (db: Db, id: string): Promise<FirmRow> =>
   one(await db<FirmRow[]>`SELECT * FROM firms WHERE id = ${id}`, `firm ${id}`);
 
 export const walletAllowed = (app: App, wallet: Address): boolean =>
-  ![NOBODY, app.chain.dollar.address, app.chain.contract].includes(wallet);
+  wallet !== app.chain.contract && !isNobodys(wallet, { token: app.chain.dollar.address });
 
 export interface NewSettings {
   readonly name: string;

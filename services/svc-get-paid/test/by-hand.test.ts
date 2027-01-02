@@ -167,3 +167,87 @@ it('a transfer that lands again in another block is the same one, and pays nothi
   for (const log of [0, 1, 2])
     expect(await w.no(seller, call.BY_HAND_TAKE, says(other.code, { ...came!, log }, 'paid'))).toMatch(/over|not_found/);
 });
+
+/** Made so long ago, with everything else that they have made. */
+const isOld = (seller: Human, days: number) =>
+  w.app
+    .sql`UPDATE offers SET created_at = created_at - ${days} * interval '1 day', due_at = due_at - ${days} * interval '1 day' WHERE owner = ${seller.id}`;
+
+// Catches: dollars for a membership that nobody is told of, and a transfer that lets somebody in or charges them every month.
+it('a transfer for a membership stands beside it, is taken for it or goes back, and signs nobody up', async () => {
+  const [seller, thief, buyer] = [await w.person('calls'), await w.person('looks'), await w.stranger(200)];
+  const offer = await w.offer(seller, { kind: 'member', every: 'month', title: 'Calls' });
+  await byHand(buyer, seller, 50);
+  const [came] = await loose(seller, offer.code);
+  expect(came).toMatchObject({ from: buyer.wallet.address.toLowerCase(), amount: '50', same: true });
+  expect(await sold(seller, offer.code)).toMatchObject({ came: [], offer: { got: '0', members: 0 } });
+  expect(await w.no(thief, call.SALE_READ, { params: { code: offer.code } })).toBe('404 get_paid.not_found');
+  expect(await w.no(thief, call.BY_HAND_TAKE, says(offer.code, came, 'paid'))).toBe('404 get_paid.not_found');
+
+  const first = await w.ok(seller, call.BY_HAND_TAKE, says(offer.code, came, 'paid'));
+  expect(await w.ok(seller, call.BY_HAND_TAKE, says(offer.code, came, 'paid'))).toEqual(first);
+  expect(await sold(seller, offer.code)).toMatchObject({
+    loose: [],
+    came: [{ id: first.payment, amount: '50', byHand: true, stray: false }],
+    offer: { got: '50', members: 0 },
+  });
+  expect((await w.ok(seller, call.MEMBERS_READ, { params: { id: offer.id } })).members).toEqual([]);
+
+  await byHand(buyer, seller, 20);
+  const [little] = await loose(seller, offer.code);
+  expect(await w.no(seller, call.BY_HAND_TAKE, says(offer.code, little, 'paid'))).toBe('409 get_paid.over');
+  const { payment } = await w.ok(seller, call.BY_HAND_TAKE, says(offer.code, little, 'stray'));
+  expect((await sold(seller, offer.code)).came.find(({ id }) => id === payment)).toMatchObject({ stray: true, left: '20' });
+  // Whoever paid like this can still join by the link.
+  expect(await w.buy(buyer, offer.code)).toBeTruthy();
+});
+
+// Catches: a transfer that its seller never hears of, because they have made nothing new for a while or sell only at a till.
+it('a transfer is found however long ago its seller made the newest link or the newest sale', async () => {
+  const [links, till, thief, buyer] = [await w.person('lessons'), await w.person('kiosk'), await w.person('peeks'), await w.stranger(100)];
+  const offer = await w.offer(links, { title: 'One lesson', amount: '15' });
+  const [older, newer] = [await sale(till), await sale(till)];
+  await isOld(links, 400);
+  await isOld(till, 400);
+  await w.app.sql`UPDATE offers SET created_at = created_at - interval '1 day' WHERE code = ${older.code}`;
+  await byHand(buyer, links, 15);
+  await byHand(buyer, till, 15);
+  expect(await loose(links, offer.code)).toMatchObject([{ amount: '15', same: true }]);
+  const [came] = await loose(till, newer.code);
+  // Beside one sale and not beside all of them, and its seller is led to it.
+  expect((await sold(till, older.code)).loose).toEqual([]);
+  expect((await w.ok(till, call.MORNING_READ)).hands).toEqual([{ code: newer.code, title: 'Two mugs', count: 1 }]);
+  for (const other of [links, thief]) expect((await w.ok(other, call.MORNING_READ)).hands).toEqual([]);
+  await w.ok(till, call.BY_HAND_TAKE, says(newer.code, came, 'paid'));
+  expect((await w.ok(till, call.MORNING_READ)).hands).toEqual([]);
+});
+
+// Catches: a page that takes longer with each thing that its seller has ever sold.
+it('a great many old offers make neither the look nor the page slow', async () => {
+  const [seller, buyer] = [await w.person('market'), await w.stranger(100)];
+  const offer = await sale(seller);
+  const { sql } = w.app;
+  const MANY = 50_000;
+  await sql`
+    INSERT INTO offers (id, given, owner, code, kind, title, units, to_wallet, due_at, request_hash, created_at)
+    SELECT gen_random_uuid(), gen_random_uuid(), owner, 'old' || n, 'sale', title, units, to_wallet, due_at - interval '200 days', request_hash,
+      created_at - interval '200 days' - n * interval '1 minute' FROM offers, generate_series(1, ${MANY}::int) n WHERE code = ${offer.code}`;
+  await sql`ANALYZE offers`;
+  await byHand(buyer, seller, 15);
+  await loose(seller, offer.code);
+  // Rows of that table that anything here has read.
+  const read = async (): Promise<number> => {
+    const [row] = await sql<{ n: number }[]>`
+      SELECT (seq_tup_read + coalesce(idx_tup_fetch, 0))::int AS n FROM pg_stat_all_tables WHERE relid = 'get_paid.offers'::regclass`;
+    return row?.n ?? NaN;
+  };
+  const before = await read();
+  // Each of them is found by another look at the network.
+  for (const count of [2, 3, 4]) {
+    await byHand(buyer, seller, 15);
+    await loose(seller, offer.code, count);
+    expect((await w.ok(seller, call.MORNING_READ)).hands).toMatchObject([{ code: offer.code, count }]);
+  }
+  // Once through all of it is already too much.
+  expect((await read()) - before).toBeLessThan(MANY);
+});

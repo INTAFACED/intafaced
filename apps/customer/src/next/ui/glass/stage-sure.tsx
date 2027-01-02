@@ -487,7 +487,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
       </Lead>
       {easy && v ? (
         <>
-          <Say>A fast market can make it more.</Say>
+          <Say>In a fast market the loss can be larger.</Say>
           <div className="tells">{v.fee ? <Tell name="Est. fee, ours and the exchange’s">{costs(v.fee)}</Tell> : null}</div>
           <AllFigures>
             <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} only="quiet" className="say-so" />

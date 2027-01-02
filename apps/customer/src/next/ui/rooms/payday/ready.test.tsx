@@ -49,6 +49,7 @@ async function draws({
   moves = [] as readonly Move[],
   may = (() => true) as () => boolean,
   of = plan,
+  spends = known<SpendNow | null>(partial<SpendNow>({ now: '0', parts: [{ pocket: 'wallet', amount: '0' }] })),
 } = {}): Promise<void> {
   const plug = partial<Plug>({
     mode: 'practice',
@@ -62,7 +63,7 @@ async function draws({
       trading: still(
         known<FromTrading | null>(partial<FromTrading>({ most, fee: '1', to: 'spending', words: 'Cover your BTC long first.' })),
       ),
-      now: still(known<SpendNow | null>(partial<SpendNow>({ now: '0', parts: [{ pocket: 'wallet', amount: '0' }] }))),
+      now: still(spends),
       mayLeave: may,
     },
     person: partial<NonNullable<Plug['person']>>({ standing: still(known({ is: frozen ? 'frozen' : 'open' })) as never }),
@@ -125,6 +126,15 @@ it('names what stays behind when only a part may leave', async () => {
   await draws({ most: '213' });
   expect(el.textContent).toContain('Your $212.00 is ready');
   expect(el.textContent).toContain('$200.00 stays in trading');
+});
+// Catches: "$188.00 short for Rent" when the connection drops, to somebody whose $1,000 lie in the wallet that can't be read at the moment.
+it('says nothing of the bills while what they can spend can’t be read', async () => {
+  const unread = partial<SpendNow>({ now: '0', parts: [{ pocket: 'wallet', amount: null }] });
+  for (const is of ['known', 'old'] as const) {
+    await draws({ of: { ...plan, bills: [{ ...rent, amount: '600' }] }, spends: { is, at: Date.now(), value: unread } });
+    expect(el.textContent).toContain('Your $412.00 is ready');
+    expect(el.textContent).not.toContain('Rent');
+  }
 });
 it('follows it on its way instead of asking for it again, and leads on to paying', async () => {
   const on = (state: Move['state'], endedAt: number | null): Move =>

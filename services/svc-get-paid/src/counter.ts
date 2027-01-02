@@ -1,3 +1,4 @@
+import { readsAsOurs } from '@intafaced/contracts/our-names';
 import { lowerHex, Refusal } from '@intafaced/feature-kit';
 import type { CounterSale } from '@intafaced/get-paid-contract';
 import type { Address } from 'viem';
@@ -39,6 +40,8 @@ export async function sell(
   const known = async (db: Db) =>
     madeBefore((await db<OfferRow[]>`SELECT * FROM offers WHERE given = ${id} AND owner = ${owner}`)[0], hash);
   if (!(await known(app.sql))) {
+    // Whoever pays reads this name.
+    if (readsAsOurs(asked.shop)) throw new Refusal('get_paid.name_ours', 'The shop needs its own name. This one reads as ours.');
     const wallet = await walletOfSeller(app, owner);
     await transact(app.sql, async (tx) => {
       await oneAtATime(tx, `leader:${owner}`);

@@ -1282,6 +1282,10 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
     // Another wallet of theirs isn't in the answer, so the answer says whose it is.
     const beside = { ...both, account: live(partial<Account>({ equity: '0', free: '0', here: '7994.40', everything: '20000.00' })) };
     expect(title(beside, 'what if everything falls 30%')).toBe('If everything falls 30%, the open wallet loses $1,498.95');
+    // Catches: "Nothing happens to your money" while the wallet that isn't open has a trade on that very coin (2 Jan 2027).
+    for (const line of ['what if everything falls 30%', 'what if xrp falls 10%'])
+      expect(asked(beside, line, false)?.foot, line).toContain('Your other wallets aren’t counted here. This is only a look');
+    expect(asked(both, 'what if xrp falls 10%', false)?.foot).toContain('Nothing happens to your money.');
     const other = {
       ...beside,
       money: partial<Money>({

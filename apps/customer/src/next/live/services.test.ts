@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { marketHalvesAnswer } from '../../features/trade/venue/market-halves.testkit';
 import { attachRead, clockOf, readSnapshot, setLiveMarketForTests } from '../../features/trade/venue/shared-read';
 import type { LiveChannel, LiveWatcher } from '../../features/trade/venue/live-market';
 import { pageSession } from '../../features/session/page-session';
@@ -265,7 +266,7 @@ describe('listing with live WS marks', () => {
     });
     let verifyRequired = true;
     let fundingRate = '0.0001';
-    const fetched = vi.fn(() => {
+    const fetched = vi.fn((url: string) => {
       if (verifyRequired) {
         return Promise.resolve(
           new Response(JSON.stringify({ code: 'denied.kyc_required', message: 'Verify your identity first.' }), {
@@ -276,11 +277,13 @@ describe('listing with live WS marks', () => {
       }
       return Promise.resolve(
         new Response(
-          JSON.stringify({
-            venueId: 'practice',
-            asOf: new Date(Date.now()).toISOString(),
-            value: [sampleMarket('BTC-PERP', '95000', fundingRate), sampleMarket('ETH-PERP', '3200', fundingRate)],
-          }),
+          JSON.stringify(
+            marketHalvesAnswer(String(url), {
+              venueId: 'practice',
+              asOf: new Date(Date.now()).toISOString(),
+              value: [sampleMarket('BTC-PERP', '95000', fundingRate), sampleMarket('ETH-PERP', '3200', fundingRate)],
+            } as { value: ReturnType<typeof sampleMarket>[] }),
+          ),
           { status: 200, headers: { 'content-type': 'application/json' } },
         ),
       );

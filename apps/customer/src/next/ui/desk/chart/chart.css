@@ -49,6 +49,7 @@
   & .pop.draws .two{display:grid;grid-template-columns:1fr 1fr;column-gap:4px}
   & .pop.draws h4:first-child{padding-top:4px}
   & .pop.draws .line{min-width:0}
+  & .pop.draws .spread{height:28px;padding:0 8px}
   & .pop.draws .line small{padding-left:6px;color:var(--dim)}
   & .pop.draws .line .tool:not(.on){opacity:0}
   & .pop.draws .line:hover .tool,& .pop.draws .line .tool:focus-visible{opacity:1}

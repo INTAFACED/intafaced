@@ -194,7 +194,14 @@ export function connection({ db, format, clock, samples = () => null }) {
       const kind = { paid: 'paid', back: 'paid', returning: 'taken', kept: 'kept' }[state];
       const isNew = !db.prepare("SELECT 1 FROM lines WHERE ref=? AND kind IN ('paid','taken','kept')").get(ref);
       if (kind && isNew) writeLine.run(ref, isGuests && state === 'back' ? 'taken' : kind, `-${minor}`, String(-BigInt(cost)), clock());
-      if (state === 'back') writeLine.run(ref, 'returned', minor, cost, clock());
+      if (state === 'back') {
+        // What its shop has given back of it already doesn't come a second time.
+        const before = format.till
+          ? all("SELECT l.minor,l.moved FROM lines l JOIN refunds r ON r.ref=l.ref WHERE r.paid=? AND l.kind='refund'", ref)
+          : [];
+        const rest = (whole, name) => String(BigInt(whole) - sum(before, name));
+        writeLine.run(ref, 'returned', rest(minor, 'minor'), rest(cost, 'moved'), clock());
+      }
       const [is, quoted] = [BigInt(cost ?? 0), BigInt(row.quoted)];
       if (is > quoted + cent + (quoted * SLACK_BP) / 10_000n)
         db.prepare('UPDATE book SET halted=coalesce(halted,?) WHERE id=1').run(`${ref} cost ${is}, and its price was ${quoted}`);
@@ -213,6 +220,13 @@ export function connection({ db, format, clock, samples = () => null }) {
     } catch (err) {
       if (!(err instanceof Unknown)) throw err;
     }
+  }
+  /** A guest's dollars can be there, and the shop be paid, before anybody handed that payment over to us. */
+  async function unsaid(code) {
+    if (isGuests)
+      for (const { ref } of all('SELECT ref FROM holds WHERE code=?', code))
+        if (!order.get(ref) && (await format.ask({ ref })).state === 'paid') return ref;
+    return undefined;
   }
   async function lookup(ref) {
     await refresh(ref);
@@ -443,7 +457,13 @@ export function connection({ db, format, clock, samples = () => null }) {
   };
   // Shops of our own, where the partner signs them up and takes back what they give back.
   if (format.till)
-    Object.assign(answers, tillBook({ db, till: format.till, clock, atomic, writeLine, today, changed: () => void (changes += 1) }));
+    Object.assign(
+      answers,
+      tillBook({
+        ...{ db, till: format.till, clock, atomic, writeLine, today, changed: () => void (changes += 1) },
+        ...{ refresh, unsaid, isGuests, places: format.places },
+      }),
+    );
   return {
     /** Null: not a question that this partner can be asked. */
     request: async (q) => (Object.hasOwn(answers, q?.op) ? answers[q.op](q) : null),

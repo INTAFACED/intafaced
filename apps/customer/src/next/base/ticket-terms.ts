@@ -14,6 +14,8 @@ export const ticketOptions = (p: Plug) => (p.kept ? keptOnce(p, OPTIONS, () => p
 export function needsAccount(who: Who | null | undefined): string | null {
   if (who?.as === 'visitor') return who.blocked ?? 'Sign in to trade.';
   if (who?.next?.wallet) return who.blocked ?? 'Open your wallet to trade.';
+  // It is still being made or looked for, so nothing of theirs can be read: that is why, and no fault of their open trades.
+  if (who?.noWalletYet) return who.blocked;
   return null;
 }
 

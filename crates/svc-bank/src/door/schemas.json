@@ -4492,6 +4492,7 @@
       "t": "object",
       "shape": [
         ["id", 3],
+        ["staff", 480],
         ["till", 563]
       ]
     },
@@ -4554,6 +4555,7 @@
         ["day", 544],
         ["fromMs", 546],
         ["toMs", 546],
+        ["staff", 480],
         ["till", 563]
       ]
     },
@@ -4616,6 +4618,7 @@
         ["id", 3],
         ["counted", 555],
         ["last", 480],
+        ["staff", 480],
         ["till", 563]
       ]
     },
@@ -4757,6 +4760,36 @@
     {
       "t": "optional",
       "in": 64
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["sale", 3],
+        ["minor", 529],
+        ["staff", 480],
+        ["till", 563]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["staff", 480],
+        ["till", 563]
+      ]
+    },
+    {
+      "t": "enum",
+      "values": ["cashier", "manager"]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["role", 579],
+        ["till", 563]
+      ]
     }
   ],
   "inputs": {
@@ -4872,13 +4905,13 @@
     "bankPay.shop": 528,
     "bankPay.shopElsewhere": 482,
     "bankPay.till": 531,
-    "bankPay.tillRefund": 542,
+    "bankPay.tillRefund": 577,
     "bankPay.tillOffer": 552,
     "bankPay.tillShop": 569,
     "bankPay.tillHire": 537,
     "bankPay.tillVoid": 564,
     "bankPay.tillAsk": 542,
-    "bankPay.tillAskNo": 564,
+    "bankPay.tillAskNo": 578,
     "bankPay.tillClose": 556,
     "bankPay.tillBook": 547,
     "bankPay.tillFire": 538,
@@ -4890,6 +4923,7 @@
     "bankPay.tillCount": 559,
     "bankPay.tillSales": 566,
     "bankPay.tillDays": 566,
-    "ops.settleShopAlarm": 573
+    "ops.settleShopAlarm": 573,
+    "bankPay.tillRole": 580
   }
 }

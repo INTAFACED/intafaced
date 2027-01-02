@@ -576,7 +576,7 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
               ) : s.at ? (
                 hour(s.at)
               ) : (
-                ''
+                s.due
               )
             }
           />

@@ -46,5 +46,9 @@ it('names what is missing in one sentence, and why only on a line of its own', (
   const base = { words: 'Your wallet on Base couldn’t be read' };
   expect(leftOut([orders])).toBe('Your wallet for orders couldn’t be read.');
   expect(leftOut([base, orders])).toBe('Your wallet on Base and your wallet for orders couldn’t be read.');
+  // Catches: "Its trading account isn’t shown couldn’t be read." on Home, for a wallet that was never connected (2 Jan 2027).
+  const never = { words: 'This wallet isn’t connected for trading. Its trading account isn’t shown' };
+  expect(leftOut([never])).toBe(`${never.words}.`);
+  expect(leftOut([never, base, orders])).toBe(`Your wallet on Base and your wallet for orders couldn’t be read. ${never.words}.`);
   expect([base, orders].map(gapLine)).toEqual([base.words, 'Your wallet for orders couldn’t be read. Its money is still in your wallet.']);
 });

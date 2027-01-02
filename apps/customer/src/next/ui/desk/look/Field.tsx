@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Dec } from '../../../plug';
-import { plainly } from '../../../base/command/number-read';
+import { fieldReads, withoutDoubt, type Counts } from '../../../base/command/field-number';
+import { WhichNumber } from '../../columns/which-number';
 import { isDec, max, min } from '../../../base/dec';
 import { pointOf } from '../../../base/size';
 import { nudge } from './number';
@@ -16,15 +17,30 @@ type Props = {
   /** How far the arrows, the wheel and a drag may go. What is typed stays as it is typed. */
   range?: readonly [least: Dec, most: Dec];
   hint?: string;
+  /** What is typed here, so that "1.000" is asked and never guessed. */
+  counts?: Counts | undefined;
   /** The window begins in this field. What stands in it is marked, so that typing replaces it. */
   startHere?: boolean;
   finish?: () => void;
 };
-/** "0,5" is a half here too, as in every other field. */
-const read = (typed: string): string => plainly(typed.trim());
 const stepCount = (count: number, shift: boolean) => count * (shift ? 10 : 1);
 
-export function Field({ label, value, change, unit, children, readOnly = false, step = '1', range, hint, finish, startHere }: Props) {
+export function Field({
+  label,
+  value,
+  change,
+  unit,
+  children,
+  readOnly = false,
+  step = '1',
+  range,
+  hint,
+  counts,
+  finish,
+  startHere,
+}: Props) {
+  /** "0,5" is a half here too, as in every other field. */
+  const read = (typed: string): string => fieldReads(typed, counts);
   const id = useId(),
     box = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null);
@@ -38,7 +54,7 @@ export function Field({ label, value, change, unit, children, readOnly = false, 
   };
   const adjust = useRef<(n: number) => void>(() => {});
   adjust.current = (n) => {
-    if (!readOnly) change?.(moved(value, n));
+    if (!readOnly) change?.(moved(withoutDoubt(value), n));
   };
   useEffect(() => {
     const el = box.current!;
@@ -52,83 +68,87 @@ export function Field({ label, value, change, unit, children, readOnly = false, 
     return () => el.removeEventListener('wheel', wheel);
   }, [readOnly]);
   return (
-    <div
-      ref={box}
-      className="field numeric"
-      data-label={label}
-      title={hint ?? 'Drag the label or use ↑ ↓. Shift moves ten steps.'}
-      onPointerDown={(e) => {
-        if (readOnly || e.button !== 0 || !(e.target instanceof Element) || e.target.closest('button,select')) return;
-        const label = e.target !== input.current;
-        if (!label && e.pointerType === 'touch') return;
-        start.current = { value, ...pointOf(e), label };
-        if (label) {
-          e.preventDefault();
-          input.current?.focus();
-          e.currentTarget.setPointerCapture(e.pointerId);
-        }
-      }}
-      onPointerMove={(e) => {
-        const s = start.current;
-        if (!s || !e.buttons) return;
-        const at = pointOf(e),
-          dx = at.x - s.x,
-          dy = s.y - at.y;
-        const distance = s.label && Math.abs(dx) > Math.abs(dy) ? dx : dy;
-        if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
-          if (Math.abs(dx) > Math.max(4, Math.abs(dy))) {
-            start.current = null;
-            return;
+    <>
+      <div
+        ref={box}
+        className="field numeric"
+        data-label={label}
+        title={hint ?? 'Drag the label or use ↑ ↓. Shift moves ten steps.'}
+        onPointerDown={(e) => {
+          if (readOnly || e.button !== 0 || !(e.target instanceof Element) || e.target.closest('button,select')) return;
+          const label = e.target !== input.current;
+          if (!label && e.pointerType === 'touch') return;
+          start.current = { value: withoutDoubt(value), ...pointOf(e), label };
+          if (label) {
+            e.preventDefault();
+            input.current?.focus();
+            e.currentTarget.setPointerCapture(e.pointerId);
           }
-          if (Math.abs(distance) < 5) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-        }
-        change?.(moved(s.value, stepCount(Math.trunc(distance / 5), e.shiftKey)));
-      }}
-      onPointerUp={() => {
-        start.current = null;
-      }}
-      onPointerCancel={() => {
-        start.current = null;
-      }}
-      onLostPointerCapture={() => {
-        start.current = null;
-      }}
-    >
-      <label htmlFor={id}>{label}</label>
-      <input
-        ref={input}
-        data-start={startHere || undefined}
-        id={id}
-        inputMode="decimal"
-        autoComplete="off"
-        spellCheck={false}
-        readOnly={readOnly}
-        value={raw !== null && read(raw) === value ? raw : value}
-        onKeyDown={(e) => {
-          if (readOnly || e.nativeEvent.isComposing || e.altKey || e.metaKey || e.ctrlKey || !['ArrowUp', 'ArrowDown'].includes(e.key))
-            return;
-          e.preventDefault();
-          e.stopPropagation();
-          adjust.current(stepCount(e.key === 'ArrowUp' ? 1 : -1, e.shiftKey));
         }}
-        onFocus={(e) => {
-          if (startHere && !begun.current) e.currentTarget.select();
-          begun.current = true;
-          if (!readOnly) change?.(value);
+        onPointerMove={(e) => {
+          const s = start.current;
+          if (!s || !e.buttons) return;
+          const at = pointOf(e),
+            dx = at.x - s.x,
+            dy = s.y - at.y;
+          const distance = s.label && Math.abs(dx) > Math.abs(dy) ? dx : dy;
+          if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
+            if (Math.abs(dx) > Math.max(4, Math.abs(dy))) {
+              start.current = null;
+              return;
+            }
+            if (Math.abs(distance) < 5) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }
+          change?.(moved(s.value, stepCount(Math.trunc(distance / 5), e.shiftKey)));
         }}
-        onBlur={() => {
-          hear(null);
-          finish?.();
+        onPointerUp={() => {
+          start.current = null;
         }}
-        onChange={(e) => {
-          hear(e.target.value);
-          change?.(read(e.target.value));
+        onPointerCancel={() => {
+          start.current = null;
         }}
-      />
-      {unit && <small>{unit}</small>}
-      {children}
-    </div>
+        onLostPointerCapture={() => {
+          start.current = null;
+        }}
+      >
+        <label htmlFor={id}>{label}</label>
+        <input
+          ref={input}
+          data-start={startHere || undefined}
+          id={id}
+          inputMode="decimal"
+          autoComplete="off"
+          spellCheck={false}
+          readOnly={readOnly}
+          value={raw !== null && read(raw) === value ? raw : withoutDoubt(value)}
+          onKeyDown={(e) => {
+            if (readOnly || e.nativeEvent.isComposing || e.altKey || e.metaKey || e.ctrlKey || !['ArrowUp', 'ArrowDown'].includes(e.key))
+              return;
+            e.preventDefault();
+            e.stopPropagation();
+            adjust.current(stepCount(e.key === 'ArrowUp' ? 1 : -1, e.shiftKey));
+          }}
+          onFocus={(e) => {
+            if (startHere && !begun.current) e.currentTarget.select();
+            begun.current = true;
+            if (!readOnly) change?.(value);
+          }}
+          onBlur={() => {
+            hear(null);
+            finish?.();
+          }}
+          onChange={(e) => {
+            hear(e.target.value);
+            change?.(read(e.target.value));
+          }}
+        />
+        {unit && <small>{unit}</small>}
+        {children}
+      </div>
+      {/* Under the box and not in it: in a narrow ticket it took the room of the amount. */}
+      {change && <WhichNumber value={value} pick={change} unit={counts === 'dollars' ? '$' : ''} />}
+    </>
   );
 }
 

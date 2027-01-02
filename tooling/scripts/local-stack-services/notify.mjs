@@ -39,6 +39,8 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_ORIGIN }) => 
     NOTIFY_STATUS_MAIL_OUTBOX: path.join(STATE, 'status-mail-outbox.log'),
     NOTIFY_PUBLIC_ORIGIN: CUSTOMER_ORIGIN,
     NOTIFY_SUPPORT_SERVICE_SECRET: secrets.notifySupportService,
+    // What the money rooms hold (`moneyRooms` in tooling/beta/beta-rooms-list.mjs) also says whether a device or an address of somebody went.
+    NOTIFY_WAYS_READ_SECRET: secrets.moneyRooms,
     // A walk names its own pretend Telegram (tooling/walk/telegram.mjs), which is asked for what came. Never a real one: this takes no key.
     ...(process.env.LOCAL_STACK_TELEGRAM_API
       ? { NOTIFY_TELEGRAM_API: process.env.LOCAL_STACK_TELEGRAM_API, NOTIFY_TELEGRAM_BOT_TOKEN: '1:practice' }

@@ -75,6 +75,16 @@ export interface JetStreamBusOptions {
   setupRetry?: JetStreamRetryOptions;
 }
 
+/**
+ * Where the bus is, and who asks: a server gives each service an address with its own name and key in it (`nats://svc-trade:<key>@nats:4222`).
+ * Answers then come to an inbox that only this service may read.
+ */
+export function busAddress(servers: string): { servers: string; user?: string; pass?: string; inboxPrefix?: string } {
+  const [, scheme = '', user, pass, host] = /^([a-z]+:\/\/)?([^:@/]+):([^@/]+)@([^@/]+)\/?$/i.exec(servers.trim()) ?? [];
+  if (user === undefined || pass === undefined || host === undefined) return { servers };
+  return { servers: `${scheme}${host}`, user: decodeURIComponent(user), pass: decodeURIComponent(pass), inboxPrefix: `_INBOX.${user}` };
+}
+
 export class JetStreamEventBus implements EventBus {
   private readonly nc: NatsConnection;
   private readonly js: JetStreamClient;
@@ -98,7 +108,7 @@ export class JetStreamEventBus implements EventBus {
   }
 
   static async connect(opts: JetStreamBusOptions): Promise<JetStreamEventBus> {
-    const nc = await connect({ servers: opts.servers, name: opts.name ?? opts.producer });
+    const nc = await connect({ ...busAddress(opts.servers), name: opts.name ?? opts.producer });
     const prefix = opts.streamPrefix ?? 'INTAFACED';
     try {
       const jsm = await retryTransientJetStream(() => nc.jetstreamManager({ timeout: JS_API_TIMEOUT_MS }), opts.setupRetry);

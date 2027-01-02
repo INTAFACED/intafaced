@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
+import { firstQuestion, LEAST } from '../base/first-order.ts';
 import { PAGES, pageOf } from './index.ts';
 import { PARTS, type Block, type Page } from './kinds.ts';
 
@@ -68,6 +69,24 @@ it('works out its examples with the sums of the app', () => {
   expect(rows('money').map((row) => row[2])).toEqual(['$0', '$450', '$450']);
   expect(rows('first-trade').map((row) => row[1])).toEqual(['up to $2,000', 'up to $1,000', 'up to $400']);
   expect(rows('fees').map((row) => row[2])).toEqual(['$0.70', '$0.70', '$2.40', '$3.80']);
+});
+
+// Catches: somebody new who is told to type their loss where the form asks how much to buy, so that $20 of loss becomes $20 of size, or the other way round.
+it('leads a first order by what its form asks, and a loss only after the unit is changed', () => {
+  const page = pageOf('first-trade')!,
+    [first] = page.parts,
+    plainly = (text: string): string => text.replaceAll('\u2060', ''),
+    steps = first!.has.flatMap(textIn).map(plainly),
+    all = plainly(textOf(page).join('\n'));
+  for (const name of [firstQuestion('long'), firstQuestion('short'), LEAST])
+    expect(
+      steps.some((one) => one.includes(`**${name}**`)),
+      name,
+    ).toBe(true);
+  expect(steps.join('\n')).not.toMatch(/\*\*(?:Risk|Loss)\*\*/);
+  expect(all.indexOf('choose **Loss**')).toBeGreaterThan(-1);
+  expect(all.indexOf('**Risk**')).toBeGreaterThan(all.indexOf('choose **Loss**'));
+  expect(all).toContain('**Which amount do you mean?**');
 });
 
 // Catches: a layout key that does something else now: they stand in one switch and have no list to take them from.

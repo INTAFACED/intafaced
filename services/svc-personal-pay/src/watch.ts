@@ -320,13 +320,17 @@ export class Watch {
     await sideBySide(refunds, async ({ refund: r, spend: s }) => {
       try {
         const [before, units] = [BigInt(r.before), BigInt(r.units)];
-        const now = await network.refundAt({ partner: s.partner, number: r.refund_id, id: s.spend_id, back: units, before }, head);
+        const now =
+          r.came_tx === null
+            ? await network.refundAt({ partner: s.partner, number: r.refund_id, id: s.spend_id, back: units, before }, head)
+            : await this.broughtBack(s, r.came_tx, units, head);
         // The partner took its number away or used it up for something else, or its time ran out: another one can be made.
         if (now?.arrived !== true) {
           const gone = now !== null && (await network.isFinal(now.trace, head));
           const outcome =
             gone ||
             (now === null &&
+              r.came_tx === null &&
               ((await this.isOver({ from: s.partner, nonce: r.refund_id }, r.valid_before, head)) ||
                 (await this.isPassed(s, before, head))))
               ? 'missed'
@@ -339,10 +343,17 @@ export class Watch {
         }
         const { trace } = now;
         const outcome = (await this.forGood(r, trace, { head, same: r.seen === 'arrived' })) ? 'arrived' : null;
-        if (r.seen === null || r.seen_block_hash !== trace.blockHash || outcome !== null)
+        // Of a shared card it lies in the contract of these cards now, and goes on to the owner (`dueBack`). Said again once it is for good, should the network
+        // have taken that step back meanwhile. What handed in the refund itself has no place in the line any more.
+        const isFirst = r.seen === null;
+        const onward =
+          s.card_owner === null
+            ? sql``
+            : sql`, due_back = true ${isFirst ? sql`, sent_tx = NULL, before_tx = NULL, sent_at = NULL` : sql``}`;
+        if (isFirst || r.seen_block_hash !== trace.blockHash || outcome !== null)
           await sql`
             UPDATE spend_refunds SET seen = 'arrived', seen_tx = ${trace.tx}, seen_block = ${trace.block}, seen_block_hash = ${trace.blockHash}, problem = NULL,
-              outcome = ${outcome} WHERE id = ${r.id} AND outcome IS NULL`;
+              outcome = ${outcome}${onward} WHERE id = ${r.id} AND outcome IS NULL`;
       } catch (err) {
         log.warn({ err: messageOf(err), refund: r.id }, 'a refund could not be read');
       }
@@ -364,6 +375,16 @@ export class Watch {
     const back = s.came_tx === null ? null : await network.cameIn(s.came_tx, { to: s.from_wallet, units: BigInt(s.units) }, head);
     if (back !== null && back.block >= there.trace.block) return { is: 'returned', trace: back, left };
     return { is: s.told === 'paid' ? 'paid' : 'held', trace: there.trace, left };
+  }
+  /** What a partner sent back of a payment that went straight to it. Until the network shows that, nobody knows, however long it takes. */
+  private async broughtBack(
+    s: Fixed,
+    tx: Hex,
+    units: bigint,
+    head: Head,
+  ): Promise<{ readonly arrived: true; readonly trace: Trace } | null> {
+    const trace = await this.app.network.cameIn(tx, { to: s.from_wallet, units }, head);
+    return trace !== null && s.seen_block !== null && trace.block >= s.seen_block ? { arrived: true, trace } : null;
   }
   /** Another refund came first, for good. The number of this one follows from what had come back before, so the contract never takes it any more. */
   private async isPassed(s: Fixed, before: bigint, { finalBlock }: Head): Promise<boolean> {

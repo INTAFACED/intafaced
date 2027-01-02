@@ -25,7 +25,7 @@ export function WaitRow({ wait }: { wait: Wait }) {
   return Drawn ? (
     <Drawn wait={wait} />
   ) : (
-    <tr>
+    <tr className="waitRow">
       <td>
         <b>{base(wait.market)}</b>
       </td>

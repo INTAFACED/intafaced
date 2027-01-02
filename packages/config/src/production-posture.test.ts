@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { makeSettings, NEEDED, readOwnerFile } from '../../../tooling/host/settings.mjs';
 import {
   BETA_POSTURE_ENV,
   BETA_POSTURE_VALUE,
@@ -24,8 +25,6 @@ const cred = (scheme: string, user: string, password: string, rest: string) => [
 const REAL = 'q8Vx2mZr7LpT4nBw9KcYh3JdFgA6sUeO1iRtXvNzMoE';
 const realProd = (extra: Env = {}): Env => ({
   APP_ENV: 'prod',
-  INTERNAL_SERVICE_SECRET: REAL,
-  INTERNAL_SERVICE_BODY_BIND: 'require',
   S2S_AUTH_MODE: 'keypair',
   DATABASE_URL: cred('postgres', 'svc', 'Zr7LpT4nBw9K', 'db.internal:5432/app?sslmode=verify-full'),
   ...extra,
@@ -144,7 +143,8 @@ describe('productionPostureIssues', () => {
     expect(productionPostureIssues(realProd({ PROTOCOL_ROUTER_ADDRESS: '0x4200000000000000000000000000000000000006' }))).toEqual([]);
   });
 
-  describe('refuses a production-posture process that holds the service secret without require', () => {
+  describe('refuses a staging process that holds the service secret without require', () => {
+    const held = { APP_ENV: 'staging', INTERNAL_SERVICE_SECRET: REAL };
     it.each([
       ['unset', undefined],
       ['accept-both (the migration setting)', 'accept-both'],
@@ -154,7 +154,7 @@ describe('productionPostureIssues', () => {
       ['padded with whitespace', ' require '],
       ['the unrelated word "required"', 'required'],
     ] as const)('%s', (_label, value) => {
-      const env = realProd({ INTERNAL_SERVICE_BODY_BIND: value });
+      const env = realProd({ ...held, INTERNAL_SERVICE_BODY_BIND: value });
       expect(productionPostureS2sIssues(env)).toHaveLength(1);
       try {
         assertProductionPosture(env);
@@ -172,18 +172,9 @@ describe('productionPostureIssues', () => {
       expect(() => loadEnv(baseEnvSchema, { ...env, SERVICE_NAME: 'svc-x' })).toThrow(ProductionPostureError);
     });
 
-    it('in staging, in an unset-APP_ENV production container, and under a typo like "production"', () => {
-      for (const extra of [{ APP_ENV: 'staging' }, { APP_ENV: undefined, NODE_ENV: 'production' }, { APP_ENV: 'production' }]) {
-        expect(
-          productionPostureS2sIssues(realProd({ INTERNAL_SERVICE_BODY_BIND: undefined, ...extra })),
-          JSON.stringify(extra),
-        ).toHaveLength(1);
-      }
-    });
-
     it('lists every problem in one error: development material first, the S2S line riding along', () => {
       try {
-        assertProductionPosture(realProd({ JWT_ACCESS_SECRET: 'dev-only-a', INTERNAL_SERVICE_BODY_BIND: 'accept-both' }));
+        assertProductionPosture(realProd({ ...held, JWT_ACCESS_SECRET: 'dev-only-a', INTERNAL_SERVICE_BODY_BIND: 'accept-both' }));
         expect.unreachable();
       } catch (e) {
         expect((e as ProductionPostureError).code).toBe(PRODUCTION_POSTURE_REFUSE_CODE);
@@ -226,7 +217,27 @@ describe('S2S key-pair mode in production posture', () => {
   it('a service that holds the shared secret starts in production with its own key alone', () => {
     for (const mode of ['off', undefined, 'dual', 'KEYPAIR', ''])
       expect(productionPostureS2sIssues(realProd({ ...secret, S2S_AUTH_MODE: mode })).join(' ')).toMatch(/must be exactly "keypair"/);
-    expect(productionPostureS2sIssues(realProd({ ...secret, S2S_AUTH_MODE: 'keypair' }))).toEqual([]);
+  });
+
+  it('a service with a key of its own refuses to start where the word that all of them share is still set', () => {
+    for (const extra of [{}, { APP_ENV: undefined, NODE_ENV: 'production' }, { APP_ENV: 'production' }]) {
+      const issues = productionPostureS2sIssues(realProd({ ...secret, ...extra }));
+      expect(issues, JSON.stringify(extra)).toHaveLength(1);
+      expect(issues[0]).toContain('INTERNAL_SERVICE_SECRET must not be set here');
+      expect(issues[0]).not.toContain(secret.INTERNAL_SERVICE_SECRET);
+    }
+  });
+
+  it('every service starts with the settings that a real server makes for itself', () => {
+    const at = (file: string) => readFileSync(resolve(import.meta.dirname, '../../..', file), 'utf8');
+    const owner = readOwnerFile(at('tooling/host/owner.env.example'));
+    for (const name of NEEDED) owner.env[name] = name === 'SITE' ? 'app.example.com' : 'x';
+    const { own } = makeSettings({ as: 'production', owner, compose: at('docker-compose.apps.yml') });
+    const refused = Object.entries(own).flatMap(([name, given]) =>
+      productionPostureS2sIssues({ APP_ENV: 'prod', ...given }).map((issue) => `${name}: ${issue}`),
+    );
+    expect(refused).toEqual([]);
+    expect(Object.values(own).filter((given) => given.S2S_KEYRING && !given.S2S_SIGNING_KEY)).not.toEqual([]);
   });
 
   it('a staging host may still run on the secret, and never on both', () => {
@@ -235,9 +246,11 @@ describe('S2S key-pair mode in production posture', () => {
     expect(productionPostureS2sIssues(realProd({ ...secret, APP_ENV: 'staging', S2S_AUTH_MODE: 'dual' }))).toHaveLength(1);
   });
 
-  it('a service that holds no secret needs no key, and dual is refused there too', () => {
-    for (const mode of ['keypair', 'off', undefined])
-      expect(productionPostureS2sIssues(realProd({ INTERNAL_SERVICE_SECRET: undefined, S2S_AUTH_MODE: mode }))).toEqual([]);
-    expect(productionPostureS2sIssues(realProd({ INTERNAL_SERVICE_SECRET: undefined, S2S_AUTH_MODE: 'dual' }))).toHaveLength(1);
+  it('a process that calls nobody needs no key, and one that has a key uses it', () => {
+    for (const mode of ['keypair', undefined])
+      expect(productionPostureS2sIssues(realProd({ S2S_AUTH_MODE: mode, S2S_KEYRING: 'the public halves' }))).toEqual([]);
+    for (const mode of ['off', 'dual', ''])
+      expect(productionPostureS2sIssues(realProd({ S2S_AUTH_MODE: mode })).join(' ')).toMatch(/must be exactly "keypair"/);
+    expect(productionPostureS2sIssues(realProd({ S2S_AUTH_MODE: undefined, S2S_SIGNING_KEY: 'some-key' }))).toHaveLength(1);
   });
 });
