@@ -2816,6 +2816,7 @@ live/moves/sending/index.ts
   .ownFee → value
   .places → value
   .price → mark
+  .staysTheirs → data.stays
   .value → value | data.value | by
   .verified → value
   .watch → add#0:onChange

@@ -496,9 +496,10 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       // the exchange can also put it back, before its list says that it didn't go
       const back = () => from === 'trading' && moved(one, from, true, dec(takes) ?? ZERO);
       one.landed ||= one.left && (moved(one, to, true, dec(amount) ?? ZERO) || back());
-      // no list tells the block of a move to or from one of these, so its new place can show it before its old one was read again
+      // No list tells the block of a move to or from one of these, and Spending is read as seldom as the wallet. So its new place can show it before its
+      // old one was read again.
       if (
-        [to, from].some((one) => one === 'protected' || one === 'ideas' || one === 'savings') &&
+        (from === 'spending' || [to, from].some((one) => one === 'protected' || one === 'ideas' || one === 'savings')) &&
         !one.left &&
         !one.landed &&
         moved(one, to, true, dec(amount) ?? ZERO)

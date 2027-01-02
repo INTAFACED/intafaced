@@ -362,14 +362,15 @@ const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Ro
   const { at: safe } = get(protectedMoves);
   const value = now.map((one) => {
     const behind = one.kind === 'send' && one.to !== null && safe.includes(one.to.toLowerCase());
+    const number = (one.kind === 'withdraw' ? one.nonce : one.kind === 'payout' ? one.key : one.tx) ?? '';
     return rowOf(
       one,
       {
         out: outOf(one),
         ...(one.kind === 'deposit' ? paidIn(one) : {}),
         behind,
-        flying: (one.to === null || behind) && isFlying((one.kind === 'withdraw' ? one.nonce : one.tx) ?? '', flies),
-        landed: one.to === null && isFlying((one.kind === 'withdraw' ? one.nonce : one.tx) ?? '', lies),
+        flying: (one.to === null || behind) && isFlying(number, flies),
+        landed: one.to === null && isFlying(number, lies),
       },
       Date.now(),
       one.to === null ? null : called.get(one.to.toLowerCase()),
