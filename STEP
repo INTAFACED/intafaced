@@ -1,2 +1,4 @@
-await page.waitForTimeout(3000); await t.snap('ai-words');
-return (await page.locator('body').innerText()).split('Two steps').pop().slice(0,500).replace(/\b([a-z]+ ){5}[a-z]+\b/g,'[six words]') + '\nBTN ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<60).slice(-10).join(' | ');
+const a = await mcp.ask('tools/call', { name: 'access', arguments: {} });
+const s = await mcp.ask('tools/call', { name: 'status', arguments: {} });
+await page.waitForTimeout(8000); await t.snap('ai-words2');
+return 'access ' + JSON.stringify(a.result ?? a).slice(0,600) + '\nstatus ' + JSON.stringify(s.result ?? s).slice(0,300) + '\nPAGE ' + (await page.locator('body').innerText()).split('Your account').slice(-1)[0].slice(-900).replace(/\b([a-z]+ ){5}[a-z]+\b/g,'[six words]') + '\nBTN ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<60).slice(-10).join(' | ');
