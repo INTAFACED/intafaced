@@ -3,8 +3,8 @@ globalThis.hold = async (pg, name) => { const b = pg.getByRole('button', { name 
 globalThis.yesAll = async (tag, n = 300) => { for (let i = 0; i < 5; i++) { const a = await mm.yes(); if (!a) break; say(tag, i + 1, a.slice(0, n)); await kit.wait(3000); } };
 globalThis.wal = async (name) => { const p = mm.t.page; await p.goto(kit.PUBLIC + '/home'); await kit.wait(3000); await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1200); await p.getByRole('button', { name: /^Your wallet/ }).first().click(); await kit.wait(1800); await p.getByRole('dialog').last().getByRole('button', { name }).click(); await kit.wait(3500); };
 globalThis.text = async (pg, n = 900) => say((await kit.squash(pg.locator('body'))).slice(0, n));
-globalThis.code = mm.t.page.url().split('/').at(-1);
 const g = t.page;
-await g.goto(kit.PUBLIC + '/pay/' + code); await kit.wait(5000); say(g.url()); await text(g, 900);
+await g.getByRole('button', { name: /Pay with your INTAFACED account/ }).or(g.getByRole('link', { name: /Pay with your INTAFACED account/ })).first().click(); await kit.wait(5000); say(g.url());
+await text(g, 700);
 await hold(g, /Hold to pay/).catch((e) => say(kit.why(e))); await kit.wait(7000); await text(g, 900); await t.snap('4-guest');
 await text(mm.t.page, 900); await mm.t.snap('5-shop-received');
