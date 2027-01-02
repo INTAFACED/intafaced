@@ -1,12 +1,1 @@
-const f=await open('phone'),p=f.page
-await f.go('/money')
-const line=p.getByText('Test Cottage received £2.00',{exact:true}).first()
-await line.waitFor({timeout:45000})
-await line.scrollIntoViewIfNeeded()
-await f.snap('transfers')
-print(await line.innerText())
-await line.click({timeout:8000})
-await p.getByText(/You paid \$2\.50/).first().waitFor({timeout:16000})
-await f.snap('transfer')
-const detail=await p.locator('body').innerText()
-return detail.split('\n').filter(x=>/Test Cottage|£2\.00|\$2\.50|Paid|Left|fee/.test(x)).join(' | ').slice(0,410)
+await t.go('/money');const line=page.locator('.lately button').filter({hasText:'Test Cottage'}).first();await line.waitFor({timeout:24000});print((await line.innerText()).slice(0,105));await line.click();await page.getByText(/You paid \$2\.50/).first().waitFor({timeout:18000});await t.snap('received'); return (await page.locator('body').innerText()).split('\n').filter(x=>/Test Cottage|£2\.00|\$2\.50|Paid|Left/.test(x)).join(' | ').slice(0,360)
